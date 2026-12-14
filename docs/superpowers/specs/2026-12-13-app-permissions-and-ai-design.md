@@ -1,7 +1,7 @@
 # One permission list for apps, and AI for global apps
 
-Status: DRAFT for the owner's review. Lines marked **(my call)** were decided by the
-author, not by the owner.
+Status: approved by the owner 2026-12-13 (permission list, two AI routes, the defaults
+listed under "Decided"). Plan for part 1: `docs/superpowers/plans/2026-12-13-app-permissions.md`.
 
 ## Intent
 
@@ -33,10 +33,10 @@ and frozen.
 - Per-area permissions (accounts, budgets, reports separately). The stored set makes
   them additive later.
 - A read/write split of the `mcp` scope, and tightening what a personal token may
-  approve. Separate follow-up **(my call)**.
+  approve. Separate follow-up.
 - Files, images, tools, streaming or model choice in the AI routes.
 - Per-app usage attribution at the `econumo://` gateway (a billing change). v1 keeps the
-  per-user attribution and counts per app locally **(my call)**.
+  per-user attribution and counts per app locally.
 
 ## Anti-goals
 
@@ -80,7 +80,7 @@ own prompts.
   app's settings popup, without a new consent for the rest. This is how notifications
   already behave under an operator's approval; AI joins the same rule.
 - An app's CSV import keeps starting Econumo's own icon review without `ai`: that is
-  Econumo's feature under the user's own switches, not the app's use of AI **(my call)**.
+  Econumo's feature under the user's own switches, not the app's use of AI.
 
 ### Manifest
 
@@ -102,7 +102,7 @@ it valid, and every user is asked again as for any permission change.
 - `read` keeps meaning the nine `ReadScopePaths` GETs; `mcp` keeps meaning `/mcp`.
   A missing or unknown scope keeps granting `mcp`, `mcp read` keeps granting `mcp`.
 - The five new names requested through the redirect flow are refused with
-  `invalid_scope` rather than falling through to `mcp` **(my call)**: today
+  `invalid_scope` rather than falling through to `mcp`: today
   `scope=write` alone silently grants full MCP access.
 - The five permissions are granted only through the embedded flow (`issue-app-code`).
 
@@ -119,8 +119,8 @@ it valid, and every user is asked again as for any permission change.
   [--ai]`: the operator's approval grants each optional permission only when its flag
   is passed and the manifest asks for it (`--ai` is refused for a manifest without
   `ai`). A user covered by it can still switch either off for themselves.
-- `oauth_grants` and `oauth_authorization_codes` gain `flow` (`redirect` | `app`) and
-  keep the `approval_id` the code was issued under. An `app` grant's permissions are
+- `oauth_grants` gains the `approval_id` the code was issued under; a grant with one is
+  an `app` grant, one without is a `redirect` grant (no separate flow column). An `app` grant's permissions are
   read from the install row it points to, so switching `ai` or `notifications` off acts
   at once and switching them on needs no new token; a `redirect` grant never reads the
   install row.
@@ -138,11 +138,12 @@ it valid, and every user is asked again as for any permission change.
   anything missing or inconsistent is the frozen 401. The refresh checks the same,
   under the user lock then the client share lock (today it checks no approval).
   `Principal` carries the resolved granted set.
-- Migration (both engines): convert the columns; because the consent text changes
+- Migration (both engines; NEW versions, since `20261216..18` are on `main` and
+  production follows edge): convert the columns; because the consent text changes
   (`read` is wider, `write` narrower), every existing approval becomes
   `consent_required`, every preinstall is cleared, and the grants, codes and tokens of
   embeddable clients are revoked. Apps were never on in a release, so this touches test
-  data only **(my call)**. The stored manifest JSON is unmarshalled directly on read,
+  data only. The stored manifest JSON is unmarshalled directly on read,
   so the migration also rewrites each stored manifest to the new field
   (`access: write` becomes `read write import`, `access: read` becomes `read`,
   `notifications: true` adds `notifications`). Deliveries, then notifications, of the
@@ -203,8 +204,7 @@ as notifications do today. Then, in this order, each refusal a coded 400 with
 1. the grant has `ai` (`authserver.app_ai_not_approved`);
 2. the client is global right now (same code; covers an app un-made global);
 3. the per-user-and-app limit (429): 20 calls a minute and 300 a day, both routes
-   together, charged before the body is decoded **(my call on the numbers; fixed, no
-   env var, like app notifications)**;
+   together, charged before the body is decoded (fixed, no env var, like app notifications);
 4. AI is configured for this kind of call (`authserver.app_ai_unavailable`):
    `ask-ai` needs `model=`, `make-ai-decision` needs `decision_model=`;
 5. right before EACH request to the provider (the calls are single-attempt,
@@ -307,12 +307,12 @@ Column and index names, the exact error-code constants, the output token cap, ho
 SPA lays out the optional-permission acknowledgements, and the wording of the new
 strings in the ten other languages (register per catalogue).
 
-## Open for the owner
+## Decided (owner, 2026-12-13)
 
-- Route names: `ask-ai` and `make-ai-decision` (the owner said "something like
-  make-decision").
-- The **(my call)** lines above, in particular: the
-  limits 20/min and 300/day; redirect requests for the new names are refused; the
-  migration resets existing approvals.
-- Who pays on the cloud: v1 charges app AI to the same per-user accounting as Econumo's
-  own AI.
+- Route names `ask-ai` and `make-ai-decision`.
+- Limits 20 calls a minute and 300 a day per user and app.
+- A redirect-flow request for one of the new names is refused.
+- The migration resets existing approvals.
+- An app's CSV import keeps starting Econumo's own icon review without `ai`.
+- App AI goes to the same per-user accounting as Econumo's own AI on the cloud.
+- `app:preinstall` may grant `ai` with `--ai`.
