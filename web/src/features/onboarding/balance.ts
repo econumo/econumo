@@ -60,3 +60,11 @@ export function parseBalance(raw: string, locale: string): string | null {
 export function decimalInput(value: string, locale: string): string {
   return value.replace('.', separators(locale).decimal)
 }
+
+// Text typed in one UI language, rewritten for another: "1,5" typed in German reads "1.5" in
+// English. Text that does not read as an amount is left as typed, for the user to correct.
+export function relocalize(raw: string, from: string | undefined, to: string): string {
+  if (!from || from === to || raw.trim() === '') return raw
+  const value = parseBalance(raw, from)
+  return value === null ? raw : decimalInput(value, to)
+}

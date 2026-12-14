@@ -270,6 +270,18 @@ navigation (single-pane vs sidebar).
 - [ ] A freshly registered user's answers are saved: after
       Save and continue on Categories and Accounts, a reload keeps those steps checked
       and opens Budget & plan; finishing it completes onboarding.
+- [ ] A reload on Categories, Accounts or Budget & plan before Save and continue
+      brings back exactly what was typed or arranged: on Categories the order
+      after a drag, renamed, removed (all of them included) and added rows,
+      text left in "Add your own", icon picks and Archive / Restore on existing
+      categories; on Accounts typed rows (a blank one included), raw balance
+      text, a removed Cash row staying removed, currency and icon picks,
+      balances typed into existing accounts and Archive / Restore; on Budget &
+      plan the typed amounts, cleared and zeroed ones included. Save and
+      continue after the reload creates every row once (also after a save that
+      failed, then a reload and a retry). Completing onboarding or signing out
+      clears what was kept; another user signing in on the same browser starts
+      from the defaults.
 - [ ] 📱 A screen reader announces the page heading "Getting started" and each
       step with its state ("Categories, done", "Accounts, skipped"); each phone
       bar segment is a comfortable (24px tall) tap target.
