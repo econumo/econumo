@@ -18,6 +18,7 @@ import { cn } from '@/lib/utils'
 import type { AppRefusal } from './errors'
 import { createFrameController, type FrameBinding, type FrameController, type FrameControllerDeps } from './frameController'
 import { setLauncherOverride } from './launcherStore'
+import { appGranted, appPermissions } from './queries'
 import { appFrameSrc, FRAME_SANDBOX, isShellOrigin, shellOrigins, type AppTheme, type InitPayload } from './protocol'
 import { endAppsSession } from './session'
 import { useSessionSnapshot } from '@/lib/sessionSnapshot'
@@ -157,7 +158,7 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
     }
     const was = mount.app
     if (!current.isInstalled || !current.isApproved || current.id !== was.id || current.origin !== was.origin
-      || current.access !== was.access || current.notifications !== was.notifications
+      || !samePermissions(appPermissions(current), appPermissions(was)) || !samePermissions(appGranted(current), appGranted(was))
       || current.page !== was.page) {
       return null
     }
@@ -238,6 +239,7 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
       language: latest.current.language,
       theme: latest.current.theme,
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      permissions: [...appGranted(latest.current.app)],
     }),
     onRoute: (appPath, replace) => {
       // A report of where the app already is would only add a history entry.
@@ -255,7 +257,7 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
     onFirstReady: () => {
       if (!openTrackedRef.current) {
         openTrackedRef.current = true
-        trackEvent(METRICS.APP_OPEN, { access: latest.current.app.access, global: latest.current.app.isGlobal })
+        trackEvent(METRICS.APP_OPEN, { permissions: appPermissions(latest.current.app).join(' '), global: latest.current.app.isGlobal })
       }
       setState('ready')
     },
@@ -327,6 +329,10 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
       )}
     </div>
   )
+}
+
+function samePermissions(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((p, i) => p === b[i])
 }
 
 function Notice({ text, className, children }: { text: string; className?: string; children?: JSX.Element }) {

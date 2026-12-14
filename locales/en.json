@@ -3576,8 +3576,6 @@
       "official": "Official",
       "from": "From {host}",
       "unverified": "Installed by its address. Econumo doesn't check what this app does.",
-      "readAccess": "It will be able to read your accounts, transactions, categories, tags, labels, currencies and your profile. It can't change anything.",
-      "writeAccess": "It will be able to read your data, add, change and delete transactions, comment on budgets and import files. An import can add accounts, categories, payees, tags and labels. It can't edit or delete your existing accounts, categories or budgets, or change your settings.",
       "allow": "Allow",
       "install": "Install",
       "notNow": "Not now",
@@ -3614,9 +3612,6 @@
     },
     "app": {
       "access": "Access",
-      "readAccess": "Read your data",
-      "writeAccess": "Read and change your data",
-      "notifyAccess": "Send you notifications",
       "uninstall": "Uninstall",
       "uninstallConfirm": "{name} will lose access to your Econumo data and leave the menu.",
       "checkUpdates": "Check for updates",

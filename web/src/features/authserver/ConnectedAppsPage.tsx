@@ -169,10 +169,10 @@ function ServerConnectedAppsPage() {
         onClose={() => setConfirmUninstall(null)}
         onConfirm={() => {
           if (confirmUninstall) {
-            const access = appList?.find((a) => a.id === confirmUninstall.clientId)?.access
+            const permissions = appList?.find((a) => a.id === confirmUninstall.clientId)?.permissions
             uninstall.mutate(
-              access
-                ? { id: confirmUninstall.clientId, isGlobal: confirmUninstall.isGlobal, access }
+              permissions
+                ? { id: confirmUninstall.clientId, isGlobal: confirmUninstall.isGlobal, permissions }
                 : { id: confirmUninstall.clientId, isGlobal: confirmUninstall.isGlobal },
             )
           }

@@ -1,6 +1,24 @@
 import type { Id } from '../types'
 
-export type AppAccess = 'read' | 'write'
+export type AppPermission = 'read' | 'write' | 'import' | 'notifications'
+
+// The order every permission list is shown and sent in.
+export const APP_PERMISSIONS: AppPermission[] = ['read', 'write', 'import', 'notifications']
+// What the user may withhold at approval and switch later in the app's settings.
+export const OPTIONAL_APP_PERMISSIONS: AppPermission[] = ['notifications']
+
+export function isOptionalPermission(permission: AppPermission): boolean {
+  return OPTIONAL_APP_PERMISSIONS.includes(permission)
+}
+
+export function orderedPermissions(permissions: readonly AppPermission[]): AppPermission[] {
+  return APP_PERMISSIONS.filter((p) => permissions.includes(p))
+}
+
+// Neither write nor import: the app can change nothing.
+export function changesNothing(permissions: readonly AppPermission[]): boolean {
+  return !permissions.includes('write') && !permissions.includes('import')
+}
 
 export interface AppDto {
   id: Id
@@ -11,16 +29,16 @@ export interface AppDto {
   origin: string
   page: string
   website: string
-  access: AppAccess
-  notifications: boolean
+  // What the manifest asks, and what this user's approval grants of it
+  // (empty while the app is not approved).
+  permissions: AppPermission[]
+  granted: AppPermission[]
   launcherText: string
   isGlobal: boolean
   isInstalled: boolean
   isApproved: boolean
-  // Set while approved: whether the approval is the server administrator's,
-  // and whether it lets the app notify (an administrator may withhold that).
+  // Set while approved: whether the approval is the server administrator's.
   approvedByOperator: boolean
-  notificationsGranted: boolean
   // The app's manifest leaves this server out: it cannot be opened or allowed here.
   notForServer: boolean
   notificationSettings: AppNotificationSettingsDto
@@ -45,22 +63,27 @@ export interface AppPreviewDto {
   logo: string
   icon: string
   website: string
-  access: AppAccess
-  notifications: boolean
+  permissions: AppPermission[]
   // '' when the caller has no app at this origin
   existingId: string
 }
 
-// notificationsAcknowledged: the screen showed that the app may send
-// notifications; without it the server grants none.
-export type InstallAppDto = ({ id: Id } | { url: string; access: AppAccess; notifications: boolean }) & { notificationsAcknowledged?: boolean }
+// permissions: the list the screen showed (the server refuses it once the
+// manifest asks for another); grant: the optional ones the user switched on.
+export interface AppPermissionChoice {
+  permissions: AppPermission[]
+  grant: AppPermission[]
+}
 
-export interface ApproveAppDto {
+export type InstallAppDto = { id: Id } | ({ url: string } & AppPermissionChoice)
+
+export interface ApproveAppDto extends AppPermissionChoice {
   id: Id
   origin: string
-  access: AppAccess
-  notifications: boolean
-  notificationsAcknowledged?: boolean
+}
+
+export interface SetAppPermissionsDto extends AppPermissionChoice {
+  id: Id
 }
 
 export interface IssueAppCodeDto {

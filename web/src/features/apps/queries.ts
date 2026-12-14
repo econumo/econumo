@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient, type MutateOptions, type QueryCl
 import { isAxiosError } from 'axios'
 import * as appsApi from '@/api/apps'
 import * as notificationApi from '@/api/notification'
-import type { AppAccess, AppDto, AppNotificationSettingsDto, AppPreviewDto, ApproveAppDto, InstallAppDto, SetAppNotificationsDto } from '@/api/dto/apps'
+import { OPTIONAL_APP_PERMISSIONS, type AppDto, type AppNotificationSettingsDto, type AppPermission, type AppPreviewDto, type ApproveAppDto, type InstallAppDto, type SetAppNotificationsDto, type SetAppPermissionsDto } from '@/api/dto/apps'
 import type { AppNotificationDto, AppNotificationListDto } from '@/api/dto/notification'
 import type { Id } from '@/api/types'
 import { queryKeys } from '@/app/queryKeys'
@@ -79,6 +79,15 @@ export function useLauncherListPath(): string {
 // The switches it feeds stay disabled until a live answer replaces it.
 export function appNotificationSettings(app: AppDto): AppNotificationSettingsDto {
   return (app as Partial<AppDto>).notificationSettings ?? { send: true, dot: true }
+}
+
+// Read through these too: what such a list grants is unknown, so nothing.
+export function appPermissions(app: AppDto): AppPermission[] {
+  return (app as Partial<AppDto>).permissions ?? []
+}
+
+export function appGranted(app: AppDto): AppPermission[] {
+  return (app as Partial<AppDto>).granted ?? []
 }
 
 export function appHasNotifications(app: AppDto): boolean {
@@ -198,8 +207,12 @@ export function usePreviewApp(): AppMutationResult<AppPreviewDto, string> {
   })
 }
 
-function appProps(app: AppDto): { access: AppAccess; global: boolean } {
-  return { access: app.access, global: app.isGlobal }
+function permissionsProp(permissions: readonly AppPermission[]): string {
+  return permissions.join(' ')
+}
+
+function appProps(app: AppDto): { permissions: string; global: boolean } {
+  return { permissions: permissionsProp(app.permissions), global: app.isGlobal }
 }
 
 // A write answer is the app as it now stands: the cache takes it at once, so
@@ -216,7 +229,7 @@ function withoutInstalled(apps: AppDto[], target: UninstallTarget): AppDto[] {
   if (!target.isGlobal) {
     return apps.filter((a) => a.id !== target.id)
   }
-  return apps.map((a) => (a.id === target.id ? { ...a, isInstalled: false, isApproved: false, approvedByOperator: false, notificationsGranted: false } : a))
+  return apps.map((a) => (a.id === target.id ? { ...a, isInstalled: false, isApproved: false, approvedByOperator: false, granted: [] } : a))
 }
 
 // An approval change decides which notices the app may show.
@@ -256,7 +269,7 @@ export function useAppApprove(): AppMutationResult<AppDto, ApproveAppDto> {
 export interface UninstallTarget {
   id: Id
   isGlobal: boolean
-  access?: AppAccess
+  permissions?: AppPermission[]
 }
 
 export function useAppUninstall(): AppMutationResult<void, UninstallTarget> {
@@ -265,7 +278,7 @@ export function useAppUninstall(): AppMutationResult<void, UninstallTarget> {
     meta: { skipInvalidate: true },
     mutationFn: (target: UninstallTarget) => appsApi.uninstallApp(target.id),
     onSuccess: (_data, target) => {
-      trackEvent(METRICS.APP_UNINSTALL, target.access ? { global: target.isGlobal, access: target.access } : { global: target.isGlobal })
+      trackEvent(METRICS.APP_UNINSTALL, target.permissions ? { global: target.isGlobal, permissions: permissionsProp(target.permissions) } : { global: target.isGlobal })
       clearLauncherOverride(target.id)
       updateCachedApps(queryClient, (apps) => withoutInstalled(apps, target))
       return Promise.all([
@@ -283,7 +296,7 @@ export function useAppUpdate(): AppMutationResult<AppDto, Id> {
     meta: { skipInvalidate: true },
     mutationFn: (id: Id) => appsApi.updateApp(id),
     onSuccess: (app) => {
-      trackEvent(METRICS.APP_UPDATE, { access: app.access, global: false })
+      trackEvent(METRICS.APP_UPDATE, { permissions: permissionsProp(app.permissions), global: false })
       updateCachedApps(queryClient, (apps) => withApp(apps, app))
       return invalidateAppsAndNotices(queryClient)
     },
@@ -335,6 +348,41 @@ export function useSetAppNotifications(): AppMutationResult<AppDto, SetAppNotifi
       void invalidateAppsAndNotices(queryClient)
     },
     // A lost answer may hide a committed save: the next one must not post the old values back.
+    onError: () => {
+      void invalidateAppsAndNotices(queryClient)
+    },
+  })
+}
+
+const grantedBefore = new WeakMap<SetAppPermissionsDto, AppPermission[]>()
+
+// Its failure is shown inline on the permission's row.
+export function useSetAppPermissions(): AppMutationResult<AppDto, SetAppPermissionsDto> {
+  const queryClient = useQueryClient()
+  return useAppMutation({
+    meta: { handlesOwnErrors: true, skipInvalidate: true },
+    mutationFn: (req: SetAppPermissionsDto) => {
+      const cached = queryClient.getQueryData<AppDto[]>(queryKeys.apps)?.find((a) => a.id === req.id)
+      if (cached !== undefined && !grantedBefore.has(req)) {
+        grantedBefore.set(req, appGranted(cached))
+      }
+      return appsApi.setAppPermissions(req)
+    },
+    onSuccess: (app, req) => {
+      const before = grantedBefore.get(req)
+      if (before !== undefined) {
+        for (const permission of OPTIONAL_APP_PERMISSIONS) {
+          const on = app.granted.includes(permission)
+          if (before.includes(permission) !== on) {
+            trackEvent(METRICS.APP_PERMISSIONS_SET, { permission, on, global: app.isGlobal })
+          }
+        }
+      }
+      updateCachedApps(queryClient, (apps) => withApp(apps, app))
+      // Withdrawing notifications deletes the app's notices.
+      void invalidateAppsAndNotices(queryClient)
+    },
+    // A lost answer may hide a committed change.
     onError: () => {
       void invalidateAppsAndNotices(queryClient)
     },

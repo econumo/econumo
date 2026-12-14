@@ -27,7 +27,7 @@ vi.mock('next-themes', () => ({ useTheme: () => ({ resolvedTheme: theme.resolved
 const C1 = 'a'.repeat(43)
 const app: AppDto = {
   id: 'a1', name: 'Splitter', description: '', logo: '', icon: 'apps', origin: 'https://app.test', page: '/embed', 
-  website: '', access: 'read', notifications: false, launcherText: '', isGlobal: true, isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationsGranted: false, notificationSettings: { send: true, dot: true }, hasNotifications: false,
+  website: '', permissions: ['read'], granted: ['read'], launcherText: '', isGlobal: true, isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true }, hasNotifications: false,
 }
 
 interface Deferred {
@@ -177,7 +177,7 @@ test('ready shows the frame and posts init; a code reaches it with the echoed ch
   expect(screen.queryByRole('status')).toBeNull()
   expect(post).toHaveBeenCalledWith({
     econumo: 1, type: 'init', issuer: window.location.origin, clientId: 'a1', userId: 'u1', path: '/embed',
-    language: 'en', theme: 'light', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    language: 'en', theme: 'light', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, permissions: ['read'],
   }, 'https://app.test')
   fromFrame({ type: 'authorize', codeChallenge: C1 })
   pending[0].resolve({ code: 'k' })
@@ -269,13 +269,13 @@ test('a launcher message sets this app\'s override only', () => {
   expect(useLauncherOverrides.getState().texts).toEqual({ other: 'Keep', a1: '' })
 })
 
-test('fires appAppOpen once with access and global only', () => {
+test('fires appAppOpen once with the requested permissions and global only', () => {
   renderHost()
   spyPost()
   fromFrame({ type: 'ready' })
   fromFrame({ type: 'ready' })
   expect(trackEvent).toHaveBeenCalledTimes(1)
-  expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_OPEN, { access: 'read', global: true })
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_OPEN, { permissions: 'read', global: true })
 })
 
 test('a navigate message inside the allowlist moves the shell', () => {
@@ -450,6 +450,24 @@ test('live checks read current props: an app record refetched as unapproved bloc
   post.mockClear()
   rerender({ app: { ...app, isApproved: false } })
   pending[0].resolve({ code: 'k' })
+  await flush()
+  expect(post).not.toHaveBeenCalled()
+})
+
+test('live checks compare the permission lists by value: an equal copy keeps delivery, a changed grant blocks it', async () => {
+  const { rerender } = renderHost()
+  const post = spyPost()
+  fromFrame({ type: 'ready' })
+  fromFrame({ type: 'authorize', codeChallenge: C1 })
+  rerender({ app: { ...app, permissions: [...app.permissions], granted: [...app.granted] } })
+  pending[0].resolve({ code: 'k' })
+  await flush()
+  expect(post).toHaveBeenLastCalledWith({ econumo: 1, type: 'code', codeChallenge: C1, code: 'k' }, 'https://app.test')
+
+  post.mockClear()
+  fromFrame({ type: 'authorize', codeChallenge: 'b'.repeat(43) })
+  rerender({ app: { ...app, granted: [] } })
+  pending[1].resolve({ code: 'k2' })
   await flush()
   expect(post).not.toHaveBeenCalled()
 })

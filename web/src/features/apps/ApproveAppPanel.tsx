@@ -1,13 +1,13 @@
 import { useCallback, useState, useSyncExternalStore } from 'react'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import type { AppDto } from '@/api/dto/apps'
+import { changesNothing, type AppDto, type AppPermission } from '@/api/dto/apps'
 import { queryKeys } from '@/app/queryKeys'
 import { Button } from '@/components/ui/button'
 import { useAccessState } from '@/features/user/queries'
 import { useOnline } from '@/hooks/useOnline'
 import { apiErrorMessage } from '@/lib/apiError'
-import { AppApproval, approvalIdentity, notificationsAcknowledgement, type AppApprovalFacts } from './AppApproval'
+import { AppApproval, approvalIdentity, type AppApprovalFacts } from './AppApproval'
 import { appRefusalOf } from './errors'
 import { useAppApprove } from './queries'
 
@@ -18,8 +18,7 @@ function factsOf(app: AppDto): AppApprovalFacts {
     logo: app.logo,
     icon: app.icon,
     origin: app.origin,
-    access: app.access,
-    notifications: app.notifications,
+    permissions: app.permissions,
     isGlobal: app.isGlobal,
   }
 }
@@ -70,13 +69,13 @@ export function ApproveAppPanel({
   const gone = refusal === 'not_found' || refusal === 'not_installed'
   const error = refusal && !changed && !gone ? apiErrorMessage(approve.error) : null
 
-  const onAllow = (shown: AppApprovalFacts) => {
+  const onAllow = (shown: AppApprovalFacts, grant: AppPermission[]) => {
     if (!online) {
       return
     }
     setSentFacts(approvalIdentity(shown, ''))
     approve.mutate(
-      { id: app.id, origin: shown.origin, access: shown.access, notifications: shown.notifications, ...notificationsAcknowledgement(shown) },
+      { id: app.id, origin: shown.origin, permissions: shown.permissions, grant },
       {
         onSuccess: (approved) => onApproved(approved),
         onError: (err) => {
@@ -111,7 +110,7 @@ export function ApproveAppPanel({
       error={error}
       changed={changed}
       awaitingFacts={awaitingFacts}
-      readonlyNote={state === 'readonly' && facts.access === 'write'}
+      readonlyNote={state === 'readonly' && !changesNothing(facts.permissions)}
       onAllow={onAllow}
       onNotNow={onNotNow}
     />

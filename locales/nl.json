@@ -3576,8 +3576,6 @@
       "official": "Officieel",
       "from": "Van {host}",
       "unverified": "Geïnstalleerd via het adres. Econumo controleert niet wat deze app doet.",
-      "readAccess": "De app kan uw rekeningen, transacties, categorieën, tags, labels, valuta's en uw profiel lezen. Er kan niets worden gewijzigd.",
-      "writeAccess": "De app kan uw gegevens lezen, transacties toevoegen, wijzigen en verwijderen, opmerkingen bij budgetten plaatsen en bestanden importeren. Een import kan rekeningen, categorieën, begunstigden, tags en labels aanmaken. Uw bestaande rekeningen, categorieën en budgetten kan de app niet bewerken of verwijderen, en uw instellingen kan de app niet wijzigen.",
       "allow": "Toestaan",
       "install": "Installeren",
       "notNow": "Niet nu",
@@ -3614,9 +3612,6 @@
     },
     "app": {
       "access": "Toegang",
-      "readAccess": "Uw gegevens lezen",
-      "writeAccess": "Uw gegevens lezen en wijzigen",
-      "notifyAccess": "U meldingen sturen",
       "uninstall": "Verwijderen",
       "uninstallConfirm": "{name} verliest de toegang tot uw Econumo-gegevens en verdwijnt uit het menu.",
       "checkUpdates": "Controleren op updates",

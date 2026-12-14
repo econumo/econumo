@@ -3576,8 +3576,6 @@
       "official": "Oficial",
       "from": "De {host}",
       "unverified": "Instalada pelo seu endereço. O Econumo não verifica o que esta aplicação faz.",
-      "readAccess": "Poderá ler as suas contas, transações, categorias, tags, etiquetas, moedas e o seu perfil. Não poderá alterar nada.",
-      "writeAccess": "Poderá ler os seus dados, adicionar, alterar e eliminar transações, comentar orçamentos e importar ficheiros. Uma importação pode criar contas, categorias, beneficiários, tags e etiquetas. Não poderá editar nem eliminar as suas contas, categorias ou orçamentos existentes, nem alterar as suas definições.",
       "allow": "Permitir",
       "install": "Instalar",
       "notNow": "Agora não",
@@ -3614,9 +3612,6 @@
     },
     "app": {
       "access": "Acesso",
-      "readAccess": "Ler os seus dados",
-      "writeAccess": "Ler e alterar os seus dados",
-      "notifyAccess": "Enviar-lhe notificações",
       "uninstall": "Desinstalar",
       "uninstallConfirm": "{name} perderá o acesso aos seus dados do Econumo e sairá do menu.",
       "checkUpdates": "Procurar atualizações",

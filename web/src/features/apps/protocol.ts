@@ -1,3 +1,4 @@
+import type { AppPermission } from '@/api/dto/apps'
 import { backendHost, isAppsAllowHttpEnabled } from '@/lib/config'
 
 export const APP_PATH_MAX = 200
@@ -20,6 +21,8 @@ export interface InitPayload {
   language: string
   theme: AppTheme
   timezone: string
+  // What the user granted when the frame started.
+  permissions: AppPermission[]
 }
 
 export type ShellMessage =

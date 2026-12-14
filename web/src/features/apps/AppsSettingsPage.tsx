@@ -212,7 +212,7 @@ function AppsSettings({ byAddress }: { byAddress: boolean }) {
             const target = uninstalling
             setUninstalling(null)
             if (!uninstall.isPending) {
-              uninstall.mutate({ id: target.id, isGlobal: target.isGlobal, access: target.access })
+              uninstall.mutate({ id: target.id, isGlobal: target.isGlobal, permissions: target.permissions })
             }
           }}
           title={t('apps.app.uninstall')}

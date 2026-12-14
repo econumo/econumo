@@ -3576,8 +3576,6 @@
       "official": "Ufficiale",
       "from": "Da {host}",
       "unverified": "Installata tramite il suo indirizzo. Econumo non verifica cosa fa questa app.",
-      "readAccess": "Potrà leggere i tuoi conti, transazioni, categorie, tag, etichette, valute e il tuo profilo. Non potrà modificare nulla.",
-      "writeAccess": "Potrà leggere i tuoi dati, aggiungere, modificare ed eliminare transazioni, commentare i budget e importare file. Un'importazione può creare conti, categorie, beneficiari, tag ed etichette. Non potrà modificare né eliminare i tuoi conti, categorie o budget esistenti, né cambiare le tue impostazioni.",
       "allow": "Consenti",
       "install": "Installa",
       "notNow": "Non ora",
@@ -3614,9 +3612,6 @@
     },
     "app": {
       "access": "Accesso",
-      "readAccess": "Leggere i tuoi dati",
-      "writeAccess": "Leggere e modificare i tuoi dati",
-      "notifyAccess": "Inviarti notifiche",
       "uninstall": "Disinstalla",
       "uninstallConfirm": "{name} perderà l'accesso ai tuoi dati di Econumo e sparirà dal menu.",
       "checkUpdates": "Cerca aggiornamenti",
