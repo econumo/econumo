@@ -25,7 +25,7 @@ vi.mock('@/features/notifications/push/operations', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/features/notifications/push/operations')>()),
   turnOnPush: vi.fn(),
 }))
-vi.mock('@/features/notifications/push/support', () => ({ pushSupport: vi.fn(() => 'supported'), workerSupportsPush: vi.fn(async () => true) }))
+vi.mock('@/features/notifications/push/support', () => ({ pushSupport: vi.fn(() => 'supported'), workerSupportsPush: vi.fn(async () => true), upcomingWorker: async () => null, isBrave: async () => false }))
 vi.mock('./useNotificationsStep', async (importOriginal) => ({ ...(await importOriginal<typeof import('./useNotificationsStep')>()), useNotificationsStep: vi.fn() }))
 
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1'
@@ -528,6 +528,17 @@ describe('NotificationsStep, turn-on screen', () => {
     await userEvent.setup().click(screen.getByRole('button', { name: 'Turn on daily reminder' }))
     expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Continue' })).toBeInTheDocument()
+    expect(posts).toEqual([])
+  })
+
+  it('refused by the push service: says why, offers Try again and Continue, reports failed', async () => {
+    vi.mocked(turnOnPush).mockResolvedValue('service')
+    renderStep()
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Turn on daily reminder' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(/couldn't reach its push service/)
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Continue' })).toBeInTheDocument()
+    expect(trackEvent).toHaveBeenCalledWith(METRICS.ONBOARDING_PUSH_PERMISSION, { result: 'failed' })
     expect(posts).toEqual([])
   })
 

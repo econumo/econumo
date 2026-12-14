@@ -160,7 +160,7 @@ func (s *Service) SetAppVersion(v string) { s.appVersion = v }
 type DeletionConfig struct {
 	InactiveMonths int
 	DeletionDays   int
-	Exclude        map[string]bool // model.NormalizeEmail-ed addresses
+	Exclude        ExcludeList // addresses and `*` patterns the inactivity pass skips
 	// Desktop: no email, the request is stored confirmed and its code returned,
 	// and the schedule marks and wipes in one transaction.
 	Desktop bool

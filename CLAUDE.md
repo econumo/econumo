@@ -323,7 +323,7 @@ the quick-start subset. Non-obvious points:
   set; billing reads them on the admin listener (`/admin/affiliate-users?since=…`, optional `program=…`).
 - `ECONUMO_INACTIVE_USER_MONTHS` (mark idle users, 30-day months, `0` = never; also the
   default of the per-user period), `ECONUMO_USER_DELETION_DAYS`
-  (wipe this long after the mark, `0` = only `user:delete`), `ECONUMO_INACTIVE_USER_EXCLUDE`.
+  (wipe this long after the mark, `0` = only `user:delete`), `ECONUMO_INACTIVE_USER_EXCLUDE` (emails or `*` patterns).
 - Provider slots `ECONUMO_OAUTH_GOOGLE_*`, `ECONUMO_OAUTH_APPLE_*`, `ECONUMO_OIDC_*` are each
   all-or-nothing. Apple's key is a file path (`_PRIVATE_KEY_FILE`).
   `ECONUMO_OIDC_TRUST_EMAIL` treats the custom issuer's email as verified. See

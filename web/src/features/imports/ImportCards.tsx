@@ -47,6 +47,8 @@ export function ImportCards({ source, cards = source.cards, variant = 'card', fo
   const ignore = useIgnoreImportAccount()
   const unlink = useUnlinkImportAccount()
   const [mapTarget, setMapTarget] = useState<ImportCardDto | null>(null)
+  // the bank's account list can land while the dialog is open and fill in its currency
+  const mapCard = mapTarget ? (cards.find((c) => c.externalAccountId === mapTarget.externalAccountId) ?? mapTarget) : null
   const [unlinkTarget, setUnlinkTarget] = useState<ImportCardDto | null>(null)
 
   const pending = cards.filter((c) => c.state === 'unmapped')
@@ -149,7 +151,7 @@ export function ImportCards({ source, cards = source.cards, variant = 'card', fo
 
       {footnote ? <p className="px-1 text-xs text-muted-foreground">{footnote}</p> : null}
 
-      <MapAccountDialog sourceId={source.id} provider={source.provider} card={mapTarget} onClose={() => setMapTarget(null)} />
+      <MapAccountDialog sourceId={source.id} provider={source.provider} card={mapCard} onClose={() => setMapTarget(null)} />
 
       <ConfirmDialog
         open={unlinkTarget !== null}

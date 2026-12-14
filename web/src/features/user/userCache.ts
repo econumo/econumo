@@ -2,6 +2,7 @@ import type { QueryClient } from '@tanstack/react-query'
 import { getUserData } from '@/api/user'
 import { UserOptions, type CurrentUserDto } from '@/api/dto/user'
 import { queryKeys } from '@/app/queryKeys'
+import { finishDraft } from '@/features/onboarding/draft'
 
 // Every write of the user into the cache goes through here, so no older answer undoes a number
 // format pick on screen. `format` writes (the manual save and the capture) merge only their
@@ -72,5 +73,8 @@ export function writeUser(queryClient: QueryClient, user: CurrentUserDto, source
 export async function fetchUser(queryClient: QueryClient): Promise<CurrentUserDto> {
   const startedAt = beginUserWrite()
   const user = await getUserData()
+  // onboarding finished on another device: the progress this browser kept for it goes
+  const onboarding = user.options.find((o) => o.name === UserOptions.ONBOARDING)
+  if (onboarding === undefined || onboarding.value === 'completed') finishDraft(user.id)
   return merged(queryClient.getQueryData<CurrentUserDto>(queryKeys.user), user, 'fetch', startedAt) ?? user
 }

@@ -194,11 +194,12 @@ var decimalPow8 = new(big.Int).Exp(big.NewInt(10), big.NewInt(decimalScale), nil
 //   - a value of just "0" after trimming is returned unsigned ("0", never "-0")
 //
 // expandScientific converts a scientific-notation string into a normalized
-// fixed-point decimal at scale 8. num[i] is the 'e'/'E'. The base part is itself
-// a plain decimal; the exponent is an integer. base*10^exp uses exact integer
-// math at scale 8 (division truncates toward zero — fromScaled does the same).
+// fixed-point decimal at scale 8. num[i] is the 'e'/'E'. The exponent moves the
+// decimal point of the base's digits before anything is truncated: SQLite hands
+// a large NUMERIC back as a float ("1.2345678901e+08"), and scaling the base to
+// 8 decimals first would drop the amount's cents.
 func expandScientific(num string, i int) string {
-	base := num[:i]
+	base := strings.TrimSpace(num[:i])
 	expStr := num[i+1:]
 	exp := 0
 	expNeg := false
@@ -206,26 +207,53 @@ func expandScientific(num string, i int) string {
 		expNeg = expStr[0] == '-'
 		expStr = expStr[1:]
 	}
+	if expStr == "" || len(expStr) > 4 {
+		return "0"
+	}
 	for _, c := range expStr {
 		if c < '0' || c > '9' {
-			// Malformed exponent: fall back to "not a number" -> "0".
 			return "0"
 		}
 		exp = exp*10 + int(c-'0')
 	}
-
-	// baseScaled = base * 10^8 (reuse the normalized-decimal scaler).
-	baseScaled := NewDecimal(normalizeDecimalPlain(base)).scaled()
-
-	pow := new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(exp)), nil)
-	var resScaled *big.Int
 	if expNeg {
-		// base / 10^|exp| — Quo truncates toward zero at scale 8.
-		resScaled = new(big.Int).Quo(baseScaled, pow)
-	} else {
-		resScaled = new(big.Int).Mul(baseScaled, pow)
+		exp = -exp
 	}
-	return fromScaled(resScaled).String()
+
+	negative := false
+	if base != "" && (base[0] == '-' || base[0] == '+') {
+		negative = base[0] == '-'
+		base = base[1:]
+	}
+	intPart, fracPart := base, ""
+	if j := strings.IndexByte(base, '.'); j >= 0 {
+		intPart, fracPart = base[:j], base[j+1:]
+	}
+	digits := intPart + fracPart
+	if digits == "" {
+		return "0"
+	}
+	for _, c := range digits {
+		if c < '0' || c > '9' {
+			return "0"
+		}
+	}
+	point := len(intPart) + exp
+	switch {
+	case point <= 0:
+		digits = strings.Repeat("0", -point+1) + digits
+		point = 1
+	case point > len(digits):
+		digits += strings.Repeat("0", point-len(digits))
+	}
+	plain := digits[:point]
+	if point < len(digits) {
+		plain += "." + digits[point:]
+	}
+	if negative {
+		plain = "-" + plain
+	}
+	return normalizeDecimalPlain(plain)
 }
 
 // normalizeDecimalPlain is normalizeDecimal without the scientific-notation

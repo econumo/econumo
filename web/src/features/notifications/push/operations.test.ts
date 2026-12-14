@@ -324,6 +324,27 @@ describe('turnOnPush', () => {
     expect(state()).toEqual({})
   })
 
+  test('the push service refusing the subscription: service, nothing pending or sent', async () => {
+    pm.onSubscribe = () => {
+      throw new DOMException('Registration failed - push service error', 'AbortError')
+    }
+    expect(await turnOnPush(ctx, granted())).toBe('service')
+    expect(srv.adds).toEqual([])
+    expect(state()).toEqual({})
+  })
+
+  test.each([
+    ['InvalidStateError', 'no active worker'],
+    ['AbortError', 'Registration failed - missing applicationServerKey, and manifest empty or missing'],
+  ])('any other subscribe error (%s: %s): failed', async (name, message) => {
+    pm.onSubscribe = () => {
+      throw new DOMException(message, name)
+    }
+    expect(await turnOnPush(ctx, granted())).toBe('failed')
+    expect(srv.adds).toEqual([])
+    expect(state()).toEqual({})
+  })
+
   test('a silent old worker: failed, nothing subscribed', async () => {
     workerPush = false
     expect(await turnOnPush(ctx, granted())).toBe('failed')

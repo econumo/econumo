@@ -26,6 +26,8 @@ func healthCheckHandler(db Pinger) http.HandlerFunc {
 				dbUp = false
 			}
 		}
+		// a cached answer would report the server up after it went down
+		w.Header().Set("Cache-Control", "no-store")
 		httpx.OK(w, map[string]bool{"database": dbUp})
 	}
 }

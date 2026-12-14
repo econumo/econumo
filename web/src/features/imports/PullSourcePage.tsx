@@ -90,7 +90,12 @@ function PullSourceSettings({ descriptor, notice }: { descriptor: PullProviderDe
     const merged = (external.data ?? []).map((a) => {
       const card = byId.get(a.externalAccountId)
       if (card) {
-        return card.externalName === card.externalAccountId && a.externalName ? { ...card, externalName: a.externalName } : card
+        // a mapping saved before the first sync stores no currency; the bank's is the one to show
+        return {
+          ...card,
+          externalName: card.externalName === card.externalAccountId && a.externalName ? a.externalName : card.externalName,
+          externalCurrency: card.externalCurrency || a.externalCurrency,
+        }
       }
       return {
         externalAccountId: a.externalAccountId, externalName: a.externalName, externalCurrency: a.externalCurrency,

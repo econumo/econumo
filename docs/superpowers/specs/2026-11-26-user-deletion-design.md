@@ -55,11 +55,14 @@ lifetime-access customer get lifetime access back, once.
 |---|---|---|
 | `ECONUMO_INACTIVE_USER_MONTHS` | `0` | mark users with no activity for this many 30-day months (the default of the per-user period, see Inactivity); `0` = off; at most 600 |
 | `ECONUMO_USER_DELETION_DAYS` | `0` | wipe marked users this many days after the mark; `0` = never automatically (CLI only) |
-| `ECONUMO_INACTIVE_USER_EXCLUDE` | empty | comma-separated emails the inactivity job never marks |
+| `ECONUMO_INACTIVE_USER_EXCLUDE` | empty | comma-separated emails or `*` patterns the inactivity job never marks |
 
 Strict parsing like every other setting: negative numbers, malformed values and day counts
 above 36500 fail at boot.
-Exclude entries are compared with `model.NormalizeEmail`. Excluded users can still be marked by
+Exclude entries are compared with `model.NormalizeEmail`. In an entry `*` is always a wildcard
+matching any run of characters (`@` and `.` included); everything else is literal (no `?`, no
+classes, no escaping) and the entry must cover the whole address, so `tester+*@example.com`
+protects every plus-tag of that mailbox. Excluded users can still be marked by
 themselves or the CLI.
 
 ## Data

@@ -127,7 +127,7 @@ function PushChannelRow() {
       run: device.turnOn,
       disabled: !usable || !device.workerOk,
     }
-    if (!device.workerOk) line = t('notifications.settings.push_unsupported')
+    if (!device.workerOk) line = t('notifications.settings.push_not_ready')
   }
 
   // without the push APIs a switch could not turn anything off, and while an enrolment is
@@ -182,7 +182,8 @@ function PushChannelRow() {
   else if (device.support === 'unsupported') hereText = t('notifications.settings.push_unavailable_short')
   else if (!held || device.pending || device.workerOk === null) hereText = t('notifications.settings.push_checking')
   else if (onHere) hereText = t('notifications.settings.push_on_here')
-  else if (device.workerOk === false || !canEnrol) hereText = t('notifications.settings.push_unavailable_short')
+  else if (!canEnrol) hereText = t('notifications.settings.push_unavailable_short')
+  else if (device.workerOk === false) hereText = t('notifications.settings.push_not_ready_short')
   else hereText = t('notifications.settings.push_off_here')
   const summary = [
     hereText,
@@ -225,6 +226,11 @@ function PushChannelRow() {
           ) : null}
           {native && (device.denied || device.permission === 'denied') ? (
             <p className={footClass}>{t('notifications.settings.push_denied')}</p>
+          ) : null}
+          {native && device.serviceRefused ? (
+            <p role="alert" className={footClass}>
+              {t(device.serviceRefused === 'brave' ? 'notifications.settings.push_service_brave' : 'notifications.settings.push_service_failed')}
+            </p>
           ) : null}
           {others.length > 0 ? (
             <section>

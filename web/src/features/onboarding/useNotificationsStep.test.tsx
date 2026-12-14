@@ -18,7 +18,7 @@ import { markNotificationsDone, skipNotifications, turnOnReminderStep, writeHand
 
 vi.mock('@/lib/metrics', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/metrics')>()), trackEvent: vi.fn() }))
 vi.mock('@/features/install/installPrompt', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/features/install/installPrompt')>()), isStandalone: vi.fn(() => false) }))
-vi.mock('@/features/notifications/push/support', () => ({ pushSupport: vi.fn(() => 'ios-install'), workerSupportsPush: vi.fn(async () => true) }))
+vi.mock('@/features/notifications/push/support', () => ({ pushSupport: vi.fn(() => 'ios-install'), workerSupportsPush: vi.fn(async () => true), upcomingWorker: async () => null, isBrave: async () => false }))
 
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1'
 const ANDROID = 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36'

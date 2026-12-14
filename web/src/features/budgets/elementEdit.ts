@@ -32,17 +32,17 @@ export interface EditableElement {
 
 /**
  * Whether the caller may open an element's own edit dialog, by the right the
- * backend enforces on the matching update endpoint: the budget role for an
- * envelope, row ownership for a category or tag (update-category/update-tag
+ * backend enforces on the matching update endpoint: the owner or an admin of
+ * the budget for an envelope (it is structure), row ownership for a category or tag (update-category/update-tag
  * answer anyone else with NotFound), an owner or admin grant for a savings
  * account. null: there is nothing to edit (Uncategorized).
  */
-export function elementEditAccess(el: EditableElement, userId: Id | undefined, budgetEditable: boolean, accounts: AccountDto[]): boolean | null {
+export function elementEditAccess(el: EditableElement, userId: Id | undefined, structureEditable: boolean, accounts: AccountDto[]): boolean | null {
   if (el.id === UNCATEGORIZED_ID) {
     return null
   }
   if (isEnvelopeType(el.type)) {
-    return budgetEditable
+    return structureEditable
   }
   if (!userId) {
     return false

@@ -917,6 +917,9 @@
       "left_return_by": "Restano {amount} · restituire entro {date}",
       "monthly_to_finish": "≈ {amount} al mese per finire in tempo",
       "planned_extra": "Pagamenti anticipati pianificati",
+      "paid_total": "Pagato in totale",
+      "interest_paid": "Interessi pagati",
+      "principal_paid": "Capitale rimborsato",
       "danger": {
         "title": "Zona pericolosa",
         "paid_off": "Il saldo va a 0 e il conteggio dei pagamenti si ferma.",
@@ -1211,7 +1214,8 @@
         "map_modal": {
           "header": "Associa {card}",
           "account": "Conto",
-          "submit": "Associa"
+          "submit": "Associa",
+          "currency_warning": "Questo conto bancario è in {from}. I suoi importi saranno convertiti in {to}, la valuta di questo conto."
         },
         "mapped_toast": "{imported} importate, {matched} abbinate, {skipped} saltate"
       },
@@ -1308,10 +1312,10 @@
         "not_now": "Non ora",
         "create_rule": "Crea regola",
         "update_rule": "Aggiorna regola",
-        "apply_question": "Applicare questa regola a {count} transazioni corrispondenti in questa importazione?",
-        "apply_all_question": "Applicare questa regola a {count} transazioni corrispondenti in tutte le tue importazioni?",
+        "apply_question": "Applicare questa regola a {count} transazione corrispondente in questa importazione? | Applicare questa regola a {count} transazioni corrispondenti in questa importazione?",
+        "apply_all_question": "Applicare questa regola a {count} transazione corrispondente in tutte le tue importazioni? | Applicare questa regola a {count} transazioni corrispondenti in tutte le tue importazioni?",
         "skipped_edited": "{count} saltate (le hai modificate)",
-        "include_edited": "Aggiorna anche le {count} transazioni che hai modificato",
+        "include_edited": "Aggiorna anche {count} transazione che hai modificato | Aggiorna anche le {count} transazioni che hai modificato",
         "skip_apply": "Salta",
         "apply": "Applica",
         "applied_toast": "{count} transazioni aggiornate",
@@ -3503,6 +3507,9 @@
       "push_denied": "Le notifiche sono bloccate per Econumo in questo browser. Consentile nelle impostazioni del browser, poi riprova.",
       "push_ios_install": "Aggiungi Econumo alla schermata Home per ricevere le notifiche su questo iPhone.",
       "push_unsupported": "Questo browser non può mostrare notifiche.",
+      "push_not_ready": "Le notifiche push non sono ancora pronte su questo dispositivo. Ricarica la pagina e riprova.",
+      "push_service_brave": "Se i servizi Google per la messaggistica push sono disattivati nelle impostazioni sulla privacy di Brave, Brave non può ricevere notifiche push. Attivali, riavvia Brave, poi riattiva le notifiche push nelle impostazioni delle notifiche di Econumo.",
+      "push_service_failed": "Questo browser non è riuscito a raggiungere il suo servizio push. Riprova più tardi.",
       "push_checking": "Verifica in corso…",
       "send_test": "Invia prova",
       "test_sent": "Prova inviata. Dovrebbe arrivare tra pochi secondi.",
@@ -3513,6 +3520,7 @@
       "push_off_here": "Disattivate su questo dispositivo",
       "push_install_short": "Aggiungi alla schermata Home per attivarle",
       "push_unavailable_short": "Non disponibili su questo dispositivo",
+      "push_not_ready_short": "Non ancora pronte su questo dispositivo",
       "push_other_devices": "{count} altro dispositivo | {count} altri dispositivi",
       "push_other_devices_title": "Altri dispositivi",
       "push_device_actions": "Azioni per {name}",

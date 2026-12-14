@@ -16,8 +16,8 @@ import (
 // The element is identified by its EXTERNAL id with no type discriminator, so
 // the first match wins -- the same rule the endpoint this replaces used.
 //
-// Budget elements are shared per budget, so this is gated on canUpdate: any
-// editor reorders for everyone.
+// Budget elements are shared per budget, so this is gated on canConfigure: an
+// owner or admin reorders for everyone.
 func (s *Service) MoveElement(ctx context.Context, userID vo.Id, req model.MoveElementRequest) (*model.MoveElementResult, error) {
 	budgetID, err := vo.ParseId(req.BudgetId)
 	if err != nil {
@@ -27,7 +27,7 @@ func (s *Service) MoveElement(ctx context.Context, userID vo.Id, req model.MoveE
 	if err != nil {
 		return nil, err
 	}
-	if !s.canUpdate(b, userID) {
+	if !s.canConfigure(b, userID) {
 		return nil, accessDenied()
 	}
 	if aerr := s.requireNotArchived(b); aerr != nil {

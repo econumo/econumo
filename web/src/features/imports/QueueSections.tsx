@@ -10,7 +10,8 @@ import { useAccounts } from '@/features/accounts/queries'
 import { apiErrorMessage } from '@/lib/apiError'
 import { formatDateTime, parseDateTime } from '@/lib/datetime'
 import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
-import { codeCurrency, type MoneyFormatter } from '@/lib/money'
+import { codeCurrency, type CurrencyLike, type MoneyFormatter } from '@/lib/money'
+import { useCurrencies } from '@/features/currencies/queries'
 import { sub } from '@/lib/decimal'
 import { MapAccountDialog } from './MapAccountDialog'
 import { descriptorFor, isPullProvider, sourceDisplayName } from './providers'
@@ -59,15 +60,19 @@ function usePullOrigin(row: ImportQueuedEventDto): { pull: boolean; source: stri
   }
 }
 
-// a queue row carries only the ISO code, so the code is the label
-function rowAmount(money: MoneyFormatter, r: ImportQueuedEventDto): string {
-  const format = (amount: string) => money.exact(amount, codeCurrency(r.currency), { extraDigits: true })
+// a queue row carries only the ISO code: a currency Econumo knows by that code is
+// shown like every other amount (its symbol, the user's number format), any
+// other one is labelled by its code
+function rowAmount(money: MoneyFormatter, r: ImportQueuedEventDto, currencies: CurrencyLike[] | undefined): string {
+  const known = currencies?.find((c) => c.code === r.currency)
+  const format = (amount: string) => money.exact(amount, known ?? codeCurrency(r.currency), { extraDigits: true })
   return r.type === 'expense' ? format(sub('0', r.amount)) : money.signed(r.amount, format)
 }
 
 function QueueRow({ row, action, cardName }: { row: ImportQueuedEventDto; action: ReactNode; cardName?: string }) {
   const { t } = useTranslation()
   const money = useMoneyFormat()
+  const { data: currencies } = useCurrencies()
   const openTransactionModal = useUiStore((s) => s.openTransactionModal)
   const origin = usePullOrigin(row)
   const pull = origin.pull
@@ -86,7 +91,7 @@ function QueueRow({ row, action, cardName }: { row: ImportQueuedEventDto; action
           {cardName ? `${cardName} · ` : ''}{formatDateTime(parseDateTime(row.postedAt))} · {reasonText(t, row, pull)}
         </span>
       </button>
-      <div className={`shrink-0 ${row.type === 'expense' ? 'text-expense' : 'text-income'}`}>{rowAmount(money, row)}</div>
+      <div className={`shrink-0 ${row.type === 'expense' ? 'text-expense' : 'text-income'}`}>{rowAmount(money, row, currencies)}</div>
       {action}
     </div>
   )
@@ -111,9 +116,10 @@ export function ToReviewSection({ queued }: { queued: ImportQueuedEventDto[] }) 
 
   const sourceOf = (row: ImportQueuedEventDto) => sources.find((s) => s.id === row.sourceId)
   const cardOf = (row: ImportQueuedEventDto): ImportCardDto =>
+    // a queued row is already in the ledger, so the stand-in counts it: it has synced
     sourceOf(row)?.cards.find((c) => c.externalAccountId === row.externalAccountId) ?? {
       externalAccountId: row.externalAccountId, externalName: row.externalAccountId, externalCurrency: row.currency,
-      state: 'unmapped', accountId: '', queuedCount: 0, tapCount: 0, lastSeenAt: '',
+      state: 'unmapped', accountId: '', queuedCount: 1, tapCount: 1, lastSeenAt: '',
     }
   const accountName = (id: string) => accounts.find((a) => a.id === id)?.name ?? ''
 

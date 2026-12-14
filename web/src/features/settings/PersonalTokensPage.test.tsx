@@ -8,6 +8,7 @@ import { enUS } from 'react-day-picker/locale'
 import { server } from '@/test/msw'
 import { formatDate } from '@/lib/datetime'
 import { expiresAtFrom, PersonalTokensPage } from './PersonalTokensPage'
+import { parseUtcDateTime } from './securityFormat'
 
 const pat = {
   id: '01890000-0000-7000-8000-00000000d001',
@@ -141,7 +142,7 @@ it('picks a custom expiry from the calendar and shows it on the chip', async () 
   expect(screen.getByRole('button', { name: formatDate(tomorrow) })).toBeInTheDocument()
 
   await user.click(screen.getByRole('button', { name: 'Create token' }))
-  await waitFor(() => expect(body).toEqual({ name: 'CI', scope: 'full', expiresAt: `${formatDate(tomorrow)} 23:59:59` }))
+  await waitFor(() => expect(body).toEqual({ name: 'CI', scope: 'full', expiresAt: expiresAtFrom('custom', formatDate(tomorrow)) }))
 })
 
 it('requires a name', async () => {
@@ -173,8 +174,9 @@ it('expiresAtFrom computes UTC datetimes from choices', () => {
   expect(expiresAtFrom('d30', '', now)).toBe('2026-08-09 12:00:00')
   expect(expiresAtFrom('d90', '', now)).toBe('2026-10-08 12:00:00')
   expect(expiresAtFrom('d365', '', now)).toBe('2027-07-10 12:00:00')
-  expect(expiresAtFrom('custom', '2030-01-01', now)).toBe('2030-01-01 23:59:59')
   expect(expiresAtFrom('never', '', now)).toBeNull()
+  // the list renders local time: a custom date reads back as the picked day in any timezone
+  expect(formatDate(parseUtcDateTime(expiresAtFrom('custom', '2027-01-15', now)!))).toBe('2027-01-15')
 })
 
 it('offline with nothing loaded on this device, the token list says so instead of an empty or loading page', async () => {

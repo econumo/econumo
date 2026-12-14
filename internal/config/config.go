@@ -61,7 +61,7 @@ type Config struct {
 	CurrencyUpdateIntervalDays int      // ECONUMO_CURRENCY_UPDATE_INTERVAL: days between in-process rate refreshes; 0 (default) = off (requires OPEN_EXCHANGE_RATES_TOKEN)
 	InactiveUserMonths         int      // ECONUMO_INACTIVE_USER_MONTHS: default 30-day months without activity before a user is marked for deletion; 0 (default) = never
 	UserDeletionDays           int      // ECONUMO_USER_DELETION_DAYS: days from the mark to deleting the user's data; 0 (default) = never automatically
-	InactiveUserExclude        []string // ECONUMO_INACTIVE_USER_EXCLUDE: normalized emails the inactivity job never marks
+	InactiveUserExclude        []string // ECONUMO_INACTIVE_USER_EXCLUDE: normalized emails or `*` patterns the inactivity job never marks
 
 	// SimpleFINDisabled is ECONUMO_IMPORT_SIMPLEFIN (default true) inverted, so a
 	// zero Config in tests keeps SimpleFIN on. Apple Wallet import, import

@@ -17,6 +17,13 @@ func TestNormalizeScientificNotation(t *testing.T) {
 		"-2.5e-4":  "-0.00025",
 		"1e-8":     "0.00000001",
 		"1e-9":     "0", // below scale 8 -> truncates to 0
+		// SQLite returns large NUMERIC amounts as floats; the cents must survive.
+		"1.2345678901e+08":   "123456789.01",
+		"9.999999999e+07":    "99999999.99",
+		"1.234567891e+07":    "12345678.91",
+		"-1.2345678901e+08":  "-123456789.01",
+		"1.23456789012e+11":  "123456789012",
+		"1.2345678901234e-3": "0.00123456",
 	}
 	for in, want := range cases {
 		if got := NewDecimal(in).String(); got != want {

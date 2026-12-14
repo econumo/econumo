@@ -123,7 +123,8 @@ navigation (single-pane vs sidebar).
       confirmation, submitting that same code again is refused the same way and
       login still proceeds.
 - [ ] Language badge/selector on the login page switches the auth UI language
-      and persists.
+      and persists; signing in then stores that language (the browser's when
+      none was picked) as the account's language, replacing the stored one.
 - [ ] 📱 With Google/Apple/SSO configured: "Continue with…" buttons appear on
       both `/login` and `/register`, on desktop and mobile; sign-in through
       each provider completes and lands the user in the app.
@@ -269,6 +270,18 @@ navigation (single-pane vs sidebar).
 - [ ] A freshly registered user's answers are saved: after
       Save and continue on Categories and Accounts, a reload keeps those steps checked
       and opens Budget & plan; finishing it completes onboarding.
+- [ ] A reload on Categories, Accounts or Budget & plan before Save and continue
+      brings back exactly what was typed or arranged: on Categories the order
+      after a drag, renamed, removed (all of them included) and added rows,
+      text left in "Add your own", icon picks and Archive / Restore on existing
+      categories; on Accounts typed rows (a blank one included), raw balance
+      text, a removed Cash row staying removed, currency and icon picks,
+      balances typed into existing accounts and Archive / Restore; on Budget &
+      plan the typed amounts, cleared and zeroed ones included. Save and
+      continue after the reload creates every row once (also after a save that
+      failed, then a reload and a retry). Completing onboarding or signing out
+      clears what was kept; another user signing in on the same browser starts
+      from the defaults.
 - [ ] 📱 A screen reader announces the page heading "Getting started" and each
       step with its state ("Categories, done", "Accounts, skipped"); each phone
       bar segment is a comfortable (24px tall) tap target.
@@ -765,7 +778,8 @@ navigation (single-pane vs sidebar).
 
 ## 4. Accounts & folders
 
-- [ ] 📱 Create account from the sidebar and from Settings → Accounts: name,
+- [ ] 📱 Create account from Settings → Accounts (and, on the desktop, from the
+      sidebar's "Add account", offered only while the user has no accounts): name,
       starting balance (calculator input accepts a formula, e.g. `100+23.5`),
       currency, icon. Balance shows correctly in the sidebar and account page.
 - [ ] 📱 New account dialog: the balance field is empty with a grey `0`
@@ -816,7 +830,7 @@ navigation (single-pane vs sidebar).
       being cut off; the footer text steps down on its own, so a shared account's avatars
       never shrink the balance, and only on the narrowest phone, beside several avatars,
       is the footer text cut with "…" (the full text on hover). A card exactly at its limit whose stored balance carries float noise
-      (-1000.00000001) shows a grey, not red, strip. No tile shows a warning icon.
+      (-1000.00000001) counts as 100% used, not over: an amber, not red, strip. No tile shows a warning icon.
 - [ ] Desktop sidebar: a card with a limit names it as the phone tile does, without a
       currency symbol: "−$300.00 · limit 1K" (no "left" amount), with the part after the
       dot in a lighter grey than the balance; a checking account below 0 reads
@@ -952,10 +966,12 @@ navigation (single-pane vs sidebar).
 
 ## 5. Transactions
 
-- [ ] 📱 Create expense / income / transfer from the account page and via the
-      global add button: date picker, amount (formula), category & payee
-      selects with **create-on-type** inline creation, tags & labels chips,
-      description.
+- [ ] 📱 Create expense / income / transfer from the account page (its Add
+      transaction button; on a phone its add button at the bottom) and through the
+      reminder link `/?add=transaction` (opens an empty form with no default
+      account; there is no global add button): date picker, amount (formula),
+      category & payee selects with **create-on-type** inline creation, tags &
+      labels chips, description.
 - [ ] 📱 Add transaction, unsaved work: enter an amount or description, then Cancel
       or reload the page, and reopen Add transaction within 2 minutes: the form opens
       empty with a one-line suggestion naming the amount and account. Restore brings
@@ -967,8 +983,9 @@ navigation (single-pane vs sidebar).
 - [ ] 📱 On an account page, add an expense/income after picking a different
       account: a bottom "Switch to <account>" bar appears and opens that
       account. Adding to the open account shows no bar. A transfer shows the
-      bar for its "To" account, or for its "From" account when it does not
-      touch the open account; a transfer into the open account shows none.
+      bar for its "To" account, also when it touches neither side of the open
+      account (users usually act on the account that received the money); a
+      transfer into the open account shows none.
 - [ ] 📱 In Add/Edit transaction, click the calendar's month or year header to
       jump directly to a past or future month/year, then select a day. Browsing
       months/years leaves the transaction date unchanged until a day is selected;
@@ -1013,9 +1030,10 @@ navigation (single-pane vs sidebar).
 - [ ] Edit a transaction (amount, category, date, account) → balances and
       budget figures update everywhere (sidebar, account header, budget table).
 - [ ] Delete from row menu and from preview dialog → confirm → balance updates.
-- [ ] Preview dialog: read-only cards; edit/delete hidden when the caller lacks
-      write access (see sharing suite); "make recurring" pre-fills the
-      recurring dialog.
+- [ ] Preview dialog: read-only cards; when the caller lacks write access
+      (a view-only share, see sharing suite) Edit, Delete and Make recurring
+      are shown disabled (greyed, not hidden) and do nothing; with write access
+      "make recurring" pre-fills the recurring dialog.
 - [ ] 📱 Long multi-line note with links (over 255 characters, e.g. several
       pasted shop links on separate lines): saves on SQLite and PostgreSQL
       alike (no Internal Server Error, nothing in the Inbox's "Not saved"),
@@ -1050,21 +1068,21 @@ navigation (single-pane vs sidebar).
       CSV, or Getting started's "Import a file" link): titled "Import transactions".
       On a desktop it is one wide dialog in two panes: on the left the title,
       the file (name and "N rows"; before a file "No file yet"), the
-      steps Account, Date, Amount, Category, Description, Payee, Extra
-      details, Check and import as a vertical list, and at the bottom "N
+      steps Account, Date, Amount, Category, Description, Payee, Tags &
+      labels, Check and import as a vertical list, and at the bottom "N
       transactions ready · M left out"; on the right "Step 2 of 8 · Date" ("of
       7" when Tags & labels is skipped), the step's question as a
       heading with ✕ at the dialog's top-right corner, its answers, and Back / Continue (Import on the last step;
       no Back on Account). Your file accepts a .csv picked or dropped; a file
       over 10 MB says "This file is larger than 10 MB", an empty one "This file
-      is empty", a non-CSV one "This file couldn't be read as a spreadsheet
-      (CSV)", and each stays on Your file (the file step keeps "CSV" because
-      banks name their export that way). No step body, question or step-list
+      is empty", a non-spreadsheet one "This file couldn't be read as a
+      spreadsheet (CSV or Excel)", and each stays on Your file (the file step
+      keeps "CSV" because banks name their export that way). No step body, question or step-list
       summary uses the words "column", "header", "mapping", "field" or "CSV",
       in any of the 11 languages. Answer first: a step with an answer (one an
       Econumo export or the AI gave, or one the user picked: Account's
-      per-row option, Date, Amount, Category, Description, Payee, Extra
-      details) opens on the
+      per-row option, Date, Amount, Category, Description, Payee, Tags &
+      labels) opens on the
       answer as a settings-style row (a rounded box): the answer in plain words
       about the money — Date "Nov 3, 2026 · Nov 5, 2026 · Nov 7, 2026 …",
       Amount "−€12.50 · +€2,500.00 · −€4.99 …" (income green), Category
@@ -1132,7 +1150,7 @@ navigation (single-pane vs sidebar).
       2026", "−12.50 · +2,500.00", "Strata · Interest", "REWE Markt Berlin",
       "WealthSimple · ICBC", "With tag", "12 to import · 1 left out";
       "None" for a Category or Payee left out; never a header name). An
-      optional step (Category, Description, Payee, Extra details) nothing has
+      optional step (Category, Description, Payee, Tags & labels) nothing has
       answered yet reads "Not chosen yet" in grey italics until it is answered
       or left (then "None" / "No description"). A
       step turns into a green check only once the user has been on it and left
@@ -1258,10 +1276,11 @@ navigation (single-pane vs sidebar).
       label named like a tag "Left out: already a
       tag", and the row imports without it. The imported rows carry exactly
       those values.
-- [ ] 📱 Check and import: three tiles, Transactions, Categories and Payees
-      (the distinct names of the rows that will be imported, as in the "in your
-      file" lists; under each "N new", "already exist" or a dash when the file
-      has none), then "first date to last date" in the UI language's
+- [ ] 📱 Check and import: four tiles, Transactions, Accounts, Categories and
+      Payees (Accounts counts the accounts the rows land in; the other three
+      count the distinct names of the rows that will be imported, as in the "in
+      your file" lists; under each name tile "N new", "all existing" or a dash
+      when the file has none), then "first date to last date" in the UI language's
       date format ("Nov 3, 2026" in English, "03.11.2026" in German, never
       ISO) and, when rows will be skipped, "N will be skipped (reason: count)".
       Below, the transactions as they will be added, in file order: day and
@@ -1629,12 +1648,13 @@ items marked so, once with `ECONUMO_IMPORT_SIMPLEFIN=false`.
       available; SimpleFIN stays hidden, `/settings/simplefin` shows the
       not-found page (configured bridges still show, see §5d). Apple Wallet
       has no switch: a leftover `ECONUMO_IMPORT_APPLE_WALLET=false` in the
-      environment changes nothing, and `econumo-config.js` carries no
-      `IMPORT_APPLE_WALLET` key.
+      environment changes nothing, and `econumo-config.js` carries
+      `"IMPORT_APPLE_WALLET": true` (false only in desktop mode).
 
-- [ ] Settings → Data group has two rows 📱: "Import & export" (only the CSV
-      import/export rows; "Import file" opens the import wizard, with AI on or off) and "Apple Wallet" (its own page;
-      back returns to Settings), followed by "Clear cache and reload" as the
+- [ ] Settings → Data group 📱 lists, in order: "Import & export" (only the CSV
+      import/export rows; "Import file" opens the import wizard, with AI on or off), "Apple Wallet" (its own page;
+      back returns to Settings), then SimpleFIN (while it is on), one row per
+      configured bridge, and "Import rules", followed by "Clear cache and reload" as the
       group's last row on the Settings page itself (not inside Import & export).
 - [ ] Before connecting 📱: the Apple Wallet page explains the feature, lists
       what is needed (an iPhone with Apple Pay, the Shortcuts app, about 5
@@ -1664,11 +1684,11 @@ items marked so, once with `ECONUMO_IMPORT_SIMPLEFIN=false`.
       from the older guides carry over (both install steps → step 1, the
       run-once step → step 2).
 - [ ] Step 1 (button label in the shortcut's exact lower-case name,
-      `econumo`): on an iPhone, once `WALLET_SHORTCUT_ICLOUD_URL` is set, it
-      opens the iCloud link, Shortcuts shows "Add Shortcut" and the home-screen
-      app stays where it was (no relaunch); "Download the file instead" opens
-      the served file as a fallback. Without an iCloud link, and on a desktop,
-      the button downloads `econumo.shortcut` in a new window 📱. The v1
+      `econumo`): `WALLET_SHORTCUT_ICLOUD_URL` is a constant, so on every
+      device (desktop included) the button opens the iCloud link in a new tab;
+      on an iPhone Shortcuts shows "Add Shortcut" and the home-screen
+      app stays where it was (no relaunch). The "or download" link beside it opens
+      the served `/shortcuts/econumo.shortcut` as a fallback 📱. The v1
       files (`econumo-wallet-v1.shortcut`, `econumo-setup-v1.shortcut`) are
       no longer served (not found), while an already installed v1 automation
       still imports.
@@ -1828,13 +1848,13 @@ items marked so, once with `ECONUMO_IMPORT_SIMPLEFIN=false`.
       sources whose last sync failed/partially failed + failed imports + queued
       imports + suggested rules; skipped rows are not
       counted.
-- [ ] Inbox page 📱: sections appear in order Due, To review, Suggested rules, Sync problems, Failed imports, Skipped (collapsed), Sharing; empty sections are hidden; with
+- [ ] Inbox page 📱: sections appear in order Scheduled transactions (the Due section: due recurring payments), To review, Suggested rules, Sync problems, Failed imports, Skipped (collapsed), Sharing; empty sections are hidden; with
       nothing pending it reads "All caught up". On desktop the heading has no
       breadcrumb above it (the Inbox is not part of Settings).
 - [ ] Inbox clears itself 📱: accepting/declining an invite, importing/skipping
       every queued row, and a successful re-sync each remove the item and lower
       the badge without a reload.
-- [ ] Inbox Due section 📱: every recurring template whose next payment is today
+- [ ] Inbox Due section (titled "Scheduled transactions") 📱: every recurring template whose next payment is today
       or earlier, on an account I own or that is shared with me with write
       access (whoever created it), is listed oldest first; each row names its
       account and schedule and reads "Today" or "Overdue · <date>" (red).
@@ -1867,6 +1887,9 @@ items marked so, once with `ECONUMO_IMPORT_SIMPLEFIN=false`.
       description, posted date); saving posts `import-queued-event` — the row
       leaves the Inbox and the transaction is created with the glyph; Skip moves
       a row to the Inbox's collapsed Skipped section, Restore brings it back.
+      Row amounts use the currency's symbol and the user's number format when
+      Econumo knows the currency code ("−£8.00", "+$100.00", never "−GBP 8");
+      a code Econumo does not know is shown as the code itself.
 - [ ] Inbox's Suggested rules section 📱 (server with `ECONUMO_AI_DSN`, after new
       imported transactions): under the section title a muted hint reads "AI-suggested rules for
       automatically imported transactions. Tap one to review and save it."; each row shows the
@@ -2094,8 +2117,8 @@ Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fr
       not the "create a passphrase" form.
 - [ ] Connected page layout 📱: the sync card has the source name and last-synced time
       over a divider, then "Sync now" and, before the first sync, "From" with a calendar
-      date picker (a sheet on a phone); after it, "Syncs transactions since <date>" (3 days
-      before the last sync) with a "Change" link that opens the picker, back to the text
+      date picker (a sheet on a phone); after it, "Syncs transactions since <date>" (30 days
+      back, or 3 days before the last sync when that is earlier) with a "Change" link that opens the picker, back to the text
       after the next sync; "Import history" is a card row with a chevron (shown once a run
       exists); a bridge account with nothing queued shows its currency, not "0 to
       review"; only Reconnect and the red "Disconnect SimpleFIN" sit centered at the
@@ -2114,16 +2137,25 @@ Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fr
       toasts "{n} imported, {m} matched, {s} skipped"; the imported transactions
       carry the Imported badge and their provenance sheet names the SimpleFIN
       source.
-- [ ] Mapping a SimpleFIN account onto an account in another currency (USD bank →
-      EUR account) is refused with "The currency of this imported account does not
-      match the selected account."
+- [ ] Mapping a never-synced SimpleFIN account onto an account in another currency
+      (USD bank → EUR account): picking the EUR account shows "This bank account is in
+      USD. Its amounts will be converted to EUR, the currency of this account." under
+      the picker, and Map still maps; the first sync then imports converted amounts.
+      Picking a USD account, or a bank account that reports no currency, shows no
+      such line. 📱
+- [ ] Once that SimpleFIN account has synced, remapping it onto an account in another
+      currency is refused with "The currency of this imported account does not match
+      the selected account." (the dialog shows no conversion line then).
 - [ ] "Sync now" pulls new transactions for a mapped account; a fully completed
       run toasts "{n} imported, {m} matched" (a partial or failed run shows no
       toast — the run summary card is the only record of it).
 - [ ] Sync with a "From" date after today, or a range longer than 400 days, is
       accepted by the form (there is no client-side check) but rejected by the
       server (`import.sync_range_invalid`) and surfaced as a toast; "From"
-      (after "Change" once synced) defaults to 3 days before the last sync (30 days back before the first).
+      (after "Change" once synced) defaults to 30 days back, or to 3 days before the last
+      sync when that sync is older (a sync 2 days ago still syncs 30 days; one 50 days ago
+      syncs 53), never more than 399 days back. The sidebar's automatic sync uses the
+      same window.
 - [ ] Sync twice with the same window: the second run reports 0 imported, 0
       matched (exact duplicates are skipped) and the last-synced timestamp
       advances.
@@ -2253,13 +2285,15 @@ Preconditions: at least one import source with a completed run (§5a or §5b) wh
 - [ ] Prompt → "Create rule" → "Apply": the matching unedited transactions in
       that import take the category; "N skipped (you've edited these)" names
       the edited ones and the "Also update the N transactions you edited"
-      checkbox is off by default. Ticking it rewrites them too.
+      checkbox is off by default. Ticking it rewrites them too. Counts use
+      singular and plural: "Also update the 1 transaction you edited".
 - [ ] After applying to the run, the "Also apply to all your imports?" step
       shows its own count across every provider; "Apply to all imports" updates
       the older imports from any source, "Done" leaves them alone. "Not now" on
       the first step creates nothing. A transaction with no run (an Apple
       Wallet tap imported straight away) gets one step: "Apply this rule to N
-      matching transactions across your imports?". Rules created from the
+      matching transactions across your imports?" ("1 matching transaction"
+      when there is one). Rules created from the
       prompt or the Import rules page apply to imports from every provider.
 - [ ] The live "Matches N transactions" line (prompt, suggestion editor, Import
       rules editor) counts every transaction the rule matches, also the ones it
@@ -2372,8 +2406,13 @@ Run the section once with SimpleFIN on; run the items marked **(SimpleFIN off)**
       no request.
 - [ ] Mapping 📱: the "Map" button on Example's "Checking" (read aloud as "Map to account
       Checking"; the Inbox group's link reads "Map to account") opens the account picker and maps it
-      (USD account), Remap, Unmap and Ignore work as on SimpleFIN's page. Mapping onto an
-      account in another currency is refused with the currency message.
+      (USD account), Remap, Unmap and Ignore work as on SimpleFIN's page. Before the first
+      sync, picking an account in another currency (Example's USD "Checking" → a EUR
+      account) shows "This bank account is in USD. Its amounts will be converted to EUR,
+      the currency of this account." and still maps (the first sync imports 4.50 as the
+      converted amount); an ignored, never-synced account mapped instead warns the same
+      way. Once the account has synced, remapping onto another currency is refused with
+      the currency message.
 - [ ] Sync from the page 📱: Sync now on Example's page imports the mapped account's
       transactions and toasts "N imported, M matched"; the page then reads "Last synced …"
       and "Syncs transactions since <date>". A second sync of the same window imports 0.
@@ -2735,21 +2774,27 @@ and on tablet/phone only with a hardware keyboard.
 
 ## 8. Currencies
 
-- [ ] "My currencies" vs "Global currencies" tabs; enable/disable one currency;
-      bulk enable-all/disable-all. Only executable when server-side global
-      currencies exist (rates fetched); a fresh DB has just the locked USD.
+- [ ] Settings → Currencies is one page with two sections, no tabs and no
+      bulk toggle: "My currencies" (the user's custom currencies, each with an
+      Edit/Delete menu, no switch) and "Econumo currencies" (a switch per row
+      that enables/disables that currency). The switches are only executable
+      when server-side global currencies exist (rates fetched); a fresh DB has
+      just the locked USD.
 - [ ] Base currency and profile currency rows are locked with a reason.
 - [ ] Create a custom currency (name, code, symbol, fraction digits, rate);
-      it becomes usable for accounts; edit it; delete it (soft delete —
-      accounts/transactions in it keep resolving symbol and rate).
+      it becomes usable for accounts; edit it. Deleting a custom currency an
+      account uses is refused ("Currency is in use and cannot be deleted",
+      shown above the list) and it stays; deleting an unused one removes it
+      from the list (a soft delete: the row is kept with `is_deleted` = 1).
 - [ ] Rates caption shows the rate and the SPA converts non-base balances in
       totals (sidebar total).
 - [ ] Change profile default currency (Settings → Profile) → totals update.
 
 ## 9. Budgets — table & plan
 
-- [ ] 📱 Create a budget: name, currency, ≥1 owned account required; appears in
-      the sidebar; becomes default when first/chosen.
+- [ ] 📱 Create a budget (Settings → Budgets & Plans → Create budget): name,
+      currency, ≥1 owned account required; appears in the Budgets & Plans list
+      (the sidebar has no budget list); becomes default when first/chosen.
 - [ ] 📱 New user with no budget: the Budget page offers "Add account" while
       there are no accounts; once one account exists it offers "Create a
       budget" right away, with no categories needed.
@@ -2894,6 +2939,11 @@ and on tablet/phone only with a hardware keyboard.
       new account shows as a savings row of this budget.
       Regression: an income folder must stay under Income after a reload,
       also after New envelope created an envelope in it.
+      The structure is the owner's and admins': a partner with the `user`
+      role on a shared budget gets no New envelope, Create folder, Change
+      currency or Move to folder…, and no drag to reorder; they set planned
+      amounts and post comments. The server refuses their structure writes
+      too (create/update envelope, folder writes, moves, element currency).
       A guest (or anyone on an archived budget) gets no structure actions:
       only Edit, Archive, Merge into… and Delete where they own the item. No menu offers Show transactions:
       a row's transactions open from its Spent / Received / Saved figure.
@@ -2949,8 +2999,12 @@ and on tablet/phone only with a hardware keyboard.
       Saved open the transactions dialog (income Uncategorized too);
       Balance, Total savings and the Income line match the Plan grid's
       figures for the same month.
-- [ ] Element visibility rule: a category/tag/envelope with **either** spending
-      or a limit (incl. carried over) is visible; with neither it is not.
+- [ ] Element visibility rule: an active category or envelope always shows,
+      in the Budget view and the Plan (a new expense category with no spending
+      and no limit is listed); a tag shows only with **either** spending or a
+      limit (incl. carried over and a plan of 0), so an unused tag without a
+      plan is hidden; an archived category/tag/envelope shows only with
+      spending or a non-zero limit.
 - [ ] Set a limit via the inline editor on a budgeted amount (desktop) or the
       item sheet's "Set budget" (tablet and phone); formula input; limit shows
       immediately and carries into the next period per rules.
@@ -3042,8 +3096,8 @@ and on tablet/phone only with a hardware keyboard.
       transactions of member categories aggregate under the envelope; edit
       membership; delete envelope returns categories to top level.
 - [ ] Envelope in a shared budget whose currency is the owner's custom
-      currency: the partner (a member with the `user` role) creates an envelope
-      keeping the dialog's default currency (the budget's) and it is saved in
+      currency: an admin partner creates an envelope
+      from the UI (Expenses line ⋮ → New envelope) keeping the dialog's default currency (the budget's) and it is saved in
       that currency; editing another envelope to the budget's currency also
       saves. Picking the owner's custom currency for an envelope is refused
       only when it is not the budget's currency.
@@ -3086,8 +3140,10 @@ and on tablet/phone only with a hardware keyboard.
       With the edge focused, ← / → resize it in small steps without moving
       the grid's selection; a double-click resets it to the default width.
 - [ ] 📱 Plan window at the edges: with the budget's start month selected
-      the grid has no history column and starts at the start month; a budget
-      with an end month stops at its end month (no columns after it); when
+      the grid has no history column and starts at the start month; a
+      completed (ended) budget shows only months up to its end month: no
+      columns after it (a budget shorter than the window shows fewer columns,
+      never empty or later ones), and no month after the end is editable; when
       only one month fits (a narrow window) the single column is the selected
       month. Resizing the window adds/drops future columns without
       changing the selected month; at about 1280px 4–5 months show and the
@@ -3111,9 +3167,9 @@ and on tablet/phone only with a hardware keyboard.
       selected; later months show the plan alone. An unplanned month shows a blank plan (never 0.00) and no "·";
       a planned month with no actual yet shows `— · 55` (a muted dash, not a
       link); a month with neither an actual nor a plan is blank, never
-      `0.00`. A plan set to 0 likewise stays blank (no `— · 0.00`) while the
-      month's actual or savings balance is zero or not shown (later months);
-      next to a non-zero actual/balance it reads `12 · 0.00`. Income: received · planned;
+      `0.00`. A plan set to 0 is a plan (#394) and shows `0.00`: alone in a
+      later month, `— · 0.00` next to a zero actual, `12 · 0.00` next to a
+      non-zero actual/balance; only an empty plan is blank. Income: received · planned;
       savings: balance · planned (see the Savings section item); expenses:
       spent · budget. No bold anywhere in
       the grid. There is no `$` column and no per-cell balance line; a row in
@@ -3151,7 +3207,11 @@ and on tablet/phone only with a hardware keyboard.
       accounts),
       Total savings (only with savings accounts), then a sticky Balance at the
       bottom (no bold on the current month; a negative balance is red). Past
-      and current months show actuals, future months the projection.
+      months show actuals; the current and future months' Income and
+      Expenses lines are the sum, row by row, of the larger of actual and plan
+      (an archived row counts its actual), so a current month with Food spent
+      160 of a 100 plan and Car spent 0 of a 500 plan reads 660 for those two
+      rows, not the 160 actual; Balance chains on the same figures.
 - [ ] Plan totals, desktop: hovering the "Transfers outside budget" and Balance lines
       shows their tooltips; clicking a past or current month's "Transfers outside budget"
       figure opens that
@@ -4152,9 +4212,8 @@ a second budget member account in USD, before running these.
       The "Loan" card (no Edit button) lists first Balance today (the amount owed
       now · the rate in force, e.g. "CA$588,465.22 · 3.69%"; the amount alone for
       a Return-by-a-date debt; no such row once paid off), then Borrowed (the amount · the start
-      date), payment · repeats, next payment, Last payment, Paid extra and
-      Planned extra (no interest, Owed now, Left to pay or Currency row; interest
-      stays in the payments table). Last payment is where the budget's plans
+      date), payment · repeats, next payment, Last payment, Total paid, Interest paid, Principal paid, Paid extra and
+      Planned extra (no Owed now, Left to pay or Currency row). Last payment is where the budget's plans
       end the loan: plan an extra payment and it moves earlier, with
       "contract: <date>" beside it in grey; with no extras it is the
       contract's last payment date alone. Paid extra is what the payments went
@@ -4168,8 +4227,14 @@ a second budget member account in USD, before running these.
       until its day; with nothing extra it reads 0.00 (not hidden). Planned
       extra is what the budget plans above the regular payment from now on
       (0.00 with no plans); it appears only once the plans have loaded and
-      stays hidden offline with nothing loaded before;
-      below it the
+      stays hidden offline with nothing loaded before. Total paid,
+      Interest paid and Principal paid (before Paid extra) are the sums of the
+      payments dated up to today (Total paid = Interest paid + Principal
+      paid; with the payments $100.00 = $10.00 + $90.00 and $100.00 = $5.50 +
+      $94.50 they read $200.00, $15.50, $184.50; a future-dated payment is
+      listed below but not counted until its day; 0.00 with no payments); a
+      Return-by-a-date debt shows Total paid only and a debt not set up none
+      of them (its top card has "Paid so far"); below it the
       payments (Date / Payment / Interest / Principal / Balance, newest
       first; Balance is what was owed after that payment, the newest one
       matching the Balance tab's balance today when it is not dated after
@@ -4276,8 +4341,12 @@ a second budget member account in USD, before running these.
 - [ ] Budgets list (Settings → Budgets): set default, open, edit (name +
       accounts replace-set), delete with confirm.
 - [ ] **Accounts membership**: adding/removing accounts in edit; an account
-      with transactions inside the budget window since the start of the
-      current month cannot be removed (clear error); hidden-accounts note and
+      may leave a budget only while it has no transactions between the
+      budget's start and the caller's current month (transactions in the
+      current month or later do not hold it; for a completed budget the window
+      ends with its end month); otherwise removal is refused with "This account
+      has transactions in past months and can no longer be removed from the
+      budget"; hidden-accounts note and
       included counter are correct (never "N of M" with N>M).
 - [ ] **Duplicate** (clone): name pre-fills with a localized "(copy)" suffix;
       deep copy with/without plans from a chosen start month (a savings
@@ -4293,8 +4362,10 @@ a second budget member account in USD, before running these.
       participant, and all member accounts (the former owner's included) carry
       over. A "Can edit"/read-only participant is offered neither action.
 - [ ] **Complete**: sets end month; optionally continues with a copy (+ plans,
-      new name). Ended budget: period strip clamps at end month, set-limit
-      refuses later periods.
+      new name). Ended budget: period strip clamps at end month, the Plan grid
+      shows no month after it (see Plan window at the edges), and set-limit
+      for a period outside the budget's range (before its start or after its
+      end month) is refused (HTTP 400).
 - [ ] **Archive**: archived budget is hidden from the main list (archived
       section toggle reveals it) and is read-only — every write is refused
       with the "budget archived" error except unarchive/delete/sharing-exit
@@ -4320,7 +4391,8 @@ and no budget in any report.
       double-click renames (blank name goes back to the generated title:
       report name, then the selected row and "2026 vs 2025" in Compare);
       close removes it and a last closed tab leaves one New tab; drag
-      reorders; Duplicate copies a tab next to it. At 12 tabs "+" is
+      reorders (Duplicate exists only in the phone pill menu, below; a
+      desktop tab has no right-click or Shift+click menu). At 12 tabs "+" is
       disabled with "Up to 12 tabs". Desktop tabs are underlined text like
       the Budget / Plan switch; the × shows on hover; renaming keeps the
       tab's width (the field grows only as the name does).
@@ -4583,7 +4655,8 @@ User C sees none of it.
 **Connections**
 - [ ] 📱 A generates an invite code; B accepts it via the dialog → both see the
       connection with avatars; wrong/expired code → clear error; rate limiting
-      after repeated bad codes (429 toast).
+      after repeated bad codes: the 429's "Too many attempts. Try again
+      later." shows inline under the code field (not a toast).
 - [ ] Delete the connection (confirm) → shared grants are revoked on both
       sides.
 - [ ] 📱 A read-only account (trial ended, or `user:set-access <email> readonly`) removes a
@@ -4624,14 +4697,17 @@ User C sees none of it.
       and A's categories/payees/tags resolve on B's side immediately (no
       "Uncategorized" rows, no stale caches).
 - [ ] Decline works (with confirm) and removes the pending invite.
-- [ ] Role behavior: `guest` = read-only (no add/edit/delete transaction
-      controls anywhere — row menu, preview, FAB); `user` can write
+- [ ] Role behavior: `guest` = read-only (no add transaction button, no row
+      ⋮ menu; the transaction preview, desktop dialog and phone sheet, shows
+      Edit, Delete and Make recurring disabled (greyed), not hidden); `user` can write
       transactions; `admin` can also edit the account. Verify on desktop
       dropdowns AND mobile bottom sheets.
 - [ ] B as `admin` ("Full control") renames the shared account and changes
       its balance: Save succeeds (no "Access denied"), A sees the new name,
       and the balance correction lists B as its author. Saving with a custom
-      currency only B holds is refused ("Currency is not available").
+      currency only B holds is refused: the server's "Currency is not
+      available" shows as a toast and the dialog stays open with the
+      entered values.
 - [ ] Shared account shows the owner's avatar/mark in B's sidebar; A sees B's
       avatar on the account's shared stack.
 - [ ] B sees A's categories/payees/tags via the shared account and can use
@@ -4660,11 +4736,17 @@ User C sees none of it.
 
 ## 12. Profile & security settings
 
-- [ ] 📱 Avatar picker: icon + color; persists; shows in sidebar and shared
-      stacks on the partner's side.
+- [ ] 📱 Avatar picker: icon + color; persists; shows in the partner's shared
+      stacks (a shared account's or budget's people) and on the user's
+      transaction rows on the partner's side (there is no avatar in the
+      user's own sidebar).
 - [ ] Name inline edit with validation (length limits).
 - [ ] Default currency picker and language dialog persist (language also
-      server-side — a relogin/other device keeps it).
+      server-side: `users.language` changes with the dialog). Signing in stores
+      the language the signing-in device sends (`Accept-Language`: the login
+      page's language, by default the browser's), so signing in on another
+      device whose browser is in another language switches the stored language
+      (and the emails' language) to that one.
 - [ ] 📱 **Number format** (Settings → Profile → Preferences, right after
       Language): the row's value is a sample in the default currency
       (`$1,234.56`, `1.234,56 €`; a JPY default shows no decimals).
@@ -4740,7 +4822,9 @@ User C sees none of it.
 - [ ] **Personal access tokens** 📱: create with expiry presets + custom date;
       token revealed exactly once with copy button; API call with the PAT
       works (e.g. `GET /api/v1/user/get-user-data`); revoked PAT stops working;
-      list shows last-used/expiry.
+      list shows last-used/expiry. A custom expiry date reads back in the list
+      as the date picked, in any time zone (a browser in Asia/Tokyo or
+      America/Los_Angeles picking 15 Jan 2027 sees "Expires 2027-01-15").
 - [ ] Usage statistics 📱 (Settings → Profile → Preferences, the row after
       Language): the page shows only a plain row with a chevron — no status,
       no switch and no explanation text on the page itself. Tapping it opens
@@ -5044,9 +5128,11 @@ User C sees none of it.
 - [ ] App lock "Forgot PIN?": confirming logs out; logging back in opens
       without a PIN and the Profile row reads Off; the offline queue survives
       as above.
-- [ ] App lock with two users on one browser: user A turns the lock on and logs
-      out; user B logs in and is never asked for a PIN, and B's Profile row
-      reads Off.
+- [ ] App lock sign-out: signing out clears the app lock on this device. User
+      A turns the lock on and signs out; signing back in as A is never asked
+      for a PIN and A's Profile row reads Off. With two users on one browser,
+      user B logging in after A's sign-out is never asked for a PIN either,
+      and B's Profile row reads Off.
 - [ ] App lock fresh login: logging in with a password (or a provider) right
       after a sign-out or a "Set a password" never asks for the PIN in that tab,
       also with "Immediately". Turning the lock on right after a login and then
@@ -5098,6 +5184,11 @@ User C sees none of it.
       marked.
 - [ ] Two connected users both marked inactive; one signs in: after the next
       daily pass the other is no longer in `user:list-pending-deletion`.
+- [ ] Exclude pattern (ECONUMO_INACTIVE_USER_MONTHS=1,
+      ECONUMO_INACTIVE_USER_EXCLUDE=tester+*@example.com): after the daily pass an idle
+      `tester+one@example.com` gets no email and is not in `user:list-pending-deletion`,
+      while an equally idle `other@example.com` gets the email and is listed.
+      `user:mark-deleted tester+one@example.com` still marks it.
 - [ ] Per-user period (ECONUMO_INACTIVE_USER_MONTHS=2): a user who chose 4 months
       (`update-inactivity-period` `{"months": 4}`) and is idle 70 days is NOT marked by
       the daily pass; idle 125 days they are, and the email says 120 days. A user without
@@ -5519,9 +5610,11 @@ phone signed in as the same user.
       again.
 - [ ] Topping up the account resolves the warning: it leaves the Inbox as soon
       as the Inbox refetches (reopen it), without waiting for the next check.
-      Moving the payment more than 3 days ahead does the same;
-      editing its amount or moving it to another day within the window shows
-      the new date, amount and needed amount right away.
+      Moving the payment more than 3 days ahead does the same.
+      Editing its amount shows the new amount and needed amount right away.
+      Moving it to another day within the window makes the warning disappear
+      on the next refetch; it comes back with the new date only after the next
+      two checks (a warning needs two checks at least 4 minutes apart).
 - [ ] A recurring transfer whose recipient account was deleted never shows a
       warning.
 - [ ] A warning is not promoted to the Inbox or sent before the range start
@@ -5583,6 +5676,20 @@ phone signed in as the same user.
       if the removal fails again, Turn on shows an error and nothing is turned on.
 - [ ] 📱 First visit after a deploy that ships a new service worker: the Push sheet's switch
       becomes usable within seconds, once the new worker takes over, without a reload.
+- [ ] First visit ever in a desktop Chromium browser (Chrome, Brave, Edge; DevTools →
+      Application → Service workers → Unregister, then reload): while `/sw.js` installs the sheet
+      shows "Checking…" with the switch disabled, and it becomes usable within seconds without a
+      reload. With no worker at all (a `pnpm dev` build, or one that went redundant) the sheet says
+      "Push notifications aren't ready on this device yet. Reload the page and try again." and
+      the row reads "Not ready on this device"; "This browser can't show notifications." is only
+      for a browser without push support.
+- [ ] Brave with Settings → Privacy and security → "Use Google services for push messaging"
+      off: switching push on asks for the permission, then the switch stays off and the sheet
+      says that Brave can't deliver push notifications while that setting is off (no "Something
+      went wrong" toast). The same text shows in the Inbox/Notifications prompt and on the phone
+      onboarding Notifications step (with Try again and Continue). Another browser whose push
+      service refuses the subscription shows "This browser couldn't reach its push service. Try
+      again later." With the setting on and Brave restarted, Turn on works.
 - [ ] Telegram connected, two push devices on: a warning arrives once on Telegram and
       once on each device, and not again on later checks. With a device removed or signed
       out it gets nothing.
@@ -5717,6 +5824,22 @@ allow up to 5 minutes after the reminder hour. "Today" is the user's own day (th
       link such as `/settings` — the app opens with its data instead of the
       browser's "can't connect" page. `/api/doc` still loads from the server,
       never the app shell.
+- [ ] Service worker install behind a proxy that marks every file `Cache-Control: no-store`
+      (as a Cloudflare cache rule with Browser TTL "Bypass cache" does): in desktop Chrome or Brave with a fresh
+      profile, `/sw.js` reaches "activated and is running" within seconds (not "trying to install"
+      for minutes, then "redundant"), and Cache storage holds one `econumo-shell-…` cache with every
+      shell file.
+- [ ] Repeat visit in a desktop browser with the service worker unregistered (DevTools → Network,
+      "Disable cache" off): the second load takes every `/assets/` file, the icon font
+      `/assets/material-symbols-rounded-….woff2` included, from the disk or memory cache with no
+      download, while `/`, `/econumo-config.js` and `/sw.js` come back `304 Not Modified`. Account
+      and category icons render on the first load and offline (no ligature text in their place).
+- [ ] After a deploy that changes only part of the bundle, the new worker's install (DevTools →
+      Network, the worker's own requests) takes the unchanged `/assets/` files from the disk cache
+      and downloads only the changed ones; Settings → Data → "Clear cache and reload" downloads
+      every shell file again.
+- [ ] `curl -sI <ECONUMO_URL>/health` shows `Cache-Control: no-store`, and through Cloudflare
+      `cf-cache-status` is never `HIT`.
 - [ ] After a deploy, a dev one from `main` included (its version label stays
       `dev`), the next online launch runs the new build with no reinstall:
       Cache storage holds `econumo-config` and a single `econumo-shell-…` cache
@@ -5947,7 +6070,7 @@ allow up to 5 minutes after the reminder hour. "Today" is the user's own day (th
       device is online (stop the server, or block its host): the reload fails,
       and after going offline and reloading the page every account still
       shows its transactions. Once the server is back, the next sync downloads
-      every account again, one request per account.
+      every account again (in requests packed by size).
 - [ ] While a sync is downloading (throttle the network, then edit a
       transaction on another device so an account is re-downloaded), delete a
       category used by transactions of a different account: once the download
@@ -5962,9 +6085,9 @@ allow up to 5 minutes after the reminder hour. "Today" is the user's own day (th
 - [ ] 📱 Settings page → Data group → "Clear cache and reload" (the group's
       last row, after Import & export and the import rows; not on the Import &
       export page; no hint; a refresh icon instead of the arrow, spinning while it
-      runs): no confirmation, the "Reloading all data
-      from the server…" toast appears, every account is downloaded again (one
-      request per account), and the row is disabled until the download
+      runs): no confirmation, the "Clearing the cache and reloading…" toast
+      appears, every account is downloaded again (in requests packed by size:
+      a few small accounts come back in one request), and the row is disabled until the download
       finishes (or first fails); pressing it or holding the sync button again
       meanwhile starts nothing new. Offline, it (and the sync-button hold)
       only shows "You're offline. Clear the cache and reload when you're back online."
@@ -6000,9 +6123,11 @@ allow up to 5 minutes after the reminder hour. "Today" is the user's own day (th
       downgrade shows nothing. Works for a read-only (lapsed) user too (no
       402).
 - [ ] Version label: with `ECONUMO_VERSION=demo-42` set at RUNTIME, the
-      sidebar header and the settings version row both read `demo-42`, while
-      the update notice above still compares the real binary version (so a
-      current build shows no update prompt).
+      sidebar header reads `demo-42`, while the update notice above still
+      compares the real binary version (so a current build shows no update
+      prompt). The Settings footer shows the label only when it is a release
+      version (`vX.Y.Z`): with `demo-42` it reads just "Econumo · API", with
+      `ECONUMO_VERSION=v9.9.9` "Econumo v9.9.9 · API".
 - [ ] Readonly/trial gating (cloud only, `ECONUMO_TRIAL` set): expired user
       gets 402 toasts on writes, subscription banner shows; security actions
       (logout, password, sessions) still work.

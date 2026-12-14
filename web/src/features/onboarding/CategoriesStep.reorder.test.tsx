@@ -6,6 +6,7 @@ import { server } from '@/test/msw'
 import { coreHandlers, fixtureCategories } from '@/test/fixtures'
 import { CategoriesStep, CategoriesStepBody, type ExistingCategory } from './CategoriesStep'
 import { emptyDraft, saveDraft, type CategoryRow } from './draft'
+import { userWith } from './onboardingRoutes.test-utils'
 
 // jsdom has no layout, so dnd-kit cannot complete a drag; this stands in for the drop
 // with a "move up" button per row reporting the order a finished drag would.
@@ -135,7 +136,8 @@ it('a stored order reseeds the rows of a failed submit in that order', async () 
     ],
     categoryOrder: ['k2', 'k1'],
   })
-  server.use(...coreHandlers({ categories: fixtureCategories }))
+  // a user still onboarding: a completed one has its stored progress cleared on fetch
+  server.use(...coreHandlers({ categories: fixtureCategories, user: userWith('') }))
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={queryClient}>

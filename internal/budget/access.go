@@ -49,8 +49,9 @@ func (s *Service) canShare(b *budgetAggregate, userID vo.Id) bool {
 	return err == nil && (r == model.BudgetRoleOwner || r == model.BudgetRoleAdmin)
 }
 
-// canConfigure = owner|admin: budget settings that reshape the budget for
-// every participant (the period start day).
+// canConfigure = owner|admin: settings and structure that reshape the budget
+// for every participant (the period start day, folders, envelopes, element
+// order and currency). A user-role partner plans amounts and comments only.
 func (s *Service) canConfigure(b *budgetAggregate, userID vo.Id) bool {
 	return s.canShare(b, userID)
 }

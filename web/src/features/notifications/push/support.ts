@@ -26,6 +26,26 @@ export function pushSupport(): PushSupport {
   return present ? 'supported' : 'unsupported'
 }
 
+// A worker still installing or waiting to take over, which may answer once it is active.
+export async function upcomingWorker(): Promise<ServiceWorker | null> {
+  try {
+    const registration = await navigator.serviceWorker.getRegistration()
+    return registration?.installing ?? registration?.waiting ?? null
+  } catch {
+    return null
+  }
+}
+
+// Brave turns its push service off unless "Use Google services for push messaging" is on.
+export async function isBrave(): Promise<boolean> {
+  try {
+    const brave = (navigator as Navigator & { brave?: { isBrave?: () => Promise<boolean> } }).brave
+    return (await brave?.isBrave?.()) === true
+  } catch {
+    return false
+  }
+}
+
 // An older cached worker answers no capabilities message; getRegistration never waits for an
 // install the way .ready does.
 export async function workerSupportsPush(timeoutMs = 2000): Promise<boolean> {

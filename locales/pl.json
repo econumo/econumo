@@ -917,6 +917,9 @@
       "left_return_by": "Zostało {amount} · zwrot do {date}",
       "monthly_to_finish": "≈ {amount} miesięcznie, by zdążyć na czas",
       "planned_extra": "Zaplanowane nadpłaty",
+      "paid_total": "Zapłacono łącznie",
+      "interest_paid": "Zapłacone odsetki",
+      "principal_paid": "Spłacony kapitał",
       "danger": {
         "title": "Strefa niebezpieczna",
         "paid_off": "Saldo zostanie wyzerowane, a odliczanie płatności się zakończy.",
@@ -1211,7 +1214,8 @@
         "map_modal": {
           "header": "Przypisz {card}",
           "account": "Konto",
-          "submit": "Przypisz"
+          "submit": "Przypisz",
+          "currency_warning": "To konto bankowe jest w {from}. Kwoty zostaną przeliczone na {to}, walutę tego konta."
         },
         "mapped_toast": "zaimportowano: {imported}, dopasowano: {matched}, pominięto: {skipped}"
       },
@@ -1308,10 +1312,10 @@
         "not_now": "Nie teraz",
         "create_rule": "Utwórz regułę",
         "update_rule": "Zaktualizuj regułę",
-        "apply_question": "Zastosować tę regułę do {count} pasujących transakcji w tym imporcie?",
+        "apply_question": "Zastosować tę regułę do {count} pasującej transakcji w tym imporcie? | Zastosować tę regułę do {count} pasujących transakcji w tym imporcie? | Zastosować tę regułę do {count} pasujących transakcji w tym imporcie?",
         "apply_all_question": "Zastosować tę regułę do pasujących transakcji we wszystkich importach ({count})?",
         "skipped_edited": "Pominięto {count} (zostały przez Ciebie edytowane)",
-        "include_edited": "Zaktualizuj też {count} edytowanych przez Ciebie transakcji",
+        "include_edited": "Zaktualizuj też {count} edytowaną przez Ciebie transakcję | Zaktualizuj też {count} edytowane przez Ciebie transakcje | Zaktualizuj też {count} edytowanych przez Ciebie transakcji",
         "skip_apply": "Pomiń",
         "apply": "Zastosuj",
         "applied_toast": "Zaktualizowano {count} transakcji",
@@ -3503,6 +3507,9 @@
       "push_denied": "Powiadomienia dla Econumo są zablokowane w tej przeglądarce. Zezwól na nie w ustawieniach przeglądarki i spróbuj ponownie.",
       "push_ios_install": "Dodaj Econumo do ekranu głównego, aby otrzymywać powiadomienia na tym iPhonie.",
       "push_unsupported": "Ta przeglądarka nie może wyświetlać powiadomień.",
+      "push_not_ready": "Powiadomienia push nie są jeszcze gotowe na tym urządzeniu. Odśwież stronę i spróbuj ponownie.",
+      "push_service_brave": "Jeśli usługi Google do wiadomości push są wyłączone w ustawieniach prywatności Brave, Brave nie może dostarczać powiadomień push. Włącz je, uruchom Brave ponownie, a potem włącz push jeszcze raz w ustawieniach powiadomień Econumo.",
+      "push_service_failed": "Ta przeglądarka nie mogła połączyć się ze swoją usługą push. Spróbuj później.",
       "push_checking": "Sprawdzanie…",
       "send_test": "Wyślij test",
       "test_sent": "Test wysłany. Powinien dotrzeć w ciągu kilku sekund.",
@@ -3513,6 +3520,7 @@
       "push_off_here": "Wyłączone na tym urządzeniu",
       "push_install_short": "Dodaj do ekranu głównego, aby włączyć",
       "push_unavailable_short": "Niedostępne na tym urządzeniu",
+      "push_not_ready_short": "Jeszcze niegotowe na tym urządzeniu",
       "push_other_devices": "{count} inne urządzenie | {count} inne urządzenia | {count} innych urządzeń",
       "push_other_devices_title": "Inne urządzenia",
       "push_device_actions": "Działania dla {name}",

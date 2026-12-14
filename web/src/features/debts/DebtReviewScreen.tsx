@@ -548,7 +548,10 @@ function ReviewContent({ details, lang, onFinishSetup }: { details: DebtDetailsD
   // a debt not set up sends its figures empty: the top shows what was paid
   // instead, up to the caller's today (the list also holds future-dated ones)
   const today = formatDate(new Date())
-  const paidSoFar = payments.filter((p) => p.date.slice(0, 10) <= today).reduce((sum, p) => add(sum, p.amount), '0')
+  const paid = payments.filter((p) => p.date.slice(0, 10) <= today)
+  const paidSoFar = paid.reduce((sum, p) => add(sum, p.amount), '0')
+  const interestPaid = paid.reduce((sum, p) => add(sum, p.interest), '0')
+  const principalPaid = paid.reduce((sum, p) => add(sum, p.principal), '0')
   const total = item.periodsPaid + left
   const progress = t('debts.review.progress', { paid: item.periodsPaid, total })
   // the bar counts payments; the caption adds the principal repaid of the
@@ -641,12 +644,19 @@ function ReviewContent({ details, lang, onFinishSetup }: { details: DebtDetailsD
           {setUp ? null : (
             <Figure label={t('debts.review.start_date')}>{item.startDate ? debtDay(item.startDate, lang) : t('debts.review.from_first_payment')}</Figure>
           )}
-          {/* interest is the payments table's; a
-              set-up debt's amounts name its currency. Planned extra follows the
+          {/* a set-up debt's amounts name its currency. Planned extra follows the
               plans: until the forecast answers there is no number to show. */}
           {setUp ? (
             <>
-              {noFixed ? null : <Figure label={t('debts.review.paid_extra')}>{amount(item.extraPaid)}</Figure>}
+              {/* up to today, like the other figures; with no fixed payments there is no interest to split */}
+              <Figure label={t('debts.review.paid_total')}>{amount(paidSoFar)}</Figure>
+              {noFixed ? null : (
+                <>
+                  <Figure label={t('debts.review.interest_paid')}>{amount(interestPaid)}</Figure>
+                  <Figure label={t('debts.review.principal_paid')}>{amount(principalPaid)}</Figure>
+                  <Figure label={t('debts.review.paid_extra')}>{amount(item.extraPaid)}</Figure>
+                </>
+              )}
               {summary ? <Figure label={t('debts.review.planned_extra')}>{amount(summary.extraPlanned)}</Figure> : null}
             </>
           ) : (

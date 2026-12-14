@@ -14,7 +14,7 @@ import { IconPicker } from '@/components/IconPicker'
 import { ResponsiveDialog, dialogActionsClass } from '@/components/ResponsiveDialog'
 import { formatDateTime } from '@/lib/datetime'
 import { canonicalAmountText } from '@/lib/amountText'
-import { apiFieldErrors } from '@/lib/apiError'
+import { apiFieldErrors, toastWriteError } from '@/lib/apiError'
 import { apiIsPageOrigin, getAccountKinds } from '@/lib/config'
 import { cmp } from '@/lib/decimal'
 import { cn } from '@/lib/utils'
@@ -301,6 +301,10 @@ export function AccountDialog() {
       if (kindError || limitError) {
         focusInvalid.current = true
         setErrors((prev) => ({ ...prev, kind: kindError, limit: limitError }))
+      } else {
+        // a refusal with no field on this form (a currency the account's owner
+        // cannot use, a lost access) must not leave the dialog silently open
+        toastWriteError(err)
       }
     }
   }

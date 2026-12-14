@@ -75,8 +75,19 @@ ECONUMO_IMPORT_BRIDGES=Monobank=http://localhost:8192,Citybank=http://localhost:
 ```
 
 Start from [econumo/bridge-example](https://github.com/econumo/bridge-example)
-(a template in Go, plus the list of community bridges), and see
-[docs/import-bridges.md](docs/import-bridges.md) for the setup guide.
+(a template in Go), and see [docs/import-bridges.md](docs/import-bridges.md)
+for the setup guide.
+
+### Community bridges
+
+Bridges people have written for real banks:
+
+- None yet.
+
+Wrote one? Make sure the
+[checker](https://github.com/econumo/bridge-example#check-your-bridge) passes,
+then [open an issue](https://github.com/econumo/econumo/issues/new?title=Community%20bridge%3A%20&body=Bank%20or%20service%3A%0ACountry%3A%0ARepository%3A%0A) with the bank or service, the country, and a link
+to your repository, and we'll add it here.
 
 ### Run without Docker (single binary)
 

@@ -1,4 +1,4 @@
-import { decimalInput, parseBalance } from './balance'
+import { decimalInput, parseBalance, relocalize } from './balance'
 
 describe('parseBalance', () => {
   it('reads en numbers with a comma group mark and a dot decimal', () => {
@@ -41,4 +41,13 @@ it('decimalInput keeps every digit and writes the locale decimal mark', () => {
   expect(decimalInput('250.5', 'de')).toBe('250,5')
   expect(decimalInput('3000', 'de')).toBe('3000')
   expect(parseBalance(decimalInput('0.123456789012', 'ru'), 'ru')).toBe('0.123456789012')
+})
+
+it('relocalize rewrites an amount typed in another UI language and leaves the rest as typed', () => {
+  expect(relocalize('1,5', 'de', 'en')).toBe('1.5')
+  expect(relocalize('1.234,5', 'de', 'en')).toBe('1234.5')
+  expect(relocalize('1,234', 'en', 'de')).toBe('1234')
+  expect(relocalize('12', undefined, 'de')).toBe('12')
+  expect(relocalize('', 'de', 'en')).toBe('')
+  expect(relocalize('abc', 'de', 'en')).toBe('abc')
 })
