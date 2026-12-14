@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
-import type { AppPermission, AppPreviewDto } from '@/api/dto/apps'
+import type { AppPermissionChoice, AppPreviewDto } from '@/api/dto/apps'
 import { RouterPage } from '@/app/router-pages'
 import { OfflineNotice } from '@/components/OfflineNotice'
 import { ResponsiveDialog, dialogActionsClass } from '@/components/ResponsiveDialog'
@@ -79,15 +79,15 @@ export function InstallByAddressDialog({ onClose }: { onClose: () => void }): JS
     runPreview(url, false)
   }
 
-  // Submits the previewed origin and the facts on screen, never the field's
+  // Submits the previewed origin and the permissions on screen, never the field's
   // current text: the user approves only what the preview showed.
-  const onAllow = (preview: AppPreviewDto, facts: AppApprovalFacts, grant: AppPermission[]) => {
+  const onAllow = (preview: AppPreviewDto, choice: AppPermissionChoice) => {
     if (!online) {
       return
     }
     setInstallError(null)
     install.mutate(
-      { url: preview.origin, permissions: facts.permissions, grant },
+      { url: preview.origin, ...choice },
       {
         onSuccess: (app) => void navigate(RouterPage.APP(app.id)),
         onError: (err) => {
@@ -158,7 +158,7 @@ export function InstallByAddressDialog({ onClose }: { onClose: () => void }): JS
               pending={install.isPending || install.isSuccess || previewApp.isPending || !online || readonly}
               changed={shown.changed}
               error={installError}
-              onAllow={(facts, grant) => onAllow(shown.preview, facts, grant)}
+              onAllow={(_facts, choice) => onAllow(shown.preview, choice)}
               onNotNow={onNotNow}
             />
           </>

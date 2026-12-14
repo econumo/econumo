@@ -105,6 +105,18 @@ test('Allow grants nothing optional by default, even for an app that asks for no
   expect(vi.mocked(approveApp).mock.calls[0][0]).toEqual({ id: app.id, origin: app.origin, permissions: ['read', 'notifications'], grant: [] })
 })
 
+test('Allow sends the list as shown: a name this build does not know is left out', async () => {
+  const facing = { ...app, permissions: ['read', 'ai'] as AppDto['permissions'] }
+  vi.mocked(getAppList).mockResolvedValue([facing])
+  vi.mocked(approveApp).mockResolvedValue({ ...facing, granted: ['read'], isApproved: true })
+  const { onApproved } = renderPanel()
+  await screen.findByText('Notes')
+  pointerMove(4)
+  await userEvent.click(allowButton())
+  await waitFor(() => expect(onApproved).toHaveBeenCalledTimes(1))
+  expect(vi.mocked(approveApp).mock.calls[0][0]).toEqual({ id: app.id, origin: app.origin, permissions: ['read'], grant: [] })
+})
+
 test('Allow grants notifications after its switch is turned on', async () => {
   vi.mocked(getAppList).mockResolvedValue([{ ...app, permissions: ['read', 'notifications'] }])
   vi.mocked(approveApp).mockResolvedValue({ ...app, permissions: ['read', 'notifications'], granted: ['read', 'notifications'], isApproved: true })

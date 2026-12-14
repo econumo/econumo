@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { isOptionalPermission, orderedPermissions, type AppPermission } from '@/api/dto/apps'
+import { isOptionalPermission, orderedPermissions, type AppPermission, type AppPermissionChoice } from '@/api/dto/apps'
 import { Button } from '@/components/ui/button'
 import { useOnline } from '@/hooks/useOnline'
 import { useInteractionArmed } from '@/features/authserver/useInteractionArmed'
@@ -31,8 +31,9 @@ export interface AppApprovalProps {
   embedded?: boolean
   // The popup's footer: an embedded consent renders Not now and Allow there.
   actionsTarget?: HTMLElement | null
-  // grant: the optional permissions the user switched on.
-  onAllow: (facts: AppApprovalFacts, grant: AppPermission[]) => void
+  // The permissions as the screen listed them (names this build does not know
+  // are not shown, so never sent) and the optional ones the user switched on.
+  onAllow: (facts: AppApprovalFacts, choice: AppPermissionChoice) => void
   onNotNow: () => void
 }
 
@@ -58,13 +59,14 @@ export function AppApproval({
 }: AppApprovalProps) {
   const { t, i18n } = useTranslation()
   const online = useOnline()
+  const shown = orderedPermissions(facts.permissions)
   const identity = approvalIdentity(facts, i18n.language)
   const armed = useInteractionArmed(identity)
   // Off until the user turns them on, and off again for facts other than those
   // they were turned on for.
   const [switched, setSwitched] = useState<{ identity: string; on: AppPermission[] }>({ identity, on: [] })
   const grant = switched.identity === identity
-    ? orderedPermissions(switched.on).filter((p) => isOptionalPermission(p) && facts.permissions.includes(p))
+    ? orderedPermissions(switched.on).filter((p) => isOptionalPermission(p) && shown.includes(p))
     : []
   const onToggle = (permission: AppPermission, on: boolean) => {
     const rest = grant.filter((p) => p !== permission)
@@ -77,7 +79,7 @@ export function AppApproval({
   const details = (
     <>
       {facts.description && <p className={embedded ? 'px-1 text-sm [overflow-wrap:anywhere]' : '[overflow-wrap:anywhere]'}>{facts.description}</p>}
-      <AppAccessList permissions={facts.permissions} granted={grant} onToggle={onToggle} switchesDisabled={pending} />
+      <AppAccessList permissions={shown} granted={grant} onToggle={onToggle} switchesDisabled={pending} />
       {notes && (
         <div className={embedded ? 'flex flex-col gap-1 px-1 text-xs text-muted-foreground' : 'flex flex-col gap-2 text-sm text-muted-foreground'}>
           {!facts.isGlobal && <p className="text-xs">{t('apps.approval.unverified')}</p>}
@@ -98,7 +100,7 @@ export function AppApproval({
             <Button type="button" variant="secondary" onClick={onNotNow}>
               {t('apps.approval.notNow')}
             </Button>
-            <Button type="button" disabled={allowDisabled} onClick={() => onAllow(facts, grant)}>
+            <Button type="button" disabled={allowDisabled} onClick={() => onAllow(facts, { permissions: shown, grant })}>
               {allowLabel}
             </Button>
           </>,
@@ -121,7 +123,7 @@ export function AppApproval({
         </div>
         {details}
         <div className="flex flex-col gap-3">
-          <Button className={primaryButton} disabled={allowDisabled} onClick={() => onAllow(facts, grant)}>
+          <Button className={primaryButton} disabled={allowDisabled} onClick={() => onAllow(facts, { permissions: shown, grant })}>
             {allowLabel}
           </Button>
           <Button variant="secondary" className={secondaryButton} onClick={onNotNow}>

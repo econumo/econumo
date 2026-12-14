@@ -201,6 +201,13 @@ describe('the optional permission switch', () => {
     expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_PERMISSIONS_SET, { permission: 'notifications', on: false, global: true })
   })
 
+  test('it sends the list as shown: a name this build does not know is left out', async () => {
+    stored = { ...stored, permissions: ['read', 'ai', 'notifications'] as AppDto['permissions'] }
+    renderPage()
+    await userEvent.click(await permissionSwitch())
+    expect(setAppPermissions).toHaveBeenCalledWith({ id: ID, permissions: NOTIFY, grant: ['notifications'] })
+  })
+
   test('offline it is disabled and posts nothing', async () => {
     onlineManager.setOnline(false)
     const client = makeClient()

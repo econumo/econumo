@@ -146,11 +146,22 @@ test('Allow passes no grant by default and the switched-on optional permission a
   render(<AppApproval {...props({ facts: shown, onAllow })} />)
   pointerMove(4)
   await userEvent.click(allowButton())
-  expect(onAllow).toHaveBeenLastCalledWith(shown, [])
+  expect(onAllow).toHaveBeenLastCalledWith(shown, { permissions: ['read', 'notifications'], grant: [] })
   await userEvent.click(screen.getByRole('switch', { name: 'Send you notifications' }))
   expect(allowButton()).toBeEnabled()
   await userEvent.click(allowButton())
-  expect(onAllow).toHaveBeenLastCalledWith(shown, ['notifications'])
+  expect(onAllow).toHaveBeenLastCalledWith(shown, { permissions: ['read', 'notifications'], grant: ['notifications'] })
+})
+
+test('a name this build does not know is neither shown nor passed to onAllow', async () => {
+  const onAllow = vi.fn()
+  const shown = { ...facts, permissions: ['read', 'ai', 'notifications'] as AppApprovalFacts['permissions'] }
+  render(<AppApproval {...props({ facts: shown, onAllow })} />)
+  expect(permissionRows().map((row) => row.dataset.testid)).toEqual(['app-permission-read', 'app-permission-notifications'])
+  await userEvent.click(screen.getByRole('switch', { name: 'Send you notifications' }))
+  pointerMove(4)
+  await userEvent.click(allowButton())
+  expect(onAllow).toHaveBeenLastCalledWith(shown, { permissions: ['read', 'notifications'], grant: ['notifications'] })
 })
 
 test('a changed manifest turns a switched-on optional row off again', async () => {
@@ -177,7 +188,7 @@ test('Allow is disabled until armed and passes exactly the rendered facts', asyn
   expect(allowButton()).toBeEnabled()
   await userEvent.click(allowButton())
   expect(onAllow).toHaveBeenCalledTimes(1)
-  expect(onAllow.mock.calls[0]).toEqual([facts, []])
+  expect(onAllow.mock.calls[0]).toEqual([facts, { permissions: ['read'], grant: [] }])
 })
 
 test('Allow stays disabled while pending, awaiting facts or offline', () => {
@@ -236,7 +247,7 @@ test.each<[string, Partial<AppApprovalFacts> | string]>([
   act(() => {
     go().click()
   })
-  expect(onAllow).toHaveBeenCalledWith(next, [])
+  expect(onAllow).toHaveBeenCalledWith(next, { permissions: next.permissions, grant: [] })
 })
 
 test('name/description pairs that collide under a | join get different identities', () => {

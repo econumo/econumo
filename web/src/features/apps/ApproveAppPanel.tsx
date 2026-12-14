@@ -1,7 +1,7 @@
 import { useCallback, useState, useSyncExternalStore } from 'react'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { changesNothing, type AppDto, type AppPermission } from '@/api/dto/apps'
+import { changesNothing, type AppDto, type AppPermissionChoice } from '@/api/dto/apps'
 import { queryKeys } from '@/app/queryKeys'
 import { Button } from '@/components/ui/button'
 import { useAccessState } from '@/features/user/queries'
@@ -69,13 +69,13 @@ export function ApproveAppPanel({
   const gone = refusal === 'not_found' || refusal === 'not_installed'
   const error = refusal && !changed && !gone ? apiErrorMessage(approve.error) : null
 
-  const onAllow = (shown: AppApprovalFacts, grant: AppPermission[]) => {
+  const onAllow = (shown: AppApprovalFacts, choice: AppPermissionChoice) => {
     if (!online) {
       return
     }
     setSentFacts(approvalIdentity(shown, ''))
     approve.mutate(
-      { id: app.id, origin: shown.origin, permissions: shown.permissions, grant },
+      { id: app.id, origin: shown.origin, ...choice },
       {
         onSuccess: (approved) => onApproved(approved),
         onError: (err) => {

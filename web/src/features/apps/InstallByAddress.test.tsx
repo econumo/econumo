@@ -165,6 +165,16 @@ test('Install grants notifications when its switch is turned on', async () => {
   expect(vi.mocked(installApp).mock.calls[0][0]).toEqual({ url: 'https://notes.test', permissions: ['read', 'write', 'import', 'notifications'], grant: ['notifications'] })
 })
 
+test('Install sends the list as shown: a name this build does not know is left out', async () => {
+  vi.mocked(previewApp).mockResolvedValue({ ...preview, permissions: ['read', 'ai'] as AppPreviewDto['permissions'] })
+  renderIt()
+  await previewAddress()
+  await screen.findByRole('button', { name: 'Install' })
+  pointerMove()
+  await userEvent.click(screen.getByRole('button', { name: 'Install' }))
+  expect(vi.mocked(installApp).mock.calls[0][0]).toEqual({ url: 'https://notes.test', permissions: ['read'], grant: [] })
+})
+
 test('a preview without notifications has no switch and sends its list', async () => {
   vi.mocked(previewApp).mockResolvedValue({ ...preview, permissions: ['read'] })
   renderIt()
