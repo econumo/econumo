@@ -306,7 +306,7 @@ func TestActivity_InvalidVerbAndResourceDropped(t *testing.T) {
 }
 
 func TestActivity_GenericIgnoresResourceAndVerb(t *testing.T) {
-	// No real OAuth token reaches an app-denied route; a full-scope principal
+	// No real OAuth token reaches a route closed to apps; a full-scope principal
 	// with a grant is admitted there and stands in for one.
 	authn := appTokenNamed(model.TokenScopeFull, "")
 	_, events := serveActivity(t, authn, activityCall{method: http.MethodPost, path: "/api/v1/user/update-password"},

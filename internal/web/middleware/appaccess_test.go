@@ -16,7 +16,7 @@ func TestAppAccessRoutes_ZeroValueDenies(t *testing.T) {
 	}
 }
 
-// create-tag is app-denied but keeps its action, so a personal token's entry
+// create-tag is closed to apps but keeps its action, so a personal token's entry
 // still reads "Tag: added".
 func TestRouteAction(t *testing.T) {
 	cases := []struct {

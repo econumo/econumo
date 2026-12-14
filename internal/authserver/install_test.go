@@ -789,9 +789,6 @@ func TestApproveApp_StalePermissionsAreManifestChangedAndWriteNothing(t *testing
 	for _, grant := range []bool{false, true} {
 		req := alertsApproval(alerts, grant)
 		req.Permissions = []string{"read"}
-		if grant {
-			req.Grant = nil
-		}
 		if _, err := a.s.ApproveApp(ctx, a.user, session, req); !hasCode(err, errs.CodeAuthServerManifestChanged) {
 			t.Fatalf("granted %v: %v", grant, err)
 		}

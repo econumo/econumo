@@ -965,6 +965,21 @@ func TestAppCommands_RemoveNotifications(t *testing.T) {
 	}
 }
 
+func TestAppPreinstall_InvalidStoredManifestAsksForARefresh(t *testing.T) {
+	db := appDB(t, cliEnvDB(t))
+	t.Setenv("ECONUMO_APPS", "true")
+	origin, _ := serveManifest(t, "Notes")
+	_, stdout, _ := runApp(t, "app:register", "Notes", "--app-url", origin)
+	id := clientID(t, stdout)
+	if _, err := db.Exec(`UPDATE oauth_apps SET manifest = '{"version":1,"name":"Notes","page":"/","permissions":["teleport"]}' WHERE client_id = ?`, id); err != nil {
+		t.Fatal(err)
+	}
+	code, _, stderr := runApp(t, "app:preinstall", id)
+	if code == 0 || !strings.Contains(stderr, "app:update "+id+" --refresh") {
+		t.Fatalf("app:preinstall of an invalid stored manifest = %d %q", code, stderr)
+	}
+}
+
 func TestAppPreinstall_Notifications(t *testing.T) {
 	appDB(t, cliEnvDB(t))
 	t.Setenv("ECONUMO_APPS", "true")

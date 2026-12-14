@@ -49,13 +49,15 @@ CREATE TABLE oauth_app_installs_new
     -- A notifying approval always bounds Send: NULL would deliver a backlog.
     , CHECK (state <> 'approved' OR granted_permissions NOT LIKE '%notifications%' OR notify_send_since IS NOT NULL)
 );
-INSERT INTO oauth_app_installs_new (user_id, client_id, state, launcher_text, created_at, updated_at, notify_send, notify_dot)
+INSERT INTO oauth_app_installs_new (user_id, client_id, state, launcher_text, created_at, updated_at, notify_send, notify_dot,
+    notify_send_since)
 SELECT user_id, client_id,
     CASE WHEN state = 'approved' THEN 'consent_required' ELSE state END,
     '', created_at,
     CASE WHEN state = 'approved' THEN strftime('%Y-%m-%d %H:%M:%S', 'now') ELSE updated_at END,
     CASE WHEN state = 'approved' THEN true ELSE notify_send END,
-    CASE WHEN state = 'approved' THEN true ELSE notify_dot END
+    CASE WHEN state = 'approved' THEN true ELSE notify_dot END,
+    CASE WHEN state = 'approved' THEN NULL ELSE notify_send_since END
 FROM oauth_app_installs;
 DROP TABLE oauth_app_installs;
 ALTER TABLE oauth_app_installs_new RENAME TO oauth_app_installs;

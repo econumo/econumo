@@ -430,6 +430,9 @@ func runAppPreinstall(ctx context.Context, c *container, args []string) error {
 	if errors.Is(err, appauthserver.ErrAppNotEmbeddable) || errors.Is(err, appauthserver.ErrAppNotFetched) {
 		return errors.New("the app has no app URL with a fetched manifest")
 	}
+	if errors.Is(err, appauthserver.ErrManifestInvalid) {
+		return fmt.Errorf("the app's stored manifest is not valid: refresh it with app:update %s --refresh, then run the command again", id)
+	}
 	if err != nil {
 		return err
 	}

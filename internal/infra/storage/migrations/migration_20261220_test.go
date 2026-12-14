@@ -3,6 +3,7 @@ package migrations_test
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
@@ -114,8 +115,11 @@ func checkAppPermissions(t *testing.T, db *sql.DB, rebind func(string) string, m
 		approval_id, approved_at, launcher_text, created_at, updated_at, notify_send, notify_dot, notify_send_since)
 		VALUES (?, ?, 'approved', 'https://notes.test', 'write', TRUE, ?, `+ts+`, '3 new', `+ts+`, `+ts+`, FALSE, FALSE, `+ts+`)`,
 		apUser1, apNotes, apApproval)
-	mustExec(`INSERT INTO oauth_app_installs (user_id, client_id, state, created_at, updated_at)
-		VALUES (?, ?, 'uninstalled', `+ts+`, `+ts+`)`, apUser2, apNotes)
+	// Kept marks with switches off and a bound: the migration leaves them as they were.
+	mustExec(`INSERT INTO oauth_app_installs (user_id, client_id, state, created_at, updated_at, notify_send, notify_dot, notify_send_since)
+		VALUES (?, ?, 'uninstalled', `+ts+`, `+ts+`, FALSE, FALSE, `+ts+`)`, apUser2, apNotes)
+	mustExec(`INSERT INTO oauth_app_installs (user_id, client_id, state, created_at, updated_at, notify_send, notify_dot, notify_send_since)
+		VALUES (?, ?, 'consent_required', `+ts+`, `+ts+`, FALSE, TRUE, `+ts+`)`, apUser2, apReader)
 	grant := func(id, clientID, scope string) {
 		mustExec(`INSERT INTO oauth_grants (id, user_id, client_id, refresh_token_hash, created_at, last_used_at, expires_at, scope)
 			VALUES (?, ?, ?, ?, `+ts+`, `+ts+`, '2099-01-01 00:00:00', ?)`, id, apUser1, clientID, "refresh-"+id, scope)
@@ -157,14 +161,19 @@ func checkAppPermissions(t *testing.T, db *sql.DB, rebind func(string) string, m
 		t.Fatal("the approved install was not reset to consent_required")
 	}
 	if n := count(`SELECT COUNT(*) FROM oauth_app_installs WHERE user_id = ? AND client_id = ? AND state = 'uninstalled'
-		AND updated_at = `+ts, apUser2, apNotes); n != 1 {
+		AND updated_at = `+ts+` AND notify_send = FALSE AND notify_dot = FALSE AND notify_send_since = `+ts, apUser2, apNotes); n != 1 {
 		t.Fatal("the uninstalled mark changed")
+	}
+	if n := count(`SELECT COUNT(*) FROM oauth_app_installs WHERE user_id = ? AND client_id = ? AND state = 'consent_required'
+		AND updated_at = `+ts+` AND notify_send = FALSE AND notify_dot = TRUE AND notify_send_since = `+ts, apUser2, apReader); n != 1 {
+		t.Fatal("the mark needing consent changed")
 	}
 	if n := count(`SELECT COUNT(*) FROM oauth_apps WHERE preinstall_origin IS NULL AND preinstall_requested IS NULL
 		AND preinstall_granted IS NULL AND preinstalled_at IS NULL`); n != 2 {
 		t.Fatalf("apps without a preinstall: %d, want 2", n)
 	}
-	manifest := func(id string) model.AppManifest {
+	// The order is read from the stored JSON itself: ParseAppManifest reorders.
+	manifest := func(id string) (model.AppManifest, []string) {
 		t.Helper()
 		var raw string
 		if err := db.QueryRowContext(ctx, rebind(`SELECT manifest FROM oauth_apps WHERE client_id = ?`), id).Scan(&raw); err != nil {
@@ -173,17 +182,23 @@ func checkAppPermissions(t *testing.T, db *sql.DB, rebind func(string) string, m
 		if strings.Contains(raw, `"access"`) || strings.Contains(raw, `"notifications":`) || strings.Contains(raw, `"notifications": `) {
 			t.Fatalf("old fields left in %s", raw)
 		}
+		var stored struct {
+			Permissions []string `json:"permissions"`
+		}
+		if err := json.Unmarshal([]byte(raw), &stored); err != nil {
+			t.Fatalf("stored manifest %s: %v", raw, err)
+		}
 		m, err := model.ParseAppManifest([]byte(raw))
 		if err != nil {
 			t.Fatalf("stored manifest %s: %v", raw, err)
 		}
-		return m
+		return m, stored.Permissions
 	}
-	if m := manifest(apNotes); !slices.Equal(m.Permissions, []string{"read", "write", "import", "notifications"}) || m.Name != "N" {
-		t.Fatalf("access write with notifications became %+v", m)
+	if m, raw := manifest(apNotes); !slices.Equal(raw, []string{"read", "write", "import", "notifications"}) || m.Name != "N" {
+		t.Fatalf("access write with notifications became %v (%+v)", raw, m)
 	}
-	if m := manifest(apReader); !slices.Equal(m.Permissions, []string{"read"}) {
-		t.Fatalf("access read became %+v", m)
+	if _, raw := manifest(apReader); !slices.Equal(raw, []string{"read"}) {
+		t.Fatalf("access read became %v", raw)
 	}
 	for q, want := range map[string]int{
 		`SELECT COUNT(*) FROM oauth_grants WHERE id = '` + apGrant + `' AND revoked_at IS NOT NULL`:  1,
@@ -288,7 +303,7 @@ func checkAppPermissions(t *testing.T, db *sql.DB, rebind func(string) string, m
 	if err := exec(`INSERT INTO notifications (id, user_id, kind, state, first_seen_at, activated_at, updated_at, expires_at,
 		client_id, approval_id, app_notification_id, app_text)
 		VALUES ('00000000-0000-4000-8000-0000000002f9', ?, 'app', 'active', `+ts+`, `+ts+`, `+ts+`, '2099-01-01 00:00:00', ?, ?, 'n2', 'x')`,
-		apUser2, apReader, apApproval2); err == nil {
+		apUser1, apReader, apApproval2); err == nil {
 		t.Fatal("an app notification without an install was stored")
 	}
 	mustExec(`DELETE FROM oauth_app_installs WHERE user_id = ? AND client_id = ?`, apUser1, apNotes)
