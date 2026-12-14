@@ -31,9 +31,14 @@ export function toastRefusal(err: unknown): void {
   }
 }
 
+// The API client answers a 401 with a sign-out and a 402 with its readonly toast.
+export function isAnsweredByApiClient(err: unknown): boolean {
+  return isAxiosError(err) && (err.response?.status === 401 || err.response?.status === 402)
+}
+
 // A failed write's toast for a site that handles its own errors (so the query client's
-// no-response toast stays quiet): skips a 401 or 402, which the API client already answers
-// with a sign-out or its readonly toast, and shares the no-response toast's id.
+// no-response toast stays quiet): skips a 401 or 402 (isAnsweredByApiClient), and shares
+// the no-response toast's id.
 export function toastWriteError(err: unknown): void {
   if (!isAxiosError(err)) {
     toast.error(apiErrorMessage(err))
@@ -43,7 +48,7 @@ export function toastWriteError(err: unknown): void {
     toast.error(apiErrorMessage(err), { id: 'no-response' })
     return
   }
-  if (err.response.status === 401 || err.response.status === 402) return
+  if (isAnsweredByApiClient(err)) return
   toast.error(apiErrorMessage(err))
 }
 

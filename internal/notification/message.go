@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/econumo/econumo/internal/infra/i18n"
+	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/moneyfmt"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
@@ -39,12 +40,13 @@ type MessageFacts struct {
 }
 
 // CleanName drops control and format characters (bidi overrides could
-// disguise a name) and cuts the rest to 64 runes plus an ellipsis. A name it
-// already cut is returned unchanged.
+// disguise a name), line and paragraph separators (they would break the
+// message's lines) and the blank fillers, and cuts the rest to 64 runes plus
+// an ellipsis. A name it already cut is returned unchanged.
 func CleanName(s string) string {
 	r := make([]rune, 0, len(s))
 	for _, c := range s {
-		if unicode.IsControl(c) || unicode.Is(unicode.Cf, c) || c == utf8.RuneError {
+		if unicode.IsControl(c) || unicode.In(c, unicode.Cf, unicode.Zl, unicode.Zp) || c == utf8.RuneError || model.IsBlankFiller(c) {
 			continue
 		}
 		r = append(r, c)

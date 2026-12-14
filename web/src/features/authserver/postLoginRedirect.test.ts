@@ -1,7 +1,17 @@
 import { beforeEach, expect, test, vi } from 'vitest'
-import { clearAddTransactionLink, clearPostLoginRedirect, rememberPostLoginRedirect, takePostLoginRedirect } from './postLoginRedirect'
+import { RouterPage } from '@/app/router-pages'
+import { appSearchParams } from '@/features/apps/protocol'
+import { removeToken, setToken } from '@/lib/storage'
+import { clearAddTransactionLink, clearPostLoginRedirect, rebuildAppDeepLink, rememberPostLoginRedirect, takePostLoginRedirect } from './postLoginRedirect'
+
+const ID = '0190c4c2-7a3b-7c8d-9e0f-123456789abc'
+
+function plant(path: string): void {
+  sessionStorage.setItem('econumo.postLoginRedirect', JSON.stringify({ path, at: Date.now() }))
+}
 
 beforeEach(() => {
+  removeToken()
   sessionStorage.clear()
   vi.useRealTimers()
 })
@@ -39,6 +49,75 @@ test('survives corrupt storage', () => {
   expect(takePostLoginRedirect()).toBe('/')
 })
 
+test('remembers an app deep link with a valid p', () => {
+  rememberPostLoginRedirect(`/apps/${ID}?p=%2Fx`)
+  expect(takePostLoginRedirect()).toBe(`/apps/${ID}?p=%2Fx`)
+})
+
+test('remembers an app deep link without p', () => {
+  rememberPostLoginRedirect(`/apps/${ID}`)
+  expect(takePostLoginRedirect()).toBe(`/apps/${ID}`)
+})
+
+test.each([
+  '/apps/x',
+  `/apps/${ID}?p=%2F%2Fevil.test`,
+  `/apps/${ID}?p=%2Fa&p=%2Fb`,
+  `/apps/${ID}?q=1`,
+  `/apps/${ID}?p=%2Fx&q=1`,
+  `/apps/${ID}#x`,
+  `/apps/${ID}#`,
+  `/apps/${ID}/more`,
+  `/apps/x/../${ID}`,
+  `/apps/%2e%2e/${ID}`,
+  `/settings/apps/${ID}`,
+  `/apps/${ID}?p=%2Fa%2F..%2Fb`,
+])('does not remember %s', (path) => {
+  expect(rebuildAppDeepLink(path)).toBeNull()
+  rememberPostLoginRedirect(path)
+  expect(sessionStorage.getItem('econumo.postLoginRedirect')).toBeNull()
+  plant(path)
+  expect(takePostLoginRedirect()).toBe('/')
+})
+
+test.each([
+  `https://evil.test/apps/${ID}`,
+  `//evil.test/apps/${ID}`,
+  `/\\evil.test/apps/${ID}`,
+  `\\\\evil.test/apps/${ID}`,
+  `/\t/evil.test/apps/${ID}`,
+  `/\n/evil.test/apps/${ID}`,
+  `javascript:/apps/${ID}`,
+  `/apps/${ID}?p=%2Fx\\y`,
+  '',
+  '/',
+])('refuses %j when storing and when taking', (path) => {
+  expect(rebuildAppDeepLink(path)).toBeNull()
+  rememberPostLoginRedirect(path)
+  expect(sessionStorage.getItem('econumo.postLoginRedirect')).toBeNull()
+  plant(path)
+  expect(takePostLoginRedirect()).toBe('/')
+})
+
+test('take returns the rebuilt destination, not the stored string', () => {
+  const upper = ID.toUpperCase()
+  plant(`/apps/${upper}?p=/x`)
+  const expected = `${RouterPage.APP(upper)}?${appSearchParams('/x').toString()}`
+  expect(expected).toBe(`/apps/${upper}?p=%2Fx`)
+  expect(takePostLoginRedirect()).toBe(expected)
+})
+
+test('remember stores the rebuilt destination', () => {
+  rememberPostLoginRedirect(`/apps/${ID}?p=/x`)
+  const stored = JSON.parse(sessionStorage.getItem('econumo.postLoginRedirect') ?? '{}') as { path?: string }
+  expect(stored.path).toBe(`/apps/${ID}?p=%2Fx`)
+})
+
+test('the consent route is still remembered as before', () => {
+  rememberPostLoginRedirect('/oauth/authorize?client_id=a&redirect_uri=https%3A%2F%2Fc.test%2Fcb')
+  expect(takePostLoginRedirect()).toBe('/oauth/authorize?client_id=a&redirect_uri=https%3A%2F%2Fc.test%2Fcb')
+})
+
 test('keeps a reminder link rebuilt from its two known parameters', () => {
   rememberPostLoginRedirect('/?add=transaction&src=push')
   expect(takePostLoginRedirect()).toBe('/?add=transaction&src=push')
@@ -71,4 +150,42 @@ test('clearing the reminder link forgets it but keeps a consent URL', () => {
   rememberPostLoginRedirect('/oauth/authorize?x=1')
   clearAddTransactionLink()
   expect(takePostLoginRedirect()).toBe('/oauth/authorize?x=1')
+})
+
+test('an app link left by one user is dropped when another user signs in', () => {
+  setToken('t1', 'u1')
+  rememberPostLoginRedirect(`/apps/${ID}?p=%2Fx`)
+  removeToken()
+  setToken('t2', 'u2')
+  expect(takePostLoginRedirect()).toBe('/')
+})
+
+test('an app link left by one user is kept for the same user signing in again', () => {
+  setToken('t1', 'u1')
+  rememberPostLoginRedirect(`/apps/${ID}?p=%2Fx`)
+  removeToken()
+  setToken('t2', 'u1')
+  expect(takePostLoginRedirect()).toBe(`/apps/${ID}?p=%2Fx`)
+})
+
+test('an app link opened in a fresh tab while signed out goes to whoever signs in, and the consent URL is never bound', () => {
+  rememberPostLoginRedirect(`/apps/${ID}`)
+  setToken('t2', 'u2')
+  expect(takePostLoginRedirect()).toBe(`/apps/${ID}`)
+  setToken('t1', 'u1')
+  rememberPostLoginRedirect('/oauth/authorize?x=1')
+  setToken('t2', 'u2')
+  expect(takePostLoginRedirect()).toBe('/oauth/authorize?x=1')
+})
+
+test('an app link remembered after the session ended in this tab stays bound to that user', () => {
+  setToken('t1', 'u1')
+  removeToken()
+  rememberPostLoginRedirect(`/apps/${ID}`)
+  setToken('t2', 'u2')
+  expect(takePostLoginRedirect()).toBe('/')
+  removeToken()
+  rememberPostLoginRedirect(`/apps/${ID}`)
+  setToken('t3', 'u2')
+  expect(takePostLoginRedirect()).toBe(`/apps/${ID}`)
 })

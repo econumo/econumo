@@ -86,8 +86,8 @@ Owning tasks: 1 → Tasks 3, 5, 7; 2 → Task 7; 3 → Task 9; 4 → Tasks 2, 7;
 
 **Files:**
 - Modify: `internal/model/oauth.go`, `internal/model/oauth_dto.go`, `internal/model/oauth_test.go`
-- Create: `internal/infra/storage/migrations/sqlite/20261216000000.sql`,
-  `internal/infra/storage/migrations/pgsql/20261216000000.sql`
+- Create: `internal/infra/storage/migrations/sqlite/20261220000000.sql`,
+  `internal/infra/storage/migrations/pgsql/20261220000000.sql`
 - Modify: `internal/infra/storage/sqlc/query/{sqlite,pgsql}/oauth.sql` (+ `sqlc generate`),
   `internal/oauth/repo/state*.go`, `internal/oauth/start.go`, `internal/oauth/callback.go`,
   `internal/oauth/service.go`

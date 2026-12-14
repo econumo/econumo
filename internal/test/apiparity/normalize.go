@@ -24,6 +24,7 @@ func NormalizeParity(b []byte) string {
 	s = inviteCodeRe.ReplaceAllString(s, `"code":"<invite-code>"`)
 	s = oauthParamRe.ReplaceAllString(s, "${1}<random>")
 	s = telegramStartRe.ReplaceAllString(s, "${1}<start-code>")
+	s = appCodeRe.ReplaceAllString(s, `"code":"<app-code>"`)
 	return oauthFlowRe.ReplaceAllString(s, `"flow":"<oauth-flow>"`)
 }
 
@@ -65,6 +66,10 @@ var (
 	// telegramStartRe redacts only the start code of start-channel-link's
 	// t.me deep link (32 random bytes, base64url); the bot name stays compared.
 	telegramStartRe = regexp.MustCompile(`(https://t\.me/[A-Za-z0-9_]+\?start=)[A-Za-z0-9_-]{43}`)
+
+	// appCodeRe redacts issue-app-code's one-time code (32 random bytes,
+	// base64url); the invite code's 5 characters never match it.
+	appCodeRe = regexp.MustCompile(`"code":"[A-Za-z0-9_-]{43}"`)
 )
 
 // NormalizeGolden makes a response body stable across runs AND engines: the

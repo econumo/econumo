@@ -13,6 +13,8 @@ import { queryClient } from '@/app/queryClient'
 import { queryKeys } from '@/app/queryKeys'
 import { navigateTo } from '@/app/routerRef'
 import { resetAnalyticsIdentity } from '@/lib/analytics'
+import { endAppsSession } from '@/features/apps/session'
+import { endAuditSession } from '@/features/audit/session'
 import { rememberPostLoginRedirect } from '@/features/authserver/postLoginRedirect'
 
 declare module 'axios' {
@@ -230,6 +232,8 @@ export function expireSession(): void {
   // sign-in; the helper keeps only allowlisted links
   rememberPostLoginRedirect(window.location.pathname + window.location.search)
   removeToken()
+  endAppsSession(queryClient)
+  endAuditSession(queryClient)
   // No page reload happens here (client-side navigation only), so the
   // analytics module state would otherwise survive and misattribute the
   // next person's login/register events on a shared browser.
@@ -248,6 +252,15 @@ export function writeConfig(opts?: WriteOptions): AxiosRequestConfig {
     timeout: opts?.timeout,
     headers: opts?.idempotencyKey ? { 'Idempotency-Key': opts.idempotencyKey } : undefined,
   }
+}
+
+// A code request is not a retried write: a replay must return a code, not 409,
+// and a key per call would only fill idempotency_keys.
+export const NO_IDEMPOTENCY_KEY_PATHS: readonly string[] = ['/api/v1/apps/issue-app-code']
+
+function wantsIdempotencyKey(url: string | undefined): boolean {
+  const path = url ?? ''
+  return !NO_IDEMPOTENCY_KEY_PATHS.some((p) => path.endsWith(p))
 }
 
 export function mintIdempotencyKey(): string {
@@ -301,7 +314,7 @@ api.interceptors.request.use((config) => {
   }
   config.headers['Accept-Language'] = locale()
   config.headers['X-Timezone'] = Intl.DateTimeFormat().resolvedOptions().timeZone
-  if (config.method === 'post' && !config.headers.has('Idempotency-Key')) {
+  if (config.method === 'post' && !config.headers.has('Idempotency-Key') && wantsIdempotencyKey(config.url)) {
     config.headers.set('Idempotency-Key', mintIdempotencyKey())
   }
   return config

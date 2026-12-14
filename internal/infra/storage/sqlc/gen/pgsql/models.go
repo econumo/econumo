@@ -62,6 +62,24 @@ type AccountsOption struct {
 	SortKey   string
 }
 
+type AuditEvent struct {
+	ID           string
+	UserID       string
+	ClientID     string
+	GrantID      string
+	AppName      string
+	Source       string
+	Subject      string
+	Verb         string
+	Kind         string
+	Outcome      string
+	Count        int32
+	ResourceType *string
+	ResourceID   *string
+	FoldKey      *string
+	OccurredAt   time.Time
+}
+
 type Budget struct {
 	ID             string
 	CurrencyID     string
@@ -411,22 +429,27 @@ type MessengerMessage struct {
 }
 
 type Notification struct {
-	ID          string
-	UserID      string
-	Kind        string
-	State       string
-	AccountID   *string
-	PaymentKind *string
-	PaymentID   *string
-	DueAtKey    string
-	PaymentDate *time.Time
-	Amount      *string
-	Needed      *string
-	FirstSeenAt time.Time
-	ActivatedAt *time.Time
-	ResolvedAt  *time.Time
-	UpdatedAt   time.Time
-	ExpiresAt   *time.Time
+	ID                string
+	UserID            string
+	Kind              string
+	State             string
+	AccountID         *string
+	PaymentKind       *string
+	PaymentID         *string
+	DueAtKey          string
+	PaymentDate       *time.Time
+	Amount            *string
+	Needed            *string
+	FirstSeenAt       time.Time
+	ActivatedAt       *time.Time
+	ResolvedAt        *time.Time
+	UpdatedAt         time.Time
+	ExpiresAt         *time.Time
+	ClientID          *string
+	ApprovalID        *string
+	AppNotificationID *string
+	AppText           *string
+	AppPath           *string
 }
 
 type NotificationCursor struct {
@@ -481,6 +504,41 @@ type NotificationWorkerLease struct {
 	ExpiresAt  time.Time
 }
 
+type OauthApp struct {
+	ClientID                         string
+	Name                             string
+	Manifest                         string
+	LogoType                         *string
+	FetchedAt                        time.Time
+	CheckedAt                        *time.Time
+	Logo                             []byte
+	PreinstallOrigin                 *string
+	PreinstallAccess                 *string
+	PreinstallNotificationsRequested bool
+	PreinstallNotificationsGranted   bool
+	PreinstalledAt                   *time.Time
+	Issuers                          *string
+}
+
+type OauthAppInstall struct {
+	UserID                         string
+	ClientID                       string
+	State                          string
+	ApprovedOrigin                 *string
+	ApprovedAccess                 *string
+	ApprovedNotifications          bool
+	ApprovalID                     *string
+	ApprovedAt                     *time.Time
+	LauncherText                   string
+	CreatedAt                      time.Time
+	UpdatedAt                      time.Time
+	NotifySend                     bool
+	NotifyDot                      bool
+	NotifySendSince                *time.Time
+	ApprovedByOperator             bool
+	OperatorNotificationsRequested bool
+}
+
 type OauthAuthorizationCode struct {
 	CodeHash              string
 	ClientID              string
@@ -492,6 +550,7 @@ type OauthAuthorizationCode struct {
 	CreatedAt             time.Time
 	ExpiresAt             time.Time
 	Scope                 string
+	ApprovalID            *string
 }
 
 type OauthClient struct {
@@ -503,6 +562,7 @@ type OauthClient struct {
 	LastUsedAt   *time.Time
 	OwnerUserID  *string
 	IsGlobal     bool
+	AppOrigin    *string
 }
 
 type OauthGrant struct {

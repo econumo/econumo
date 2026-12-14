@@ -37,6 +37,11 @@ func WriteError(ctx context.Context, w http.ResponseWriter, err error) {
 		msg := translated(lang, v.Msg, v.MsgCode, v.MsgParams)
 		if len(v.Fields) > 0 {
 			msg = "Form validation error"
+		} else if v.MsgCode != "" && messageCodeWanted(ctx) {
+			writeJSON(w, http.StatusBadRequest, codedEnvelope{
+				Success: false, Message: msg, Code: http.StatusBadRequest, Errors: map[string][]string{}, MessageCode: v.MsgCode,
+			})
+			return
 		}
 		Err(w, msg, http.StatusBadRequest, fieldsToMap(lang, v.Fields), http.StatusBadRequest)
 		return

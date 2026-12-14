@@ -788,6 +788,126 @@ func TestTimezone_MarksExplicit(t *testing.T) {
 	}
 }
 
+type stubOriginSet struct {
+	origins map[string]bool
+	asked   int
+}
+
+func (s *stubOriginSet) HasOrigin(_ context.Context, origin string) bool {
+	s.asked++
+	return s.origins[origin]
+}
+
+func newStubOriginSet(origins ...string) *stubOriginSet {
+	s := &stubOriginSet{origins: map[string]bool{}}
+	for _, o := range origins {
+		s.origins[o] = true
+	}
+	return s
+}
+
+func assertFrozenCORS(t *testing.T, hdr http.Header, origin string) {
+	t.Helper()
+	want := map[string]string{
+		"Access-Control-Allow-Origin":   origin,
+		"Access-Control-Allow-Methods":  "OPTIONS, POST, GET",
+		"Access-Control-Allow-Headers":  "Content-Type, Authorization, X-Timezone, Idempotency-Key",
+		"Access-Control-Expose-Headers": "X-Request-Id, Retry-After",
+		"Access-Control-Max-Age":        "3600",
+		"Vary":                          "Origin",
+	}
+	for k, v := range want {
+		if got := hdr.Get(k); got != v {
+			t.Errorf("%s=%q want %q", k, got, v)
+		}
+	}
+}
+
+func TestCORSWithApps_ReflectsAppOriginOnAPI(t *testing.T) {
+	var ran bool
+	h := CORSWithApps(nil, newStubOriginSet("https://notes.example"))(okHandler(&ran))
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/account/get-account-list", nil)
+	req.Header.Set("Origin", "https://notes.example")
+	h.ServeHTTP(rec, req)
+	if !ran {
+		t.Fatal("GET must pass through to the handler")
+	}
+	assertFrozenCORS(t, rec.Header(), "https://notes.example")
+}
+
+func TestCORSWithApps_PreflightAnswered(t *testing.T) {
+	var ran bool
+	h := CORSWithApps(nil, newStubOriginSet("https://notes.example"))(okHandler(&ran))
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodOptions, "/api/v1/account/get-account-list", nil)
+	req.Header.Set("Origin", "https://notes.example")
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || ran {
+		t.Fatalf("code=%d ran=%v want 200 without calling the handler", rec.Code, ran)
+	}
+	assertFrozenCORS(t, rec.Header(), "https://notes.example")
+}
+
+func TestCORSWithApps_NotOnMCPOrHealth(t *testing.T) {
+	apps := newStubOriginSet("https://notes.example")
+	h := CORSWithApps(nil, apps)(okHandler(nil))
+	for _, path := range []string{"/mcp", "/health", "/api/doc"} {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.Header.Set("Origin", "https://notes.example")
+		h.ServeHTTP(rec, req)
+		if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "" {
+			t.Errorf("%s: Allow-Origin=%q want empty", path, got)
+		}
+	}
+	if apps.asked != 0 {
+		t.Fatalf("apps asked %d times outside /api/v1/", apps.asked)
+	}
+}
+
+func TestCORSWithApps_UnknownOriginGetsNothing(t *testing.T) {
+	h := CORSWithApps(nil, newStubOriginSet("https://notes.example"))(okHandler(nil))
+	for _, origin := range []string{"https://evil.example", "null", "https://notes.example/", "https://NOTES.example"} {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/account/get-account-list", nil)
+		req.Header.Set("Origin", origin)
+		h.ServeHTTP(rec, req)
+		hdr := rec.Header()
+		if got := hdr.Get("Access-Control-Allow-Origin"); got != "" {
+			t.Errorf("%q: Allow-Origin=%q want empty", origin, got)
+		}
+		if got := hdr.Get("Access-Control-Allow-Methods"); got != "" {
+			t.Errorf("%q: Allow-Methods=%q want empty", origin, got)
+		}
+	}
+}
+
+func TestCORSWithApps_StaticAndAllowAllUnchanged(t *testing.T) {
+	apps := newStubOriginSet("https://notes.example")
+	h := CORSWithApps([]string{"*"}, apps)(okHandler(nil))
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/account/get-account-list", nil)
+	req.Header.Set("Origin", "https://notes.example")
+	h.ServeHTTP(rec, req)
+	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "*" {
+		t.Fatalf("allow-all: Allow-Origin=%q want *", got)
+	}
+	if got := rec.Header().Get("Vary"); got != "" {
+		t.Fatalf("allow-all: Vary=%q want empty", got)
+	}
+
+	h = CORSWithApps([]string{"https://spa.example"}, apps)(okHandler(nil))
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/account/get-account-list", nil)
+	req.Header.Set("Origin", "https://spa.example")
+	h.ServeHTTP(rec, req)
+	assertFrozenCORS(t, rec.Header(), "https://spa.example")
+	if apps.asked != 0 {
+		t.Fatalf("apps asked %d times for allow-all or a static match", apps.asked)
+	}
+}
+
 func TestReadonlyMayUpdateNumberFormat(t *testing.T) {
 	rec, ran := authRequest(t, http.MethodPost, "/api/v1/user/update-number-format", readonlyStub())
 	if !ran || rec.Code == http.StatusPaymentRequired {

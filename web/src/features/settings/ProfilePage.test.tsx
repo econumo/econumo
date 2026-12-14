@@ -516,6 +516,22 @@ describe('App lock row', () => {
 
 })
 
+describe('Activity row', () => {
+  it.each([
+    ['a server without apps or an OAuth server', {}, '/settings/profile/tokens'],
+    ['the desktop app', { APP_MODE: 'desktop' as const }, '/settings/profile/connected-apps'],
+    ['a server with an MCP address', { MCP_URL: 'https://econumo.test/mcp' }, '/settings/profile/connected-apps'],
+  ])('is the last row of Security on %s', async (_label, config, before) => {
+    window.econumoConfig = config
+    signIn('u1')
+    renderPage()
+    const row = await screen.findByRole('link', { name: 'Activity' })
+    expect(row).toHaveAttribute('href', '/settings/profile/activity')
+    expect(row.parentElement?.lastElementChild).toBe(row)
+    expect(row.previousElementSibling).toHaveAttribute('href', before)
+  })
+})
+
 describe('Danger zone', () => {
   it('holds Delete my data as its only row, the last of the page', async () => {
     server.use(...coreHandlers())

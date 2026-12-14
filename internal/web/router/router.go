@@ -23,7 +23,8 @@
 //
 // The auth middleware itself is built in the user module and is applied by
 // the API registration func to the authenticated sub-group — the router only
-// supplies the global chain (requestid -> recover -> cors -> timezone -> language).
+// supplies the global chain (requestid -> accesslog -> activity -> recover ->
+// cors -> timezone -> language).
 package router
 
 import (
@@ -33,6 +34,7 @@ import (
 
 	"github.com/econumo/econumo/internal/config"
 	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/activity"
 	"github.com/econumo/econumo/internal/web/middleware"
 	"github.com/econumo/econumo/internal/web/spa"
 	"github.com/econumo/econumo/web"
@@ -132,6 +134,19 @@ type Deps struct {
 	// Connected apps UI instead of advertising an address that cannot work.
 	MCPURL string
 
+	// AppsEnabled is the OAuth server being enabled; with ECONUMO_APPS on it is
+	// merged as APPS, with user install also on as APPS_USER_INSTALL, and with
+	// ECONUMO_APPS_ALLOW_HTTP also on as APPS_ALLOW_HTTP.
+	AppsEnabled bool
+
+	// AppOrigins are the origins of embeddable apps, which get the CORS answer
+	// of a configured ECONUMO_CORS_ALLOW_ORIGIN entry on /api/v1/. Nil = none.
+	AppOrigins middleware.OriginSet
+
+	// Activity receives the finished activity events of OAuth requests. Nil =
+	// nothing is recorded.
+	Activity activity.Sink
+
 	// InstanceID is the per-deployment digest merged into the served
 	// econumo-config.js as INSTANCE_ID (instance.ID, resolved by the
 	// composition root against the migrated database). Empty (an unmigrated
@@ -146,15 +161,18 @@ func New(deps Deps) http.Handler {
 
 	// Global middleware chain applied to the server-side route groups
 	// (internal + API). Order is outer -> inner: requestid -> accesslog ->
-	// recover -> cors -> timezone -> language. (auth is added per-group inside
-	// RegisterAPI by the user module — see package doc.) AccessLog sits inside
-	// RequestID (so the request_id is in context) and outside Recover (so it
-	// observes the 500 that Recover writes for a panic).
+	// activity -> recover -> cors -> timezone -> language. (auth is added
+	// per-group inside RegisterAPI by the user module — see package doc.)
+	// AccessLog sits inside RequestID (so the request_id is in context) and
+	// outside Recover (so it observes the 500 that Recover writes for a panic);
+	// Activity sits between them for the same reason and reads the status from
+	// AccessLog's writer.
 	global := middleware.Chain(
 		middleware.RequestID,
 		middleware.AccessLog,
+		middleware.Activity(deps.Activity),
 		middleware.Recover,
-		middleware.CORS(deps.Cfg.CORSAllowedOrigins),
+		middleware.CORSWithApps(deps.Cfg.CORSAllowedOrigins, deps.AppOrigins),
 		middleware.Timezone,
 		middleware.Language(deps.SupportedLanguages),
 	)
@@ -268,6 +286,9 @@ func New(deps Deps) http.Handler {
 		// Desktop mode has no network address an iPhone could post to.
 		"IMPORT_APPLE_WALLET": !deps.Cfg.AppleWalletDisabled,
 		"APP_MODE":            appMode,
+		"APPS":                deps.AppsEnabled && !deps.Cfg.AppsDisabled,
+		"APPS_USER_INSTALL":   deps.AppsEnabled && !deps.Cfg.AppsDisabled && !deps.Cfg.AppsUserInstallDisabled,
+		"APPS_ALLOW_HTTP":     deps.AppsEnabled && !deps.Cfg.AppsDisabled && !deps.Cfg.AppsUserInstallDisabled && deps.Cfg.AppsAllowHTTP,
 		// The desktop app's own loopback MCP endpoint (the OAuth server's
 		// MCP_URL stays empty there) and the binary path MCP clients launch.
 		"DESKTOP_MCP_URL":    desktopMCPURL,

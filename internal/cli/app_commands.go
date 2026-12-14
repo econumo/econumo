@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -17,14 +18,15 @@ import (
 )
 
 const (
-	usageAppRegister     = "app:register <name> <redirect-uri>... [--public]"
+	usageAppRegister     = "app:register <name> [<redirect-uri>...] [--app-url <origin>] [--public] [--confidential]"
 	usageAppList         = "app:list [--global] [--user]"
 	usageAppShow         = "app:show <id>"
-	usageAppUpdate       = "app:update <id> [--name <name>] [--redirect-uri <uri>]..."
+	usageAppUpdate       = "app:update <id> [--name <name>] [--redirect-uri <uri>]... [--app-url <origin> | --no-app-url | --refresh]"
 	usageAppMakeGlobal   = "app:make-global <id>"
 	usageAppRotateSecret = "app:rotate-secret <id>"
 	usageAppDisconnect   = "app:disconnect <id> [--user <user-id>]"
 	usageAppDelete       = "app:delete <id>"
+	usageAppPreinstall   = "app:preinstall <id> [--notifications] | app:preinstall <id> --off"
 )
 
 // appCommands manage OAuth apps: global ones the operator registers, and the
@@ -35,11 +37,12 @@ func appCommands() []command {
 		{name: "app:register", summary: "Register a global OAuth app: " + usageAppRegister, run: runAppRegister},
 		{name: "app:list", summary: "List OAuth apps: " + usageAppList, run: runAppList},
 		{name: "app:show", summary: "Show an OAuth app and its connections: " + usageAppShow, run: runAppShow},
-		{name: "app:update", summary: "Rename a global app or replace its redirect URIs: " + usageAppUpdate, run: runAppUpdate},
+		{name: "app:update", summary: "Rename a global app, replace its redirect URIs or change its app URL: " + usageAppUpdate, run: runAppUpdate},
 		{name: "app:make-global", summary: "Turn a user app into a global one: " + usageAppMakeGlobal, run: runAppMakeGlobal},
 		{name: "app:rotate-secret", summary: "Replace a confidential app's secret: " + usageAppRotateSecret, run: runAppRotateSecret},
 		{name: "app:disconnect", summary: "Revoke an app's connections: " + usageAppDisconnect, run: runAppDisconnect},
 		{name: "app:delete", summary: "Revoke an app's connections and delete it: " + usageAppDelete, run: runAppDelete},
+		{name: "app:preinstall", summary: "Install a global app for every user, approved by you: " + usageAppPreinstall, run: runAppPreinstall},
 	}
 }
 
@@ -99,20 +102,31 @@ func singleAppID(args []string, usage string) (vo.Id, error) {
 	return parseAppID(pos[0])
 }
 
+// With --app-url the app is public unless --confidential, and its origin
+// joins the redirect URIs; without it, confidential unless --public.
 func runAppRegister(ctx context.Context, c *container, args []string) error {
-	pos, flags, err := parseAppArgs(args, []string{"public"}, nil)
+	pos, flags, err := parseAppArgs(args, []string{"public", "confidential"}, []string{"app-url"})
 	if err != nil {
 		return err
 	}
-	if len(pos) < 2 {
+	appURLs := flags["app-url"]
+	public, confidential := len(flags["public"]) > 0, len(flags["confidential"]) > 0
+	embeddable := len(appURLs) > 0
+	if len(pos) < 1 || len(appURLs) > 1 || (public && confidential) || (!embeddable && (confidential || len(pos) < 2)) {
 		return usageErr(usageAppRegister)
 	}
-	public := len(flags["public"]) > 0
-	client, secret, err := c.apps.RegisterGlobalApp(ctx, pos[0], pos[1:], public)
+	var client model.OAuthClient
+	var secret string
+	if embeddable {
+		public = !confidential
+		client, secret, err = c.apps.RegisterEmbeddableApp(ctx, pos[0], appURLs[0], pos[1:], confidential)
+	} else {
+		client, secret, err = c.apps.RegisterGlobalApp(ctx, pos[0], pos[1:], public)
+	}
 	if err != nil {
 		return err
 	}
-	slog.Info("app-register", "client_id", client.ID.String(), "public", public)
+	slog.Info("app-register", "client_id", client.ID.String(), "public", public, "embeddable", embeddable)
 	fmt.Printf("App %q registered (global).\n", client.Name)
 	fmt.Printf("client_id: %s\n", client.ID)
 	if public {
@@ -124,7 +138,16 @@ func runAppRegister(ctx context.Context, c *container, args []string) error {
 	if !c.apps.Enabled() {
 		fmt.Fprintln(os.Stderr, "warning: the OAuth server is disabled (ECONUMO_URL is not an https origin (or an http loopback origin)); the app will work once it is enabled")
 	}
+	if embeddable {
+		warnAppsOff(c)
+	}
 	return nil
+}
+
+func warnAppsOff(c *container) {
+	if c.cfg.AppsDisabled {
+		fmt.Fprintln(os.Stderr, "warning: embedded apps are off (ECONUMO_APPS is not true); the app stays inert until they are turned on")
+	}
 }
 
 func runAppList(ctx context.Context, c *container, args []string) error {
@@ -144,7 +167,7 @@ func runAppList(ctx context.Context, c *container, args []string) error {
 		return err
 	}
 	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(w, "ID\tKIND\tNAME\tREDIRECT\tOWNER\tCREATED\tLAST USED\tCONNECTIONS")
+	fmt.Fprintln(w, "ID\tKIND\tNAME\tREDIRECT\tOWNER\tCREATED\tLAST USED\tORIGIN\tACCESS\tFETCHED\tFOR EVERYONE\tCONNECTIONS")
 	for _, a := range apps {
 		if (a.Client.IsGlobal && !wantGlobal) || (!a.Client.IsGlobal && !wantUser) {
 			continue
@@ -155,8 +178,9 @@ func runAppList(ctx context.Context, c *container, args []string) error {
 				redirect = host
 			}
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", a.Client.ID, appKind(a.Client), a.Client.Name, redirect,
-			appOwner(a.Client), formatTime(a.Client.CreatedAt), appLastUsed(a), appConnections(a))
+		origin, access, fetched := appEmbedding(a.Client)
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", a.Client.ID, appKind(a.Client), a.Client.Name, redirect,
+			appOwner(a.Client), formatTime(a.Client.CreatedAt), appLastUsed(a), origin, access, fetched, appPreinstalled(a.Client), appConnections(a))
 	}
 	return w.Flush()
 }
@@ -185,6 +209,24 @@ func runAppShow(ctx context.Context, c *container, args []string) error {
 	if err := w.Flush(); err != nil {
 		return err
 	}
+	embeddable := "no"
+	if a.Client.App != nil {
+		embeddable = "yes"
+	}
+	origin, access, fetched := appEmbedding(a.Client)
+	fmt.Printf("Embeddable: %s\n", embeddable)
+	fmt.Printf("Origin: %s\n", origin)
+	fmt.Printf("Access: %s\n", access)
+	fmt.Printf("Manifest fetched: %s\n", fetched)
+	fmt.Printf("Installed for everyone: %s\n", appPreinstalled(a.Client))
+	if a.Client.App != nil && a.Client.App.Manifest.Issuers != nil {
+		is := a.Client.App.Manifest.Issuers
+		note := ""
+		if c.apps.ExcludesThisServer(a.Client) {
+			note = " (not this server: users cannot open it)"
+		}
+		fmt.Printf("Issuers: %s%s\n", strings.Join(is, ", "), note)
+	}
 	fmt.Println("Redirect URIs:")
 	for _, u := range a.Client.RedirectURIs {
 		fmt.Printf("  %s\n", u)
@@ -202,13 +244,23 @@ func runAppShow(ctx context.Context, c *container, args []string) error {
 	return w.Flush()
 }
 
+// runAppUpdate validates every argument before changing anything, and changes
+// the app URL first, so that a fetch that fails leaves the name and redirect
+// URIs untouched too.
 func runAppUpdate(ctx context.Context, c *container, args []string) error {
-	pos, flags, err := parseAppArgs(args, nil, []string{"name", "redirect-uri"})
+	pos, flags, err := parseAppArgs(args, []string{"no-app-url", "refresh"}, []string{"name", "redirect-uri", "app-url"})
 	if err != nil {
 		return err
 	}
-	names, uris := flags["name"], flags["redirect-uri"]
-	if len(pos) != 1 || len(names) > 1 || (len(names) == 0 && len(uris) == 0) {
+	names, uris, appURLs := flags["name"], flags["redirect-uri"], flags["app-url"]
+	setURL, clearURL, refresh := len(appURLs) > 0, len(flags["no-app-url"]) > 0, len(flags["refresh"]) > 0
+	appOps := 0
+	for _, on := range []bool{setURL, clearURL, refresh} {
+		if on {
+			appOps++
+		}
+	}
+	if len(pos) != 1 || len(names) > 1 || len(appURLs) > 1 || appOps > 1 || (len(names) == 0 && len(uris) == 0 && appOps == 0) {
 		return usageErr(usageAppUpdate)
 	}
 	id, err := parseAppID(pos[0])
@@ -219,11 +271,60 @@ func runAppUpdate(ctx context.Context, c *container, args []string) error {
 	if len(names) == 1 {
 		name = &names[0]
 	}
-	if err := c.apps.UpdateGlobalApp(ctx, id, name, uris); err != nil {
+	if setURL {
+		origin, err := model.NormalizeAppOrigin(appURLs[0])
+		if err != nil {
+			return err
+		}
+		// The app's origin stays among the redirect URIs the operator lists.
+		if len(uris) > 0 && !slices.Contains(uris, origin) {
+			uris = append(uris, origin)
+		}
+	}
+	if err := appauthserver.ValidateGlobalAppUpdate(name, uris); err != nil {
 		return err
 	}
-	slog.Info("app-update", "client_id", id.String())
-	fmt.Printf("App %s updated.\n", id)
+	attrs := []any{"client_id", id.String()}
+	revoked, wasEmbeddable := false, true
+	switch {
+	case setURL:
+		revoked, err = c.apps.SetAppURL(ctx, id, appURLs[0])
+		attrs = append(attrs, "app_url", "set", "revoked", revoked)
+	case clearURL:
+		revoked, err = c.apps.ClearAppURL(ctx, id)
+		wasEmbeddable = revoked
+		attrs = append(attrs, "app_url", "cleared", "revoked", revoked)
+	case refresh:
+		revoked, err = c.apps.RefreshApp(ctx, id)
+		attrs = append(attrs, "refresh", true, "revoked", revoked)
+	}
+	if err != nil {
+		return err
+	}
+	if len(names) > 0 || len(uris) > 0 {
+		if err := c.apps.UpdateGlobalApp(ctx, id, name, uris); err != nil {
+			return err
+		}
+	}
+	slog.Info("app-update", attrs...)
+	if refresh {
+		// The refresh stores what the app now says, as the daily one would.
+		if a, err := c.apps.GetApp(ctx, id); err == nil && c.apps.ExcludesThisServer(a.Client) {
+			return errors.New("the app's manifest no longer lists this server among its issuers: users still see it but cannot open it")
+		}
+	}
+	if !wasEmbeddable {
+		fmt.Printf("App %s has no app URL; nothing to clear.\n", id)
+	}
+	if wasEmbeddable || len(names) > 0 || len(uris) > 0 {
+		fmt.Printf("App %s updated.\n", id)
+	}
+	if revoked {
+		fmt.Println("Its approvals and connections were revoked: users approve the app again.")
+	}
+	if setURL {
+		warnAppsOff(c)
+	}
 	return nil
 }
 
@@ -287,6 +388,75 @@ func runAppDisconnect(ctx context.Context, c *container, args []string) error {
 	return nil
 }
 
+// runAppPreinstall approves a global app for every user, so they open it with
+// no consent screen; --off stops that for users who have not opened it yet.
+func runAppPreinstall(ctx context.Context, c *container, args []string) error {
+	pos, flags, err := parseAppArgs(args, []string{"notifications", "off"}, nil)
+	if err != nil {
+		return err
+	}
+	off, notify := len(flags["off"]) > 0, len(flags["notifications"]) > 0
+	if len(pos) != 1 || off && notify {
+		return usageErr(usageAppPreinstall)
+	}
+	id, err := parseAppID(pos[0])
+	if err != nil {
+		return err
+	}
+	if off {
+		cleared, err := c.apps.StopPreinstall(ctx, id)
+		if err != nil {
+			return err
+		}
+		slog.Info("app-preinstall-off", "client_id", id.String(), "cleared", cleared)
+		if !cleared {
+			fmt.Println("The app was not installed for everyone.")
+			return nil
+		}
+		fmt.Println("The app is no longer installed for everyone. Users who already opened it keep it; app:disconnect revokes their access.")
+		return nil
+	}
+	p, err := c.apps.PreinstallApp(ctx, id, notify)
+	if errors.Is(err, appauthserver.ErrPreinstallNotificationsNotRequested) {
+		return errors.New("--notifications: the app's manifest does not ask to send notifications")
+	}
+	if errors.Is(err, appauthserver.ErrAppNotGlobal) {
+		return errors.New("only a global app can be installed for everyone")
+	}
+	if errors.Is(err, appauthserver.ErrAppNotEmbeddable) || errors.Is(err, appauthserver.ErrAppNotFetched) {
+		return errors.New("the app has no app URL with a fetched manifest")
+	}
+	if err != nil {
+		return err
+	}
+	slog.Info("app-preinstall", "client_id", id.String(), "access", string(p.Access), "notifications", p.NotificationsGranted)
+	fmt.Printf("Installed for everyone: %s, access %s, notifications %s.\n", p.Origin, p.Access, preinstallNotifications(&p))
+	fmt.Println("Users without the app open it with no consent screen. A change of its address, access or notifications ends this until you run the command again.")
+	if p.NotificationsRequested && !p.NotificationsGranted {
+		fmt.Println("The app asks to send notifications; without --notifications it may not.")
+	}
+	warnAppsOff(c)
+	return nil
+}
+
+func preinstallNotifications(p *model.AppPreinstall) string {
+	switch {
+	case p.NotificationsGranted:
+		return "allowed"
+	case p.NotificationsRequested:
+		return "withheld"
+	}
+	return "not asked"
+}
+
+// appPreinstalled is "no", or "yes" with what happens to the notifications.
+func appPreinstalled(c model.OAuthClient) string {
+	if c.App == nil || c.App.Preinstall == nil {
+		return "no"
+	}
+	return "yes (notifications " + preinstallNotifications(c.App.Preinstall) + ")"
+}
+
 func runAppDelete(ctx context.Context, c *container, args []string) error {
 	id, err := singleAppID(args, usageAppDelete)
 	if err != nil {
@@ -299,6 +469,15 @@ func runAppDelete(ctx context.Context, c *container, args []string) error {
 	slog.Info("app-delete", "client_id", id.String(), "grants", n)
 	fmt.Printf("App %s deleted (%d connection(s) revoked).\n", id, n)
 	return nil
+}
+
+// appEmbedding returns the origin, access and manifest fetch time, "-" each
+// for an app that is not embeddable.
+func appEmbedding(c model.OAuthClient) (origin, access, fetched string) {
+	if c.App == nil {
+		return "-", "-", "-"
+	}
+	return c.App.Origin, string(c.App.Manifest.Access), formatTime(c.App.FetchedAt)
 }
 
 func appKind(c model.OAuthClient) string {

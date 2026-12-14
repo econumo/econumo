@@ -11,6 +11,15 @@ import (
 
 const LeaseDuration = 2 * time.Minute
 
+// ErrNotLowBalance: Insert or Save was given an app row, which only the app
+// methods write.
+var ErrNotLowBalance = errors.New("notification is not a low balance warning")
+
+// ErrNotApp: an app notification write was given a row of another kind.
+var ErrNotApp = errors.New("notification is not an app notification")
+
+type ExpiredApp struct{ ID, UserID vo.Id }
+
 type Repository interface {
 	// ListLowBalance lists the user's low-balance rows only, never a reminder.
 	ListLowBalance(ctx context.Context, userID vo.Id, states ...model.NotificationState) ([]*model.Notification, error)
@@ -56,6 +65,31 @@ type Repository interface {
 	DueDeliveries(ctx context.Context, provider string, now time.Time, limit int) ([]model.Delivery, error)
 	ExpireClaims(ctx context.Context, now time.Time) error
 	SkipPendingForDestination(ctx context.Context, destinationID vo.Id) error
+
+	// GetApp answers errs.NotFound when the user has no row of the app under key.
+	GetApp(ctx context.Context, userID, clientID vo.Id, key string) (*model.Notification, error)
+	// InsertApp stores n active; n.Kind is app and n.App is set.
+	InsertApp(ctx context.Context, n *model.Notification) error
+	// UpdateActiveApp rewrites only an active row and answers how many it changed.
+	UpdateActiveApp(ctx context.Context, id vo.Id, text, path string, expiresAt, now time.Time) (int64, error)
+	// ListActiveAppIDs is oldest first, by (first_seen_at, id).
+	ListActiveAppIDs(ctx context.Context, userID, clientID vo.Id) ([]vo.Id, error)
+	// DeleteApp deletes the deliveries of id, then the row if it is an app
+	// notification: id must be one.
+	DeleteApp(ctx context.Context, id vo.Id) error
+	// DeleteAppByClient deletes the deliveries, then the rows, of the app for
+	// every user, or for userID alone when it is set.
+	DeleteAppByClient(ctx context.Context, clientID vo.Id, userID *vo.Id) error
+	DeleteAppByUser(ctx context.Context, userID vo.Id) error
+	// ListActiveApp lists the unexpired active rows, newest activation first, then id.
+	ListActiveApp(ctx context.Context, userID vo.Id, now time.Time) ([]model.Notification, error)
+	ListWaitingAppPairs(ctx context.Context, userID vo.Id, now time.Time) ([]model.AppNotificationPair, error)
+	// ListExpiredApp lists at most 100 expired rows of every state, by (expires_at, id).
+	ListExpiredApp(ctx context.Context, now time.Time) ([]ExpiredApp, error)
+	SkipPendingForApp(ctx context.Context, userID, clientID vo.Id) error
+	// DeleteExpiredAppOf deletes the deliveries, then the rows of every state,
+	// of the user's app rows with expires_at <= now.
+	DeleteExpiredAppOf(ctx context.Context, userID, clientID vo.Id, now time.Time) error
 }
 
 // DestinationRepository stores verified destinations, the verifications that

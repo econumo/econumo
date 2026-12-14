@@ -1,3 +1,6 @@
+import { queryClient } from '@/app/queryClient'
+import { endAppsSession } from '@/features/apps/session'
+import { endAuditSession } from '@/features/audit/session'
 import { clearPendingWrites } from '@/features/pendingWrites/store'
 import { resetAnalyticsIdentity } from '@/lib/analytics'
 import { clearPersistedQueryCache } from '@/lib/queryPersist'
@@ -13,6 +16,8 @@ export async function signOutLocally(opts?: { keepPendingWrites?: boolean; keepA
     resetAnalyticsIdentity()
   }
   removeToken()
+  endAppsSession(queryClient)
+  endAuditSession(queryClient)
   clearAddTransactionLink()
   // onboarding progress typed on this browser is never left for whoever signs in next
   clearAllDrafts()

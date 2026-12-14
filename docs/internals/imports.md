@@ -1,0 +1,60 @@
+# Transaction import
+
+Apple Wallet, SimpleFIN, operator bridges, pending rows, rules, AI rule suggestions and CSV
+import into shared accounts: `internal/imports`. Fuller sources: the specs named below; guide
+`docs/import-bridges.md`. The CSV import wizard (SPA) is in `frontend.md`; what the AI may see is
+in `ai.md`; `ECONUMO_IMPORT_*` settings are in `configuration.md`.
+
+Spec `2026-08-15-transaction-import-design.md`. 37 routes under `/api/v1/import/`; no MCP
+surface.
+
+- One `import_sources` row per user per provider. Apple Wallet is a push provider (scope
+  `ingest` PATs): a card starts `unmapped` and its events queue until mapped to an OWNED
+  account or ignored. Ingest never fails the request on a bad transaction.
+- SimpleFIN is a pull provider: the browser encrypts the access URL with a
+  passphrase-wrapped key; the server stores only ciphertext. The plaintext URL travels in
+  request bodies and is never persisted, logged or put in an error.
+- **Bridges** (spec `2026-12-08-import-bridges-design.md`): enabled providers are a positive
+  registry wired in `internal/server/services.go` (SimpleFIN, then each `bridge:<id>`, one
+  `simplefin.Client` each); a source whose provider is not enabled is hidden and refused with
+  `import.provider_unsupported`, its data kept. `claim-setup-token` takes an optional
+  `provider` (empty = `simplefin`), the six pull routes mount while SimpleFIN or any bridge
+  is enabled, and `get-bridge-list` (always mounted) returns names, never addresses. A bridge source is shown under its CONFIGURED name everywhere (the server
+  fills it into results); one passphrase-wrapped key serves SimpleFIN and every bridge.
+- **Pending rows** (spec `2026-12-09-pending-bank-transactions-design.md`): bridges only
+  (`simplefin.Options.Pending`); a snapshot of the bank's holds, not transactions (no
+  revision bump, no counters, never in balances). Stored per mapping in
+  `import_pending_transactions` (at most 200), written under the source-then-link lock with
+  a server credential check and a per-source fetch number (`import_sources.pending_fetch_seq`
+  vs `import_account_links.pending_applied_seq`). Removed by a complete view (every
+  unreported row, whatever its date), by 14 days unreported (on every write), and by mapping
+  changes, reconnect and disconnect. `import_sources.pending_enabled` (owner,
+  `update-source-pending`) only hides: the sync still stores them.
+  `get-pending-transaction-list` serves readable accounts' rows of active mappings.
+- The matcher (a pure function of event, candidates and `ECONUMO_IMPORT_*` thresholds)
+  adopts an existing transaction before creating one. Deleting an imported transaction leaves
+  a tombstone so it never comes back; `reimport-link` undoes that.
+- **Rules** belong to the account OWNER, not the importer. `classify` rules only fill empty
+  fields; `skip` rules win. A rule's category reaches only transactions of its own kind.
+- **AI rule suggestions** (spec `2026-11-11-ai-import-rule-suggestions-design.md`): after a
+  live import leaves rows unclassified, a background job proposes a rule, landing in the
+  owner's Inbox. One open suggestion per (owner, merchant, type); one owner's jobs run one at
+  a time. The same AI pass also ASSIGNS the category and payee to those transactions that
+  still have NO category (a rule- or hand-set category means nothing is assigned, even an
+  empty payee; empty fields only, under a transaction row lock, like a rule's write; the link
+  then reads `assigned_by = 'ai'`, which keeps an agreeing rule suggestion listed). The link's
+  `assigned_by` (`rule`/`ai`/NULL) is rewritten by every write of its applied snapshot; a path
+  that leaves the transaction's classification alone keeps it; a hand edit that changes any
+  field the transaction carries (`update-transaction`, MCP update/bulk, a `move-transaction`
+  into another day; a save with no change or a same-day reorder does not count) clears it via the transaction feature's `HandEditListener` (the importer's
+  own writes use `AutomatedUpdateTransaction*`). The AI's payee also clears an Apple Pay tap's
+  description while it is still the merchant text. A missing payee is created only for a merchant the AI flags `wellKnown`
+  whose name no payee carries (an archived one included), and, for a row with similar payees
+  (step 2's candidates), only when the payee decision answered "none" at or above its
+  threshold; no decision model or no such answer = no new payee for that row. A rule
+  suggestion may carry such a name (`payee_name`), created when the user saves the rule. Spec
+  `2026-11-22-ai-import-suggestion-settings-design.md`. User options `ai_suggest_rules` and
+  `ai_suggest_fill` (assign; `update-ai-suggestions`, absent = on); both off = no AI call.
+- **CSV import** (`transaction/import-transaction-list`) into another user's shared account:
+  only the owner or an admin of it may add categories, payees, tags or labels to the owner's
+  lists; a user-role member's rows use the owner's existing names and leave a new one empty.

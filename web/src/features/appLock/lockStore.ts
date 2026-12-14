@@ -26,6 +26,7 @@ let heartbeat: ReturnType<typeof setInterval> | null = null
 let cover: HTMLDivElement | null = null
 let reloadPage: () => void = () => window.location.reload()
 const removers: Array<() => void> = []
+const beforeReload = new Set<() => void>()
 
 export function clearFreshMarker(): void {
   try {
@@ -256,6 +257,26 @@ function ownerOf(raw: string | null): string | null {
   }
 }
 
+// An embedded app's frame must be gone, and its pending sign-in code dropped,
+// before the page that held it reloads.
+export function onBeforeAppLockReload(fn: () => void): () => void {
+  beforeReload.add(fn)
+  return () => {
+    beforeReload.delete(fn)
+  }
+}
+
+function reloadTab(): void {
+  for (const fn of [...beforeReload]) {
+    try {
+      fn()
+    } catch {
+      // A failing listener must not keep the previous session's data on screen.
+    }
+  }
+  reloadPage()
+}
+
 // Another tab never unlocks this one. When it changes who is signed in, a tab
 // that is locked or showing data reloads and boots into whatever the new state
 // is (unlocked, locked, or the login page); any change to the lock reloads a
@@ -267,7 +288,7 @@ function onStorage(event: StorageEvent): void {
   const locked = useLockStore.getState().locked
   if (event.key === null) {
     if (locked || lockSeen) {
-      reloadPage()
+      reloadTab()
     }
     return
   }
@@ -280,14 +301,14 @@ function onStorage(event: StorageEvent): void {
     // A locked tab's lock screen was drawn from the old config (PIN or
     // pattern, its length, owner); it boots again from the new one.
     if (locked && event.oldValue !== event.newValue) {
-      reloadPage()
+      reloadTab()
     }
     return
   }
   const sessionChanged =
     event.key === 'token' || (event.key === 'sessionUserId' && event.oldValue !== null && event.oldValue !== event.newValue)
   if (sessionChanged && (locked || lockSeen || readConfig() !== null)) {
-    reloadPage()
+    reloadTab()
   }
 }
 

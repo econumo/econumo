@@ -44,8 +44,8 @@ var destructiveTools = map[string]bool{
 // silent: DestructiveHint defaults to TRUE in the MCP spec whenever
 // ReadOnlyHint is false, so a new write tool registered with a bare
 // &sdk.Tool{} would start prompting on every call and would be flagged at
-// submission. Register tools through the webmcp.{ReadOnly,Write,Destructive}Tool
-// helpers and this passes by construction.
+// submission. Register tools with webmcp.AddTool and the
+// webmcp.{ReadOnly,Write,Destructive}Tool helpers and this passes by construction.
 func TestEveryToolIsAnnotated(t *testing.T) {
 	db := dbtest.NewSQLite(t)
 	h := apiparity.NewHarness(t, db)

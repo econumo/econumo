@@ -290,7 +290,8 @@ func (s *Service) correctTerms(ctx context.Context, cur *model.Debt, in debtInpu
 		recheck = len(changes) > 0
 	}
 	if in.hasOwed {
-		return recheck, s.writeStatement(ctx, cur, in.statement(snapshotTerms(snaps[len(snaps)-1]), today, digits), today, digits)
+		_, err := s.writeStatement(ctx, cur, in.statement(snapshotTerms(snaps[len(snaps)-1]), today, digits), today, digits)
+		return recheck, err
 	}
 	return recheck, nil
 }

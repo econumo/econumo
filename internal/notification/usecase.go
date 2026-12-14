@@ -42,9 +42,14 @@ type Deps struct {
 	Desktop bool
 	// Background runs work the request does not wait for; nil = a goroutine.
 	Background func(func())
-	// AppURL is ECONUMO_URL; messages link to its Inbox when it is set.
+	// AppURL is ECONUMO_URL; messages link to its Inbox, or to the app, when it is set.
 	AppURL  string
 	Limiter AttemptLimiter
+	// AppLimiter counts an app's send and clear requests per user and app; nil
+	// disables the limits (bare test services).
+	AppLimiter AttemptLimiter
+	// Apps is nil when no app may notify (bare test services).
+	Apps AppFacts
 }
 
 type Service struct {
@@ -65,6 +70,7 @@ type Service struct {
 	senders    map[string]Sender
 	linkers    map[string]channelLinker
 	inboxURL   string
+	appBaseURL string
 	appURL     string
 	unrecorded *unrecordedOutcomes
 	// pushKey is the VAPID key while push is offered, nil otherwise; devices
@@ -73,6 +79,8 @@ type Service struct {
 	pushInstance string
 	desktop      bool
 	limiter      AttemptLimiter
+	appLimiter   AttemptLimiter
+	apps         AppFacts
 	tests        *testGate
 	kinds        map[model.NotificationKind]kindHandler
 	unhandled    unhandledWarnings
@@ -103,16 +111,20 @@ func NewService(d Deps) *Service {
 		background:        d.Background,
 		senders:           map[string]Sender{},
 		inboxURL:          InboxURL(d.AppURL),
+		appBaseURL:        AppBaseURL(d.AppURL),
 		appURL:            d.AppURL,
 		unrecorded:        &unrecordedOutcomes{},
 		desktop:           d.Desktop,
 		limiter:           d.Limiter,
+		appLimiter:        d.AppLimiter,
+		apps:              d.Apps,
 		tests:             newTestGate(),
 	}
 	s.linkers = map[string]channelLinker{model.ProviderTelegram: telegramLinker{s}}
 	s.kinds = map[model.NotificationKind]kindHandler{
 		model.NotificationKindLowBalance:    lowBalanceKind{s},
 		model.NotificationKindDailyReminder: dailyReminderKind{s},
+		model.NotificationKindApp:           appKind{s},
 	}
 	if d.TelegramClient != nil {
 		s.senders[model.ProviderTelegram] = newTelegramSender(d.TelegramClient, s.currentBot)
