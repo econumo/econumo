@@ -83,8 +83,11 @@ if (typeof globalThis.ResizeObserver === 'undefined') {
   }
 }
 
-// jsdom has no Pointer Capture API; Radix Select's trigger calls it on pointerdown.
-if (typeof Element !== 'undefined' && !Element.prototype.hasPointerCapture) {
+// Radix Select's trigger and our drag handlers capture on pointerdown. jsdom
+// before 31.2 lacks the API; from 31.2 it throws NotFoundError for any pointer
+// it did not see go down, and fireEvent pointers never register, so the stub
+// replaces jsdom's own implementation too.
+if (typeof Element !== 'undefined') {
   Element.prototype.hasPointerCapture = () => false
   Element.prototype.setPointerCapture = () => {}
   Element.prototype.releasePointerCapture = () => {}
