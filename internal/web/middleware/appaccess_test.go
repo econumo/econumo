@@ -11,8 +11,8 @@ func TestAppAccessRoutes_ZeroValueDenies(t *testing.T) {
 	if middleware.AppAccessRoutes["POST /api/v1/x/y"] != (middleware.AppRoute{}) {
 		t.Fatal("an unknown route must be the zero AppRoute")
 	}
-	if middleware.AppDenied != 0 {
-		t.Fatal("AppDenied must be the zero value")
+	if (middleware.AppRoute{}).AppReachable() {
+		t.Fatal("the zero AppRoute must be closed to apps")
 	}
 }
 

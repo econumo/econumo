@@ -131,7 +131,7 @@ func TestAuthWith_RefusedMCPTokenCarriesChallenge(t *testing.T) {
 	}
 }
 
-func TestReadScopePaths_ExactContract(t *testing.T) {
+func TestRedirectReadRoutes_ExactContract(t *testing.T) {
 	want := []string{
 		"/api/v1/user/get-user-data", "/api/v1/account/get-account-list",
 		"/api/v1/category/get-category-list", "/api/v1/tag/get-tag-list",
@@ -140,12 +140,18 @@ func TestReadScopePaths_ExactContract(t *testing.T) {
 		"/api/v1/transaction/get-account-transaction-list",
 		"/api/v1/transaction/get-transaction-list",
 	}
-	if len(middleware.ReadScopePaths) != len(want) {
-		t.Fatalf("len = %d, want %d", len(middleware.ReadScopePaths), len(want))
+	got := map[string]bool{}
+	for route, r := range middleware.AppAccessRoutes {
+		if r.RedirectRead {
+			got[route] = true
+		}
+	}
+	if len(got) != len(want) {
+		t.Fatalf("len = %d, want %d", len(got), len(want))
 	}
 	for _, p := range want {
-		if !middleware.ReadScopePaths[p] {
-			t.Fatalf("missing %s", p)
+		if !got["GET "+p] {
+			t.Fatalf("missing GET %s", p)
 		}
 	}
 }

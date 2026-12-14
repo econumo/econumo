@@ -76,7 +76,7 @@ const (
 	IngestToken   = "eco_pat_owner-ingest-token-000000000000000000000000"
 	IngestTokenID = "99999999-9999-9999-9999-999999999999"
 
-	// A read-scoped OAuth token of the owner (no grant behind it): valid only on GET of middleware.ReadScopePaths.
+	// A read-scoped OAuth token of the owner (no grant behind it): valid only on the RedirectRead GETs of middleware.AppAccessRoutes.
 	ReadToken   = "eco_oat_owner-read-token-00000000000000000000000000"
 	ReadTokenID = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
 
