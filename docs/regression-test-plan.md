@@ -5419,10 +5419,14 @@ and an MCP client — Claude Code (`claude mcp add --transport http econumo
       the read-and-change sentence). No scope, `mcp`, or `mcp read` shows the
       read-and-change sentence. A read-only (lapsed trial) user can Allow the
       `read` request, but Allow on an `mcp` one shows the read-only message.
+- [ ] A consent link asking for an embedded app's permission (`&scope=write`, `import`,
+      `notifications` or `app`, alone or next to `read`) shows "This app sent an invalid
+      request" with no Allow, and "Return to <host>" sends the client back with
+      `error=invalid_scope`; nothing appears under Connected apps.
 - [ ] After a `read` app is allowed, it appears under Settings > Profile >
       Connected apps; revoking it makes its next request fail, and its token
       answers 401 on any route other than the nine read-only GETs (for example
-      `get-budget`, `/mcp`, or any POST). With the OAuth server turned off
+      `get-budget`, `/mcp`, `apps/set-app-launcher`, or any POST). With the OAuth server turned off
       (`ECONUMO_URL` unset), its token answers 401 everywhere.
 - [ ] Switching to another window or tab and back (or clicking outside the
       browser window) disables Allow again; it re-enables about half a second
@@ -5828,9 +5832,16 @@ session token (`login`), or with the app's own token from `issue-app-code` and
 the `/oauth/token` exchange. The app UI is checked in 12d.
 
 - [ ] `app:register Notes --app-url https://<app>` prints `client_secret: none`;
-      `app:show <id>` prints `Embeddable: yes`, the origin, the access and the
-      "Manifest fetched" time; `app:list` has the ORIGIN, ACCESS and FETCHED
-      columns. An unreachable or invalid address fails and stores no app.
+      `app:show <id>` prints `Embeddable: yes`, the origin, a `Permissions:` line with
+      the manifest's list (for example `read write import`) and the "Manifest fetched"
+      time; `app:list` has the ORIGIN, PERMISSIONS and FETCHED columns. An unreachable
+      or invalid address fails and stores no app.
+- [ ] A manifest whose `permissions` names an unknown permission (`["read", "admin"]`),
+      repeats a name, leaves out `read`, or is missing (an old manifest with `"access":
+      "write"`) is invalid: `app:register ... --app-url` fails and stores no app, and
+      Install a custom app answers "This address doesn't serve a valid Econumo app."
+      An installed app whose refreshed manifest becomes invalid keeps its previous copy
+      and keeps working.
 - [ ] 📱 Off by default: with `ECONUMO_URL` as in 12a and `ECONUMO_APPS` unset, an
       official app registered with `app:register ... --app-url` does not appear:
       no "Apps" group in the sidebar, no Apps row in Settings, no Apps list on
@@ -5860,8 +5871,9 @@ the `/oauth/token` exchange. The app UI is checked in 12d.
       (its delivery lifetime is 24 hours).
 - [ ] `app:update <id> --refresh` after the app changes only its name keeps
       users' approvals (the next `issue-app-code` still returns a code); after it
-      changes `access`, the next `issue-app-code` answers "This app needs your
-      approval before it can open." and the app's existing tokens answer 401.
+      changes `permissions` (a name added or removed, `notifications` included), the
+      next `issue-app-code` answers "This app needs your approval before it can open."
+      and the app's existing tokens answer 401.
 - [ ] `app:update <id> --app-url` on an MCP client that had no app URL keeps
       its connected apps working; `app:update <id> --redirect-uri ...` on an
       embeddable app keeps its origin among the redirect URIs; ten
@@ -5910,29 +5922,50 @@ the `/oauth/token` exchange. The app UI is checked in 12d.
 - [ ] With `ECONUMO_APPS_USER_INSTALL=true`, the 51st app a user installs by
       address answers "You have reached the limit of installed apps. Uninstall
       one to add another." and is not stored.
-- [ ] The app routes (`get-app-list`, `issue-app-code`, `approve-app`, ...)
-      called with a personal access token or an OAuth token answer 401 "Invalid
-      access token".
+- [ ] The app routes (`get-app-list`, `issue-app-code`, `approve-app`,
+      `set-app-permissions`, ...) called with a personal access token or an OAuth token
+      answer 401 "Invalid access token".
+- [ ] The three routes an app calls answer 401 "Invalid access token" to anything but an
+      embedded app's own token: `POST /api/v1/apps/set-app-launcher` with
+      `{"text": "x"}` and a session token (`login`), a full personal API token, an MCP
+      client's token, or a `read` token from 12a; the same for `send-app-notification`
+      and `clear-app-notification`. The app's own token gets 200 on `set-app-launcher`.
+- [ ] The code exchange answers `"scope": "app"`. After the user approves the app again
+      (uninstall, install and Allow), the token from before answers 401 "Invalid access
+      token" and its refresh token is refused at `/oauth/token` (`invalid_grant`).
 - [ ] A code from `issue-app-code` taken before `uninstall-app` is refused at
       `/oauth/token` afterwards: `invalid_grant` for an official app,
       `invalid_client` for an app installed by address (its client is gone).
       The app's earlier tokens answer 401.
-- [ ] A `write` app token answers 401 on `user/update-password`,
+- [ ] The token of an app granted all four permissions (`"permissions": ["read", "write",
+      "import", "notifications"]`, notifications switched on at approval) answers 401 on
+      `user/update-password`,
       `user/get-session-list`, `connection/generate-invite`,
       `import/suggest-match-text`, `import/classify-rows`,
       `transaction/suggest-import-columns`, `transaction/read-statement`,
       `notification/add-channel-device`, `notification/update-reminder`,
       `onboarding/turn-on-reminder`, `notification/dismiss-notification`,
-      `apps/get-app-notification-list` and `/mcp`, and 200 on
+      `apps/get-app-notification-list`, `apps/set-app-permissions` and `/mcp`, and 200 on
       `transaction/create-transaction`, `budget/create-comment`,
-      `connection/get-connection-list` and `import/import-queued-event`,
-      and (for an app approved with notifications, see 12f) on
-      `apps/send-app-notification` and `clear-app-notification`, which a `read`
-      app token also reaches; with an `Origin` header other than the app's origin
-      it answers 401 everywhere; for a user whose trial lapsed its writes answer
-      402, except `set-app-launcher` and the two notification routes. A request with a `write` app token and an `X-Timezone` header, admitted
-      or refused, leaves the user's stored timezone unchanged.
-- [ ] A `write` app token changes no structure: 401 on `tag/create-tag`,
+      `connection/get-connection-list`, `import/import-queued-event`,
+      `apps/send-app-notification` and `clear-app-notification`; with an `Origin` header
+      other than the app's origin it answers 401 everywhere; for a user whose trial lapsed
+      its writes answer 402, except `set-app-launcher` and the two notification routes. A
+      request with an app token and an `X-Timezone` header, admitted or refused, leaves
+      the user's stored timezone unchanged.
+- [ ] A read-only app (`"permissions": ["read"]`): the approval screen lists only "Read
+      your data" and "It can't change anything."; its token gets 200 on
+      `budget/get-budget-list`, `budget/get-budget`, `budget/get-budget-plan`,
+      `report/get-flow-report`, `report/get-net-worth-report`,
+      `connection/get-connection-list` and `set-app-launcher`, and 401 "Invalid access
+      token" on `transaction/create-transaction`, `budget/create-comment`,
+      `transaction/import-transaction-list` and `import/import-queued-event`.
+- [ ] An import-only app (`"permissions": ["read", "import"]`): its token imports a CSV
+      file with `transaction/import-transaction-list` (200, the rows appear) and imports a
+      queued bank transaction with `import/import-queued-event` (200), and answers 401
+      "Invalid access token" on `transaction/create-transaction`,
+      `transaction/update-transaction` and `budget/create-comment`.
+- [ ] An app token changes no structure, whatever its permissions: 401 on `tag/create-tag`,
       `category/create-category`, `payee/create-payee`, `label/create-label`,
       `account/create-account`, `budget/create-budget`, `budget/set-limit`,
       `currency/create-currency`, `debt/create-debt`,
@@ -5961,23 +5994,30 @@ the `/oauth/token` exchange. The app UI is checked in 12d.
       user's approval: the next `issue-app-code` for the app answers "This app
       needs your approval before it can open." Revoking an ordinary MCP
       client's grant behaves as before.
-- [ ] 📱 `app:preinstall <id>` on an official app prints "Installed for everyone: <origin>,
-      access <access>, notifications not asked." (or "withheld" / "allowed");
-      `app:list` shows `yes (...)` under FOR EVERYONE and `app:show` an "Installed for
-      everyone" line. A user who never opened the app, and a user created afterwards, open
-      it from the sidebar with no approval screen; its settings popup lists the access and
-      shows "Installed for you by the server administrator."
-- [ ] `app:preinstall <id> --notifications` on an app whose manifest does not ask for
-      notifications is refused; on one that asks, the popup shows the notification switches.
-      Without the flag the app opens, the popup shows no notification row and no switches,
-      and `send-app-notification` stores nothing. `app:preinstall` on an app installed by
+- [ ] 📱 `app:preinstall <id>` on an official app asking `read write` prints "Installed for
+      everyone: <origin>, permissions read write, granted read write." and "Users without
+      the app open it with no consent screen. A change of its address or permissions ends
+      this until you run the command again."; `app:list` shows `yes (notifications not
+      asked)` under FOR EVERYONE (or "withheld" / "allowed") and `app:show` the same on its
+      "Installed for everyone" line. A user who never opened the app, and a user created
+      afterwards, open it from the sidebar with no approval screen; its settings popup
+      lists the permissions and shows "Installed for you by the server administrator."
+- [ ] `app:preinstall <id> --notifications` on an app whose manifest does not list
+      `notifications` is refused ("--notifications: the app's manifest does not ask to send
+      notifications"); on one that lists it, the output's "granted" list includes
+      `notifications` and the popup shows "Send you notifications" switched on
+      and the notification switches. Without the flag the command also prints "The app asks
+      to send notifications; without --notifications it may not.", the app opens, the popup
+      shows "Send you notifications" switched off and no Send / dot switches, and
+      `send-app-notification` answers 400 `authserver.app_notifications_not_approved`.
+      The user can switch it on in the popup; the app can then send. `app:preinstall` on an app installed by
       address, or on an MCP client with no app URL, is refused; `make-global` of an app
       installed by address does not install it for everyone.
 - [ ] After `app:preinstall`: a user who uninstalls the app keeps it uninstalled; Install
       puts it back needing the user's approval. `revoke-connected-app`, `app:disconnect <id>
       --user <email>` and `user:change-password` leave that user needing to approve again,
       while users who never opened it still open it with no screen.
-- [ ] After `app:preinstall`: an app refresh that changes its access or notifications ends
+- [ ] After `app:preinstall`: an app refresh that changes its permissions ends
       it (`app:show` "Installed for everyone: no", every user sees the approval screen);
       running `app:preinstall` again restores it. A refresh that changes only the name keeps
       it. `app:preinstall <id> --off` prints that users who already opened the app keep it:
@@ -6021,13 +6061,16 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       icon when it has none.
 - [ ] 📱 The first tap shows the approval screen in place of the app (never over
       it): "Open an app in Econumo", the logo, the name, "Official", the
-      description and an "Access" list: one grey row "Read your data" with the
-      hint "It will be able to read your accounts, ... It can't change
-      anything."; a `write` app's row is "Read and change your data" with the
-      hint "It will be able to read your data, add, change and delete
-      transactions, comment on budgets and import files. An import can add
-      accounts, categories, payees, tags and labels. It can't edit or delete
-      your existing accounts, categories or budgets, or change your settings."
+      description and an "Access" list with one grey row per permission the manifest
+      lists, in this order: "Read your data" with the hint "It will see your accounts,
+      transactions, budgets, ... and who you share accounts with."; for `write`, "Add and
+      change transactions" with the hint "It will be able to add, change and delete
+      transactions and comment on budgets. It can't edit your accounts, categories or
+      budgets, or change your settings."; for `import`, "Import data" with the hint "It will
+      be able to import files and bank transactions. An import can add accounts,
+      categories, payees, tags and labels."; for `notifications`, "Send you notifications"
+      with "Optional" under it and a switch, off. An app that lists neither `write` nor
+      `import` shows "It can't change anything." under the list.
       An app installed by address shows "From
       <host>" and "Installed by its address. Econumo doesn't check what this app
       does." instead of "Official".
@@ -6037,9 +6080,9 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
 - [ ] 📱 Allow opens the app in the page; Not now returns to the page you came
       from (the home list when the app was opened directly), in one press even
       when the app had moved between its own pages before it asked again.
-- [ ] After `app:update <id> --refresh` with a changed `access` in the
+- [ ] After `app:update <id> --refresh` with a changed `permissions` list in the
       manifest, the next tap on the app (or the open app's next sign-in)
-      shows the approval screen again with the new access sentence. A manifest
+      shows the approval screen again with the new permission rows. A manifest
       that changes while the approval screen is open makes Allow answer "This app
       changed since you looked at it" on that screen (never in the settings popup),
       with the new access shown; a second Allow approves it.
@@ -6056,7 +6099,8 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       with its X, Escape, a tap outside it (desktop), and (opened again) the
       browser's or phone's Back: each time you are back in the app on the same
       inner page, the app is not reloaded (no loader, what you typed in it is
-      still there), and Back after closing never reopens the popup. When the
+      still there), and Back after closing never reopens the popup. (Switching an
+      optional permission in the popup is the one exception: see below.) When the
       app changed its own page while the popup was open, the address keeps the
       old `?p=` until the popup is gone; closing it any way (X, Escape, Close,
       Cancel, Save, Back) keeps the app on its new page without reloading or
@@ -6148,14 +6192,28 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       official app, "Official" in small grey text; for an app installed by address
       a grey "App address" row under the card with its full address
       (`https://...`, selectable, wrapping on a phone, not editable; official apps
-      have no such row), the description, an "Access" list of
-      what was approved (read-only grey rows: "Read your data" or "Read and change
-      your data" with its hint, and "Send you notifications" when notifications were
-      approved), then the Notifications switches (one card per switch) only when
-      they were. With the switches the footer is Cancel / Save, as in Edit category;
-      without them it is a single Close. There is no Open, Uninstall or Check for
+      have no such row), the description, an "Access" list of the permissions the app
+      asks for (grey rows with their hints as on the approval screen; "Send you
+      notifications" with "Optional" and a switch showing whether it is on), then the
+      Notifications card with Send notifications and Show a dot on the icon only while
+      notifications are on. With that card the footer is Cancel / Save, as in Edit
+      category; without it it is a single Close. There is no Open, Uninstall or Check for
       updates in the popup, no frame of the app and no Activity section.
-- [ ] 📱 The switches are a draft: flipping one sends nothing. Save sends the change
+- [ ] 📱 The "Send you notifications" switch in the Access list saves at once (no Save):
+      while it saves it is greyed out; offline and until the apps list has been refreshed it
+      is greyed out too; a failed save shows "Couldn't save. Try again." and the switch
+      turns back.
+- [ ] 📱 An optional permission left off at approval, switched on later: approve an app
+      listing `notifications` with the switch left off; it opens, and its
+      `send-app-notification` answers 400 "This app isn't approved to send notifications.".
+      Open the gear, switch "Send you notifications" on: the Notifications card appears
+      with both switches on. Close the popup: the app reloads in its frame (a loader, then
+      the page it was on) and its new `init` carries `permissions` with `notifications`; a send from the
+      token it held before now answers 200 and shows in the Inbox. Switching it off again
+      removes the app's notices from the Inbox and the dot, and the next send answers 400
+      again. No approval screen shows at any point, and Settings > Profile > Connected
+      apps keeps the app's entry.
+- [ ] 📱 The Send / dot switches are a draft: flipping one sends nothing. Save sends the change
       once and closes the popup (Save with nothing changed, or with a switch turned
       back, just closes); Cancel, the X, Escape and Back close it and drop the
       change, and the popup opened again shows the saved values. A failed save
@@ -6183,8 +6241,9 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       connection is back. The
       settings popup shows the offline notice with Save and the switches
       disabled (Cancel and Close still close it); the sidebar still lists the launchers with their logos.
-- [ ] A read-only (lapsed trial) account can approve and open apps; a `write`
-      app's approval screen adds "Your account is read-only, so this app can't
+- [ ] A read-only (lapsed trial) account can approve and open apps, and switch an
+      app's "Send you notifications" in its popup; the approval screen of an app that
+      lists `write` or `import` adds "Your account is read-only, so this app can't
       change anything for now." Install by address, the Install of an official
       app under "Available apps" and the Install on an uninstalled app's page are
       disabled there, with "Installing apps isn't available on a read-only
@@ -6211,7 +6270,8 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
 
 ## 12e. App activity
 
-Same setup as 12d, with a `write` app and Claude connected as in 12a. The combined list is
+Same setup as 12d, with an app granted `read`, `write` and `import` and Claude connected as
+in 12a. The combined list is
 Settings > Profile > Security > Activity (`/settings/profile/activity`), its only entry:
 Settings > Apps has no Activity button, Connected apps has no Activity links, and an app's
 settings popup has no Activity section. The page needs neither `ECONUMO_APPS` nor the OAuth server: it also lists
@@ -6259,8 +6319,9 @@ the requests of the user's API tokens, which work on every install.
       `create-transaction` with no account) keeps its own name, "Transaction: added", with
       "Refused" under it.
 - [ ] A request refused before it ran shows as "Request: denied" with no "Refused" under it:
-      an app token sent with an `Origin` header of another website, or a `read` app token
-      calling `POST /api/v1/tag/create-tag`. Reads refused this way (a `GET` with the other
+      an app token sent with an `Origin` header of another website, an app token calling
+      `POST /api/v1/tag/create-tag`, or a read-only app's token calling
+      `POST /api/v1/transaction/create-transaction`. Reads refused this way (a `GET` with the other
       website's `Origin`) are summed per day as "Requests: denied N times", with no
       "Refused: N" under it when every read of that line was refused; a "Failed: N" still
       shows.
@@ -6309,22 +6370,23 @@ the requests of the user's API tokens, which work on every install.
 
 ## 12f. Notifications from apps
 
-Same setup as 12d, with an app whose manifest has `"notifications": true` and a page that
+Same setup as 12d, with an app whose manifest lists `notifications` in `permissions`, approved
+with "Send you notifications" switched on, and a page that
 sends `POST /api/v1/apps/send-app-notification` (and `clear-app-notification`) with
 its own token (guide `docs/apps.md`, section Notifications). External channels as in 12b.
 "Switches" are Send notifications and Show a dot on the icon in the app's settings popup.
 
-- [ ] 📱 The approval screen of an app that asks shows
-      a second "Access" row, "Send you notifications"; an app that does not ask shows no
-      such row.
-- [ ] An approval sent from a screen that did not show that row (a tab loaded before the
-      deploy, or `approve-app` without `notificationsAcknowledged`) does not grant
-      notifications: the app keeps asking for approval, and a token the app got before
-      (`issue-app-code` refuses until approval) answers 400 "This app isn't approved to send
-      notifications." on a send.
-- [ ] After the upgrade an app approved earlier asks for approval again on its next open;
-      until then its existing token still reads and writes data, but its sends answer 400.
-      Allow from the new screen makes sends work, also with a token minted before.
+- [ ] 📱 The approval screen of an app that asks shows an "Access" row "Send you
+      notifications" with "Optional" and a switch, off; an app that does not ask shows no
+      such row. Allow with the switch left off opens the app without notifications (its
+      sends answer 400 "This app isn't approved to send notifications."); Allow with it on
+      grants them.
+- [ ] An approval sent with a permission list other than the manifest's (`approve-app`
+      with `permissions` from before a manifest change, or without `permissions`) answers
+      "The app changed since you looked at it. Review it again." and approves nothing.
+- [ ] After the upgrade that brings the permission list, every app asks for approval again
+      on its next open, the tokens it held answer 401 "Invalid access token", and the app
+      notices sent before the upgrade are gone. Allow from the new screen opens the app.
 - [ ] 📱 A notice appears in the Inbox's "Apps" section, the last section, with the app's
       logo and name and the text as plain text (markup, a URL or a right-to-left override
       shows literally, not as a link); it is counted in the Inbox badge.
@@ -6347,7 +6409,7 @@ its own token (guide `docs/apps.md`, section Notifications). External channels a
       dots are absent; the Inbox never flashes "All caught up" while the app notice list is
       still loading.
 - [ ] 📱 The app's settings popup shows a "Notifications" card with the two switches only for
-      an approved app that asks for notifications, with Cancel / Save below. The switches
+      an approved app whose notifications are on, with Cancel / Save below. The switches
       and Save are disabled offline, while a save runs and until the apps list has been
       refreshed after opening the page. A change takes effect only on Save (see 12d). A save
       that fails (connection lost) shows "Couldn't save. Try again.", keeps the popup open
@@ -6379,7 +6441,8 @@ its own token (guide `docs/apps.md`, section Notifications). External channels a
       "Notification: removed", without the notice's id or text.
 - [ ] 21 sends of one app within a minute: the 21st answers 429 "Too many attempts. Try
       again later.", refused and malformed sends included in the count.
-- [ ] A send from an app approved without notifications answers 400 with
+- [ ] A send from an app whose notifications are off (left off at approval or switched off
+      in the popup) answers 400 with
       `"messageCode":"authserver.app_notifications_not_approved"`; `set-app-notifications`
       for such an app answers the same code and changes nothing.
 - [ ] A send whose `path` holds a malformed percent-escape (`/a?x=%zz`) or an encoded

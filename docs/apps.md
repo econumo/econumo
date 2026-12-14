@@ -102,7 +102,7 @@ them in one step.
 | `import` | import data: a CSV import (`transaction/import-transaction-list`), importing or retrying a queued bank transaction (`import/import-queued-event`, `import/retry-event`) and importing a deleted one again (`import/reimport-link`) | required |
 | `notifications` | send the user notifications (see [Notifications](#notifications)) | optional |
 
-- A manifest with an unknown name (`ai`, `admin`, a typo), a repeated name or no `read` is
+- A manifest with an unknown name (`admin`, a typo), a repeated name or no `read` is
   invalid: Econumo refuses to install it, and a refresh to such a manifest keeps the
   previous copy.
 - A required permission is all or nothing: the user approves every required one the

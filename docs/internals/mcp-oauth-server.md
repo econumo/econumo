@@ -24,10 +24,12 @@ is `internal/test/mcpparity/`.
   route `/oauth/authorize` (the SPA calls `get-authorization-request` then
   `approve-authorization`/`decline-authorization`). Token errors are RFC 6749 JSON, not the
   envelope.
-- Scopes: requested scopes containing `read` and not `mcp` grant `read`; anything else grants
-  `mcp`. `mcp` tokens are admitted only on `/mcp`; `read` tokens only on `GET` of the nine
-  paths in `middleware.ReadScopePaths` (an embedded app's `read` token also reaches `POST`
-  `set-app-launcher` and the two app notification routes). Everything else gets the frozen 401.
+- Scopes (frozen): requested scopes containing `read` and not `mcp` grant `read`; anything
+  else grants `mcp`, except that a request naming `write`, `import`, `notifications` or `app`
+  is refused with `invalid_scope` (app permissions are granted only through the embedded
+  flow, scope `app`: `embedded-apps.md`). `mcp` tokens are admitted only on `/mcp`; `read`
+  tokens only on `GET` of the nine `RedirectRead` routes of `middleware.AppAccessRoutes`,
+  never on the app-only routes. Everything else gets the frozen 401.
 - Expired authorization codes are deleted on boot and hourly, 1000 per statement
   (`authserver.CodePurger`).
 - Access tokens are `eco_oat_` rows, fixed 1 h; refresh tokens rotate, a replay of an old one

@@ -263,8 +263,8 @@ Full text (public routes, the read-only allowlist, pinned keys): `docs/internals
 Detail (revocation, the credentials fence, provider sign-in): `docs/internals/authentication.md`.
 
 - Opaque bearer tokens, stored as `hex(sha256(token))` in `access_tokens`. Kinds: `session`,
-  `personal` (PAT), `oauth` (MCP OAuth server). Scopes: `full`, `ingest`, `mcp`, `read`, `write`
-  (OAuth only). The `user` feature owns authentication (seam `middleware.TokenAuthenticator`).
+  `personal` (PAT), `oauth` (MCP OAuth server). Scopes: `full`, `ingest`, `mcp`, `read`, `app`
+  (OAuth only, embedded apps). The `user` feature owns authentication (seam `middleware.TokenAuthenticator`).
 - Every write to an existing user row and every credential mint takes the user row lock
   (`Repository.LockRow`) before reading; session and identity inserts are conditional on
   `users.credentials_generation` INSIDE the SQL (`…IfGeneration`).
