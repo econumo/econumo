@@ -98,8 +98,8 @@ them in one step.
 | Permission | The app may | Required or optional |
 |---|---|---|
 | `read` | read the user's data, budgets, reports and the connection list included | required, in every manifest |
-| `write` | add, change, move and delete transactions, and add, change and delete budget comments | required |
-| `import` | import data: a CSV import (`transaction/import-transaction-list`), importing or retrying a queued bank transaction (`import/import-queued-event`, `import/retry-event`) and importing a deleted one again (`import/reimport-link`) | required |
+| `write` | add, change, move and delete transactions, and add, change and delete budget comments | required when listed |
+| `import` | import data: a CSV import (`transaction/import-transaction-list`), importing or retrying a queued bank transaction (`import/import-queued-event`, `import/retry-event`) and importing a deleted one again (`import/reimport-link`) | required when listed |
 | `notifications` | send the user notifications (see [Notifications](#notifications)) | optional |
 
 - A manifest with an unknown name (`admin`, a typo), a repeated name or no `read` is
@@ -118,7 +118,8 @@ them in one step.
 The app opens at `/apps/<id>` in Econumo. The frame's address is your origin plus a path:
 the path the app last reported with `route` (Econumo keeps it in its own URL as `?p=…`, so
 links and Back work), otherwise the manifest's `page`. Opening and closing Econumo's
-settings popup over the app (`?settings=1`, Back closes it) leaves the frame as it is.
+settings popup over the app (`?settings=1`, Back closes it) leaves the frame as it is,
+unless the user switched a permission in it (see below).
 
 The frame is sandboxed:
 
@@ -140,9 +141,12 @@ The frame is sandboxed:
   every later `load` of the frame (your document navigated or reloaded). The reference
   client sends `ready` after your document's `load` event, so keep the initial load small.
 - The frame is torn down, and a code in flight dropped, on sign-out, a sign-in change in
-  another tab, the app lock, navigating away from the app, a change of the approval, or a
-  change of the app's origin or `page` path. It survives changes of `?p=` and the settings
-  popup.
+  another tab, the app lock, navigating away from the app, a change of the approval, a
+  change of the app's origin or `page` path, or when the settings popup closes after the
+  user switched an optional permission in it. In that last case a new frame loads at the
+  current `?p=` path: what your page held in memory is gone, it gets a new `init` with the
+  new `permissions`, and it calls `authorize()` again. The frame survives changes of `?p=`
+  and the settings popup otherwise.
 
 ## Messages
 
@@ -531,8 +535,9 @@ the key.
 - The external message starts with Econumo's line "App: <your app's name>", then your text,
   then a link that opens your app in Econumo at `path`. Econumo sends no markup, but Telegram
   may make a URL in your text clickable.
-- Uninstalling, revoking the app in Connected apps, switching `notifications` off, a changed
-  manifest, a password reset and deactivation remove your notices for that user.
+- Uninstalling, revoking the app in Connected apps, switching `notifications` off, a change
+  of the manifest's `permissions`, a password reset and deactivation remove your notices for
+  that user.
 
 ### Notification limits
 
