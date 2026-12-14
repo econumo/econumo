@@ -3628,6 +3628,18 @@
       "notifyDotHint": "Le point reste affiché tant que l'application a des notifications en attente.",
       "notifyFailed": "Enregistrement impossible. Réessayez."
     },
+    "permission": {
+      "read": "Lire vos données",
+      "readHint": "Elle verra vos comptes, transactions, budgets, plans, rapports, catégories, tags, bénéficiaires, étiquettes, dettes, transactions récurrentes, votre historique des imports et les personnes avec qui vous partagez des comptes.",
+      "readOnly": "Elle ne pourra rien modifier.",
+      "write": "Ajouter et modifier des transactions",
+      "writeHint": "Elle pourra ajouter, modifier et supprimer des transactions et commenter vos budgets. Elle ne pourra ni modifier vos comptes, catégories ou budgets, ni changer vos paramètres.",
+      "import": "Importer des données",
+      "importHint": "Elle pourra importer des fichiers et des opérations bancaires. Un import peut créer des comptes, des catégories, des bénéficiaires, des tags et des étiquettes.",
+      "notifications": "Vous envoyer des notifications",
+      "optional": "Facultatif",
+      "saveFailed": "Enregistrement impossible. Réessayez."
+    },
     "connected": {
       "embedded": "S'ouvre dans Econumo"
     }

@@ -3628,6 +3628,18 @@
       "notifyDotHint": "El punto se muestra mientras la aplicación tenga notificaciones pendientes.",
       "notifyFailed": "No se pudo guardar. Inténtalo de nuevo."
     },
+    "permission": {
+      "read": "Leer tus datos",
+      "readHint": "Verá tus cuentas, transacciones, presupuestos, planes, informes, categorías, tags, beneficiarios, etiquetas, deudas, transacciones recurrentes, historial de importaciones y con quién compartes cuentas.",
+      "readOnly": "No podrá cambiar nada.",
+      "write": "Añadir y cambiar transacciones",
+      "writeHint": "Podrá añadir, cambiar y eliminar transacciones y comentar presupuestos. No podrá editar tus cuentas, categorías o presupuestos, ni cambiar tus ajustes.",
+      "import": "Importar datos",
+      "importHint": "Podrá importar archivos y transacciones bancarias. Una importación puede crear cuentas, categorías, beneficiarios, tags y etiquetas.",
+      "notifications": "Enviarte notificaciones",
+      "optional": "Opcional",
+      "saveFailed": "No se pudo guardar. Inténtalo de nuevo."
+    },
     "connected": {
       "embedded": "Se abre dentro de Econumo"
     }

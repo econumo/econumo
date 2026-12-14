@@ -3628,6 +3628,18 @@
       "notifyDotHint": "The dot stays while the app has notifications waiting.",
       "notifyFailed": "Couldn't save. Try again."
     },
+    "permission": {
+      "read": "Read your data",
+      "readHint": "It will see your accounts, transactions, budgets, plans, reports, categories, tags, payees, labels, debts, recurring payments, import history and who you share accounts with.",
+      "readOnly": "It can't change anything.",
+      "write": "Add and change transactions",
+      "writeHint": "It will be able to add, change and delete transactions and comment on budgets. It can't edit your accounts, categories or budgets, or change your settings.",
+      "import": "Import data",
+      "importHint": "It will be able to import files and bank transactions. An import can add accounts, categories, payees, tags and labels.",
+      "notifications": "Send you notifications",
+      "optional": "Optional",
+      "saveFailed": "Couldn't save. Try again."
+    },
     "connected": {
       "embedded": "Opens inside Econumo"
     }

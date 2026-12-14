@@ -3628,6 +3628,18 @@
       "notifyDotHint": "Il punto resta finché l'app ha notifiche in attesa.",
       "notifyFailed": "Impossibile salvare. Riprova."
     },
+    "permission": {
+      "read": "Leggere i tuoi dati",
+      "readHint": "Vedrà i tuoi conti, transazioni, budget, piani, report, categorie, tag, beneficiari, etichette, debiti, transazioni ricorrenti, la cronologia importazioni e con chi condividi i conti.",
+      "readOnly": "Non potrà modificare nulla.",
+      "write": "Aggiungere e modificare transazioni",
+      "writeHint": "Potrà aggiungere, modificare ed eliminare transazioni e commentare i budget. Non potrà modificare i tuoi conti, categorie o budget, né cambiare le tue impostazioni.",
+      "import": "Importare dati",
+      "importHint": "Potrà importare file e transazioni bancarie. Un'importazione può creare conti, categorie, beneficiari, tag ed etichette.",
+      "notifications": "Inviarti notifiche",
+      "optional": "Facoltativo",
+      "saveFailed": "Impossibile salvare. Riprova."
+    },
     "connected": {
       "embedded": "Si apre all'interno di Econumo"
     }

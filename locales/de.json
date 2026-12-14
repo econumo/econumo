@@ -3628,6 +3628,18 @@
       "notifyDotHint": "Der Punkt bleibt, solange die App wartende Benachrichtigungen hat.",
       "notifyFailed": "Speichern fehlgeschlagen. Versuchen Sie es erneut."
     },
+    "permission": {
+      "read": "Ihre Daten lesen",
+      "readHint": "Sie sieht Ihre Konten, Transaktionen, Budgets, Pläne, Berichte, Kategorien, Tags, Empfänger, Labels, Schulden, wiederkehrenden Transaktionen, Ihren Importverlauf und mit wem Sie Konten teilen.",
+      "readOnly": "Ändern kann sie nichts.",
+      "write": "Transaktionen hinzufügen und ändern",
+      "writeHint": "Sie kann Transaktionen hinzufügen, ändern und löschen und Budgets kommentieren. Ihre Konten, Kategorien und Budgets kann sie nicht bearbeiten, und Ihre Einstellungen kann sie nicht ändern.",
+      "import": "Daten importieren",
+      "importHint": "Sie kann Dateien und Bankbuchungen importieren. Ein Import kann Konten, Kategorien, Empfänger, Tags und Labels anlegen.",
+      "notifications": "Ihnen Benachrichtigungen senden",
+      "optional": "Optional",
+      "saveFailed": "Speichern fehlgeschlagen. Versuchen Sie es erneut."
+    },
     "connected": {
       "embedded": "Öffnet sich in Econumo"
     }
