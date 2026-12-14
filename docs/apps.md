@@ -110,7 +110,8 @@ them in one step.
 - An optional permission is off on the approval screen until the user switches it on. The
   user can switch it on or off later in the app's settings popup, without a new approval:
   the app's tokens keep working and the change applies to their next request. The shell
-  restarts the frame when the popup closes, so a new `init` carries the new list.
+  restarts the frame whenever the set of granted permissions changes, so a new `init`
+  carries the new list (see [The frame](#the-frame)).
 - Exactly which routes each permission reaches is in [What a token reaches](#what-a-token-reaches).
 
 ## The frame
@@ -119,7 +120,7 @@ The app opens at `/apps/<id>` in Econumo. The frame's address is your origin plu
 the path the app last reported with `route` (Econumo keeps it in its own URL as `?p=…`, so
 links and Back work), otherwise the manifest's `page`. Opening and closing Econumo's
 settings popup over the app (`?settings=1`, Back closes it) leaves the frame as it is,
-unless the user switched a permission in it (see below).
+unless the set of granted permissions differs when it closes from when it opened (see below).
 
 The frame is sandboxed:
 
@@ -142,11 +143,14 @@ The frame is sandboxed:
   client sends `ready` after your document's `load` event, so keep the initial load small.
 - The frame is torn down, and a code in flight dropped, on sign-out, a sign-in change in
   another tab, the app lock, navigating away from the app, a change of the approval, a
-  change of the app's origin or `page` path, or when the settings popup closes after the
-  user switched an optional permission in it. In that last case a new frame loads at the
-  current `?p=` path: what your page held in memory is gone, it gets a new `init` with the
-  new `permissions`, and it calls `authorize()` again. The frame survives changes of `?p=`
-  and the settings popup otherwise.
+  change of the app's origin or `page` path, or a change of the set of granted
+  permissions. A change switched in the settings popup over the app counts when the popup
+  closes, and only if the set then differs from when it opened (switched on and back off
+  restarts nothing); one made in Settings > Apps or on another device or tab counts as
+  soon as Econumo sees it. After a permission change a new frame loads at the current
+  `?p=` path: what your page held in memory is gone, it gets a new `init` with the new
+  `permissions`, and it calls `authorize()` again. The frame survives changes of `?p=` and
+  the settings popup otherwise.
 
 ## Messages
 

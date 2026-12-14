@@ -5962,7 +5962,9 @@ the `/oauth/token` exchange. The app UI is checked in 12d.
       `transaction/import-transaction-list` and `import/import-queued-event`.
 - [ ] An import-only app (`"permissions": ["read", "import"]`): its token imports a CSV
       file with `transaction/import-transaction-list` (200, the rows appear) and imports a
-      queued bank transaction with `import/import-queued-event` (200), and answers 401
+      queued bank transaction with `import/import-queued-event` (200; queue one first as in
+      5a: ingest a tap for an unmapped card with `import/ingest-apple-wallet-event`, and take
+      its `linkId` from `import/get-queued-event-list`), and answers 401
       "Invalid access token" on `transaction/create-transaction`,
       `transaction/update-transaction` and `budget/create-comment`.
 - [ ] An app token changes no structure, whatever its permissions: 401 on `tag/create-tag`,
@@ -6085,7 +6087,7 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       shows the approval screen again with the new permission rows. A manifest
       that changes while the approval screen is open makes Allow answer "This app
       changed since you looked at it" on that screen (never in the settings popup),
-      with the new access shown; a second Allow approves it.
+      with the new permission rows shown; a second Allow approves it.
 - [ ] 📱 Text the app sends with `launcher` appears on the second line of its
       sidebar row (on a phone under the tile name; in the collapsed rail in the
       icon's tooltip), cut to 40 characters; an app that is not allowed yet
@@ -6099,8 +6101,9 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       with its X, Escape, a tap outside it (desktop), and (opened again) the
       browser's or phone's Back: each time you are back in the app on the same
       inner page, the app is not reloaded (no loader, what you typed in it is
-      still there), and Back after closing never reopens the popup. (Switching an
-      optional permission in the popup is the one exception: see below.) When the
+      still there), and Back after closing never reopens the popup. (The one exception:
+      a popup closed with a different set of granted permissions than it opened with
+      restarts the app; switched on and back off restarts nothing. See below.) When the
       app changed its own page while the popup was open, the address keeps the
       old `?p=` until the popup is gone; closing it any way (X, Escape, Close,
       Cancel, Save, Back) keeps the app on its new page without reloading or
@@ -6211,7 +6214,9 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       the page it was on) and its new `init` carries `permissions` with `notifications`; a send from the
       token it held before now answers 200 and shows in the Inbox. Switching it off again
       removes the app's notices from the Inbox and the dot, and the next send answers 400
-      again. No approval screen shows at any point, and Settings > Profile > Connected
+      again. Switching it on and back off before closing the popup reloads nothing; a
+      switch changed in Settings > Apps in another tab reloads the open app there too.
+      No approval screen shows at any point, and Settings > Profile > Connected
       apps keeps the app's entry.
 - [ ] 📱 The Send / dot switches are a draft: flipping one sends nothing. Save sends the change
       once and closes the popup (Save with nothing changed, or with a switch turned
