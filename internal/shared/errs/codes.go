@@ -180,6 +180,11 @@ const (
 	CodeAuthServerAppNotFound                 = "authserver.app_not_found"
 	CodeAuthServerAppNotApproved              = "authserver.app_not_approved"
 	CodeAuthServerAppNotificationsNotApproved = "authserver.app_notifications_not_approved"
+	CodeAuthServerAppAINotAllowed             = "authserver.app_ai_not_allowed"
+	CodeAuthServerAppAINotApproved            = "authserver.app_ai_not_approved"
+	CodeAuthServerAppAIUnavailable            = "authserver.app_ai_unavailable"
+	CodeAuthServerAppAIOff                    = "authserver.app_ai_off"
+	CodeAuthServerAppAIFailed                 = "authserver.app_ai_failed"
 	CodeAuthServerAppNotInstalled             = "authserver.app_not_installed"
 	CodeAuthServerAppGlobal                   = "authserver.app_global"
 	CodeAuthServerAppInstallDisabled          = "authserver.app_install_disabled"
@@ -359,6 +364,11 @@ var AllCodes = []string{
 	CodeAuthServerAppNotFound,
 	CodeAuthServerAppNotApproved,
 	CodeAuthServerAppNotificationsNotApproved,
+	CodeAuthServerAppAINotAllowed,
+	CodeAuthServerAppAINotApproved,
+	CodeAuthServerAppAIUnavailable,
+	CodeAuthServerAppAIOff,
+	CodeAuthServerAppAIFailed,
 	CodeAuthServerAppNotInstalled,
 	CodeAuthServerAppGlobal,
 	CodeAuthServerAppInstallDisabled,

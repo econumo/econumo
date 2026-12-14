@@ -29,6 +29,26 @@ func manifestChanged() error {
 	return coded("The app changed since you looked at it. Review it again.", errs.CodeAuthServerManifestChanged)
 }
 
+func aiNotAllowed() error {
+	return coded("Only official apps can use AI.", errs.CodeAuthServerAppAINotAllowed)
+}
+
+func isAINotAllowed(err error) bool {
+	v, ok := errs.AsValidation(err)
+	return ok && v.MsgCode == errs.CodeAuthServerAppAINotAllowed
+}
+
+// aiNeedsGlobal refuses a set holding ai unless c, the client it is stored or
+// approved for, is global (c is nil for an address no client has): an app's AI
+// requests run on the operator's provider, so only an app the operator made
+// global may ask for them.
+func aiNeedsGlobal(asks model.PermissionSet, c *model.OAuthClient) error {
+	if asks.Has(model.PermissionAI) && (c == nil || !c.IsGlobal) {
+		return aiNotAllowed()
+	}
+	return nil
+}
+
 func fetchError(err error) error {
 	switch {
 	case errors.Is(err, ErrManifestUnavailable):
@@ -257,6 +277,9 @@ func (s *Service) PreviewApp(ctx context.Context, userID, tokenID vo.Id, req mod
 	if err != nil {
 		return model.AppPreviewResult{}, err
 	}
+	if err := aiNeedsGlobal(m.Asks(origin).Requested, existing); err != nil {
+		return model.AppPreviewResult{}, err
+	}
 	if existing != nil {
 		res.ExistingID = existing.ID.String()
 	}
@@ -294,6 +317,9 @@ func (s *Service) InstallApp(ctx context.Context, userID, tokenID vo.Id, req mod
 	}
 	var existing *model.OAuthClient
 	if existing, err = s.existingApp(ctx, userID, origin); err != nil {
+		return model.AppView{}, err
+	}
+	if err := aiNeedsGlobal(perms.Requested, existing); err != nil {
 		return model.AppView{}, err
 	}
 	var id vo.Id
@@ -335,6 +361,9 @@ func (s *Service) InstallApp(ctx context.Context, userID, tokenID vo.Id, req mod
 }
 
 func (s *Service) insertUserApp(ctx context.Context, userID vo.Id, origin string, fetched model.FetchedApp, perms model.AppPermissions, granted model.PermissionSet) (vo.Id, error) {
+	if err := aiNeedsGlobal(perms.Requested, nil); err != nil {
+		return vo.Id{}, err
+	}
 	now := s.clock.Now().UTC()
 	c := model.OAuthClient{ID: vo.NewId(), Name: fetched.Manifest.Name, RedirectURIs: []string{origin}, CreatedAt: now,
 		LastUsedAt: &now, OwnerUserID: &userID}
@@ -531,6 +560,9 @@ func (s *Service) ApproveApp(ctx context.Context, userID, tokenID vo.Id, req mod
 		}
 		granted, err := approvalFor(asks, req.Permissions, req.Grant)
 		if err != nil {
+			return err
+		}
+		if err := aiNeedsGlobal(granted, c); err != nil {
 			return err
 		}
 		// The same consent again mints no new approval, one click or many.

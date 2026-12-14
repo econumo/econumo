@@ -690,8 +690,14 @@ func TestAppPreinstall(t *testing.T) {
 	if code, _, stderr := runApp(t, "app:preinstall", plain); code == 0 || !strings.Contains(stderr, "no app URL") {
 		t.Fatalf("a plain client = %d %q", code, stderr)
 	}
+	if code, _, stderr := runApp(t, "app:preinstall", id, "--ai"); code == 0 || !strings.Contains(stderr, "--ai: the app's manifest does not ask to use AI") {
+		t.Fatalf("--ai for a manifest that does not ask = %d %q", code, stderr)
+	}
 	if code, _, stderr := runApp(t, "app:preinstall", id, "--off", "--notifications"); code != 1 || !strings.Contains(stderr, "app:preinstall") {
 		t.Fatalf("--off with --notifications = %d %q", code, stderr)
+	}
+	if code, _, stderr := runApp(t, "app:preinstall", id, "--ai", "--off"); code != 1 || !strings.Contains(stderr, "[--ai]") {
+		t.Fatalf("--ai with --off = %d %q", code, stderr)
 	}
 	code, stdout, stderr := runApp(t, "app:preinstall", id)
 	if code != 0 || !strings.Contains(stdout, "Installed for everyone: "+origin+", permissions read write import, granted read write import.") ||
@@ -703,7 +709,7 @@ func TestAppPreinstall(t *testing.T) {
 		t.Fatalf("preinstalled_at %v %v", at, err)
 	}
 	_, stdout, _ = runApp(t, "app:show", id)
-	if !strings.Contains(stdout, "Installed for everyone: yes (notifications not asked)") ||
+	if !strings.Contains(stdout, "Installed for everyone: yes (notifications not asked, AI not asked)") ||
 		!strings.Contains(stdout, "Permissions: read write import\n") {
 		t.Fatalf("app:show:\n%s", stdout)
 	}
@@ -714,7 +720,7 @@ func TestAppPreinstall(t *testing.T) {
 	}
 	for _, l := range lines[1:] {
 		f := strings.Fields(l)
-		if f[0] == id && !strings.Contains(l, "yes (notifications not asked)") || f[0] == plain && !strings.Contains(l, " no ") {
+		if f[0] == id && !strings.Contains(l, "yes (notifications not asked, AI not asked)") || f[0] == plain && !strings.Contains(l, " no ") {
 			t.Fatalf("row: %q", l)
 		}
 	}
@@ -992,7 +998,7 @@ func TestAppPreinstall_Notifications(t *testing.T) {
 		!strings.Contains(stdout, "without --notifications it may not") {
 		t.Fatalf("app:preinstall = %d %q %q", code, stdout, stderr)
 	}
-	if _, stdout, _ = runApp(t, "app:show", id); !strings.Contains(stdout, "Installed for everyone: yes (notifications withheld)") {
+	if _, stdout, _ = runApp(t, "app:show", id); !strings.Contains(stdout, "Installed for everyone: yes (notifications withheld, AI not asked)") {
 		t.Fatalf("app:show:\n%s", stdout)
 	}
 	code, stdout, stderr = runApp(t, "app:preinstall", id, "--notifications")
@@ -1000,7 +1006,50 @@ func TestAppPreinstall_Notifications(t *testing.T) {
 		strings.Contains(stdout, "without --notifications") {
 		t.Fatalf("app:preinstall --notifications = %d %q %q", code, stdout, stderr)
 	}
-	if _, stdout, _ = runApp(t, "app:show", id); !strings.Contains(stdout, "Installed for everyone: yes (notifications allowed)") {
+	if _, stdout, _ = runApp(t, "app:show", id); !strings.Contains(stdout, "Installed for everyone: yes (notifications allowed, AI not asked)") {
+		t.Fatalf("app:show:\n%s", stdout)
+	}
+	if code, _, stderr := runApp(t, "app:preinstall", id, "--notifications", "--ai"); code == 0 || !strings.Contains(stderr, "--ai: the app's manifest does not ask to use AI") {
+		t.Fatalf("--ai without ai in the manifest = %d %q", code, stderr)
+	}
+}
+
+func serveAIManifest(t *testing.T) string {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != model.AppManifestPath {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"version":1,"name":"Assistant","permissions":["read","ai"],"page":"/"}`))
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL
+}
+
+func TestAppPreinstall_AI(t *testing.T) {
+	appDB(t, cliEnvDB(t))
+	t.Setenv("ECONUMO_APPS", "true")
+	origin := serveAIManifest(t)
+	_, stdout, _ := runApp(t, "app:register", "Assistant", "--app-url", origin)
+	id := clientID(t, stdout)
+
+	if code, _, stderr := runApp(t, "app:preinstall", id, "--notifications", "--ai"); code == 0 || !strings.Contains(stderr, "--notifications: the app's manifest does not ask to send notifications") {
+		t.Fatalf("--notifications without notifications in the manifest = %d %q", code, stderr)
+	}
+	code, stdout, stderr := runApp(t, "app:preinstall", id)
+	if code != 0 || !strings.Contains(stdout, "permissions read ai, granted read.") || !strings.Contains(stdout, "The app asks to use AI; without --ai it may not.") {
+		t.Fatalf("app:preinstall = %d %q %q", code, stdout, stderr)
+	}
+	if _, stdout, _ = runApp(t, "app:show", id); !strings.Contains(stdout, "Installed for everyone: yes (notifications not asked, AI withheld)") {
+		t.Fatalf("app:show:\n%s", stdout)
+	}
+	code, stdout, stderr = runApp(t, "app:preinstall", id, "--ai")
+	if code != 0 || !strings.Contains(stdout, "permissions read ai, granted read ai.") || strings.Contains(stdout, "without --ai") {
+		t.Fatalf("app:preinstall --ai = %d %q %q", code, stdout, stderr)
+	}
+	if _, stdout, _ = runApp(t, "app:show", id); !strings.Contains(stdout, "Installed for everyone: yes (notifications not asked, AI allowed)") {
 		t.Fatalf("app:show:\n%s", stdout)
 	}
 }

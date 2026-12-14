@@ -292,6 +292,14 @@ func (s *Service) RefreshApp(ctx context.Context, id vo.Id) (bool, error) {
 		return false, err
 	}
 	perms := fetched.Manifest.Asks(origin)
+	// Refused like an invalid manifest: the stored copy stays, approvals too.
+	if err := aiNeedsGlobal(perms.Requested, c); err != nil {
+		if merr := s.repo.MarkClientAppChecked(ctx, id, now); merr != nil {
+			return false, merr
+		}
+		slog.WarnContext(ctx, "app manifest refresh failed", "client_id", id.String(), "err_type", "ai_not_allowed")
+		return false, err
+	}
 	store := func(ctx context.Context) error {
 		_, err := s.repo.SetClientApp(ctx, id, storedApp(origin, fetched, now), fetched.Logo, keepLogo(fetched))
 		return err
@@ -305,6 +313,9 @@ func (s *Service) RefreshApp(ctx context.Context, id vo.Id) (bool, error) {
 		}
 		if cur.App == nil || cur.App.Origin != origin {
 			return true, false, nil
+		}
+		if err := aiNeedsGlobal(perms.Requested, cur); err != nil {
+			return false, false, err
 		}
 		// A copy stored while this one was being fetched is the newer one:
 		// this answer may predate it, so it neither replaces nor judges it.
@@ -402,7 +413,7 @@ func (s *Service) RefreshDueApps(ctx context.Context) int {
 		switch {
 		case err == nil:
 			refreshed++
-		case !errors.Is(err, ErrManifestUnavailable) && !errors.Is(err, ErrManifestInvalid):
+		case !errors.Is(err, ErrManifestUnavailable) && !errors.Is(err, ErrManifestInvalid) && !isAINotAllowed(err):
 			slog.WarnContext(ctx, "app manifest refresh: store failed", "client_id", c.ID.String(), "err", err)
 		}
 	}

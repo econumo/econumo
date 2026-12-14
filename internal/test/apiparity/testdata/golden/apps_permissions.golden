@@ -23,7 +23,10 @@
 {"success":false,"message":"The app changed since you looked at it. Review it again.","code":400,"errors":{},"messageCode":"authserver.manifest_changed"}
 
 == err:set-app-permissions-grant-read POST /api/v1/apps/set-app-permissions [owner] -> 400
-{"success":false,"message":"Form validation error","code":400,"errors":{"grant":["The value you selected is not a valid choice."]}}
+{"success":false,"message":"Form validation error","code":400,"errors":{"permission":["The value you selected is not a valid choice."]}}
+
+== err:set-app-permissions-on-missing POST /api/v1/apps/set-app-permissions [owner] -> 400
+{"success":false,"message":"Form validation error","code":400,"errors":{"on":["This value should not be blank."]}}
 
 == err:set-app-permissions-blank-id POST /api/v1/apps/set-app-permissions [owner] -> 400
 {"success":false,"message":"Form validation error","code":400,"errors":{"id":["This value should not be blank."]}}

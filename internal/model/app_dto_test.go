@@ -1,6 +1,7 @@
 package model
 
 import (
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -86,7 +87,7 @@ func TestInstallAppRequest_Validate(t *testing.T) {
 			&appFieldWant{"grant", errs.CodeInvalidChoice, msgChoice}},
 		{"granting an unlisted permission", InstallAppRequest{URL: "x.test", Permissions: []string{"read"}, Grant: []string{"notifications"}},
 			&appFieldWant{"grant", errs.CodeInvalidChoice, msgChoice}},
-		{"granting an unknown name", InstallAppRequest{URL: "x.test", Permissions: []string{"read", "ai"}, Grant: []string{"ai"}},
+		{"granting an unknown name", InstallAppRequest{URL: "x.test", Permissions: []string{"read", "admin"}, Grant: []string{"admin"}},
 			&appFieldWant{"grant", errs.CodeInvalidChoice, msgChoice}},
 		{"http url is the service's call", InstallAppRequest{URL: "http://x.test", Permissions: []string{"read"}}, nil},
 		{"http url leaves grant to the service", InstallAppRequest{URL: "http://x.test", Grant: []string{"write"}}, nil},
@@ -189,4 +190,37 @@ func TestSetAppLauncherRequest_Validate(t *testing.T) {
 	assertAppValidation(t, "forty", SetAppLauncherRequest{Text: forty}, nil)
 	assertAppValidation(t, "forty plus invisibles", SetAppLauncherRequest{Text: forty + "\n‮"}, nil)
 	assertAppValidation(t, "forty one", SetAppLauncherRequest{Text: forty + "я"}, &appFieldWant{"text", errs.CodeTooLong, msgTooLong})
+}
+
+func TestSetAppPermissionsRequest_Validate(t *testing.T) {
+	id := vo.NewId().String()
+	on, off := true, false
+	cases := []struct {
+		name string
+		req  SetAppPermissionsRequest
+		want *appFieldWant
+	}{
+		{"blank id", SetAppPermissionsRequest{Permission: "ai", On: &on}, &appFieldWant{"id", errs.CodeIsBlank, msgBlank}},
+		{"bad id", SetAppPermissionsRequest{ID: "nope", Permission: "ai", On: &on}, &appFieldWant{"id", errs.CodeInvalidUUID, msgUUID}},
+		{"notifications on", SetAppPermissionsRequest{ID: id, Permission: "notifications", On: &on}, nil},
+		{"ai off", SetAppPermissionsRequest{ID: id, Permission: "ai", On: &off}, nil},
+		{"on missing", SetAppPermissionsRequest{ID: id, Permission: "ai"}, &appFieldWant{"on", errs.CodeIsBlank, msgBlank}},
+		{"no permission", SetAppPermissionsRequest{ID: id, On: &on}, &appFieldWant{"permission", errs.CodeInvalidChoice, msgChoice}},
+		{"a required permission", SetAppPermissionsRequest{ID: id, Permission: "read", On: &off}, &appFieldWant{"permission", errs.CodeInvalidChoice, msgChoice}},
+		{"an unknown name", SetAppPermissionsRequest{ID: id, Permission: "admin", On: &on}, &appFieldWant{"permission", errs.CodeInvalidChoice, msgChoice}},
+	}
+	for _, c := range cases {
+		assertAppValidation(t, c.name, c.req, c.want)
+	}
+	for body, want := range map[string]*appFieldWant{
+		`{"id":"` + id + `","permission":"ai"}`:            {"on", errs.CodeIsBlank, msgBlank},
+		`{"id":"` + id + `","permission":"ai","on":null}`:  {"on", errs.CodeIsBlank, msgBlank},
+		`{"id":"` + id + `","permission":"ai","on":false}`: nil,
+	} {
+		var req SetAppPermissionsRequest
+		if err := json.Unmarshal([]byte(body), &req); err != nil {
+			t.Fatal(err)
+		}
+		assertAppValidation(t, body, req, want)
+	}
 }

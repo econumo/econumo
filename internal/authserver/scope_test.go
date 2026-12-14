@@ -117,7 +117,7 @@ func TestApprove_ReadonlyMayApproveReadOnly(t *testing.T) {
 // one in the redirect consent flow is refused with invalid_scope, redirected
 // like the other authorization errors, and issues nothing.
 func TestRedirectConsent_RefusesAppPermissions(t *testing.T) {
-	for _, requested := range []string{"write", "import", "notifications", "app", "mcp import", "read write", "write mcp read"} {
+	for _, requested := range []string{"write", "import", "notifications", "app", "ai", "mcp ai", "ai read", "mcp import", "read write", "write mcp read"} {
 		t.Run(requested, func(t *testing.T) {
 			s, _, _, db := newTestServiceDB(t)
 			user := newUser(t, db, fixture.User{})

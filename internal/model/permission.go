@@ -14,14 +14,15 @@ const (
 	PermissionWrite         Permission = "write"
 	PermissionImport        Permission = "import"
 	PermissionNotifications Permission = "notifications"
+	PermissionAI            Permission = "ai"
 )
 
 // AppPermissionNames is every known name, in display order.
-var AppPermissionNames = []Permission{PermissionRead, PermissionWrite, PermissionImport, PermissionNotifications}
+var AppPermissionNames = []Permission{PermissionRead, PermissionWrite, PermissionImport, PermissionNotifications, PermissionAI}
 
 // Optional reports whether the user may decline the permission and still install the app.
 func (p Permission) Optional() bool {
-	return p == PermissionNotifications
+	return p == PermissionNotifications || p == PermissionAI
 }
 
 func (p Permission) known() bool {

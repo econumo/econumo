@@ -72,7 +72,7 @@ func TestParseAppManifest_Refusals(t *testing.T) {
 		"permissions empty":    manifestWith("permissions", `[]`),
 		"permissions null":     manifestWith("permissions", `null`),
 		"permissions a string": manifestWith("permissions", `"read"`),
-		"permission unknown":   manifestWith("permissions", `["read","ai"]`),
+		"permission unknown":   manifestWith("permissions", `["read","admin"]`),
 		"permission repeated":  manifestWith("permissions", `["read","write","read"]`),
 		"permission upper":     manifestWith("permissions", `["read","Write"]`),
 		"permission no read":   manifestWith("permissions", `["write"]`),
@@ -339,7 +339,7 @@ func TestInstallCovers(t *testing.T) {
 		}
 	}
 	// A stored manifest whose list does not parse asks for nothing; no approval covers it.
-	empty := AppManifest{Permissions: []string{"read", "ai"}}.Asks("https://a.test")
+	empty := AppManifest{Permissions: []string{"read", "admin"}}.Asks("https://a.test")
 	if empty.Requested != "" || approved("", "").Covers(empty) {
 		t.Fatalf("an unparsable list: %+v", empty)
 	}
@@ -375,7 +375,7 @@ func TestAppGrant(t *testing.T) {
 	if got, err := AppGrant(requested, []string{"notifications"}); err != nil || got != "notifications read write" {
 		t.Fatalf("notifications: %q, %v", got, err)
 	}
-	for _, grant := range [][]string{{"write"}, {"import"}, {"ai"}, {""}} {
+	for _, grant := range [][]string{{"write"}, {"import"}, {"admin"}, {""}} {
 		if _, err := AppGrant(requested, grant); err == nil {
 			t.Errorf("grant %q was accepted", grant)
 		}

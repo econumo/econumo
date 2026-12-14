@@ -200,9 +200,10 @@ func (r *appRig) principal(t *testing.T, token string) model.Principal {
 	return p
 }
 
+// notesPermissions switches notifications to the state notesApproval grants.
 func (r *appRig) notesPermissions() map[string]any {
 	a := r.notesApproval()
-	return map[string]any{"id": a["id"], "permissions": a["permissions"], "grant": a["grant"]}
+	return map[string]any{"id": a["id"], "permissions": a["permissions"], "permission": "notifications", "on": r.fetcher.notifies()}
 }
 
 func (r *appRig) notesApproval() map[string]any {
@@ -255,6 +256,11 @@ func TestAppSessionRoutes_RealTokens(t *testing.T) {
 	pat, _ := data["token"].(string)
 	if status != 200 || pat == "" {
 		t.Fatalf("create-personal-token: %d %v", status, out)
+	}
+	// set-app-permissions needs an optional permission to switch.
+	r.fetcher.setNotifications(true)
+	if _, err := r.auth.RefreshApp(context.Background(), r.notes); err != nil {
+		t.Fatal(err)
 	}
 	oauth := r.writeToken(t, session)
 	for name, tok := range map[string]string{"pat": pat, "oauth": oauth} {

@@ -15,6 +15,18 @@ var (
 	ErrAppNotForServer                  = errors.New("the app's manifest does not list this server among its issuers")
 )
 
+// PreinstallNotRequestedError names the permission app:preinstall was asked
+// to grant that is not an optional one of the manifest.
+type PreinstallNotRequestedError struct{ Permission model.Permission }
+
+func (e PreinstallNotRequestedError) Error() string {
+	return fmt.Sprintf("%v: %q", ErrPreinstallPermissionNotRequested, e.Permission)
+}
+
+func (e PreinstallNotRequestedError) Is(target error) bool {
+	return target == ErrPreinstallPermissionNotRequested
+}
+
 // operatorApproval is the operator's approval that applies to a user with no
 // install row (in == nil): only for a global app, and only while it covers
 // exactly the permissions the stored manifest asks for, so a change the
@@ -82,7 +94,7 @@ func (s *Service) PreinstallApp(ctx context.Context, id vo.Id, grant []model.Per
 		granted := perms.Requested.Required()
 		for _, p := range grant {
 			if !p.Optional() || !perms.Requested.Has(p) {
-				return fmt.Errorf("%w: %q", ErrPreinstallPermissionNotRequested, p)
+				return PreinstallNotRequestedError{Permission: p}
 			}
 			granted = granted.With(p)
 		}

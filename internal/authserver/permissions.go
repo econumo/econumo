@@ -9,9 +9,10 @@ import (
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
-// SetAppPermissions switches an approved app's optional permissions on or off
-// under the same approval: its tokens keep working, and the request gate reads
-// the new set on their next call.
+// SetAppPermissions switches one optional permission of an approved app on or
+// off under the same approval: its tokens keep working, and the request gate
+// reads the new set on their next call. The new set is the stored one with
+// that name changed, so two popups switching different names both stick.
 func (s *Service) SetAppPermissions(ctx context.Context, userID, tokenID vo.Id, req model.SetAppPermissionsRequest) (model.AppView, error) {
 	if err := s.appRoute(ctx, userID, tokenID); err != nil {
 		return model.AppView{}, err
@@ -53,8 +54,18 @@ func (s *Service) SetAppPermissions(ctx context.Context, userID, tokenID vo.Id, 
 		if in == nil || in.ApprovalID == nil || !in.Covers(asks) {
 			return appNotApproved()
 		}
-		granted, err := model.AppGrant(asks.Requested, req.Grant)
+		if err := req.SwitchFieldError(); err != nil {
+			return err
+		}
+		p, err := asks.Requested.SwitchableIn("permission", req.Permission)
 		if err != nil {
+			return err
+		}
+		granted := in.Granted.Without(p)
+		if *req.On {
+			granted = in.Granted.With(p)
+		}
+		if err := aiNeedsGlobal(granted, c); err != nil {
 			return err
 		}
 		if granted == in.Granted {

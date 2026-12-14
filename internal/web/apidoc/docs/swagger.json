@@ -1939,7 +1939,7 @@
                         "Bearer": []
                     }
                 ],
-                "description": "Switches the optional permissions of an approved app on or off without a new approval, and answers the app view: the app's tokens keep working and get the new set on their next call. permissions is the list the screen showed and must still be the manifest's (authserver.manifest_changed otherwise); grant names the optional permissions to have on. Withdrawing notifications deletes the app's stored notifications for the user; granting them again turns both notification switches on. Refused with authserver.app_not_approved when the app has no current approval. Allowed while the account is read-only. A session token only.",
+                "description": "Switches one optional permission of an approved app on or off without a new approval, and answers the app view: the app's tokens keep working and get the new set on their next call. permissions is the list the screen showed and must still be the manifest's (authserver.manifest_changed otherwise); permission names an optional permission the manifest asks for (notifications or ai), on is its new state, and the other permissions keep their stored state. Withdrawing notifications deletes the app's stored notifications for the user; granting them again turns both notification switches on. ai is refused with authserver.app_ai_not_allowed for an app that is not official. Refused with authserver.app_not_approved when the app has no current approval. Allowed while the account is read-only. A session token only.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1949,10 +1949,10 @@
                 "tags": [
                     "Apps"
                 ],
-                "summary": "Set an app's optional permissions",
+                "summary": "Switch one of an app's optional permissions",
                 "parameters": [
                     {
-                        "description": "App id, the permissions shown and the optional ones granted",
+                        "description": "App id, the permissions shown, the optional permission and its new state",
                         "name": "request",
                         "in": "body",
                         "required": true,
@@ -24662,13 +24662,13 @@
         "model.SetAppPermissionsRequest": {
             "type": "object",
             "properties": {
-                "grant": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
                 "id": {
+                    "type": "string"
+                },
+                "on": {
+                    "type": "boolean"
+                },
+                "permission": {
                     "type": "string"
                 },
                 "permissions": {

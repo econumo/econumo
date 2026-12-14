@@ -62,12 +62,30 @@ func appURLCheck(key, raw string) (httpOnly bool, err error) {
 // request's permissions list.
 func AppGrantFieldError(permissions, grant []string) error {
 	for _, name := range grant {
-		p := Permission(name)
-		if !p.known() || !p.Optional() || !slices.Contains(permissions, name) {
+		if _, err := ParseOptionalPermission("grant", name); err != nil || !slices.Contains(permissions, name) {
 			return appValidation(invalidChoiceField("grant"))
 		}
 	}
 	return nil
+}
+
+// ParseOptionalPermission reads a name the user may switch: a known optional
+// permission, or the invalid-choice field error on key.
+func ParseOptionalPermission(key, name string) (Permission, error) {
+	p := Permission(name)
+	if !p.known() || !p.Optional() {
+		return "", appValidation(invalidChoiceField(key))
+	}
+	return p, nil
+}
+
+// SwitchableIn is ParseOptionalPermission limited to the names s holds.
+func (s PermissionSet) SwitchableIn(key, name string) (Permission, error) {
+	p, err := ParseOptionalPermission(key, name)
+	if err != nil || !s.Has(p) {
+		return "", appValidation(invalidChoiceField(key))
+	}
+	return p, nil
 }
 
 // AppGrant is what an approval of requested stores when the user switched on
@@ -187,16 +205,34 @@ func (r SetAppNotificationsRequest) Validate() error {
 	return nil
 }
 
-// SetAppPermissionsRequest changes an approved app's optional permissions:
-// Permissions is the list the screen showed, Grant the optional names the
-// user has on.
+// SetAppPermissionsRequest switches one optional permission of an approved
+// app: Permissions is the list the screen showed, Permission the name, On its
+// new state.
 type SetAppPermissionsRequest struct {
 	ID          string   `json:"id"`
 	Permissions []string `json:"permissions"`
-	Grant       []string `json:"grant"`
+	Permission  string   `json:"permission"`
+	On          *bool    `json:"on"`
 }
 
-func (r SetAppPermissionsRequest) Validate() error { return appIDFieldError("id", r.ID) }
+func (r SetAppPermissionsRequest) Validate() error {
+	if err := appIDFieldError("id", r.ID); err != nil {
+		return err
+	}
+	return r.SwitchFieldError()
+}
+
+// SwitchFieldError is Validate without the id, for the service, which a
+// direct call reaches without Validate.
+func (r SetAppPermissionsRequest) SwitchFieldError() error {
+	if _, err := ParseOptionalPermission("permission", r.Permission); err != nil {
+		return err
+	}
+	if r.On == nil {
+		return appValidation(blankField("on"))
+	}
+	return nil
+}
 
 type IssueAppCodeRequest struct {
 	ID            string `json:"id"`

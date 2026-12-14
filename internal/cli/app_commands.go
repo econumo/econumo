@@ -26,7 +26,7 @@ const (
 	usageAppRotateSecret = "app:rotate-secret <id>"
 	usageAppDisconnect   = "app:disconnect <id> [--user <user-id>]"
 	usageAppDelete       = "app:delete <id>"
-	usageAppPreinstall   = "app:preinstall <id> [--notifications] | app:preinstall <id> --off"
+	usageAppPreinstall   = "app:preinstall <id> [--notifications] [--ai] | app:preinstall <id> --off"
 )
 
 // appCommands manage OAuth apps: global ones the operator registers, and the
@@ -391,12 +391,12 @@ func runAppDisconnect(ctx context.Context, c *container, args []string) error {
 // runAppPreinstall approves a global app for every user, so they open it with
 // no consent screen; --off stops that for users who have not opened it yet.
 func runAppPreinstall(ctx context.Context, c *container, args []string) error {
-	pos, flags, err := parseAppArgs(args, []string{"notifications", "off"}, nil)
+	pos, flags, err := parseAppArgs(args, []string{"notifications", "ai", "off"}, nil)
 	if err != nil {
 		return err
 	}
-	off, notify := len(flags["off"]) > 0, len(flags["notifications"]) > 0
-	if len(pos) != 1 || off && notify {
+	off, notify, ai := len(flags["off"]) > 0, len(flags["notifications"]) > 0, len(flags["ai"]) > 0
+	if len(pos) != 1 || off && (notify || ai) {
 		return usageErr(usageAppPreinstall)
 	}
 	id, err := parseAppID(pos[0])
@@ -420,8 +420,14 @@ func runAppPreinstall(ctx context.Context, c *container, args []string) error {
 	if notify {
 		grant = append(grant, model.PermissionNotifications)
 	}
+	if ai {
+		grant = append(grant, model.PermissionAI)
+	}
 	p, err := c.apps.PreinstallApp(ctx, id, grant)
-	if errors.Is(err, appauthserver.ErrPreinstallPermissionNotRequested) {
+	if nr := (appauthserver.PreinstallNotRequestedError{}); errors.As(err, &nr) {
+		if nr.Permission == model.PermissionAI {
+			return errors.New("--ai: the app's manifest does not ask to use AI")
+		}
 		return errors.New("--notifications: the app's manifest does not ask to send notifications")
 	}
 	if errors.Is(err, appauthserver.ErrAppNotGlobal) {
@@ -442,15 +448,18 @@ func runAppPreinstall(ctx context.Context, c *container, args []string) error {
 	if p.Requested.Has(model.PermissionNotifications) && !p.Granted.Has(model.PermissionNotifications) {
 		fmt.Println("The app asks to send notifications; without --notifications it may not.")
 	}
+	if p.Requested.Has(model.PermissionAI) && !p.Granted.Has(model.PermissionAI) {
+		fmt.Println("The app asks to use AI; without --ai it may not.")
+	}
 	warnAppsOff(c)
 	return nil
 }
 
-func preinstallNotifications(p *model.AppPreinstall) string {
+func preinstallState(p *model.AppPreinstall, perm model.Permission) string {
 	switch {
-	case p.Granted.Has(model.PermissionNotifications):
+	case p.Granted.Has(perm):
 		return "allowed"
-	case p.Requested.Has(model.PermissionNotifications):
+	case p.Requested.Has(perm):
 		return "withheld"
 	}
 	return "not asked"
@@ -459,12 +468,13 @@ func preinstallNotifications(p *model.AppPreinstall) string {
 // permissionNames is a set in display order, space-joined.
 func permissionNames(s model.PermissionSet) string { return strings.Join(s.Names(), " ") }
 
-// appPreinstalled is "no", or "yes" with what happens to the notifications.
+// appPreinstalled is "no", or "yes" with what happens to the optional permissions.
 func appPreinstalled(c model.OAuthClient) string {
 	if c.App == nil || c.App.Preinstall == nil {
 		return "no"
 	}
-	return "yes (notifications " + preinstallNotifications(c.App.Preinstall) + ")"
+	p := c.App.Preinstall
+	return "yes (notifications " + preinstallState(p, model.PermissionNotifications) + ", AI " + preinstallState(p, model.PermissionAI) + ")"
 }
 
 func runAppDelete(ctx context.Context, c *container, args []string) error {
