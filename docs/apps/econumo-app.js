@@ -219,13 +219,16 @@ export function connectEconumoFrame(opts = {}) {
       redirect: 'error',
       cache: 'no-store',
     })
-    const json = await res.json().catch(() => null)
+    const json = await res.json().catch((err) => {
+      if (err instanceof SyntaxError) return null
+      throw err
+    })
     if (!res.ok) {
       const err = new Error(`http_${res.status}`)
       err.description = isRecord(json) && typeof json.message === 'string' ? json.message : ''
       err.code = isRecord(json) && typeof json.messageCode === 'string' ? json.messageCode : ''
       err.errors = isRecord(json) && isRecord(json.errors) ? json.errors : {}
-      const retryAfter = res.headers?.get('Retry-After') ?? ''
+      const retryAfter = res.status === 429 ? (res.headers?.get('Retry-After') ?? '') : ''
       err.retryAfter = /^\d+$/.test(retryAfter) ? Number(retryAfter) : undefined
       throw err
     }

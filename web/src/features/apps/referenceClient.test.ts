@@ -407,6 +407,23 @@ describe('connectEconumoFrame', () => {
       await expect(call(frame)).rejects.toMatchObject({ message: 'http_429', code: '', retryAfter: 42 })
     })
 
+    test('reads Retry-After only on a 429', async () => {
+      const f = fakeFrame()
+      const fetch = vi.fn(async () => new Response('{}', { status: 503, headers: { 'Retry-After': '42' } }))
+      const frame = connectEconumoFrame({ window: f.window, trustedIssuers: [ISSUER], fetch })
+      f.send(INIT)
+      await expect(call(frame)).rejects.toMatchObject({ message: 'http_503', retryAfter: undefined })
+    })
+
+    test('a body that fails to download rejects with the network error, not bad_response', async () => {
+      const f = fakeFrame()
+      const failure = new TypeError('network error')
+      const fetch = vi.fn(async () => ({ ok: true, status: 200, headers: new Headers(), json: async () => { throw failure } }) as unknown as Response)
+      const frame = connectEconumoFrame({ window: f.window, trustedIssuers: [ISSUER], fetch })
+      f.send(INIT)
+      await expect(call(frame)).rejects.toBe(failure)
+    })
+
     test('rejects a validation refusal with its field errors', async () => {
       const f = fakeFrame()
       const errors = { prompt: ['This value should not be blank.'] }

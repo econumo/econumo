@@ -441,8 +441,8 @@ Text under the app's sidebar entry, at most 40 characters of plain text:
   error. Empty text clears it. A token whose approval is gone gets the frozen 401; an
   approval taken away while the request runs can instead answer HTTP 400 with the message
   "This app needs your approval before it can open.", with no `messageCode` and an empty
-  `errors`. Treat the 401, and a 400 from this route whose `errors` is empty, as "not
-  approved" and call `authorize()`.
+  `errors`. Handle the 401 like any other (refresh once, then `authorize()`); on a 400 from
+  this route whose `errors` is empty, call `authorize()`.
 - The `launcher` message: this tab only, gone on reload.
 - Text stored with `set-app-launcher` reaches a tab that is already open on the shell's next
   list refresh (up to a minute) or on reload; send the `launcher` message as well to change
