@@ -339,6 +339,12 @@ func (pgsqlQuerier) SetOAuthAppLauncherText(ctx context.Context, db backend.DBTX
 	return pgsqlgen.New(db).SetOAuthAppLauncherText(ctx, pgsqlgen.SetOAuthAppLauncherTextParams(p))
 }
 
+func (pgsqlQuerier) SetOAuthAppGrantedPermissions(ctx context.Context, db backend.DBTX, p grantedPermsParams) (int64, error) {
+	return pgsqlgen.New(db).SetOAuthAppGrantedPermissions(ctx, pgsqlgen.SetOAuthAppGrantedPermissionsParams{
+		Granted: *p.Granted, NotifyAdded: p.NotifyAdded, Since: p.Since, Now: p.Now, UserID: p.UserID, ClientID: p.ClientID, ApprovalID: p.ApprovalID,
+	})
+}
+
 func (pgsqlQuerier) SetOAuthAppNotifySwitches(ctx context.Context, db backend.DBTX, p notifySwitchesParams) (int64, error) {
 	return pgsqlgen.New(db).SetOAuthAppNotifySwitches(ctx, pgsqlgen.SetOAuthAppNotifySwitchesParams{
 		Send: p.Send, Since: *p.Since, Dot: p.Dot, Now: p.Now, UserID: p.UserID, ClientID: p.ClientID,

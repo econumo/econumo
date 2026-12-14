@@ -1603,6 +1603,45 @@ func (q *Queries) RotateOAuthGrant(ctx context.Context, arg RotateOAuthGrantPara
 	return result.RowsAffected()
 }
 
+const setOAuthAppGrantedPermissions = `-- name: SetOAuthAppGrantedPermissions :execrows
+UPDATE oauth_app_installs
+SET granted_permissions = $1::text,
+    notify_send = CASE WHEN $2::boolean THEN true ELSE notify_send END,
+    notify_dot = CASE WHEN $2::boolean THEN true ELSE notify_dot END,
+    notify_send_since = CASE WHEN $2::boolean THEN $3::timestamp ELSE notify_send_since END,
+    updated_at = $4
+WHERE user_id = $5 AND client_id = $6 AND state = 'approved'
+  AND approval_id = $7
+`
+
+type SetOAuthAppGrantedPermissionsParams struct {
+	Granted     string
+	NotifyAdded bool
+	Since       *time.Time
+	Now         time.Time
+	UserID      string
+	ClientID    string
+	ApprovalID  *string
+}
+
+// Changes what an approval grants without a new approval. A since is given
+// only when notifications are added: both switches go on, Send bounded by it.
+func (q *Queries) SetOAuthAppGrantedPermissions(ctx context.Context, arg SetOAuthAppGrantedPermissionsParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setOAuthAppGrantedPermissions,
+		arg.Granted,
+		arg.NotifyAdded,
+		arg.Since,
+		arg.Now,
+		arg.UserID,
+		arg.ClientID,
+		arg.ApprovalID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const setOAuthAppInstallUninstalled = `-- name: SetOAuthAppInstallUninstalled :exec
 INSERT INTO oauth_app_installs (user_id, client_id, state, launcher_text, created_at, updated_at)
 VALUES ($1, $2, 'uninstalled', '', $3, $4)

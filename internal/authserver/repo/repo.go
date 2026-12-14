@@ -61,6 +61,7 @@ type (
 	setPreinstallParams    = sqlitegen.SetOAuthAppPreinstallParams
 	launcherTextParams     = sqlitegen.SetOAuthAppLauncherTextParams
 	notifySwitchesParams   = sqlitegen.SetOAuthAppNotifySwitchesParams
+	grantedPermsParams     = sqlitegen.SetOAuthAppGrantedPermissionsParams
 	grantedClientsParams   = sqlitegen.ListGrantedOAuthClientIDsParams
 	purgeCodesParams       = sqlitegen.PurgeExpiredOAuthCodesParams
 )
@@ -108,6 +109,7 @@ type querier interface {
 	ListApprovedOAuthAppInstallUsers(ctx context.Context, db backend.DBTX, clientID string) ([]string, error)
 	SetOAuthAppLauncherText(ctx context.Context, db backend.DBTX, p launcherTextParams) (int64, error)
 	SetOAuthAppNotifySwitches(ctx context.Context, db backend.DBTX, p notifySwitchesParams) (int64, error)
+	SetOAuthAppGrantedPermissions(ctx context.Context, db backend.DBTX, p grantedPermsParams) (int64, error)
 	ListOAuthClientIDsByOwner(ctx context.Context, db backend.DBTX, ownerUserID *string) ([]string, error)
 
 	InsertOAuthCode(ctx context.Context, db backend.DBTX, p insertCodeParams) error
@@ -944,6 +946,14 @@ func (r *Repo) SetLauncherText(ctx context.Context, userID, clientID vo.Id, text
 func (r *Repo) SetNotifySwitches(ctx context.Context, userID, clientID vo.Id, send, dot bool, since, now time.Time) (int64, error) {
 	return r.q.SetOAuthAppNotifySwitches(ctx, r.db(ctx), notifySwitchesParams{
 		Send: send, Since: &since, Dot: dot, Now: now, UserID: userID.String(), ClientID: clientID.String(),
+	})
+}
+
+func (r *Repo) SetGrantedPermissions(ctx context.Context, userID, clientID, approvalID vo.Id, granted model.PermissionSet, notifySince *time.Time, now time.Time) (int64, error) {
+	approval := approvalID.String()
+	return r.q.SetOAuthAppGrantedPermissions(ctx, r.db(ctx), grantedPermsParams{
+		Granted: permissionSetPtr(granted), NotifyAdded: notifySince != nil, Since: notifySince, Now: now,
+		UserID: userID.String(), ClientID: clientID.String(), ApprovalID: &approval,
 	})
 }
 

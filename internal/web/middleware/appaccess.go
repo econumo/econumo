@@ -122,7 +122,8 @@ func redirectRead(r AppRoute) AppRoute {
 // and an app token's writes still get the 402. apps/set-app-launcher
 // joins too: the app's text under its own icon adds no data.
 // apps/set-app-notifications joins as the user's control over the app
-// notifications a readonly user keeps receiving.
+// notifications a readonly user keeps receiving, and apps/set-app-permissions
+// as the same control over what an approved app may do.
 // connection/delete-connection joins too: removing a connection only takes
 // access away, and someone leaving must be able to stop sharing first (the
 // Delete my data page tells them to). Invites and grants add access and stay
@@ -240,6 +241,7 @@ var AppAccessRoutes = map[string]AppRoute{
 	"POST /api/v1/apps/approve-app":              lapsedOK(denied),
 	"POST /api/v1/apps/set-app-order":            lapsedOK(denied),
 	"POST /api/v1/apps/set-app-notifications":    lapsedOK(denied),
+	"POST /api/v1/apps/set-app-permissions":      lapsedOK(denied),
 	"POST /api/v1/apps/issue-app-code":           lapsedOK(denied),
 	"GET /api/v1/audit/get-audit-event-list":     denied,
 	"GET /api/v1/apps/get-app-notification-list": denied,

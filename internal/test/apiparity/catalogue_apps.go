@@ -171,6 +171,38 @@ func init() {
 		}
 	}})
 
+	// Optional permissions change under the same approval: the app's token
+	// keeps reading, loses and regains sending, and withdrawing notifications
+	// deletes the stored notice.
+	register(Scenario{Name: "apps_permissions", Calls: func() []Call {
+		set := func(permissions []string, grant ...string) map[string]any {
+			return map[string]any{"id": AppAlertsClientID, "permissions": permissions, "grant": append([]string{}, grant...)}
+		}
+		asked := []string{"read", "notifications"}
+		send := map[string]any{"id": "rent-2026-12", "text": "Rent is due tomorrow"}
+		return []Call{
+			{Label: "set-app-permissions-withdraw", Method: "POST", Path: apps + "set-app-permissions", Auth: "owner", Setup: seedAlertsNotice,
+				Body: set(asked)},
+			{Label: "get-app-notification-list-after-withdraw", Method: "GET", Path: apps + "get-app-notification-list", Auth: "owner"},
+			{Label: "app-token-still-reads", Method: "GET", Path: "/api/v1/account/get-account-list", Auth: "appnotify"},
+			{Label: "err:send-app-notification-withdrawn", Method: "POST", Path: apps + "send-app-notification", Auth: "appnotify", Body: send},
+			{Label: "set-app-permissions-grant", Method: "POST", Path: apps + "set-app-permissions", Auth: "owner", Body: set(asked, "notifications")},
+			{Label: "set-app-permissions-same", Method: "POST", Path: apps + "set-app-permissions", Auth: "owner", Body: set(asked, "notifications")},
+			{Label: "send-app-notification-granted", Method: "POST", Path: apps + "send-app-notification", Auth: "appnotify", Body: send},
+			{Label: "err:set-app-permissions-stale", Method: "POST", Path: apps + "set-app-permissions", Auth: "owner", Body: set([]string{"read"})},
+			{Label: "err:set-app-permissions-grant-read", Method: "POST", Path: apps + "set-app-permissions", Auth: "owner", Body: set(asked, "read")},
+			{Label: "err:set-app-permissions-blank-id", Method: "POST", Path: apps + "set-app-permissions", Auth: "owner",
+				Body: map[string]any{"permissions": asked, "grant": []string{}}},
+			{Label: "err:set-app-permissions-app-token", Method: "POST", Path: apps + "set-app-permissions", Auth: "appnotify", Body: set(asked)},
+			{Label: "err:set-app-permissions-pat", Method: "POST", Path: apps + "set-app-permissions", Auth: "fullpat", Body: set(asked),
+				Setup: SeedFullPAT},
+			{Label: "err:set-app-permissions-not-approved", Method: "POST", Path: apps + "set-app-permissions", Auth: "readonly", Body: set(asked)},
+			{Label: "approve-app-readonly", Method: "POST", Path: apps + "approve-app", Auth: "readonly",
+				Body: map[string]any{"id": AppAlertsClientID, "origin": AppAlertsOrigin, "permissions": asked, "grant": []string{}}},
+			{Label: "set-app-permissions-readonly", Method: "POST", Path: apps + "set-app-permissions", Auth: "readonly", Body: set(asked, "notifications")},
+		}
+	}})
+
 	// An app token granted read write import reads data, writes transactions
 	// and budget comments, and nothing else: no structure (tags here), no
 	// account security, no sharing, no app management, and no budget change.

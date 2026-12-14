@@ -193,6 +193,26 @@ func (h *Handlers) SetAppNotifications(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// SetAppPermissions handles POST /api/v1/apps/set-app-permissions.
+//
+// @Summary     Set an app's optional permissions
+// @Description Switches the optional permissions of an approved app on or off without a new approval, and answers the app view: the app's tokens keep working and get the new set on their next call. permissions is the list the screen showed and must still be the manifest's (authserver.manifest_changed otherwise); grant names the optional permissions to have on. Withdrawing notifications deletes the app's stored notifications for the user; granting them again turns both notification switches on. Refused with authserver.app_not_approved when the app has no current approval. Allowed while the account is read-only. A session token only.
+// @Tags        Apps
+// @Accept      json
+// @Produce     json
+// @Param       request body     model.SetAppPermissionsRequest true "App id, the permissions shown and the optional ones granted"
+// @Success     200     {object} apidoc.JsonResponseOk{data=model.AppView}
+// @Failure     400     {object} apidoc.JsonResponseError
+// @Failure     401     {object} apidoc.JsonResponseUnauthorized
+// @Failure     500     {object} apidoc.JsonResponseException
+// @Security    Bearer
+// @Router      /api/v1/apps/set-app-permissions [post]
+func (h *Handlers) SetAppPermissions(w http.ResponseWriter, r *http.Request) {
+	endpoint.Handle(w, r, func(ctx context.Context, userID vo.Id, req model.SetAppPermissionsRequest) (model.AppView, error) {
+		return h.svc.SetAppPermissions(ctx, userID, tokenID(ctx), req)
+	})
+}
+
 // IssueAppCode handles POST /api/v1/apps/issue-app-code.
 //
 // @Summary     Issue an app code

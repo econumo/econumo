@@ -187,6 +187,17 @@ func (r SetAppNotificationsRequest) Validate() error {
 	return nil
 }
 
+// SetAppPermissionsRequest changes an approved app's optional permissions:
+// Permissions is the list the screen showed, Grant the optional names the
+// user has on.
+type SetAppPermissionsRequest struct {
+	ID          string   `json:"id"`
+	Permissions []string `json:"permissions"`
+	Grant       []string `json:"grant"`
+}
+
+func (r SetAppPermissionsRequest) Validate() error { return appIDFieldError("id", r.ID) }
+
 type IssueAppCodeRequest struct {
 	ID            string `json:"id"`
 	CodeChallenge string `json:"codeChallenge"`

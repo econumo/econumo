@@ -200,6 +200,11 @@ func (r *appRig) principal(t *testing.T, token string) model.Principal {
 	return p
 }
 
+func (r *appRig) notesPermissions() map[string]any {
+	a := r.notesApproval()
+	return map[string]any{"id": a["id"], "permissions": a["permissions"], "grant": a["grant"]}
+}
+
 func (r *appRig) notesApproval() map[string]any {
 	notifies := r.fetcher.notifies()
 	grant := []string{}
@@ -269,6 +274,7 @@ func TestAppSessionRoutes_RealTokens(t *testing.T) {
 		{"POST", "install-app", id, 200},
 		{"POST", "update-app", id, 400},
 		{"POST", "approve-app", r.notesApproval(), 200},
+		{"POST", "set-app-permissions", r.notesPermissions(), 200},
 		{"POST", "set-app-order", map[string]any{"ids": []string{r.notes.String()}}, 200},
 		{"POST", "issue-app-code", r.codeRequest(), 200},
 		{"POST", "uninstall-app", id, 200},

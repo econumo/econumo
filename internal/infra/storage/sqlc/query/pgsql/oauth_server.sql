@@ -364,6 +364,18 @@ SET notify_send_since = CASE WHEN notify_send = false AND sqlc.arg(send)::boolea
     notify_send = sqlc.arg(send)::boolean, notify_dot = sqlc.arg(dot), updated_at = sqlc.arg(now)
 WHERE user_id = sqlc.arg(user_id) AND client_id = sqlc.arg(client_id) AND state = 'approved';
 
+-- name: SetOAuthAppGrantedPermissions :execrows
+-- Changes what an approval grants without a new approval. A since is given
+-- only when notifications are added: both switches go on, Send bounded by it.
+UPDATE oauth_app_installs
+SET granted_permissions = sqlc.arg(granted)::text,
+    notify_send = CASE WHEN sqlc.arg(notify_added)::boolean THEN true ELSE notify_send END,
+    notify_dot = CASE WHEN sqlc.arg(notify_added)::boolean THEN true ELSE notify_dot END,
+    notify_send_since = CASE WHEN sqlc.arg(notify_added)::boolean THEN sqlc.narg(since)::timestamp ELSE notify_send_since END,
+    updated_at = sqlc.arg(now)
+WHERE user_id = sqlc.arg(user_id) AND client_id = sqlc.arg(client_id) AND state = 'approved'
+  AND approval_id = sqlc.arg(approval_id);
+
 -- name: DeleteUserOAuthCodes :execrows
 DELETE FROM oauth_authorization_codes WHERE user_id = $1;
 

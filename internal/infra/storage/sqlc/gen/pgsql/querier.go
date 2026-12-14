@@ -844,6 +844,9 @@ type Querier interface {
 	SetImportAccountLinkPendingAppliedSeq(ctx context.Context, arg SetImportAccountLinkPendingAppliedSeqParams) error
 	SetImportAccountLinkPendingCheckedAt(ctx context.Context, arg SetImportAccountLinkPendingCheckedAtParams) error
 	SetImportSourcePendingEnabled(ctx context.Context, arg SetImportSourcePendingEnabledParams) error
+	// Changes what an approval grants without a new approval. A since is given
+	// only when notifications are added: both switches go on, Send bounded by it.
+	SetOAuthAppGrantedPermissions(ctx context.Context, arg SetOAuthAppGrantedPermissionsParams) (int64, error)
 	SetOAuthAppInstallUninstalled(ctx context.Context, arg SetOAuthAppInstallUninstalledParams) error
 	SetOAuthAppLauncherText(ctx context.Context, arg SetOAuthAppLauncherTextParams) (int64, error)
 	// notify_send_since moves only when Send goes from off to on.

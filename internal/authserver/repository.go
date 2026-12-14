@@ -76,6 +76,10 @@ type Repository interface {
 	// SetNotifySwitches changes the switches of an approved install (0 rows
 	// otherwise); since is stored only when Send goes from off to on.
 	SetNotifySwitches(ctx context.Context, userID, clientID vo.Id, send, dot bool, since, now time.Time) (int64, error)
+	// SetGrantedPermissions changes what an approved install grants while its
+	// approval id is approvalID (0 rows otherwise); notifySince is given only
+	// when notifications are added, and turns both switches on.
+	SetGrantedPermissions(ctx context.Context, userID, clientID, approvalID vo.Id, granted model.PermissionSet, notifySince *time.Time, now time.Time) (int64, error)
 	// ListClientIDsByOwner lists the user apps the user owns, in id order.
 	ListClientIDsByOwner(ctx context.Context, userID vo.Id) ([]vo.Id, error)
 
