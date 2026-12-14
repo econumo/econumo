@@ -6,6 +6,7 @@ import (
 	"sort"
 
 	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/activity"
 	"github.com/econumo/econumo/internal/shared/sortkey"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
@@ -38,6 +39,7 @@ func (s *Service) MoveAccount(ctx context.Context, userID vo.Id, req model.MoveA
 	}
 
 	var items []model.AccountResult
+	moved := false
 	if err := s.tx.WithTx(ctx, func(ctx context.Context) error {
 		accts, aerr := s.accounts.ListAvailable(ctx, userID)
 		if aerr != nil {
@@ -57,6 +59,7 @@ func (s *Service) MoveAccount(ctx context.Context, userID vo.Id, req model.MoveA
 			if kerr := s.reorderAccount(ctx, userID, accountID, afterID, accts); kerr != nil {
 				return kerr
 			}
+			moved = true
 		}
 		built, berr := s.buildAccountList(ctx, userID, false)
 		if berr != nil {
@@ -66,6 +69,10 @@ func (s *Service) MoveAccount(ctx context.Context, userID vo.Id, req model.MoveA
 		return nil
 	}); err != nil {
 		return nil, err
+	}
+	// An id the caller cannot see is a silent no-op: it names no resource.
+	if moved {
+		activity.ReportCommitted(ctx, s.tx, activity.SubjectAccount, accountID)
 	}
 	return &model.MoveAccountResult{Items: items}, nil
 }

@@ -17,7 +17,7 @@ func (s *Service) DeleteAppsOwnedBy(ctx context.Context, userID vo.Id) error {
 		return err
 	}
 	for _, id := range ids {
-		if _, err := s.deleteAppWithRetries(ctx, id, &userID); err != nil {
+		if _, err := s.deleteApp(ctx, id, &userID); err != nil {
 			// Only an app that is no longer the user's, or no longer exists, is
 			// skipped. Any other error, a grantee's missing user row included, fails the
 			// wipe: skipping the app would let the user-row cascade delete it

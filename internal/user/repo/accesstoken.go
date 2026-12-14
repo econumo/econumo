@@ -98,7 +98,8 @@ func (r *AccessTokenRepo) InsertIfPresenterLive(ctx context.Context, t *model.Ac
 }
 
 func (r *AccessTokenRepo) InsertOAuthIfGeneration(ctx context.Context, t *model.AccessToken, generation int64) (int64, error) {
-	if t.Kind != model.TokenKindOAuth || (t.Scope != model.TokenScopeMCP && t.Scope != model.TokenScopeRead) || t.GrantID == nil {
+	if t.Kind != model.TokenKindOAuth || t.GrantID == nil ||
+		(t.Scope != model.TokenScopeMCP && t.Scope != model.TokenScopeRead && t.Scope != model.TokenScopeWrite) {
 		return 0, fmt.Errorf("access token %s: not a well-formed oauth token", t.ID)
 	}
 	grantID := t.GrantID.String()
@@ -138,13 +139,14 @@ func (r *AccessTokenRepo) GetByHash(ctx context.Context, hash string) (*model.Ac
 // tokenRowFromHashRow strips the joined access_level/access_until columns
 // back down to the plain access_tokens row shape shared by every other query.
 // The hot-path query does not select provider/id_token (see
-// GetAccessTokenByHash's SQL comment), so both stay nil here.
+// GetAccessTokenByHash's SQL comment), so both stay nil here; grant_id is
+// selected because the app-access gate resolves the token's client from it.
 func tokenRowFromHashRow(row accessTokenWithAccessRow) accessTokenRow {
 	return accessTokenRow{
 		ID: row.ID, UserID: row.UserID, Kind: row.Kind, TokenHash: row.TokenHash,
 		Scope: row.Scope, Name: row.Name, UserAgent: row.UserAgent,
 		CreatedAt: row.CreatedAt, LastUsedAt: row.LastUsedAt,
-		ExpiresAt: row.ExpiresAt, RevokedAt: row.RevokedAt,
+		ExpiresAt: row.ExpiresAt, RevokedAt: row.RevokedAt, GrantID: row.GrantID,
 	}
 }
 

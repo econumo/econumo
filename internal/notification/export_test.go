@@ -51,6 +51,32 @@ var NewTelegramSenderForTest = newTelegramSender
 
 var NewWebpushSenderForTest = newWebpushSender
 
+// noVerdictKind is a handler written wrong: it never decides.
+type noVerdictKind struct{}
+
+func (noVerdictKind) lifetime(n *model.Notification) (time.Time, bool) {
+	if n.ActivatedAt == nil {
+		return time.Time{}, false
+	}
+	return n.ActivatedAt.Add(deliveryLifetime), true
+}
+
+func (noVerdictKind) snapshot(context.Context, *model.Notification, time.Time) (any, error) {
+	return nil, nil
+}
+
+func (noVerdictKind) prepare(context.Context, preparing) (verdict, error) { return verdict{}, nil }
+
+// HandleKindWithNoVerdictForTest registers, for kind, a handler whose prepare
+// returns the zero verdict.
+func (s *Service) HandleKindWithNoVerdictForTest(kind model.NotificationKind) {
+	s.kinds[kind] = noVerdictKind{}
+}
+
+// RemoveKindHandlerForTest makes kind an unknown kind for this service, as every
+// kind of a newer release is to an older worker.
+func (s *Service) RemoveKindHandlerForTest(kind model.NotificationKind) { delete(s.kinds, kind) }
+
 // DropKindForTest makes the service a build that has no handler for kind.
 func (s *Service) DropKindForTest(kind model.NotificationKind) { delete(s.kinds, kind) }
 

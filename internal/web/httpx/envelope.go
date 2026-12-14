@@ -47,6 +47,32 @@ type replayEnvelope struct {
 	ResourceID string              `json:"resourceId,omitempty"`
 }
 
+// codedEnvelope is errEnvelope plus the additive messageCode, written only for
+// routes wrapped in WithMessageCode so every other route keeps the frozen bytes.
+type codedEnvelope struct {
+	Success     bool                `json:"success"`
+	Message     string              `json:"message"`
+	Code        int                 `json:"code"`
+	Errors      map[string][]string `json:"errors"`
+	MessageCode string              `json:"messageCode"`
+}
+
+type messageCodeKey struct{}
+
+// WithMessageCode makes WriteError add the catalogue code of a fieldless
+// coded validation error as messageCode, so the SPA can tell refusals apart
+// without comparing translated messages.
+func WithMessageCode(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), messageCodeKey{}, true)))
+	})
+}
+
+func messageCodeWanted(ctx context.Context) bool {
+	v, _ := ctx.Value(messageCodeKey{}).(bool)
+	return v
+}
+
 // WriteReplay answers a request whose Idempotency-Key was already used.
 func WriteReplay(ctx context.Context, w http.ResponseWriter, resourceID string) {
 	writeJSON(w, http.StatusConflict, replayEnvelope{

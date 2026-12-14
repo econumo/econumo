@@ -1,0 +1,158 @@
+# Embedded apps
+
+An OAuth client with an app URL, shown inside Econumo in a frame: server rules, the three
+`ECONUMO_APPS*` switches, app notifications and the SPA side. Fuller sources: spec
+`2026-11-29-embedded-apps-design.md` (app notifications: its section "App notification rules"),
+guide `docs/apps.md`. The OAuth server underneath is in `mcp-oauth-server.md`, the record of
+what apps did in `audit-log.md`.
+
+## Server
+
+**Embedded apps** (spec `2026-11-29-embedded-apps-design.md`; routes in
+`internal/authserver/api/routes.go`): an OAuth client with an app URL is embeddable. Off
+unless `ECONUMO_APPS=true` (see Configuration switches below).
+
+- Manifest at `<origin>/.well-known/econumo.json`, validated by `model.ParseAppManifest`; the
+  re-marshalled copy, its name and the logo are stored in `oauth_apps` (one row per client
+  with an `app_origin`, written with it under the client row lock; a client with an origin and
+  no row fails closed), refreshed daily by a poller (an atomic claim per app) and by `app:update --refresh`; a failed fetch keeps the old copy. A
+  global (operator) app's address is trusted; every user address goes through
+  `internal/infra/safefetch` (SSRF guard, no proxy; SimpleFIN's private-host override never
+  applies). Apps exist only via `app:register|update --app-url` or a user install. A manifest
+  `issuers` list without this server's issuer (none while the OAuth server is off) refuses
+  preview, install, approve, `issue-app-code` and the CLI (`authserver.app_not_for_server`)
+  and closes an installed app while keeping it listed (tokens 401, codes/refreshes refused,
+  notifications held and hidden; CORS and refreshes unchanged), read from the derived
+  `oauth_apps.issuers` column; nothing is deleted.
+- `oauth_app_installs`: one row per (user, client), `approved` (the approved permission
+  snapshot = origin + `access` + `notifications`, and a fresh UUIDv7 `approval_id`),
+  `uninstalled` or `consent_required` (an approval taken away by revoke, `app:disconnect --user`,
+  reclaim, deactivate or deletion mark, or a reinstall: never covered by the operator's
+  approval again). Checks read the stored snapshot, never the live manifest. A change of an
+  approved snapshot (refresh, uninstall, `app:disconnect|delete`, reclaim, deactivate,
+  `revoke-connected-app` on its grant) runs ONE `invalidateApp`: codes, approvals, grants and
+  tokens in one transaction, users locked in id order, then the client. Attaching an app URL
+  to a client that had none revokes nothing.
+- `app:preinstall <id> [--notifications] | --off`: the operator's approval of a global
+  fetched app for every user with NO install row (later users too), stored on `oauth_apps`,
+  created only by that command. `get-app-list` projects it (`approvedByOperator`,
+  `notificationsGranted`) and writes nothing; `issue-app-code` and `set-app-notifications`
+  store the row (`approved_by_operator`, granted permissions; `OAuthAppInstall.Covers`) under
+  the user lock then the client share lock. A permission-changing refresh or `--app-url`, and
+  a full `app:disconnect`, clear it; `--off` is prospective.
+- User deletion: the mark drops the user's app notifications (`DeleteForUser`), approvals,
+  codes and grants (`RevokeAllForUser`); the wipe deletes the apps the user owns (installed by
+  address) through `invalidateApp` (`DeleteAppsOwnedBy`, skipping one made global or deleted
+  meanwhile), which drops every user's notifications from them, before its notification step
+  (`DeleteForUserWipe`, every kind); the rest of the user's install rows go with the user-row
+  cascade. Audit log rows (`audit_events`) of other users are kept.
+- Silent sign-in: `issue-app-code` (its caller sends no `Idempotency-Key`: the server exempts
+  nothing, and a replay must return a code) mints a code bound to the approved origin and
+  `approval_id`; the exchange refuses a code whose approval is no longer current. Every app
+  route takes only a live `session` token (`IsLiveSession`, checked before the
+  disabled-server check), except `set-app-launcher`, which takes the app's own token.
+- Routes: every app-specific route is in the path module `/api/v1/apps/` (swagger tag `Apps`;
+  no Go package of its own: handlers stay in `authserver/api` and `notification/api`). The
+  module's session-only routes are the SPA's app management (`get-app-list`, `preview-app`,
+  `install-app`, `update-app`, `uninstall-app`, `approve-app`, `set-app-order`,
+  `set-app-notifications`, `issue-app-code`, `get-app-notification-list`); the only ones an app's own token may call are
+  `set-app-launcher`, `send-app-notification` and `clear-app-notification`. A new app-only
+  route goes there too. The audit log's list route is outside the module
+  (`GET /api/v1/audit/get-audit-event-list`, see `audit-log.md`). The OAuth server's consent
+  and connections
+  (`get-authorization-request`, `approve-authorization`, `decline-authorization`,
+  `get-connected-app-list`, `revoke-connected-app`) stay in `/api/v1/authserver/`.
+- Scope `write` (OAuth only, never a PAT) is admitted only on routes `middleware.AppAccessRoutes`
+  allows: reads, transaction and budget-comment writes, and the import routes that bring data in
+  (CSV import, import/retry a queued event, `reimport-link`); no structure, settings, recurring,
+  rule or suggestion write (`tokenOnly` keeps those routes' activity wording for personal
+  tokens; a CSV import still creates the accounts, categories, payees, tags and labels its rows
+  name), no account-security, sharing, billing or authserver route, and no
+  `apps/` route but `send-app-notification` and `clear-app-notification` (`set-app-launcher`
+  is listed as denied and admitted by its own exception, for read tokens too). Every new
+  `/api/v1` route must be classified there (guard
+  `internal/test/apiparity/app_access_guard_test.go`). An app token with an `Origin` header
+  other than its app's gets the frozen 401.
+- CORS: only while the OAuth server is enabled, `/api/v1/` answers every embeddable client's
+  origin like an `ECONUMO_CORS_ALLOW_ORIGIN` entry; the set (`authserver.AppOriginCache`)
+  reloads at most once a minute with a 5 s limit and fails closed; an install or uninstall
+  invalidates it after its commit (CLI changes, another process, wait the minute).
+- Shell: `/apps/:appId` (`?p=` the app's path); apps have no settings surface. Econumo's own
+  settings for an app are one popup (`AppSettingsDialog`) over the app (`?settings=1`) and over
+  Settings > Apps (`/settings/apps/:appId`), URL-driven so Back closes it. The popup
+  does not show the consent: the consent shows only when the user opens the app, and an
+  installed app waiting for consent shows a dot and "Action required" in the sidebar. Guide
+  `docs/apps.md`; every session app route but `get-app-notification-list`, the two app
+  notification routes and the audit list route add `messageCode` to coded refusals
+  (`httpx.WithMessageCode`).
+
+## Configuration switches
+
+- `ECONUMO_APPS` (default OFF) is the embedded apps master switch, stored inverted as
+  `AppsDisabled` (a zero `config.Config` keeps apps on). Off makes EVERY embeddable client,
+  global ones included, inert like a by-address app in the next bullet, install/preview by address
+  answer `authserver.app_install_disabled`, app notifications are held (deliveries kept until
+  their lifetime, not listed, no dots), and the SPA's `APPS` is false: nothing about apps
+  shows, no apps request, `/apps/*` and `/settings/apps*` go home (`AppsOnly`), except that
+  Connected apps still lists an embedded app the user opened before, with Uninstall
+  (`uninstall-app` keeps working). The audit
+  log is not part of the switch: it records MCP clients and personal tokens too, so its page
+  (`/settings/profile/activity`) has no gate. MCP clients without an app URL,
+  `uninstall-app`, `revoke-connected-app` and the CLI are unaffected.
+- `ECONUMO_APPS_USER_INSTALL` (default OFF, matters only while `ECONUMO_APPS` is on) lets
+  users install apps by address (at most 50 each, `authserver.too_many_apps`); stored inverted as
+  `AppsUserInstallDisabled`, so a zero `config.Config` (tests, apiparity) has it on. Off
+  leaves only global apps: an app installed by address is kept but unlisted, not approvable,
+  launchable, updatable or refreshed, its origin gets no CORS answer, its tokens the frozen
+  401, and `/oauth/token` refuses its codes and refreshes; `uninstall-app` still removes it.
+  Nothing is deleted, so turning it back on restores everything.
+- `ECONUMO_APPS_ALLOW_HTTP` (default off) lets an app installed by address use `http://` and
+  a private or loopback address (manifest and logo fetched without the SSRF private-address
+  guard; same-origin redirects, limits and no proxy unchanged; the OAuth server's https rule
+  untouched). Off makes such an app inert like the switch above; the check reads the origin
+  literal only (`model.AppOriginNeedsHTTPAllowance`), never DNS. Served as `APPS_ALLOW_HTTP`.
+
+## App notifications
+
+**App notifications** (owned by `notification`; spec section "App notification rules",
+migration `20261218000000`; guide `docs/apps.md` Notifications):
+
+- Routes: `apps/send-app-notification` and `apps/clear-app-notification` take only the
+  embedded app's own `read`/`write` token (explicit exception in the auth gate, not
+  `ReadScopePaths`), are app-allowed and readonly-allowed, ignore `Idempotency-Key`, and
+  answer the same empty success whatever happened. Their own limiter (20 sends / 120 clears
+  per user and app per sliding minute) is charged in the handler BEFORE the body is
+  decoded. `apps/get-app-notification-list`, `apps/set-app-notifications` and dismissal
+  of an app row need a live session; `get-notification-list` never returns app rows.
+- Consent: only a snapshot approved with `notificationsAcknowledged` grants notifications;
+  checks read the install, per user and app, not per grant. Switches `notify_send`/`notify_dot` (both on at each approval); Send off
+  skips pending deliveries (`error_kind` `off`); `notify_send_since` (a whole second set in
+  Go) means no backlog: a row activated before it never goes out externally. Both off
+  deletes every row of the app for the user, dismissed ones included.
+- Cleanup of the app's rows (deliveries first) runs before every statement that removes or
+  changes an approval, in the same transaction. Cap: 20 active rows per user and app,
+  oldest evicted; expired rows deleted by the leased worker.
+- Lock order: user, client (share; exclusive for invalidation), deliveries, notifications.
+  Dispatch: lease, delivery, notification, never a user or client lock after. The expiry
+  sweep: the lease fence, then its users (id order), like the reminder pass.
+- Characters: id, text and path refuse Cc/Cf, U+2028/9, U+FFFD and the fillers
+  `model.IsBlankFiller`; only the text allows U+200D; `expiresAt` must re-format exactly.
+- SPA (`web/src/features/apps/answers.ts`): the Inbox Apps section, its badge share and the
+  dots render only from a real server answer since mount and since the last connectivity
+  change, never from cache writes.
+
+## SPA
+
+- **Embedded apps** (`web/src/features/apps`, spec `2026-11-29-embedded-apps-design.md`): only
+  with the config `APPS` (OAuth server on AND `ECONUMO_APPS`; off, the routes go home through
+  `AppsOnly`; the activity page is not an apps page: its code is in
+  `web/src/features/audit`) and in a tab at the issuer's origin (`appsAvailable()`; elsewhere nothing about
+  apps shows). The
+  `['apps']` query is persisted with logos trimmed (`trimPersistedApps`); a frame mounts only
+  from a list fetched after mount (`useAppView`). `frameController.ts` binds each handshake to
+  a generation (a repeated `ready` or a later frame `load` starts one; one authorize in flight;
+  session, user, app and origin re-checked around `issue-app-code`, sent without an
+  `Idempotency-Key`). `protocol.ts` holds the validator, path rules and `navigate` allowlist;
+  refusals map by `appRefusalOf`, never by message. Every session end runs `endAppsSession` (and `endAuditSession` for the audit page);
+  a session change in another tab is final for an open app view (notice with Reload, or the
+  app lock's reload).

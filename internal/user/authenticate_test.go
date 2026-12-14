@@ -308,3 +308,23 @@ func TestAuthenticate_RevokeBetweenReadAndTouchFailsClosed(t *testing.T) {
 		t.Fatalf("the token authenticates again: %v", err)
 	}
 }
+
+func TestAuthenticate_PrincipalCarriesGrantID(t *testing.T) {
+	svc, tokens, _, uid := newAuthEnv(t)
+	exp := authT0.Add(time.Hour)
+	grant := vo.NewId()
+	tok := &model.AccessToken{
+		ID: vo.NewId(), UserID: uid, Kind: model.TokenKindOAuth, TokenHash: appuser.HashAccessToken("eco_oat_grant"),
+		Scope: model.TokenScopeWrite, CreatedAt: authT0, LastUsedAt: authT0, ExpiresAt: &exp, GrantID: &grant,
+	}
+	if n, err := tokens.InsertOAuthIfGeneration(context.Background(), tok, 0); err != nil || n != 1 {
+		t.Fatalf("seed oauth token: %d %v", n, err)
+	}
+	p, err := svc.Authenticate(context.Background(), "eco_oat_grant")
+	if err != nil {
+		t.Fatalf("Authenticate: %v", err)
+	}
+	if p.GrantID == nil || !p.GrantID.Equal(grant) || p.ClientID != nil || p.AppOrigin != "" || p.Scope != model.TokenScopeWrite {
+		t.Fatalf("principal = %+v", p)
+	}
+}

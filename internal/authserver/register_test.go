@@ -15,6 +15,7 @@ import (
 type stubLimiter struct{ err error }
 
 func (l stubLimiter) Allow(context.Context, string, string) error { return l.err }
+func (l stubLimiter) Reserve(string, string) error                { return nil }
 
 func TestRegister(t *testing.T) {
 	s, _, _, _ := newTestService(t)

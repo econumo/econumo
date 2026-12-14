@@ -1,0 +1,79 @@
+# Frontend
+
+The SPA in `web/`: layout, runtime config, storage, offline behaviour and the feature surfaces.
+Fuller sources are the specs named in each item (`docs/superpowers/specs/`). The embedded apps
+SPA is in `embedded-apps.md`; the Activity page in `audit-log.md`.
+
+`web/src/`: `pages/` (routes), `features/`, `components/` (shadcn-style), `api/`, `hooks/`,
+`app/` (providers, router, i18n), `lib/`, `test/`. The shadcn CLI is not a dependency: add
+components with `pnpm dlx shadcn add`. Lint is oxlint, tests are vitest.
+
+## Cross-cutting
+
+- **Runtime config** (`window.econumoConfig`, `/econumo-config.js`): the Go server generates
+  the whole document (`internal/web/router`, written by `internal/web/spa`);
+  `web/public/econumo-config.js` is only the fallback for `pnpm dev` without a backend.
+  `VERSION` is the real running version and has no env override; `VERSION_LABEL`
+  (`ECONUMO_VERSION`) is display text only; `VERSION_REF` is the source revision. Persisted
+  caches are keyed by `getCacheBuster()` = `VERSION+VERSION_REF`. A change to the stored shape
+  that could be read by a build sharing that key bumps `FORMAT_VERSION` in
+  `transactionStore.ts`.
+- **Transactions live in IndexedDB**, not the localStorage query cache: database `econumo`
+  (`web/src/lib/db.ts`) with stores `pendingWrites`, `importKeys`, `accountTransactions`,
+  `meta`. `transactionStore.ts` is the only reader/writer; errors never surface, and an epoch
+  bumped on login/logout fences in-flight syncs. The `['transactions']` query is the
+  revision-driven sync (`web/src/features/transactions/{sync.ts,revisionTracking.ts}`): it
+  compares stored bucket revisions with `transactionsRevision` from `get-account-list` and
+  downloads only stale accounts through `get-account-transaction-list`. Spec
+  `2026-10-11-transactions-indexeddb-sync-design.md`.
+- **Offline writes** (`web/src/features/pendingWrites`, spec
+  `2026-11-08-offline-writes-design.md`): add/edit/delete a transaction and set a budget limit
+  work offline. Operations queue in IndexedDB with one `Idempotency-Key` each, one sender
+  (`sender.ts`, under a Web Lock), entry point `submit.ts`. Caches keep server rows only;
+  waiting changes are overlaid at read time (`overlay.ts`). Refused changes show in the
+  Inbox's "Not saved" section. Every other write is disabled offline through `useOnline`.
+- **Service worker** (`web/sw/sw.js`, production only): precaches the shell so the PWA starts
+  offline; never intercepts `/api`, `/mcp`, OAuth routes, `/.well-known`, `/health`; caches
+  nothing user-specific.
+
+## Features
+
+- **App lock** (`web/src/features/appLock`, spec `2026-11-11-app-lock-design.md`): a per-device
+  PIN or pattern, frontend only, never sent to the server, no biometrics. The gate is in
+  `RequireAuth`, which renders `LockScreen` instead of its outlet. Hidden in desktop mode:
+  no Settings row, its route goes home, and a stored lock is ignored.
+- **Embedded apps** (`web/src/features/apps`): see `embedded-apps.md`, section SPA.
+- **Onboarding / Getting started** (`web/src/features/onboarding`, `internal/onboarding`, specs
+  `2026-11-01-onboarding-day-0-design.md`, `2026-12-09-onboarding-notifications-design.md`): steps
+  `categories`, `accounts`, `plan`, then client-side `notifications` (phone only) and `connect` (the server still accepts
+  `import` / `!import`).
+  The client is thin: each of
+  `save-categories`, `save-accounts`, `save-plan`, `finish-import` is ONE server write in one
+  transaction (user row lock, then the step-done check), idempotent through the `Idempotency-Key`
+  (a done step answers 200 with its mappings; no body id). `finish-import` adds the upload's
+  `accountIds` to the budget (the first call with no budget builds it over every visible own
+  account). Progress
+  is the `onboarding` user option; `completed` is terminal and written only by
+  `complete-onboarding`. The `notifications` entry (`~notifications` = hand-off pending, which
+  blocks only auto-completion) is written only by `set-notifications-step`, `turn-on-reminder` and
+  `complete-onboarding` with `skipHandoff`; a skip survives a later turn-on, so a skipped step is
+  locked. Push permission is asked only by `useThisDevice.turnOn`, inside the tap.
+  Onboarding never creates debts.
+- **CSV import** (`web/src/features/csvImport`, spec `2026-11-16-csv-import-wizard-design.md`):
+  the step wizard behind Getting started's "Import a file" link and Settings → Data; `prepareRows` builds
+  both the preview and the upload. During onboarding every upload that landed rows or created
+  accounts is finalised (`importFinalize.ts`, keyed per upload, persisted per user).
+  With AI on it also reads a PDF, photo or text statement
+  (spec `2026-12-01-statement-file-import-design.md`) after a per-file consent dialog. The
+  mapping also takes `categoryId`, `payeeId`, `tagId` and `labelIds` keys, which carry
+  `classify-rows`' answers into the upload.
+- **Analytics** (`web/src/lib/analytics.ts`, the only file naming the vendor): identified
+  only (nothing is sent without a session), hashed user id, synthetic `$host` so a
+  self-hosted hostname never appears in a payload. Sent only by official builds: CI's publish
+  workflows, `desktop-mac.yml` and `ship-dist` stamp `-X …version.Analytics=on` (served as `PRODUCT_ANALYTICS`,
+  checked on the artifact by `.github/scripts/check-analytics-build.sh`); every other build
+  sends nothing. Then gated by the per-user `analytics` option
+  (`update-analytics`). The per-user `ai` option (`update-ai`) is the AI opt-out.
+- **Other surfaces**: Reports (`/reports`: net worth, spending and cash flow, over My accounts only; the API's `budgetId` scope, which reuses `BuildBudgetPlan`, is no longer used by the SPA), the sidebar "What's new" card
+  (`features/whatsNew`, driven by `last_seen_version`), the feedback form
+  (`features/feedback`, posted from the browser).

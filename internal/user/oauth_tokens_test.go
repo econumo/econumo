@@ -199,6 +199,63 @@ func TestIsTokenLive(t *testing.T) {
 	}
 }
 
+func TestOAuthTokenGrant(t *testing.T) {
+	svc, tokens, clk, uid := newAuthEnv(t)
+	ctx := context.Background()
+	oauthID := func(grant vo.Id) vo.Id {
+		t.Helper()
+		rows, err := tokens.ListByUser(ctx, uid, model.TokenKindOAuth)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range rows {
+			if r.GrantID != nil && r.GrantID.Equal(grant) {
+				return r.ID
+			}
+		}
+		t.Fatalf("no token for grant %s", grant)
+		return vo.Id{}
+	}
+	grant, revokedGrant := vo.NewId(), vo.NewId()
+	issueOAuth(t, svc, uid, grant)
+	issueOAuth(t, svc, uid, revokedGrant)
+	live, revoked := oauthID(grant), oauthID(revokedGrant)
+	if err := svc.RevokeOAuthGrantTokens(ctx, revokedGrant); err != nil {
+		t.Fatal(err)
+	}
+	exp := authT0.Add(appuser.SessionTTL)
+	sess := seedToken(t, tokens, uid, model.TokenKindSession, "eco_ses_grant-check", &exp)
+	pat := seedToken(t, tokens, uid, model.TokenKindPersonal, "eco_pat_grant-check", &exp)
+	other, err := svc.AdminCreateUser(ctx, "Other", "other-grant@econumo.test", "secretpass")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got, ok, err := svc.OAuthTokenGrant(ctx, uid, live)
+	if err != nil || !ok || !got.Equal(grant) {
+		t.Fatalf("live: %v %v %v", got, ok, err)
+	}
+	for _, c := range []struct {
+		name        string
+		user, token vo.Id
+	}{
+		{"revoked", uid, revoked},
+		{"another user's", other, live},
+		{"a session", uid, sess},
+		{"a personal token", uid, pat},
+		{"unknown", uid, vo.NewId()},
+		{"no token", uid, vo.Id{}},
+	} {
+		if got, ok, err := svc.OAuthTokenGrant(ctx, c.user, c.token); err != nil || ok || !got.IsZero() {
+			t.Errorf("%s: %v %v %v", c.name, got, ok, err)
+		}
+	}
+	clk.now = authT0.Add(61 * time.Minute)
+	if _, ok, err := svc.OAuthTokenGrant(ctx, uid, live); err != nil || ok {
+		t.Fatalf("expired: %v %v", ok, err)
+	}
+}
+
 func TestPurgeDeadOAuthTokens(t *testing.T) {
 	svc, tokens, clk, uid := newAuthEnv(t)
 	ctx := context.Background()

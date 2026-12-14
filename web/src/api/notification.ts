@@ -1,6 +1,6 @@
 import { api, apiUrl } from './client'
 import type { Id } from './types'
-import type { AddChannelDeviceBody, AddChannelDeviceResult, ChannelLinkDto, NotificationListDto, NotificationSettingsDto, SendTestNotificationBody, SendTestNotificationResult, UpdateNotificationSettingsDto, UpdateReminderDto } from './dto/notification'
+import type { AddChannelDeviceBody, AddChannelDeviceResult, AppNotificationListDto, ChannelLinkDto, NotificationListDto, NotificationSettingsDto, SendTestNotificationBody, SendTestNotificationResult, UpdateNotificationSettingsDto, UpdateReminderDto } from './dto/notification'
 
 interface Envelope<T> {
   data: T
@@ -42,6 +42,11 @@ export async function getNotificationList(): Promise<NotificationListDto> {
   const response = await api.get<Envelope<Partial<NotificationListDto>>>(apiUrl('/api/v1/notification/get-notification-list'))
   const data = response.data.data
   return { items: data.items ?? [], reminder: data.reminder ?? null, numberFormat: data.numberFormat ?? null }
+}
+
+export async function getAppNotificationList(): Promise<AppNotificationListDto> {
+  const response = await api.get<Envelope<AppNotificationListDto>>(apiUrl('/api/v1/apps/get-app-notification-list'))
+  return response.data.data
 }
 
 export async function dismissNotification(id: Id): Promise<void> {

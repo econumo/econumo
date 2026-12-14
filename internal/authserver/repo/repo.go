@@ -6,6 +6,9 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"log/slog"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/econumo/econumo/internal/infra/storage/backend"
@@ -16,7 +19,12 @@ import (
 )
 
 type (
-	clientRow              = sqlitegen.OauthClient
+	clientRow              = sqlitegen.GetOAuthClientRow
+	installRow             = sqlitegen.OauthAppInstall
+	visibleAppRow          = sqlitegen.ListVisibleOAuthAppsRow
+	grantAppRow            = sqlitegen.GetOAuthGrantAppRow
+	appOriginRow           = sqlitegen.ListOAuthAppOriginsRow
+	appRefRow              = sqlitegen.ListVisibleOAuthAppRefsRow
 	codeRow                = sqlitegen.OauthAuthorizationCode
 	grantRow               = sqlitegen.OauthGrant
 	listGrantRow           = sqlitegen.ListUnrevokedOAuthGrantsRow
@@ -35,6 +43,26 @@ type (
 	setClientSecretParams  = sqlitegen.SetOAuthClientSecretParams
 	revokeClientParams     = sqlitegen.RevokeClientOAuthGrantsParams
 	deleteUserCodesParams  = sqlitegen.DeleteClientUserOAuthCodesParams
+	setAppOriginParams     = sqlitegen.SetOAuthClientAppOriginParams
+	upsertAppParams        = sqlitegen.UpsertOAuthAppParams
+	upsertAppKeepParams    = sqlitegen.UpsertOAuthAppKeepLogoParams
+	markAppCheckedParams   = sqlitegen.MarkOAuthAppCheckedParams
+	claimAppCheckParams    = sqlitegen.ClaimOAuthAppCheckParams
+	visibleAppsParams      = sqlitegen.ListVisibleOAuthAppsParams
+	visibleAppParams       = sqlitegen.GetVisibleOAuthAppParams
+	findAppByOriginParams  = sqlitegen.FindUserOAuthAppByOriginParams
+	installKeyParams       = sqlitegen.GetOAuthAppInstallParams
+	upsertApprovedParams   = sqlitegen.UpsertApprovedOAuthAppInstallParams
+	setUninstalledParams   = sqlitegen.SetOAuthAppInstallUninstalledParams
+	reinstallParams        = sqlitegen.ReinstallOAuthAppInstallParams
+	clientConsentParams    = sqlitegen.RequireClientUserOAuthAppConsentParams
+	userConsentParams      = sqlitegen.RequireUserOAuthAppConsentParams
+	insertOperatorParams   = sqlitegen.InsertOperatorOAuthAppInstallParams
+	setPreinstallParams    = sqlitegen.SetOAuthAppPreinstallParams
+	launcherTextParams     = sqlitegen.SetOAuthAppLauncherTextParams
+	notifySwitchesParams   = sqlitegen.SetOAuthAppNotifySwitchesParams
+	grantedClientsParams   = sqlitegen.ListGrantedOAuthClientIDsParams
+	purgeCodesParams       = sqlitegen.PurgeExpiredOAuthCodesParams
 )
 
 type querier interface {
@@ -51,14 +79,44 @@ type querier interface {
 	LockOAuthClient(ctx context.Context, db backend.DBTX, id string) (string, error)
 	ShareLockOAuthClient(ctx context.Context, db backend.DBTX, id string) (string, error)
 	DeleteOAuthClient(ctx context.Context, db backend.DBTX, id string) (int64, error)
+	SetOAuthClientAppOrigin(ctx context.Context, db backend.DBTX, p setAppOriginParams) (int64, error)
+	ClearOAuthClientAppOrigin(ctx context.Context, db backend.DBTX, id string) (int64, error)
+	UpsertOAuthApp(ctx context.Context, db backend.DBTX, p upsertAppParams) error
+	UpsertOAuthAppKeepLogo(ctx context.Context, db backend.DBTX, p upsertAppKeepParams) error
+	DeleteOAuthApp(ctx context.Context, db backend.DBTX, clientID string) error
+	MarkOAuthAppChecked(ctx context.Context, db backend.DBTX, p markAppCheckedParams) error
+	ClaimOAuthAppCheck(ctx context.Context, db backend.DBTX, p claimAppCheckParams) (int64, error)
+	ListOAuthAppsDueForCheck(ctx context.Context, db backend.DBTX, checkedBefore *time.Time) ([]appRefRow, error)
+	ListVisibleOAuthAppRefs(ctx context.Context, db backend.DBTX, userID string) ([]appRefRow, error)
+	ListOAuthAppOrigins(ctx context.Context, db backend.DBTX) ([]appOriginRow, error)
+	CountUserInstalledOAuthApps(ctx context.Context, db backend.DBTX, userID string) (int64, error)
+	ListVisibleOAuthApps(ctx context.Context, db backend.DBTX, p visibleAppsParams) ([]visibleAppRow, error)
+	GetVisibleOAuthApp(ctx context.Context, db backend.DBTX, p visibleAppParams) (visibleAppRow, error)
+	FindUserOAuthAppByOrigin(ctx context.Context, db backend.DBTX, p findAppByOriginParams) (clientRow, error)
+	GetOAuthGrantApp(ctx context.Context, db backend.DBTX, grantID string) (grantAppRow, error)
+
+	GetOAuthAppInstall(ctx context.Context, db backend.DBTX, p installKeyParams) (installRow, error)
+	UpsertApprovedOAuthAppInstall(ctx context.Context, db backend.DBTX, p upsertApprovedParams) error
+	SetOAuthAppInstallUninstalled(ctx context.Context, db backend.DBTX, p setUninstalledParams) error
+	InsertOperatorOAuthAppInstall(ctx context.Context, db backend.DBTX, p insertOperatorParams) (int64, error)
+	ReinstallOAuthAppInstall(ctx context.Context, db backend.DBTX, p reinstallParams) (int64, error)
+	DeleteClientOAuthAppApprovals(ctx context.Context, db backend.DBTX, clientID string) (int64, error)
+	RequireClientUserOAuthAppConsent(ctx context.Context, db backend.DBTX, p clientConsentParams) (int64, error)
+	RequireUserOAuthAppConsent(ctx context.Context, db backend.DBTX, p userConsentParams) (int64, error)
+	SetOAuthAppPreinstall(ctx context.Context, db backend.DBTX, p setPreinstallParams) (int64, error)
+	ClearOAuthAppPreinstall(ctx context.Context, db backend.DBTX, clientID string) (int64, error)
+	ListApprovedOAuthAppInstallUsers(ctx context.Context, db backend.DBTX, clientID string) ([]string, error)
+	SetOAuthAppLauncherText(ctx context.Context, db backend.DBTX, p launcherTextParams) (int64, error)
+	SetOAuthAppNotifySwitches(ctx context.Context, db backend.DBTX, p notifySwitchesParams) (int64, error)
 	ListOAuthClientIDsByOwner(ctx context.Context, db backend.DBTX, ownerUserID *string) ([]string, error)
 
 	InsertOAuthCode(ctx context.Context, db backend.DBTX, p insertCodeParams) error
 	ConsumeOAuthCode(ctx context.Context, db backend.DBTX, codeHash string) (codeRow, error)
 	GetOAuthCode(ctx context.Context, db backend.DBTX, codeHash string) (codeRow, error)
-	PurgeExpiredOAuthCodes(ctx context.Context, db backend.DBTX, before time.Time) error
+	PurgeExpiredOAuthCodes(ctx context.Context, db backend.DBTX, p purgeCodesParams) (int64, error)
 	DeleteClientOAuthCodes(ctx context.Context, db backend.DBTX, clientID string) (int64, error)
 	DeleteClientUserOAuthCodes(ctx context.Context, db backend.DBTX, p deleteUserCodesParams) (int64, error)
+	DeleteUserOAuthCodes(ctx context.Context, db backend.DBTX, userID string) (int64, error)
 
 	InsertOAuthGrant(ctx context.Context, db backend.DBTX, p insertGrantParams) error
 	GetOAuthGrant(ctx context.Context, db backend.DBTX, id string) (grantRow, error)
@@ -70,6 +128,7 @@ type querier interface {
 	RevokeUserOAuthGrants(ctx context.Context, db backend.DBTX, p revokeUserGrantsParams) (int64, error)
 	RevokeOtherOAuthGrants(ctx context.Context, db backend.DBTX, p revokeOtherGrantsParam) ([]string, error)
 	ListUnrevokedOAuthGrants(ctx context.Context, db backend.DBTX, userID string) ([]listGrantRow, error)
+	ListGrantedOAuthClientIDs(ctx context.Context, db backend.DBTX, p grantedClientsParams) ([]string, error)
 	DeleteDeadOAuthGrants(ctx context.Context, db backend.DBTX, p deleteDeadParams) (int64, error)
 	ListOAuthClientGrants(ctx context.Context, db backend.DBTX, clientID string) ([]grantRow, error)
 	ListAllUnrevokedOAuthGrants(ctx context.Context, db backend.DBTX) ([]grantRow, error)
@@ -122,15 +181,7 @@ func (r *Repo) ListClients(ctx context.Context) ([]model.OAuthClient, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := make([]model.OAuthClient, 0, len(rows))
-	for _, row := range rows {
-		c, err := hydrateClient(row)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, *c)
-	}
-	return out, nil
+	return hydrateClients(rows)
 }
 
 func (r *Repo) ClaimClient(ctx context.Context, id, userID vo.Id) (int64, error) {
@@ -204,7 +255,7 @@ func (r *Repo) InsertCode(ctx context.Context, c *model.OAuthAuthorizationCode) 
 		CodeHash: c.CodeHash, ClientID: c.ClientID.String(), UserID: c.UserID.String(),
 		RedirectUri: c.RedirectURI, CodeChallenge: c.CodeChallenge, Resource: c.Resource,
 		CredentialsGeneration: c.CredentialsGeneration, CreatedAt: c.CreatedAt, ExpiresAt: c.ExpiresAt,
-		Scope: string(c.Scope),
+		Scope: string(c.Scope), ApprovalID: idPtrString(c.ApprovalID),
 	})
 }
 
@@ -231,15 +282,23 @@ func codeFromRow(row codeRow, err error) (*model.OAuthAuthorizationCode, error) 
 	if err != nil {
 		return nil, err
 	}
+	approvalID, err := parseIDPtr(row.ApprovalID)
+	if err != nil {
+		return nil, err
+	}
 	return &model.OAuthAuthorizationCode{
 		CodeHash: row.CodeHash, ClientID: clientID, UserID: userID, RedirectURI: row.RedirectUri,
 		CodeChallenge: row.CodeChallenge, Resource: row.Resource, CredentialsGeneration: row.CredentialsGeneration,
-		CreatedAt: row.CreatedAt, ExpiresAt: row.ExpiresAt, Scope: model.TokenScope(row.Scope),
+		CreatedAt: row.CreatedAt, ExpiresAt: row.ExpiresAt, Scope: model.TokenScope(row.Scope), ApprovalID: approvalID,
 	}, nil
 }
 
-func (r *Repo) PurgeExpiredCodes(ctx context.Context, before time.Time) error {
-	return r.q.PurgeExpiredOAuthCodes(ctx, r.db(ctx), before)
+func (r *Repo) PurgeExpiredCodes(ctx context.Context, before time.Time, limit int) (int64, error) {
+	return r.q.PurgeExpiredOAuthCodes(ctx, r.db(ctx), purgeCodesParams{Before: before, MaxRows: int64(limit)})
+}
+
+func (r *Repo) DeleteUserCodes(ctx context.Context, userID vo.Id) (int64, error) {
+	return r.q.DeleteUserOAuthCodes(ctx, r.db(ctx), userID.String())
 }
 
 func (r *Repo) DeleteClientCodes(ctx context.Context, clientID vo.Id, userID *vo.Id) (int64, error) {
@@ -302,6 +361,14 @@ func (r *Repo) RevokeOtherGrants(ctx context.Context, userID, clientID, keepID v
 	return parseIDs(rows)
 }
 
+func (r *Repo) ListGrantedClientIDs(ctx context.Context, userID vo.Id, now time.Time) ([]vo.Id, error) {
+	rows, err := r.q.ListGrantedOAuthClientIDs(ctx, r.db(ctx), grantedClientsParams{UserID: userID.String(), ExpiresAt: now})
+	if err != nil {
+		return nil, err
+	}
+	return parseIDs(rows)
+}
+
 func (r *Repo) ListUnrevokedGrants(ctx context.Context, userID vo.Id) ([]model.ConnectedGrant, error) {
 	rows, err := r.q.ListUnrevokedOAuthGrants(ctx, r.db(ctx), userID.String())
 	if err != nil {
@@ -321,7 +388,9 @@ func (r *Repo) ListUnrevokedGrants(ctx context.Context, userID vo.Id) ([]model.C
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, model.ConnectedGrant{Grant: *g, ClientName: row.Name, RedirectURIs: uris, ClientIsGlobal: row.IsGlobal})
+		out = append(out, model.ConnectedGrant{Grant: *g, ClientName: row.Name, RedirectURIs: uris, ClientIsGlobal: row.IsGlobal,
+			ClientIsEmbeddable: row.AppOrigin != nil,
+		})
 	}
 	return out, nil
 }
@@ -365,14 +434,73 @@ func hydrateClient(row clientRow) (*model.OAuthClient, error) {
 	}
 	c := &model.OAuthClient{ID: cid, Name: row.Name, RedirectURIs: uris, SecretHash: row.SecretHash,
 		CreatedAt: row.CreatedAt, LastUsedAt: row.LastUsedAt, IsGlobal: row.IsGlobal}
-	if row.OwnerUserID != nil {
-		owner, err := vo.ParseId(*row.OwnerUserID)
+	if c.OwnerUserID, err = parseIDPtr(row.OwnerUserID); err != nil {
+		return nil, err
+	}
+	if row.AppOrigin != nil {
+		if row.AppManifest == nil || row.AppManifestFetchedAt == nil {
+			return nil, errAppRowMissing
+		}
+		app := &model.OAuthClientApp{Origin: *row.AppOrigin, HasLogo: row.AppLogoType != nil, CheckedAt: row.AppManifestCheckedAt,
+			FetchedAt: *row.AppManifestFetchedAt}
+		if err := json.Unmarshal([]byte(*row.AppManifest), &app.Manifest); err != nil {
+			return nil, err
+		}
+		if row.AppPreinstalledAt != nil && row.AppPreinstallOrigin != nil && row.AppPreinstallAccess != nil {
+			app.Preinstall = &model.AppPreinstall{Origin: *row.AppPreinstallOrigin, Access: model.TokenScope(*row.AppPreinstallAccess),
+				NotificationsRequested: derefBool(row.AppPreinstallNotificationsRequested),
+				NotificationsGranted:   derefBool(row.AppPreinstallNotificationsGranted), At: *row.AppPreinstalledAt}
+		}
+		c.App = app
+	}
+	return c, nil
+}
+
+func derefBool(b *bool) bool { return b != nil && *b }
+
+// errAppRowMissing is a client with an app origin but no oauth_apps row: the
+// two are written in one transaction, so the record is inconsistent and is
+// refused rather than read as a plain client; the visible-app reads leave it
+// out.
+var errAppRowMissing = errors.New("authserverrepo: client has an app origin but no app row")
+
+func hydrateAppRefs(rows []appRefRow) ([]model.OAuthClient, error) {
+	out := make([]model.OAuthClient, 0, len(rows))
+	for _, row := range rows {
+		id, err := vo.ParseId(row.ID)
 		if err != nil {
 			return nil, err
 		}
-		c.OwnerUserID = &owner
+		c := model.OAuthClient{ID: id, IsGlobal: row.IsGlobal}
+		if row.AppOrigin != nil {
+			c.App = &model.OAuthClientApp{Origin: *row.AppOrigin}
+		}
+		out = append(out, c)
 	}
-	return c, nil
+	return out, nil
+}
+
+func hydrateClients(rows []clientRow) ([]model.OAuthClient, error) {
+	out := make([]model.OAuthClient, 0, len(rows))
+	for _, row := range rows {
+		c, err := hydrateClient(row)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *c)
+	}
+	return out, nil
+}
+
+func parseIDPtr(s *string) (*vo.Id, error) {
+	if s == nil {
+		return nil, nil
+	}
+	id, err := vo.ParseId(*s)
+	if err != nil {
+		return nil, err
+	}
+	return &id, nil
 }
 
 func idPtrString(id *vo.Id) *string {
@@ -438,10 +566,362 @@ func hydrateGrant(row grantRow) (*model.OAuthGrant, error) {
 	}, nil
 }
 
+func convertRows[S, T any](rows []S, err error, conv func(S) T) ([]T, error) {
+	if err != nil {
+		return nil, err
+	}
+	out := make([]T, len(rows))
+	for i, row := range rows {
+		out[i] = conv(row)
+	}
+	return out, nil
+}
+
 func parseURIs(raw string) ([]string, error) {
 	var uris []string
 	if err := json.Unmarshal([]byte(raw), &uris); err != nil {
 		return nil, err
 	}
 	return uris, nil
+}
+
+func (r *Repo) SetClientApp(ctx context.Context, id vo.Id, app model.OAuthClientApp, logo *model.AppLogo, keepLogo bool) (int64, error) {
+	manifest, err := json.Marshal(app.Manifest)
+	if err != nil {
+		return 0, err
+	}
+	origin := app.Origin
+	n, err := r.q.SetOAuthClientAppOrigin(ctx, r.db(ctx), setAppOriginParams{AppOrigin: &origin, ID: id.String()})
+	if err != nil || n == 0 {
+		return n, err
+	}
+	if keepLogo {
+		return n, r.q.UpsertOAuthAppKeepLogo(ctx, r.db(ctx), upsertAppKeepParams{
+			ClientID: id.String(), Name: app.Manifest.Name, Manifest: string(manifest), FetchedAt: app.FetchedAt, CheckedAt: app.CheckedAt,
+			Issuers: issuersColumn(app.Manifest.Issuers),
+		})
+	}
+	p := upsertAppParams{
+		ClientID: id.String(), Name: app.Manifest.Name, Manifest: string(manifest), FetchedAt: app.FetchedAt, CheckedAt: app.CheckedAt,
+		Issuers: issuersColumn(app.Manifest.Issuers),
+	}
+	if logo != nil {
+		p.Logo, p.LogoType = logo.Data, &logo.Type
+	}
+	return n, r.q.UpsertOAuthApp(ctx, r.db(ctx), p)
+}
+
+// issuersColumn joins the manifest's issuers one per line: a validated issuer
+// is an origin, which holds no newline.
+func issuersColumn(issuers []string) *string {
+	if issuers == nil {
+		return nil
+	}
+	v := strings.Join(issuers, "\n")
+	return &v
+}
+
+func (r *Repo) ClearClientApp(ctx context.Context, id vo.Id) (int64, error) {
+	if err := r.q.DeleteOAuthApp(ctx, r.db(ctx), id.String()); err != nil {
+		return 0, err
+	}
+	return r.q.ClearOAuthClientAppOrigin(ctx, r.db(ctx), id.String())
+}
+
+func (r *Repo) MarkClientAppChecked(ctx context.Context, id vo.Id, now time.Time) error {
+	return r.q.MarkOAuthAppChecked(ctx, r.db(ctx), markAppCheckedParams{CheckedAt: &now, ClientID: id.String()})
+}
+
+func (r *Repo) ClaimAppCheck(ctx context.Context, id vo.Id, checkedBefore, now time.Time) (bool, error) {
+	n, err := r.q.ClaimOAuthAppCheck(ctx, r.db(ctx), claimAppCheckParams{
+		CheckedAt: &now, ClientID: id.String(), CheckedAt_2: &checkedBefore,
+	})
+	return n == 1, err
+}
+
+func (r *Repo) ListAppsDueForCheck(ctx context.Context, checkedBefore time.Time) ([]model.OAuthClient, error) {
+	rows, err := r.q.ListOAuthAppsDueForCheck(ctx, r.db(ctx), &checkedBefore)
+	if err != nil {
+		return nil, err
+	}
+	return hydrateAppRefs(rows)
+}
+
+func (r *Repo) ListVisibleAppRefs(ctx context.Context, userID vo.Id) ([]model.OAuthClient, error) {
+	rows, err := r.q.ListVisibleOAuthAppRefs(ctx, r.db(ctx), userID.String())
+	if err != nil {
+		return nil, err
+	}
+	return hydrateAppRefs(rows)
+}
+
+func (r *Repo) ListAppOrigins(ctx context.Context, globalOnly bool) ([]string, error) {
+	rows, err := r.q.ListOAuthAppOrigins(ctx, r.db(ctx))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, 0, len(rows))
+	for _, o := range rows {
+		if o.AppOrigin == nil || globalOnly && !o.IsGlobal || slices.Contains(out, *o.AppOrigin) {
+			continue
+		}
+		out = append(out, *o.AppOrigin)
+	}
+	return out, nil
+}
+
+func (r *Repo) CountUserInstalledApps(ctx context.Context, userID vo.Id) (int, error) {
+	n, err := r.q.CountUserInstalledOAuthApps(ctx, r.db(ctx), userID.String())
+	return int(n), err
+}
+
+func (r *Repo) ListVisibleApps(ctx context.Context, userID vo.Id) ([]model.VisibleApp, error) {
+	uid := userID.String()
+	rows, err := r.q.ListVisibleOAuthApps(ctx, r.db(ctx), visibleAppsParams{UserID: uid, OwnerUserID: &uid})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]model.VisibleApp, 0, len(rows))
+	for _, row := range rows {
+		v, err := hydrateVisibleApp(uid, row)
+		if errors.Is(err, errAppRowMissing) {
+			// One inconsistent app must not take every viewer's list down; its
+			// tokens are refused anyway (GetGrantApp).
+			slog.WarnContext(ctx, "app without its app row skipped", "client_id", row.ID)
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, nil
+}
+
+// GetVisibleApp is one entry of ListVisibleApps (errs.NotFound when the
+// client is not an app userID sees), reading only that app's logo.
+func (r *Repo) GetVisibleApp(ctx context.Context, userID, clientID vo.Id) (model.VisibleApp, error) {
+	uid := userID.String()
+	row, err := r.q.GetVisibleOAuthApp(ctx, r.db(ctx), visibleAppParams{UserID: uid, OwnerUserID: &uid, ID: clientID.String()})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return model.VisibleApp{}, errs.NewNotFound("OAuth client not found")
+		}
+		return model.VisibleApp{}, err
+	}
+	v, err := hydrateVisibleApp(uid, row)
+	if errors.Is(err, errAppRowMissing) {
+		return model.VisibleApp{}, errs.NewNotFound("OAuth client not found")
+	}
+	return v, err
+}
+
+func hydrateVisibleApp(uid string, row visibleAppRow) (model.VisibleApp, error) {
+	c, err := hydrateClient(clientRow{
+		ID: row.ID, Name: row.Name, RedirectUris: row.RedirectUris, SecretHash: row.SecretHash, CreatedAt: row.CreatedAt,
+		LastUsedAt: row.LastUsedAt, OwnerUserID: row.OwnerUserID, IsGlobal: row.IsGlobal, AppOrigin: row.AppOrigin,
+		AppManifest: row.AppManifest, AppLogoType: row.AppLogoType, AppManifestFetchedAt: row.AppManifestFetchedAt,
+		AppManifestCheckedAt: row.AppManifestCheckedAt, AppPreinstallOrigin: row.AppPreinstallOrigin,
+		AppPreinstallAccess: row.AppPreinstallAccess, AppPreinstallNotificationsRequested: row.AppPreinstallNotificationsRequested,
+		AppPreinstallNotificationsGranted: row.AppPreinstallNotificationsGranted, AppPreinstalledAt: row.AppPreinstalledAt,
+	})
+	if err != nil {
+		return model.VisibleApp{}, err
+	}
+	v := model.VisibleApp{Client: *c}
+	if row.AppLogoType != nil {
+		v.Logo = &model.AppLogo{Type: *row.AppLogoType, Data: row.AppLogo}
+	}
+	if row.InstallState != nil {
+		in := installRow{UserID: uid, ClientID: row.ID, State: *row.InstallState, ApprovedOrigin: row.InstallApprovedOrigin,
+			ApprovedAccess: row.InstallApprovedAccess, ApprovalID: row.InstallApprovalID, ApprovedAt: row.InstallApprovedAt}
+		if row.InstallApprovedNotifications != nil {
+			in.ApprovedNotifications = *row.InstallApprovedNotifications
+		}
+		if row.InstallLauncherText != nil {
+			in.LauncherText = *row.InstallLauncherText
+		}
+		if row.InstallCreatedAt != nil {
+			in.CreatedAt = *row.InstallCreatedAt
+		}
+		if row.InstallUpdatedAt != nil {
+			in.UpdatedAt = *row.InstallUpdatedAt
+		}
+		if row.InstallNotifySend != nil {
+			in.NotifySend = *row.InstallNotifySend
+		}
+		if row.InstallNotifyDot != nil {
+			in.NotifyDot = *row.InstallNotifyDot
+		}
+		in.NotifySendSince = row.InstallNotifySendSince
+		in.ApprovedByOperator = derefBool(row.InstallApprovedByOperator)
+		in.OperatorNotificationsRequested = derefBool(row.InstallOperatorNotificationsRequested)
+		if v.Install, err = hydrateInstall(in); err != nil {
+			return model.VisibleApp{}, err
+		}
+	}
+	return v, nil
+}
+
+func (r *Repo) FindUserAppByOrigin(ctx context.Context, userID vo.Id, origin string) (*model.OAuthClient, error) {
+	uid := userID.String()
+	row, err := r.q.FindUserOAuthAppByOrigin(ctx, r.db(ctx), findAppByOriginParams{AppOrigin: &origin, OwnerUserID: &uid})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, errs.NewNotFound("OAuth client not found")
+		}
+		return nil, err
+	}
+	return hydrateClient(row)
+}
+
+func (r *Repo) GetGrantApp(ctx context.Context, grantID vo.Id) (model.GrantApp, error) {
+	row, err := r.q.GetOAuthGrantApp(ctx, r.db(ctx), grantID.String())
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return model.GrantApp{}, errs.NewNotFound("Grant not found")
+		}
+		return model.GrantApp{}, err
+	}
+	clientID, err := vo.ParseId(row.ID)
+	if err != nil {
+		return model.GrantApp{}, err
+	}
+	out := model.GrantApp{ClientID: clientID, IsGlobal: row.IsGlobal}
+	appName := ""
+	if row.AppOrigin != nil {
+		// Without its app row the client cannot be judged (origin check,
+		// inert switches): the grant is treated as gone.
+		if row.AppName == nil {
+			return model.GrantApp{}, errs.NewNotFound("Grant not found")
+		}
+		out.AppOrigin, appName = *row.AppOrigin, *row.AppName
+		if row.AppIssuers != nil {
+			out.Issuers = strings.Split(*row.AppIssuers, "\n")
+		}
+	}
+	out.Name = model.AuditAppName(row.Name, appName)
+	return out, nil
+}
+
+func (r *Repo) GetInstall(ctx context.Context, userID, clientID vo.Id) (*model.OAuthAppInstall, error) {
+	row, err := r.q.GetOAuthAppInstall(ctx, r.db(ctx), installKeyParams{UserID: userID.String(), ClientID: clientID.String()})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, errs.NewNotFound("App install not found")
+		}
+		return nil, err
+	}
+	return hydrateInstall(row)
+}
+
+func (r *Repo) UpsertApprovedInstall(ctx context.Context, in *model.OAuthAppInstall) error {
+	if in.Approved == nil || in.ApprovalID == nil {
+		return errors.New("authserverrepo: an approved install needs its permissions and approval id")
+	}
+	origin, access := in.Approved.Origin, string(in.Approved.Access)
+	return r.q.UpsertApprovedOAuthAppInstall(ctx, r.db(ctx), upsertApprovedParams{
+		UserID: in.UserID.String(), ClientID: in.ClientID.String(), ApprovedOrigin: &origin, ApprovedAccess: &access,
+		ApprovedNotifications: in.Approved.Notifications, ApprovalID: idPtrString(in.ApprovalID), ApprovedAt: in.ApprovedAt,
+		CreatedAt: in.CreatedAt, UpdatedAt: in.UpdatedAt, NotifySendSince: in.NotifySendSince,
+		ApprovedByOperator: in.ApprovedByOperator, OperatorNotificationsRequested: in.OperatorNotificationsRequested,
+	})
+}
+
+// InsertOperatorInstall stores an approval made from the operator's for a user
+// with no install row, and reports whether it did.
+func (r *Repo) InsertOperatorInstall(ctx context.Context, in *model.OAuthAppInstall) (bool, error) {
+	if in.Approved == nil || in.ApprovalID == nil || !in.ApprovedByOperator {
+		return false, errors.New("authserverrepo: an operator install needs its permissions, approval id and operator flag")
+	}
+	origin, access := in.Approved.Origin, string(in.Approved.Access)
+	n, err := r.q.InsertOperatorOAuthAppInstall(ctx, r.db(ctx), insertOperatorParams{
+		UserID: in.UserID.String(), ClientID: in.ClientID.String(), ApprovedOrigin: &origin, ApprovedAccess: &access,
+		ApprovedNotifications: in.Approved.Notifications, ApprovalID: idPtrString(in.ApprovalID), ApprovedAt: in.ApprovedAt,
+		CreatedAt: in.CreatedAt, UpdatedAt: in.UpdatedAt, NotifySendSince: in.NotifySendSince,
+		OperatorNotificationsRequested: in.OperatorNotificationsRequested,
+	})
+	return n == 1, err
+}
+
+func (r *Repo) SetAppPreinstall(ctx context.Context, clientID vo.Id, p model.AppPreinstall) (int64, error) {
+	origin, access := p.Origin, string(p.Access)
+	return r.q.SetOAuthAppPreinstall(ctx, r.db(ctx), setPreinstallParams{
+		PreinstallOrigin: &origin, PreinstallAccess: &access, PreinstallNotificationsRequested: p.NotificationsRequested,
+		PreinstallNotificationsGranted: p.NotificationsGranted, PreinstalledAt: &p.At, ClientID: clientID.String(),
+	})
+}
+
+// ClearAppPreinstall reports how many snapshots it cleared (0 or 1).
+func (r *Repo) ClearAppPreinstall(ctx context.Context, clientID vo.Id) (int64, error) {
+	return r.q.ClearOAuthAppPreinstall(ctx, r.db(ctx), clientID.String())
+}
+
+func (r *Repo) SetInstallUninstalled(ctx context.Context, userID, clientID vo.Id, now time.Time) error {
+	return r.q.SetOAuthAppInstallUninstalled(ctx, r.db(ctx), setUninstalledParams{
+		UserID: userID.String(), ClientID: clientID.String(), CreatedAt: now, UpdatedAt: now,
+	})
+}
+
+// ReinstallUninstalled puts an uninstalled app back as consent_required.
+func (r *Repo) ReinstallUninstalled(ctx context.Context, userID, clientID vo.Id, now time.Time) (int64, error) {
+	return r.q.ReinstallOAuthAppInstall(ctx, r.db(ctx), reinstallParams{UpdatedAt: now, UserID: userID.String(), ClientID: clientID.String()})
+}
+
+// DropClientApprovals deletes every approval of the client, or, for one user,
+// turns theirs into consent_required so the operator's never applies again.
+func (r *Repo) DropClientApprovals(ctx context.Context, clientID vo.Id, userID *vo.Id, now time.Time) (int64, error) {
+	if userID == nil {
+		return r.q.DeleteClientOAuthAppApprovals(ctx, r.db(ctx), clientID.String())
+	}
+	return r.q.RequireClientUserOAuthAppConsent(ctx, r.db(ctx), clientConsentParams{UpdatedAt: now, ClientID: clientID.String(), UserID: userID.String()})
+}
+
+// RequireUserConsent turns every approval of the user into consent_required.
+func (r *Repo) RequireUserConsent(ctx context.Context, userID vo.Id, now time.Time) (int64, error) {
+	return r.q.RequireUserOAuthAppConsent(ctx, r.db(ctx), userConsentParams{UpdatedAt: now, UserID: userID.String()})
+}
+
+func (r *Repo) ListApprovedInstallUsers(ctx context.Context, clientID vo.Id) ([]vo.Id, error) {
+	rows, err := r.q.ListApprovedOAuthAppInstallUsers(ctx, r.db(ctx), clientID.String())
+	if err != nil {
+		return nil, err
+	}
+	return parseIDs(rows)
+}
+
+func (r *Repo) SetLauncherText(ctx context.Context, userID, clientID vo.Id, text string, now time.Time) (int64, error) {
+	return r.q.SetOAuthAppLauncherText(ctx, r.db(ctx), launcherTextParams{
+		LauncherText: text, UpdatedAt: now, UserID: userID.String(), ClientID: clientID.String(),
+	})
+}
+
+func (r *Repo) SetNotifySwitches(ctx context.Context, userID, clientID vo.Id, send, dot bool, since, now time.Time) (int64, error) {
+	return r.q.SetOAuthAppNotifySwitches(ctx, r.db(ctx), notifySwitchesParams{
+		Send: send, Since: &since, Dot: dot, Now: now, UserID: userID.String(), ClientID: clientID.String(),
+	})
+}
+
+func hydrateInstall(row installRow) (*model.OAuthAppInstall, error) {
+	userID, err := vo.ParseId(row.UserID)
+	if err != nil {
+		return nil, err
+	}
+	clientID, err := vo.ParseId(row.ClientID)
+	if err != nil {
+		return nil, err
+	}
+	approvalID, err := parseIDPtr(row.ApprovalID)
+	if err != nil {
+		return nil, err
+	}
+	in := &model.OAuthAppInstall{UserID: userID, ClientID: clientID, State: row.State, ApprovalID: approvalID,
+		ApprovedAt: row.ApprovedAt, LauncherText: row.LauncherText, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
+		NotifySend: row.NotifySend, NotifyDot: row.NotifyDot, NotifySendSince: row.NotifySendSince,
+		ApprovedByOperator: row.ApprovedByOperator, OperatorNotificationsRequested: row.OperatorNotificationsRequested}
+	if row.State == model.AppInstallApproved && row.ApprovedOrigin != nil && row.ApprovedAccess != nil {
+		in.Approved = &model.AppPermissions{Origin: *row.ApprovedOrigin, Access: model.TokenScope(*row.ApprovedAccess),
+			Notifications: row.ApprovedNotifications}
+	}
+	return in, nil
 }

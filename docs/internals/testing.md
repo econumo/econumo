@@ -1,0 +1,30 @@
+# Testing
+
+The test suites and their guards. Commands are in the root `CLAUDE.md` (`make go-test`,
+`make test`). Related guards named elsewhere: `internal/test/archtest` (the dependency rule),
+`internal/test/wipeguard` (`user-deletion.md`), `internal/test/i18ntest` (i18n).
+
+- `*_test.go` per package on sqlite through `internal/test/dbtest`. Always open test SQLite
+  through `dbtest` (the production opener), never a raw `sql.Open`. `dbtest.New(t)` picks the
+  engine by `DBTEST_ENGINE`; raw SQL in tests uses `db.Rebind`, and decimals compare as
+  normalized `vo.Decimal`.
+- `internal/test/apiparity/`: every registered route replayed against the real
+  `server.BuildAPI` handler and diffed against goldens in `testdata/golden/`. Guards: every
+  route has a scenario, counts never shrink, no orphan golden. If route files move, update
+  `handlerGlobs` in `guard_test.go`.
+- `internal/test/mcpparity/`: the same for `/mcp`.
+- `internal/test/enginecompare/` (tag `enginecompare`): the catalogues on SQLite and
+  PostgreSQL must answer byte-identically.
+- `internal/test/revisionguard/`: fails when an account's transaction fingerprint changes
+  without its revision moving, or a row is stored without sort keys.
+- `internal/test/audittest/`: the audit log recorded end to end with real OAuth and personal tokens
+  through `apiparity.WithAudit()` and `FlushAudit` (REST and MCP rows, resources,
+  verbs, isolation), plus the per-grant request ceiling tests.
+- `internal/test/upgradetest/` (tag `upgrade`, linux): boots each minor line's released
+  binary, seeds it, then upgrades to this checkout and requires a schema equal to a fresh
+  install's and the same reads. Intended behavior changes are listed in `intended`.
+- AI evals (tag `aieval`): `internal/{imports,onboarding}/aieval_test.go` drive the production
+  prompt builders against a real model, in English and Russian; an area fails under
+  `aieval.PassThreshold` (0.90). Fix the prompt or the case, never lower the threshold.
+- Helpers: `internal/test/fixture`, `authstub` (the bearer token IS the user id),
+  `internal/infra/oidc/oidctest` (in-process fake OpenID provider).

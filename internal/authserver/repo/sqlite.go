@@ -40,8 +40,8 @@ func (sqliteQuerier) ConsumeOAuthCode(ctx context.Context, db backend.DBTX, code
 	return sqlitegen.New(db).ConsumeOAuthCode(ctx, codeHash)
 }
 
-func (sqliteQuerier) PurgeExpiredOAuthCodes(ctx context.Context, db backend.DBTX, before time.Time) error {
-	return sqlitegen.New(db).PurgeExpiredOAuthCodes(ctx, before)
+func (sqliteQuerier) PurgeExpiredOAuthCodes(ctx context.Context, db backend.DBTX, p purgeCodesParams) (int64, error) {
+	return sqlitegen.New(db).PurgeExpiredOAuthCodes(ctx, p)
 }
 
 func (sqliteQuerier) DeleteClientOAuthCodes(ctx context.Context, db backend.DBTX, clientID string) (int64, error) {
@@ -88,6 +88,10 @@ func (sqliteQuerier) RevokeOtherOAuthGrants(ctx context.Context, db backend.DBTX
 	return sqlitegen.New(db).RevokeOtherOAuthGrants(ctx, p)
 }
 
+func (sqliteQuerier) ListGrantedOAuthClientIDs(ctx context.Context, db backend.DBTX, p grantedClientsParams) ([]string, error) {
+	return sqlitegen.New(db).ListGrantedOAuthClientIDs(ctx, p)
+}
+
 func (sqliteQuerier) ListUnrevokedOAuthGrants(ctx context.Context, db backend.DBTX, userID string) ([]listGrantRow, error) {
 	return sqlitegen.New(db).ListUnrevokedOAuthGrants(ctx, userID)
 }
@@ -101,7 +105,8 @@ func (sqliteQuerier) ClaimOAuthClient(ctx context.Context, db backend.DBTX, p cl
 }
 
 func (sqliteQuerier) ListOAuthClients(ctx context.Context, db backend.DBTX) ([]clientRow, error) {
-	return sqlitegen.New(db).ListOAuthClients(ctx)
+	rows, err := sqlitegen.New(db).ListOAuthClients(ctx)
+	return convertRows(rows, err, func(r sqlitegen.ListOAuthClientsRow) clientRow { return clientRow(r) })
 }
 
 func (sqliteQuerier) UpdateGlobalOAuthClient(ctx context.Context, db backend.DBTX, p updateGlobalParams) (int64, error) {
@@ -146,4 +151,123 @@ func (sqliteQuerier) ListAllUnrevokedOAuthGrants(ctx context.Context, db backend
 
 func (sqliteQuerier) RevokeClientOAuthGrants(ctx context.Context, db backend.DBTX, p revokeClientParams) ([]string, error) {
 	return sqlitegen.New(db).RevokeClientOAuthGrants(ctx, p)
+}
+
+func (sqliteQuerier) DeleteUserOAuthCodes(ctx context.Context, db backend.DBTX, userID string) (int64, error) {
+	return sqlitegen.New(db).DeleteUserOAuthCodes(ctx, userID)
+}
+
+func (sqliteQuerier) SetOAuthClientAppOrigin(ctx context.Context, db backend.DBTX, p setAppOriginParams) (int64, error) {
+	return sqlitegen.New(db).SetOAuthClientAppOrigin(ctx, p)
+}
+
+func (sqliteQuerier) ClearOAuthClientAppOrigin(ctx context.Context, db backend.DBTX, id string) (int64, error) {
+	return sqlitegen.New(db).ClearOAuthClientAppOrigin(ctx, id)
+}
+
+func (sqliteQuerier) UpsertOAuthApp(ctx context.Context, db backend.DBTX, p upsertAppParams) error {
+	return sqlitegen.New(db).UpsertOAuthApp(ctx, p)
+}
+
+func (sqliteQuerier) UpsertOAuthAppKeepLogo(ctx context.Context, db backend.DBTX, p upsertAppKeepParams) error {
+	return sqlitegen.New(db).UpsertOAuthAppKeepLogo(ctx, p)
+}
+
+func (sqliteQuerier) DeleteOAuthApp(ctx context.Context, db backend.DBTX, clientID string) error {
+	return sqlitegen.New(db).DeleteOAuthApp(ctx, clientID)
+}
+
+func (sqliteQuerier) MarkOAuthAppChecked(ctx context.Context, db backend.DBTX, p markAppCheckedParams) error {
+	return sqlitegen.New(db).MarkOAuthAppChecked(ctx, p)
+}
+
+func (sqliteQuerier) ClaimOAuthAppCheck(ctx context.Context, db backend.DBTX, p claimAppCheckParams) (int64, error) {
+	return sqlitegen.New(db).ClaimOAuthAppCheck(ctx, p)
+}
+
+func (sqliteQuerier) ListOAuthAppsDueForCheck(ctx context.Context, db backend.DBTX, checkedBefore *time.Time) ([]appRefRow, error) {
+	rows, err := sqlitegen.New(db).ListOAuthAppsDueForCheck(ctx, checkedBefore)
+	return convertRows(rows, err, func(r sqlitegen.ListOAuthAppsDueForCheckRow) appRefRow { return appRefRow(r) })
+}
+
+func (sqliteQuerier) ListVisibleOAuthAppRefs(ctx context.Context, db backend.DBTX, userID string) ([]appRefRow, error) {
+	return sqlitegen.New(db).ListVisibleOAuthAppRefs(ctx, &userID)
+}
+
+func (sqliteQuerier) ListOAuthAppOrigins(ctx context.Context, db backend.DBTX) ([]appOriginRow, error) {
+	return sqlitegen.New(db).ListOAuthAppOrigins(ctx)
+}
+
+func (sqliteQuerier) CountUserInstalledOAuthApps(ctx context.Context, db backend.DBTX, userID string) (int64, error) {
+	return sqlitegen.New(db).CountUserInstalledOAuthApps(ctx, &userID)
+}
+
+func (sqliteQuerier) GetVisibleOAuthApp(ctx context.Context, db backend.DBTX, p visibleAppParams) (visibleAppRow, error) {
+	row, err := sqlitegen.New(db).GetVisibleOAuthApp(ctx, p)
+	return visibleAppRow(row), err
+}
+
+func (sqliteQuerier) ListVisibleOAuthApps(ctx context.Context, db backend.DBTX, p visibleAppsParams) ([]visibleAppRow, error) {
+	return sqlitegen.New(db).ListVisibleOAuthApps(ctx, p)
+}
+
+func (sqliteQuerier) FindUserOAuthAppByOrigin(ctx context.Context, db backend.DBTX, p findAppByOriginParams) (clientRow, error) {
+	row, err := sqlitegen.New(db).FindUserOAuthAppByOrigin(ctx, p)
+	return clientRow(row), err
+}
+
+func (sqliteQuerier) GetOAuthGrantApp(ctx context.Context, db backend.DBTX, grantID string) (grantAppRow, error) {
+	return sqlitegen.New(db).GetOAuthGrantApp(ctx, grantID)
+}
+
+func (sqliteQuerier) GetOAuthAppInstall(ctx context.Context, db backend.DBTX, p installKeyParams) (installRow, error) {
+	return sqlitegen.New(db).GetOAuthAppInstall(ctx, p)
+}
+
+func (sqliteQuerier) UpsertApprovedOAuthAppInstall(ctx context.Context, db backend.DBTX, p upsertApprovedParams) error {
+	return sqlitegen.New(db).UpsertApprovedOAuthAppInstall(ctx, p)
+}
+
+func (sqliteQuerier) SetOAuthAppInstallUninstalled(ctx context.Context, db backend.DBTX, p setUninstalledParams) error {
+	return sqlitegen.New(db).SetOAuthAppInstallUninstalled(ctx, p)
+}
+
+func (sqliteQuerier) InsertOperatorOAuthAppInstall(ctx context.Context, db backend.DBTX, p insertOperatorParams) (int64, error) {
+	return sqlitegen.New(db).InsertOperatorOAuthAppInstall(ctx, p)
+}
+
+func (sqliteQuerier) ReinstallOAuthAppInstall(ctx context.Context, db backend.DBTX, p reinstallParams) (int64, error) {
+	return sqlitegen.New(db).ReinstallOAuthAppInstall(ctx, p)
+}
+
+func (sqliteQuerier) DeleteClientOAuthAppApprovals(ctx context.Context, db backend.DBTX, clientID string) (int64, error) {
+	return sqlitegen.New(db).DeleteClientOAuthAppApprovals(ctx, clientID)
+}
+
+func (sqliteQuerier) RequireClientUserOAuthAppConsent(ctx context.Context, db backend.DBTX, p clientConsentParams) (int64, error) {
+	return sqlitegen.New(db).RequireClientUserOAuthAppConsent(ctx, p)
+}
+
+func (sqliteQuerier) RequireUserOAuthAppConsent(ctx context.Context, db backend.DBTX, p userConsentParams) (int64, error) {
+	return sqlitegen.New(db).RequireUserOAuthAppConsent(ctx, p)
+}
+
+func (sqliteQuerier) SetOAuthAppPreinstall(ctx context.Context, db backend.DBTX, p setPreinstallParams) (int64, error) {
+	return sqlitegen.New(db).SetOAuthAppPreinstall(ctx, p)
+}
+
+func (sqliteQuerier) ClearOAuthAppPreinstall(ctx context.Context, db backend.DBTX, clientID string) (int64, error) {
+	return sqlitegen.New(db).ClearOAuthAppPreinstall(ctx, clientID)
+}
+
+func (sqliteQuerier) ListApprovedOAuthAppInstallUsers(ctx context.Context, db backend.DBTX, clientID string) ([]string, error) {
+	return sqlitegen.New(db).ListApprovedOAuthAppInstallUsers(ctx, clientID)
+}
+
+func (sqliteQuerier) SetOAuthAppLauncherText(ctx context.Context, db backend.DBTX, p launcherTextParams) (int64, error) {
+	return sqlitegen.New(db).SetOAuthAppLauncherText(ctx, p)
+}
+
+func (sqliteQuerier) SetOAuthAppNotifySwitches(ctx context.Context, db backend.DBTX, p notifySwitchesParams) (int64, error) {
+	return sqlitegen.New(db).SetOAuthAppNotifySwitches(ctx, p)
 }

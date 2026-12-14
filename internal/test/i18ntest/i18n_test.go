@@ -10,12 +10,14 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
 
 	"github.com/econumo/econumo/internal/infra/i18n"
 	"github.com/econumo/econumo/internal/infra/mailer"
+	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/locales"
 )
@@ -28,6 +30,14 @@ var languages = i18n.Supported
 func TestLanguagesNeverShrink(t *testing.T) {
 	if len(languages) < 2 {
 		t.Fatalf("i18n.Supported has %d languages, want >= 2: %v", len(languages), languages)
+	}
+}
+
+func TestAppManifestLanguagesMatchSupported(t *testing.T) {
+	got := slices.Sorted(slices.Values(model.AppManifestLanguages))
+	want := slices.Sorted(slices.Values(i18n.Supported))
+	if !slices.Equal(got, want) {
+		t.Fatalf("model.AppManifestLanguages = %v, want the i18n.Supported set %v", got, want)
 	}
 }
 

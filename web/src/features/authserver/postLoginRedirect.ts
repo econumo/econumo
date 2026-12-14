@@ -1,6 +1,49 @@
+import { RouterPage } from '@/app/router-pages'
+import { appSearchParams, readAppPath } from '@/features/apps/protocol'
+import { getLastSessionUserId, getSessionUserId } from '@/lib/storage'
+
 const KEY = 'econumo.postLoginRedirect'
 const MAX_AGE_MS = 10 * 60 * 1000
 const CONSENT_PREFIX = '/oauth/authorize?'
+const PARSE_BASE = 'https://x.invalid'
+const APP_PATH = /^\/apps\/([0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12})$/
+const CONTROL = /[\p{Cc}\p{Cf}]/u
+
+// The URL parser drops tabs and newlines and folds backslashes and dot
+// segments, so the raw string is checked before it is parsed, and the result
+// is rebuilt from the validated parts rather than returned.
+export function rebuildAppDeepLink(path: string): string | null {
+  if (path.length < 2 || path[0] !== '/' || path[1] === '/' || path[1] === '\\') {
+    return null
+  }
+  if (path.includes('\\') || path.includes(':') || path.includes('#') || CONTROL.test(path)) {
+    return null
+  }
+  let url: URL
+  try {
+    url = new URL(path, PARSE_BASE)
+  } catch {
+    return null
+  }
+  const rawPathname = path.split('?')[0]
+  if (url.origin !== PARSE_BASE || url.hash !== '' || url.pathname !== rawPathname) {
+    return null
+  }
+  const match = APP_PATH.exec(url.pathname)
+  if (!match) {
+    return null
+  }
+  const keys = [...url.searchParams.keys()]
+  if (keys.length === 0) {
+    return RouterPage.APP(match[1])
+  }
+  if (keys.some((k) => k !== 'p')) {
+    return null
+  }
+  const p = readAppPath(url.searchParams)
+  return p === null ? null : `${RouterPage.APP(match[1])}?${appSearchParams(p).toString()}`
+}
+
 const ADD_TRANSACTION_SOURCES = ['push', 'telegram'] as const
 
 export type AddTransactionSource = (typeof ADD_TRANSACTION_SOURCES)[number]
@@ -20,22 +63,36 @@ export function addTransactionLink(path: string): { path: string; source: AddTra
   }
 }
 
-function allowed(path: string): string | null {
+// Only the consent route, an app deep link and the reminder links may be
+// remembered: the value ends up in window.location.assign, so anything else
+// would be an open redirect.
+function allowedDestination(path: string): string | null {
   if (path.startsWith(CONSENT_PREFIX)) {
     return path
   }
-  return addTransactionLink(path)?.path ?? null
+  return addTransactionLink(path)?.path ?? rebuildAppDeepLink(path)
 }
 
-// Only the consent route and the reminder links may be remembered: the value
-// ends up in window.location.assign, so anything else would be an open redirect.
+// A stored reminder link is restored only as kept; an app deep link is
+// restored rebuilt.
+function restoredDestination(path: string): string | null {
+  const add = addTransactionLink(path)
+  if (add !== null) {
+    return add.path === path ? path : null
+  }
+  return allowedDestination(path)
+}
+
 export function rememberPostLoginRedirect(path: string): void {
-  const kept = allowed(path)
-  if (kept === null) {
+  const destination = allowedDestination(path)
+  if (destination === null) {
     return
   }
+  // An app link left behind by a session (expired or signed out in this tab) is
+  // that user's, never the next person's to land in.
+  const user = rebuildAppDeepLink(destination) !== null ? getSessionUserId() ?? getLastSessionUserId() : null
   try {
-    sessionStorage.setItem(KEY, JSON.stringify({ path: kept, at: Date.now() }))
+    sessionStorage.setItem(KEY, JSON.stringify({ path: destination, at: Date.now(), ...(user !== null ? { user } : {}) }))
   } catch {
     // storage unavailable: the user lands on the home page after sign-in instead
   }
@@ -53,9 +110,12 @@ export function takePostLoginRedirect(): string {
     return '/'
   }
   try {
-    const { path, at } = JSON.parse(raw) as { path?: unknown; at?: unknown }
-    if (typeof path === 'string' && typeof at === 'number' && allowed(path) === path && Date.now() - at <= MAX_AGE_MS) {
-      return path
+    const { path, at, user } = JSON.parse(raw) as { path?: unknown; at?: unknown; user?: unknown }
+    if (user !== undefined && user !== getSessionUserId()) {
+      return '/'
+    }
+    if (typeof path === 'string' && typeof at === 'number' && Date.now() - at <= MAX_AGE_MS) {
+      return restoredDestination(path) ?? '/'
     }
   } catch {
     // corrupt entry: treated as absent

@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as oauthApi from '@/api/oauth'
 import type { OAuthProviderId, ProviderDto } from '@/api/dto/oauth'
 import { backendHost, isPasswordLoginAllowed } from '@/lib/config'
+import { endAppsSession } from '@/features/apps/session'
+import { endAuditSession } from '@/features/audit/session'
 import { clearPersistedQueryCache } from '@/lib/queryPersist'
 import { setToken } from '@/lib/storage'
 import { METRICS, trackEvent } from '@/lib/metrics'
@@ -110,6 +112,8 @@ export function useExchangeHandoff() {
       // accounts live in memory, still inside their staleTime — so cancel what
       // is in flight and empty the cache too.
       await queryClient.cancelQueries()
+      endAppsSession(queryClient)
+      endAuditSession(queryClient)
       await clearPersistedQueryCache()
       queryClient.clear()
       setToken(data.token, data.user.id)

@@ -355,7 +355,7 @@ func TestDismiss_HidesTheRowForGood(t *testing.T) {
 	e := newListEnv(t)
 	n := e.seed(e.user, e.account, model.NotificationActive, model.PaymentKindTransaction, date(2026, 12, 6), "120", "70")
 	for range 2 {
-		if _, err := e.svc.Dismiss(e.ctx, e.user, model.DismissNotificationRequest{Id: n.ID.String()}); err != nil {
+		if _, err := e.svc.Dismiss(e.ctx, e.user, vo.NewId(), model.DismissNotificationRequest{Id: n.ID.String()}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -378,7 +378,7 @@ func TestDismiss_ForeignIDNotFound(t *testing.T) {
 	candidate := e.seed(e.user, e.account, model.NotificationCandidate, model.PaymentKindTransaction, date(2026, 12, 6), "120", "70")
 
 	for _, id := range []string{foreign.ID.String(), candidate.ID.String(), vo.NewId().String(), "not-an-id"} {
-		_, err := e.svc.Dismiss(e.ctx, e.user, model.DismissNotificationRequest{Id: id})
+		_, err := e.svc.Dismiss(e.ctx, e.user, vo.NewId(), model.DismissNotificationRequest{Id: id})
 		requireCode(t, err, errs.CodeNotificationNotFound)
 	}
 	if got := e.state(foreign.ID); got != model.NotificationActive {
@@ -398,7 +398,7 @@ func TestDismiss_LeavesDeliveriesToTheDispatcher(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.svc.Dismiss(e.ctx, e.user, model.DismissNotificationRequest{Id: n.ID.String()}); err != nil {
+	if _, err := e.svc.Dismiss(e.ctx, e.user, vo.NewId(), model.DismissNotificationRequest{Id: n.ID.String()}); err != nil {
 		t.Fatal(err)
 	}
 	ds := e.deliveries(n.ID)
