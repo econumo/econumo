@@ -130,8 +130,13 @@ func (q AIDecisionQuestion) fieldError(id string) (errs.FieldError, bool) {
 	case len(q.Instructions) > AIDecisionTextMax:
 		return tooLongField(key), true
 	}
-	for option, text := range q.Criteria {
-		if len(text) > AIDecisionTextMax {
+	options := make([]string, 0, len(q.Criteria))
+	for option := range q.Criteria {
+		options = append(options, option)
+	}
+	sort.Strings(options)
+	for _, option := range options {
+		if len(q.Criteria[option]) > AIDecisionTextMax {
 			return tooLongField(key), true
 		}
 		if q.Type == AIDecisionChoice && !aiDecisionKey.MatchString(option) {

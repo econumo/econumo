@@ -64,7 +64,9 @@ func questions(n int) map[string]AIDecisionQuestion {
 }
 
 func TestMakeAIDecisionRequest_Validate(t *testing.T) {
-	one := func(q AIDecisionQuestion) map[string]AIDecisionQuestion { return map[string]AIDecisionQuestion{"q1": q} }
+	one := func(q AIDecisionQuestion) map[string]AIDecisionQuestion {
+		return map[string]AIDecisionQuestion{"q1": q}
+	}
 	edit := func(q AIDecisionQuestion, f func(*AIDecisionQuestion)) AIDecisionQuestion { f(&q); return q }
 	state := func(size int) json.RawMessage {
 		return json.RawMessage(`{"a":"` + strings.Repeat("x", size-8) + `"}`)
