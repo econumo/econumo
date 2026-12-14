@@ -18,8 +18,8 @@ and frozen.
 
 ## Goals
 
-- One vocabulary of six permissions, the same words in the manifest, the consent screen,
-  storage and the route table: `read`, `write`, `import`, `people`, `notifications`, `ai`.
+- One vocabulary of five permissions, the same words in the manifest, the consent screen,
+  storage and the route table: `read`, `write`, `import`, `notifications`, `ai`.
 - An app that only reads no longer has to ask for `write` to see budgets and reports.
 - Permissions belong to a grant, not to a client: a token never gains a permission the
   user approved in another flow.
@@ -52,8 +52,10 @@ and frozen.
 2. **Tier plus capabilities** (`access: read|write` and separate flags). Keeps today's
    shape, but `write` still hides import (which creates accounts and categories) and
    the connection list (other people's data).
-3. **One flat list of six** (chosen by the owner, 2026-12-13): `read`, `write`,
-   `import`, `people`, `notifications`, `ai`. Each is one consent sentence.
+3. **One flat list of five** (chosen by the owner, 2026-12-13): `read`, `write`,
+   `import`, `notifications`, `ai`. Each is one consent sentence. A separate `people`
+   permission for the connection list was dropped by the owner: `read` includes it,
+   since the account list already shows who each shared account is shared with.
 
 For AI: curated routes (e.g. `suggest-category`) versus general ones. A global app
 already reads amounts and memos and has its own backend, so Econumo's AI data allowlist
@@ -65,15 +67,14 @@ own prompts.
 
 | Permission | Reaches | Who may ask |
 | --- | --- | --- |
-| `read` | every route today's table classifies as an app-allowed read, EXCEPT the connection list | any app; required in every manifest |
+| `read` | every route today's table classifies as an app-allowed read, the connection list included | any app; required in every manifest |
 | `write` | transaction writes and budget comment writes | any app |
 | `import` | `transaction/import-transaction-list`, `import/import-queued-event`, `import/retry-event`, `import/reimport-link` (a CSV import still creates the accounts, categories, payees, tags and labels its rows name) | any app |
-| `people` | `GET connection/get-connection-list` | any app |
 | `notifications` | `apps/send-app-notification`, `apps/clear-app-notification` | any app |
 | `ai` | `apps/ask-ai`, `apps/make-ai-decision` | global apps only |
 
 - `set-app-launcher` needs no permission: any approved app's token reaches it.
-- `read`, `write`, `import` and `people` are **required**: the user approves all of the
+- `read`, `write` and `import` are **required**: the user approves all of the
   ones the manifest lists, or the app does not open. `notifications` and `ai` are
   **optional**: they can be withheld at approval and switched on or off later in the
   app's settings popup, without a new consent for the rest. This is how notifications
@@ -103,7 +104,7 @@ it valid, and every user is asked again as for any permission change.
 - The five new names requested through the redirect flow are refused with
   `invalid_scope` rather than falling through to `mcp` **(my call)**: today
   `scope=write` alone silently grants full MCP access.
-- The six permissions are granted only through the embedded flow (`issue-app-code`).
+- The five permissions are granted only through the embedded flow (`issue-app-code`).
 
 ## Storage
 
@@ -114,9 +115,10 @@ it valid, and every user is asked again as for any permission change.
   and nothing unrequested is granted (this replaces both `Covers` rules, personal and
   operator). ANY change of the manifest's list, a withheld optional one included, is a
   permission change: one `invalidateApp`, everyone asked again.
-- `oauth_apps` preinstall: the same two sets. `app:preinstall <id> [--notifications]`
-  stays; an operator's approval never covers `ai` **(my call)**: each user switches AI on
-  for the app themselves.
+- `oauth_apps` preinstall: the same two sets. `app:preinstall <id> [--notifications]
+  [--ai]`: the operator's approval grants each optional permission only when its flag
+  is passed and the manifest asks for it (`--ai` is refused for a manifest without
+  `ai`). A user covered by it can still switch either off for themselves.
 - `oauth_grants` and `oauth_authorization_codes` gain `flow` (`redirect` | `app`) and
   keep the `approval_id` the code was issued under. An `app` grant's permissions are
   read from the install row it points to, so switching `ai` or `notifications` off acts
@@ -142,7 +144,7 @@ it valid, and every user is asked again as for any permission change.
   embeddable clients are revoked. Apps were never on in a release, so this touches test
   data only **(my call)**. The stored manifest JSON is unmarshalled directly on read,
   so the migration also rewrites each stored manifest to the new field
-  (`access: write` becomes `read write import people`, `access: read` becomes `read`,
+  (`access: write` becomes `read write import`, `access: read` becomes `read`,
   `notifications: true` adds `notifications`). Deliveries, then notifications, of the
   reset approvals are deleted first, as before every approval change.
 
@@ -181,7 +183,17 @@ denied today stay denied.
 
 ## The AI routes
 
-Both `POST`, in `/api/v1/apps/`, taking only an `app` grant's token. The middleware
+Both `POST`, in `/api/v1/apps/`, taking only an `app` grant's token.
+
+**App routes are for apps only** (owner, 2026-12-13): the five routes an app calls
+(`set-app-launcher`, `send-app-notification`, `clear-app-notification`, `ask-ai`,
+`make-ai-decision`) answer the frozen 401 to every other credential: a session, a
+personal token of any scope (`full` included, which passes the middleware's scope
+switch, so the refusal is in the route table as "app grant only"), an `mcp` token and a
+redirect-flow `read` token, even of the same client. No MCP tool wraps them. The
+apiparity guard asserts it per route and per credential kind.
+
+The middleware
 admits every `app` token on them (as on the notification routes), so a wrong token or
 Origin is the frozen 401 and a read-only account the usual 402, both before anything is
 charged; a valid app token without the permission gets a coded refusal it can match on,
@@ -261,15 +273,8 @@ The provider's decisions call, as Econumo uses it:
 
 - Consent sentences, one per permission, in every catalogue. `ai`: "It will be able to
   send your data, including amounts and transaction descriptions, to the AI provider."
-  `people`: "It will see everyone you are connected with, their access level and
-  whether their account is being deleted." `read` must say that it includes who each
-  shared account is shared with (the account list already carries that), so `people`
-  is the full connection list, not the first sight of other users.
-- An optional permission shows on the consent screen with its own checkbox-style
-  acknowledgement (as notifications do), and afterwards as a switch in the app's
-  settings popup: "Allow AI" next to the notification switches. The AI switch is hidden
-  when the manifest does not ask for it and disabled, with a hint, while the user's
-  global AI switch is off.
+  `read` names the connection list: "It will see your data, including who you share
+  accounts with."
 - The optional choices on the consent screen are explicit and unchecked by default
   (today's notifications acknowledgement only records that the sentence was shown).
 - The handshake's `init` gains `permissions` (the granted names) and
@@ -306,9 +311,7 @@ strings in the ten other languages (register per catalogue).
 
 - Route names: `ask-ai` and `make-ai-decision` (the owner said "something like
   make-decision").
-- Whether `people` is still worth a separate permission now that `read` already shows
-  who each shared account is shared with (found in review). The spec keeps it.
-- The **(my call)** lines above, in particular: operator approval never covers AI; the
+- The **(my call)** lines above, in particular: the
   limits 20/min and 300/day; redirect requests for the new names are refused; the
   migration resets existing approvals.
 - Who pays on the cloud: v1 charges app AI to the same per-user accounting as Econumo's
