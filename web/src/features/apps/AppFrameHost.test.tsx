@@ -1,6 +1,6 @@
 import { StrictMode, useState } from 'react'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider, type RouteObject } from 'react-router'
 import { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios'
 import type { AppDto, IssueAppCodeResultDto } from '@/api/dto/apps'
@@ -246,6 +246,21 @@ describe('init.ai', () => {
     await flush()
     expect(client.getQueryState(['user'])?.fetchStatus).toBe('fetching')
     expect(frameEl()).toBe(frame)
+  })
+
+  test('a user load paused offline starts the frame with AI off', async () => {
+    window.econumoConfig = AI_CONFIG
+    onlineManager.setOnline(false)
+    try {
+      const { client } = renderHost({ app: aiApp }, { client: makeClient(false) })
+      await waitFor(() => expect(document.querySelector('iframe')).not.toBeNull())
+      expect(client.getQueryState(['user'])?.fetchStatus).toBe('paused')
+      const post = spyPost()
+      fromFrame({ type: 'ready' })
+      expect((post.mock.calls[0][0] as { ai: unknown }).ai).toEqual({ ask: false, decisions: false })
+    } finally {
+      onlineManager.setOnline(true)
+    }
   })
 
   test('an app without ai does not wait for the user', () => {

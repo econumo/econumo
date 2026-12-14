@@ -102,6 +102,22 @@ func checkNode(path string, node any) error {
 			}
 		}
 	}
+	for _, k := range []string{"anyOf", "oneOf", "allOf"} {
+		branches, _ := m[k].([]any)
+		for i, b := range branches {
+			if err := checkNode(fmt.Sprintf("%s.%s[%d]", path, k, i), b); err != nil {
+				return err
+			}
+		}
+	}
+	for _, k := range []string{"$defs", "definitions"} {
+		defs, _ := m[k].(map[string]any)
+		for name, d := range defs {
+			if err := checkNode(path+"."+k+"."+name, d); err != nil {
+				return err
+			}
+		}
+	}
 	if items, has := m["items"]; has {
 		return checkNode(path+"[]", items)
 	}
