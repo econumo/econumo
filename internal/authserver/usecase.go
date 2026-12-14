@@ -55,6 +55,13 @@ type Service struct {
 	// notifications is nil in bare test services, where no app notification exists.
 	notifications AppNotifications
 
+	appAI AppAI
+	// aiMu makes an app AI charge one step: the minute reservation a day
+	// refusal gives back must still be the newest of its key.
+	aiMu           sync.Mutex
+	askDeadline    time.Duration
+	decideDeadline time.Duration
+
 	hkMu   sync.Mutex
 	hkLast time.Time
 }
@@ -67,7 +74,8 @@ type Service struct {
 func NewService(repo Repository, creds Credentials, tx port.TxRunner, clock port.Clock, limiter Limiter, appURL string) *Service {
 	issuer := secureIssuer(appURL)
 	key, _ := model.CanonicalIssuer(issuer)
-	return &Service{repo: repo, creds: creds, tx: tx, clock: clock, limiter: limiter, issuer: issuer, issuerKey: key}
+	return &Service{repo: repo, creds: creds, tx: tx, clock: clock, limiter: limiter, issuer: issuer, issuerKey: key,
+		askDeadline: AskAIDeadline, decideDeadline: DecideAIDeadline}
 }
 
 func secureIssuer(appURL string) string {
