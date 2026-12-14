@@ -3595,7 +3595,6 @@
       "available": "Available apps",
       "install": "Install",
       "official": "Official",
-      "approvedByOperator": "Installed for you by the server administrator.",
       "drag": "Drag to reorder",
       "address": {
         "installCustom": "Install a custom app",

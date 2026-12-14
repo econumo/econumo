@@ -230,17 +230,13 @@ describe('the optional permission switch', () => {
 })
 
 describe('an app installed by the administrator', () => {
-  const LINE = 'Installed for you by the server administrator.'
-
-  test('with notifications: the Access block lists them, the switches show, and one quiet line says who installed it', async () => {
+  test('with notifications: the Access block lists them, the switches show, and nothing says who installed it', async () => {
     vi.mocked(getAppList).mockResolvedValue([{ ...app, permissions: NOTIFY, granted: NOTIFY, approvedByOperator: true }])
     renderPage()
     const access = await screen.findByRole('list', { name: 'Access' })
     expect(permissionRows(access)).toEqual(['app-permission-read', 'app-permission-notifications'])
     expect(screen.getByRole('group', { name: 'Notifications' })).toBeInTheDocument()
-    const line = screen.getByTestId('app-approved-by-operator')
-    expect(line).toHaveTextContent(LINE)
-    expect(line.className).not.toMatch(/font-(medium|semibold|bold)/)
+    expect(screen.queryByText(/administrator/)).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Allow' })).not.toBeInTheDocument()
   })
 
@@ -252,13 +248,6 @@ describe('an app installed by the administrator', () => {
     expect(screen.queryByRole('group', { name: 'Notifications' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: 'Close' }).length).toBe(2)
-    expect(screen.getByText(LINE)).toBeInTheDocument()
-  })
-
-  test('an app the user approved has no such line', async () => {
-    renderPage()
-    await screen.findByRole('list', { name: 'Access' })
-    expect(screen.queryByText(LINE)).not.toBeInTheDocument()
   })
 })
 
@@ -370,11 +359,10 @@ describe('an app that is not allowed yet', () => {
     expect(screen.queryByText(/Installed by its address/)).not.toBeInTheDocument()
   })
 
-  test('an app the administrator installed, with its approval taken away, shows no "installed by" line', async () => {
+  test('an app the administrator installed, with its approval taken away, shows no switches', async () => {
     vi.mocked(getAppList).mockResolvedValue([{ ...asking, approvedByOperator: true, granted: NOTIFY }])
     renderPage()
     await screen.findByText('Split bills.')
-    expect(screen.queryByTestId('app-approved-by-operator')).not.toBeInTheDocument()
     expect(screen.queryByRole('switch')).not.toBeInTheDocument()
   })
 

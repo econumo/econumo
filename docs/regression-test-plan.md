@@ -6003,7 +6003,7 @@ the `/oauth/token` exchange. The app UI is checked in 12d.
       asked)` under FOR EVERYONE (or "withheld" / "allowed") and `app:show` the same on its
       "Installed for everyone" line. A user who never opened the app, and a user created
       afterwards, open it from the sidebar with no approval screen; its settings popup
-      lists the permissions and shows "Installed for you by the server administrator."
+      lists the permissions and says nothing about who installed it.
 - [ ] `app:preinstall <id> --notifications` on an app whose manifest does not list
       `notifications` is refused ("--notifications: the app's manifest does not ask to send
       notifications"); on one that lists it, the output's "granted" list includes
@@ -6227,8 +6227,7 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
 - [ ] 📱 For an app not allowed yet (or one whose approval was taken away) the popup
       never asks for approval: it shows the app's card, the description and a single
       Close at the bottom. There is no Allow, no Not now, no "Access" list, no
-      notification switches, no "Installed for you by the server administrator."
-      line, no Open, no Uninstall and no "Open an app in Econumo" heading.
+      notification switches, no Open, no Uninstall and no "Open an app in Econumo" heading.
       An app installed by address shows its "App address" row here too, once (no
       "From <host>" line). Close, the X, Escape and Back close the popup and approve
       nothing; the approval screen shows only when the app itself is opened (from

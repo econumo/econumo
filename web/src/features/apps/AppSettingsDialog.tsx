@@ -159,9 +159,6 @@ function AppSettingsBody({ app, approved, usable }: { app: AppDto; approved: boo
       {approved && save.isError && !isAnsweredByApiClient(save.error) && (
         <p role="alert" className="px-1 text-xs text-destructive">{t('apps.permission.saveFailed')}</p>
       )}
-      {approved && app.approvedByOperator && (
-        <p data-testid="app-approved-by-operator" className="px-1 text-xs text-muted-foreground">{t('apps.settings.approvedByOperator')}</p>
-      )}
     </>
   )
 }
