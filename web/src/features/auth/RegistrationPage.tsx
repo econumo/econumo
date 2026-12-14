@@ -17,6 +17,12 @@ import { CustomServerSection } from './CustomServerSection'
 import { passwordLoginAvailable } from './oauthQueries'
 import { ProviderButtons } from './ProviderButtons'
 import { useRegister } from './queries'
+import { websiteLink } from '@/lib/websiteLink'
+
+// The note is translated HTML with the links' addresses as placeholders.
+function htmlAttr(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;')
+}
 
 interface RegistrationForm {
   name: string
@@ -203,7 +209,10 @@ export function RegistrationPage() {
             </CustomServerSection>
           ) : null}
 
-          <div className="text-xs text-muted-foreground" dangerouslySetInnerHTML={{ __html: t('auth.page.sign_up.privacy.text') }} />
+          <div className="text-xs text-muted-foreground" dangerouslySetInnerHTML={{ __html: t('auth.page.sign_up.privacy.text', {
+            privacyUrl: htmlAttr(websiteLink('https://econumo.com/docs/legal/privacy-policy/', 'sign-up-legal')),
+            termsUrl: htmlAttr(websiteLink('https://econumo.com/docs/legal/terms-of-service/', 'sign-up-legal')),
+          }) }} />
         </form>
 
         <FailDialog

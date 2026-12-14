@@ -1,0 +1,44 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import { websiteLink } from './websiteLink'
+
+function setHost(hostname: string, appMode?: string) {
+  Object.defineProperty(window, 'location', { value: { ...window.location, hostname }, writable: true })
+  window.econumoConfig = { ...(window.econumoConfig ?? {}), APP_MODE: appMode } as typeof window.econumoConfig
+}
+
+describe('websiteLink', () => {
+  const original = window.location
+  afterEach(() => {
+    Object.defineProperty(window, 'location', { value: original, writable: true })
+    window.econumoConfig = { ...(window.econumoConfig ?? {}), APP_MODE: undefined } as typeof window.econumoConfig
+  })
+
+  it('tags a website link with where the app runs and the placement', () => {
+    setHost('app.econumo.com')
+    expect(websiteLink('https://econumo.com/', 'settings')).toBe(
+      'https://econumo.com/?utm_source=econumo-cloud&utm_medium=app&utm_campaign=settings',
+    )
+  })
+
+  it('names a self-hosted server only as a category, never by its address', () => {
+    setHost('budget.example.org')
+    const url = websiteLink('https://econumo.com/releases/v1.8', 'whats-new')
+    expect(url).toBe('https://econumo.com/releases/v1.8?utm_source=econumo-selfhosted&utm_medium=app&utm_campaign=whats-new')
+    expect(url).not.toContain('example')
+  })
+
+  it('names the desktop app', () => {
+    setHost('127.0.0.1', 'desktop')
+    expect(websiteLink('https://econumo.com/', 'auth-footer')).toContain('utm_source=econumo-desktop')
+  })
+
+  it('keeps the path and anchor, and leaves other sites and malformed values alone', () => {
+    setHost('app.econumo.com')
+    expect(websiteLink('https://econumo.com/docs/guide/#step-2', 'wallet-guide')).toBe(
+      'https://econumo.com/docs/guide/?utm_source=econumo-cloud&utm_medium=app&utm_campaign=wallet-guide#step-2',
+    )
+    expect(websiteLink('https://github.com/econumo/econumo', 'x')).toBe('https://github.com/econumo/econumo')
+    expect(websiteLink('https://app.econumo.com/', 'x')).toBe('https://app.econumo.com/')
+    expect(websiteLink('not a url', 'x')).toBe('not a url')
+  })
+})

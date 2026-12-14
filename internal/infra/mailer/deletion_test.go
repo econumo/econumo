@@ -2,6 +2,7 @@ package mailer
 
 import (
 	"context"
+	"html"
 	"strings"
 	"testing"
 
@@ -95,7 +96,7 @@ func TestDeletionSender_DataDeletedEnglish(t *testing.T) {
 			}
 		}
 	}
-	for _, href := range []string{`href="https://econumo.com"`, `href="https://github.com/econumo/econumo"`} {
+	for _, href := range []string{`href="https://econumo.com/?utm_source=econumo-email&amp;utm_medium=email&amp;utm_campaign=account-deleted"`, `href="https://github.com/econumo/econumo"`} {
 		if n := strings.Count(m.HTML, href); n != 1 {
 			t.Errorf("html carries %s %d times, want once", href, n)
 		}
@@ -108,11 +109,11 @@ func TestDeletionSender_DataDeletedEnglish(t *testing.T) {
 			t.Errorf("html is missing the button %s", label)
 		}
 	}
-	if first, second := strings.Index(m.HTML, `href="https://econumo.com"`), strings.Index(m.HTML, `href="https://github.com/econumo/econumo"`); first < 0 || second < first || strings.Contains(m.HTML[first:second], "<br>") {
+	if first, second := strings.Index(m.HTML, `href="https://econumo.com/?utm_source=econumo-email&amp;utm_medium=email&amp;utm_campaign=account-deleted"`), strings.Index(m.HTML, `href="https://github.com/econumo/econumo"`); first < 0 || second < first || strings.Contains(m.HTML[first:second], "<br>") {
 		t.Error("the two links must be separate buttons, not stacked lines")
 	}
 	body := strings.Index(m.Text, "Here are the Econumo website and our GitHub repository:")
-	links := strings.Index(m.Text, "https://econumo.com\nhttps://github.com/econumo/econumo\n")
+	links := strings.Index(m.Text, projectWebsite+"\nhttps://github.com/econumo/econumo\n")
 	note := strings.Index(m.Text, "This cannot be undone.")
 	if body < 0 || links < 0 || note < 0 || !(body < links && links < note) {
 		t.Errorf("text must hold the two URLs on consecutive lines between body and note:\n%s", m.Text)
@@ -147,8 +148,8 @@ func TestDeletionSender_DataDeletedOtherLanguage(t *testing.T) {
 	if strings.Contains(c.msg.Text, testAppURL) || strings.Contains(c.msg.HTML, testAppURL) {
 		t.Error("the app URL must not appear")
 	}
-	for _, url := range []string{"https://econumo.com", "https://github.com/econumo/econumo"} {
-		if !strings.Contains(c.msg.Text, url) || !strings.Contains(c.msg.HTML, `href="`+url+`"`) {
+	for _, url := range []string{projectWebsite, "https://github.com/econumo/econumo"} {
+		if !strings.Contains(c.msg.Text, url) || !strings.Contains(c.msg.HTML, `href="`+html.EscapeString(url)+`"`) {
 			t.Errorf("German notice is missing %s", url)
 		}
 	}

@@ -1792,7 +1792,7 @@
       "sign_up": {
         "header": "Rejestracja",
         "privacy": {
-          "text": "Rejestrując się, akceptujesz naszą <a href=\"https://econumo.com/docs/legal/privacy-policy/\" target=\"_blank\" class='register-form-privacy-link'>Politykę prywatności</a> oraz <a href=\"https://econumo.com/docs/legal/terms-of-service/\" target=\"_blank\" class='register-form-privacy-link'>Regulamin</a>"
+          "text": "Rejestrując się, akceptujesz naszą <a href=\"{privacyUrl}\" target=\"_blank\" class='register-form-privacy-link'>Politykę prywatności</a> oraz <a href=\"{termsUrl}\" target=\"_blank\" class='register-form-privacy-link'>Regulamin</a>"
         }
       }
     },

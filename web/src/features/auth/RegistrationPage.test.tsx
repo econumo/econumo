@@ -174,3 +174,10 @@ it('an already signed-in visitor is sent to the remembered consent page exactly 
   await vi.waitFor(() => expect(assign).toHaveBeenCalled())
   expect(assign.mock.calls).toEqual([['/oauth/authorize?client_id=a&state=b']])
 })
+
+it('links the legal pages with UTM tags', () => {
+  renderPage()
+  const tags = '?utm_source=econumo-selfhosted&utm_medium=app&utm_campaign=sign-up-legal'
+  expect(screen.getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute('href', 'https://econumo.com/docs/legal/privacy-policy/' + tags)
+  expect(screen.getByRole('link', { name: 'Terms of Service' })).toHaveAttribute('href', 'https://econumo.com/docs/legal/terms-of-service/' + tags)
+})

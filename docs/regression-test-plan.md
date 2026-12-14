@@ -1707,7 +1707,8 @@ items marked so, once with `ECONUMO_IMPORT_SIMPLEFIN=false`.
       `account is required` check-in removed from the Failed imports section.
       "Done" completes the step by hand and matches the size and filled style
       of step 1’s Done button. The setup guide’s "Setup instructions" link
-      opens `https://econumo.com/docs/user-guide/apple-wallet` in a new tab
+      opens `https://econumo.com/docs/user-guide/apple-wallet` (with the
+      `utm_campaign=wallet-guide` tags) in a new tab
       throughout setup and after setup is complete.
 - [ ] Step 2 once done, iOS 📱: the step still offers "Connect the Shortcut"
       (outline style) with the note "Connecting again replaces the token the
@@ -6114,6 +6115,7 @@ allow up to 5 minutes after the reminder hour. "Today" is the user's own day (th
       line, an existing user sees "What's new in vX.Y", with no patch number,
       in the sidebar (expanded sidebar and the phone drawer; not the
       collapsed rail). The link opens `https://econumo.com/releases/vX.Y.0`
+      (with `utm_campaign=whats-new` tags)
       in a new window, whatever patch is running (v1.6.x -> v1.7.2 shows
       v1.7 and links v1.7.0); a patch upgrade within
       the line (v1.7.0 -> v1.7.2) shows no card. Hidden while onboarding is
@@ -6122,6 +6124,14 @@ allow up to 5 minutes after the reminder hour. "Today" is the user's own day (th
       registered on the current version never sees it; a `dev` build or a
       downgrade shows nothing. Works for a read-only (lapsed) user too (no
       402).
+- [ ] Website links carry UTM tags 📱: every link to econumo.com (the sign-in
+      footer, the sign-up Privacy Policy and Terms of Service links, the Settings
+      footer and new-version row, the sidebar update notice, What's new, the Apple
+      Wallet guide) opens with `utm_source` (`econumo-cloud` on app.econumo.com,
+      `econumo-desktop` in the desktop app, `econumo-selfhosted` elsewhere, never
+      the server's address), `utm_medium=app` and a `utm_campaign` naming the
+      spot; an anchor stays after the tags. The account-deleted email's
+      econumo.com button carries `utm_source=econumo-email&utm_medium=email&utm_campaign=account-deleted`.
 - [ ] Version label: with `ECONUMO_VERSION=demo-42` set at RUNTIME, the
       sidebar header reads `demo-42`, while the update notice above still
       compares the real binary version (so a current build shows no update
