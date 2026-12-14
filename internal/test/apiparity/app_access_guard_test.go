@@ -14,9 +14,9 @@ import (
 	"github.com/econumo/econumo/internal/web/middleware"
 )
 
-// appClassifiedRouteLines scans every route registration a write-scoped app
-// token could reach, desktop included (routeSourceLines skips it because the
-// parity harness never mounts it): only the private admin listener is left out.
+// appClassifiedRouteLines scans every route registration an app token could
+// reach, desktop included (routeSourceLines skips it because the parity
+// harness never mounts it): only the private admin listener is left out.
 func appClassifiedRouteLines(t *testing.T) map[string]string {
 	t.Helper()
 	files, err := filepath.Glob(filepath.Join(repoRoot(t), "internal", "*", "api", "routes.go"))

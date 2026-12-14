@@ -216,7 +216,7 @@ func TestActivityRecording_MCPWriteTokenRefused(t *testing.T) {
 	apiparity.SeedAppTokens(t, h)
 
 	if status, out := postMCP(t, h, apiparity.AppToken, toolCall("list_accounts", `{}`)); status != 401 {
-		t.Fatalf("a write token on /mcp: %d %s", status, out)
+		t.Fatalf("an app token on /mcp: %d %s", status, out)
 	}
 	got := rows(t, h, db)
 	if len(got) != 1 || got[0].action() != "request/denied/write/refused" || got[0].ResourceType.Valid || got[0].ResourceID.Valid {

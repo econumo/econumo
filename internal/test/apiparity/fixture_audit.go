@@ -25,7 +25,7 @@ func SeedFullPAT(t *testing.T, h *Harness) {
 		TokenHash: appuser.HashAccessToken(FullPATToken), Name: "Full", Scope: string(model.TokenScopeFull)})
 }
 
-// SeedAuditEvents adds the Notes app's write tokens and an activity history:
+// SeedAuditEvents adds the Notes app's tokens and an activity history:
 // the owner's three writes (one on OwnerAccount, one on an account that does
 // not exist), four reads of transactions by Notes (one refused), one read by
 // Claude, five requests refused by the ceiling folded into one row, one row

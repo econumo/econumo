@@ -68,7 +68,7 @@ func dumpRows(t *testing.T, db *dbtest.DB, query string) string {
 }
 
 // update-budget's accountIds and clone-budget both share data with other
-// budget members, so an app's write token reaches neither and changes nothing.
+// budget members, so an app's token reaches neither and changes nothing.
 func TestAppWriteTokenCannotShareBudgets(t *testing.T) {
 	db := dbtest.New(t)
 	h := NewHarness(t, db)

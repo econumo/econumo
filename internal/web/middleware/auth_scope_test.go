@@ -315,6 +315,13 @@ func TestAuth_AppPermissionAdmission(t *testing.T) {
 		{"import read on create-transaction", importRead, post(createTx), http.StatusUnauthorized},
 		{"an empty set on get-budget", appToken("", notesOrigin), get(getBudget), http.StatusUnauthorized},
 	}
+	// A token row left with the retired scope write, permissions or not,
+	// reaches nothing.
+	legacy := clientToken("write", notesOrigin)
+	legacy.perms = allApp
+	for _, c := range []appCall{get(getBudget), post(createTx), post(middleware.AppLauncherPath)} {
+		cases = append(cases, tcase{"a legacy write token on " + c.path, legacy, c, http.StatusUnauthorized})
+	}
 	appOnly := []string{middleware.AppLauncherPath, middleware.AppNotifySendPath, middleware.AppNotifyClearPath}
 	session := scopedAuthn{scope: model.TokenScopeFull, tokenKind: model.TokenKindSession}
 	fullPAT := scopedAuthn{scope: model.TokenScopeFull, tokenKind: model.TokenKindPersonal, tokenName: "Script"}

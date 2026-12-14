@@ -171,9 +171,9 @@ func init() {
 		}
 	}})
 
-	// A write token reads data, writes transactions and budget comments, and
-	// nothing else: no structure (tags here), no account security, no sharing,
-	// no app routes, and no budget change.
+	// An app token granted read write import reads data, writes transactions
+	// and budget comments, and nothing else: no structure (tags here), no
+	// account security, no sharing, no app management, and no budget change.
 	register(Scenario{Name: "app_write_scope", Calls: func() []Call {
 		return []Call{
 			{Label: "get-account-list", Method: "GET", Path: "/api/v1/account/get-account-list", Auth: "app", Setup: SeedAppTokens},
