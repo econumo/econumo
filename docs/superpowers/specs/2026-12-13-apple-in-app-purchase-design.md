@@ -405,7 +405,7 @@ Uses an In-App Purchase key (issuer id, key id, private key file; env `APPLE_IAP
   under the beneficiary lock in checkout/confirm. Only Paddle ids reach the Paddle canceler.
 - A race (open Paddle checkout, late Ask to Buy, two Apple IDs) can still overlap. Rule (our
   call): access unaffected; Paddle is set to cancel at period end, Apple kept, operator alerted,
-  refunds per open question 1. Two Apple chains: both recorded, alert, user told to cancel one.
+  refunds through support on request (owner decision 1). Two Apple chains: both recorded, alert, user told to cancel one.
 - Web portal: an Apple subscriber sees "Managed by Apple" with Apple's management URL and no
   Paddle actions (cancel, resume, discount, switch).
 
