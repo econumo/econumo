@@ -1,10 +1,11 @@
 import { StrictMode, useState } from 'react'
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider, type RouteObject } from 'react-router'
 import { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios'
 import type { AppDto, IssueAppCodeResultDto } from '@/api/dto/apps'
 import { issueAppCode } from '@/api/apps'
+import { getUserData } from '@/api/user'
 import { RequireAuth } from '@/app/RequireAuth'
 import { writeConfig } from '@/features/appLock/config'
 import { initAppLock, lock, resetAppLockForTests, unlock } from '@/features/appLock/lockStore'
@@ -16,7 +17,7 @@ import { useLauncherOverrides } from './launcherStore'
 import { FRAME_READY_TIMEOUT_MS, FRAME_SANDBOX } from './protocol'
 
 vi.mock('@/api/apps', () => ({ issueAppCode: vi.fn() }))
-vi.mock('@/api/user', () => ({ getUserData: () => new Promise(() => {}) }))
+vi.mock('@/api/user', () => ({ getUserData: vi.fn(() => new Promise(() => {})) }))
 vi.mock('@/lib/metrics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/metrics')>()),
   trackEvent: vi.fn(),
@@ -195,12 +196,10 @@ describe('init.ai', () => {
     window.econumoConfig = {}
   })
 
-  function initAi(opts: { app?: AppDto; config?: Partial<typeof AI_CONFIG>; user?: object | null } = {}) {
+  function initAi(opts: { app?: AppDto; config?: Partial<typeof AI_CONFIG>; user?: object } = {}) {
     window.econumoConfig = { ...AI_CONFIG, ...opts.config }
     const client = makeClient(false)
-    if (opts.user !== null) {
-      client.setQueryData(['user'], opts.user ?? { id: 'u1', accessLevel: 'full', options: [] })
-    }
+    client.setQueryData(['user'], opts.user ?? { id: 'u1', accessLevel: 'full', options: [] })
     renderHost({ app: opts.app ?? aiApp }, { client })
     const post = spyPost()
     fromFrame({ type: 'ready' })
@@ -217,9 +216,39 @@ describe('init.ai', () => {
     ['AI_DECISIONS_ENABLED off', { config: { AI_DECISIONS_ENABLED: false } }, { ask: true, decisions: false }],
     ["the user's ai option off", { user: { id: 'u1', accessLevel: 'full', options: [{ name: 'ai', value: '0' }] } }, { ask: false, decisions: false }],
     ['a read-only user', { user: { id: 'u1', accessLevel: 'readonly', options: [] } }, { ask: false, decisions: false }],
-    ['user data not loaded yet', { user: null }, { ask: false, decisions: false }],
   ])('%s', (_name, opts, want) => {
     expect(initAi(opts)).toEqual(want)
+  })
+
+  test('with the user not loaded yet the frame waits; once it loads, init carries its ai', async () => {
+    window.econumoConfig = AI_CONFIG
+    const client = makeClient(false)
+    renderHost({ app: aiApp }, { client })
+    expect(document.querySelector('iframe')).toBeNull()
+    expect(screen.getByRole('status')).toBeInTheDocument()
+    act(() => { client.setQueryData(['user'], { id: 'u1', accessLevel: 'full', options: [] }) })
+    await waitFor(() => expect(document.querySelector('iframe')).not.toBeNull())
+    const post = spyPost()
+    fromFrame({ type: 'ready' })
+    expect((post.mock.calls[0][0] as { ai: unknown }).ai).toEqual({ ask: true, decisions: true })
+  })
+
+  test('a failed user load starts the frame with AI off', async () => {
+    window.econumoConfig = AI_CONFIG
+    vi.mocked(getUserData).mockRejectedValueOnce(new Error('offline'))
+    renderHost({ app: aiApp }, { client: makeClient(false) })
+    await waitFor(() => expect(document.querySelector('iframe')).not.toBeNull())
+    const post = spyPost()
+    fromFrame({ type: 'ready' })
+    expect((post.mock.calls[0][0] as { ai: unknown }).ai).toEqual({ ask: false, decisions: false })
+  })
+
+  test('an app without ai does not wait for the user', () => {
+    window.econumoConfig = AI_CONFIG
+    renderHost({}, { client: makeClient(false) })
+    const post = spyPost()
+    fromFrame({ type: 'ready' })
+    expect((post.mock.calls[0][0] as { ai: unknown }).ai).toEqual({ ask: false, decisions: false })
   })
 })
 

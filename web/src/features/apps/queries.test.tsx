@@ -194,6 +194,16 @@ test('allowing with ai switched on fires the AI event; without it, none', async 
   expect(trackEvent).not.toHaveBeenCalledWith(METRICS.APP_AI_ALLOWED, expect.anything())
 })
 
+test('installing with ai switched on fires the AI event', async () => {
+  const asks: AppDto['permissions'] = ['read', 'ai']
+  server.use(http.post('*/api/v1/apps/install-app', () => ok({ ...app, permissions: asks, granted: asks, isGlobal: false })))
+  const { wrapper } = makeWrapper()
+  const { result } = renderHook(() => useAppInstall(), { wrapper })
+  result.current.mutate({ url: app.origin, permissions: asks, grant: ['ai'] })
+  await waitFor(() => expect(result.current.isSuccess).toBe(true))
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_AI_ALLOWED, { global: false })
+})
+
 test('uninstall invalidates apps and connected apps, clears the launcher override, fires appAppUninstall', async () => {
   server.use(http.post('*/api/v1/apps/uninstall-app', () => ok({})))
   const { queryClient, wrapper } = makeWrapper()

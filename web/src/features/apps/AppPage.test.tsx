@@ -763,7 +763,7 @@ describe('the settings popup inside the app', () => {
       vi.mocked(getAppList).mockImplementation(() => Promise.resolve([stored]))
       vi.mocked(setAppPermissions).mockReset().mockImplementation(async ({ permission, on }) => {
         const rest = stored.granted.filter((p) => p !== permission)
-        stored = { ...stored, granted: permission !== undefined && on ? [...rest, permission] : rest }
+        stored = { ...stored, granted: on ? [...rest, permission] : rest }
         return stored
       })
     })

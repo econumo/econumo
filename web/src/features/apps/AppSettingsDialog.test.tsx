@@ -169,7 +169,7 @@ describe('the optional permission switch', () => {
     vi.mocked(getAppList).mockImplementation(() => Promise.resolve([stored]))
     vi.mocked(setAppPermissions).mockImplementation(({ permission, on }) => {
       const rest = stored.granted.filter((p) => p !== permission)
-      stored = { ...stored, granted: permission !== undefined && on ? [...rest, permission] : rest }
+      stored = { ...stored, granted: on ? [...rest, permission] : rest }
       return Promise.resolve(stored)
     })
   })
@@ -278,7 +278,9 @@ describe('the ai permission switch', () => {
     renderPage()
     await userEvent.click(await enabledSwitch(AI_SWITCH))
     expect(screen.getByRole('switch', AI_SWITCH)).toBeChecked()
+    await userEvent.click(screen.getByRole('switch', NOTIFY_SWITCH))
     expect(screen.getByRole('switch', NOTIFY_SWITCH)).toBeChecked()
+    expect(setAppPermissions).toHaveBeenCalledTimes(1)
     act(() => reject(new Error('down')))
     expect(await screen.findByText("Couldn't save. Try again.")).toBeInTheDocument()
     expect(screen.getByRole('switch', AI_SWITCH)).not.toBeChecked()

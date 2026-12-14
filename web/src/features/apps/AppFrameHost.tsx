@@ -110,7 +110,11 @@ function FrameInstance({ src, title, visible, deps, liveBinding, onUnbound, cont
   )
 }
 
-// userAiActive reads an absent user as on: until the user is loaded, AI stays off.
+function aiMayBeOffered(app: AppDto): boolean {
+  return appGranted(app).includes('ai') && (isAiEnabled() || isAiDecisionsEnabled())
+}
+
+// userAiActive reads an absent user as on: without a loaded user, AI stays off.
 function initAi(app: AppDto, user: CurrentUserDto | undefined): InitPayload['ai'] {
   const allowed = appGranted(app).includes('ai') && user !== undefined && userAiActive(user)
   return { ask: allowed && isAiEnabled(), decisions: allowed && isAiDecisionsEnabled() }
@@ -311,7 +315,11 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
       </Notice>
     )
   }
-  if (mountUserId === null || mount.token === null) {
+  // init.ai is sent once per frame: after a cold start the user may load after
+  // the frame would start, so an app that may get AI waits for it. A failed
+  // load starts the frame with AI off.
+  const waitsForUser = aiMayBeOffered(app) && user.data === undefined && !user.isError
+  if (mountUserId === null || mount.token === null || waitsForUser) {
     return (
       <div className={cn('flex h-full w-full items-center justify-center', className)}>
         <CoinLoader />
