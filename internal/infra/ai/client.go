@@ -47,6 +47,10 @@ type Config struct {
 	// user's id, replacing APIKey. The econumo:// dialect signs a
 	// econumo-ai:v1 token here so the AI gateway can attribute usage.
 	Sign func(userID string) (string, error)
+	// NoRedirect makes the chat and decisions clients answer a redirect with
+	// the redirect itself (an *HTTPError), so a request never reaches a host
+	// other than the configured one.
+	NoRedirect bool
 }
 
 // Schema is the JSON schema a reply must follow. It must fit the providers'
@@ -216,18 +220,22 @@ type Client struct {
 	noSchema atomic.Bool
 }
 
+func refuseRedirect(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+
 func New(cfg Config) *Client {
 	hc := &http.Client{Timeout: 90 * time.Second}
-	if cfg.Dialect == "anthropic" {
-		// net/http does not strip x-api-key on cross-host redirects as it
-		// does Authorization. Keep this credential at the configured endpoint.
-		hc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	// net/http does not strip x-api-key on cross-host redirects as it does
+	// Authorization, so Anthropic keeps this credential at the configured
+	// endpoint whatever NoRedirect says.
+	if cfg.Dialect == "anthropic" || cfg.NoRedirect {
+		hc.CheckRedirect = refuseRedirect
 	}
-	parts := &http.Client{
-		Timeout:       100 * time.Second,
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	decisions := &http.Client{Timeout: 30 * time.Second}
+	if cfg.NoRedirect {
+		decisions.CheckRedirect = refuseRedirect
 	}
-	return &Client{cfg: cfg, http: hc, parts: parts, decisions: &http.Client{Timeout: 30 * time.Second}}
+	parts := &http.Client{Timeout: 100 * time.Second, CheckRedirect: refuseRedirect}
+	return &Client{cfg: cfg, http: hc, parts: parts, decisions: decisions}
 }
 
 type message struct {
@@ -244,6 +252,7 @@ type request struct {
 	Model          string          `json:"model"`
 	Messages       []message       `json:"messages"`
 	Temperature    float64         `json:"temperature,omitempty"`
+	MaxTokens      int             `json:"max_tokens,omitempty"`
 	ResponseFormat *responseFormat `json:"response_format,omitempty"`
 }
 
@@ -260,7 +269,8 @@ type jsonSchema struct {
 
 type response struct {
 	Choices []struct {
-		Message message `json:"message"`
+		Message      message `json:"message"`
+		FinishReason string  `json:"finish_reason"`
 	} `json:"choices"`
 }
 
@@ -318,7 +328,7 @@ func (c *Client) CompleteOnce(ctx context.Context, userID, system, user string, 
 	if schema != nil && (!c.cfg.JSONSchema || c.noSchema.Load()) {
 		schema = nil
 	}
-	raw, status, err := c.send(ctx, userID, system, user, schema)
+	raw, status, err := c.send(ctx, userID, system, user, schema, 0)
 	if err != nil {
 		return "", err
 	}
@@ -344,16 +354,75 @@ func (c *Client) CompleteOnce(ctx context.Context, userID, system, user string, 
 	return out.Choices[0].Message.Content, nil
 }
 
-func (c *Client) send(ctx context.Context, userID, system, user string, schema *Schema) ([]byte, int, error) {
+// ErrSchemaUnsupported: AskStrict was given a reply schema while the
+// endpoint's schemas are off; nothing was sent.
+var ErrSchemaUnsupported = errors.New("ai: reply schemas are off for this endpoint")
+
+// AskStrict sends exactly one request and never degrades it: a schema is
+// sent as given or the call is refused (ErrSchemaUnsupported when
+// Config.JSONSchema is off, ErrSchemaRejected on a 400), and the sticky
+// noSchema flag of Complete is neither read nor set, so an app's schema can
+// never switch schemas off for the server's own features. maxTokens caps the
+// reply (Anthropic at most anthropicMaxTokens). Only a finished reply with
+// text is returned; a cut or refused one is ErrIncompleteResponse.
+func (c *Client) AskStrict(ctx context.Context, userID, system, user string, schema *Schema, maxTokens int) (string, error) {
+	if schema != nil && !c.cfg.JSONSchema {
+		return "", ErrSchemaUnsupported
+	}
+	raw, status, err := c.send(ctx, userID, system, user, schema, maxTokens)
+	if err != nil {
+		return "", err
+	}
+	if status == http.StatusBadRequest && schema != nil {
+		return "", fmt.Errorf("%w: %w", ErrSchemaRejected, &HTTPError{StatusCode: status, Dialect: c.dialect()})
+	}
+	if status/100 != 2 {
+		return "", &HTTPError{StatusCode: status, Dialect: c.dialect()}
+	}
+	if c.cfg.Dialect == "anthropic" {
+		var out anthropicResponse
+		if err := json.Unmarshal(raw, &out); err != nil {
+			return "", ErrMalformedResponse
+		}
+		if out.StopReason != "end_turn" && out.StopReason != "stop_sequence" {
+			return "", ErrIncompleteResponse
+		}
+		return parseAnthropicResponse(raw)
+	}
+	var out response
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return "", ErrMalformedResponse
+	}
+	if len(out.Choices) == 0 {
+		return "", ErrEmptyResponse
+	}
+	// Local servers omit finish_reason on a finished reply.
+	if r := out.Choices[0].FinishReason; r != "" && r != "stop" {
+		return "", ErrIncompleteResponse
+	}
+	content := out.Choices[0].Message.Content
+	if strings.TrimSpace(content) == "" {
+		return "", ErrEmptyResponse
+	}
+	return content, nil
+}
+
+// send makes one completion request; maxTokens 0 keeps the dialect's default
+// budget.
+func (c *Client) send(ctx context.Context, userID, system, user string, schema *Schema, maxTokens int) ([]byte, int, error) {
 	var payload any
 	if c.cfg.Dialect == "anthropic" {
-		r := anthropicRequest{Model: c.cfg.Model, MaxTokens: anthropicMaxTokens, System: system, Messages: []message{{Role: "user", Content: user}}}
+		budget := anthropicMaxTokens
+		if maxTokens > 0 {
+			budget = min(maxTokens, anthropicMaxTokens)
+		}
+		r := anthropicRequest{Model: c.cfg.Model, MaxTokens: budget, System: system, Messages: []message{{Role: "user", Content: user}}}
 		if schema != nil {
 			r.OutputConfig = &outputConfig{Format: outputFormat{Type: "json_schema", Schema: schema.JSON}}
 		}
 		payload = r
 	} else {
-		r := request{Model: c.cfg.Model, Messages: []message{{Role: "system", Content: system}, {Role: "user", Content: user}}}
+		r := request{Model: c.cfg.Model, MaxTokens: maxTokens, Messages: []message{{Role: "system", Content: system}, {Role: "user", Content: user}}}
 		if schema != nil {
 			r.ResponseFormat = &responseFormat{Type: "json_schema", JSONSchema: jsonSchema{Name: schema.Name, Strict: true, Schema: schema.JSON}}
 		}

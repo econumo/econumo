@@ -1,15 +1,19 @@
 package ai
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -504,4 +508,289 @@ func chatURL(dialect, base string) string {
 		return strings.TrimRight(base, "/") + "/messages"
 	}
 	return strings.TrimRight(base, "/") + "/chat/completions"
+}
+
+var testStrictSchema = &Schema{Name: "app_reply", JSON: json.RawMessage(`{"type":"object","properties":{"ok":{"type":"boolean"}},"required":["ok"],"additionalProperties":false}`)}
+
+func anthropicReply(text, stop string) string {
+	b, _ := json.Marshal(map[string]any{"content": []any{map[string]any{"type": "text", "text": text}}, "stop_reason": stop})
+	return string(b)
+}
+
+func TestAskStrict_SendsTheSchemaAndTheTokenCap(t *testing.T) {
+	for _, tc := range []struct {
+		dialect   string
+		cap, want int
+	}{
+		{"openai", 4096, 4096},
+		{"anthropic", 4096, 4096},
+		{"anthropic", 20000, anthropicMaxTokens},
+	} {
+		t.Run(fmt.Sprintf("%s/%d", tc.dialect, tc.cap), func(t *testing.T) {
+			var got map[string]any
+			var mu sync.Mutex
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				mu.Lock()
+				_ = json.NewDecoder(r.Body).Decode(&got)
+				mu.Unlock()
+				if tc.dialect == "anthropic" {
+					_, _ = io.WriteString(w, anthropicReply(`{"ok":true}`, "end_turn"))
+					return
+				}
+				_, _ = io.WriteString(w, okReply(`{"ok":true}`, "stop"))
+			}))
+			defer srv.Close()
+			c := New(Config{Dialect: tc.dialect, ChatURL: chatURL(tc.dialect, srv.URL), Model: "m", JSONSchema: true})
+			out, err := c.AskStrict(context.Background(), "u", "SYS", "USER", testStrictSchema, tc.cap)
+			if err != nil || out != `{"ok":true}` {
+				t.Fatalf("out=%q err=%v", out, err)
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if got["max_tokens"] != float64(tc.want) {
+				t.Fatalf("max_tokens = %v, want %d", got["max_tokens"], tc.want)
+			}
+			if tc.dialect == "anthropic" {
+				schema := got["output_config"].(map[string]any)["format"].(map[string]any)["schema"]
+				if schema == nil {
+					t.Fatalf("no schema in %v", got)
+				}
+				return
+			}
+			rf := got["response_format"].(map[string]any)["json_schema"].(map[string]any)
+			if rf["name"] != "app_reply" || rf["strict"] != true || rf["schema"] == nil {
+				t.Fatalf("response_format = %v", rf)
+			}
+		})
+	}
+}
+
+func TestAskStrict_SchemaWithJSONOffIsRefusedUnsent(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		_, _ = io.WriteString(w, okReply("x", "stop"))
+	}))
+	defer srv.Close()
+	c := New(Config{ChatURL: chatURL("", srv.URL), Model: "m"})
+	if _, err := c.AskStrict(context.Background(), "u", "s", "u", testStrictSchema, 100); !errors.Is(err, ErrSchemaUnsupported) {
+		t.Fatalf("err = %v", err)
+	}
+	if calls.Load() != 0 {
+		t.Fatalf("requests = %d", calls.Load())
+	}
+}
+
+func captureLogs(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	return &buf
+}
+
+func TestAskStrict_RejectedSchemaIsNotSticky(t *testing.T) {
+	logs := captureLogs(t)
+	var mu sync.Mutex
+	var withSchema []bool
+	var reject atomic.Bool
+	reject.Store(true)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		_, has := body["response_format"]
+		mu.Lock()
+		withSchema = append(withSchema, has)
+		mu.Unlock()
+		if reject.Load() {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		_, _ = io.WriteString(w, okReply(`{"ok":true}`, "stop"))
+	}))
+	defer srv.Close()
+	c := New(Config{ChatURL: chatURL("", srv.URL), Model: "m", JSONSchema: true})
+	_, err := c.AskStrict(context.Background(), "u", "s", "u", testStrictSchema, 100)
+	var he *HTTPError
+	if !errors.Is(err, ErrSchemaRejected) || !errors.As(err, &he) || he.StatusCode != 400 {
+		t.Fatalf("err = %v", err)
+	}
+	_, _ = c.AskStrict(context.Background(), "u", "s", "u", testStrictSchema, 100)
+	reject.Store(false)
+	if _, err := c.CompleteOnce(context.Background(), "u", "s", "u", testStrictSchema); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(withSchema) != 3 || !withSchema[0] || !withSchema[1] || !withSchema[2] {
+		t.Fatalf("schema sent = %v", withSchema)
+	}
+	if c.noSchema.Load() {
+		t.Fatal("AskStrict set the sticky flag")
+	}
+	if logs.Len() != 0 {
+		t.Fatalf("logged: %q", logs.String())
+	}
+}
+
+func TestAskStrict_IgnoresTheStickyFlag(t *testing.T) {
+	var mu sync.Mutex
+	var withSchema []bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		_, has := body["response_format"]
+		mu.Lock()
+		withSchema = append(withSchema, has)
+		first := len(withSchema) == 1
+		mu.Unlock()
+		if first {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		_, _ = io.WriteString(w, okReply(`{"ok":true}`, "stop"))
+	}))
+	defer srv.Close()
+	captureLogs(t)
+	c := New(Config{ChatURL: chatURL("", srv.URL), Model: "m", JSONSchema: true})
+	if _, err := c.CompleteOnce(context.Background(), "u", "s", "u", testStrictSchema); !errors.Is(err, ErrSchemaRejected) || !c.noSchema.Load() {
+		t.Fatalf("setup: err=%v noSchema=%v", err, c.noSchema.Load())
+	}
+	if _, err := c.AskStrict(context.Background(), "u", "s", "u", testStrictSchema, 100); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(withSchema) != 2 || !withSchema[1] {
+		t.Fatalf("schema sent = %v", withSchema)
+	}
+}
+
+func TestAskStrict_UnusableReplies(t *testing.T) {
+	type tc struct {
+		name, dialect, body string
+		want                error
+		content             string
+	}
+	cases := []tc{
+		{"openai blank", "openai", okReply("  ", "stop"), ErrEmptyResponse, ""},
+		{"openai no choices", "openai", `{"choices":[]}`, ErrEmptyResponse, ""},
+		{"openai malformed", "openai", `{"choices":`, ErrMalformedResponse, ""},
+		{"openai stop", "openai", okReply("hi", "stop"), nil, "hi"},
+		{"openai no finish_reason", "openai", `{"choices":[{"message":{"content":"hi"}}]}`, nil, "hi"},
+		{"openai empty finish_reason", "openai", okReply("hi", ""), nil, "hi"},
+		{"anthropic blank", "anthropic", anthropicReply(" ", "end_turn"), ErrEmptyResponse, ""},
+		{"anthropic malformed", "anthropic", `{"content":`, ErrMalformedResponse, ""},
+		{"anthropic end_turn", "anthropic", anthropicReply("hi", "end_turn"), nil, "hi"},
+		{"anthropic stop_sequence", "anthropic", anthropicReply("hi", "stop_sequence"), nil, "hi"},
+		{"anthropic no stop_reason", "anthropic", anthropicReply("hi", ""), ErrIncompleteResponse, ""},
+	}
+	for _, r := range []string{"length", "content_filter", "tool_calls", "error", "max_tokens", "refusal", "whatever"} {
+		cases = append(cases,
+			tc{"openai " + r, "openai", okReply("hi", r), ErrIncompleteResponse, ""},
+			tc{"anthropic " + r, "anthropic", anthropicReply("hi", r), ErrIncompleteResponse, ""})
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				_, _ = io.WriteString(w, c.body)
+			}))
+			defer srv.Close()
+			out, err := New(Config{Dialect: c.dialect, ChatURL: chatURL(c.dialect, srv.URL), Model: "m"}).AskStrict(context.Background(), "u", "s", "u", nil, 100)
+			if !errors.Is(err, c.want) || out != c.content {
+				t.Fatalf("out=%q err=%v, want %q %v", out, err, c.content, c.want)
+			}
+		})
+	}
+}
+
+func TestCompleteOnce_KeepsTheContentOfALengthReply(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, okReply("partial", "length"))
+	}))
+	defer srv.Close()
+	out, err := New(Config{ChatURL: chatURL("", srv.URL), Model: "m"}).CompleteOnce(context.Background(), "u", "s", "u", nil)
+	if err != nil || out != "partial" {
+		t.Fatalf("out=%q err=%v", out, err)
+	}
+}
+
+func TestAskStrict_OneRequest(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status int
+		sleep  bool
+	}{{"200", 200, false}, {"400", 400, false}, {"500", 500, false}, {"timeout", 200, true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls atomic.Int32
+			release := make(chan struct{})
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				calls.Add(1)
+				if tc.sleep {
+					<-release
+				}
+				w.WriteHeader(tc.status)
+				_, _ = io.WriteString(w, okReply("hi", "stop"))
+			}))
+			defer srv.Close()
+			defer close(release)
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			if tc.sleep {
+				ctx, cancel = context.WithTimeout(context.Background(), 50*time.Millisecond)
+			}
+			defer cancel()
+			captureLogs(t)
+			c := New(Config{ChatURL: chatURL("", srv.URL), Model: "m", JSONSchema: true})
+			_, err := c.AskStrict(ctx, "u", "s", "u", testStrictSchema, 100)
+			if (tc.status == 200 && !tc.sleep) != (err == nil) {
+				t.Fatalf("err = %v", err)
+			}
+			if calls.Load() != 1 {
+				t.Fatalf("requests = %d", calls.Load())
+			}
+		})
+	}
+}
+
+func TestNoRedirect(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		noRedirect bool
+	}{{"on", true}, {"off", false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			var forwarded atomic.Int32
+			target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				forwarded.Add(1)
+				if strings.HasSuffix(r.URL.Path, "/decisions") {
+					_, _ = io.WriteString(w, `{"answers":{}}`)
+					return
+				}
+				_, _ = io.WriteString(w, okReply("hi", "stop"))
+			}))
+			defer target.Close()
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				http.Redirect(w, r, target.URL+r.URL.Path, http.StatusTemporaryRedirect)
+			}))
+			defer srv.Close()
+			c := New(Config{ChatURL: chatURL("", srv.URL), DecisionsURL: srv.URL + "/decisions", DecisionModel: "d", Model: "m", NoRedirect: tc.noRedirect})
+			_, chatErr := c.AskStrict(context.Background(), "u", "s", "u", nil, 100)
+			_, decideErr := c.Decide(context.Background(), "u", DecisionRequest{Questions: map[string]Question{"q": {Type: QuestionNoul, Instructions: "i"}}})
+			if !tc.noRedirect {
+				if chatErr != nil || decideErr != nil || forwarded.Load() != 2 {
+					t.Fatalf("chat=%v decide=%v forwarded=%d", chatErr, decideErr, forwarded.Load())
+				}
+				return
+			}
+			for _, err := range []error{chatErr, decideErr} {
+				var he *HTTPError
+				if !errors.As(err, &he) || he.StatusCode != http.StatusTemporaryRedirect {
+					t.Fatalf("err = %v", err)
+				}
+			}
+			if forwarded.Load() != 0 {
+				t.Fatalf("redirect target got %d requests", forwarded.Load())
+			}
+		})
+	}
 }
