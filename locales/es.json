@@ -917,6 +917,9 @@
       "left_return_by": "Quedan {amount} · devolver hasta {date}",
       "monthly_to_finish": "≈ {amount} al mes para terminar a tiempo",
       "planned_extra": "Pagos anticipados previstos",
+      "paid_total": "Pagado en total",
+      "interest_paid": "Intereses pagados",
+      "principal_paid": "Capital pagado",
       "danger": {
         "title": "Zona de peligro",
         "paid_off": "El saldo pasa a 0 y se dejan de contar los pagos.",
@@ -1216,7 +1219,8 @@
         "map_modal": {
           "header": "Asignar {card}",
           "account": "Cuenta",
-          "submit": "Asignar"
+          "submit": "Asignar",
+          "currency_warning": "Esta cuenta bancaria está en {from}. Sus importes se convertirán a {to}, la moneda de esta cuenta."
         },
         "mapped_toast": "{imported} importadas, {matched} emparejadas, {skipped} omitidas"
       },

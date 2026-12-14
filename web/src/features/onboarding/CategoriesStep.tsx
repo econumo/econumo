@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Archive, ArchiveRestore, GripVertical, Plus, Trash2 } from 'lucide-react'
@@ -16,7 +16,7 @@ import { useIsCompact } from '@/hooks/useIsCompact'
 import { apiErrorMessage } from '@/lib/apiError'
 import { defaultCategoryIcon, placeholderIcon } from '@/lib/icons'
 import { cn } from '@/lib/utils'
-import type { CategoryRow } from './draft'
+import type { CategoriesForm, CategoryRow } from './draft'
 import { DEFAULT_EXPENSE_CATEGORIES, DEFAULT_INCOME_CATEGORIES } from './defaults'
 import { labelled, nameLengthValid, NAME_MAX, NAME_MIN } from './names'
 import { ImportFileLink, ImportSetupStatus } from './ImportFileLink'
@@ -48,6 +48,10 @@ interface CategoriesStepProps {
   initialRows?: CategoryRow[]
   // the order last submitted after a reorder: existing category ids and row keys
   initialOrder?: string[]
+  // the form as the user left it, unsaved changes included; wins over the last submit
+  initialForm?: CategoriesForm
+  // called with the form on every change, so a reload brings it back
+  onFormChange?: (form: CategoriesForm) => void
   // order is passed only once the user has reordered, so an untouched list never re-sorts the server's
   onContinue: (rows: CategoryRow[], order?: string[], offered?: string[], review?: CategoryReview) => void
   onSkip: () => void
@@ -63,13 +67,31 @@ export const rowTile = 'grid size-8 shrink-0 place-items-center rounded-lg bg-pr
 export const rowInput =
   'min-w-0 flex-1 rounded-md bg-transparent px-1 py-1 outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/50 aria-invalid:ring-2 aria-invalid:ring-destructive/40'
 
-export function CategoriesStep({ existing, initialRows, initialIcons, initialOrder, onContinue, onSkip, pending, error, importLink }: CategoriesStepProps) {
+export function CategoriesStep({
+  existing,
+  initialRows,
+  initialIcons,
+  initialOrder,
+  initialForm,
+  onFormChange,
+  onContinue,
+  onSkip,
+  pending,
+  error,
+  importLink,
+}: CategoriesStepProps) {
   const { t } = useTranslation()
   const isCompact = useIsCompact()
   const taken = new Set(existing.map((c) => nameKey(c.type, c.name)))
   const live = existing.filter((c) => !c.archived)
   const [stored, setRows] = useState<CategoryRow[]>(() => {
     // a draft from before rows could be removed kept unticked rows as `checked: false`
+    // a live category of the same name created meanwhile (an import) takes the row's place; a
+    // row named like an archived one stays, to restore it on submit
+    if (initialForm) {
+      const liveNames = new Set(live.map((c) => nameKey(c.type, c.name)))
+      return initialForm.rows.filter((r) => !liveNames.has(nameKey(r.type, labelled(r, t).name)))
+    }
     const kept = (initialRows ?? []).filter((r) => (r as { checked?: boolean }).checked !== false)
     const seeded = kept.filter((r) => !taken.has(nameKey(r.type, labelled(r, t).name)))
     if (initialRows && initialRows.length > 0) return seeded
@@ -86,11 +108,11 @@ export function CategoriesStep({ existing, initialRows, initialIcons, initialOrd
   })
   // the defaults this form offered; a resumed draft no longer knows, so useDay0 keeps the first submit's list
   const [offered] = useState<string[]>(() =>
-    initialRows && initialRows.length > 0 ? [] : stored.flatMap((r) => (r.defaultKey ? [r.defaultKey] : [])),
+    initialForm ? initialForm.offered : initialRows && initialRows.length > 0 ? [] : stored.flatMap((r) => (r.defaultKey ? [r.defaultKey] : [])),
   )
   // defaults are offered only to a user with no categories: should theirs arrive after the form was
   // seeded (an import landing late), the defaults the user has not renamed are withdrawn
-  const [fromDefaults] = useState(() => !(initialRows && initialRows.length > 0) && live.length === 0)
+  const [fromDefaults] = useState(() => (initialForm ? initialForm.fromDefaults : !(initialRows && initialRows.length > 0) && live.length === 0))
   const withdrawn = fromDefaults && live.length > 0
   const hidden = (r: CategoryRow) => Boolean(withdrawn && r.defaultKey && r.labelKey)
   const rows = stored.filter((r) => !hidden(r)).map((r) => labelled(r, t))
@@ -100,25 +122,31 @@ export function CategoriesStep({ existing, initialRows, initialIcons, initialOrd
   useLayoutEffect(() => {
     latest.current = stored
   })
-  const [order, setOrder] = useState<string[]>(initialOrder ?? [])
-  const [reordered, setReordered] = useState(Boolean(initialOrder && initialOrder.length > 0))
-  const [drafts, setDrafts] = useState<Record<CategoryType, string>>({ expense: '', income: '' })
+  const [order, setOrder] = useState<string[]>(() => initialForm?.order ?? initialOrder ?? [])
+  const [reordered, setReordered] = useState(() => (initialForm ? initialForm.reordered : Boolean(initialOrder && initialOrder.length > 0)))
+  const [drafts, setDrafts] = useState<Record<CategoryType, string>>(() => initialForm?.adding ?? { expense: '', income: '' })
   const [pickingKey, setPickingKey] = useState<string | null>(null)
   const [pickingExisting, setPickingExisting] = useState<Id | null>(null)
   // icons picked for existing categories, kept apart so a refetch of the list never drops them
-  const [iconEdits, setIconEdits] = useState<Readonly<Record<Id, string>>>(() => initialIcons ?? {})
+  const [iconEdits, setIconEdits] = useState<Readonly<Record<Id, string>>>(() => initialForm?.icons ?? initialIcons ?? {})
   const iconOf = (c: ExistingCategory) => iconEdits[c.id] ?? c.icon
-  // existing categories whose archived state differs from the server's
-  const [flipped, setFlipped] = useState<ReadonlySet<Id>>(new Set())
-  const isArchived = (c: ExistingCategory) => Boolean(c.archived) !== flipped.has(c.id)
+  // the archived state the user chose for existing categories; only those differing from the server's are sent
+  const [wanted, setWanted] = useState<Readonly<Record<Id, boolean>>>(() => initialForm?.archived ?? {})
+  const isArchived = (c: ExistingCategory) => wanted[c.id] ?? Boolean(c.archived)
   const toggleArchived = (id: Id) => {
-    setFlipped((prev) => {
-      const next = new Set(prev)
-      if (!next.delete(id)) next.add(id)
-      return next
-    })
+    const c = existing.find((x) => x.id === id)
+    if (!c) return
+    // back to the server's state is no choice at all
+    setWanted(({ [id]: was, ...rest }) => ((was ?? Boolean(c.archived)) === !c.archived ? rest : { ...rest, [id]: !c.archived }))
     setIconEdits(({ [id]: _dropped, ...rest }) => rest)
   }
+  const formChanged = useRef(onFormChange)
+  useLayoutEffect(() => {
+    formChanged.current = onFormChange
+  })
+  useEffect(() => {
+    formChanged.current?.({ rows: stored, order, reordered, icons: iconEdits, archived: wanted, adding: drafts, offered, fromDefaults })
+  }, [stored, order, reordered, iconEdits, wanted, drafts, offered, fromDefaults])
   // a name still being typed is short on its way to valid, so its error waits for blur
   const [nameTouched, setNameTouched] = useState<ReadonlySet<string>>(new Set())
   const touch = (key: string) => setNameTouched((prev) => new Set(prev).add(key))
@@ -169,10 +197,19 @@ export function CategoriesStep({ existing, initialRows, initialIcons, initialOrd
     setDrafts((prev) => ({ ...prev, [type]: '' }))
   }
 
+  // Text still under Add your own (a reload leaves it there, unfocused) is saved like a row
+  // added from it, so Save and continue never drops what the field shows.
+  const [pendingKeys] = useState(() => ({ expense: uuidv7(), income: uuidv7() }))
+  const typedRows = (['expense', 'income'] as const).flatMap((type): CategoryRow[] => {
+    const name = drafts[type].trim()
+    return name === '' ? [] : [{ key: pendingKeys[type], name, type, icon: defaultCategoryIcon }]
+  })
+  const submitted = [...rows, ...typedRows]
+
   // a blank row or a second row of the same name is left out
   const normalized = () => {
     const seen = new Set(taken)
-    return rows.flatMap((r) => {
+    return submitted.flatMap((r) => {
       const name = r.name.trim()
       const id = nameKey(r.type, name)
       if (name === '' || seen.has(id)) return []
@@ -181,9 +218,9 @@ export function CategoriesStep({ existing, initialRows, initialIcons, initialOrd
     })
   }
 
-  const invalidName = new Set(rows.filter((r) => r.name.trim() !== '' && !nameLengthValid(r.name)).map((r) => r.key))
+  const invalidName = new Set(submitted.filter((r) => r.name.trim() !== '' && !nameLengthValid(r.name)).map((r) => r.key))
   // a renamed row that names an archived category restores it on submit
-  const revived = new Set(rows.flatMap((r) => (r.name.trim() === '' ? [] : [archivedNamed(r.type, r.name.trim())?.id ?? []].flat())))
+  const revived = new Set(submitted.flatMap((r) => (r.name.trim() === '' ? [] : [archivedNamed(r.type, r.name.trim())?.id ?? []].flat())))
   const finallyArchived = (c: ExistingCategory) => isArchived(c) && !revived.has(c.id)
   const keptExisting = existing.filter((c) => !finallyArchived(c)).length
   const canContinue = !pending && invalidName.size === 0 && keptExisting + normalized().length > 0
@@ -418,6 +455,8 @@ export function CategoriesStepBody({ onDone, onSkip, onImportResult }: StepBodyP
       initialRows={day0.draft?.categoryRows}
       initialIcons={day0.draft?.categoryIcons}
       initialOrder={day0.draft?.categoryOrder}
+      initialForm={day0.draft?.forms?.categories}
+      onFormChange={(form) => day0.saveForm('categories', form)}
       importLink={<ImportFileLink step="categories" onImportResult={onImportResult} />}
       pending={day0.pending || skipping}
       error={

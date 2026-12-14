@@ -917,6 +917,9 @@
       "left_return_by": "剩余{amount} · 请在{date}前归还",
       "monthly_to_finish": "每月约{amount}即可按时还清",
       "planned_extra": "计划提前还款",
+      "paid_total": "累计已还",
+      "interest_paid": "已还利息",
+      "principal_paid": "已还本金",
       "danger": {
         "title": "危险操作",
         "paid_off": "余额将清零，不再计算剩余还款。",
@@ -1216,7 +1219,8 @@
         "map_modal": {
           "header": "映射 {card}",
           "account": "账户",
-          "submit": "映射"
+          "submit": "映射",
+          "currency_warning": "此银行账户的货币为 {from}。金额将换算为该账户的货币 {to}。"
         },
         "mapped_toast": "已导入 {imported}，已匹配 {matched}，已跳过 {skipped}"
       },

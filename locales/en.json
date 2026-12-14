@@ -917,6 +917,9 @@
       "left_return_by": "{amount} left · return by {date}",
       "monthly_to_finish": "≈ {amount} a month to finish on time",
       "planned_extra": "Planned extra",
+      "paid_total": "Total paid",
+      "interest_paid": "Interest paid",
+      "principal_paid": "Principal paid",
       "danger": {
         "title": "Danger zone",
         "paid_off": "Sets what's owed to 0 and stops counting down the payments.",
@@ -1216,7 +1219,8 @@
         "map_modal": {
           "header": "Map {card}",
           "account": "Account",
-          "submit": "Map"
+          "submit": "Map",
+          "currency_warning": "This bank account is in {from}. Its amounts will be converted to {to}, the currency of this account."
         },
         "mapped_toast": "{imported} imported, {matched} matched, {skipped} skipped"
       },

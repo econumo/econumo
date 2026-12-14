@@ -917,6 +917,9 @@
       "left_return_by": "Nog {amount} · terugbetalen vóór {date}",
       "monthly_to_finish": "≈ {amount} per maand om op tijd af te lossen",
       "planned_extra": "Geplande vervroegde aflossingen",
+      "paid_total": "Totaal betaald",
+      "interest_paid": "Betaalde rente",
+      "principal_paid": "Afgelost",
       "danger": {
         "title": "Gevarenzone",
         "paid_off": "Het saldo wordt 0 en de betalingen worden niet meer berekend.",
@@ -1216,7 +1219,8 @@
         "map_modal": {
           "header": "{card} koppelen",
           "account": "Rekening",
-          "submit": "Koppelen"
+          "submit": "Koppelen",
+          "currency_warning": "Deze bankrekening is in {from}. De bedragen worden omgerekend naar {to}, de valuta van deze rekening."
         },
         "mapped_toast": "{imported} geïmporteerd, {matched} gematcht, {skipped} overgeslagen"
       },

@@ -917,6 +917,9 @@
       "left_return_by": "Faltam {amount} · devolver até {date}",
       "monthly_to_finish": "≈ {amount} por mês para terminar a tempo",
       "planned_extra": "Pagamentos antecipados planeados",
+      "paid_total": "Pago no total",
+      "interest_paid": "Juros pagos",
+      "principal_paid": "Capital amortizado",
       "danger": {
         "title": "Zona de perigo",
         "paid_off": "O saldo passa a 0 e a contagem dos pagamentos termina.",
@@ -1216,7 +1219,8 @@
         "map_modal": {
           "header": "Associar {card}",
           "account": "Conta",
-          "submit": "Associar"
+          "submit": "Associar",
+          "currency_warning": "Esta conta bancária está em {from}. Os montantes serão convertidos para {to}, a moeda desta conta."
         },
         "mapped_toast": "{imported} importadas, {matched} correspondidas, {skipped} ignoradas"
       },

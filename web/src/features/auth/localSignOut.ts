@@ -7,6 +7,7 @@ import { clearPersistedQueryCache } from '@/lib/queryPersist'
 import { hasToken, removeToken } from '@/lib/storage'
 import { clearConfig } from '@/features/appLock/config'
 import { clearAddTransactionLink } from '@/features/authserver/postLoginRedirect'
+import { clearAllDrafts } from '@/features/onboarding/draft'
 
 export async function signOutLocally(opts?: { keepPendingWrites?: boolean; keepAppLock?: boolean }): Promise<void> {
   // A sign-out without a session has no identity left to end: the sign-out or
@@ -18,6 +19,8 @@ export async function signOutLocally(opts?: { keepPendingWrites?: boolean; keepA
   endAppsSession(queryClient)
   endAuditSession(queryClient)
   clearAddTransactionLink()
+  // onboarding progress typed on this browser is never left for whoever signs in next
+  clearAllDrafts()
   if (!opts?.keepAppLock) {
     clearConfig()
   }

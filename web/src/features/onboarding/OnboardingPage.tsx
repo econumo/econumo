@@ -20,7 +20,7 @@ import { METRICS, trackEvent } from '@/lib/metrics'
 import { AccountsStepBody } from './AccountsStep'
 import { CategoriesStepBody } from './CategoriesStep'
 import { ConnectStep } from './ConnectStep'
-import { clearDraft } from './draft'
+import { finishDraft } from './draft'
 import { NotificationsStep } from './NotificationsStep'
 import { handoffPending as handoffPendingIn, onboardingProgress } from './onboardingProgress'
 import { ImportSetupStatus } from './ImportFileLink'
@@ -113,7 +113,7 @@ export function OnboardingPage() {
     completing.current = true
     try {
       await complete.mutateAsync(explicit ? { skipHandoff: true } : {})
-      if (userId) clearDraft(userId)
+      if (userId) finishDraft(userId)
       // a phone's home is the account list, which is where it starts its day, not the Plan
       navigate(isCompact && landing.current === RouterPage.PLAN ? RouterPage.HOME : landing.current)
     } catch (err) {

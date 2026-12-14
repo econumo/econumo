@@ -917,6 +917,9 @@
       "left_return_by": "Reste {amount} · à rembourser avant le {date}",
       "monthly_to_finish": "≈ {amount} par mois pour rembourser à temps",
       "planned_extra": "Remboursements anticipés prévus",
+      "paid_total": "Payé au total",
+      "interest_paid": "Intérêts payés",
+      "principal_paid": "Capital remboursé",
       "danger": {
         "title": "Zone de danger",
         "paid_off": "Le solde passe à 0 et le calcul des paiements s'arrête.",
@@ -1216,7 +1219,8 @@
         "map_modal": {
           "header": "Associer {card}",
           "account": "Compte",
-          "submit": "Associer"
+          "submit": "Associer",
+          "currency_warning": "Ce compte bancaire est en {from}. Ses montants seront convertis en {to}, la devise de ce compte."
         },
         "mapped_toast": "{imported} importées, {matched} rapprochées, {skipped} ignorées"
       },

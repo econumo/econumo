@@ -270,6 +270,18 @@ navigation (single-pane vs sidebar).
 - [ ] A freshly registered user's answers are saved: after
       Save and continue on Categories and Accounts, a reload keeps those steps checked
       and opens Budget & plan; finishing it completes onboarding.
+- [ ] A reload on Categories, Accounts or Budget & plan before Save and continue
+      brings back exactly what was typed or arranged: on Categories the order
+      after a drag, renamed, removed (all of them included) and added rows,
+      text left in "Add your own", icon picks and Archive / Restore on existing
+      categories; on Accounts typed rows (a blank one included), raw balance
+      text, a removed Cash row staying removed, currency and icon picks,
+      balances typed into existing accounts and Archive / Restore; on Budget &
+      plan the typed amounts, cleared and zeroed ones included. Save and
+      continue after the reload creates every row once (also after a save that
+      failed, then a reload and a retry). Completing onboarding or signing out
+      clears what was kept; another user signing in on the same browser starts
+      from the defaults.
 - [ ] 📱 A screen reader announces the page heading "Getting started" and each
       step with its state ("Categories, done", "Accounts, skipped"); each phone
       bar segment is a comfortable (24px tall) tap target.
@@ -2105,8 +2117,8 @@ Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fr
       not the "create a passphrase" form.
 - [ ] Connected page layout 📱: the sync card has the source name and last-synced time
       over a divider, then "Sync now" and, before the first sync, "From" with a calendar
-      date picker (a sheet on a phone); after it, "Syncs transactions since <date>" (3 days
-      before the last sync) with a "Change" link that opens the picker, back to the text
+      date picker (a sheet on a phone); after it, "Syncs transactions since <date>" (30 days
+      back, or 3 days before the last sync when that is earlier) with a "Change" link that opens the picker, back to the text
       after the next sync; "Import history" is a card row with a chevron (shown once a run
       exists); a bridge account with nothing queued shows its currency, not "0 to
       review"; only Reconnect and the red "Disconnect SimpleFIN" sit centered at the
@@ -2125,16 +2137,25 @@ Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fr
       toasts "{n} imported, {m} matched, {s} skipped"; the imported transactions
       carry the Imported badge and their provenance sheet names the SimpleFIN
       source.
-- [ ] Mapping a SimpleFIN account onto an account in another currency (USD bank →
-      EUR account) is refused with "The currency of this imported account does not
-      match the selected account."
+- [ ] Mapping a never-synced SimpleFIN account onto an account in another currency
+      (USD bank → EUR account): picking the EUR account shows "This bank account is in
+      USD. Its amounts will be converted to EUR, the currency of this account." under
+      the picker, and Map still maps; the first sync then imports converted amounts.
+      Picking a USD account, or a bank account that reports no currency, shows no
+      such line. 📱
+- [ ] Once that SimpleFIN account has synced, remapping it onto an account in another
+      currency is refused with "The currency of this imported account does not match
+      the selected account." (the dialog shows no conversion line then).
 - [ ] "Sync now" pulls new transactions for a mapped account; a fully completed
       run toasts "{n} imported, {m} matched" (a partial or failed run shows no
       toast — the run summary card is the only record of it).
 - [ ] Sync with a "From" date after today, or a range longer than 400 days, is
       accepted by the form (there is no client-side check) but rejected by the
       server (`import.sync_range_invalid`) and surfaced as a toast; "From"
-      (after "Change" once synced) defaults to 3 days before the last sync (30 days back before the first).
+      (after "Change" once synced) defaults to 30 days back, or to 3 days before the last
+      sync when that sync is older (a sync 2 days ago still syncs 30 days; one 50 days ago
+      syncs 53), never more than 399 days back. The sidebar's automatic sync uses the
+      same window.
 - [ ] Sync twice with the same window: the second run reports 0 imported, 0
       matched (exact duplicates are skipped) and the last-synced timestamp
       advances.
@@ -2385,8 +2406,13 @@ Run the section once with SimpleFIN on; run the items marked **(SimpleFIN off)**
       no request.
 - [ ] Mapping 📱: the "Map" button on Example's "Checking" (read aloud as "Map to account
       Checking"; the Inbox group's link reads "Map to account") opens the account picker and maps it
-      (USD account), Remap, Unmap and Ignore work as on SimpleFIN's page. Mapping onto an
-      account in another currency is refused with the currency message.
+      (USD account), Remap, Unmap and Ignore work as on SimpleFIN's page. Before the first
+      sync, picking an account in another currency (Example's USD "Checking" → a EUR
+      account) shows "This bank account is in USD. Its amounts will be converted to EUR,
+      the currency of this account." and still maps (the first sync imports 4.50 as the
+      converted amount); an ignored, never-synced account mapped instead warns the same
+      way. Once the account has synced, remapping onto another currency is refused with
+      the currency message.
 - [ ] Sync from the page 📱: Sync now on Example's page imports the mapped account's
       transactions and toasts "N imported, M matched"; the page then reads "Last synced …"
       and "Syncs transactions since <date>". A second sync of the same window imports 0.
@@ -4186,9 +4212,8 @@ a second budget member account in USD, before running these.
       The "Loan" card (no Edit button) lists first Balance today (the amount owed
       now · the rate in force, e.g. "CA$588,465.22 · 3.69%"; the amount alone for
       a Return-by-a-date debt; no such row once paid off), then Borrowed (the amount · the start
-      date), payment · repeats, next payment, Last payment, Paid extra and
-      Planned extra (no interest, Owed now, Left to pay or Currency row; interest
-      stays in the payments table). Last payment is where the budget's plans
+      date), payment · repeats, next payment, Last payment, Total paid, Interest paid, Principal paid, Paid extra and
+      Planned extra (no Owed now, Left to pay or Currency row). Last payment is where the budget's plans
       end the loan: plan an extra payment and it moves earlier, with
       "contract: <date>" beside it in grey; with no extras it is the
       contract's last payment date alone. Paid extra is what the payments went
@@ -4202,8 +4227,14 @@ a second budget member account in USD, before running these.
       until its day; with nothing extra it reads 0.00 (not hidden). Planned
       extra is what the budget plans above the regular payment from now on
       (0.00 with no plans); it appears only once the plans have loaded and
-      stays hidden offline with nothing loaded before;
-      below it the
+      stays hidden offline with nothing loaded before. Total paid,
+      Interest paid and Principal paid (before Paid extra) are the sums of the
+      payments dated up to today (Total paid = Interest paid + Principal
+      paid; with the payments $100.00 = $10.00 + $90.00 and $100.00 = $5.50 +
+      $94.50 they read $200.00, $15.50, $184.50; a future-dated payment is
+      listed below but not counted until its day; 0.00 with no payments); a
+      Return-by-a-date debt shows Total paid only and a debt not set up none
+      of them (its top card has "Paid so far"); below it the
       payments (Date / Payment / Interest / Principal / Balance, newest
       first; Balance is what was owed after that payment, the newest one
       matching the Balance tab's balance today when it is not dated after

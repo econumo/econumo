@@ -917,6 +917,9 @@
       "left_return_by": "Zostało {amount} · zwrot do {date}",
       "monthly_to_finish": "≈ {amount} miesięcznie, by zdążyć na czas",
       "planned_extra": "Zaplanowane nadpłaty",
+      "paid_total": "Zapłacono łącznie",
+      "interest_paid": "Zapłacone odsetki",
+      "principal_paid": "Spłacony kapitał",
       "danger": {
         "title": "Strefa niebezpieczna",
         "paid_off": "Saldo zostanie wyzerowane, a odliczanie płatności się zakończy.",
@@ -1216,7 +1219,8 @@
         "map_modal": {
           "header": "Przypisz {card}",
           "account": "Konto",
-          "submit": "Przypisz"
+          "submit": "Przypisz",
+          "currency_warning": "To konto bankowe jest w {from}. Kwoty zostaną przeliczone na {to}, walutę tego konta."
         },
         "mapped_toast": "zaimportowano: {imported}, dopasowano: {matched}, pominięto: {skipped}"
       },
