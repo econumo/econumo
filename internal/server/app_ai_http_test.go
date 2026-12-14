@@ -335,3 +335,56 @@ func TestAppAI_LogHoldsNoContent(t *testing.T) {
 		}
 	}
 }
+
+// Built from the config alone: with a decision model and no chat model only
+// decisions are offered, and the app client follows no redirect.
+func TestAppAI_ConfiguredClient(t *testing.T) {
+	var redirected, decided sync.Map
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		redirected.Store(r.URL.Path, true)
+	}))
+	t.Cleanup(target.Close)
+	redirect := false
+	var mu sync.Mutex
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		moved := redirect
+		mu.Unlock()
+		if moved {
+			http.Redirect(w, r, target.URL+"/elsewhere", http.StatusTemporaryRedirect)
+			return
+		}
+		decided.Store(r.URL.Path, true)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"answers":{"q":{"type":"noul","noul":0.25,"confidence":0.5}}}`)
+	}))
+	t.Cleanup(provider.Close)
+
+	r := &aiRig{provider: &aiRigProvider{}}
+	r.appRig = newAppRig(t, dbtest.New(t), func(c *config.Config, _ *Seams) {
+		c.AIDecisionsEnabled, c.AIDecisionsURL, c.AIDecisionModel, c.AIDialect = true, provider.URL+"/decisions", "decider", config.AIDialectOpenRouter
+	})
+	r.fetcher.setAI(true)
+	if _, err := r.auth.RefreshApp(context.Background(), r.notes); err != nil {
+		t.Fatal(err)
+	}
+	r.srv = httptest.NewServer(r.h)
+	t.Cleanup(r.srv.Close)
+	token := r.aiToken(t, "configured@example.test")
+
+	wantAIReply(t, "ask without a chat model", r.postString(t, middleware.AppAskAIPath, token, aiAskBody), 400, errs.CodeAuthServerAppAIUnavailable)
+	a := r.postString(t, middleware.AppDecideAIPath, token, aiDecideBody)
+	if a.status != 200 || !strings.Contains(a.body, `"q":{"type":"yesno","value":0.25,"confidence":0.5}`) {
+		t.Fatalf("decision: %d %s", a.status, a.body)
+	}
+	if _, ok := decided.Load("/decisions"); !ok {
+		t.Fatal("the decision did not reach the provider")
+	}
+	mu.Lock()
+	redirect = true
+	mu.Unlock()
+	wantAIReply(t, "redirected decision", r.postString(t, middleware.AppDecideAIPath, token, aiDecideBody), 400, errs.CodeAuthServerAppAIFailed)
+	if _, ok := redirected.Load("/elsewhere"); ok {
+		t.Fatal("the redirect was followed")
+	}
+}
