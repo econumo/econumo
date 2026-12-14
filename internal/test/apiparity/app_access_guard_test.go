@@ -287,7 +287,8 @@ func TestGuard_AppReachableCount(t *testing.T) {
 // The app-only routes act as the calling app, so every credential that is not
 // an app token of a current approval is refused with the frozen 401: a
 // session, personal tokens, an mcp token and a redirect-flow read token, even
-// one of the same embeddable client.
+// one of the same embeddable client. It covers the whole stack, middleware and
+// handlers; the middleware rule alone is pinned by TestAuth_AppPermissionAdmission.
 func TestGuard_AppOnlyRoutesRefuseOtherCredentials(t *testing.T) {
 	db := dbtest.NewSQLite(t)
 	h := NewHarness(t, db)

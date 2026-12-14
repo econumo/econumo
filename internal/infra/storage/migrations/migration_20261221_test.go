@@ -29,6 +29,11 @@ const (
 	agReadTok   = "00000000-0000-4000-8000-0000000003e2"
 	agWriteTok  = "00000000-0000-4000-8000-0000000003e3"
 	agAppTok    = "00000000-0000-4000-8000-0000000003e5"
+	agOdd       = "00000000-0000-4000-8000-0000000003d7"
+	agOddApp    = "00000000-0000-4000-8000-0000000003d8"
+	agOddTok    = "00000000-0000-4000-8000-0000000003e7"
+	agProbeCli  = "00000000-0000-4000-8000-0000000003b3"
+	agProbeUser = "00000000-0000-4000-8000-0000000003a2"
 )
 
 func TestMigration20261221_BindsGrantsToApprovals(t *testing.T) {
@@ -56,6 +61,22 @@ func TestMigration20261221_BindsGrantsToApprovals(t *testing.T) {
 	var leftovers int
 	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE name LIKE '%_new' OR sql LIKE '%_new %'`).Scan(&leftovers); err != nil || leftovers != 0 {
 		t.Fatalf("a rebuild table left in the schema: %d, err %v", leftovers, err)
+	}
+	var fks []string
+	rows, err := db.QueryContext(ctx, `SELECT "table", "from", "to", on_delete FROM pragma_foreign_key_list('oauth_authorization_codes') ORDER BY "from"`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var table, from, to, onDelete string
+		if err := rows.Scan(&table, &from, &to, &onDelete); err != nil {
+			t.Fatal(err)
+		}
+		fks = append(fks, from+" -> "+table+"."+to+" "+onDelete)
+	}
+	rows.Close()
+	if want := []string{"client_id -> oauth_clients.id CASCADE", "user_id -> users.id CASCADE"}; !slices.Equal(fks, want) {
+		t.Fatalf("foreign keys of oauth_authorization_codes: %v, want %v", fks, want)
 	}
 	got := indexDefinitions(t, db, `SELECT sql FROM sqlite_master
 		WHERE type = 'index' AND tbl_name = 'oauth_authorization_codes' AND sql IS NOT NULL ORDER BY name`)
@@ -112,6 +133,9 @@ func checkAppGrants(t *testing.T, db *sql.DB, rebind func(string) string, migrat
 	grant(agWrite, agNotes, "write", nil)
 	grant(agDeadWrite, agNotes, "write", "2026-12-02 10:00:00")
 	grant(agAppRead, agNotes, "read", nil)
+	// Hand-edited rows: a scope nothing mints, and app before grants had an approval.
+	grant(agOdd, agPlain, "admin", nil)
+	grant(agOddApp, agNotes, "app", nil)
 	token := func(id, grantID, scope string) {
 		mustExec(`INSERT INTO access_tokens (id, user_id, kind, token_hash, scope, created_at, last_used_at, expires_at, grant_id)
 			VALUES (?, ?, 'oauth', ?, ?, `+ts+`, `+ts+`, '2099-01-01 00:00:00', ?)`, id, agUser, "hash-"+id, scope, grantID)
@@ -120,6 +144,7 @@ func checkAppGrants(t *testing.T, db *sql.DB, rebind func(string) string, migrat
 	token(agReadTok, agRead, "read")
 	token(agWriteTok, agWrite, "write")
 	token(agAppTok, agAppRead, "read")
+	token(agOddTok, agOdd, "mcp")
 	code := func(hash, clientID, scope string, approval any) {
 		mustExec(`INSERT INTO oauth_authorization_codes (code_hash, client_id, user_id, redirect_uri, code_challenge, resource,
 			credentials_generation, created_at, expires_at, scope, approval_id)
@@ -142,12 +167,34 @@ func checkAppGrants(t *testing.T, db *sql.DB, rebind func(string) string, migrat
 		`SELECT COUNT(*) FROM access_tokens WHERE id = '` + agReadTok + `' AND revoked_at IS NULL`:                                        1,
 		`SELECT COUNT(*) FROM access_tokens WHERE id = '` + agWriteTok + `' AND revoked_at IS NOT NULL`:                                   1,
 		`SELECT COUNT(*) FROM access_tokens WHERE id = '` + agAppTok + `' AND revoked_at IS NOT NULL`:                                     1,
+		`SELECT COUNT(*) FROM oauth_grants WHERE id = '` + agOdd + `' AND revoked_at IS NOT NULL AND scope = 'mcp'`:                       1,
+		`SELECT COUNT(*) FROM oauth_grants WHERE id = '` + agOddApp + `' AND revoked_at IS NOT NULL AND scope = 'mcp'`:                    1,
+		`SELECT COUNT(*) FROM access_tokens WHERE id = '` + agOddTok + `' AND revoked_at IS NOT NULL`:                                     1,
 		`SELECT COUNT(*) FROM oauth_authorization_codes WHERE code_hash = 'app-code'`:                                                     0,
 		`SELECT COUNT(*) FROM oauth_authorization_codes WHERE code_hash = 'plain-code' AND scope = 'read' AND approval_id IS NULL`:        1,
 	} {
 		if n := count(q); n != want {
 			t.Errorf("%s = %d, want %d", q, n, want)
 		}
+	}
+
+	// The rebuilt codes table kept both foreign keys: a code goes with its
+	// client and with its user.
+	client(agProbeCli, nil)
+	mustExec(`INSERT INTO users (id, identifier, email, name, avatar, password, salt, algorithm, created_at, updated_at, is_active)
+		VALUES (?, ?, ?, 'P', 'face:sky', 'x', 's', 'argon2id', `+ts+`, `+ts+`, TRUE)`, agProbeUser, agProbeUser, "probe@x.test")
+	probeCode := func(hash, clientID, userID string) {
+		mustExec(`INSERT INTO oauth_authorization_codes (code_hash, client_id, user_id, redirect_uri, code_challenge, resource,
+			credentials_generation, created_at, expires_at, scope, approval_id)
+			VALUES (?, ?, ?, 'https://c.test/cb', 'c', 'https://x.test/mcp', 1, `+ts+`, '2099-01-01 00:00:00', 'mcp', NULL)`,
+			hash, clientID, userID)
+	}
+	probeCode("cascade-client", agProbeCli, agUser)
+	probeCode("cascade-user", agPlain, agProbeUser)
+	mustExec(`DELETE FROM oauth_clients WHERE id = ?`, agProbeCli)
+	mustExec(`DELETE FROM users WHERE id = ?`, agProbeUser)
+	if n := count(`SELECT COUNT(*) FROM oauth_authorization_codes WHERE code_hash IN ('cascade-client', 'cascade-user')`); n != 0 {
+		t.Errorf("%d codes outlived their client or user", n)
 	}
 
 	codeErr := func(scope string, approval any) error {
