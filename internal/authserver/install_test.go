@@ -749,6 +749,34 @@ func TestApproveApp_GrantingNotificationsLaterIsANewApprovalKeepingGrants(t *tes
 	}
 }
 
+func TestApproveApp_NewApprovalRevokesTheOldApprovalsAppGrants(t *testing.T) {
+	a := newAppsFixture(t)
+	alerts := a.globalAlerts(t)
+	if _, err := a.s.ApproveApp(ctx, a.user, session, alertsApproval(alerts, false)); err != nil {
+		t.Fatal(err)
+	}
+	old := insertAppGrant(t, a.s, a.user, alerts)
+	redirect := insertGrant(t, a.s, a.user, alerts, a.s.clock.Now(), nil)
+	if _, err := a.s.ApproveApp(ctx, a.user, session, alertsApproval(alerts, true)); err != nil {
+		t.Fatal(err)
+	}
+	if !isRevoked(t, a.s, old) {
+		t.Fatal("the previous approval's app grant stays unrevoked")
+	}
+	if isRevoked(t, a.s, redirect) {
+		t.Fatal("the redirect-flow grant was revoked")
+	}
+	listed, err := a.s.repo.ListUnrevokedGrants(ctx, a.user)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, g := range listed {
+		if g.Grant.ID.Equal(old) {
+			t.Fatal("the previous approval's app grant is still listed")
+		}
+	}
+}
+
 func TestApproveApp_WithdrawingNotificationsIsANewApproval(t *testing.T) {
 	a := newAppsFixture(t)
 	alerts := a.globalAlerts(t)

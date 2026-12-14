@@ -540,12 +540,36 @@ func (s *Service) ApproveApp(ctx context.Context, userID, tokenID vo.Id, req mod
 		if err := s.dropAppNotifications(ctx, id, &userID); err != nil {
 			return err
 		}
+		if in != nil && in.ApprovalID != nil {
+			if err := s.revokeUserAppGrants(ctx, userID, id); err != nil {
+				return err
+			}
+		}
 		return s.repo.UpsertApprovedInstall(ctx, newApproval(userID, id, asks, granted, s.clock.Now().UTC()))
 	})
 	if err != nil {
 		return model.AppView{}, err
 	}
 	return s.viewApp(ctx, userID, id)
+}
+
+// revokeUserAppGrants revokes the user's app grants of the client before a new
+// approval replaces the one they are bound to: they could no longer act, but
+// would stay listed in Connected apps and counted against the user's grant cap
+// until idle. Redirect-flow grants are not bound to an approval and stay.
+func (s *Service) revokeUserAppGrants(ctx context.Context, userID, clientID vo.Id) error {
+	grants, err := s.repo.ListUnrevokedGrants(ctx, userID)
+	if err != nil {
+		return err
+	}
+	var app []model.OAuthGrant
+	for _, g := range grants {
+		if g.Grant.ClientID.Equal(clientID) && g.Grant.Scope == model.TokenScopeApp {
+			app = append(app, g.Grant)
+		}
+	}
+	_, err = s.revokeGrants(ctx, clientID, &userID, app, s.clock.Now())
+	return err
 }
 
 // SetAppOrder drops the ids of apps the user does not see.

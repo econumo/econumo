@@ -65,7 +65,9 @@ unless `ECONUMO_APPS=true` (see Configuration switches below).
   set means an app grant, NULL a redirect-flow one). The exchange refuses a code whose
   approval is no longer current, the gate admits an app token only while its grant's
   `approval_id` is the install's current one (`GrantApp.Current`; else the frozen 401), and
-  the refresh answers `invalid_grant` then. The granted set is read from the install row on
+  the refresh answers `invalid_grant` then. An `approve-app` that mints a new `approval_id`
+  revokes the user's app grants of that client in its transaction (redirect-flow grants
+  stay), so they leave Connected apps and the grant cap at once. The granted set is read from the install row on
   every request, so `set-app-permissions` acts at once with no new token. Every session app
   route takes only a live `session` token (`IsLiveSession`, checked before the
   disabled-server check); the three app-only routes take only an app grant's token.
