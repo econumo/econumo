@@ -1135,6 +1135,59 @@ func TestInstall_NotifySwitches(t *testing.T) {
 	check("uninstalled", true, true, nil)
 }
 
+func TestInstall_SetGrantedPermissions(t *testing.T) {
+	e := newAppsEnv(t)
+	user := vo.MustParseId(userA)
+	client := e.client(nil, true)
+	e.setApp(client, testApp("https://reports.test", nil, e.now), nil)
+	perms := model.AppPermissions{Origin: "https://reports.test", Requested: "notifications read"}
+	approval, t0 := vo.NewId(), e.now
+	if err := e.r.UpsertApprovedInstall(e.ctx, &model.OAuthAppInstall{UserID: user, ClientID: client, State: model.AppInstallApproved,
+		Approved: &perms, Granted: perms.Requested, ApprovalID: &approval, ApprovedAt: &t0, NotifySendSince: &t0,
+		CreatedAt: e.now, UpdatedAt: e.now}); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := e.r.SetNotifySwitches(e.ctx, user, client, false, false, t0, e.now); err != nil || n != 1 {
+		t.Fatalf("switches off = %d %v", n, err)
+	}
+	check := func(step string, granted model.PermissionSet, send, dot bool, since time.Time) {
+		t.Helper()
+		got, err := e.r.GetInstall(e.ctx, user, client)
+		if err != nil {
+			t.Fatalf("%s: %v", step, err)
+		}
+		if got.Granted != granted || got.NotifySend != send || got.NotifyDot != dot || got.NotifySendSince == nil ||
+			!got.NotifySendSince.Equal(since) || !got.ApprovalID.Equal(approval) {
+			t.Fatalf("%s: %+v since %v, want %q %v %v %v", step, got, got.NotifySendSince, granted, send, dot, since)
+		}
+	}
+	set := func(approvalID vo.Id, granted model.PermissionSet, since *time.Time) int64 {
+		t.Helper()
+		n, err := e.r.SetGrantedPermissions(e.ctx, user, client, approvalID, granted, since, e.now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	read := model.NewPermissionSet(model.PermissionRead)
+
+	if n := set(vo.NewId(), read, nil); n != 0 {
+		t.Fatalf("another approval id = %d rows, want 0", n)
+	}
+	check("another approval id", perms.Requested, false, false, t0)
+
+	if n := set(approval, read, nil); n != 1 {
+		t.Fatalf("withdraw = %d rows", n)
+	}
+	check("withdraw, no since", read, false, false, t0)
+
+	t1 := t0.Add(time.Minute)
+	if n := set(approval, perms.Requested, &t1); n != 1 {
+		t.Fatalf("grant = %d rows", n)
+	}
+	check("grant with a since", perms.Requested, true, true, t1)
+}
+
 func TestRepo_ListGrantedClientIDs(t *testing.T) {
 	e := newAppsEnv(t)
 	const userB = "22222222-2222-2222-2222-222222222222"
