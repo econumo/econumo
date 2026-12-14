@@ -9,6 +9,16 @@ import (
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
+// legacyScope is the token scope an approval mints until tokens carry the
+// granted set itself: never more than was granted, so write only with both
+// write and import (what scope write reaches), read otherwise.
+func legacyScope(granted model.PermissionSet) model.TokenScope {
+	if granted.Has(model.PermissionWrite) && granted.Has(model.PermissionImport) {
+		return model.TokenScopeWrite
+	}
+	return model.TokenScopeRead
+}
+
 func appNotApproved() error {
 	return coded("This app needs your approval before it can open.", errs.CodeAuthServerAppNotApproved)
 }
@@ -80,13 +90,13 @@ func (s *Service) IssueAppCode(ctx context.Context, userID, tokenID vo.Id, req m
 			}
 		}
 		if in == nil || in.ApprovalID == nil || in.Approved == nil || in.Approved.Origin != req.Origin ||
-			!in.Covers(c.App.Manifest.Permissions(c.App.Origin)) {
+			!in.Covers(c.App.Manifest.Asks(c.App.Origin)) {
 			return appNotApproved()
 		}
 		now := s.clock.Now().UTC()
 		return s.repo.InsertCode(ctx, &model.OAuthAuthorizationCode{
 			CodeHash: hash, ClientID: id, UserID: userID, RedirectURI: in.Approved.Origin, CodeChallenge: req.CodeChallenge,
-			Resource: s.ResourceURL(), Scope: in.Approved.Access, CredentialsGeneration: gen, CreatedAt: now,
+			Resource: s.ResourceURL(), Scope: legacyScope(in.Granted), CredentialsGeneration: gen, CreatedAt: now,
 			ExpiresAt: now.Add(CodeTTL), ApprovalID: in.ApprovalID,
 		})
 	})

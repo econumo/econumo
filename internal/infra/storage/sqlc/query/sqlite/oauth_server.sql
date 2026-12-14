@@ -7,7 +7,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?);
 -- name: GetOAuthClient :one
 SELECT c.id, c.name, c.redirect_uris, c.secret_hash, c.created_at, c.last_used_at, c.owner_user_id, c.is_global, c.app_origin,
        a.manifest AS app_manifest, a.logo_type AS app_logo_type, a.fetched_at AS app_manifest_fetched_at, a.checked_at AS app_manifest_checked_at,
-       a.preinstall_origin AS app_preinstall_origin, a.preinstall_access AS app_preinstall_access, a.preinstall_notifications_requested AS app_preinstall_notifications_requested, a.preinstall_notifications_granted AS app_preinstall_notifications_granted, a.preinstalled_at AS app_preinstalled_at
+       a.preinstall_origin AS app_preinstall_origin, a.preinstall_requested AS app_preinstall_requested, a.preinstall_granted AS app_preinstall_granted, a.preinstalled_at AS app_preinstalled_at
 FROM oauth_clients c LEFT JOIN oauth_apps a ON a.client_id = c.id WHERE c.id = ?;
 
 -- name: MarkOAuthClientUsed :exec
@@ -112,7 +112,7 @@ UPDATE oauth_clients SET owner_user_id = ? WHERE id = ? AND is_global = false AN
 -- name: ListOAuthClients :many
 SELECT c.id, c.name, c.redirect_uris, c.secret_hash, c.created_at, c.last_used_at, c.owner_user_id, c.is_global, c.app_origin,
        a.manifest AS app_manifest, a.logo_type AS app_logo_type, a.fetched_at AS app_manifest_fetched_at, a.checked_at AS app_manifest_checked_at,
-       a.preinstall_origin AS app_preinstall_origin, a.preinstall_access AS app_preinstall_access, a.preinstall_notifications_requested AS app_preinstall_notifications_requested, a.preinstall_notifications_granted AS app_preinstall_notifications_granted, a.preinstalled_at AS app_preinstalled_at
+       a.preinstall_origin AS app_preinstall_origin, a.preinstall_requested AS app_preinstall_requested, a.preinstall_granted AS app_preinstall_granted, a.preinstalled_at AS app_preinstalled_at
 FROM oauth_clients c LEFT JOIN oauth_apps a ON a.client_id = c.id ORDER BY c.created_at, c.id;
 
 -- name: UpdateGlobalOAuthClient :execrows
@@ -192,13 +192,13 @@ SELECT DISTINCT app_origin, is_global FROM oauth_clients WHERE app_origin IS NOT
 -- name: ListVisibleOAuthApps :many
 SELECT c.id, c.name, c.redirect_uris, c.secret_hash, c.created_at, c.last_used_at, c.owner_user_id, c.is_global, c.app_origin,
        a.manifest AS app_manifest, a.logo_type AS app_logo_type, a.fetched_at AS app_manifest_fetched_at, a.checked_at AS app_manifest_checked_at, a.logo AS app_logo,
-       a.preinstall_origin AS app_preinstall_origin, a.preinstall_access AS app_preinstall_access, a.preinstall_notifications_requested AS app_preinstall_notifications_requested, a.preinstall_notifications_granted AS app_preinstall_notifications_granted, a.preinstalled_at AS app_preinstalled_at,
-       i.state AS install_state, i.approved_origin AS install_approved_origin, i.approved_access AS install_approved_access,
-       i.approved_notifications AS install_approved_notifications, i.approval_id AS install_approval_id,
+       a.preinstall_origin AS app_preinstall_origin, a.preinstall_requested AS app_preinstall_requested, a.preinstall_granted AS app_preinstall_granted, a.preinstalled_at AS app_preinstalled_at,
+       i.state AS install_state, i.approved_origin AS install_approved_origin, i.requested_permissions AS install_requested_permissions,
+       i.granted_permissions AS install_granted_permissions, i.approval_id AS install_approval_id,
        i.approved_at AS install_approved_at, i.launcher_text AS install_launcher_text,
        i.created_at AS install_created_at, i.updated_at AS install_updated_at,
        i.notify_send AS install_notify_send, i.notify_dot AS install_notify_dot, i.notify_send_since AS install_notify_send_since,
-       i.approved_by_operator AS install_approved_by_operator, i.operator_notifications_requested AS install_operator_notifications_requested
+       i.approved_by_operator AS install_approved_by_operator
 FROM oauth_clients c
 LEFT JOIN oauth_apps a ON a.client_id = c.id
 LEFT JOIN oauth_app_installs i ON i.client_id = c.id AND i.user_id = ?
@@ -208,13 +208,13 @@ ORDER BY c.created_at, c.id;
 -- name: GetVisibleOAuthApp :one
 SELECT c.id, c.name, c.redirect_uris, c.secret_hash, c.created_at, c.last_used_at, c.owner_user_id, c.is_global, c.app_origin,
        a.manifest AS app_manifest, a.logo_type AS app_logo_type, a.fetched_at AS app_manifest_fetched_at, a.checked_at AS app_manifest_checked_at, a.logo AS app_logo,
-       a.preinstall_origin AS app_preinstall_origin, a.preinstall_access AS app_preinstall_access, a.preinstall_notifications_requested AS app_preinstall_notifications_requested, a.preinstall_notifications_granted AS app_preinstall_notifications_granted, a.preinstalled_at AS app_preinstalled_at,
-       i.state AS install_state, i.approved_origin AS install_approved_origin, i.approved_access AS install_approved_access,
-       i.approved_notifications AS install_approved_notifications, i.approval_id AS install_approval_id,
+       a.preinstall_origin AS app_preinstall_origin, a.preinstall_requested AS app_preinstall_requested, a.preinstall_granted AS app_preinstall_granted, a.preinstalled_at AS app_preinstalled_at,
+       i.state AS install_state, i.approved_origin AS install_approved_origin, i.requested_permissions AS install_requested_permissions,
+       i.granted_permissions AS install_granted_permissions, i.approval_id AS install_approval_id,
        i.approved_at AS install_approved_at, i.launcher_text AS install_launcher_text,
        i.created_at AS install_created_at, i.updated_at AS install_updated_at,
        i.notify_send AS install_notify_send, i.notify_dot AS install_notify_dot, i.notify_send_since AS install_notify_send_since,
-       i.approved_by_operator AS install_approved_by_operator, i.operator_notifications_requested AS install_operator_notifications_requested
+       i.approved_by_operator AS install_approved_by_operator
 FROM oauth_clients c
 LEFT JOIN oauth_apps a ON a.client_id = c.id
 LEFT JOIN oauth_app_installs i ON i.client_id = c.id AND i.user_id = ?
@@ -228,7 +228,7 @@ ORDER BY created_at, id;
 -- name: FindUserOAuthAppByOrigin :one
 SELECT c.id, c.name, c.redirect_uris, c.secret_hash, c.created_at, c.last_used_at, c.owner_user_id, c.is_global, c.app_origin,
        a.manifest AS app_manifest, a.logo_type AS app_logo_type, a.fetched_at AS app_manifest_fetched_at, a.checked_at AS app_manifest_checked_at,
-       a.preinstall_origin AS app_preinstall_origin, a.preinstall_access AS app_preinstall_access, a.preinstall_notifications_requested AS app_preinstall_notifications_requested, a.preinstall_notifications_granted AS app_preinstall_notifications_granted, a.preinstalled_at AS app_preinstalled_at
+       a.preinstall_origin AS app_preinstall_origin, a.preinstall_requested AS app_preinstall_requested, a.preinstall_granted AS app_preinstall_granted, a.preinstalled_at AS app_preinstalled_at
 FROM oauth_clients c
 LEFT JOIN oauth_apps a ON a.client_id = c.id
 WHERE c.app_origin = ? AND (c.is_global = true OR c.owner_user_id = ?)
@@ -246,21 +246,21 @@ LEFT JOIN oauth_apps a ON a.client_id = c.id
 WHERE g.id = ?;
 
 -- name: GetOAuthAppInstall :one
-SELECT user_id, client_id, state, approved_origin, approved_access, approved_notifications, approval_id, approved_at, launcher_text, created_at, updated_at, notify_send, notify_dot, notify_send_since,
-       approved_by_operator, operator_notifications_requested
+SELECT user_id, client_id, state, approved_origin, approval_id, approved_at, launcher_text, created_at, updated_at, notify_send, notify_dot, notify_send_since,
+       approved_by_operator, requested_permissions, granted_permissions
 FROM oauth_app_installs WHERE user_id = ? AND client_id = ?;
 
 -- name: UpsertApprovedOAuthAppInstall :exec
 -- Re-approving under the same approval id keeps the app's launcher text and
 -- notification switches; a new approval starts without a launcher text, with
 -- both switches on and Send bounded by the given time.
-INSERT INTO oauth_app_installs (user_id, client_id, state, approved_origin, approved_access, approved_notifications, approval_id, approved_at, launcher_text, created_at, updated_at, notify_send_since, approved_by_operator, operator_notifications_requested)
-VALUES (?, ?, 'approved', ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?)
+INSERT INTO oauth_app_installs (user_id, client_id, state, approved_origin, requested_permissions, granted_permissions, approval_id, approved_at, launcher_text, created_at, updated_at, notify_send_since, approved_by_operator)
+VALUES (?, ?, 'approved', ?, ?, ?, ?, ?, '', ?, ?, ?, ?)
 ON CONFLICT (user_id, client_id) DO UPDATE SET
     state = 'approved',
     approved_origin = excluded.approved_origin,
-    approved_access = excluded.approved_access,
-    approved_notifications = excluded.approved_notifications,
+    requested_permissions = excluded.requested_permissions,
+    granted_permissions = excluded.granted_permissions,
     launcher_text = CASE WHEN oauth_app_installs.approval_id = excluded.approval_id THEN oauth_app_installs.launcher_text ELSE '' END,
     notify_send = CASE WHEN oauth_app_installs.approval_id = excluded.approval_id THEN oauth_app_installs.notify_send ELSE true END,
     notify_dot = CASE WHEN oauth_app_installs.approval_id = excluded.approval_id THEN oauth_app_installs.notify_dot ELSE true END,
@@ -268,14 +268,13 @@ ON CONFLICT (user_id, client_id) DO UPDATE SET
     approval_id = excluded.approval_id,
     approved_at = excluded.approved_at,
     approved_by_operator = excluded.approved_by_operator,
-    operator_notifications_requested = excluded.operator_notifications_requested,
     updated_at = excluded.updated_at;
 
 -- name: InsertOperatorOAuthAppInstall :execrows
 -- An approval from the operator's, only for a user with no install row: one
 -- the user uninstalled or must approve again is never overwritten.
-INSERT INTO oauth_app_installs (user_id, client_id, state, approved_origin, approved_access, approved_notifications, approval_id, approved_at, launcher_text, created_at, updated_at, notify_send_since, approved_by_operator, operator_notifications_requested)
-VALUES (?, ?, 'approved', ?, ?, ?, ?, ?, '', ?, ?, ?, true, ?)
+INSERT INTO oauth_app_installs (user_id, client_id, state, approved_origin, requested_permissions, granted_permissions, approval_id, approved_at, launcher_text, created_at, updated_at, notify_send_since, approved_by_operator)
+VALUES (?, ?, 'approved', ?, ?, ?, ?, ?, '', ?, ?, ?, true)
 ON CONFLICT (user_id, client_id) DO NOTHING;
 
 -- name: SetOAuthAppInstallUninstalled :exec
@@ -284,8 +283,8 @@ VALUES (?, ?, 'uninstalled', '', ?, ?)
 ON CONFLICT (user_id, client_id) DO UPDATE SET
     state = 'uninstalled',
     approved_origin = NULL,
-    approved_access = NULL,
-    approved_notifications = false,
+    requested_permissions = NULL,
+    granted_permissions = NULL,
     approval_id = NULL,
     approved_at = NULL,
     launcher_text = '',
@@ -293,7 +292,6 @@ ON CONFLICT (user_id, client_id) DO UPDATE SET
     notify_dot = true,
     notify_send_since = NULL,
     approved_by_operator = false,
-    operator_notifications_requested = false,
     updated_at = excluded.updated_at;
 
 -- name: ReinstallOAuthAppInstall :execrows
@@ -307,8 +305,8 @@ DELETE FROM oauth_app_installs WHERE client_id = ? AND state = 'approved';
 -- name: RequireClientUserOAuthAppConsent :execrows
 UPDATE oauth_app_installs SET state = 'consent_required',
     approved_origin = NULL,
-    approved_access = NULL,
-    approved_notifications = false,
+    requested_permissions = NULL,
+    granted_permissions = NULL,
     approval_id = NULL,
     approved_at = NULL,
     launcher_text = '',
@@ -316,15 +314,14 @@ UPDATE oauth_app_installs SET state = 'consent_required',
     notify_dot = true,
     notify_send_since = NULL,
     approved_by_operator = false,
-    operator_notifications_requested = false,
     updated_at = ?
 WHERE client_id = ? AND user_id = ? AND state = 'approved';
 
 -- name: RequireUserOAuthAppConsent :execrows
 UPDATE oauth_app_installs SET state = 'consent_required',
     approved_origin = NULL,
-    approved_access = NULL,
-    approved_notifications = false,
+    requested_permissions = NULL,
+    granted_permissions = NULL,
     approval_id = NULL,
     approved_at = NULL,
     launcher_text = '',
@@ -332,18 +329,17 @@ UPDATE oauth_app_installs SET state = 'consent_required',
     notify_dot = true,
     notify_send_since = NULL,
     approved_by_operator = false,
-    operator_notifications_requested = false,
     updated_at = ?
 WHERE user_id = ? AND state = 'approved';
 
 -- name: SetOAuthAppPreinstall :execrows
-UPDATE oauth_apps SET preinstall_origin = ?, preinstall_access = ?, preinstall_notifications_requested = ?,
-    preinstall_notifications_granted = ?, preinstalled_at = ?
+UPDATE oauth_apps SET preinstall_origin = ?, preinstall_requested = ?, preinstall_granted = ?,
+    preinstalled_at = ?
 WHERE client_id = ?;
 
 -- name: ClearOAuthAppPreinstall :execrows
-UPDATE oauth_apps SET preinstall_origin = NULL, preinstall_access = NULL, preinstall_notifications_requested = false,
-    preinstall_notifications_granted = false, preinstalled_at = NULL
+UPDATE oauth_apps SET preinstall_origin = NULL, preinstall_requested = NULL, preinstall_granted = NULL,
+    preinstalled_at = NULL
 WHERE client_id = ? AND preinstalled_at IS NOT NULL;
 
 -- name: ListApprovedOAuthAppInstallUsers :many

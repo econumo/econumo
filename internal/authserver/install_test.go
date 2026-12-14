@@ -99,7 +99,7 @@ func (a appsFixture) globalNotes(t *testing.T) vo.Id {
 
 func (a appsFixture) installCalendar(t *testing.T, user vo.Id) vo.Id {
 	t.Helper()
-	v, err := a.s.InstallApp(ctx, user, session, model.InstallAppRequest{URL: calendarOrigin, Access: "read"})
+	v, err := a.s.InstallApp(ctx, user, session, model.InstallAppRequest{URL: calendarOrigin, Permissions: []string{"read"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +107,7 @@ func (a appsFixture) installCalendar(t *testing.T, user vo.Id) vo.Id {
 }
 
 func notesApproval() model.ApproveAppRequest {
-	return model.ApproveAppRequest{Origin: notesOrigin, Access: "write"}
+	return model.ApproveAppRequest{Origin: notesOrigin, Permissions: []string{"read", "write", "import"}}
 }
 
 func approveReq(id vo.Id, r model.ApproveAppRequest) model.ApproveAppRequest {
@@ -145,7 +145,7 @@ func TestAppRoutes_RefuseNonSession(t *testing.T) {
 			return err
 		},
 		"install": func() error {
-			_, err := a.s.InstallApp(ctx, a.user, pat, model.InstallAppRequest{URL: calendarOrigin, Access: "read"})
+			_, err := a.s.InstallApp(ctx, a.user, pat, model.InstallAppRequest{URL: calendarOrigin, Permissions: []string{"read"}})
 			return err
 		},
 		"install-by-id": func() error {
@@ -217,7 +217,7 @@ func TestListUserApps_LocalizedOrderedAndUninstalledListed(t *testing.T) {
 		t.Fatalf("order %v, want %v", ids, want)
 	}
 	n := views[1]
-	if n.Name != "Заметки" || !n.IsGlobal || !n.IsInstalled || n.IsApproved || n.Access != "write" || n.Origin != notesOrigin || n.Page != "/" {
+	if n.Name != "Заметки" || !n.IsGlobal || !n.IsInstalled || n.IsApproved || !slices.Equal(n.Permissions, []string{"read", "write", "import"}) || len(n.Granted) != 0 || n.Origin != notesOrigin || n.Page != "/" {
 		t.Fatalf("notes %+v", n)
 	}
 	if !strings.HasPrefix(n.Logo, "data:image/png;base64,") {
@@ -267,7 +267,7 @@ func TestPreviewApp_DisabledInstall(t *testing.T) {
 	if !hasCode(err, errs.CodeAuthServerAppInstallDisabled) {
 		t.Fatalf("preview: %v", err)
 	}
-	_, err = a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{URL: calendarOrigin, Access: "read"})
+	_, err = a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{URL: calendarOrigin, Permissions: []string{"read"}})
 	if !hasCode(err, errs.CodeAuthServerAppInstallDisabled) {
 		t.Fatalf("install: %v", err)
 	}
@@ -296,7 +296,7 @@ func TestPreviewApp_MapsFetchErrors(t *testing.T) {
 func TestPreviewApp_ReportsExisting(t *testing.T) {
 	a := newAppsFixture(t)
 	res, err := a.s.PreviewApp(ctx, a.user, session, model.PreviewAppRequest{URL: calendarOrigin})
-	if err != nil || res.ExistingID != "" || res.Name != "Calendar" || res.Access != "read" || res.Origin != calendarOrigin ||
+	if err != nil || res.ExistingID != "" || res.Name != "Calendar" || !slices.Equal(res.Permissions, []string{"read"}) || res.Origin != calendarOrigin ||
 		!strings.HasPrefix(res.Logo, "data:image/png;base64,") {
 		t.Fatalf("%+v %v", res, err)
 	}
@@ -312,7 +312,7 @@ func TestPreviewApp_ReportsExisting(t *testing.T) {
 
 func TestInstallApp_ByAddressStoresClientAndApproval(t *testing.T) {
 	a := newAppsFixture(t)
-	v, err := a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{URL: calendarOrigin, Access: "read"})
+	v, err := a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{URL: calendarOrigin, Permissions: []string{"read"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -332,8 +332,8 @@ func TestInstallApp_ByAddressStoresClientAndApproval(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := model.AppPermissions{Origin: calendarOrigin, Access: model.TokenScopeRead}
-	if !in.IsApprovedFor(want) || in.ApprovalID == nil {
+	want := model.AppPermissions{Origin: calendarOrigin, Requested: "read"}
+	if !in.Covers(want) || in.Granted != "read" || in.ApprovalID == nil {
 		t.Fatalf("%+v", in)
 	}
 	if !slices.ContainsFunc(a.creds.locked, a.user.Equal) {
@@ -344,8 +344,9 @@ func TestInstallApp_ByAddressStoresClientAndApproval(t *testing.T) {
 func TestInstallApp_SnapshotDiffers(t *testing.T) {
 	a := newAppsFixture(t)
 	for _, req := range []model.InstallAppRequest{
-		{URL: calendarOrigin, Access: "write"},
-		{URL: calendarOrigin, Access: "read", Notifications: true},
+		{URL: calendarOrigin, Permissions: []string{"read", "write", "import", "notifications"}},
+		{URL: calendarOrigin},
+		{URL: calendarOrigin, Permissions: []string{"read", "ai"}},
 	} {
 		_, err := a.s.InstallApp(ctx, a.user, session, req)
 		if !hasCode(err, errs.CodeAuthServerManifestChanged) {
@@ -369,7 +370,7 @@ func TestInstallApp_ExistingReturnedNoSecondClient(t *testing.T) {
 	if err := a.s.repo.SetInstallUninstalled(ctx, a.user, notes, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	v, err := a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{URL: notesOrigin, Access: "write"})
+	v, err := a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{URL: notesOrigin, Permissions: []string{"read", "write", "import"}})
 	if err != nil || v.ID != notes.String() || !v.IsInstalled || v.IsApproved || clientCount(t, a.db) != 2 {
 		t.Fatalf("%+v %v", v, err)
 	}
@@ -412,7 +413,7 @@ func TestInstallApp_RateLimited(t *testing.T) {
 			return err
 		},
 		func() error {
-			_, err := a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{URL: calendarOrigin, Access: "read"})
+			_, err := a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{URL: calendarOrigin, Permissions: []string{"read"}})
 			return err
 		},
 	} {
@@ -545,7 +546,8 @@ func TestApproveApp_StoresSnapshotAndIsIdempotent(t *testing.T) {
 		t.Fatalf("%+v %v", v, err)
 	}
 	first, err := a.s.repo.GetInstall(ctx, a.user, notes)
-	if err != nil || !first.IsApprovedFor(model.AppPermissions{Origin: notesOrigin, Access: model.TokenScopeWrite}) {
+	if err != nil || !first.Covers(model.AppPermissions{Origin: notesOrigin, Requested: "import read write"}) ||
+		first.Granted != "import read write" {
 		t.Fatalf("%+v %v", first, err)
 	}
 	if _, err := a.s.ApproveApp(ctx, a.user, session, approveReq(notes, notesApproval())); err != nil {
@@ -561,9 +563,10 @@ func TestApproveApp_SnapshotMismatch(t *testing.T) {
 	a := newAppsFixture(t)
 	notes := a.globalNotes(t)
 	for _, r := range []model.ApproveAppRequest{
-		{Origin: notesOrigin, Access: "read"},
-		{Origin: notesOrigin, Access: "write", Notifications: true},
-		{Origin: calendarOrigin, Access: "write"},
+		{Origin: notesOrigin, Permissions: []string{"read", "notifications"}},
+		{Origin: notesOrigin},
+		{Origin: notesOrigin, Permissions: []string{"read", "write"}},
+		{Origin: calendarOrigin, Permissions: []string{"read", "write", "import"}},
 	} {
 		_, err := a.s.ApproveApp(ctx, a.user, session, approveReq(notes, r))
 		if !hasCode(err, errs.CodeAuthServerManifestChanged) {
@@ -586,7 +589,7 @@ func TestApproveApp_UninstalledGlobal(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 	calendar := a.installCalendar(t, newUser(t, a.db, fixture.User{}))
-	_, err = a.s.ApproveApp(ctx, a.user, session, model.ApproveAppRequest{ID: calendar.String(), Origin: calendarOrigin, Access: "read"})
+	_, err = a.s.ApproveApp(ctx, a.user, session, model.ApproveAppRequest{ID: calendar.String(), Origin: calendarOrigin, Permissions: []string{"read"}})
 	if !hasCode(err, errs.CodeAuthServerAppNotFound) {
 		t.Fatalf("foreign: %v", err)
 	}
@@ -597,7 +600,7 @@ func TestSetAppOrder_KeepsVisibleOnly(t *testing.T) {
 	notes := a.globalNotes(t)
 	own := a.installCalendar(t, a.user)
 	a.f.serve("https://foreign.example.test", notesManifest("Foreign", model.TokenScopeRead, false), nil)
-	fv, err := a.s.InstallApp(ctx, newUser(t, a.db, fixture.User{}), session, model.InstallAppRequest{URL: "https://foreign.example.test", Access: "read"})
+	fv, err := a.s.InstallApp(ctx, newUser(t, a.db, fixture.User{}), session, model.InstallAppRequest{URL: "https://foreign.example.test", Permissions: []string{"read"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -625,7 +628,7 @@ func TestAppWrites_RecheckSessionUnderTheLock(t *testing.T) {
 	a.creds.onLock = func(context.Context) { delete(a.creds.liveSessions, session) }
 	for name, call := range map[string]func() error{
 		"approve": func() error {
-			_, err := a.s.ApproveApp(ctx, a.user, session, model.ApproveAppRequest{ID: other.String(), Origin: "https://other.example.test", Access: "read"})
+			_, err := a.s.ApproveApp(ctx, a.user, session, model.ApproveAppRequest{ID: other.String(), Origin: "https://other.example.test", Permissions: []string{"read"}})
 			return err
 		},
 		"install-by-id": func() error {
@@ -633,7 +636,7 @@ func TestAppWrites_RecheckSessionUnderTheLock(t *testing.T) {
 			return err
 		},
 		"install-by-address": func() error {
-			_, err := a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{URL: "https://new.example.test", Access: "read"})
+			_, err := a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{URL: "https://new.example.test", Permissions: []string{"read"}})
 			return err
 		},
 		"uninstall": func() error {
@@ -672,9 +675,12 @@ func (a appsFixture) globalAlerts(t *testing.T) vo.Id {
 	return c.ID
 }
 
-func alertsApproval(id vo.Id, acknowledged bool) model.ApproveAppRequest {
-	return model.ApproveAppRequest{ID: id.String(), Origin: alertsOrigin, Access: "read", Notifications: true,
-		NotificationsAcknowledged: acknowledged}
+func alertsApproval(id vo.Id, grant bool) model.ApproveAppRequest {
+	r := model.ApproveAppRequest{ID: id.String(), Origin: alertsOrigin, Permissions: []string{"read", "notifications"}, Grant: []string{}}
+	if grant {
+		r.Grant = []string{"notifications"}
+	}
+	return r
 }
 
 func mustInstall(t *testing.T, s *Service, user, client vo.Id) *model.OAuthAppInstall {
@@ -686,26 +692,27 @@ func mustInstall(t *testing.T, s *Service, user, client vo.Id) *model.OAuthAppIn
 	return in
 }
 
-func TestApproveApp_WithoutAcknowledgementNeverGrantsNotifications(t *testing.T) {
+func TestApproveApp_WithheldNotificationsStillApproves(t *testing.T) {
 	a := newAppsFixture(t)
 	alerts := a.globalAlerts(t)
 	v, err := a.s.ApproveApp(ctx, a.user, session, alertsApproval(alerts, false))
-	if err != nil || v.IsApproved || !v.IsInstalled {
+	if err != nil || !v.IsApproved || !v.IsInstalled || !slices.Equal(v.Granted, []string{"read"}) {
 		t.Fatalf("%+v %v", v, err)
 	}
 	first := mustInstall(t, a.s, a.user, alerts)
-	if first.State != model.AppInstallApproved || first.Approved == nil || first.Approved.Notifications {
+	if first.State != model.AppInstallApproved || first.Approved == nil || first.Granted != "read" ||
+		first.Approved.Requested != "notifications read" {
 		t.Fatalf("stored %+v", first)
 	}
 	if _, err := a.s.ApproveApp(ctx, a.user, session, alertsApproval(alerts, false)); err != nil {
 		t.Fatal(err)
 	}
-	if again := mustInstall(t, a.s, a.user, alerts); !again.ApprovalID.Equal(*first.ApprovalID) || again.Approved.Notifications {
-		t.Fatalf("a repeated unacknowledged approval wrote again: %+v", again)
+	if again := mustInstall(t, a.s, a.user, alerts); !again.ApprovalID.Equal(*first.ApprovalID) || again.Granted.Has(model.PermissionNotifications) {
+		t.Fatalf("a repeated approval wrote again: %+v", again)
 	}
 }
 
-func TestApproveApp_WithAcknowledgementGrants(t *testing.T) {
+func TestApproveApp_GrantingNotifications(t *testing.T) {
 	a := newAppsFixture(t)
 	alerts := a.globalAlerts(t)
 	a.s.clock.(*fixedClock).Advance(700 * time.Millisecond)
@@ -715,13 +722,13 @@ func TestApproveApp_WithAcknowledgementGrants(t *testing.T) {
 		t.Fatalf("%+v %v", v, err)
 	}
 	in := mustInstall(t, a.s, a.user, alerts)
-	if in.Approved == nil || !in.Approved.Notifications || !in.NotifySend || !in.NotifyDot || in.NotifySendSince == nil ||
+	if in.Approved == nil || !in.Granted.Has(model.PermissionNotifications) || !in.NotifySend || !in.NotifyDot || in.NotifySendSince == nil ||
 		!in.NotifySendSince.Equal(since) {
 		t.Fatalf("stored %+v", in)
 	}
 }
 
-func TestApproveApp_AcknowledgementAfterAPlainApprovalKeepsGrants(t *testing.T) {
+func TestApproveApp_GrantingNotificationsLaterIsANewApprovalKeepingGrants(t *testing.T) {
 	a := newAppsFixture(t)
 	alerts := a.globalAlerts(t)
 	if _, err := a.s.ApproveApp(ctx, a.user, session, alertsApproval(alerts, false)); err != nil {
@@ -734,118 +741,62 @@ func TestApproveApp_AcknowledgementAfterAPlainApprovalKeepsGrants(t *testing.T) 
 		t.Fatalf("%+v %v", v, err)
 	}
 	in := mustInstall(t, a.s, a.user, alerts)
-	if in.ApprovalID.Equal(*plain.ApprovalID) || !in.Approved.Notifications {
-		t.Fatalf("the acknowledged approval must be a new generation: %+v", in)
+	if in.ApprovalID.Equal(*plain.ApprovalID) || !in.Granted.Has(model.PermissionNotifications) {
+		t.Fatalf("granting notifications must be a new generation: %+v", in)
 	}
 	if isRevoked(t, a.s, grant) {
 		t.Fatal("the grant was revoked")
 	}
 }
 
-func TestApproveApp_StaleTabCannotDowngradeAConsentedInstall(t *testing.T) {
+func TestApproveApp_WithdrawingNotificationsIsANewApproval(t *testing.T) {
 	a := newAppsFixture(t)
 	alerts := a.globalAlerts(t)
 	if _, err := a.s.ApproveApp(ctx, a.user, session, alertsApproval(alerts, true)); err != nil {
 		t.Fatal(err)
 	}
-	consented := mustInstall(t, a.s, a.user, alerts)
+	granted := mustInstall(t, a.s, a.user, alerts)
 	v, err := a.s.ApproveApp(ctx, a.user, session, alertsApproval(alerts, false))
 	if err != nil || !v.IsApproved {
 		t.Fatalf("%+v %v", v, err)
 	}
-	if in := mustInstall(t, a.s, a.user, alerts); !in.ApprovalID.Equal(*consented.ApprovalID) || !in.Approved.Notifications {
-		t.Fatalf("a stale tab downgraded the install: %+v", in)
+	if in := mustInstall(t, a.s, a.user, alerts); in.ApprovalID.Equal(*granted.ApprovalID) || in.Granted != "read" {
+		t.Fatalf("withdrawn = %+v", in)
 	}
 }
 
-func TestApproveApp_AcknowledgementIsIgnoredWhenTheManifestDoesNotAsk(t *testing.T) {
+func TestApproveApp_GrantOfANameNotOptionalOrNotRequestedIsRefused(t *testing.T) {
 	a := newAppsFixture(t)
 	notes := a.globalNotes(t)
-	req := approveReq(notes, notesApproval())
-	req.NotificationsAcknowledged = true
-	v, err := a.s.ApproveApp(ctx, a.user, session, req)
-	if err != nil || !v.IsApproved {
-		t.Fatalf("%+v %v", v, err)
+	for _, grant := range [][]string{{"write"}, {"read"}, {"notifications"}, {"ai"}} {
+		req := approveReq(notes, notesApproval())
+		req.Grant = grant
+		_, err := a.s.ApproveApp(ctx, a.user, session, req)
+		v, ok := errs.AsValidation(err)
+		if !ok || len(v.Fields) != 1 || v.Fields[0].Key != "grant" || v.Fields[0].Code != errs.CodeInvalidChoice ||
+			v.Fields[0].Message != "The value you selected is not a valid choice." {
+			t.Fatalf("grant %v: %v", grant, err)
+		}
 	}
-	if in := mustInstall(t, a.s, a.user, notes); in.Approved == nil || in.Approved.Notifications {
-		t.Fatalf("stored %+v", in)
+	if _, err := a.s.repo.GetInstall(ctx, a.user, notes); !isNotFound(err) {
+		t.Fatalf("a refused approval wrote an install: %v", err)
 	}
 }
 
-func TestApproveApp_NotificationsMismatchIsStillManifestChanged(t *testing.T) {
+func TestApproveApp_StalePermissionsAreManifestChangedAndWriteNothing(t *testing.T) {
 	a := newAppsFixture(t)
 	alerts := a.globalAlerts(t)
-	for _, ack := range []bool{false, true} {
-		req := alertsApproval(alerts, ack)
-		req.Notifications = false
+	for _, grant := range []bool{false, true} {
+		req := alertsApproval(alerts, grant)
+		req.Permissions = []string{"read"}
+		if grant {
+			req.Grant = nil
+		}
 		if _, err := a.s.ApproveApp(ctx, a.user, session, req); !hasCode(err, errs.CodeAuthServerManifestChanged) {
-			t.Fatalf("acknowledged %v: %v", ack, err)
+			t.Fatalf("granted %v: %v", grant, err)
 		}
 	}
-	if isApproved(t, a.s, a.user, alerts) {
-		t.Fatal("approved on a mismatch")
-	}
-}
-
-// The state the migration leaves: approved installs of apps that ask for
-// notifications, the permission off, live grants. A bundle loaded before the
-// deploy never sends the acknowledgement, and none of its bodies may grant.
-func TestAfterTheUpgrade_OldBodiesNeverGrantNotifications(t *testing.T) {
-	a := newAppsFixture(t)
-	alerts := a.globalAlerts(t)
-	a.f.serve(calendarOrigin, notesManifest("Calendar", model.TokenScopeRead, true), appLogo)
-	v, err := a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{URL: calendarOrigin, Access: "read", Notifications: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	calendar := vo.MustParseId(v.ID)
-	now := a.s.clock.Now().UTC()
-	type seeded struct {
-		approval, grant vo.Id
-	}
-	apps := map[vo.Id]seeded{}
-	for _, s := range []struct {
-		id     vo.Id
-		origin string
-	}{{alerts, alertsOrigin}, {calendar, calendarOrigin}} {
-		approval := vo.NewId()
-		if err := a.s.repo.UpsertApprovedInstall(ctx, &model.OAuthAppInstall{UserID: a.user, ClientID: s.id, State: model.AppInstallApproved,
-			Approved:   &model.AppPermissions{Origin: s.origin, Access: model.TokenScopeRead},
-			ApprovalID: &approval, ApprovedAt: &now, CreatedAt: now, UpdatedAt: now}); err != nil {
-			t.Fatal(err)
-		}
-		apps[s.id] = seeded{approval: approval, grant: insertGrant(t, a.s, a.user, s.id, now, nil)}
-	}
-	check := func(step string) {
-		t.Helper()
-		for id, want := range apps {
-			in := mustInstall(t, a.s, a.user, id)
-			if in.Approved == nil || in.Approved.Notifications || !in.ApprovalID.Equal(want.approval) {
-				t.Fatalf("%s: install of %s = %+v", step, id, in)
-			}
-			if isRevoked(t, a.s, want.grant) {
-				t.Fatalf("%s: grant of %s revoked", step, id)
-			}
-		}
-	}
-	check("seeded")
-	for range 2 {
-		for _, req := range []model.ApproveAppRequest{
-			{ID: alerts.String(), Origin: alertsOrigin, Access: "read", Notifications: true},
-			{ID: calendar.String(), Origin: calendarOrigin, Access: "read", Notifications: true},
-		} {
-			if _, err := a.s.ApproveApp(ctx, a.user, session, req); err != nil {
-				t.Fatal(err)
-			}
-			check("approve-app " + req.ID)
-		}
-		if _, err := a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{URL: calendarOrigin, Access: "read", Notifications: true}); err != nil {
-			t.Fatal(err)
-		}
-		check("install-app by address")
-		if _, err := a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{ID: alerts.String()}); err != nil {
-			t.Fatal(err)
-		}
-		check("install-app by id")
+	if _, err := a.s.repo.GetInstall(ctx, a.user, alerts); !isNotFound(err) {
+		t.Fatalf("a stale approval wrote an install: %v", err)
 	}
 }

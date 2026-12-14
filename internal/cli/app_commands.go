@@ -167,7 +167,7 @@ func runAppList(ctx context.Context, c *container, args []string) error {
 		return err
 	}
 	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(w, "ID\tKIND\tNAME\tREDIRECT\tOWNER\tCREATED\tLAST USED\tORIGIN\tACCESS\tFETCHED\tFOR EVERYONE\tCONNECTIONS")
+	fmt.Fprintln(w, "ID\tKIND\tNAME\tREDIRECT\tOWNER\tCREATED\tLAST USED\tORIGIN\tPERMISSIONS\tFETCHED\tFOR EVERYONE\tCONNECTIONS")
 	for _, a := range apps {
 		if (a.Client.IsGlobal && !wantGlobal) || (!a.Client.IsGlobal && !wantUser) {
 			continue
@@ -178,9 +178,9 @@ func runAppList(ctx context.Context, c *container, args []string) error {
 				redirect = host
 			}
 		}
-		origin, access, fetched := appEmbedding(a.Client)
+		origin, permissions, fetched := appEmbedding(a.Client)
 		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", a.Client.ID, appKind(a.Client), a.Client.Name, redirect,
-			appOwner(a.Client), formatTime(a.Client.CreatedAt), appLastUsed(a), origin, access, fetched, appPreinstalled(a.Client), appConnections(a))
+			appOwner(a.Client), formatTime(a.Client.CreatedAt), appLastUsed(a), origin, permissions, fetched, appPreinstalled(a.Client), appConnections(a))
 	}
 	return w.Flush()
 }
@@ -213,10 +213,10 @@ func runAppShow(ctx context.Context, c *container, args []string) error {
 	if a.Client.App != nil {
 		embeddable = "yes"
 	}
-	origin, access, fetched := appEmbedding(a.Client)
+	origin, permissions, fetched := appEmbedding(a.Client)
 	fmt.Printf("Embeddable: %s\n", embeddable)
 	fmt.Printf("Origin: %s\n", origin)
-	fmt.Printf("Access: %s\n", access)
+	fmt.Printf("Permissions: %s\n", permissions)
 	fmt.Printf("Manifest fetched: %s\n", fetched)
 	fmt.Printf("Installed for everyone: %s\n", appPreinstalled(a.Client))
 	if a.Client.App != nil && a.Client.App.Manifest.Issuers != nil {
@@ -416,8 +416,12 @@ func runAppPreinstall(ctx context.Context, c *container, args []string) error {
 		fmt.Println("The app is no longer installed for everyone. Users who already opened it keep it; app:disconnect revokes their access.")
 		return nil
 	}
-	p, err := c.apps.PreinstallApp(ctx, id, notify)
-	if errors.Is(err, appauthserver.ErrPreinstallNotificationsNotRequested) {
+	var grant []model.Permission
+	if notify {
+		grant = append(grant, model.PermissionNotifications)
+	}
+	p, err := c.apps.PreinstallApp(ctx, id, grant)
+	if errors.Is(err, appauthserver.ErrPreinstallPermissionNotRequested) {
 		return errors.New("--notifications: the app's manifest does not ask to send notifications")
 	}
 	if errors.Is(err, appauthserver.ErrAppNotGlobal) {
@@ -429,10 +433,10 @@ func runAppPreinstall(ctx context.Context, c *container, args []string) error {
 	if err != nil {
 		return err
 	}
-	slog.Info("app-preinstall", "client_id", id.String(), "access", string(p.Access), "notifications", p.NotificationsGranted)
-	fmt.Printf("Installed for everyone: %s, access %s, notifications %s.\n", p.Origin, p.Access, preinstallNotifications(&p))
-	fmt.Println("Users without the app open it with no consent screen. A change of its address, access or notifications ends this until you run the command again.")
-	if p.NotificationsRequested && !p.NotificationsGranted {
+	slog.Info("app-preinstall", "client_id", id.String(), "permissions", string(p.Requested), "granted", string(p.Granted))
+	fmt.Printf("Installed for everyone: %s, permissions %s, granted %s.\n", p.Origin, permissionNames(p.Requested), permissionNames(p.Granted))
+	fmt.Println("Users without the app open it with no consent screen. A change of its address or permissions ends this until you run the command again.")
+	if p.Requested.Has(model.PermissionNotifications) && !p.Granted.Has(model.PermissionNotifications) {
 		fmt.Println("The app asks to send notifications; without --notifications it may not.")
 	}
 	warnAppsOff(c)
@@ -441,13 +445,16 @@ func runAppPreinstall(ctx context.Context, c *container, args []string) error {
 
 func preinstallNotifications(p *model.AppPreinstall) string {
 	switch {
-	case p.NotificationsGranted:
+	case p.Granted.Has(model.PermissionNotifications):
 		return "allowed"
-	case p.NotificationsRequested:
+	case p.Requested.Has(model.PermissionNotifications):
 		return "withheld"
 	}
 	return "not asked"
 }
+
+// permissionNames is a set in display order, space-joined.
+func permissionNames(s model.PermissionSet) string { return strings.Join(s.Names(), " ") }
 
 // appPreinstalled is "no", or "yes" with what happens to the notifications.
 func appPreinstalled(c model.OAuthClient) string {
@@ -471,13 +478,13 @@ func runAppDelete(ctx context.Context, c *container, args []string) error {
 	return nil
 }
 
-// appEmbedding returns the origin, access and manifest fetch time, "-" each
-// for an app that is not embeddable.
-func appEmbedding(c model.OAuthClient) (origin, access, fetched string) {
+// appEmbedding returns the origin, the permissions the manifest asks and the
+// manifest fetch time, "-" each for an app that is not embeddable.
+func appEmbedding(c model.OAuthClient) (origin, permissions, fetched string) {
 	if c.App == nil {
 		return "-", "-", "-"
 	}
-	return c.App.Origin, string(c.App.Manifest.Access), formatTime(c.App.FetchedAt)
+	return c.App.Origin, permissionNames(c.App.Manifest.Asks(c.App.Origin).Requested), formatTime(c.App.FetchedAt)
 }
 
 func appKind(c model.OAuthClient) string {

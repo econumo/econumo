@@ -120,3 +120,17 @@ func TestNewPermissionSet_PanicsOnUnknown(t *testing.T) {
 	}()
 	NewPermissionSet(PermissionRead, "ai")
 }
+
+// Contains is a grant check: an unknown name in its argument is never
+// contained, even in a set built by hand that holds the same text.
+func TestPermissionSet_ContainsFailsClosed(t *testing.T) {
+	if PermissionSet("ai read").Contains(PermissionSet("ai read")) {
+		t.Fatal("a set with an unknown name contains itself")
+	}
+	if !NewPermissionSet(PermissionRead, PermissionWrite).Contains(PermissionSet("write read")) {
+		t.Fatal("a known non-canonical argument is contained")
+	}
+	if !NewPermissionSet(PermissionRead).Contains("") {
+		t.Fatal("every set contains the empty one")
+	}
+}

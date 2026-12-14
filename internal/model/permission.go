@@ -122,9 +122,12 @@ func (s PermissionSet) Optional() PermissionSet {
 	return s.filter(Permission.Optional)
 }
 
+// Contains is a grant check, so it fails closed: a name in o that is not known
+// is never contained, even when s holds the same text.
 func (s PermissionSet) Contains(o PermissionSet) bool {
-	for _, p := range o.List() {
-		if !s.Has(p) {
+	for _, name := range strings.Fields(string(o)) {
+		p := Permission(name)
+		if !p.known() || !s.Has(p) {
 			return false
 		}
 	}

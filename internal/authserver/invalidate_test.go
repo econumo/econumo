@@ -24,7 +24,7 @@ func embeddableApp(t *testing.T, s *Service) vo.Id {
 		t.Fatal(err)
 	}
 	app := model.OAuthClientApp{Origin: appOrigin, FetchedAt: s.clock.Now(),
-		Manifest: model.AppManifest{Version: 1, Name: "Reports", Access: model.TokenScopeRead, Page: "/"}}
+		Manifest: model.AppManifest{Version: 1, Name: "Reports", Permissions: []string{"read"}, Page: "/"}}
 	if n, err := s.repo.SetClientApp(ctx, c.ID, app, nil, false); err != nil || n != 1 {
 		t.Fatalf("SetClientApp = %d %v", n, err)
 	}
@@ -35,7 +35,7 @@ func approveInstall(t *testing.T, s *Service, user, client vo.Id) vo.Id {
 	t.Helper()
 	now, approval := s.clock.Now(), vo.NewId()
 	if err := s.repo.UpsertApprovedInstall(ctx, &model.OAuthAppInstall{UserID: user, ClientID: client, State: model.AppInstallApproved,
-		Approved:   &model.AppPermissions{Origin: appOrigin, Access: model.TokenScopeRead},
+		Approved: &model.AppPermissions{Origin: appOrigin, Requested: "read"}, Granted: "read",
 		ApprovalID: &approval, ApprovedAt: &now, CreatedAt: now, UpdatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
@@ -327,7 +327,7 @@ func TestRevokeConnectedApp_BecomesEmbeddableBeforeTheLock(t *testing.T) {
 	creds.onLock = func(ctx context.Context) {
 		creds.onLock = nil
 		app := model.OAuthClientApp{Origin: appOrigin, FetchedAt: clock.Now(),
-			Manifest: model.AppManifest{Version: 1, Name: "Reports", Access: model.TokenScopeRead, Page: "/"}}
+			Manifest: model.AppManifest{Version: 1, Name: "Reports", Permissions: []string{"read"}, Page: "/"}}
 		if n, err := s.repo.SetClientApp(ctx, c.ID, app, nil, false); err != nil || n != 1 {
 			t.Errorf("SetClientApp = %d %v", n, err)
 		}
@@ -527,7 +527,7 @@ func TestInvalidation_ApproveAppReplacingAnApprovalDeletesFirst(t *testing.T) {
 	if in := rec.wantOneCall(t, false, alerts, &a.user); in.ApprovalID == nil || !in.ApprovalID.Equal(old) {
 		t.Fatalf("the delete ran after the new approval was stored: %+v", in)
 	}
-	if now := mustInstall(t, a.s, a.user, alerts); now.ApprovalID.Equal(old) || !now.Approved.Notifications {
+	if now := mustInstall(t, a.s, a.user, alerts); now.ApprovalID.Equal(old) || !now.Granted.Has(model.PermissionNotifications) {
 		t.Fatalf("no new approval generation: %+v", now)
 	}
 }
@@ -567,8 +567,7 @@ func TestInstallOfAnApprovedGlobalApp_DeletesNothing(t *testing.T) {
 		}
 	}
 	for range 2 {
-		if _, err := n.s.InstallApp(ctx, n.user, session, model.InstallAppRequest{URL: alertsOrigin, Access: "read",
-			Notifications: true, NotificationsAcknowledged: true}); err != nil {
+		if _, err := n.s.InstallApp(ctx, n.user, session, model.InstallAppRequest{URL: alertsOrigin, Permissions: []string{"read", "notifications"}, Grant: []string{"notifications"}}); err != nil {
 			t.Fatal(err)
 		}
 	}

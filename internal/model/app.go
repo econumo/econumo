@@ -56,17 +56,16 @@ var (
 var appIconPattern = regexp.MustCompile(`^[a-z0-9_]{1,64}$`)
 
 type AppManifest struct {
-	Version       int               `json:"version"`
-	Name          string            `json:"name"`
-	Names         map[string]string `json:"names,omitempty"`
-	Description   string            `json:"description,omitempty"`
-	Descriptions  map[string]string `json:"descriptions,omitempty"`
-	Logo          string            `json:"logo,omitempty"`
-	Icon          string            `json:"icon,omitempty"`
-	Website       string            `json:"website,omitempty"`
-	Access        TokenScope        `json:"access"`
-	Page          string            `json:"page"`
-	Notifications bool              `json:"notifications,omitempty"`
+	Version      int               `json:"version"`
+	Name         string            `json:"name"`
+	Names        map[string]string `json:"names,omitempty"`
+	Description  string            `json:"description,omitempty"`
+	Descriptions map[string]string `json:"descriptions,omitempty"`
+	Logo         string            `json:"logo,omitempty"`
+	Icon         string            `json:"icon,omitempty"`
+	Website      string            `json:"website,omitempty"`
+	Permissions  []string          `json:"permissions"`
+	Page         string            `json:"page"`
 	// Issuers lists the Econumo servers the app works with; nil means any.
 	Issuers []string `json:"issuers,omitempty"`
 }
@@ -130,6 +129,7 @@ func parseAppManifest(data []byte, allowHTTP bool) (AppManifest, error) {
 	if err := m.validate(allowHTTP); err != nil {
 		return AppManifest{}, err
 	}
+	m.Permissions = m.Asks("").Requested.Names()
 	return m, nil
 }
 
@@ -171,8 +171,8 @@ func (m AppManifest) validate(allowHTTP bool) error {
 			return invalid("descriptions")
 		}
 	}
-	if m.Access != TokenScopeRead && m.Access != TokenScopeWrite {
-		return invalid("access")
+	if _, err := ParseRequestedPermissions(m.Permissions); err != nil {
+		return invalid("permissions")
 	}
 	if !ValidAppPath(m.Page) {
 		return invalid("page")
@@ -234,8 +234,15 @@ func (m AppManifest) LocalizedDescription(lang string) string {
 	return m.Description
 }
 
-func (m AppManifest) Permissions(origin string) AppPermissions {
-	return AppPermissions{Origin: origin, Access: m.Access, Notifications: m.Notifications}
+// Asks is what the manifest asks of a user at origin. A stored copy is read
+// without validation: one whose list does not parse asks for nothing, which no
+// approval covers.
+func (m AppManifest) Asks(origin string) AppPermissions {
+	requested, err := ParseRequestedPermissions(m.Permissions)
+	if err != nil {
+		requested = ""
+	}
+	return AppPermissions{Origin: origin, Requested: requested}
 }
 
 // ValidAppPath accepts a path on the app's own origin: it must not be able to
@@ -415,9 +422,15 @@ func CleanAppText(s string) string {
 // AppPermissions is the consent-bearing part of a manifest: the snapshot a
 // user approves and every later check compares against.
 type AppPermissions struct {
-	Origin        string
-	Access        TokenScope
-	Notifications bool
+	Origin    string
+	Requested PermissionSet
+}
+
+// covered is the one rule of both approvals, the user's and the operator's: the
+// same snapshot, every required permission granted, nothing unrequested granted.
+func covered(approved AppPermissions, granted PermissionSet, want AppPermissions) bool {
+	return want.Requested != "" && approved == want && granted.Contains(want.Requested.Required()) &&
+		want.Requested.Contains(granted)
 }
 
 type AppLogo struct {
@@ -439,25 +452,17 @@ type OAuthClientApp struct {
 }
 
 // AppPreinstall is the operator's approval of a global app for every user
-// (app:preinstall): the permissions it covers, and whether it grants the
-// notifications the manifest asks for.
+// (app:preinstall): the permissions the manifest asked for and those it grants.
 type AppPreinstall struct {
-	Origin                 string
-	Access                 TokenScope
-	NotificationsRequested bool
-	NotificationsGranted   bool
-	At                     time.Time
+	Origin             string
+	Requested, Granted PermissionSet
+	At                 time.Time
 }
 
 // Covers reports whether the operator approved exactly these manifest
 // permissions; any change to them voids it.
 func (p *AppPreinstall) Covers(want AppPermissions) bool {
-	return p != nil && p.Origin == want.Origin && p.Access == want.Access && p.NotificationsRequested == want.Notifications
-}
-
-// Granted is what an approval made from it stores.
-func (p *AppPreinstall) Granted() AppPermissions {
-	return AppPermissions{Origin: p.Origin, Access: p.Access, Notifications: p.NotificationsGranted}
+	return p != nil && covered(AppPermissions{Origin: p.Origin, Requested: p.Requested}, p.Granted, want)
 }
 
 type FetchedApp struct {
@@ -477,29 +482,16 @@ type OAuthAppInstall struct {
 	NotifySend           bool
 	NotifyDot            bool
 	NotifySendSince      *time.Time // nil: no bound
-	// ApprovedByOperator: made from the operator's approval, which covered a
-	// manifest asking for OperatorNotificationsRequested (false otherwise);
-	// Approved holds what it granted.
-	ApprovedByOperator             bool
-	OperatorNotificationsRequested bool
-}
-
-// IsApprovedFor is the user's own consent to exactly p.
-func (i *OAuthAppInstall) IsApprovedFor(p AppPermissions) bool {
-	return i != nil && i.State == AppInstallApproved && i.Approved != nil && *i.Approved == p
+	// Granted is what the approval grants of Approved.Requested.
+	Granted PermissionSet
+	// ApprovedByOperator: made from the operator's approval (app:preinstall).
+	ApprovedByOperator bool
 }
 
 // Covers reports whether the approval lets the app open under the manifest's
-// permissions p: an operator approval does with notifications withheld.
+// permissions p, an optional one withheld or not.
 func (i *OAuthAppInstall) Covers(p AppPermissions) bool {
-	if i == nil || i.State != AppInstallApproved || i.Approved == nil {
-		return false
-	}
-	if !i.ApprovedByOperator {
-		return *i.Approved == p
-	}
-	return i.Approved.Origin == p.Origin && i.Approved.Access == p.Access &&
-		i.OperatorNotificationsRequested == p.Notifications && (!i.Approved.Notifications || p.Notifications)
+	return i != nil && i.State == AppInstallApproved && i.Approved != nil && covered(*i.Approved, i.Granted, p)
 }
 
 // GrantApp is an OAuth grant's client; AppOrigin is "" when the client is not

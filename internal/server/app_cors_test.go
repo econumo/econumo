@@ -54,7 +54,7 @@ func TestAppCORS_InstallAndUninstallApplyAtOnce(t *testing.T) {
 	}
 
 	status, out := r.json(t, "POST", "/api/v1/apps/install-app", session,
-		map[string]any{"url": rigCalendar, "access": "write", "notifications": false})
+		map[string]any{"url": rigCalendar, "permissions": []string{"read", "write", "import"}})
 	data, _ := out["data"].(map[string]any)
 	calendar, _ := data["id"].(string)
 	if status != 200 || calendar == "" {

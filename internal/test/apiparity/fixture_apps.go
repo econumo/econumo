@@ -65,12 +65,12 @@ func (stubManifestFetcher) FetchManifest(_ context.Context, origin string, _ app
 	switch origin {
 	case AppCalendarOrigin:
 		return model.FetchedApp{Origin: origin, Manifest: model.AppManifest{Version: 1, Name: "Calendar",
-			Description: "Bills by date", Access: model.TokenScopeRead, Page: "/"}}, nil
+			Description: "Bills by date", Permissions: []string{"read"}, Page: "/"}}, nil
 	case AppBrokenOrigin:
 		return model.FetchedApp{}, appauthserver.ErrManifestInvalid
 	case AppForeignOrigin:
 		return model.FetchedApp{Origin: origin, Manifest: model.AppManifest{Version: 1, Name: "Foreign",
-			Access: model.TokenScopeRead, Page: "/", Issuers: []string{AppOtherIssuer}}}, nil
+			Permissions: []string{"read"}, Page: "/", Issuers: []string{AppOtherIssuer}}}, nil
 	}
 	return model.FetchedApp{}, appauthserver.ErrManifestUnavailable
 }
@@ -89,7 +89,7 @@ func SeedEmbeddedApp(t *testing.T, h *Harness) {
 	checked := ClockTime
 	app := model.OAuthClientApp{Origin: AppNotesOrigin, HasLogo: true, FetchedAt: ClockTime, CheckedAt: &checked,
 		Manifest: model.AppManifest{Version: 1, Name: "Notes", Names: map[string]string{"ru": "Заметки"},
-			Description: "Shared notes", Access: model.TokenScopeWrite, Page: "/"}}
+			Description: "Shared notes", Permissions: []string{"read", "write", "import"}, Page: "/"}}
 	if _, err := repo.SetClientApp(ctx, id, app, appNotesLogo, false); err != nil {
 		t.Fatal(err)
 	}
@@ -108,8 +108,8 @@ func SeedNotifyingApp(t *testing.T, h *Harness) {
 	}
 	checked := ClockTime
 	app := model.OAuthClientApp{Origin: AppAlertsOrigin, FetchedAt: ClockTime, CheckedAt: &checked,
-		Manifest: model.AppManifest{Version: 1, Name: "Alerts", Description: "Bill reminders", Access: model.TokenScopeRead,
-			Page: "/", Notifications: true}}
+		Manifest: model.AppManifest{Version: 1, Name: "Alerts", Description: "Bill reminders", Permissions: []string{"read", "notifications"},
+			Page: "/"}}
 	if _, err := repo.SetClientApp(ctx, id, app, nil, false); err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +122,7 @@ func SeedApprovedNotifyingApp(t *testing.T, h *Harness) {
 	SeedNotifyingApp(t, h)
 	f := fixture.New(t, h.db)
 	f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: OwnerID, ClientID: AppAlertsClientID, Origin: AppAlertsOrigin,
-		Access: string(model.TokenScopeRead), Notifications: true, ApprovalID: AppAlertsOwnerApprovalID})
+		Requested: "notifications read", ApprovalID: AppAlertsOwnerApprovalID})
 	f.OAuthGrant(fixture.OAuthGrant{ID: AppNotifyGrantID, UserID: OwnerID, ClientID: AppAlertsClientID,
 		RefreshHash: "seeded-refresh-" + AppNotifyGrantID, Scope: string(model.TokenScopeRead)})
 	exp := ClockTime.AddDate(1, 0, 0)
@@ -147,7 +147,7 @@ func SeedExcludedAppWriteTokens(t *testing.T, h *Harness) {
 	SeedAppWriteTokens(t, h)
 	checked := ClockTime
 	app := model.OAuthClientApp{Origin: AppNotesOrigin, HasLogo: true, FetchedAt: ClockTime, CheckedAt: &checked,
-		Manifest: model.AppManifest{Version: 1, Name: "Notes", Description: "Shared notes", Access: model.TokenScopeWrite,
+		Manifest: model.AppManifest{Version: 1, Name: "Notes", Description: "Shared notes", Permissions: []string{"read", "write", "import"},
 			Page: "/", Issuers: []string{AppOtherIssuer}}}
 	repo := authserverrepo.NewRepo(h.db.Engine, h.db.TX)
 	if _, err := repo.SetClientApp(context.Background(), vo.MustParseId(AppGlobalClientID), app, nil, true); err != nil {
@@ -163,7 +163,7 @@ func SeedApprovedEmbeddedApp(t *testing.T, h *Harness) {
 	f := fixture.New(t, h.db)
 	for _, in := range [][2]string{{OwnerID, AppOwnerApprovalID}, {ReadonlyID, AppReadonlyApprovalID}} {
 		f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: in[0], ClientID: AppGlobalClientID, Origin: AppNotesOrigin,
-			Access: string(model.TokenScopeWrite), ApprovalID: in[1]})
+			Requested: "import read write", ApprovalID: in[1]})
 	}
 }
 

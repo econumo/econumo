@@ -113,7 +113,7 @@ func (s *Service) RegisterEmbeddableApp(ctx context.Context, name, appURL string
 // SetAppURL points a global app at a new address, replacing its previous
 // origin among the redirect URIs. Approvals and grants are invalidated only
 // when the app already had an address and the permission snapshot users
-// approved (origin, access, notifications) changes: a client that had none has
+// approved (origin and permission list) changes: a client that had none has
 // no approvals, and its grants come from the redirect consent flow. It
 // reports whether it invalidated.
 func (s *Service) SetAppURL(ctx context.Context, id vo.Id, appURL string) (bool, error) {
@@ -136,7 +136,7 @@ func (s *Service) SetAppURL(ctx context.Context, id vo.Id, appURL string) (bool,
 		return false, ErrAppNotForServer
 	}
 	now := s.clock.Now().UTC()
-	perms := fetched.Manifest.Permissions(origin)
+	perms := fetched.Manifest.Asks(origin)
 	// current is read under the client lock; needsInvalidation decides on it.
 	var current *model.OAuthClient
 	reread := func(ctx context.Context) (needsInvalidation bool, err error) {
@@ -148,7 +148,7 @@ func (s *Service) SetAppURL(ctx context.Context, id vo.Id, appURL string) (bool,
 			return false, ErrAppNotGlobal
 		}
 		current = cur
-		return cur.App != nil && cur.App.Manifest.Permissions(cur.App.Origin) != perms, nil
+		return cur.App != nil && cur.App.Manifest.Asks(cur.App.Origin) != perms, nil
 	}
 	store := func(ctx context.Context) error {
 		previous := ""
@@ -291,7 +291,7 @@ func (s *Service) RefreshApp(ctx context.Context, id vo.Id) (bool, error) {
 		slog.WarnContext(ctx, "app manifest refresh failed", "client_id", id.String(), "err_type", errType)
 		return false, err
 	}
-	perms := fetched.Manifest.Permissions(origin)
+	perms := fetched.Manifest.Asks(origin)
 	store := func(ctx context.Context) error {
 		_, err := s.repo.SetClientApp(ctx, id, storedApp(origin, fetched, now), fetched.Logo, keepLogo(fetched))
 		return err
@@ -311,7 +311,7 @@ func (s *Service) RefreshApp(ctx context.Context, id vo.Id) (bool, error) {
 		if !cur.App.FetchedAt.Equal(c.App.FetchedAt) || !reflect.DeepEqual(cur.App.Manifest, c.App.Manifest) {
 			return true, false, nil
 		}
-		return false, cur.App.Manifest.Permissions(origin) != perms, nil
+		return false, cur.App.Manifest.Asks(origin) != perms, nil
 	}
 	changed := false
 	err = s.tx.WithTx(ctx, func(ctx context.Context) error {

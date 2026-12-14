@@ -30,7 +30,7 @@ func newAppEnv(t *testing.T) *appEnv {
 	e := newDispatchEnv(t)
 	client := vo.MustParseId(e.f.OAuthClient(fixture.OAuthClient{ID: appClientID, OwnerUserID: e.user.String()}))
 	approval := vo.NewId()
-	e.f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: e.user.String(), ClientID: client.String(), Origin: "https://app.example", Access: "read", Notifications: true, ApprovalID: approval.String()})
+	e.f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: e.user.String(), ClientID: client.String(), Origin: "https://app.example", Requested: "notifications read", ApprovalID: approval.String()})
 	a := &appEnv{dispatchEnv: e, app: client, approval: approval}
 	a.apps = &fakeApps{user: e.user, client: client, access: model.AppNotifyAccess{ApprovalID: approval, Send: true, Dot: true}}
 	a.allow(true, nil)

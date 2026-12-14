@@ -82,7 +82,7 @@ func TestAppRaces_PostgreSQL(t *testing.T) {
 		}
 		for _, v := range views {
 			if v.ID == r.notes.String() {
-				_, err = r.auth.ApproveApp(ctx, u.p.UserID, u.p.TokenID, model.ApproveAppRequest{ID: v.ID, Origin: v.Origin, Access: v.Access})
+				_, err = r.auth.ApproveApp(ctx, u.p.UserID, u.p.TokenID, model.ApproveAppRequest{ID: v.ID, Origin: v.Origin, Permissions: v.Permissions})
 				return err
 			}
 		}
@@ -206,7 +206,7 @@ func TestIssueAppCode_ConcurrentUsersOfAGlobalApp_PostgreSQL(t *testing.T) {
 		r.register(t, email, password)
 		principals[i] = r.principal(t, r.login(t, email, password))
 		if _, err := r.auth.ApproveApp(ctx, principals[i].UserID, principals[i].TokenID,
-			model.ApproveAppRequest{ID: r.notes.String(), Origin: rigNotes, Access: string(model.TokenScopeWrite)}); err != nil {
+			model.ApproveAppRequest{ID: r.notes.String(), Origin: rigNotes, Permissions: []string{"read", "write", "import"}}); err != nil {
 			t.Fatal(err)
 		}
 	}

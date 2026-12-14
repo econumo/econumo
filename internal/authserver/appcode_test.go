@@ -121,7 +121,7 @@ func TestIssueAppCode_StaleApproval(t *testing.T) {
 	notes := a.globalNotes(t)
 	now, approval := a.s.clock.Now(), vo.NewId()
 	if err := a.s.repo.UpsertApprovedInstall(ctx, &model.OAuthAppInstall{UserID: a.user, ClientID: notes, State: model.AppInstallApproved,
-		Approved:   &model.AppPermissions{Origin: notesOrigin, Access: model.TokenScopeRead},
+		Approved: &model.AppPermissions{Origin: notesOrigin, Requested: "read"}, Granted: "read",
 		ApprovalID: &approval, ApprovedAt: &now, CreatedAt: now, UpdatedAt: now}); err != nil {
 		t.Fatal(err)
 	}

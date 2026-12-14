@@ -58,8 +58,21 @@ func (f *rigFetcher) setAccess(a model.TokenScope) {
 func (f *rigFetcher) FetchManifest(_ context.Context, origin string, _ appauthserver.FetchPolicy) (model.FetchedApp, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return model.FetchedApp{Origin: origin, Manifest: model.AppManifest{Version: 1, Name: "Notes", Access: f.access, Page: "/",
-		Notifications: f.notifications}}, nil
+	return model.FetchedApp{Origin: origin, Manifest: model.AppManifest{Version: 1, Name: "Notes",
+		Permissions: rigPermissions(f.access, f.notifications), Page: "/"}}, nil
+}
+
+// rigPermissions is the list a manifest of the former access asks: read, or
+// read write import for write; notifications when it notifies.
+func rigPermissions(access model.TokenScope, notifications bool) []string {
+	perms := []string{"read"}
+	if access == model.TokenScopeWrite {
+		perms = append(perms, "write", "import")
+	}
+	if notifications {
+		perms = append(perms, "notifications")
+	}
+	return perms
 }
 
 // appRig is the real API with the user and authorization-server services as
@@ -182,8 +195,12 @@ func (r *appRig) principal(t *testing.T, token string) model.Principal {
 }
 
 func (r *appRig) notesApproval(access model.TokenScope) map[string]any {
-	return map[string]any{"id": r.notes.String(), "origin": rigNotes, "access": string(access), "notifications": r.fetcher.notifies(),
-		"notificationsAcknowledged": true}
+	notifies := r.fetcher.notifies()
+	grant := []string{}
+	if notifies {
+		grant = append(grant, "notifications")
+	}
+	return map[string]any{"id": r.notes.String(), "origin": rigNotes, "permissions": rigPermissions(access, notifies), "grant": grant}
 }
 
 func (r *appRig) codeRequest() map[string]any {
@@ -277,7 +294,7 @@ func TestAppSessionRoutes_ReclaimBetweenAuthAndLock(t *testing.T) {
 	}
 	calls := map[string]func() error{
 		"approve": func() error {
-			_, err := r.auth.ApproveApp(ctx, p.UserID, p.TokenID, model.ApproveAppRequest{ID: r.notes.String(), Origin: rigNotes, Access: "write"})
+			_, err := r.auth.ApproveApp(ctx, p.UserID, p.TokenID, model.ApproveAppRequest{ID: r.notes.String(), Origin: rigNotes, Permissions: []string{"read", "write", "import"}})
 			return err
 		},
 		"issue": func() error {

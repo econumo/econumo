@@ -306,12 +306,12 @@ func TestDeleteAppsOwnedBy_EmbeddedAppWithApprovals(t *testing.T) {
 
 	origin := "https://app.example.test"
 	owned := w.f.OAuthClient(fixture.OAuthClient{Name: "App", RedirectURIs: []string{appCallback}, OwnerUserID: gone, AppOrigin: origin, AppManifest: "{}"})
-	w.f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: gone, ClientID: owned, Origin: origin, Access: "write", ApprovalID: vo.NewId().String()})
-	w.f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: other, ClientID: owned, Origin: origin, Access: "read", ApprovalID: vo.NewId().String()})
+	w.f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: gone, ClientID: owned, Origin: origin, Requested: "import read write", ApprovalID: vo.NewId().String()})
+	w.f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: other, ClientID: owned, Origin: origin, Requested: "read", ApprovalID: vo.NewId().String()})
 	goneToken := w.token(t, gone, w.grant(t, gone, owned))
 
 	global := w.f.OAuthClient(fixture.OAuthClient{Name: "Official", RedirectURIs: []string{appCallback}, IsGlobal: true, AppOrigin: "https://official.example.test", AppManifest: "{}"})
-	w.f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: other, ClientID: global, Origin: "https://official.example.test", Access: "write", ApprovalID: vo.NewId().String()})
+	w.f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: other, ClientID: global, Origin: "https://official.example.test", Requested: "import read write", ApprovalID: vo.NewId().String()})
 
 	if err := s.DeleteAppsOwnedBy(ctx, vo.MustParseId(gone)); err != nil {
 		t.Fatalf("DeleteAppsOwnedBy: %v", err)

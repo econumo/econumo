@@ -251,16 +251,14 @@ func pgVisibleAppRow(r pgsqlgen.ListVisibleOAuthAppsRow) visibleAppRow {
 		LastUsedAt: r.LastUsedAt, OwnerUserID: r.OwnerUserID, IsGlobal: r.IsGlobal, AppOrigin: r.AppOrigin,
 		AppManifest: r.AppManifest, AppLogoType: r.AppLogoType, AppManifestFetchedAt: r.AppManifestFetchedAt,
 		AppManifestCheckedAt: r.AppManifestCheckedAt, AppLogo: r.AppLogo, InstallState: r.InstallState,
-		InstallApprovedOrigin: r.InstallApprovedOrigin, InstallApprovedAccess: r.InstallApprovedAccess,
-		InstallApprovedNotifications: nullBool(r.InstallApprovedNotifications), InstallApprovalID: r.InstallApprovalID,
+		InstallApprovedOrigin: r.InstallApprovedOrigin, InstallRequestedPermissions: r.InstallRequestedPermissions,
+		InstallGrantedPermissions: r.InstallGrantedPermissions, InstallApprovalID: r.InstallApprovalID,
 		InstallApprovedAt: r.InstallApprovedAt, InstallLauncherText: r.InstallLauncherText,
 		InstallCreatedAt: r.InstallCreatedAt, InstallUpdatedAt: r.InstallUpdatedAt,
 		InstallNotifySend: nullBool(r.InstallNotifySend), InstallNotifyDot: nullBool(r.InstallNotifyDot),
 		InstallNotifySendSince: r.InstallNotifySendSince, AppPreinstallOrigin: r.AppPreinstallOrigin,
-		AppPreinstallAccess: r.AppPreinstallAccess, AppPreinstallNotificationsRequested: nullBool(r.AppPreinstallNotificationsRequested),
-		AppPreinstallNotificationsGranted: nullBool(r.AppPreinstallNotificationsGranted), AppPreinstalledAt: r.AppPreinstalledAt,
-		InstallApprovedByOperator:             nullBool(r.InstallApprovedByOperator),
-		InstallOperatorNotificationsRequested: nullBool(r.InstallOperatorNotificationsRequested),
+		AppPreinstallRequested: r.AppPreinstallRequested, AppPreinstallGranted: r.AppPreinstallGranted,
+		AppPreinstalledAt: r.AppPreinstalledAt, InstallApprovedByOperator: nullBool(r.InstallApprovedByOperator),
 	}
 }
 
@@ -270,8 +268,8 @@ func pgClientRow(r pgsqlgen.GetOAuthClientRow) clientRow {
 		LastUsedAt: r.LastUsedAt, OwnerUserID: r.OwnerUserID, IsGlobal: r.IsGlobal, AppOrigin: r.AppOrigin,
 		AppManifest: r.AppManifest, AppLogoType: r.AppLogoType, AppManifestFetchedAt: r.AppManifestFetchedAt,
 		AppManifestCheckedAt: r.AppManifestCheckedAt, AppPreinstallOrigin: r.AppPreinstallOrigin,
-		AppPreinstallAccess: r.AppPreinstallAccess, AppPreinstallNotificationsRequested: nullBool(r.AppPreinstallNotificationsRequested),
-		AppPreinstallNotificationsGranted: nullBool(r.AppPreinstallNotificationsGranted), AppPreinstalledAt: r.AppPreinstalledAt,
+		AppPreinstallRequested: r.AppPreinstallRequested, AppPreinstallGranted: r.AppPreinstallGranted,
+		AppPreinstalledAt: r.AppPreinstalledAt,
 	}
 }
 

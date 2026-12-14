@@ -41,11 +41,11 @@ func TestIssuers_RefusalsForAnotherServer(t *testing.T) {
 	if n := clientCount(t, a.db); n != 0 {
 		t.Fatalf("a refused registration stored %d clients", n)
 	}
-	a.f.serve(calendarOrigin, model.AppManifest{Version: 1, Name: "Calendar", Access: model.TokenScopeRead, Page: "/", Issuers: []string{otherServer}}, appLogo)
+	a.f.serve(calendarOrigin, model.AppManifest{Version: 1, Name: "Calendar", Permissions: []string{"read"}, Page: "/", Issuers: []string{otherServer}}, appLogo)
 	if _, err := a.s.PreviewApp(ctx, a.user, session, model.PreviewAppRequest{URL: calendarOrigin}); !hasCode(err, errs.CodeAuthServerAppNotForServer) {
 		t.Fatalf("preview-app: %v", err)
 	}
-	if _, err := a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{URL: calendarOrigin, Access: "read"}); !hasCode(err, errs.CodeAuthServerAppNotForServer) {
+	if _, err := a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{URL: calendarOrigin, Permissions: []string{"read"}}); !hasCode(err, errs.CodeAuthServerAppNotForServer) {
 		t.Fatalf("install-app: %v", err)
 	}
 
@@ -107,7 +107,7 @@ func TestIssuers_RefreshRemovesAndRestoresTheServer(t *testing.T) {
 	if e, err := a.s.NotifyEligibility(ctx, a.user, notes, "en"); err != nil || e.State != model.AppNotifyHeld {
 		t.Fatalf("deliveries are held: %+v %v", e, err)
 	}
-	if _, err := a.s.PreinstallApp(ctx, notes, false); !errors.Is(err, ErrAppNotForServer) {
+	if _, err := a.s.PreinstallApp(ctx, notes, nil); !errors.Is(err, ErrAppNotForServer) {
 		t.Fatalf("app:preinstall: %v", err)
 	}
 	if _, err := a.s.DescribeAuthorization(ctx, a.user, authReq(notes.String())); !hasCode(err, errs.CodeAuthServerAppNotForServer) {

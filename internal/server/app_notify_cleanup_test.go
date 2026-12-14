@@ -153,8 +153,8 @@ func TestRepeatedInstallOfAnApprovedGlobalApp_KeepsItsNotifications(t *testing.T
 		ApprovalID: approval, State: "dismissed", Key: "k2"})
 	for _, body := range []map[string]any{
 		{"id": r.notes.String()}, {"id": r.notes.String()},
-		{"url": rigNotes, "access": "write", "notifications": true, "notificationsAcknowledged": true},
-		{"url": rigNotes, "access": "write", "notifications": true, "notificationsAcknowledged": true},
+		{"url": rigNotes, "permissions": []string{"read", "write", "import", "notifications"}, "grant": []string{"notifications"}},
+		{"url": rigNotes, "permissions": []string{"read", "write", "import", "notifications"}, "grant": []string{"notifications"}},
 	} {
 		if status, out := r.json(t, "POST", "/api/v1/apps/install-app", r.session, body); status != 200 {
 			t.Fatalf("install-app %v: %d %v", body, status, out)

@@ -36,9 +36,9 @@ func TestAllowHTTPOff_RefusesHTTPAddresses(t *testing.T) {
 		calls := a.f.callCount()
 		_, err := a.s.PreviewApp(ctx, a.user, session, model.PreviewAppRequest{URL: origin})
 		wantURLFieldError(t, "preview "+origin, err, "url")
-		_, err = a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{URL: origin, Access: "read"})
+		_, err = a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{URL: origin, Permissions: []string{"read"}})
 		wantURLFieldError(t, "install "+origin, err, "url")
-		_, err = a.s.ApproveApp(ctx, a.user, session, model.ApproveAppRequest{ID: vo.NewId().String(), Origin: origin, Access: "read"})
+		_, err = a.s.ApproveApp(ctx, a.user, session, model.ApproveAppRequest{ID: vo.NewId().String(), Origin: origin, Permissions: []string{"read"}})
 		wantURLFieldError(t, "approve "+origin, err, "origin")
 		if a.f.callCount() != calls {
 			t.Errorf("%s was fetched", origin)
@@ -73,12 +73,12 @@ func TestAllowHTTPOn_InstallsEveryAddressKind(t *testing.T) {
 		if c := a.f.lastCall(); c != (fetchCall{origin, allowHTTPPolicy}) {
 			t.Errorf("%s: fetch %+v", origin, c)
 		}
-		v, err := a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{URL: origin, Access: "read"})
+		v, err := a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{URL: origin, Permissions: []string{"read"}})
 		if err != nil || !v.IsApproved {
 			t.Fatalf("%s: install %+v %v", origin, v, err)
 		}
 		id := vo.MustParseId(v.ID)
-		if _, err := a.s.ApproveApp(ctx, a.user, session, model.ApproveAppRequest{ID: v.ID, Origin: origin, Access: "read"}); err != nil {
+		if _, err := a.s.ApproveApp(ctx, a.user, session, model.ApproveAppRequest{ID: v.ID, Origin: origin, Permissions: []string{"read"}}); err != nil {
 			t.Errorf("%s: approve %v", origin, err)
 		}
 		if _, err := exchangeApp(a.s, id, origin, a.issue(t, id, origin)); err != nil {
@@ -105,7 +105,7 @@ func newHTTPRig(t *testing.T) httpRig {
 	r := httpRig{userInstallRig: newUserInstallRig(t)}
 	r.s.SetAppsAllowHTTP(true)
 	r.f.serve(httpPrivateOrigin, notesManifest("Local", model.TokenScopeRead, false), nil)
-	v, err := r.s.InstallApp(ctx, r.user, session, model.InstallAppRequest{URL: httpPrivateOrigin, Access: "read"})
+	v, err := r.s.InstallApp(ctx, r.user, session, model.InstallAppRequest{URL: httpPrivateOrigin, Permissions: []string{"read"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -233,32 +233,33 @@ func TestAllowHTTP_GlobalAppUnaffected(t *testing.T) {
 	}
 }
 
-// Validate leaves an http address's access check to the service: with the
-// switch on a bad access answers the access error, as for an https address.
-func TestAllowHTTPOn_BadAccessAnswersTheAccessError(t *testing.T) {
+// Validate leaves an http address's grant check to the service: with the
+// switch on a bad grant answers the grant error, as for an https address.
+func TestAllowHTTPOn_BadGrantAnswersTheGrantError(t *testing.T) {
 	a := newAppsFixture(t)
 	a.s.SetAppsAllowHTTP(true)
 	a.f.serve(httpPrivateOrigin, notesManifest("Notes", model.TokenScopeRead, false), nil)
 	calls := a.f.callCount()
 	for name, call := range map[string]func() error{
 		"install": func() error {
-			_, err := a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{URL: httpPrivateOrigin, Access: "admin"})
+			_, err := a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{URL: httpPrivateOrigin, Permissions: []string{"read"}, Grant: []string{"write"}})
 			return err
 		},
 		"approve": func() error {
-			_, err := a.s.ApproveApp(ctx, a.user, session, model.ApproveAppRequest{ID: vo.NewId().String(), Origin: httpPrivateOrigin, Access: "full"})
+			_, err := a.s.ApproveApp(ctx, a.user, session, model.ApproveAppRequest{ID: vo.NewId().String(), Origin: httpPrivateOrigin, Permissions: []string{"read"}, Grant: []string{"read"}})
 			return err
 		},
 	} {
 		v, ok := errs.AsValidation(call())
-		if !ok || len(v.Fields) != 1 || v.Fields[0].Key != "access" || v.Fields[0].Code != errs.CodeInvalidChoice {
-			t.Errorf("%s: %+v, want the access field error", name, v)
+		if !ok || len(v.Fields) != 1 || v.Fields[0].Key != "grant" || v.Fields[0].Code != errs.CodeInvalidChoice ||
+			v.Fields[0].Message != "The value you selected is not a valid choice." {
+			t.Errorf("%s: %+v, want the grant field error", name, v)
 		}
 	}
 	if a.f.callCount() != calls {
 		t.Error("a refused request fetched the app")
 	}
 	a.s.SetAppsAllowHTTP(false)
-	_, err := a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{URL: httpPrivateOrigin, Access: "admin"})
+	_, err := a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{URL: httpPrivateOrigin, Permissions: []string{"read"}, Grant: []string{"write"}})
 	wantURLFieldError(t, "switch off", err, "url")
 }

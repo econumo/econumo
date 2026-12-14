@@ -492,7 +492,7 @@ func testApp(origin string, checkedAt *time.Time, fetchedAt time.Time) model.OAu
 	return model.OAuthClientApp{
 		Origin: origin,
 		Manifest: model.AppManifest{Version: 1, Name: "Reports", Names: map[string]string{"ru": "Otchety"},
-			Access: model.TokenScopeRead, Page: "/", Notifications: true},
+			Permissions: []string{"read", "notifications"}, Page: "/"},
 		FetchedAt: fetchedAt, CheckedAt: checkedAt,
 	}
 }
@@ -508,7 +508,7 @@ func (e *appsEnv) approve(user, client vo.Id, origin string) vo.Id {
 	e.t.Helper()
 	approval := vo.NewId()
 	in := &model.OAuthAppInstall{UserID: user, ClientID: client, State: model.AppInstallApproved,
-		Approved:   &model.AppPermissions{Origin: origin, Access: model.TokenScopeRead, Notifications: true},
+		Approved: &model.AppPermissions{Origin: origin, Requested: "notifications read"}, Granted: "notifications read",
 		ApprovalID: &approval, ApprovedAt: &e.now, NotifySendSince: &e.now, CreatedAt: e.now, UpdatedAt: e.now}
 	if err := e.r.UpsertApprovedInstall(e.ctx, in); err != nil {
 		e.t.Fatal(err)
@@ -599,15 +599,15 @@ func TestRepo_InstallLifecycle(t *testing.T) {
 	approval := e.approve(user, client, "https://reports.test")
 	got, err := e.r.GetInstall(e.ctx, user, client)
 	if err != nil || got.State != model.AppInstallApproved || got.ApprovalID == nil || *got.ApprovalID != approval ||
-		got.Approved == nil || *got.Approved != (model.AppPermissions{Origin: "https://reports.test", Access: model.TokenScopeRead, Notifications: true}) ||
-		got.ApprovedAt == nil || !got.ApprovedAt.Equal(e.now) || got.LauncherText != "" {
+		got.Approved == nil || *got.Approved != (model.AppPermissions{Origin: "https://reports.test", Requested: "notifications read"}) ||
+		got.Granted != "notifications read" || got.ApprovedAt == nil || !got.ApprovedAt.Equal(e.now) || got.LauncherText != "" {
 		t.Fatalf("GetInstall = %+v %v", got, err)
 	}
 
 	if n, err := e.r.SetLauncherText(e.ctx, user, client, "3 due", e.now); err != nil || n != 1 {
 		t.Fatalf("SetLauncherText = %d %v", n, err)
 	}
-	same := &model.OAuthAppInstall{UserID: user, ClientID: client, State: model.AppInstallApproved, Approved: got.Approved,
+	same := &model.OAuthAppInstall{UserID: user, ClientID: client, State: model.AppInstallApproved, Approved: got.Approved, Granted: got.Granted,
 		ApprovalID: &approval, ApprovedAt: &e.now, NotifySendSince: &e.now, CreatedAt: e.now.Add(time.Hour), UpdatedAt: e.now.Add(time.Hour)}
 	if err := e.r.UpsertApprovedInstall(e.ctx, same); err != nil {
 		t.Fatal(err)
@@ -996,20 +996,20 @@ func TestRepo_ReadsFixtureAppRows(t *testing.T) {
 	e := newAppsEnv(t)
 	user := vo.MustParseId(userA)
 	clientID := e.f.OAuthClient(fixture.OAuthClient{Name: "Reports", RedirectURIs: []string{"https://reports.test"}, IsGlobal: true,
-		AppOrigin: "https://reports.test", AppManifest: `{"version":1,"name":"Reports","access":"write","page":"/"}`,
+		AppOrigin: "https://reports.test", AppManifest: `{"version":1,"name":"Reports","permissions":["read","write","import"],"page":"/"}`,
 		AppLogo: testPNG, AppLogoType: model.AppLogoPNG})
 	approval := vo.NewId()
-	e.f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: userA, ClientID: clientID, Origin: "https://reports.test", Access: "write",
+	e.f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: userA, ClientID: clientID, Origin: "https://reports.test", Requested: "import read write",
 		ApprovalID: approval.String(), LauncherText: "2 new"})
 	grant := e.f.OAuthGrant(fixture.OAuthGrant{UserID: userA, ClientID: clientID, RefreshHash: "fx"})
 	e.f.AccessToken(fixture.AccessToken{UserID: userA, Kind: "oauth", TokenHash: "fx-token", Scope: "write", GrantID: grant})
 
 	c, err := e.r.GetClient(e.ctx, vo.MustParseId(clientID))
-	if err != nil || c.App == nil || c.App.Manifest.Access != model.TokenScopeWrite || !c.App.HasLogo {
+	if err != nil || c.App == nil || !slices.Equal(c.App.Manifest.Permissions, []string{"read", "write", "import"}) || !c.App.HasLogo {
 		t.Fatalf("fixture client = %+v %v", c, err)
 	}
 	in, err := e.r.GetInstall(e.ctx, user, c.ID)
-	if err != nil || in.ApprovalID == nil || *in.ApprovalID != approval || in.LauncherText != "2 new" || in.Approved == nil || in.Approved.Access != model.TokenScopeWrite {
+	if err != nil || in.ApprovalID == nil || *in.ApprovalID != approval || in.LauncherText != "2 new" || in.Approved == nil || in.Approved.Requested != "import read write" || in.Granted != "import read write" {
 		t.Fatalf("fixture install = %+v %v", in, err)
 	}
 }
@@ -1019,10 +1019,10 @@ func TestInstall_NotifySwitches(t *testing.T) {
 	user := vo.MustParseId(userA)
 	client := e.client(nil, true)
 	e.setApp(client, testApp("https://reports.test", nil, e.now), nil)
-	perms := model.AppPermissions{Origin: "https://reports.test", Access: model.TokenScopeRead, Notifications: true}
+	perms := model.AppPermissions{Origin: "https://reports.test", Requested: "notifications read"}
 	upsert := func(approval vo.Id, approvedAt, since time.Time) {
 		t.Helper()
-		in := &model.OAuthAppInstall{UserID: user, ClientID: client, State: model.AppInstallApproved, Approved: &perms,
+		in := &model.OAuthAppInstall{UserID: user, ClientID: client, State: model.AppInstallApproved, Approved: &perms, Granted: perms.Requested,
 			ApprovalID: &approval, ApprovedAt: &approvedAt, NotifySendSince: &since, CreatedAt: e.now, UpdatedAt: e.now}
 		if err := e.r.UpsertApprovedInstall(e.ctx, in); err != nil {
 			t.Fatal(err)
@@ -1127,5 +1127,38 @@ func TestRepo_ListGrantedClientIDs(t *testing.T) {
 	}
 	if got, err := e.r.ListGrantedClientIDs(e.ctx, a, e.now.Add(-time.Second)); err != nil || len(got) != 2 {
 		t.Fatalf("before the expiry: %v %v", got, err)
+	}
+}
+
+func TestRepo_PreinstallSetsRoundTrip(t *testing.T) {
+	e := newAppsEnv(t)
+	client := e.client(nil, true)
+	e.setApp(client, testApp("https://reports.test", nil, e.now), nil)
+	p := model.AppPreinstall{Origin: "https://reports.test", Requested: "notifications read", Granted: "read", At: e.now}
+	if n, err := e.r.SetAppPreinstall(e.ctx, client, p); err != nil || n != 1 {
+		t.Fatalf("SetAppPreinstall = %d %v", n, err)
+	}
+	c, err := e.r.GetClient(e.ctx, client)
+	if err != nil || c.App.Preinstall == nil || *c.App.Preinstall != p {
+		t.Fatalf("stored preinstall = %+v %v", c.App.Preinstall, err)
+	}
+	if n, err := e.r.ClearAppPreinstall(e.ctx, client); err != nil || n != 1 {
+		t.Fatalf("ClearAppPreinstall = %d %v", n, err)
+	}
+	if c, err := e.r.GetClient(e.ctx, client); err != nil || c.App.Preinstall != nil {
+		t.Fatalf("cleared preinstall = %+v %v", c.App.Preinstall, err)
+	}
+}
+
+// A stored set that is not canonical is never read some other way: the read fails.
+func TestRepo_NonCanonicalGrantedSetFailsTheRead(t *testing.T) {
+	e := newAppsEnv(t)
+	user := vo.MustParseId(userA)
+	client := e.client(nil, true)
+	e.setApp(client, testApp("https://reports.test", nil, e.now), nil)
+	e.approve(user, client, "https://reports.test")
+	e.db.Exec(t, e.db.Rebind(`UPDATE oauth_app_installs SET granted_permissions = 'read notifications' WHERE client_id = ?`), client.String())
+	if _, err := e.r.GetInstall(e.ctx, user, client); err == nil {
+		t.Fatal("a non-canonical granted set was read")
 	}
 }

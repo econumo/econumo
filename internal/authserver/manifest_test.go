@@ -74,8 +74,17 @@ func (f *fakeFetcher) lastCall() fetchCall {
 	return f.calls[len(f.calls)-1]
 }
 
+// notesManifest asks read for access read and read write import for access
+// write, plus notifications when notifications is set.
 func notesManifest(name string, access model.TokenScope, notifications bool) model.AppManifest {
-	return model.AppManifest{Version: 1, Name: name, Access: access, Page: "/", Notifications: notifications}
+	perms := []string{"read"}
+	if access == model.TokenScopeWrite {
+		perms = append(perms, "write", "import")
+	}
+	if notifications {
+		perms = append(perms, "notifications")
+	}
+	return model.AppManifest{Version: 1, Name: name, Permissions: perms, Page: "/"}
 }
 
 func registerNotes(t *testing.T, s *Service, f *fakeFetcher) vo.Id {
@@ -92,7 +101,7 @@ func approveNotes(t *testing.T, s *Service, user, client vo.Id) vo.Id {
 	t.Helper()
 	now, approval := s.clock.Now(), vo.NewId()
 	if err := s.repo.UpsertApprovedInstall(ctx, &model.OAuthAppInstall{UserID: user, ClientID: client, State: model.AppInstallApproved,
-		Approved:   &model.AppPermissions{Origin: notesOrigin, Access: model.TokenScopeRead},
+		Approved: &model.AppPermissions{Origin: notesOrigin, Requested: "read"}, Granted: "read",
 		ApprovalID: &approval, ApprovedAt: &now, CreatedAt: now, UpdatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +166,7 @@ func TestRegisterEmbeddableApp_PublicWithOrigin(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !got.IsGlobal || got.SecretHash != nil || got.App == nil || got.App.Origin != notesOrigin ||
-		got.App.Manifest.Access != model.TokenScopeWrite || got.App.CheckedAt == nil {
+		!slices.Equal(got.App.Manifest.Permissions, []string{"read", "write", "import"}) || got.App.CheckedAt == nil {
 		t.Fatalf("stored %+v app %+v", got, got.App)
 	}
 	if !slices.Equal(got.RedirectURIs, []string{"https://notes.example.test/cb", notesOrigin}) {
@@ -218,8 +227,8 @@ func TestRefreshApp_AccessChangeInvalidates(t *testing.T) {
 	if isApproved(t, n.s, n.user, n.client) || !isRevoked(t, n.s, n.grant) || n.hasCode() {
 		t.Fatal("approval, code or grant survived an access change")
 	}
-	if c := n.stored(t); c.App.Manifest.Access != model.TokenScopeWrite {
-		t.Fatalf("stored access %q", c.App.Manifest.Access)
+	if c := n.stored(t); !slices.Equal(c.App.Manifest.Permissions, []string{"read", "write", "import"}) {
+		t.Fatalf("stored permissions %q", c.App.Manifest.Permissions)
 	}
 }
 

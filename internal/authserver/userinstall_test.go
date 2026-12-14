@@ -75,7 +75,7 @@ func TestUserInstallOff_UserAppIsInert(t *testing.T) {
 	if got := r.listed(t); !slices.Equal(got, []vo.Id{r.notes}) {
 		t.Fatalf("listed %v, want only the global app", got)
 	}
-	if _, err := r.s.ApproveApp(ctx, r.user, session, model.ApproveAppRequest{ID: r.calendar.String(), Origin: calendarOrigin, Access: "read"}); !hasCode(err, errs.CodeAuthServerAppNotFound) {
+	if _, err := r.s.ApproveApp(ctx, r.user, session, model.ApproveAppRequest{ID: r.calendar.String(), Origin: calendarOrigin, Permissions: []string{"read"}}); !hasCode(err, errs.CodeAuthServerAppNotFound) {
 		t.Errorf("approve-app: %v", err)
 	}
 	if _, err := r.s.IssueAppCode(ctx, r.user, session, appCodeReq(r.calendar, calendarOrigin)); !hasCode(err, errs.CodeAuthServerAppNotFound) {
@@ -215,7 +215,7 @@ func TestInstallApp_CapOnAppsInstalledByAddress(t *testing.T) {
 	a.globalNotes(t)
 	origin := func(i int) string { return fmt.Sprintf("https://app%d.example.test", i) }
 	install := func(i int) (model.AppView, error) {
-		return a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{URL: origin(i), Access: "read"})
+		return a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{URL: origin(i), Permissions: []string{"read"}})
 	}
 	for i := range model.AppOrderMax + 1 {
 		a.f.serve(origin(i), notesManifest("App", model.TokenScopeRead, false), nil)
@@ -236,7 +236,7 @@ func TestInstallApp_CapOnAppsInstalledByAddress(t *testing.T) {
 		t.Fatalf("an installed app is returned at the cap: %v", err)
 	}
 	other := newUser(t, a.db, fixture.User{})
-	if _, err := a.s.InstallApp(ctx, other, session, model.InstallAppRequest{URL: origin(model.AppOrderMax), Access: "read"}); err != nil {
+	if _, err := a.s.InstallApp(ctx, other, session, model.InstallAppRequest{URL: origin(model.AppOrderMax), Permissions: []string{"read"}}); err != nil {
 		t.Fatalf("another user's cap: %v", err)
 	}
 }
@@ -267,7 +267,7 @@ func TestAppRoutes_AnotherUsersAppIsNotFound(t *testing.T) {
 	id := model.AppIDRequest{ID: foreign.String()}
 	for name, call := range map[string]func() error{
 		"approve-app": func() error {
-			_, err := a.s.ApproveApp(ctx, a.user, session, model.ApproveAppRequest{ID: foreign.String(), Origin: calendarOrigin, Access: "read"})
+			_, err := a.s.ApproveApp(ctx, a.user, session, model.ApproveAppRequest{ID: foreign.String(), Origin: calendarOrigin, Permissions: []string{"read"}})
 			return err
 		},
 		"issue-app-code": func() error {
@@ -304,13 +304,16 @@ func TestInstallApp_ByAddress_SameRule(t *testing.T) {
 		a.f.serve(calendarOrigin, notesManifest("Calendar", model.TokenScopeRead, true), nil)
 		a.s.clock.(*fixedClock).Advance(700 * time.Millisecond)
 		since := a.s.clock.Now().Truncate(time.Second)
-		v, err := a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{URL: calendarOrigin, Access: "read",
-			Notifications: true, NotificationsAcknowledged: ack})
-		if err != nil || v.IsApproved != ack {
-			t.Fatalf("acknowledged %v: %+v %v", ack, v, err)
+		var grant []string
+		if ack {
+			grant = []string{"notifications"}
+		}
+		v, err := a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{URL: calendarOrigin, Permissions: []string{"read", "notifications"}, Grant: grant})
+		if err != nil || !v.IsApproved || slices.Contains(v.Granted, "notifications") != ack {
+			t.Fatalf("granted %v: %+v %v", ack, v, err)
 		}
 		in, err := a.s.repo.GetInstall(ctx, a.user, vo.MustParseId(v.ID))
-		if err != nil || in.Approved == nil || in.Approved.Notifications != ack || in.NotifySendSince == nil ||
+		if err != nil || in.Approved == nil || in.Granted.Has(model.PermissionNotifications) != ack || in.NotifySendSince == nil ||
 			!in.NotifySendSince.Equal(since) {
 			t.Fatalf("acknowledged %v: stored %+v %v", ack, in, err)
 		}

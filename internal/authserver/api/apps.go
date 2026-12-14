@@ -70,7 +70,7 @@ func (h *Handlers) PreviewApp(w http.ResponseWriter, r *http.Request) {
 // InstallApp handles POST /api/v1/apps/install-app.
 //
 // @Summary     Install an app
-// @Description Puts an official app back on the launcher (id), or installs and approves the app at an address (url) with the access and notifications the user was shown. A session token only.
+// @Description Puts an official app back on the launcher (id), or installs and approves the app at an address (url): permissions is the list the user was shown, grant the optional permissions they switched on. A session token only.
 // @Tags        Apps
 // @Accept      json
 // @Produce     json
@@ -92,7 +92,7 @@ func (h *Handlers) InstallApp(w http.ResponseWriter, r *http.Request) {
 // UpdateApp handles POST /api/v1/apps/update-app.
 //
 // @Summary     Update an app
-// @Description Fetches the manifest of an app the user installed by address again. A change to its access, notifications or origin clears the approval. A session token only.
+// @Description Fetches the manifest of an app the user installed by address again. A change to its permission list or origin clears the approval. A session token only.
 // @Tags        Apps
 // @Accept      json
 // @Produce     json
@@ -136,7 +136,7 @@ func (h *Handlers) UninstallApp(w http.ResponseWriter, r *http.Request) {
 // ApproveApp handles POST /api/v1/apps/approve-app.
 //
 // @Summary     Approve an app
-// @Description Records the user's approval of the origin, access and notifications they were shown; refused with authserver.manifest_changed when the app's stored ones differ. A session token only.
+// @Description Records the user's approval of the origin and permission list they were shown, granting every required permission and the optional ones in grant; refused with authserver.manifest_changed when the app's stored ones differ. The same consent again keeps the approval; any other mints a new one. A session token only.
 // @Tags        Apps
 // @Accept      json
 // @Produce     json

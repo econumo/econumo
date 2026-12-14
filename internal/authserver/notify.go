@@ -18,8 +18,8 @@ func invalidToken() error { return errs.NewUnauthorized("Invalid access token") 
 // asking for notifications is not consulted, because a real refresh would have
 // invalidated the approval already.
 func notifyApproved(in *model.OAuthAppInstall) bool {
-	return in != nil && in.State == model.AppInstallApproved && in.Approved != nil && in.Approved.Notifications &&
-		in.ApprovalID != nil
+	return in != nil && in.State == model.AppInstallApproved && in.Approved != nil &&
+		in.Granted.Has(model.PermissionNotifications) && in.ApprovalID != nil
 }
 
 func (s *Service) notifyInstall(ctx context.Context, userID, clientID vo.Id) (*model.OAuthAppInstall, error) {

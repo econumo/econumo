@@ -446,10 +446,17 @@ func hydrateClient(row clientRow) (*model.OAuthClient, error) {
 		if err := json.Unmarshal([]byte(*row.AppManifest), &app.Manifest); err != nil {
 			return nil, err
 		}
-		if row.AppPreinstalledAt != nil && row.AppPreinstallOrigin != nil && row.AppPreinstallAccess != nil {
-			app.Preinstall = &model.AppPreinstall{Origin: *row.AppPreinstallOrigin, Access: model.TokenScope(*row.AppPreinstallAccess),
-				NotificationsRequested: derefBool(row.AppPreinstallNotificationsRequested),
-				NotificationsGranted:   derefBool(row.AppPreinstallNotificationsGranted), At: *row.AppPreinstalledAt}
+		if row.AppPreinstalledAt != nil && row.AppPreinstallOrigin != nil {
+			requested, err := parsePermissionSet(row.AppPreinstallRequested)
+			if err != nil {
+				return nil, err
+			}
+			granted, err := parsePermissionSet(row.AppPreinstallGranted)
+			if err != nil {
+				return nil, err
+			}
+			app.Preinstall = &model.AppPreinstall{Origin: *row.AppPreinstallOrigin, Requested: requested, Granted: granted,
+				At: *row.AppPreinstalledAt}
 		}
 		c.App = app
 	}
@@ -457,6 +464,20 @@ func hydrateClient(row clientRow) (*model.OAuthClient, error) {
 }
 
 func derefBool(b *bool) bool { return b != nil && *b }
+
+// parsePermissionSet reads a stored set; one that is not canonical is an error,
+// never a set read some other way.
+func parsePermissionSet(stored *string) (model.PermissionSet, error) {
+	if stored == nil {
+		return "", nil
+	}
+	return model.ParsePermissionSet(*stored)
+}
+
+func permissionSetPtr(s model.PermissionSet) *string {
+	v := string(s)
+	return &v
+}
 
 // errAppRowMissing is a client with an app origin but no oauth_apps row: the
 // two are written in one transaction, so the record is inconsistent and is
@@ -722,8 +743,8 @@ func hydrateVisibleApp(uid string, row visibleAppRow) (model.VisibleApp, error) 
 		LastUsedAt: row.LastUsedAt, OwnerUserID: row.OwnerUserID, IsGlobal: row.IsGlobal, AppOrigin: row.AppOrigin,
 		AppManifest: row.AppManifest, AppLogoType: row.AppLogoType, AppManifestFetchedAt: row.AppManifestFetchedAt,
 		AppManifestCheckedAt: row.AppManifestCheckedAt, AppPreinstallOrigin: row.AppPreinstallOrigin,
-		AppPreinstallAccess: row.AppPreinstallAccess, AppPreinstallNotificationsRequested: row.AppPreinstallNotificationsRequested,
-		AppPreinstallNotificationsGranted: row.AppPreinstallNotificationsGranted, AppPreinstalledAt: row.AppPreinstalledAt,
+		AppPreinstallRequested: row.AppPreinstallRequested, AppPreinstallGranted: row.AppPreinstallGranted,
+		AppPreinstalledAt: row.AppPreinstalledAt,
 	})
 	if err != nil {
 		return model.VisibleApp{}, err
@@ -734,10 +755,8 @@ func hydrateVisibleApp(uid string, row visibleAppRow) (model.VisibleApp, error) 
 	}
 	if row.InstallState != nil {
 		in := installRow{UserID: uid, ClientID: row.ID, State: *row.InstallState, ApprovedOrigin: row.InstallApprovedOrigin,
-			ApprovedAccess: row.InstallApprovedAccess, ApprovalID: row.InstallApprovalID, ApprovedAt: row.InstallApprovedAt}
-		if row.InstallApprovedNotifications != nil {
-			in.ApprovedNotifications = *row.InstallApprovedNotifications
-		}
+			RequestedPermissions: row.InstallRequestedPermissions, GrantedPermissions: row.InstallGrantedPermissions,
+			ApprovalID: row.InstallApprovalID, ApprovedAt: row.InstallApprovedAt}
 		if row.InstallLauncherText != nil {
 			in.LauncherText = *row.InstallLauncherText
 		}
@@ -755,7 +774,6 @@ func hydrateVisibleApp(uid string, row visibleAppRow) (model.VisibleApp, error) 
 		}
 		in.NotifySendSince = row.InstallNotifySendSince
 		in.ApprovedByOperator = derefBool(row.InstallApprovedByOperator)
-		in.OperatorNotificationsRequested = derefBool(row.InstallOperatorNotificationsRequested)
 		if v.Install, err = hydrateInstall(in); err != nil {
 			return model.VisibleApp{}, err
 		}
@@ -819,12 +837,13 @@ func (r *Repo) UpsertApprovedInstall(ctx context.Context, in *model.OAuthAppInst
 	if in.Approved == nil || in.ApprovalID == nil {
 		return errors.New("authserverrepo: an approved install needs its permissions and approval id")
 	}
-	origin, access := in.Approved.Origin, string(in.Approved.Access)
+	origin := in.Approved.Origin
 	return r.q.UpsertApprovedOAuthAppInstall(ctx, r.db(ctx), upsertApprovedParams{
-		UserID: in.UserID.String(), ClientID: in.ClientID.String(), ApprovedOrigin: &origin, ApprovedAccess: &access,
-		ApprovedNotifications: in.Approved.Notifications, ApprovalID: idPtrString(in.ApprovalID), ApprovedAt: in.ApprovedAt,
+		UserID: in.UserID.String(), ClientID: in.ClientID.String(), ApprovedOrigin: &origin,
+		RequestedPermissions: permissionSetPtr(in.Approved.Requested), GrantedPermissions: permissionSetPtr(in.Granted),
+		ApprovalID: idPtrString(in.ApprovalID), ApprovedAt: in.ApprovedAt,
 		CreatedAt: in.CreatedAt, UpdatedAt: in.UpdatedAt, NotifySendSince: in.NotifySendSince,
-		ApprovedByOperator: in.ApprovedByOperator, OperatorNotificationsRequested: in.OperatorNotificationsRequested,
+		ApprovedByOperator: in.ApprovedByOperator,
 	})
 }
 
@@ -834,21 +853,21 @@ func (r *Repo) InsertOperatorInstall(ctx context.Context, in *model.OAuthAppInst
 	if in.Approved == nil || in.ApprovalID == nil || !in.ApprovedByOperator {
 		return false, errors.New("authserverrepo: an operator install needs its permissions, approval id and operator flag")
 	}
-	origin, access := in.Approved.Origin, string(in.Approved.Access)
+	origin := in.Approved.Origin
 	n, err := r.q.InsertOperatorOAuthAppInstall(ctx, r.db(ctx), insertOperatorParams{
-		UserID: in.UserID.String(), ClientID: in.ClientID.String(), ApprovedOrigin: &origin, ApprovedAccess: &access,
-		ApprovedNotifications: in.Approved.Notifications, ApprovalID: idPtrString(in.ApprovalID), ApprovedAt: in.ApprovedAt,
+		UserID: in.UserID.String(), ClientID: in.ClientID.String(), ApprovedOrigin: &origin,
+		RequestedPermissions: permissionSetPtr(in.Approved.Requested), GrantedPermissions: permissionSetPtr(in.Granted),
+		ApprovalID: idPtrString(in.ApprovalID), ApprovedAt: in.ApprovedAt,
 		CreatedAt: in.CreatedAt, UpdatedAt: in.UpdatedAt, NotifySendSince: in.NotifySendSince,
-		OperatorNotificationsRequested: in.OperatorNotificationsRequested,
 	})
 	return n == 1, err
 }
 
 func (r *Repo) SetAppPreinstall(ctx context.Context, clientID vo.Id, p model.AppPreinstall) (int64, error) {
-	origin, access := p.Origin, string(p.Access)
+	origin := p.Origin
 	return r.q.SetOAuthAppPreinstall(ctx, r.db(ctx), setPreinstallParams{
-		PreinstallOrigin: &origin, PreinstallAccess: &access, PreinstallNotificationsRequested: p.NotificationsRequested,
-		PreinstallNotificationsGranted: p.NotificationsGranted, PreinstalledAt: &p.At, ClientID: clientID.String(),
+		PreinstallOrigin: &origin, PreinstallRequested: permissionSetPtr(p.Requested),
+		PreinstallGranted: permissionSetPtr(p.Granted), PreinstalledAt: &p.At, ClientID: clientID.String(),
 	})
 }
 
@@ -918,10 +937,16 @@ func hydrateInstall(row installRow) (*model.OAuthAppInstall, error) {
 	in := &model.OAuthAppInstall{UserID: userID, ClientID: clientID, State: row.State, ApprovalID: approvalID,
 		ApprovedAt: row.ApprovedAt, LauncherText: row.LauncherText, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 		NotifySend: row.NotifySend, NotifyDot: row.NotifyDot, NotifySendSince: row.NotifySendSince,
-		ApprovedByOperator: row.ApprovedByOperator, OperatorNotificationsRequested: row.OperatorNotificationsRequested}
-	if row.State == model.AppInstallApproved && row.ApprovedOrigin != nil && row.ApprovedAccess != nil {
-		in.Approved = &model.AppPermissions{Origin: *row.ApprovedOrigin, Access: model.TokenScope(*row.ApprovedAccess),
-			Notifications: row.ApprovedNotifications}
+		ApprovedByOperator: row.ApprovedByOperator}
+	requested, err := parsePermissionSet(row.RequestedPermissions)
+	if err != nil {
+		return nil, err
+	}
+	if in.Granted, err = parsePermissionSet(row.GrantedPermissions); err != nil {
+		return nil, err
+	}
+	if row.State == model.AppInstallApproved && row.ApprovedOrigin != nil && row.RequestedPermissions != nil {
+		in.Approved = &model.AppPermissions{Origin: *row.ApprovedOrigin, Requested: requested}
 	}
 	return in, nil
 }

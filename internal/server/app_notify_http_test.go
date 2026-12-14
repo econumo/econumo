@@ -122,7 +122,7 @@ func (r *notifyRig) userWithEmail(t *testing.T) (session, email string, id vo.Id
 func (r *notifyRig) grant(t *testing.T, session string, client vo.Id, origin string) string {
 	t.Helper()
 	if status, out := r.json(t, "POST", "/api/v1/apps/approve-app", session, map[string]any{"id": client.String(), "origin": origin,
-		"access": "write", "notifications": true, "notificationsAcknowledged": true}); status != 200 {
+		"permissions": []string{"read", "write", "import", "notifications"}, "grant": []string{"notifications"}}); status != 200 {
 		t.Fatalf("approve-app: %d %v", status, out)
 	}
 	status, out := r.json(t, "POST", "/api/v1/apps/issue-app-code", session,
@@ -511,7 +511,7 @@ func TestAppNotify_InertAppAnswersTheFrozen401(t *testing.T) {
 	r := newNotifyRig(t)
 	session, _ := r.user(t)
 	status, out := r.json(t, "POST", "/api/v1/apps/install-app", session,
-		map[string]any{"url": rigCalendar, "access": "write", "notifications": true, "notificationsAcknowledged": true})
+		map[string]any{"url": rigCalendar, "permissions": []string{"read", "write", "import", "notifications"}, "grant": []string{"notifications"}})
 	data, _ := out["data"].(map[string]any)
 	calendar, _ := data["id"].(string)
 	if status != 200 || calendar == "" {

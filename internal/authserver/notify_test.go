@@ -60,13 +60,12 @@ func (n notifyFixture) lockForNotify(user, client, token vo.Id) (model.AppNotify
 func (n notifyFixture) userPing(t *testing.T) vo.Id {
 	t.Helper()
 	n.f.serve(pingOrigin, notesManifest("Ping", model.TokenScopeRead, true), nil)
-	v, err := n.s.InstallApp(ctx, n.user, session, model.InstallAppRequest{URL: pingOrigin, Access: "read",
-		Notifications: true, NotificationsAcknowledged: true})
+	v, err := n.s.InstallApp(ctx, n.user, session, model.InstallAppRequest{URL: pingOrigin, Permissions: []string{"read", "notifications"}, Grant: []string{"notifications"}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	id := vo.MustParseId(v.ID)
-	if in := mustInstall(t, n.s, n.user, id); in.Approved == nil || !in.Approved.Notifications {
+	if in := mustInstall(t, n.s, n.user, id); in.Approved == nil || !in.Granted.Has(model.PermissionNotifications) {
 		t.Fatalf("ping not approved with notifications: %+v", in)
 	}
 	return id
@@ -210,7 +209,7 @@ func TestLockForNotify(t *testing.T) {
 			return result{got, err}
 		}, wantNotApproved},
 		{"the stored manifest no longer asks", func(t *testing.T, n notifyFixture) result {
-			setStoredManifest(t, n.s, n.alerts, func(m *model.AppManifest) { m.Notifications = false })
+			setStoredManifest(t, n.s, n.alerts, func(m *model.AppManifest) { m.Permissions = []string{"read"} })
 			got, err := n.lockForNotify(n.user, n.alerts, n.token)
 			return result{got, err}
 		}, func(t *testing.T, n notifyFixture, r result) {
@@ -320,7 +319,7 @@ func TestNotifyingApps(t *testing.T) {
 	}
 	setStoredManifest(t, n.s, bells.ID, func(m *model.AppManifest) { m.Icon = "notifications" })
 	if _, err := n.s.ApproveApp(ctx, n.user, session, model.ApproveAppRequest{ID: bells.ID.String(), Origin: bellsOrigin,
-		Access: "read", Notifications: true, NotificationsAcknowledged: true}); err != nil {
+		Permissions: []string{"read", "notifications"}, Grant: []string{"notifications"}}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := n.s.repo.SetNotifySwitches(ctx, n.user, bells.ID, true, false, n.s.clock.Now(), n.s.clock.Now()); err != nil {

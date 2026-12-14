@@ -179,7 +179,7 @@ func TestWipe_AppNotifications(t *testing.T) {
 		return id
 	}
 	tApproval := fixture.NewID()
-	f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: fx.T, ClientID: fx.UEmbeddedApp, Origin: "https://mine.wipe.test", Access: "read", Notifications: true, ApprovalID: tApproval})
+	f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: fx.T, ClientID: fx.UEmbeddedApp, Origin: "https://mine.wipe.test", Requested: "notifications read", ApprovalID: tApproval})
 	uOwn := seedAppNotification(t, db, fx.U, fx.OfficialApp, approvalOf(fx.U, fx.OfficialApp))
 	tFromUApp := seedAppNotification(t, db, fx.T, fx.UEmbeddedApp, tApproval)
 	tFromOfficial := seedAppNotification(t, db, fx.T, fx.OfficialApp, approvalOf(fx.T, fx.OfficialApp))
