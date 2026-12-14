@@ -4,7 +4,8 @@ import { postToShell } from '@/lib/desktopBridge'
 import { Button } from '@/components/ui/button'
 import { getLocaleOptions } from '@/lib/config'
 
-const WEBSITE_URL = 'https://econumo.com/'
+// Opened in the system browser with no referrer: the tags are how the site tells these visits apart.
+const WEBSITE_URL = 'https://econumo.com/?utm_source=econumo-desktop&utm_medium=app&utm_campaign=location-chooser'
 
 type Location = 'local' | 'cloud'
 type View = 'choose' | 'offline' | 'localFailed'

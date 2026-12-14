@@ -61,7 +61,7 @@ describe('ChooserApp', () => {
     stubState({ current: '', view: 'choose' })
     render(<ChooserApp />)
     const link = await screen.findByRole('link', { name: 'econumo.com' })
-    expect(link).toHaveAttribute('href', 'https://econumo.com/')
+    expect(link).toHaveAttribute('href', 'https://econumo.com/?utm_source=econumo-desktop&utm_medium=app&utm_campaign=location-chooser')
     expect(link).toHaveAttribute('target', '_blank')
     expect(link).toHaveAttribute('rel', 'noopener noreferrer')
   })
