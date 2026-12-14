@@ -81,6 +81,10 @@ reserved for releases, never for development.
 - **App standard**: a change to what an embedded app sees (manifest, handshake, token reach,
   `docs/apps.md`, `docs/apps/econumo-app.js`) is followed by the same change to the
   `build-econumo-app` skill in the `econumo/skills` repository.
+- **Bridge protocol**: a change to what Econumo sends a bridge or accepts from one
+  (`docs/import-bridges.md`, `internal/imports/simplefin`, pending rows, limits) is followed by
+  the same change to the `build-econumo-bridge` skill in `econumo/skills` and to
+  `econumo/bridge-example` (`PROTOCOL.md`, the checker).
 - **Audit log**: a new app-allowed route or MCP tool names its subject and verb for the audit
   log; a new subject gets its `audit.subject.*` and `audit.subjects.*` keys, a new verb its
   `audit.verb.*` key (guard `i18ntest/audit_keys_test.go`). Every new `/api/v1` route is
