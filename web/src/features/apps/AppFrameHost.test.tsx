@@ -178,12 +178,49 @@ test('ready shows the frame and posts init; a code reaches it with the echoed ch
   expect(post).toHaveBeenCalledWith({
     econumo: 1, type: 'init', issuer: window.location.origin, clientId: 'a1', userId: 'u1', path: '/embed',
     language: 'en', theme: 'light', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, permissions: ['read'],
+    ai: { ask: false, decisions: false },
   }, 'https://app.test')
   fromFrame({ type: 'authorize', codeChallenge: C1 })
   pending[0].resolve({ code: 'k' })
   await flush()
   expect(post).toHaveBeenLastCalledWith({ econumo: 1, type: 'code', codeChallenge: C1, code: 'k' }, 'https://app.test')
   window.econumoConfig = {}
+})
+
+describe('init.ai', () => {
+  const AI_CONFIG = { APPS: true, MCP_URL: window.location.origin + '/mcp', AI_ENABLED: true, AI_DECISIONS_ENABLED: true }
+  const aiApp: AppDto = { ...app, permissions: ['read', 'ai'], granted: ['read', 'ai'] }
+
+  afterEach(() => {
+    window.econumoConfig = {}
+  })
+
+  function initAi(opts: { app?: AppDto; config?: Partial<typeof AI_CONFIG>; user?: object | null } = {}) {
+    window.econumoConfig = { ...AI_CONFIG, ...opts.config }
+    const client = makeClient(false)
+    if (opts.user !== null) {
+      client.setQueryData(['user'], opts.user ?? { id: 'u1', accessLevel: 'full', options: [] })
+    }
+    renderHost({ app: opts.app ?? aiApp }, { client })
+    const post = spyPost()
+    fromFrame({ type: 'ready' })
+    return (post.mock.calls[0][0] as { ai: unknown }).ai
+  }
+
+  test('both on when ai is granted, both config flags are on and the loaded user has AI active', () => {
+    expect(initAi()).toEqual({ ask: true, decisions: true })
+  })
+
+  test.each([
+    ['not granted', { app: { ...aiApp, granted: ['read'] } as AppDto }, { ask: false, decisions: false }],
+    ['AI_ENABLED off', { config: { AI_ENABLED: false } }, { ask: false, decisions: true }],
+    ['AI_DECISIONS_ENABLED off', { config: { AI_DECISIONS_ENABLED: false } }, { ask: true, decisions: false }],
+    ["the user's ai option off", { user: { id: 'u1', accessLevel: 'full', options: [{ name: 'ai', value: '0' }] } }, { ask: false, decisions: false }],
+    ['a read-only user', { user: { id: 'u1', accessLevel: 'readonly', options: [] } }, { ask: false, decisions: false }],
+    ['user data not loaded yet', { user: null }, { ask: false, decisions: false }],
+  ])('%s', (_name, opts, want) => {
+    expect(initAi(opts)).toEqual(want)
+  })
 })
 
 test('a session change in another tab removes the frame and offers Reload', () => {

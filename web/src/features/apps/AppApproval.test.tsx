@@ -153,9 +153,27 @@ test('Allow passes no grant by default and the switched-on optional permission a
   expect(onAllow).toHaveBeenLastCalledWith(shown, { permissions: ['read', 'notifications'], grant: ['notifications'] })
 })
 
+test('the ai permission is an optional row, off until switched on', async () => {
+  const onAllow = vi.fn()
+  const shown = { ...facts, permissions: ['read', 'ai'] as AppApprovalFacts['permissions'] }
+  render(<AppApproval {...props({ facts: shown, onAllow })} />)
+  expect(permissionRows().map((row) => row.dataset.testid)).toEqual(['app-permission-read', 'app-permission-ai'])
+  const row = screen.getByTestId('app-permission-ai')
+  expect(within(row).getByText('Use AI with your data')).toBeInTheDocument()
+  expect(within(row).getByText('It will be able to send your data, including amounts and transaction descriptions, to the AI provider.')).toBeInTheDocument()
+  const toggle = screen.getByRole('switch', { name: 'Use AI with your data' })
+  expect(toggle).not.toBeChecked()
+  pointerMove(4)
+  await userEvent.click(allowButton())
+  expect(onAllow).toHaveBeenLastCalledWith(shown, { permissions: ['read', 'ai'], grant: [] })
+  await userEvent.click(toggle)
+  await userEvent.click(allowButton())
+  expect(onAllow).toHaveBeenLastCalledWith(shown, { permissions: ['read', 'ai'], grant: ['ai'] })
+})
+
 test('a name this build does not know is neither shown nor passed to onAllow', async () => {
   const onAllow = vi.fn()
-  const shown = { ...facts, permissions: ['read', 'ai', 'notifications'] as AppApprovalFacts['permissions'] }
+  const shown = { ...facts, permissions: ['read', 'admin', 'notifications'] as AppApprovalFacts['permissions'] }
   render(<AppApproval {...props({ facts: shown, onAllow })} />)
   expect(permissionRows().map((row) => row.dataset.testid)).toEqual(['app-permission-read', 'app-permission-notifications'])
   await userEvent.click(screen.getByRole('switch', { name: 'Send you notifications' }))

@@ -1,11 +1,11 @@
 import type { Id } from '../types'
 
-export type AppPermission = 'read' | 'write' | 'import' | 'notifications'
+export type AppPermission = 'read' | 'write' | 'import' | 'notifications' | 'ai'
 
 // The order every permission list is shown and sent in.
-export const APP_PERMISSIONS: AppPermission[] = ['read', 'write', 'import', 'notifications']
+export const APP_PERMISSIONS: AppPermission[] = ['read', 'write', 'import', 'notifications', 'ai']
 // What the user may withhold at approval and switch later in the app's settings.
-export const OPTIONAL_APP_PERMISSIONS: AppPermission[] = ['notifications']
+export const OPTIONAL_APP_PERMISSIONS: AppPermission[] = ['notifications', 'ai']
 
 export function isOptionalPermission(permission: AppPermission): boolean {
   return OPTIONAL_APP_PERMISSIONS.includes(permission)
@@ -82,8 +82,13 @@ export interface ApproveAppDto extends AppPermissionChoice {
   origin: string
 }
 
-export interface SetAppPermissionsDto extends AppPermissionChoice {
+// One optional permission switched at a time, so a change made on another
+// device to a different permission is not overwritten.
+export interface SetAppPermissionsDto {
   id: Id
+  permissions: AppPermission[]
+  permission: AppPermission
+  on: boolean
 }
 
 export interface IssueAppCodeDto {

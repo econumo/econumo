@@ -23,6 +23,8 @@ export interface InitPayload {
   timezone: string
   // What the user granted when the frame started.
   permissions: AppPermission[]
+  // Which AI routes the app may call now, so it can hide what would be refused.
+  ai: { ask: boolean; decisions: boolean }
 }
 
 export type ShellMessage =

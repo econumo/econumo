@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient, type MutateOptions, type QueryCl
 import { isAxiosError } from 'axios'
 import * as appsApi from '@/api/apps'
 import * as notificationApi from '@/api/notification'
-import { OPTIONAL_APP_PERMISSIONS, type AppDto, type AppNotificationSettingsDto, type AppPermission, type AppPreviewDto, type ApproveAppDto, type InstallAppDto, type SetAppNotificationsDto, type SetAppPermissionsDto } from '@/api/dto/apps'
+import type { AppDto, AppNotificationSettingsDto, AppPermission, AppPreviewDto, ApproveAppDto, InstallAppDto, SetAppNotificationsDto, SetAppPermissionsDto } from '@/api/dto/apps'
 import type { AppNotificationDto, AppNotificationListDto } from '@/api/dto/notification'
 import type { Id } from '@/api/types'
 import { queryKeys } from '@/app/queryKeys'
@@ -215,6 +215,13 @@ function appProps(app: AppDto): { permissions: string; global: boolean } {
   return { permissions: permissionsProp(appPermissions(app)), global: app.isGlobal }
 }
 
+// Only the user's own switch counts: AI granted in the answer alone may be another device's doing.
+function trackAiAllowed(app: AppDto, requested: boolean): void {
+  if (requested && appGranted(app).includes('ai')) {
+    trackEvent(METRICS.APP_AI_ALLOWED, { global: app.isGlobal })
+  }
+}
+
 // A write answer is the app as it now stands: the cache takes it at once, so
 // the page goes on with it even if the list refetch after it fails.
 function updateCachedApps(queryClient: QueryClient, update: (apps: AppDto[]) => AppDto[]): void {
@@ -245,8 +252,9 @@ export function useAppInstall(): AppMutationResult<AppDto, InstallAppDto> {
   return useAppMutation({
     meta: { handlesOwnErrors: true, skipInvalidate: true },
     mutationFn: (req: InstallAppDto) => appsApi.installApp(req),
-    onSuccess: (app) => {
+    onSuccess: (app, req) => {
       trackEvent(METRICS.APP_INSTALL, appProps(app))
+      trackAiAllowed(app, 'grant' in req && req.grant.includes('ai'))
       updateCachedApps(queryClient, (apps) => withApp(apps, app))
       return invalidateAppsAndNotices(queryClient)
     },
@@ -258,8 +266,9 @@ export function useAppApprove(): AppMutationResult<AppDto, ApproveAppDto> {
   return useAppMutation({
     meta: { handlesOwnErrors: true, skipInvalidate: true },
     mutationFn: (req: ApproveAppDto) => appsApi.approveApp(req),
-    onSuccess: (app) => {
+    onSuccess: (app, req) => {
       trackEvent(METRICS.APP_APPROVE, appProps(app))
+      trackAiAllowed(app, req.grant.includes('ai'))
       updateCachedApps(queryClient, (apps) => withApp(apps, app))
       return invalidateAppsAndNotices(queryClient)
     },
@@ -354,7 +363,8 @@ export function useSetAppNotifications(): AppMutationResult<AppDto, SetAppNotifi
   })
 }
 
-const grantedBefore = new WeakMap<SetAppPermissionsDto, AppPermission[]>()
+// Whether the requested permission was granted in the cache when the call started.
+const grantedBefore = new WeakMap<SetAppPermissionsDto, boolean>()
 
 // Its failure is shown inline on the permission's row.
 export function useSetAppPermissions(): AppMutationResult<AppDto, SetAppPermissionsDto> {
@@ -364,18 +374,17 @@ export function useSetAppPermissions(): AppMutationResult<AppDto, SetAppPermissi
     mutationFn: (req: SetAppPermissionsDto) => {
       const cached = queryClient.getQueryData<AppDto[]>(queryKeys.apps)?.find((a) => a.id === req.id)
       if (cached !== undefined && !grantedBefore.has(req)) {
-        grantedBefore.set(req, appGranted(cached))
+        grantedBefore.set(req, appGranted(cached).includes(req.permission))
       }
       return appsApi.setAppPermissions(req)
     },
     onSuccess: (app, req) => {
       const before = grantedBefore.get(req)
-      if (before !== undefined) {
-        for (const permission of OPTIONAL_APP_PERMISSIONS) {
-          const on = app.granted.includes(permission)
-          if (before.includes(permission) !== on) {
-            trackEvent(METRICS.APP_PERMISSIONS_SET, { permission, on, global: app.isGlobal })
-          }
+      const on = appGranted(app).includes(req.permission)
+      if (before !== undefined && before !== on) {
+        trackEvent(METRICS.APP_PERMISSIONS_SET, { permission: req.permission, on, global: app.isGlobal })
+        if (req.permission === 'ai') {
+          trackAiAllowed(app, on)
         }
       }
       updateCachedApps(queryClient, (apps) => withApp(apps, app))
