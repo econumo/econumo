@@ -117,6 +117,7 @@ func TestGuard_LapsedOKRoutesArePOSTs(t *testing.T) {
 func TestGuard_AppOnlyRoutes(t *testing.T) {
 	want := map[string]bool{
 		"POST " + middleware.AppLauncherPath: true, "POST " + middleware.AppNotifySendPath: true, "POST " + middleware.AppNotifyClearPath: true,
+		"POST " + middleware.AppAskAIPath: true, "POST " + middleware.AppDecideAIPath: true,
 	}
 	for route, r := range middleware.AppAccessRoutes {
 		if r.AppOnly != want[route] {
@@ -145,10 +146,11 @@ func TestGuard_AppDenyCategories(t *testing.T) {
 		"/api/v1/authserver/", "/api/v1/apps/", "/api/v1/audit/", "/api/v1/oauth/", "/api/v1/connection/", "/api/v1/desktop/", "/api/v1/import/ingest-",
 	}
 	// The apps module is the SPA's app management (session only) plus the
-	// three routes an app calls with its own token.
+	// five routes an app calls with its own token.
 	// The connection list is a read; every other connection route shares.
 	appTokenRoutes := map[string]bool{
 		middleware.AppLauncherPath: true, middleware.AppNotifySendPath: true, middleware.AppNotifyClearPath: true,
+		middleware.AppAskAIPath: true, middleware.AppDecideAIPath: true,
 		"/api/v1/connection/get-connection-list": true,
 	}
 	// An app writes transactions, budget comments and import work only: every
@@ -279,8 +281,8 @@ func TestGuard_AppReachableCount(t *testing.T) {
 			n++
 		}
 	}
-	if n != 47 {
-		t.Fatalf("%d app-reachable routes, want 47: opening or closing a route changes this number on purpose", n)
+	if n != 49 {
+		t.Fatalf("%d app-reachable routes, want 49: opening or closing a route changes this number on purpose", n)
 	}
 }
 
