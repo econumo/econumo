@@ -3,8 +3,8 @@
 An OAuth client with an app URL, shown inside Econumo in a frame: server rules, the three
 `ECONUMO_APPS*` switches, app notifications and the SPA side. Fuller sources: spec
 `2026-11-29-embedded-apps-design.md` (app notifications: its section "App notification rules"),
-spec `2026-12-13-app-permissions-and-ai-design.md` (the permission list; only its part 1 is
-built), guide `docs/apps.md`. The OAuth server underneath is in `mcp-oauth-server.md`, the record of
+spec `2026-12-13-app-permissions-and-ai-design.md` (the permission list and app AI), plan
+`2026-12-14-app-ai.md`, guide `docs/apps.md`. The OAuth server underneath is in `mcp-oauth-server.md`, the record of
 what apps did in `audit-log.md`.
 
 ## Server
@@ -26,9 +26,14 @@ unless `ECONUMO_APPS=true` (see Configuration switches below).
   notifications held and hidden; CORS and refreshes unchanged), read from the derived
   `oauth_apps.issuers` column; nothing is deleted.
 - Permissions (`model.Permission`): the manifest's `permissions` list of `read` (required in
-  every manifest), `write`, `import`, `notifications`; an unknown name, a repeat or no `read`
-  makes the manifest invalid. `read`, `write`, `import` are required (all or nothing at
-  approval), `notifications` is optional (off by default on the consent, switchable later).
+  every manifest), `write`, `import`, `notifications`, `ai`; an unknown name, a repeat or no
+  `read` makes the manifest invalid. `read`, `write`, `import` are required (all or nothing at
+  approval), `notifications` and `ai` are optional (off by default on the consent, switchable
+  later). `ai` is for global apps only (`aiNeedsGlobal`, `authserver.app_ai_not_allowed`): the
+  calls run on the operator's provider. It is checked at preview, install, approve,
+  `set-app-permissions` and refresh (a refresh to such a manifest is refused like an invalid
+  one and keeps the stored copy), and again on every AI call (the client must be global
+  NOW, so an app no longer global gets `app_ai_not_approved`).
   Stored as `model.PermissionSet`, the names sorted and space-joined. An approval covers the
   live manifest (`model.covered`, the one rule of the user's and the operator's approval) only
   when origin and requested set are equal, every required name is granted and nothing
@@ -44,10 +49,10 @@ unless `ECONUMO_APPS=true` (see Configuration switches below).
   `revoke-connected-app` on its grant) runs ONE `invalidateApp`: codes, approvals, grants and
   tokens in one transaction, users locked in id order, then the client. Attaching an app URL
   to a client that had none revokes nothing.
-- `app:preinstall <id> [--notifications] | --off`: the operator's approval of a global
+- `app:preinstall <id> [--notifications] [--ai] | --off`: the operator's approval of a global
   fetched app for every user with NO install row (later users too), stored on `oauth_apps`
-  as the same two sets (every required name granted, `notifications` only with the flag and
-  only when requested), created only by that command. `get-app-list` projects it
+  as the same two sets (every required name granted, `notifications` and `ai` each only with
+  its flag and only when requested), created only by that command. `get-app-list` projects it
   (`approvedByOperator`, `permissions`, `granted`) and writes nothing; `issue-app-code`,
   `set-app-notifications` and `set-app-permissions` store the row (`approved_by_operator`,
   granted permissions; `OAuthAppInstall.Covers`) under the user lock then the client share
@@ -71,11 +76,15 @@ unless `ECONUMO_APPS=true` (see Configuration switches below).
   every request, so `set-app-permissions` acts at once with no new token. Every session app
   route takes only a live `session` token (`IsLiveSession`, checked before the
   disabled-server check); the three app-only routes take only an app grant's token.
-- Optional permissions: `set-app-permissions` (`{id, permissions, grant}`: the list the
-  screen showed, refused as changed when it is not the manifest's; `grant` the optional
-  names on) under the user lock then the client share lock materializes the row from an
-  operator approval if needed, keeps the `approval_id` and the tokens, and only changes
-  `granted_permissions`. Withdrawing `notifications` deletes the app's deliveries then
+- Optional permissions: `set-app-permissions` (`{id, permissions, permission, on}`:
+  `permissions` the list the screen showed, refused as changed when it is not the
+  manifest's; `permission` ONE optional name the manifest asks for, `on` its new state)
+  under the user lock then the client share lock materializes the row from an operator
+  approval if needed, keeps the `approval_id` and the tokens, and changes only that name in
+  `granted_permissions`, the others keeping their stored state. One name per call, not the
+  whole optional set (part 1's `grant` body, replaced by part 2): a page holding a stale
+  set could otherwise switch back on a permission withdrawn meanwhile in another tab or
+  device (AI switched off elsewhere, restored by a notifications click). Withdrawing `notifications` deletes the app's deliveries then
   notifications for the user; granting it again turns both switches on with
   `notify_send_since` the next second. Allowed for a read-only account.
 - Routes: every app-specific route is in the path module `/api/v1/apps/` (swagger tag `Apps`;
@@ -84,7 +93,8 @@ unless `ECONUMO_APPS=true` (see Configuration switches below).
   `install-app`, `update-app`, `uninstall-app`, `approve-app`, `set-app-order`,
   `set-app-notifications`, `set-app-permissions`, `issue-app-code`,
   `get-app-notification-list`); the only ones an app's own token may call are
-  `set-app-launcher`, `send-app-notification` and `clear-app-notification`. A new app-only
+  `set-app-launcher`, `send-app-notification`, `clear-app-notification`, `ask-ai` and
+  `make-ai-decision`. A new app-only
   route goes there too. The audit log's list route is outside the module
   (`GET /api/v1/audit/get-audit-event-list`, see `audit-log.md`). The OAuth server's consent
   and connections
@@ -101,8 +111,9 @@ unless `ECONUMO_APPS=true` (see Configuration switches below).
   personal tokens), no account-security, sharing, billing or authserver route. `AppOnly`
   (`set-app-launcher`, no permission; `send-app-notification` and `clear-app-notification`,
   whose handlers check `notifications` and answer the coded
-  `authserver.app_notifications_not_approved`) admits any app grant and nothing else: a
-  session, a `full` PAT, an `mcp` or a redirect-flow `read` token gets the frozen 401.
+  `authserver.app_notifications_not_approved`; `ask-ai` and `make-ai-decision`, whose handlers
+  check `ai`, see App AI below) admits any app grant and nothing else: a session, a `full`
+  PAT, an `mcp` or a redirect-flow `read` token gets the frozen 401.
   Every new `/api/v1` route must be classified there (guard
   `internal/test/apiparity/app_access_guard_test.go`). An app token with an `Origin` header
   other than its app's gets the frozen 401.
@@ -123,8 +134,49 @@ unless `ECONUMO_APPS=true` (see Configuration switches below).
   does not show the consent: the consent shows only when the user opens the app, and an
   installed app waiting for consent shows a dot and "Action required" in the sidebar. Guide
   `docs/apps.md`; every session app route but `get-app-notification-list`, the two app
-  notification routes and the audit list route add `messageCode` to coded refusals
-  (`httpx.WithMessageCode`).
+  notification routes, the two AI routes and the audit list route add `messageCode` to
+  coded refusals (`httpx.WithMessageCode`); `set-app-launcher` does not.
+
+## App AI
+
+`apps/ask-ai` and `apps/make-ai-decision` (`internal/authserver/ai.go`, handlers in
+`authserver/api/apps.go`, shapes and caps in `model/app_ai_dto.go`; guide `docs/apps.md` AI):
+
+- Refusal order: the middleware's frozen 401 (wrong credential, stale approval, wrong
+  Origin) and 402 (read-only: the routes are not `LapsedOK`); then `AdmitAppAI`, before the
+  body is read: `checkAppAI` in a short transaction (user row lock, then the client share
+  lock inside `lockAppGrant`; `ai` granted and the client global, else
+  `app_ai_not_approved`), the charge (429), and whether the server can answer this kind of
+  call (`app_ai_unavailable`: `ask-ai` needs the chat model, `make-ai-decision` the decision
+  model); then the body (whole body read under its cap plus one byte, trailing bytes
+  included; decoder; `Validate()`); for `ask-ai` with a schema, `app_ai_unavailable` when
+  the server has no JSON-schema support (`AppAI.Schemas`, the DSN's `json` flag) whatever
+  the schema looks like, and `ai.Schema.Check` only on a server that has it (target order;
+  until the fix wave the code checks the schema's form first); then `recheckAppAI` right
+  before the provider request (the same transaction again plus the user's `AIActive`:
+  `app_ai_not_approved` or `app_ai_off`); then the provider (`app_ai_failed`, or
+  `app_ai_unavailable` for a 400 to a schema-carrying request). Every coded refusal is a
+  fieldless 400 with `messageCode`; validation errors have the static `Msg` "Validation
+  failed" and their detail in the field errors only, so the access log holds no content.
+- No provider call inside a transaction or under a lock; the provider gets a context of its
+  own with the route's deadline (60 s ask, 30 s decisions), and the handler extends the
+  write deadline to that plus 15 s once the body is in.
+- Limits: two in-memory limiters (`ratelimit`, scope `RateScopeAppAI`, pinned), 20 a minute
+  and 300 a day, keyed by user and client so every grant of one app shares them, charged
+  together under `aiMu` (a day refusal releases the minute slot). Fixed, no env var. Charged
+  after the grant check, so a refused or malformed request with a granted token counts.
+- A client of its own: `ai.New` with the same config plus `NoRedirect`, so an app's schema
+  never trips the shared client's sticky schema switch, and a request never follows a
+  redirect to another host. Calls go through `AskStrict` (see `ai.md`). `AppAI` is set
+  without any AI too, so an approved app gets `app_ai_unavailable`, charged, not a 401.
+- Nothing of a request or reply is stored or logged; a failure is one WARN "app AI call
+  failed" with the user id, the client id and `ai.LogAttrs(err)`. `Idempotency-Key` is
+  ignored. Audit: subject `ai`, verbs `asked` / `decided`, kind write.
+- SPA: `init.ai {ask, decisions}` (`AppFrameHost.initAi`): `ai` granted, `AI_ENABLED` /
+  `AI_DECISIONS_ENABLED`, user data loaded and `userAiActive`. Computed when the frame
+  starts: a grant change restarts the frame (`liveBinding` compares the granted set), a
+  change of the user's AI option or of the server does not. Switching `ai` on fires
+  `appAppAiAllowed`.
 
 ## Configuration switches
 

@@ -22,7 +22,9 @@ for client and grant, its label at request time for the name, no ceiling); never
   ingest is `import_event: received` (`middleware.TokenRouteAction`). MCP tool calls are recorded by receiving middleware
   (`internal/web/mcp/activity.go`), which also recovers a tool panic for every caller.
 - Actions come from `AppAccessRoutes` and `webmcp.AddTool` (guards in apiparity and
-  mcpparity). A row names a resource only when one distinct resource was reported, of the
+  mcpparity). An app's AI calls are subject `ai`, verbs `asked` (`ask-ai`) and `decided`
+  (`make-ai-decision`), kind write, naming no resource (so repeats fold into "AI: asked N
+  times"); nothing of the prompt, questions or answers is recorded. A row names a resource only when one distinct resource was reported, of the
   action's subject or a transaction, after the OUTERMOST transaction commits
   (`activity.ReportCommitted`); only accounts become links.
 - One bounded queue (4096) and one writer, batches of 200, ids minted at flush. Ceiling
