@@ -218,7 +218,7 @@ func TestInstallApp_CapOnAppsInstalledByAddress(t *testing.T) {
 		return a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{URL: origin(i), Permissions: []string{"read"}})
 	}
 	for i := range model.AppOrderMax + 1 {
-		a.f.serve(origin(i), notesManifest("App", model.TokenScopeRead, false), nil)
+		a.f.serve(origin(i), notesManifest("App", false, false), nil)
 	}
 	for i := range model.AppOrderMax {
 		if _, err := install(i); err != nil {
@@ -301,7 +301,7 @@ func TestAppRoutes_AnotherUsersAppIsNotFound(t *testing.T) {
 func TestInstallApp_ByAddress_SameRule(t *testing.T) {
 	for _, ack := range []bool{false, true} {
 		a := newAppsFixture(t)
-		a.f.serve(calendarOrigin, notesManifest("Calendar", model.TokenScopeRead, true), nil)
+		a.f.serve(calendarOrigin, notesManifest("Calendar", false, true), nil)
 		a.s.clock.(*fixedClock).Advance(700 * time.Millisecond)
 		since := a.s.clock.Now().Truncate(time.Second)
 		var grant []string

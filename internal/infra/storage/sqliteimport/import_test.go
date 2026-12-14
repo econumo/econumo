@@ -170,7 +170,10 @@ func TestImport_CopiesAppLogoBytesAndInstalls(t *testing.T) {
 	src.Exec(t, `INSERT INTO oauth_app_installs (user_id, client_id, state, approved_origin, requested_permissions, granted_permissions, approval_id, approved_at, launcher_text, created_at, updated_at, notify_send_since)
 		VALUES (?, ?, 'approved', 'https://reports.test', 'notifications read', 'notifications read', ?, ?, '2 new', ?, ?, ?)`, uid, client, approval, ts, ts, ts, ts)
 	src.Exec(t, `INSERT INTO oauth_authorization_codes (code_hash, client_id, user_id, redirect_uri, code_challenge, resource, credentials_generation, created_at, expires_at, scope, approval_id)
-		VALUES ('code', ?, ?, 'https://reports.test', 'c', 'r', 0, ?, ?, 'write', ?)`, client, uid, ts, ts, approval)
+		VALUES ('code', ?, ?, 'https://reports.test', 'c', 'r', 0, ?, ?, 'app', ?)`, client, uid, ts, ts, approval)
+	const grant = "0190a0aa-0000-7000-8000-0000000000f3"
+	src.Exec(t, `INSERT INTO oauth_grants (id, user_id, client_id, refresh_token_hash, created_at, last_used_at, expires_at, scope, approval_id)
+		VALUES (?, ?, ?, 'refresh', ?, ?, ?, 'app', ?)`, grant, uid, client, ts, ts, ts, approval)
 
 	if _, err := sqliteimport.Import(ctx, src.Raw, dst.Raw, false); err != nil {
 		t.Fatalf("Import: %v", err)
@@ -190,6 +193,11 @@ func TestImport_CopiesAppLogoBytesAndInstalls(t *testing.T) {
 	var codeApproval string
 	if err := dst.Raw.QueryRowContext(ctx, `SELECT approval_id FROM oauth_authorization_codes WHERE code_hash = 'code'`).Scan(&codeApproval); err != nil || codeApproval != approval {
 		t.Fatalf("code approval_id = %q, err %v", codeApproval, err)
+	}
+	var grantApproval, grantScope string
+	if err := dst.Raw.QueryRowContext(ctx, `SELECT approval_id, scope FROM oauth_grants WHERE id = $1`, grant).Scan(&grantApproval, &grantScope); err != nil ||
+		grantApproval != approval || grantScope != "app" {
+		t.Fatalf("grant approval_id = %q scope %q, err %v", grantApproval, grantScope, err)
 	}
 }
 

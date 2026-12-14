@@ -376,7 +376,7 @@ func (q *Queries) GetOAuthCode(ctx context.Context, codeHash string) (OauthAutho
 }
 
 const getOAuthGrant = `-- name: GetOAuthGrant :one
-SELECT id, user_id, client_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, created_at, last_used_at, expires_at, revoked_at, scope
+SELECT id, user_id, client_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, created_at, last_used_at, expires_at, revoked_at, scope, approval_id
 FROM oauth_grants WHERE id = $1
 `
 
@@ -395,27 +395,41 @@ func (q *Queries) GetOAuthGrant(ctx context.Context, id string) (OauthGrant, err
 		&i.ExpiresAt,
 		&i.RevokedAt,
 		&i.Scope,
+		&i.ApprovalID,
 	)
 	return i, err
 }
 
 const getOAuthGrantApp = `-- name: GetOAuthGrantApp :one
-SELECT c.id, c.app_origin, c.is_global, c.name, a.name AS app_name, a.issuers AS app_issuers
+SELECT c.id, c.app_origin, c.is_global, c.name, a.name AS app_name, a.issuers AS app_issuers,
+       g.user_id AS grant_user_id, g.scope AS grant_scope, g.expires_at AS grant_expires_at, g.revoked_at AS grant_revoked_at,
+       g.approval_id AS grant_approval_id, i.state AS install_state, i.approval_id AS install_approval_id,
+       i.granted_permissions AS install_granted_permissions
 FROM oauth_grants g
 JOIN oauth_clients c ON c.id = g.client_id
 LEFT JOIN oauth_apps a ON a.client_id = c.id
+LEFT JOIN oauth_app_installs i ON g.approval_id IS NOT NULL AND i.user_id = g.user_id AND i.client_id = g.client_id
 WHERE g.id = $1
 `
 
 type GetOAuthGrantAppRow struct {
-	ID         string
-	AppOrigin  *string
-	IsGlobal   bool
-	Name       string
-	AppName    *string
-	AppIssuers *string
+	ID                        string
+	AppOrigin                 *string
+	IsGlobal                  bool
+	Name                      string
+	AppName                   *string
+	AppIssuers                *string
+	GrantUserID               string
+	GrantScope                string
+	GrantExpiresAt            time.Time
+	GrantRevokedAt            *time.Time
+	GrantApprovalID           *string
+	InstallState              *string
+	InstallApprovalID         *string
+	InstallGrantedPermissions *string
 }
 
+// The install is joined only for an app grant: a redirect grant never reads it.
 func (q *Queries) GetOAuthGrantApp(ctx context.Context, id string) (GetOAuthGrantAppRow, error) {
 	row := q.db.QueryRowContext(ctx, getOAuthGrantApp, id)
 	var i GetOAuthGrantAppRow
@@ -426,12 +440,20 @@ func (q *Queries) GetOAuthGrantApp(ctx context.Context, id string) (GetOAuthGran
 		&i.Name,
 		&i.AppName,
 		&i.AppIssuers,
+		&i.GrantUserID,
+		&i.GrantScope,
+		&i.GrantExpiresAt,
+		&i.GrantRevokedAt,
+		&i.GrantApprovalID,
+		&i.InstallState,
+		&i.InstallApprovalID,
+		&i.InstallGrantedPermissions,
 	)
 	return i, err
 }
 
 const getOAuthGrantByRefreshHash = `-- name: GetOAuthGrantByRefreshHash :one
-SELECT id, user_id, client_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, created_at, last_used_at, expires_at, revoked_at, scope
+SELECT id, user_id, client_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, created_at, last_used_at, expires_at, revoked_at, scope, approval_id
 FROM oauth_grants WHERE refresh_token_hash = $1
 `
 
@@ -450,12 +472,13 @@ func (q *Queries) GetOAuthGrantByRefreshHash(ctx context.Context, refreshTokenHa
 		&i.ExpiresAt,
 		&i.RevokedAt,
 		&i.Scope,
+		&i.ApprovalID,
 	)
 	return i, err
 }
 
 const getOAuthGrantBySpentRefreshHash = `-- name: GetOAuthGrantBySpentRefreshHash :one
-SELECT g.id, g.user_id, g.client_id, g.refresh_token_hash, g.prev_refresh_token_hash, g.rotated_at, g.created_at, g.last_used_at, g.expires_at, g.revoked_at, g.scope
+SELECT g.id, g.user_id, g.client_id, g.refresh_token_hash, g.prev_refresh_token_hash, g.rotated_at, g.created_at, g.last_used_at, g.expires_at, g.revoked_at, g.scope, g.approval_id
 FROM oauth_refresh_tokens_spent s
 JOIN oauth_grants g ON g.id = s.grant_id
 WHERE s.token_hash = $1
@@ -476,6 +499,7 @@ func (q *Queries) GetOAuthGrantBySpentRefreshHash(ctx context.Context, tokenHash
 		&i.ExpiresAt,
 		&i.RevokedAt,
 		&i.Scope,
+		&i.ApprovalID,
 	)
 	return i, err
 }
@@ -644,8 +668,8 @@ func (q *Queries) InsertOAuthCode(ctx context.Context, arg InsertOAuthCodeParams
 }
 
 const insertOAuthGrant = `-- name: InsertOAuthGrant :exec
-INSERT INTO oauth_grants (id, user_id, client_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, created_at, last_used_at, expires_at, revoked_at, scope)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+INSERT INTO oauth_grants (id, user_id, client_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, created_at, last_used_at, expires_at, revoked_at, scope, approval_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 `
 
 type InsertOAuthGrantParams struct {
@@ -660,6 +684,7 @@ type InsertOAuthGrantParams struct {
 	ExpiresAt            time.Time
 	RevokedAt            *time.Time
 	Scope                string
+	ApprovalID           *string
 }
 
 func (q *Queries) InsertOAuthGrant(ctx context.Context, arg InsertOAuthGrantParams) error {
@@ -675,6 +700,7 @@ func (q *Queries) InsertOAuthGrant(ctx context.Context, arg InsertOAuthGrantPara
 		arg.ExpiresAt,
 		arg.RevokedAt,
 		arg.Scope,
+		arg.ApprovalID,
 	)
 	return err
 }
@@ -736,7 +762,7 @@ func (q *Queries) InsertOperatorOAuthAppInstall(ctx context.Context, arg InsertO
 }
 
 const listAllUnrevokedOAuthGrants = `-- name: ListAllUnrevokedOAuthGrants :many
-SELECT id, user_id, client_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, created_at, last_used_at, expires_at, revoked_at, scope
+SELECT id, user_id, client_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, created_at, last_used_at, expires_at, revoked_at, scope, approval_id
 FROM oauth_grants WHERE revoked_at IS NULL
 ORDER BY client_id, created_at, id
 `
@@ -762,6 +788,7 @@ func (q *Queries) ListAllUnrevokedOAuthGrants(ctx context.Context) ([]OauthGrant
 			&i.ExpiresAt,
 			&i.RevokedAt,
 			&i.Scope,
+			&i.ApprovalID,
 		); err != nil {
 			return nil, err
 		}
@@ -906,7 +933,7 @@ func (q *Queries) ListOAuthAppsDueForCheck(ctx context.Context, checkedAt *time.
 }
 
 const listOAuthClientGrants = `-- name: ListOAuthClientGrants :many
-SELECT id, user_id, client_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, created_at, last_used_at, expires_at, revoked_at, scope
+SELECT id, user_id, client_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, created_at, last_used_at, expires_at, revoked_at, scope, approval_id
 FROM oauth_grants WHERE client_id = $1 AND revoked_at IS NULL
 ORDER BY created_at, id
 `
@@ -932,6 +959,7 @@ func (q *Queries) ListOAuthClientGrants(ctx context.Context, clientID string) ([
 			&i.ExpiresAt,
 			&i.RevokedAt,
 			&i.Scope,
+			&i.ApprovalID,
 		); err != nil {
 			return nil, err
 		}
@@ -1043,7 +1071,7 @@ func (q *Queries) ListOAuthClients(ctx context.Context) ([]ListOAuthClientsRow, 
 
 const listUnrevokedOAuthGrants = `-- name: ListUnrevokedOAuthGrants :many
 SELECT g.id, g.user_id, g.client_id, g.refresh_token_hash, g.prev_refresh_token_hash, g.rotated_at,
-       g.created_at, g.last_used_at, g.expires_at, g.revoked_at, g.scope, c.name, c.redirect_uris, c.is_global, c.app_origin
+       g.created_at, g.last_used_at, g.expires_at, g.revoked_at, g.scope, g.approval_id, c.name, c.redirect_uris, c.is_global, c.app_origin
 FROM oauth_grants g
 JOIN oauth_clients c ON c.id = g.client_id
 WHERE g.user_id = $1 AND g.revoked_at IS NULL
@@ -1062,6 +1090,7 @@ type ListUnrevokedOAuthGrantsRow struct {
 	ExpiresAt            time.Time
 	RevokedAt            *time.Time
 	Scope                string
+	ApprovalID           *string
 	Name                 string
 	RedirectUris         string
 	IsGlobal             bool
@@ -1089,6 +1118,7 @@ func (q *Queries) ListUnrevokedOAuthGrants(ctx context.Context, userID string) (
 			&i.ExpiresAt,
 			&i.RevokedAt,
 			&i.Scope,
+			&i.ApprovalID,
 			&i.Name,
 			&i.RedirectUris,
 			&i.IsGlobal,

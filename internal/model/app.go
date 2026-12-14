@@ -502,6 +502,14 @@ type GrantApp struct {
 	IsGlobal  bool
 	Name      string
 	Issuers   []string // the manifest's issuers; nil means any server
+	// UserID, Scope and Live are the grant's own.
+	UserID vo.Id
+	Scope  TokenScope
+	Live   bool
+	// Current: an app grant whose install is approved under the grant's
+	// approval id. Granted is that approval's set, "" unless Current.
+	Current bool
+	Granted PermissionSet
 }
 
 type VisibleApp struct {

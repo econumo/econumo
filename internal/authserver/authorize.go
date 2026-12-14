@@ -74,6 +74,8 @@ func (s *Service) validate(ctx context.Context, userID vo.Id, req model.Authoriz
 		return c, &redirectErr{code: "invalid_request", desc: "state is too long", dropState: true}, nil
 	case !s.resourceOK(req.Resource):
 		return c, &redirectErr{code: "invalid_target", desc: "unknown resource"}, nil
+	case appOnlyScope(req.Scope):
+		return c, &redirectErr{code: "invalid_scope", desc: "app permissions are granted only to embedded apps"}, nil
 	}
 	return c, nil, nil
 }
@@ -231,6 +233,18 @@ func (s *Service) DeclineAuthorization(ctx context.Context, userID vo.Id, req mo
 		return model.AuthorizationDecisionResult{RedirectURL: s.errorRedirect(req, *re)}, nil
 	}
 	return model.AuthorizationDecisionResult{RedirectURL: s.errorRedirect(req, redirectErr{code: "access_denied"})}, nil
+}
+
+// appOnlyScope reports a request naming an app permission other than read, or
+// app itself: before scope app existed such a name fell through to mcp, and
+// write alone silently granted full MCP access.
+func appOnlyScope(requested string) bool {
+	for _, f := range strings.Fields(requested) {
+		if f == string(model.TokenScopeApp) || f != ScopeRead && slices.Contains(model.AppPermissionNames, model.Permission(f)) {
+			return true
+		}
+	}
+	return false
 }
 
 // A client asking for mcp, alone or next to read, keeps full access, so a client

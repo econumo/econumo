@@ -15,7 +15,7 @@ import (
 // notifications and installs it for everyone.
 func (a appsFixture) preinstalledNotes(t *testing.T, asks, grant bool) vo.Id {
 	t.Helper()
-	a.f.serve(notesOrigin, notesManifest("Notes", model.TokenScopeWrite, asks), appLogo)
+	a.f.serve(notesOrigin, notesManifest("Notes", true, asks), appLogo)
 	c, _, err := a.s.RegisterEmbeddableApp(ctx, "Notes", notesOrigin, nil, false)
 	if err != nil {
 		t.Fatal(err)
@@ -78,7 +78,7 @@ func TestPreinstall_OpensWithoutConsentForEveryUser(t *testing.T) {
 		t.Fatalf("materialized install = %+v", in)
 	}
 	tr, err := exchangeApp(a.s, notes, notesOrigin, code.Code)
-	if err != nil || tr.Scope != "write" {
+	if err != nil || tr.Scope != "app" {
 		t.Fatalf("exchange = %+v %v", tr, err)
 	}
 	if a.issueFor(a.user, notes) != nil || a.install(t, a.user, notes).ApprovalID.String() != in.ApprovalID.String() {
@@ -115,7 +115,7 @@ func TestPreinstall_NotificationsWithheldOrGranted(t *testing.T) {
 	if withheld.Granted != "import read write" || withheld.Approved.Requested != "import notifications read write" {
 		t.Fatalf("withheld install = %+v", withheld)
 	}
-	if tr, err := exchangeApp(a.s, notes, notesOrigin, code.Code); err != nil || tr.Scope != "write" {
+	if tr, err := exchangeApp(a.s, notes, notesOrigin, code.Code); err != nil || tr.Scope != "app" {
 		t.Fatalf("exchange = %+v %v", tr, err)
 	}
 	grants, err := a.s.repo.ListUnrevokedGrants(ctx, a.user)
@@ -299,7 +299,7 @@ func TestPreinstall_ManifestChangeClearsAndRerunRestores(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	cosmetic := notesManifest("Notes and more", model.TokenScopeWrite, false)
+	cosmetic := notesManifest("Notes and more", true, false)
 	a.f.serve(notesOrigin, cosmetic, appLogo)
 	if _, err := a.s.RefreshApp(ctx, notes); err != nil {
 		t.Fatal(err)
@@ -308,7 +308,7 @@ func TestPreinstall_ManifestChangeClearsAndRerunRestores(t *testing.T) {
 		t.Fatal("a cosmetic refresh must keep the snapshot and the approvals")
 	}
 
-	a.f.serve(notesOrigin, notesManifest("Notes and more", model.TokenScopeWrite, true), appLogo)
+	a.f.serve(notesOrigin, notesManifest("Notes and more", true, true), appLogo)
 	if _, err := a.s.RefreshApp(ctx, notes); err != nil {
 		t.Fatal(err)
 	}
@@ -342,7 +342,7 @@ func TestPreinstall_SetAppURLWithNewPermissionsClears(t *testing.T) {
 	a := newAppsFixture(t)
 	notes := a.preinstalledNotes(t, false, false)
 	const moved = "https://notes2.example.test"
-	a.f.serve(moved, notesManifest("Notes", model.TokenScopeWrite, false), appLogo)
+	a.f.serve(moved, notesManifest("Notes", true, false), appLogo)
 	if _, err := a.s.SetAppURL(ctx, notes, moved); err != nil {
 		t.Fatal(err)
 	}
@@ -414,7 +414,7 @@ func TestPreinstall_ConcurrentFirstLaunches(t *testing.T) {
 	for i := range users {
 		users[i] = newUser(t, a.db, fixture.User{})
 	}
-	a.f.serve(notesOrigin, notesManifest("Notes", model.TokenScopeRead, false), appLogo)
+	a.f.serve(notesOrigin, notesManifest("Notes", false, false), appLogo)
 	var wg sync.WaitGroup
 	for _, u := range users {
 		wg.Go(func() { _ = a.issueFor(u, notes) })

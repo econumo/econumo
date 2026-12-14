@@ -159,18 +159,20 @@ func Seed(t *testing.T, db *dbtest.DB, b *server.Built) Fixture {
 	official := "https://official.wipe.test"
 	fx.OfficialApp = f.OAuthClient(fixture.OAuthClient{Name: "Official", RedirectURIs: []string{official}, IsGlobal: true, AppOrigin: official, AppManifest: "{}"})
 	uninstalled := f.OAuthClient(fixture.OAuthClient{Name: "Other official", RedirectURIs: []string{"https://other.wipe.test"}, IsGlobal: true, AppOrigin: "https://other.wipe.test", AppManifest: "{}"})
-	f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: fx.U, ClientID: fx.OfficialApp, Origin: official, Requested: "import read write", ApprovalID: fixture.NewID()})
-	f.OAuthGrant(fixture.OAuthGrant{UserID: fx.U, ClientID: fx.OfficialApp, RefreshHash: "u-official-refresh-hash", Scope: "write"})
+	uOfficialApproval := fixture.NewID()
+	f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: fx.U, ClientID: fx.OfficialApp, Origin: official, Requested: "import read write", ApprovalID: uOfficialApproval})
+	f.OAuthGrant(fixture.OAuthGrant{UserID: fx.U, ClientID: fx.OfficialApp, RefreshHash: "u-official-refresh-hash", Scope: "app", ApprovalID: uOfficialApproval})
 	f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: fx.U, ClientID: uninstalled, State: "uninstalled"})
-	f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: fx.T, ClientID: fx.OfficialApp, Origin: official, Requested: "read", ApprovalID: fixture.NewID()})
-	fx.TOfficialGrant = f.OAuthGrant(fixture.OAuthGrant{UserID: fx.T, ClientID: fx.OfficialApp, RefreshHash: "t-official-refresh-hash", Scope: "read"})
+	tOfficialApproval := fixture.NewID()
+	f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: fx.T, ClientID: fx.OfficialApp, Origin: official, Requested: "read", ApprovalID: tOfficialApproval})
+	fx.TOfficialGrant = f.OAuthGrant(fixture.OAuthGrant{UserID: fx.T, ClientID: fx.OfficialApp, RefreshHash: "t-official-refresh-hash", Scope: "app", ApprovalID: tOfficialApproval})
 	byAddress := "https://mine.wipe.test"
 	fx.UEmbeddedApp = f.OAuthClient(fixture.OAuthClient{Name: "U embedded", RedirectURIs: []string{byAddress}, OwnerUserID: fx.U, AppOrigin: byAddress, AppManifest: "{}"})
 	uApproval := fixture.NewID()
 	f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: fx.U, ClientID: fx.UEmbeddedApp, Origin: byAddress, Requested: "import read write", ApprovalID: uApproval})
 	db.Exec(t, db.Rebind(`INSERT INTO oauth_authorization_codes (code_hash, client_id, user_id, redirect_uri, code_challenge, resource, credentials_generation, created_at, expires_at, scope, approval_id)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
-		"u-app-code-hash", fx.UEmbeddedApp, fx.U, byAddress, "challenge", "https://econumo.wipe.test/mcp", 0, Today, Today.Add(time.Minute), "write", uApproval)
+		"u-app-code-hash", fx.UEmbeddedApp, fx.U, byAddress, "challenge", "https://econumo.wipe.test/mcp", 0, Today, Today.Add(time.Minute), "app", uApproval)
 	activityRowFrom := func(source, userID, clientID, grantID, appName string) string {
 		id := fixture.NewID()
 		db.Exec(t, db.Rebind(`INSERT INTO audit_events (id, user_id, client_id, grant_id, app_name, source, subject, verb, kind, outcome, count, occurred_at)

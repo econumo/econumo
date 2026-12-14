@@ -575,6 +575,7 @@ type OauthGrant struct {
 	ExpiresAt            time.Time
 	RevokedAt            *time.Time
 	Scope                string
+	ApprovalID           *string
 }
 
 type OauthHandoff struct {

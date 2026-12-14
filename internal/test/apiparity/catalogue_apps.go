@@ -79,7 +79,7 @@ func init() {
 	register(Scenario{Name: "apps_disabled", AppsOff: true, Calls: func() []Call {
 		notesID := map[string]any{"id": AppGlobalClientID}
 		return []Call{
-			{Label: "get-app-list", Method: "GET", Path: apps + "get-app-list", Auth: "owner", Setup: SeedAppWriteTokens},
+			{Label: "get-app-list", Method: "GET", Path: apps + "get-app-list", Auth: "owner", Setup: SeedAppTokens},
 			{Label: "err:approve-app", Method: "POST", Path: apps + "approve-app", Auth: "guest", Body: notes("read", "write", "import")},
 			{Label: "err:issue-app-code", Method: "POST", Path: apps + "issue-app-code", Auth: "owner",
 				Body: map[string]any{"id": AppGlobalClientID, "codeChallenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", "origin": AppNotesOrigin}},
@@ -88,8 +88,8 @@ func init() {
 			{Label: "err:install-app-by-address", Method: "POST", Path: apps + "install-app", Auth: "owner",
 				Body: map[string]any{"url": AppCalendarOrigin, "permissions": []string{"read"}, "grant": []string{}}},
 			{Label: "set-app-order", Method: "POST", Path: apps + "set-app-order", Auth: "owner", Body: map[string]any{"ids": []any{AppGlobalClientID}}},
-			{Label: "err:app-token-data-route", Method: "GET", Path: "/api/v1/account/get-account-list", Auth: "appwrite"},
-			{Label: "err:set-app-launcher", Method: "POST", Path: apps + "set-app-launcher", Auth: "appwrite", Body: map[string]any{"text": "Dinner"}},
+			{Label: "err:app-token-data-route", Method: "GET", Path: "/api/v1/account/get-account-list", Auth: "app"},
+			{Label: "err:set-app-launcher", Method: "POST", Path: apps + "set-app-launcher", Auth: "app", Body: map[string]any{"text": "Dinner"}},
 			{Label: "get-app-notification-list", Method: "GET", Path: "/api/v1/apps/get-app-notification-list", Auth: "owner",
 				Setup: seedAlertsNotice},
 			{Label: "err:set-app-notifications", Method: "POST", Path: apps + "set-app-notifications", Auth: "owner",
@@ -109,22 +109,22 @@ func init() {
 			{Label: "err:preview-app", Method: "POST", Path: apps + "preview-app", Auth: "owner", Body: map[string]any{"url": AppForeignOrigin}},
 			{Label: "err:install-app-by-address", Method: "POST", Path: apps + "install-app", Auth: "owner",
 				Body: map[string]any{"url": AppForeignOrigin, "permissions": []string{"read"}, "grant": []string{}}},
-			{Label: "get-app-list", Method: "GET", Path: apps + "get-app-list", Auth: "owner", Setup: SeedExcludedAppWriteTokens},
+			{Label: "get-app-list", Method: "GET", Path: apps + "get-app-list", Auth: "owner", Setup: SeedExcludedAppTokens},
 			{Label: "err:issue-app-code", Method: "POST", Path: apps + "issue-app-code", Auth: "owner",
 				Body: map[string]any{"id": AppGlobalClientID, "codeChallenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", "origin": AppNotesOrigin}},
 			{Label: "err:approve-app", Method: "POST", Path: apps + "approve-app", Auth: "guest", Body: notes("read", "write", "import")},
-			{Label: "err:app-token-data-route", Method: "GET", Path: "/api/v1/account/get-account-list", Auth: "appwrite"},
+			{Label: "err:app-token-data-route", Method: "GET", Path: "/api/v1/account/get-account-list", Auth: "app"},
 		}
 	}})
 
 	register(Scenario{Name: "apps_launcher", Calls: func() []Call {
 		return []Call{
-			{Label: "set-app-launcher", Method: "POST", Path: apps + "set-app-launcher", Auth: "appwrite", Setup: SeedAppWriteTokens,
+			{Label: "set-app-launcher", Method: "POST", Path: apps + "set-app-launcher", Auth: "app", Setup: SeedAppTokens,
 				Body: map[string]any{"text": "Dinner tonight"}},
 			{Label: "get-app-list", Method: "GET", Path: apps + "get-app-list", Auth: "owner"},
 			{Label: "err:set-app-launcher-session", Method: "POST", Path: apps + "set-app-launcher", Auth: "owner",
 				Body: map[string]any{"text": "Dinner tonight"}},
-			{Label: "err:set-app-launcher-too-long", Method: "POST", Path: apps + "set-app-launcher", Auth: "appwrite",
+			{Label: "err:set-app-launcher-too-long", Method: "POST", Path: apps + "set-app-launcher", Auth: "app",
 				Body: map[string]any{"text": strings.Repeat("a", 41)}},
 			{Label: "get-connected-app-list", Method: "GET", Path: base + "get-connected-app-list", Auth: "owner"},
 		}
@@ -176,29 +176,42 @@ func init() {
 	// no app routes, and no budget change.
 	register(Scenario{Name: "app_write_scope", Calls: func() []Call {
 		return []Call{
-			{Label: "get-account-list", Method: "GET", Path: "/api/v1/account/get-account-list", Auth: "appwrite", Setup: SeedAppWriteTokens},
-			{Label: "get-user-data", Method: "GET", Path: "/api/v1/user/get-user-data", Auth: "appwrite"},
-			{Label: "get-connection-list", Method: "GET", Path: "/api/v1/connection/get-connection-list", Auth: "appwrite"},
-			{Label: "create-comment", Method: "POST", Path: "/api/v1/budget/create-comment", Auth: "appwrite",
+			{Label: "get-account-list", Method: "GET", Path: "/api/v1/account/get-account-list", Auth: "app", Setup: SeedAppTokens},
+			{Label: "get-user-data", Method: "GET", Path: "/api/v1/user/get-user-data", Auth: "app"},
+			{Label: "get-connection-list", Method: "GET", Path: "/api/v1/connection/get-connection-list", Auth: "app"},
+			{Label: "create-comment", Method: "POST", Path: "/api/v1/budget/create-comment", Auth: "app",
 				Body: map[string]any{"budgetId": Budget, "elementId": CatFood, "period": "2024-05-01", "comment": "From app"}},
-			{Label: "err:create-tag", Method: "POST", Path: "/api/v1/tag/create-tag", Auth: "appwrite",
+			{Label: "err:create-tag", Method: "POST", Path: "/api/v1/tag/create-tag", Auth: "app",
 				Body: map[string]any{"id": "10000000-0000-0000-0000-0000000000fd", "name": "From app"}},
-			{Label: "err:get-session-list", Method: "GET", Path: "/api/v1/user/get-session-list", Auth: "appwrite"},
-			{Label: "err:update-password", Method: "POST", Path: "/api/v1/user/update-password", Auth: "appwrite",
+			{Label: "err:get-session-list", Method: "GET", Path: "/api/v1/user/get-session-list", Auth: "app"},
+			{Label: "err:update-password", Method: "POST", Path: "/api/v1/user/update-password", Auth: "app",
 				Body: map[string]any{"oldPassword": SeedPassword, "newPassword": "another-secret-pw"}},
-			{Label: "err:generate-invite", Method: "POST", Path: "/api/v1/connection/generate-invite", Auth: "appwrite", Body: map[string]any{}},
-			{Label: "err:get-app-list", Method: "GET", Path: apps + "get-app-list", Auth: "appwrite"},
-			{Label: "err:issue-app-code", Method: "POST", Path: apps + "issue-app-code", Auth: "appwrite",
+			{Label: "err:generate-invite", Method: "POST", Path: "/api/v1/connection/generate-invite", Auth: "app", Body: map[string]any{}},
+			{Label: "err:get-app-list", Method: "GET", Path: apps + "get-app-list", Auth: "app"},
+			{Label: "err:issue-app-code", Method: "POST", Path: apps + "issue-app-code", Auth: "app",
 				Body: map[string]any{"id": AppGlobalClientID, "codeChallenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", "origin": AppNotesOrigin}},
-			{Label: "err:update-budget-with-account-ids", Method: "POST", Path: "/api/v1/budget/update-budget", Auth: "appwrite",
+			{Label: "err:update-budget-with-account-ids", Method: "POST", Path: "/api/v1/budget/update-budget", Auth: "app",
 				Body: map[string]any{"id": Budget, "name": "Budget", "currencyId": USD, "accountIds": []any{OwnerAccount, AppOwnerPrivateAccount}}},
-			{Label: "err:suggest-match-text", Method: "POST", Path: "/api/v1/import/suggest-match-text", Auth: "appwrite",
+			{Label: "err:suggest-match-text", Method: "POST", Path: "/api/v1/import/suggest-match-text", Auth: "app",
 				Body: map[string]any{"linkId": ImportLinkTxn2}},
-			{Label: "err:suggest-import-columns", Method: "GET", Auth: "appwrite",
+			{Label: "err:suggest-import-columns", Method: "GET", Auth: "app",
 				Path: "/api/v1/transaction/suggest-import-columns?columns=" + url.QueryEscape(`[{"name":"Betrag","type":"number","negatives":true}]`)},
-			{Label: "err:clone-budget", Method: "POST", Path: "/api/v1/budget/clone-budget", Auth: "appwrite",
+			{Label: "err:clone-budget", Method: "POST", Path: "/api/v1/budget/clone-budget", Auth: "app",
 				Body: map[string]any{"id": Budget, "newId": "b0000000-0000-0000-0000-0000000000fd", "name": "Copy", "startDate": "2024-04-01"}},
 			{Label: "get-budget-after", Method: "GET", Path: "/api/v1/budget/get-budget?id=" + Budget, Auth: "owner"},
+		}
+	}})
+
+	// An app approved for read alone reads its user's data and reaches its own
+	// app routes, but a write is refused.
+	register(Scenario{Name: "app_read_scope", Calls: func() []Call {
+		return []Call{
+			{Label: "get-budget", Method: "GET", Path: "/api/v1/budget/get-budget?id=" + Budget, Auth: "appread", Setup: SeedAppReadToken},
+			{Label: "get-connection-list", Method: "GET", Path: "/api/v1/connection/get-connection-list", Auth: "appread"},
+			{Label: "err:create-transaction", Method: "POST", Path: "/api/v1/transaction/create-transaction", Auth: "appread",
+				Body: map[string]any{"id": "10000000-0000-0000-0000-0000000000fc", "type": "expense", "amount": 5, "accountId": OwnerAccount,
+					"categoryId": CatFood, "description": "From a read app", "date": "2024-05-10 12:00:00"}},
+			{Label: "set-app-launcher", Method: "POST", Path: apps + "set-app-launcher", Auth: "appread", Body: map[string]any{"text": "3 new"}},
 		}
 	}})
 }

@@ -390,33 +390,43 @@ func oauthToken(userID string, scope model.TokenScope, hash string) *model.Acces
 	}
 }
 
-func TestInsertOAuthIfGeneration_AcceptsWrite(t *testing.T) {
+func TestInsertOAuthIfGeneration_AcceptsApp(t *testing.T) {
 	db := dbtest.New(t)
 	userID := fixture.New(t, db).User(fixture.User{})
 	repo := userrepo.NewAccessTokenRepo(db.Engine, db.TX)
-	tok := oauthToken(userID, model.TokenScopeWrite, "h-oauth-write")
+	tok := oauthToken(userID, model.TokenScopeApp, "h-oauth-app")
 	if n, err := repo.InsertOAuthIfGeneration(context.Background(), tok, 0); err != nil || n != 1 {
 		t.Fatalf("insert: %d %v", n, err)
 	}
 	var scope string
-	if err := db.Raw.QueryRowContext(context.Background(), db.Rebind("SELECT scope FROM access_tokens WHERE id = ?"), tok.ID.String()).Scan(&scope); err != nil || scope != "write" {
+	if err := db.Raw.QueryRowContext(context.Background(), db.Rebind("SELECT scope FROM access_tokens WHERE id = ?"), tok.ID.String()).Scan(&scope); err != nil || scope != "app" {
 		t.Fatalf("stored scope = %q, %v", scope, err)
 	}
 }
 
-func TestInsertIfGeneration_RefusesWrite(t *testing.T) {
+// write was an app token's scope before app; it is no longer minted.
+func TestInsertOAuthIfGeneration_RefusesWrite(t *testing.T) {
+	db := dbtest.New(t)
+	userID := fixture.New(t, db).User(fixture.User{})
+	repo := userrepo.NewAccessTokenRepo(db.Engine, db.TX)
+	if _, err := repo.InsertOAuthIfGeneration(context.Background(), oauthToken(userID, "write", "h-oauth-write"), 0); err == nil {
+		t.Fatal("an oauth token with scope write was minted")
+	}
+}
+
+func TestInsertIfGeneration_RefusesApp(t *testing.T) {
 	db := dbtest.New(t)
 	userID := fixture.New(t, db).User(fixture.User{})
 	repo := userrepo.NewAccessTokenRepo(db.Engine, db.TX)
 	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
 	tok := &model.AccessToken{
-		ID: vo.NewId(), UserID: vo.MustParseId(userID), Kind: model.TokenKindPersonal, TokenHash: "h-pat-write",
-		Scope: model.TokenScopeWrite, CreatedAt: now, LastUsedAt: now,
+		ID: vo.NewId(), UserID: vo.MustParseId(userID), Kind: model.TokenKindPersonal, TokenHash: "h-pat-app",
+		Scope: model.TokenScopeApp, CreatedAt: now, LastUsedAt: now,
 	}
 	if _, err := repo.InsertIfGeneration(context.Background(), tok, 0); err == nil {
-		t.Fatal("a personal token must never get the write scope")
+		t.Fatal("a personal token must never get the app scope")
 	}
-	if _, _, _, err := repo.GetByHash(context.Background(), "h-pat-write"); err == nil {
+	if _, _, _, err := repo.GetByHash(context.Background(), "h-pat-app"); err == nil {
 		t.Fatal("the refused token must not be stored")
 	}
 }

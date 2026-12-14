@@ -13,6 +13,6 @@
 == err:approve-app POST /api/v1/apps/approve-app [guest] -> 400
 {"success":false,"message":"This app isn't available on this server.","code":400,"errors":{},"messageCode":"authserver.app_not_for_server"}
 
-== err:app-token-data-route GET /api/v1/account/get-account-list [appwrite] -> 401
+== err:app-token-data-route GET /api/v1/account/get-account-list [app] -> 401
 {"success":false,"message":"Invalid access token","code":0,"errors":{}}
 

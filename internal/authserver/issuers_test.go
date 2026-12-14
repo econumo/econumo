@@ -12,7 +12,7 @@ import (
 const otherServer = "https://other-econumo.example.test"
 
 func notesFor(issuers ...string) model.AppManifest {
-	m := notesManifest("Notes", model.TokenScopeWrite, false)
+	m := notesManifest("Notes", true, false)
 	m.Issuers = issuers
 	return m
 }
@@ -169,7 +169,7 @@ func TestIssuers_ExcludedAppNotificationsHidden(t *testing.T) {
 func TestIssuers_SwitchesOfAnExcludedPreinstalledApp(t *testing.T) {
 	a := newAppsFixture(t)
 	notes := a.preinstalledNotes(t, true, true)
-	m := notesManifest("Notes", model.TokenScopeWrite, true)
+	m := notesManifest("Notes", true, true)
 	m.Issuers = []string{otherServer}
 	a.f.serve(notesOrigin, m, appLogo)
 	if _, err := a.s.RefreshApp(ctx, notes); err != nil {

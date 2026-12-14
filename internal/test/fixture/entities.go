@@ -865,6 +865,7 @@ type OAuthGrant struct {
 	ClientID    string
 	RefreshHash string
 	Scope       string // "" -> "mcp"
+	ApprovalID  string // "" -> NULL; set exactly when Scope is "app"
 }
 
 func (b *Builder) OAuthGrant(g OAuthGrant) string {
@@ -875,8 +876,8 @@ func (b *Builder) OAuthGrant(g OAuthGrant) string {
 	if scope == "" {
 		scope = "mcp"
 	}
-	b.insert(`INSERT INTO oauth_grants (id, user_id, client_id, refresh_token_hash, created_at, last_used_at, expires_at, scope) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		id, g.UserID, g.ClientID, g.RefreshHash, now, now, time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC), scope)
+	b.insert(`INSERT INTO oauth_grants (id, user_id, client_id, refresh_token_hash, created_at, last_used_at, expires_at, scope, approval_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		id, g.UserID, g.ClientID, g.RefreshHash, now, now, time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC), scope, nullable(g.ApprovalID))
 	return id
 }
 

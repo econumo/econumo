@@ -82,14 +82,14 @@ func newAppsFixture(t *testing.T) appsFixture {
 	order := &fakeOrderStore{}
 	s.SetAppOrderStore(order)
 	creds.liveSessions = map[vo.Id]bool{session: true}
-	f.serve(calendarOrigin, notesManifest("Calendar", model.TokenScopeRead, false), appLogo)
+	f.serve(calendarOrigin, notesManifest("Calendar", false, false), appLogo)
 	return appsFixture{s: s, creds: creds, f: f, order: order, db: db, user: newUser(t, db, fixture.User{})}
 }
 
 // globalNotes registers the operator's Notes app (access write).
 func (a appsFixture) globalNotes(t *testing.T) vo.Id {
 	t.Helper()
-	a.f.serve(notesOrigin, notesManifest("Notes", model.TokenScopeWrite, false), appLogo)
+	a.f.serve(notesOrigin, notesManifest("Notes", true, false), appLogo)
 	c, _, err := a.s.RegisterEmbeddableApp(ctx, "Notes", notesOrigin, nil, false)
 	if err != nil {
 		t.Fatal(err)
@@ -187,7 +187,7 @@ func TestAppRoutes_RefuseNonSession(t *testing.T) {
 
 func TestListUserApps_LocalizedOrderedAndUninstalledListed(t *testing.T) {
 	a := newAppsFixture(t)
-	m := notesManifest("Notes", model.TokenScopeWrite, false)
+	m := notesManifest("Notes", true, false)
 	m.Names = map[string]string{"ru": "Заметки"}
 	a.f.serve(notesOrigin, m, appLogo)
 	c, _, err := a.s.RegisterEmbeddableApp(ctx, "Notes", notesOrigin, nil, false)
@@ -234,7 +234,7 @@ func TestListUserApps_LocalizedOrderedAndUninstalledListed(t *testing.T) {
 
 func (a appsFixture) globalNotesAt(t *testing.T, origin string) vo.Id {
 	t.Helper()
-	a.f.serve(origin, notesManifest("Other", model.TokenScopeRead, false), nil)
+	a.f.serve(origin, notesManifest("Other", false, false), nil)
 	c, _, err := a.s.RegisterEmbeddableApp(ctx, "Other", origin, nil, false)
 	if err != nil {
 		t.Fatal(err)
@@ -527,7 +527,7 @@ func TestUpdateUserApp_GlobalRefused(t *testing.T) {
 		t.Fatalf("foreign: %v", err)
 	}
 
-	a.f.serve(calendarOrigin, notesManifest("Calendar 2", model.TokenScopeRead, false), nil)
+	a.f.serve(calendarOrigin, notesManifest("Calendar 2", false, false), nil)
 	v, err := a.s.UpdateUserApp(ctx, a.user, session, model.AppIDRequest{ID: calendar.String()})
 	if err != nil || v.Name != "Calendar 2" || !v.IsApproved {
 		t.Fatalf("%+v %v", v, err)
@@ -599,7 +599,7 @@ func TestSetAppOrder_KeepsVisibleOnly(t *testing.T) {
 	a := newAppsFixture(t)
 	notes := a.globalNotes(t)
 	own := a.installCalendar(t, a.user)
-	a.f.serve("https://foreign.example.test", notesManifest("Foreign", model.TokenScopeRead, false), nil)
+	a.f.serve("https://foreign.example.test", notesManifest("Foreign", false, false), nil)
 	fv, err := a.s.InstallApp(ctx, newUser(t, a.db, fixture.User{}), session, model.InstallAppRequest{URL: "https://foreign.example.test", Permissions: []string{"read"}})
 	if err != nil {
 		t.Fatal(err)
@@ -623,7 +623,7 @@ func TestAppWrites_RecheckSessionUnderTheLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	other := a.globalNotesAt(t, "https://other.example.test")
-	a.f.serve("https://new.example.test", notesManifest("New", model.TokenScopeRead, false), nil)
+	a.f.serve("https://new.example.test", notesManifest("New", false, false), nil)
 	clients := clientCount(t, a.db)
 	a.creds.onLock = func(context.Context) { delete(a.creds.liveSessions, session) }
 	for name, call := range map[string]func() error{
@@ -667,7 +667,7 @@ const alertsOrigin = "https://alerts.example.test"
 // notifications (access read).
 func (a appsFixture) globalAlerts(t *testing.T) vo.Id {
 	t.Helper()
-	a.f.serve(alertsOrigin, notesManifest("Alerts", model.TokenScopeRead, true), nil)
+	a.f.serve(alertsOrigin, notesManifest("Alerts", false, true), nil)
 	c, _, err := a.s.RegisterEmbeddableApp(ctx, "Alerts", alertsOrigin, nil, false)
 	if err != nil {
 		t.Fatal(err)

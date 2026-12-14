@@ -36,48 +36,70 @@ func (s *Service) notifyInstall(ctx context.Context, userID, clientID vo.Id) (*m
 	return in, nil
 }
 
-func (s *Service) LockForNotify(ctx context.Context, userID, clientID, tokenID vo.Id) (model.AppNotifyAccess, error) {
+// lockAppGrant admits an app token's call under the caller's user row lock: it
+// takes the client share lock, then requires the token's grant to be a live app
+// grant of this user and client, on an embeddable client that is neither inert
+// nor excluded, issued under the install's current approval. Anything else is
+// the frozen 401: a token outliving its approval reaches nothing.
+func (s *Service) lockAppGrant(ctx context.Context, userID, clientID, tokenID vo.Id) (*model.OAuthAppInstall, error) {
 	if !s.Enabled() {
-		return model.AppNotifyAccess{}, invalidToken()
+		return nil, invalidToken()
 	}
 	if err := s.repo.ShareLockClient(ctx, clientID); err != nil {
 		if isNotFound(err) {
-			return model.AppNotifyAccess{}, invalidToken()
+			return nil, invalidToken()
 		}
-		return model.AppNotifyAccess{}, err
+		return nil, err
 	}
 	grantID, ok, err := s.creds.OAuthTokenGrant(ctx, userID, tokenID)
 	if err != nil {
-		return model.AppNotifyAccess{}, err
+		return nil, err
 	}
 	if !ok {
-		return model.AppNotifyAccess{}, invalidToken()
+		return nil, invalidToken()
 	}
 	g, err := s.repo.GetGrant(ctx, grantID)
 	if isNotFound(err) {
-		return model.AppNotifyAccess{}, invalidToken()
+		return nil, invalidToken()
 	}
 	if err != nil {
-		return model.AppNotifyAccess{}, err
+		return nil, err
 	}
-	if !g.IsLive(s.clock.Now()) || !g.UserID.Equal(userID) || !g.ClientID.Equal(clientID) {
-		return model.AppNotifyAccess{}, invalidToken()
+	if !g.IsLive(s.clock.Now()) || !g.UserID.Equal(userID) || !g.ClientID.Equal(clientID) ||
+		g.Scope != model.TokenScopeApp || g.ApprovalID == nil {
+		return nil, invalidToken()
 	}
 	c, err := s.repo.GetClient(ctx, clientID)
 	if isNotFound(err) {
-		return model.AppNotifyAccess{}, invalidToken()
+		return nil, invalidToken()
 	}
 	if err != nil {
-		return model.AppNotifyAccess{}, err
+		return nil, err
 	}
 	if c.App == nil || s.inert(c) || s.excluded(c) {
-		return model.AppNotifyAccess{}, invalidToken()
+		return nil, invalidToken()
 	}
-	in, err := s.notifyInstall(ctx, userID, clientID)
+	in, err := s.repo.GetInstall(ctx, userID, clientID)
+	if isNotFound(err) {
+		return nil, invalidToken()
+	}
+	if err != nil {
+		return nil, err
+	}
+	if in.State != model.AppInstallApproved || in.ApprovalID == nil || !in.ApprovalID.Equal(*g.ApprovalID) {
+		return nil, invalidToken()
+	}
+	return in, nil
+}
+
+// LockForNotify: a stale approval is the frozen 401, a current one without
+// notifications the coded refusal an app can match on.
+func (s *Service) LockForNotify(ctx context.Context, userID, clientID, tokenID vo.Id) (model.AppNotifyAccess, error) {
+	in, err := s.lockAppGrant(ctx, userID, clientID, tokenID)
 	if err != nil {
 		return model.AppNotifyAccess{}, err
 	}
-	if in == nil {
+	if !notifyApproved(in) {
 		return model.AppNotifyAccess{}, appNotificationsNotApproved()
 	}
 	return model.AppNotifyAccess{ApprovalID: *in.ApprovalID, Send: in.NotifySend, Dot: in.NotifyDot, SendSince: in.NotifySendSince}, nil

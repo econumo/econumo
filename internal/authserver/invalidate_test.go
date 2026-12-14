@@ -46,7 +46,7 @@ func insertAppCode(t *testing.T, s *Service, user, client vo.Id, approval vo.Id)
 	t.Helper()
 	now := s.clock.Now()
 	if err := s.repo.InsertCode(ctx, &model.OAuthAuthorizationCode{CodeHash: hashSecret(vo.NewId().String()), ClientID: client, UserID: user,
-		RedirectURI: appOrigin, CodeChallenge: "c", Resource: testURL + "/mcp", Scope: model.TokenScopeRead,
+		RedirectURI: appOrigin, CodeChallenge: "c", Resource: testURL + "/mcp", Scope: model.TokenScopeApp,
 		CreatedAt: now, ExpiresAt: now.Add(time.Minute), ApprovalID: &approval}); err != nil {
 		t.Fatal(err)
 	}
@@ -467,7 +467,7 @@ func TestInvalidation_DeletesNotificationsBeforeTheApproval(t *testing.T) {
 			return n.alerts, func() error { _, err := n.s.DeleteApp(ctx, n.alerts); return err }, false, n.alerts, nil
 		}},
 		{"refresh with changed permissions", func(t *testing.T, n notifyFixture) (vo.Id, func() error, bool, vo.Id, *vo.Id) {
-			n.f.serve(alertsOrigin, notesManifest("Alerts", model.TokenScopeWrite, true), nil)
+			n.f.serve(alertsOrigin, notesManifest("Alerts", true, true), nil)
 			return n.alerts, func() error {
 				changed, err := n.s.RefreshApp(ctx, n.alerts)
 				if err == nil && !changed {
@@ -548,7 +548,7 @@ func TestInvalidation_RollsBackWhenTheDeleteFails(t *testing.T) {
 func TestRefreshWithoutAPermissionChange_DeletesNothing(t *testing.T) {
 	n := newNotifyFixture(t)
 	rec := watchNotifications(n.s, n.user, n.alerts)
-	n.f.serve(alertsOrigin, notesManifest("Alerts 2", model.TokenScopeRead, true), nil)
+	n.f.serve(alertsOrigin, notesManifest("Alerts 2", false, true), nil)
 	if changed, err := n.s.RefreshApp(ctx, n.alerts); err != nil || changed {
 		t.Fatalf("%v %v", changed, err)
 	}

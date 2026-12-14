@@ -1,4 +1,4 @@
-== set-app-launcher POST /api/v1/apps/set-app-launcher [appwrite] -> 200
+== set-app-launcher POST /api/v1/apps/set-app-launcher [app] -> 200
 {"success":true,"message":"","data":{}}
 
 == get-app-list GET /api/v1/apps/get-app-list [owner] -> 200
@@ -7,7 +7,7 @@
 == err:set-app-launcher-session POST /api/v1/apps/set-app-launcher [owner] -> 401
 {"success":false,"message":"Invalid access token","code":0,"errors":{}}
 
-== err:set-app-launcher-too-long POST /api/v1/apps/set-app-launcher [appwrite] -> 400
+== err:set-app-launcher-too-long POST /api/v1/apps/set-app-launcher [app] -> 400
 {"success":false,"message":"Form validation error","code":400,"errors":{"text":["This value is too long."]}}
 
 == get-connected-app-list GET /api/v1/authserver/get-connected-app-list [owner] -> 200

@@ -39,7 +39,7 @@ func newNotifyFixture(t *testing.T) notifyFixture {
 
 func (n notifyFixture) oauthToken(t *testing.T, user, client vo.Id) (grant, token vo.Id) {
 	t.Helper()
-	grant = insertGrant(t, n.s, user, client, n.s.clock.Now(), nil)
+	grant = insertAppGrant(t, n.s, user, client)
 	token = vo.NewId()
 	n.creds.addOAuthToken(user, token, grant)
 	return grant, token
@@ -59,7 +59,7 @@ func (n notifyFixture) lockForNotify(user, client, token vo.Id) (model.AppNotify
 // approves them with the acknowledgement.
 func (n notifyFixture) userPing(t *testing.T) vo.Id {
 	t.Helper()
-	n.f.serve(pingOrigin, notesManifest("Ping", model.TokenScopeRead, true), nil)
+	n.f.serve(pingOrigin, notesManifest("Ping", false, true), nil)
 	v, err := n.s.InstallApp(ctx, n.user, session, model.InstallAppRequest{URL: pingOrigin, Permissions: []string{"read", "notifications"}, Grant: []string{"notifications"}})
 	if err != nil {
 		t.Fatal(err)
@@ -141,7 +141,7 @@ func TestLockForNotify(t *testing.T) {
 		}},
 		{"another user's grant", func(t *testing.T, n notifyFixture) result {
 			other := newUser(t, n.db, fixture.User{})
-			grant := insertGrant(t, n.s, other, n.alerts, n.s.clock.Now(), nil)
+			grant := insertAppGrantUnder(t, n.s, other, n.alerts, *mustInstall(t, n.s, n.user, n.alerts).ApprovalID)
 			token := vo.NewId()
 			n.creds.addOAuthToken(n.user, token, grant)
 			got, err := n.lockForNotify(n.user, n.alerts, token)
@@ -160,7 +160,24 @@ func TestLockForNotify(t *testing.T) {
 			return result{got, err}
 		}, wantInvalidToken},
 		{"expired grant", func(t *testing.T, n notifyFixture) result {
-			grant := insertGrant(t, n.s, n.user, n.alerts, n.s.clock.Now().Add(-GrantIdleTTL-time.Hour), nil)
+			old := n.s.clock.Now().Add(-GrantIdleTTL - time.Hour)
+			grant := insertGrantOf(t, n.s, &model.OAuthGrant{ID: vo.NewId(), UserID: n.user, ClientID: n.alerts,
+				RefreshTokenHash: hashSecret(vo.NewId().String()), CreatedAt: old, LastUsedAt: old, ExpiresAt: old.Add(GrantIdleTTL),
+				Scope: model.TokenScopeApp, ApprovalID: mustInstall(t, n.s, n.user, n.alerts).ApprovalID})
+			token := vo.NewId()
+			n.creds.addOAuthToken(n.user, token, grant)
+			got, err := n.lockForNotify(n.user, n.alerts, token)
+			return result{got, err}
+		}, wantInvalidToken},
+		{"a redirect grant of the app", func(t *testing.T, n notifyFixture) result {
+			grant := insertGrant(t, n.s, n.user, n.alerts, n.s.clock.Now(), nil)
+			token := vo.NewId()
+			n.creds.addOAuthToken(n.user, token, grant)
+			got, err := n.lockForNotify(n.user, n.alerts, token)
+			return result{got, err}
+		}, wantInvalidToken},
+		{"a grant of a replaced approval", func(t *testing.T, n notifyFixture) result {
+			grant := insertAppGrantUnder(t, n.s, n.user, n.alerts, vo.NewId())
 			token := vo.NewId()
 			n.creds.addOAuthToken(n.user, token, grant)
 			got, err := n.lockForNotify(n.user, n.alerts, token)
@@ -191,14 +208,14 @@ func TestLockForNotify(t *testing.T) {
 			_, token := n.oauthToken(t, other, n.alerts)
 			got, err := n.lockForNotify(other, n.alerts, token)
 			return result{got, err}
-		}, wantNotApproved},
+		}, wantInvalidToken},
 		{"uninstalled", func(t *testing.T, n notifyFixture) result {
 			if err := n.s.repo.SetInstallUninstalled(ctx, n.user, n.alerts, n.s.clock.Now()); err != nil {
 				t.Fatal(err)
 			}
 			got, err := n.lockForNotify(n.user, n.alerts, n.token)
 			return result{got, err}
-		}, wantNotApproved},
+		}, wantInvalidToken},
 		{"approved without notifications", func(t *testing.T, n notifyFixture) result {
 			other := newUser(t, n.db, fixture.User{})
 			if _, err := n.s.ApproveApp(ctx, other, session, alertsApproval(n.alerts, false)); err != nil {
@@ -312,7 +329,7 @@ func TestNotifyEligibility(t *testing.T) {
 
 func TestNotifyingApps(t *testing.T) {
 	n := newNotifyFixture(t)
-	n.f.serve(bellsOrigin, notesManifest("Bells", model.TokenScopeRead, true), appLogo)
+	n.f.serve(bellsOrigin, notesManifest("Bells", false, true), appLogo)
 	bells, _, err := n.s.RegisterEmbeddableApp(ctx, "Bells", bellsOrigin, nil, false)
 	if err != nil {
 		t.Fatal(err)

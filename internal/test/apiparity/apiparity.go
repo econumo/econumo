@@ -32,11 +32,15 @@ type Call struct {
 
 	// Auth selects which seeded user's token to attach: "owner", "guest",
 	// "readonly" (the lapsed-trial user), "ingest" (the owner's ingest-scoped
-	// PAT), "read" (the owner's read-scoped OAuth token), "appwrite" (the
-	// owner's write token of the Notes app; seed it with SeedAppWriteTokens),
+	// PAT), "read" (the owner's read-scoped OAuth token, with no grant), "app"
+	// (the owner's app token of the Notes app, granted read write import; seed
+	// it with SeedAppTokens), "appread" (the owner's app token of the Reader
+	// app, granted read; SeedAppReadToken), "appredirectread" (the owner's
+	// redirect-flow read token of the Notes client; SeedAppRedirectReadToken),
 	// "fullpat" (the owner's full-scope PAT; seed it with SeedFullPAT),
-	// "appnotify" (the owner's read token of the Alerts app; seed it with
-	// SeedApprovedNotifyingApp), "" (public/no token), in a WithWebPush
+	// "appnotify" (the owner's app token of the Alerts app, granted read and
+	// notifications; seed it with SeedApprovedNotifyingApp), "" (public/no
+	// token), in a WithWebPush
 	// harness "owner2" (the owner's second session) or "pat" (the owner's
 	// other full-scope PAT), and in a WithPendingShares harness "share_guest"
 	// (an accepted guest-role share of SharedAccount), "share_pending" (an

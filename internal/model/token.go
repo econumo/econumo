@@ -19,9 +19,9 @@ const (
 // TokenScope narrows what a bearer token may call. Sessions and ordinary PATs
 // are full; an ingest PAT exists so a phone Shortcut can hold a credential that
 // can push transactions and do nothing else. An mcp token is issued by the
-// OAuth server for the /mcp resource only. read and write tokens are issued to
-// OAuth clients (read by the redirect consent flow, read or write to an
-// embedded app from the manifest the user approved).
+// OAuth server for the /mcp resource only. A read token is issued by the
+// redirect consent flow; an app token to an embedded app, reaching what its
+// grant's current approval grants.
 type TokenScope string
 
 const (
@@ -29,7 +29,7 @@ const (
 	TokenScopeIngest TokenScope = "ingest"
 	TokenScopeMCP    TokenScope = "mcp"
 	TokenScopeRead   TokenScope = "read"
-	TokenScopeWrite  TokenScope = "write"
+	TokenScopeApp    TokenScope = "app"
 )
 
 // ParseTokenScope fails closed: anything but the two user-selectable values is
@@ -62,6 +62,9 @@ type Principal struct {
 	// any other kind), the name its requests carry in the audit log.
 	TokenKind string
 	TokenName string
+	// Permissions is what an admitted app token's approval grants; "" for
+	// every other token.
+	Permissions PermissionSet
 }
 
 // AccessToken is one opaque bearer credential. Only the sha256 hash of the

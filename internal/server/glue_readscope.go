@@ -10,7 +10,8 @@ import (
 )
 
 // GrantAppResolver resolves an OAuth grant to its client, the client's app
-// origin ("" when the client is not embeddable) and its app name.
+// origin ("" when the client is not embeddable), its app name and, for an app
+// grant, whether its approval is current and what that grants.
 type GrantAppResolver interface {
 	GrantApp(ctx context.Context, grantID vo.Id) (model.GrantApp, error)
 }
@@ -24,10 +25,11 @@ type GrantLimiter interface {
 const GrantCeilingScope = "app-grant"
 
 // oauthScopeGate stops admitting already-issued OAuth tokens (mcp, read and
-// write) once the OAuth server is turned off, fills in the client and app
-// origin of a grant's token, and offers the grant's request ceiling. It wraps
-// the authenticator because the app routes live behind each feature's own
-// middleware.Auth.
+// app) once the OAuth server is turned off, fills in the client and app origin
+// of a grant's token, admits an app token only under its grant's current
+// approval with that approval's permissions, and offers the grant's request
+// ceiling. It wraps the authenticator because the app routes live behind each
+// feature's own middleware.Auth.
 type oauthScopeGate struct {
 	inner   middleware.TokenAuthenticator
 	enabled bool
@@ -58,7 +60,13 @@ func (g *oauthScopeGate) Authenticate(ctx context.Context, token string) (model.
 	if err != nil {
 		return p, err
 	}
-	if (p.Scope == model.TokenScopeMCP || p.Scope == model.TokenScopeRead || p.Scope == model.TokenScopeWrite) && !g.enabled {
+	if (p.Scope == model.TokenScopeMCP || p.Scope == model.TokenScopeRead || p.Scope == model.TokenScopeApp) && !g.enabled {
+		return model.Principal{}, errs.NewUnauthorized("Invalid access token")
+	}
+	isApp := p.Scope == model.TokenScopeApp
+	// Refused before the grantless return: an app token without its grant
+	// would otherwise reach the app-only routes with nothing to judge it by.
+	if isApp && (p.TokenKind != model.TokenKindOAuth || p.GrantID == nil) {
 		return model.Principal{}, errs.NewUnauthorized("Invalid access token")
 	}
 	if p.GrantID == nil {
@@ -72,6 +80,17 @@ func (g *oauthScopeGate) Authenticate(ctx context.Context, token string) (model.
 			return model.Principal{}, errs.NewUnauthorized("Invalid access token")
 		}
 		return model.Principal{}, err
+	}
+	// The token's scope is fixed by its grant's when minted, so a mismatch
+	// either way is an inconsistent record.
+	if isApp != (app.Scope == model.TokenScopeApp) {
+		return model.Principal{}, errs.NewUnauthorized("Invalid access token")
+	}
+	if isApp {
+		if !app.Live || !app.UserID.Equal(p.UserID) || app.AppOrigin == "" || !app.Current {
+			return model.Principal{}, errs.NewUnauthorized("Invalid access token")
+		}
+		p.Permissions = app.Granted
 	}
 	p.ClientID, p.AppOrigin, p.AppName = &app.ClientID, app.AppOrigin, app.Name
 	return p, nil

@@ -106,13 +106,15 @@ func TestTimezoneTrackingAuthenticator_ReadScopeWritesNothing(t *testing.T) {
 	}
 }
 
-type stubGrantApp struct{}
+// stubGrantApp answers a grant of the user's current app approval.
+type stubGrantApp struct{ user vo.Id }
 
-func (stubGrantApp) GrantApp(context.Context, vo.Id) (model.GrantApp, error) {
-	return model.GrantApp{ClientID: vo.NewId(), AppOrigin: "https://app.example.test"}, nil
+func (s stubGrantApp) GrantApp(context.Context, vo.Id) (model.GrantApp, error) {
+	return model.GrantApp{ClientID: vo.NewId(), AppOrigin: "https://app.example.test", UserID: s.user,
+		Scope: model.TokenScopeApp, Live: true, Current: true, Granted: "import read write"}, nil
 }
 
-func TestTimezoneTrackingAuthenticator_WriteScopeWritesNothing(t *testing.T) {
+func TestTimezoneTrackingAuthenticator_AppScopeWritesNothing(t *testing.T) {
 	db := dbtest.NewSQLite(t)
 	uid := vo.MustParseId(fixture.New(t, db).User(fixture.User{}))
 	userSvc := newTimezoneTestUserSvc(t, db)
@@ -125,20 +127,21 @@ func TestTimezoneTrackingAuthenticator_WriteScopeWritesNothing(t *testing.T) {
 	}
 	ctx := reqctx.WithExplicitLocation(context.Background(), loc)
 	grant := vo.NewId()
-	write := grantScopeAuthenticator{fixedScopeAuthenticator{uid, model.TokenScopeWrite}, &grant}
+	app := grantScopeAuthenticator{fixedScopeAuthenticator{uid, model.TokenScopeApp}, &grant}
+	apps := stubGrantApp{uid}
 
-	if _, err := NewOAuthScopeGate(NewTimezoneTrackingAuthenticator(write, userSvc, nil), false, stubGrantApp{}, nil).Authenticate(ctx, "t"); err == nil {
-		t.Fatal("a write token must be refused while the OAuth server is off")
+	if _, err := NewOAuthScopeGate(NewTimezoneTrackingAuthenticator(app, userSvc, nil), false, apps, nil).Authenticate(ctx, "t"); err == nil {
+		t.Fatal("an app token must be refused while the OAuth server is off")
 	}
-	if _, err := NewOAuthScopeGate(NewTimezoneTrackingAuthenticator(write, userSvc, nil), true, stubGrantApp{}, nil).Authenticate(ctx, "t"); err != nil {
+	if _, err := NewOAuthScopeGate(NewTimezoneTrackingAuthenticator(app, userSvc, nil), true, apps, nil).Authenticate(ctx, "t"); err != nil {
 		t.Fatal(err)
 	}
 	if tz, _ := userSvc.GetTimezone(context.Background(), uid); tz != "Asia/Tokyo" {
-		t.Fatalf("a write token persisted timezone %q", tz)
+		t.Fatalf("an app token persisted timezone %q", tz)
 	}
 
 	session := fixedScopeAuthenticator{uid, model.TokenScopeFull}
-	if _, err := NewOAuthScopeGate(NewTimezoneTrackingAuthenticator(session, userSvc, nil), true, stubGrantApp{}, nil).Authenticate(ctx, "t"); err != nil {
+	if _, err := NewOAuthScopeGate(NewTimezoneTrackingAuthenticator(session, userSvc, nil), true, apps, nil).Authenticate(ctx, "t"); err != nil {
 		t.Fatal(err)
 	}
 	if tz, _ := userSvc.GetTimezone(context.Background(), uid); tz != "Europe/Amsterdam" {
@@ -153,7 +156,7 @@ type grantScopeAuthenticator struct {
 
 func (a grantScopeAuthenticator) Authenticate(ctx context.Context, token string) (model.Principal, error) {
 	p, err := a.fixedScopeAuthenticator.Authenticate(ctx, token)
-	p.GrantID = a.grant
+	p.GrantID, p.TokenKind = a.grant, model.TokenKindOAuth
 	return p, err
 }
 

@@ -33,7 +33,7 @@ func SeedFullPAT(t *testing.T, h *Harness) {
 // route no app may call and an Apple Wallet event received. Ids increase with time, as the writer mints them.
 func SeedAuditEvents(t *testing.T, h *Harness) {
 	t.Helper()
-	SeedAppWriteTokens(t, h)
+	SeedAppTokens(t, h)
 	day := ClockTime.UTC().Truncate(24 * time.Hour)
 	const guestGrant = "e2000000-0000-0000-0000-0000000000a1"
 	rows := []struct {
@@ -41,16 +41,16 @@ func SeedAuditEvents(t *testing.T, h *Harness) {
 		count                                                           int
 		resourceType, resourceID, foldKey                               any
 	}{
-		{OwnerID, AppGlobalClientID, AppWriteGrantID, "Notes", "app", "transaction", "added", "write", "ok", 1, "transaction", Txn1, nil},
-		{OwnerID, AppGlobalClientID, AppWriteGrantID, "Notes", "app", "account", "changed", "write", "ok", 1, "account", OwnerAccount, nil},
-		{OwnerID, AppGlobalClientID, AppWriteGrantID, "Notes", "app", "account", "deleted", "write", "ok", 1, "account", "a0000000-0000-0000-0000-0000000000ff", nil},
-		{OwnerID, AppGlobalClientID, AppWriteGrantID, "Notes", "app", "transaction", "read", "read", "ok", 1, nil, nil, nil},
-		{OwnerID, AppGlobalClientID, AppWriteGrantID, "Notes", "app", "transaction", "read", "read", "ok", 1, nil, nil, nil},
-		{OwnerID, AppGlobalClientID, AppWriteGrantID, "Notes", "app", "transaction", "read", "read", "refused", 1, nil, nil, nil},
-		{OwnerID, AppGlobalClientID, AppWriteGrantID, "Notes", "app", "transaction", "read", "read", "ok", 1, nil, nil, nil},
+		{OwnerID, AppGlobalClientID, AppGrantID, "Notes", "app", "transaction", "added", "write", "ok", 1, "transaction", Txn1, nil},
+		{OwnerID, AppGlobalClientID, AppGrantID, "Notes", "app", "account", "changed", "write", "ok", 1, "account", OwnerAccount, nil},
+		{OwnerID, AppGlobalClientID, AppGrantID, "Notes", "app", "account", "deleted", "write", "ok", 1, "account", "a0000000-0000-0000-0000-0000000000ff", nil},
+		{OwnerID, AppGlobalClientID, AppGrantID, "Notes", "app", "transaction", "read", "read", "ok", 1, nil, nil, nil},
+		{OwnerID, AppGlobalClientID, AppGrantID, "Notes", "app", "transaction", "read", "read", "ok", 1, nil, nil, nil},
+		{OwnerID, AppGlobalClientID, AppGrantID, "Notes", "app", "transaction", "read", "read", "refused", 1, nil, nil, nil},
+		{OwnerID, AppGlobalClientID, AppGrantID, "Notes", "app", "transaction", "read", "read", "ok", 1, nil, nil, nil},
 		{OwnerID, OAuthClientID, OAuthGrantID, "Claude", "app", "account", "read", "read", "ok", 1, nil, nil, nil},
-		{OwnerID, AppGlobalClientID, AppWriteGrantID, "Notes", "app", "request", "denied", "read", "refused", 5, nil, nil,
-			AppWriteGrantID + "@" + day.Format("2006-01-02 15:04")},
+		{OwnerID, AppGlobalClientID, AppGrantID, "Notes", "app", "request", "denied", "read", "refused", 5, nil, nil,
+			AppGrantID + "@" + day.Format("2006-01-02 15:04")},
 		{GuestID, OAuthClientID, guestGrant, "Claude", "app", "transaction", "added", "write", "ok", 1, "transaction", Txn2, nil},
 		{OwnerID, FullPATTokenID, FullPATTokenID, "Full", "token", "account", "read", "read", "ok", 1, nil, nil, nil},
 		{OwnerID, FullPATTokenID, FullPATTokenID, "Full", "token", "request", "sent", "write", "ok", 1, nil, nil, nil},

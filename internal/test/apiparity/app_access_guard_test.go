@@ -1,6 +1,8 @@
 package apiparity
 
 import (
+	"encoding/json"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -8,6 +10,7 @@ import (
 
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/activity"
+	"github.com/econumo/econumo/internal/test/dbtest"
 	"github.com/econumo/econumo/internal/web/middleware"
 )
 
@@ -278,5 +281,49 @@ func TestGuard_AppReachableCount(t *testing.T) {
 	}
 	if n != 47 {
 		t.Fatalf("%d app-reachable routes, want 47: opening or closing a route changes this number on purpose", n)
+	}
+}
+
+// The app-only routes act as the calling app, so every credential that is not
+// an app token of a current approval is refused with the frozen 401: a
+// session, personal tokens, an mcp token and a redirect-flow read token, even
+// one of the same embeddable client.
+func TestGuard_AppOnlyRoutesRefuseOtherCredentials(t *testing.T) {
+	db := dbtest.NewSQLite(t)
+	h := NewHarness(t, db)
+	SeedFullPAT(t, h)
+	SeedMCPToken(t, h)
+	SeedAppRedirectReadToken(t, h)
+	credentials := map[string]string{
+		"session":                   h.Token(t, OwnerID, OwnerEmail),
+		"full personal token":       FullPATToken,
+		"ingest token":              IngestToken,
+		"mcp token":                 MCPToken,
+		"redirect read token":       ReadToken,
+		"redirect read token (app)": AppRedirectReadToken,
+	}
+	for route, r := range middleware.AppAccessRoutes {
+		if !r.AppOnly {
+			continue
+		}
+		method, path, _ := strings.Cut(route, " ")
+		for name, token := range credentials {
+			req, err := http.NewRequest(method, h.URL()+path, strings.NewReader(`{"text":"x","id":"k"}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.Header.Set("Authorization", "Bearer "+token)
+			req.Header.Set("Content-Type", "application/json")
+			res, err := http.DefaultClient.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var body struct{ Message string }
+			_ = json.NewDecoder(res.Body).Decode(&body)
+			res.Body.Close()
+			if res.StatusCode != http.StatusUnauthorized || body.Message != "Invalid access token" {
+				t.Errorf("%s with a %s = %d %q, want the frozen 401", route, name, res.StatusCode, body.Message)
+			}
+		}
 	}
 }

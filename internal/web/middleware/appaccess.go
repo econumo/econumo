@@ -119,7 +119,7 @@ func redirectRead(r AppRoute) AppRoute {
 // too: approving an app, removing an app's access and ordering the launcher
 // add no data. apps/issue-app-code joins so a restricted user can still
 // open an approved app: the token it leads to carries the approved access,
-// and a write token's writes still get the 402. apps/set-app-launcher
+// and an app token's writes still get the 402. apps/set-app-launcher
 // joins too: the app's text under its own icon adds no data.
 // apps/set-app-notifications joins as the user's control over the app
 // notifications a readonly user keeps receiving.

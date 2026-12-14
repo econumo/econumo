@@ -56,7 +56,7 @@ func TestRepo_ClientCodeGrantLifecycle(t *testing.T) {
 		t.Fatal("second consume must be NotFound")
 	}
 
-	g := &model.OAuthGrant{ID: vo.NewId(), UserID: userID, ClientID: c.ID, RefreshTokenHash: "r1", CreatedAt: now, LastUsedAt: now, ExpiresAt: now.Add(90 * 24 * time.Hour)}
+	g := &model.OAuthGrant{ID: vo.NewId(), UserID: userID, ClientID: c.ID, RefreshTokenHash: "r1", Scope: model.TokenScopeMCP, CreatedAt: now, LastUsedAt: now, ExpiresAt: now.Add(90 * 24 * time.Hour)}
 	if err := r.InsertGrant(ctx, g); err != nil {
 		t.Fatal(err)
 	}
@@ -186,7 +186,7 @@ func TestRepo_RevokeOtherGrants(t *testing.T) {
 		return c.ID
 	}
 	newGrant := func(user, client vo.Id) vo.Id {
-		g := &model.OAuthGrant{ID: vo.NewId(), UserID: user, ClientID: client, RefreshTokenHash: vo.NewId().String(),
+		g := &model.OAuthGrant{ID: vo.NewId(), UserID: user, ClientID: client, RefreshTokenHash: vo.NewId().String(), Scope: model.TokenScopeMCP,
 			CreatedAt: now, LastUsedAt: now, ExpiresAt: now.Add(time.Hour)}
 		if err := r.InsertGrant(ctx, g); err != nil {
 			t.Fatal(err)
@@ -314,7 +314,7 @@ func TestRepo_ClientOwnershipAndAdmin(t *testing.T) {
 	}
 
 	newGrant := func(user vo.Id, client vo.Id, revoked bool) vo.Id {
-		g := &model.OAuthGrant{ID: vo.NewId(), UserID: user, ClientID: client, RefreshTokenHash: vo.NewId().String(),
+		g := &model.OAuthGrant{ID: vo.NewId(), UserID: user, ClientID: client, RefreshTokenHash: vo.NewId().String(), Scope: model.TokenScopeMCP,
 			CreatedAt: now, LastUsedAt: now, ExpiresAt: now.Add(time.Hour)}
 		if revoked {
 			g.RevokedAt = &now
@@ -375,7 +375,7 @@ func TestRepo_ListUnrevokedGrantsReportsGlobalClient(t *testing.T) {
 		if err := r.InsertClient(ctx, c); err != nil {
 			t.Fatal(err)
 		}
-		g := &model.OAuthGrant{ID: vo.NewId(), UserID: a, ClientID: c.ID, RefreshTokenHash: vo.NewId().String(),
+		g := &model.OAuthGrant{ID: vo.NewId(), UserID: a, ClientID: c.ID, RefreshTokenHash: vo.NewId().String(), Scope: model.TokenScopeMCP,
 			CreatedAt: now.Add(time.Duration(i) * time.Minute), LastUsedAt: now, ExpiresAt: now.Add(time.Hour)}
 		if err := r.InsertGrant(ctx, g); err != nil {
 			t.Fatal(err)
@@ -797,7 +797,7 @@ func TestRepo_CodeCarriesApprovalID(t *testing.T) {
 	code := func(hash string, approvalID *vo.Id) *model.OAuthAuthorizationCode {
 		scope := model.TokenScopeRead
 		if approvalID != nil {
-			scope = model.TokenScopeWrite
+			scope = model.TokenScopeApp
 		}
 		return &model.OAuthAuthorizationCode{CodeHash: hash, ClientID: client, UserID: user, RedirectURI: "https://app.test",
 			CodeChallenge: "c", Resource: "r", Scope: scope, CreatedAt: e.now, ExpiresAt: e.now.Add(time.Minute), ApprovalID: approvalID}
@@ -835,17 +835,57 @@ func TestRepo_GetGrantApp(t *testing.T) {
 	e.setApp(userApp, limited, nil)
 	userGrant := e.f.OAuthGrant(fixture.OAuthGrant{UserID: userA, ClientID: userApp.String(), RefreshHash: "g3"})
 
-	if g, err := e.r.GetGrantApp(e.ctx, vo.MustParseId(appGrant)); err != nil || !reflect.DeepEqual(g, model.GrantApp{ClientID: app, AppOrigin: "https://reports.test", IsGlobal: true, Name: "Reports"}) {
+	userID := vo.MustParseId(userA)
+	if g, err := e.r.GetGrantApp(e.ctx, vo.MustParseId(appGrant), e.now); err != nil || !reflect.DeepEqual(g, model.GrantApp{ClientID: app, AppOrigin: "https://reports.test", IsGlobal: true, Name: "Reports",
+		UserID: userID, Scope: model.TokenScopeMCP, Live: true}) {
 		t.Fatalf("app grant = %+v %v", g, err)
 	}
-	if g, err := e.r.GetGrantApp(e.ctx, vo.MustParseId(plainGrant)); err != nil || !reflect.DeepEqual(g, model.GrantApp{ClientID: plain, IsGlobal: true, Name: "app"}) {
+	if g, err := e.r.GetGrantApp(e.ctx, vo.MustParseId(plainGrant), e.now); err != nil || !reflect.DeepEqual(g, model.GrantApp{ClientID: plain, IsGlobal: true, Name: "app",
+		UserID: userID, Scope: model.TokenScopeMCP, Live: true}) {
 		t.Fatalf("plain grant = %+v %v", g, err)
 	}
-	if g, err := e.r.GetGrantApp(e.ctx, vo.MustParseId(userGrant)); err != nil || !reflect.DeepEqual(g, model.GrantApp{ClientID: userApp, AppOrigin: "https://mine.test", Name: "Reports",
-		Issuers: []string{"https://a.example.test", "https://b.example.test"}}) {
+	if g, err := e.r.GetGrantApp(e.ctx, vo.MustParseId(userGrant), e.now); err != nil || !reflect.DeepEqual(g, model.GrantApp{ClientID: userApp, AppOrigin: "https://mine.test", Name: "Reports",
+		Issuers: []string{"https://a.example.test", "https://b.example.test"}, UserID: userID, Scope: model.TokenScopeMCP, Live: true}) {
 		t.Fatalf("user app grant = %+v %v", g, err)
 	}
-	if _, err := e.r.GetGrantApp(e.ctx, vo.NewId()); !isNotFound(err) {
+	if g, err := e.r.GetGrantApp(e.ctx, vo.MustParseId(plainGrant), time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC)); err != nil || g.Live {
+		t.Fatalf("expired grant = %+v %v, want not live", g, err)
+	}
+
+	approval := e.approve(userID, app, "https://reports.test")
+	current := e.f.OAuthGrant(fixture.OAuthGrant{UserID: userA, ClientID: app.String(), RefreshHash: "g4", Scope: "app", ApprovalID: approval.String()})
+	stale := e.f.OAuthGrant(fixture.OAuthGrant{UserID: userA, ClientID: app.String(), RefreshHash: "g5", Scope: "app", ApprovalID: vo.NewId().String()})
+	if g, err := e.r.GetGrantApp(e.ctx, vo.MustParseId(current), e.now); err != nil || g.Scope != model.TokenScopeApp || !g.Live || !g.Current || g.Granted != "notifications read" {
+		t.Fatalf("current app grant = %+v %v", g, err)
+	}
+	if g, err := e.r.GetGrantApp(e.ctx, vo.MustParseId(stale), e.now); err != nil || g.Scope != model.TokenScopeApp || g.Current || g.Granted != "" {
+		t.Fatalf("stale app grant = %+v %v, want not current and nothing granted", g, err)
+	}
+	if got, err := e.r.GetGrant(e.ctx, vo.MustParseId(current)); err != nil || got.ApprovalID == nil || *got.ApprovalID != approval {
+		t.Fatalf("GetGrant approval = %+v %v", got, err)
+	}
+	g := &model.OAuthGrant{ID: vo.NewId(), UserID: userID, ClientID: app, RefreshTokenHash: "g6", Scope: model.TokenScopeApp, ApprovalID: &approval,
+		CreatedAt: e.now, LastUsedAt: e.now, ExpiresAt: e.now.Add(time.Hour)}
+	if err := e.r.InsertGrant(e.ctx, g); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := e.r.GetGrantByRefreshHash(e.ctx, "g6"); err != nil || got.ApprovalID == nil || *got.ApprovalID != approval {
+		t.Fatalf("GetGrantByRefreshHash approval = %+v %v", got, err)
+	}
+	if list, err := e.r.ListUnrevokedGrants(e.ctx, userID); err != nil {
+		t.Fatal(err)
+	} else {
+		var seen bool
+		for _, x := range list {
+			if x.Grant.ID == g.ID {
+				seen = x.Grant.ApprovalID != nil && *x.Grant.ApprovalID == approval
+			}
+		}
+		if !seen {
+			t.Fatalf("ListUnrevokedGrants lost the approval id: %+v", list)
+		}
+	}
+	if _, err := e.r.GetGrantApp(e.ctx, vo.NewId(), e.now); !isNotFound(err) {
 		t.Fatalf("unknown grant: want NotFound, got %v", err)
 	}
 }
@@ -887,7 +927,7 @@ func TestRepo_AppWithoutAppRowFailsClosed(t *testing.T) {
 	grant := e.f.OAuthGrant(fixture.OAuthGrant{UserID: userA, ClientID: app.String(), RefreshHash: "g1"})
 	e.db.Exec(t, e.db.Rebind(`DELETE FROM oauth_apps WHERE client_id = ?`), app.String())
 
-	if _, err := e.r.GetGrantApp(e.ctx, vo.MustParseId(grant)); !isNotFound(err) {
+	if _, err := e.r.GetGrantApp(e.ctx, vo.MustParseId(grant), e.now); !isNotFound(err) {
 		t.Fatalf("grant of an app without its app row: want NotFound, got %v", err)
 	}
 	if c, err := e.r.GetClient(e.ctx, app); err == nil {
@@ -1102,7 +1142,7 @@ func TestRepo_ListGrantedClientIDs(t *testing.T) {
 	a, b := vo.MustParseId(userA), vo.MustParseId(userB)
 	grant := func(user, client vo.Id, expires time.Time, revoked bool) {
 		t.Helper()
-		g := &model.OAuthGrant{ID: vo.NewId(), UserID: user, ClientID: client, RefreshTokenHash: vo.NewId().String(),
+		g := &model.OAuthGrant{ID: vo.NewId(), UserID: user, ClientID: client, RefreshTokenHash: vo.NewId().String(), Scope: model.TokenScopeMCP,
 			CreatedAt: e.now, LastUsedAt: e.now, ExpiresAt: expires}
 		if err := e.r.InsertGrant(e.ctx, g); err != nil {
 			t.Fatal(err)

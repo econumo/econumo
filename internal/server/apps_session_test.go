@@ -29,11 +29,11 @@ const (
 	rigCallback  = "https://claude.ai/api/mcp/auth_callback"
 )
 
-// rigFetcher serves the Notes app with the access (and notifications) the
-// test last set.
+// rigFetcher serves the Notes app with the permissions (write, notifications)
+// the test last set.
 type rigFetcher struct {
 	mu            sync.Mutex
-	access        model.TokenScope
+	write         bool
 	notifications bool
 }
 
@@ -49,24 +49,30 @@ func (f *rigFetcher) notifies() bool {
 	return f.notifications
 }
 
-func (f *rigFetcher) setAccess(a model.TokenScope) {
+func (f *rigFetcher) writes() bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.access = a
+	return f.write
+}
+
+func (f *rigFetcher) setWrite(on bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.write = on
 }
 
 func (f *rigFetcher) FetchManifest(_ context.Context, origin string, _ appauthserver.FetchPolicy) (model.FetchedApp, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return model.FetchedApp{Origin: origin, Manifest: model.AppManifest{Version: 1, Name: "Notes",
-		Permissions: rigPermissions(f.access, f.notifications), Page: "/"}}, nil
+		Permissions: rigPermissions(f.write, f.notifications), Page: "/"}}, nil
 }
 
-// rigPermissions is the list a manifest of the former access asks: read, or
-// read write import for write; notifications when it notifies.
-func rigPermissions(access model.TokenScope, notifications bool) []string {
+// rigPermissions is the list the Notes manifest asks: read, plus write and
+// import when it writes, plus notifications when it notifies.
+func rigPermissions(write, notifications bool) []string {
 	perms := []string{"read"}
-	if access == model.TokenScopeWrite {
+	if write {
 		perms = append(perms, "write", "import")
 	}
 	if notifications {
@@ -76,7 +82,7 @@ func rigPermissions(access model.TokenScope, notifications bool) []string {
 }
 
 // appRig is the real API with the user and authorization-server services as
-// Build wires them, and the operator's Notes app (access write).
+// Build wires them, and the operator's Notes app (read write import).
 type appRig struct {
 	h       http.Handler
 	users   *appuser.Service
@@ -113,7 +119,7 @@ func (m *rigMail) last(t *testing.T) mailer.Message {
 // newAppRig takes options that adjust the config and seams before Build.
 func newAppRig(t *testing.T, db *dbtest.DB, opts ...func(*config.Config, *Seams)) *appRig {
 	t.Helper()
-	r := &appRig{db: db, fetcher: &rigFetcher{access: model.TokenScopeWrite}, mail: &rigMail{}}
+	r := &appRig{db: db, fetcher: &rigFetcher{write: true}, mail: &rigMail{}}
 	cfg := config.Config{DatabaseDriver: db.Engine, CurrencyBase: "USD", AllowRegistration: true, AppURL: rigAppURL,
 		RateLimitLogin: 1000, RateLimitRegister: 1000, RateLimitWindow: 15 * time.Minute, RateLimitIP: 100000}
 	seams := Seams{Avatars: appuser.FixedAvatarPicker(appuser.DefaultAvatar), AppManifestFetcher: r.fetcher, Mailer: r.mail,
@@ -194,13 +200,13 @@ func (r *appRig) principal(t *testing.T, token string) model.Principal {
 	return p
 }
 
-func (r *appRig) notesApproval(access model.TokenScope) map[string]any {
+func (r *appRig) notesApproval() map[string]any {
 	notifies := r.fetcher.notifies()
 	grant := []string{}
 	if notifies {
 		grant = append(grant, "notifications")
 	}
-	return map[string]any{"id": r.notes.String(), "origin": rigNotes, "permissions": rigPermissions(access, notifies), "grant": grant}
+	return map[string]any{"id": r.notes.String(), "origin": rigNotes, "permissions": rigPermissions(r.fetcher.writes(), notifies), "grant": grant}
 }
 
 func (r *appRig) codeRequest() map[string]any {
@@ -210,7 +216,7 @@ func (r *appRig) codeRequest() map[string]any {
 // writeToken approves Notes and exchanges an app code for a real OAuth token.
 func (r *appRig) writeToken(t *testing.T, session string) string {
 	t.Helper()
-	if status, out := r.json(t, "POST", "/api/v1/apps/approve-app", session, r.notesApproval(model.TokenScopeWrite)); status != 200 {
+	if status, out := r.json(t, "POST", "/api/v1/apps/approve-app", session, r.notesApproval()); status != 200 {
 		t.Fatalf("approve-app: %d %v", status, out)
 	}
 	status, out := r.json(t, "POST", "/api/v1/apps/issue-app-code", session, r.codeRequest())
@@ -222,7 +228,7 @@ func (r *appRig) writeToken(t *testing.T, session string) string {
 	status, out = r.token(t, url.Values{"grant_type": {"authorization_code"}, "client_id": {r.notes.String()}, "code": {code},
 		"redirect_uri": {rigNotes}, "code_verifier": {rigVerifier}, "resource": {rigAppURL + "/mcp"}})
 	access, _ := out["access_token"].(string)
-	if status != 200 || access == "" || out["scope"] != "write" {
+	if status != 200 || access == "" || out["scope"] != "app" {
 		t.Fatalf("token: %d %v", status, out)
 	}
 	return access
@@ -262,7 +268,7 @@ func TestAppSessionRoutes_RealTokens(t *testing.T) {
 		{"POST", "preview-app", map[string]any{"url": rigNotes}, 200},
 		{"POST", "install-app", id, 200},
 		{"POST", "update-app", id, 400},
-		{"POST", "approve-app", r.notesApproval(model.TokenScopeWrite), 200},
+		{"POST", "approve-app", r.notesApproval(), 200},
 		{"POST", "set-app-order", map[string]any{"ids": []string{r.notes.String()}}, 200},
 		{"POST", "issue-app-code", r.codeRequest(), 200},
 		{"POST", "uninstall-app", id, 200},

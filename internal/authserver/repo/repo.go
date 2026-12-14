@@ -313,7 +313,7 @@ func (r *Repo) InsertGrant(ctx context.Context, g *model.OAuthGrant) error {
 		ID: g.ID.String(), UserID: g.UserID.String(), ClientID: g.ClientID.String(),
 		RefreshTokenHash: g.RefreshTokenHash, PrevRefreshTokenHash: g.PrevRefreshTokenHash, RotatedAt: g.RotatedAt,
 		CreatedAt: g.CreatedAt, LastUsedAt: g.LastUsedAt, ExpiresAt: g.ExpiresAt, RevokedAt: g.RevokedAt,
-		Scope: string(g.Scope),
+		Scope: string(g.Scope), ApprovalID: idPtrString(g.ApprovalID),
 	})
 }
 
@@ -380,6 +380,7 @@ func (r *Repo) ListUnrevokedGrants(ctx context.Context, userID vo.Id) ([]model.C
 			ID: row.ID, UserID: row.UserID, ClientID: row.ClientID, RefreshTokenHash: row.RefreshTokenHash,
 			PrevRefreshTokenHash: row.PrevRefreshTokenHash, RotatedAt: row.RotatedAt, CreatedAt: row.CreatedAt,
 			LastUsedAt: row.LastUsedAt, ExpiresAt: row.ExpiresAt, RevokedAt: row.RevokedAt, Scope: row.Scope,
+			ApprovalID: row.ApprovalID,
 		})
 		if err != nil {
 			return nil, err
@@ -579,11 +580,15 @@ func hydrateGrant(row grantRow) (*model.OAuthGrant, error) {
 	if err != nil {
 		return nil, err
 	}
+	approvalID, err := parseIDPtr(row.ApprovalID)
+	if err != nil {
+		return nil, err
+	}
 	return &model.OAuthGrant{
 		ID: id, UserID: userID, ClientID: clientID,
 		RefreshTokenHash: row.RefreshTokenHash, PrevRefreshTokenHash: row.PrevRefreshTokenHash, RotatedAt: row.RotatedAt,
 		CreatedAt: row.CreatedAt, LastUsedAt: row.LastUsedAt, ExpiresAt: row.ExpiresAt, RevokedAt: row.RevokedAt,
-		Scope: model.TokenScope(row.Scope),
+		Scope: model.TokenScope(row.Scope), ApprovalID: approvalID,
 	}, nil
 }
 
@@ -793,7 +798,7 @@ func (r *Repo) FindUserAppByOrigin(ctx context.Context, userID vo.Id, origin str
 	return hydrateClient(row)
 }
 
-func (r *Repo) GetGrantApp(ctx context.Context, grantID vo.Id) (model.GrantApp, error) {
+func (r *Repo) GetGrantApp(ctx context.Context, grantID vo.Id, now time.Time) (model.GrantApp, error) {
 	row, err := r.q.GetOAuthGrantApp(ctx, r.db(ctx), grantID.String())
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -805,7 +810,28 @@ func (r *Repo) GetGrantApp(ctx context.Context, grantID vo.Id) (model.GrantApp, 
 	if err != nil {
 		return model.GrantApp{}, err
 	}
-	out := model.GrantApp{ClientID: clientID, IsGlobal: row.IsGlobal}
+	userID, err := vo.ParseId(row.GrantUserID)
+	if err != nil {
+		return model.GrantApp{}, err
+	}
+	grantApproval, err := parseIDPtr(row.GrantApprovalID)
+	if err != nil {
+		return model.GrantApp{}, err
+	}
+	installApproval, err := parseIDPtr(row.InstallApprovalID)
+	if err != nil {
+		return model.GrantApp{}, err
+	}
+	out := model.GrantApp{ClientID: clientID, IsGlobal: row.IsGlobal, UserID: userID, Scope: model.TokenScope(row.GrantScope),
+		Live: row.GrantRevokedAt == nil && row.GrantExpiresAt.After(now)}
+	if out.Scope == model.TokenScopeApp && grantApproval != nil && row.InstallState != nil &&
+		*row.InstallState == model.AppInstallApproved && installApproval != nil && installApproval.Equal(*grantApproval) {
+		granted, err := parsePermissionSet(row.InstallGrantedPermissions)
+		if err != nil {
+			return model.GrantApp{}, err
+		}
+		out.Current, out.Granted = true, granted
+	}
 	appName := ""
 	if row.AppOrigin != nil {
 		// Without its app row the client cannot be judged (origin check,

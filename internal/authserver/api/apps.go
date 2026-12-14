@@ -217,7 +217,7 @@ func (h *Handlers) IssueAppCode(w http.ResponseWriter, r *http.Request) {
 // SetAppLauncher handles POST /api/v1/apps/set-app-launcher.
 //
 // @Summary     Set an app's launcher text
-// @Description Called by an embedded app with its own read or write app token (never a session) to set the short text under its own launcher entry; an empty text clears it. Invisible and control characters are removed. Refused with authserver.app_not_approved when the app's install is not approved.
+// @Description Called by an embedded app with its own app token (never a session or any other token) to set the short text under its own launcher entry; an empty text clears it. Invisible and control characters are removed. A token whose approval is no longer current gets 401.
 // @Tags        Apps
 // @Accept      json
 // @Produce     json
@@ -235,6 +235,6 @@ func (h *Handlers) SetAppLauncher(w http.ResponseWriter, r *http.Request) {
 		if !ok {
 			return model.AppEmptyResult{}, errs.NewUnauthorized("Invalid access token")
 		}
-		return h.svc.SetAppLauncher(ctx, userID, clientID, req)
+		return h.svc.SetAppLauncher(ctx, userID, clientID, tokenID(ctx), req)
 	})
 }

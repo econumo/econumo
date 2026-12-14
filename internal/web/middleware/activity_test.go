@@ -46,8 +46,8 @@ type activityCall struct {
 	opts                 middleware.AuthOptions
 }
 
-func appTokenNamed(scope model.TokenScope, origin string) scopedAuthn {
-	a := appToken(scope, origin)
+func appTokenNamed(perms model.PermissionSet, origin string) scopedAuthn {
+	a := appToken(perms, origin)
 	a.userID = vo.NewId()
 	a.appName = "Notes"
 	return a
@@ -127,7 +127,7 @@ func TestActivity_SessionTokenRecordsNothing(t *testing.T) {
 }
 
 func TestActivity_WriteTokenAllowedRoute(t *testing.T) {
-	authn := appTokenNamed(model.TokenScopeWrite, notesOrigin)
+	authn := appTokenNamed(allApp, notesOrigin)
 	rec, events := serveActivity(t, authn, activityCall{method: http.MethodPost, path: createTransaction, origin: notesOrigin}, status(http.StatusOK))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d", rec.Code)
@@ -144,7 +144,7 @@ func TestActivity_WriteTokenAllowedRoute(t *testing.T) {
 }
 
 func TestActivity_DispatchedRefusalKeepsRouteAction(t *testing.T) {
-	authn := appTokenNamed(model.TokenScopeWrite, notesOrigin)
+	authn := appTokenNamed(allApp, notesOrigin)
 	cases := []struct {
 		name    string
 		handler http.HandlerFunc
@@ -165,7 +165,7 @@ func TestActivity_DispatchedRefusalKeepsRouteAction(t *testing.T) {
 }
 
 func TestActivity_PanicAfterHeadersIsOneFailedEvent(t *testing.T) {
-	authn := appTokenNamed(model.TokenScopeWrite, notesOrigin)
+	authn := appTokenNamed(allApp, notesOrigin)
 	rec, events := serveActivity(t, authn, activityCall{method: http.MethodPost, path: createTransaction},
 		func(w http.ResponseWriter, _ *http.Request) {
 			w.WriteHeader(http.StatusOK)
@@ -183,7 +183,7 @@ func TestActivity_PanicAfterHeadersIsOneFailedEvent(t *testing.T) {
 }
 
 func TestActivity_DeniedRouteIsGeneric(t *testing.T) {
-	authn := appTokenNamed(model.TokenScopeWrite, notesOrigin)
+	authn := appTokenNamed(allApp, notesOrigin)
 	rec, events := serveActivity(t, authn, activityCall{method: http.MethodPost, path: "/api/v1/user/update-password"}, nil)
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("status %d", rec.Code)
@@ -199,7 +199,7 @@ func TestActivity_DeniedRouteIsGeneric(t *testing.T) {
 }
 
 func TestActivity_ScopeRefusalOnAllowedRouteIsGeneric(t *testing.T) {
-	authn := appTokenNamed(model.TokenScopeRead, notesOrigin)
+	authn := appTokenNamed(readApp, notesOrigin)
 	rec, events := serveActivity(t, authn, activityCall{method: http.MethodPost, path: createTransaction}, nil)
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("status %d", rec.Code)
@@ -208,7 +208,7 @@ func TestActivity_ScopeRefusalOnAllowedRouteIsGeneric(t *testing.T) {
 }
 
 func TestActivity_ReadTokenRead(t *testing.T) {
-	authn := appTokenNamed(model.TokenScopeRead, notesOrigin)
+	authn := appTokenNamed(readApp, notesOrigin)
 	rec, events := serveActivity(t, authn, activityCall{method: http.MethodGet, path: "/api/v1/transaction/get-transaction-list"}, nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d", rec.Code)
@@ -218,7 +218,7 @@ func TestActivity_ReadTokenRead(t *testing.T) {
 }
 
 func TestActivity_HeadIsARead(t *testing.T) {
-	for _, scope := range []model.TokenScope{model.TokenScopeRead, model.TokenScopeWrite} {
+	for _, scope := range []model.PermissionSet{readApp, allApp} {
 		authn := appTokenNamed(scope, notesOrigin)
 		_, events := serveActivity(t, authn, activityCall{method: http.MethodHead, path: "/api/v1/transaction/get-transaction-list"}, nil)
 		ev := oneEvent(t, events)
@@ -229,7 +229,7 @@ func TestActivity_HeadIsARead(t *testing.T) {
 }
 
 func TestActivity_ReadonlyAndOriginRefusalsAreGeneric(t *testing.T) {
-	readonly := appTokenNamed(model.TokenScopeWrite, notesOrigin)
+	readonly := appTokenNamed(allApp, notesOrigin)
 	readonly.level = model.AccessLevelReadonly
 	rec, events := serveActivity(t, readonly, activityCall{method: http.MethodPost, path: createTransaction}, nil)
 	if rec.Code != http.StatusPaymentRequired {
@@ -237,7 +237,7 @@ func TestActivity_ReadonlyAndOriginRefusalsAreGeneric(t *testing.T) {
 	}
 	requireEvent(t, oneEvent(t, events), activity.Generic(activity.KindWrite), activity.OutcomeRefused)
 
-	write := appTokenNamed(model.TokenScopeWrite, notesOrigin)
+	write := appTokenNamed(allApp, notesOrigin)
 	rec, events = serveActivity(t, write, activityCall{method: http.MethodGet, path: "/api/v1/account/get-account-list",
 		origin: "https://evil.example.test"}, nil)
 	if rec.Code != http.StatusUnauthorized {
@@ -251,7 +251,7 @@ func TestActivity_InvalidTokenAndLauncherNotRecorded(t *testing.T) {
 	if rec.Code != http.StatusUnauthorized || len(events) != 0 {
 		t.Fatalf("status %d, events %+v", rec.Code, events)
 	}
-	authn := appTokenNamed(model.TokenScopeWrite, notesOrigin)
+	authn := appTokenNamed(allApp, notesOrigin)
 	rec, events = serveActivity(t, authn, activityCall{method: http.MethodPost, path: middleware.AppLauncherPath}, nil)
 	if rec.Code != http.StatusOK || len(events) != 0 {
 		t.Fatalf("launcher: status %d, events %+v", rec.Code, events)
@@ -260,7 +260,7 @@ func TestActivity_InvalidTokenAndLauncherNotRecorded(t *testing.T) {
 
 func TestActivity_AppNotificationRoutes(t *testing.T) {
 	for path, verb := range map[string]activity.Verb{middleware.AppNotifySendPath: activity.VerbSent, middleware.AppNotifyClearPath: activity.VerbRemoved} {
-		for _, scope := range []model.TokenScope{model.TokenScopeRead, model.TokenScopeWrite} {
+		for _, scope := range []model.PermissionSet{readApp, allApp} {
 			authn := appTokenNamed(scope, notesOrigin)
 			rec, events := serveActivity(t, authn, activityCall{method: http.MethodPost, path: path, origin: notesOrigin}, status(http.StatusOK))
 			if rec.Code != http.StatusOK {
@@ -276,7 +276,7 @@ func TestActivity_AppNotificationRoutes(t *testing.T) {
 }
 
 func TestActivity_ResourceAndVerbFromEntry(t *testing.T) {
-	authn := appTokenNamed(model.TokenScopeWrite, notesOrigin)
+	authn := appTokenNamed(allApp, notesOrigin)
 	id := vo.NewId()
 	_, events := serveActivity(t, authn, activityCall{method: http.MethodPost, path: "/api/v1/transaction/delete-transaction"},
 		func(_ http.ResponseWriter, r *http.Request) {
@@ -291,7 +291,7 @@ func TestActivity_ResourceAndVerbFromEntry(t *testing.T) {
 }
 
 func TestActivity_InvalidVerbAndResourceDropped(t *testing.T) {
-	authn := appTokenNamed(model.TokenScopeWrite, notesOrigin)
+	authn := appTokenNamed(allApp, notesOrigin)
 	_, events := serveActivity(t, authn, activityCall{method: http.MethodPost, path: "/api/v1/transaction/delete-transaction"},
 		func(_ http.ResponseWriter, r *http.Request) {
 			activity.ReportResource(r.Context(), "", vo.NewId())
@@ -308,7 +308,8 @@ func TestActivity_InvalidVerbAndResourceDropped(t *testing.T) {
 func TestActivity_GenericIgnoresResourceAndVerb(t *testing.T) {
 	// No real OAuth token reaches a route closed to apps; a full-scope principal
 	// with a grant is admitted there and stands in for one.
-	authn := appTokenNamed(model.TokenScopeFull, "")
+	authn := clientToken(model.TokenScopeFull, "")
+	authn.userID, authn.appName = vo.NewId(), "Notes"
 	_, events := serveActivity(t, authn, activityCall{method: http.MethodPost, path: "/api/v1/user/update-password"},
 		func(_ http.ResponseWriter, r *http.Request) {
 			activity.ReportResource(r.Context(), activity.SubjectAccount, vo.NewId())
@@ -322,7 +323,7 @@ func TestActivity_GenericIgnoresResourceAndVerb(t *testing.T) {
 }
 
 func TestActivity_OverCeilingIsOneFoldedRefusal(t *testing.T) {
-	authn := appTokenNamed(model.TokenScopeWrite, notesOrigin)
+	authn := appTokenNamed(allApp, notesOrigin)
 	_, events := serveActivity(t, authn, activityCall{method: http.MethodPost, path: createTransaction},
 		func(w http.ResponseWriter, r *http.Request) {
 			activity.FromContext(r.Context()).MarkOverCeiling()
@@ -335,7 +336,7 @@ func TestActivity_OverCeilingIsOneFoldedRefusal(t *testing.T) {
 }
 
 func TestActivity_MCPRefusedBeforeDispatch(t *testing.T) {
-	authn := appTokenNamed(model.TokenScopeWrite, notesOrigin)
+	authn := appTokenNamed(allApp, notesOrigin)
 	rec, events := serveActivity(t, authn, activityCall{method: http.MethodPost, path: middleware.MCPPath,
 		opts: middleware.AuthOptions{AllowMCPScope: true}}, nil)
 	if rec.Code != http.StatusUnauthorized {
@@ -393,7 +394,7 @@ func (c *ceilingAuthn) ReserveGrant(grantID vo.Id) error {
 }
 
 func TestAuth_CeilingRefusesWith429AndFolds(t *testing.T) {
-	authn := newCeilingAuthn(appTokenNamed(model.TokenScopeWrite, notesOrigin), 0)
+	authn := newCeilingAuthn(appTokenNamed(allApp, notesOrigin), 0)
 	called := false
 	for _, c := range []activityCall{
 		{method: http.MethodPost, path: createTransaction, origin: notesOrigin},
@@ -425,7 +426,7 @@ func TestAuth_CeilingRefusesWith429AndFolds(t *testing.T) {
 }
 
 func TestAuth_CeilingCountsRefusalsToo(t *testing.T) {
-	authn := newCeilingAuthn(appTokenNamed(model.TokenScopeWrite, notesOrigin), 2)
+	authn := newCeilingAuthn(appTokenNamed(allApp, notesOrigin), 2)
 	denied := activityCall{method: http.MethodPost, path: "/api/v1/user/update-password"}
 	for i := range 2 {
 		if rec, _ := serveActivity(t, authn, denied, nil); rec.Code != http.StatusUnauthorized {

@@ -332,6 +332,7 @@ type Querier interface {
 	GetOAuthClient(ctx context.Context, id string) (GetOAuthClientRow, error)
 	GetOAuthCode(ctx context.Context, codeHash string) (OauthAuthorizationCode, error)
 	GetOAuthGrant(ctx context.Context, id string) (OauthGrant, error)
+	// The install is joined only for an app grant: a redirect grant never reads it.
 	GetOAuthGrantApp(ctx context.Context, id string) (GetOAuthGrantAppRow, error)
 	GetOAuthGrantByRefreshHash(ctx context.Context, refreshTokenHash string) (OauthGrant, error)
 	GetOAuthGrantBySpentRefreshHash(ctx context.Context, tokenHash string) (OauthGrant, error)

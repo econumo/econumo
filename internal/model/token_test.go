@@ -111,8 +111,8 @@ func TestParseTokenScope_RejectsRead(t *testing.T) {
 	}
 }
 
-func TestParseTokenScope_RejectsWrite(t *testing.T) {
-	if _, err := ParseTokenScope(string(TokenScopeWrite)); err == nil {
-		t.Fatal("write must not be user-selectable")
+func TestParseTokenScope_RejectsApp(t *testing.T) {
+	if _, err := ParseTokenScope(string(TokenScopeApp)); err == nil {
+		t.Fatal("app must not be user-selectable")
 	}
 }

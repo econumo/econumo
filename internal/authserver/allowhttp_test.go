@@ -32,7 +32,7 @@ func wantURLFieldError(t *testing.T, name string, err error, key string) {
 func TestAllowHTTPOff_RefusesHTTPAddresses(t *testing.T) {
 	a := newAppsFixture(t)
 	for _, origin := range []string{httpPrivateOrigin, httpPublicOrigin} {
-		a.f.serve(origin, notesManifest("Notes", model.TokenScopeRead, false), nil)
+		a.f.serve(origin, notesManifest("Notes", false, false), nil)
 		calls := a.f.callCount()
 		_, err := a.s.PreviewApp(ctx, a.user, session, model.PreviewAppRequest{URL: origin})
 		wantURLFieldError(t, "preview "+origin, err, "url")
@@ -51,7 +51,7 @@ func TestAllowHTTPOff_RefusesHTTPAddresses(t *testing.T) {
 func TestAllowHTTPOff_FetchesBehindTheGuard(t *testing.T) {
 	a := newAppsFixture(t)
 	for _, origin := range []string{httpsPrivateOrigin, loopbackOrigin, calendarOrigin} {
-		a.f.serve(origin, notesManifest("Notes", model.TokenScopeRead, false), nil)
+		a.f.serve(origin, notesManifest("Notes", false, false), nil)
 		if _, err := a.s.PreviewApp(ctx, a.user, session, model.PreviewAppRequest{URL: origin}); err != nil {
 			t.Fatalf("%s: %v", origin, err)
 		}
@@ -65,7 +65,7 @@ func TestAllowHTTPOn_InstallsEveryAddressKind(t *testing.T) {
 	for _, origin := range []string{httpPrivateOrigin, httpsPrivateOrigin, httpPublicOrigin, loopbackOrigin} {
 		a := newAppsFixture(t)
 		a.s.SetAppsAllowHTTP(true)
-		a.f.serve(origin, notesManifest("Notes", model.TokenScopeRead, false), nil)
+		a.f.serve(origin, notesManifest("Notes", false, false), nil)
 		p, err := a.s.PreviewApp(ctx, a.user, session, model.PreviewAppRequest{URL: origin + "/some/page"})
 		if err != nil || p.Origin != origin {
 			t.Fatalf("%s: preview %+v %v", origin, p, err)
@@ -104,7 +104,7 @@ func newHTTPRig(t *testing.T) httpRig {
 	t.Helper()
 	r := httpRig{userInstallRig: newUserInstallRig(t)}
 	r.s.SetAppsAllowHTTP(true)
-	r.f.serve(httpPrivateOrigin, notesManifest("Local", model.TokenScopeRead, false), nil)
+	r.f.serve(httpPrivateOrigin, notesManifest("Local", false, false), nil)
 	v, err := r.s.InstallApp(ctx, r.user, session, model.InstallAppRequest{URL: httpPrivateOrigin, Permissions: []string{"read"}})
 	if err != nil {
 		t.Fatal(err)
@@ -211,7 +211,7 @@ func TestAllowHTTPTurnedBackOn_RestoresTheApp(t *testing.T) {
 // trusted fetch and is never made inert by it.
 func TestAllowHTTP_GlobalAppUnaffected(t *testing.T) {
 	a := newAppsFixture(t)
-	a.f.serve(loopbackOrigin, notesManifest("Local", model.TokenScopeRead, false), nil)
+	a.f.serve(loopbackOrigin, notesManifest("Local", false, false), nil)
 	c, _, err := a.s.RegisterEmbeddableApp(ctx, "Local", loopbackOrigin, nil, false)
 	if err != nil {
 		t.Fatal(err)
@@ -238,7 +238,7 @@ func TestAllowHTTP_GlobalAppUnaffected(t *testing.T) {
 func TestAllowHTTPOn_BadGrantAnswersTheGrantError(t *testing.T) {
 	a := newAppsFixture(t)
 	a.s.SetAppsAllowHTTP(true)
-	a.f.serve(httpPrivateOrigin, notesManifest("Notes", model.TokenScopeRead, false), nil)
+	a.f.serve(httpPrivateOrigin, notesManifest("Notes", false, false), nil)
 	calls := a.f.callCount()
 	for name, call := range map[string]func() error{
 		"install": func() error {

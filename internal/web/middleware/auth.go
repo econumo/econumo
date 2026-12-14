@@ -141,33 +141,31 @@ func AuthWith(authn TokenAuthenticator, opts AuthOptions) Middleware {
 					AppName: model.AuditAppName(p.TokenName, ""), Source: activity.SourceToken,
 				}, nil)
 			}
-			// Allowlist, not a denylist: full anywhere; ingest only under
-			// IngestPathPrefix; mcp only on /mcp while OAuth is enabled; read only on
-			// the RedirectRead GETs; an app's read or write token on the AppOnly
-			// routes; an app's write token on every route an app permission
-			// reaches. An empty or
-			// unknown stored scope is rejected everywhere — the repo read path does
-			// not validate the column, so this gate is the only place that does. The
-			// 401 text is identical to a bad token on purpose: a scoped credential
-			// must not reveal that it is valid elsewhere.
-			isApp := p.AppOrigin != ""
+			// Allowlist, not a denylist: full anywhere but the app-only routes;
+			// ingest only under IngestPathPrefix; mcp only on /mcp while OAuth is
+			// enabled; read only on the RedirectRead GETs; an app token on the
+			// app-only routes and on every route whose permission its approval
+			// grants (the gate resolved p.Permissions). An empty or unknown stored
+			// scope is rejected everywhere — the repo read path does not validate
+			// the column, so this gate is the only place that does. The 401 text is
+			// identical to a bad token on purpose: a scoped credential must not
+			// reveal that it is valid elsewhere.
+			isApp := p.Scope == model.TokenScopeApp && p.AppOrigin != ""
 			route := AppAccessRoutes[r.Method+" "+r.URL.Path]
 			switch {
-			case p.Scope == model.TokenScopeFull:
+			case p.Scope == model.TokenScopeFull && !route.AppOnly:
 			case p.Scope == model.TokenScopeIngest && strings.HasPrefix(r.URL.Path, IngestPathPrefix):
 			case p.Scope == model.TokenScopeMCP && opts.AllowMCPScope && r.URL.Path == MCPPath:
 			case p.Scope == model.TokenScopeRead && r.Method == http.MethodGet && route.RedirectRead:
-			case (p.Scope == model.TokenScopeRead || p.Scope == model.TokenScopeWrite) && isApp &&
-				r.Method == http.MethodPost && route.AppOnly:
-			case p.Scope == model.TokenScopeWrite && isApp && (route.Permission == model.PermissionRead ||
-				route.Permission == model.PermissionWrite || route.Permission == model.PermissionImport):
+			case isApp && r.Method == http.MethodPost && route.AppOnly:
+			case isApp && route.Permission != "" && p.Permissions.Has(route.Permission):
 			default:
 				deny(errs.NewUnauthorized("Invalid access token"))
 				return
 			}
-			// Defence in depth: an app's token used from a page of another origin
-			// is refused, whatever its scope.
-			if origin := r.Header.Get("Origin"); isApp && origin != "" && origin != p.AppOrigin {
+			// Defence in depth: a token of an embeddable client used from a page
+			// of another origin is refused, whatever its scope.
+			if origin := r.Header.Get("Origin"); p.AppOrigin != "" && origin != "" && origin != p.AppOrigin {
 				deny(errs.NewUnauthorized("Invalid access token"))
 				return
 			}
