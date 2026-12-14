@@ -91,6 +91,10 @@ type Seams struct {
 	// AppManifestFetcher replaces the HTTP fetcher of embedded apps'
 	// manifests and logos (nil = the real one).
 	AppManifestFetcher appauthserver.ManifestFetcher
+	// AppAsker and AppDecider replace the AI provider the app AI routes reach
+	// (nil = the configured one); either one also lets ask-ai send schemas.
+	AppAsker   appauthserver.AppAsker
+	AppDecider appauthserver.AppDecider
 	// captureAuth hands tests the user and authorization-server services as
 	// Build wires them.
 	captureAuth func(*appuser.Service, *appauthserver.Service)

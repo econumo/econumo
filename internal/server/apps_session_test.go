@@ -29,12 +29,19 @@ const (
 	rigCallback  = "https://claude.ai/api/mcp/auth_callback"
 )
 
-// rigFetcher serves the Notes app with the permissions (write, notifications)
-// the test last set.
+// rigFetcher serves the Notes app with the permissions (write, notifications,
+// ai) the test last set.
 type rigFetcher struct {
 	mu            sync.Mutex
 	write         bool
 	notifications bool
+	ai            bool
+}
+
+func (f *rigFetcher) setAI(on bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.ai = on
 }
 
 func (f *rigFetcher) setNotifications(on bool) {
@@ -64,8 +71,12 @@ func (f *rigFetcher) setWrite(on bool) {
 func (f *rigFetcher) FetchManifest(_ context.Context, origin string, _ appauthserver.FetchPolicy) (model.FetchedApp, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	perms := rigPermissions(f.write, f.notifications)
+	if f.ai {
+		perms = append(perms, "ai")
+	}
 	return model.FetchedApp{Origin: origin, Manifest: model.AppManifest{Version: 1, Name: "Notes",
-		Permissions: rigPermissions(f.write, f.notifications), Page: "/"}}, nil
+		Permissions: perms, Page: "/"}}, nil
 }
 
 // rigPermissions is the list the Notes manifest asks: read, plus write and
