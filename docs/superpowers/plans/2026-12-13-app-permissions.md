@@ -217,7 +217,7 @@ New keys (English; translate each in its catalogue's register):
 | Key | English |
 | --- | --- |
 | `apps.permission.read` | Read your data |
-| `apps.permission.readHint` | It will see your accounts, transactions, budgets, plans, reports, categories, tags, payees, labels, debts, recurring payments, import history and who you share accounts with. |
+| `apps.permission.readHint` | It will see your accounts, transactions, budgets, plans, reports, categories, tags, payees, labels, debts, recurring payments, import history, your profile and settings, and who you share accounts with. |
 | `apps.permission.readOnly` | It can't change anything. |
 | `apps.permission.write` | Add and change transactions |
 | `apps.permission.writeHint` | It will be able to add, change and delete transactions and comment on budgets. It can't edit your accounts, categories or budgets, or change your settings. |

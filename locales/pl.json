@@ -3625,7 +3625,7 @@
     },
     "permission": {
       "read": "Odczytywanie Twoich danych",
-      "readHint": "Będzie widzieć Twoje konta, transakcje, budżety, plany, raporty, kategorie, tagi, odbiorców, etykiety, długi, transakcje cykliczne, historię importów oraz to, komu udostępniasz konta.",
+      "readHint": "Będzie widzieć Twoje konta, transakcje, budżety, plany, raporty, kategorie, tagi, odbiorców, etykiety, długi, transakcje cykliczne, historię importów, Twój profil i ustawienia oraz to, komu udostępniasz konta.",
       "readOnly": "Niczego nie zmieni.",
       "write": "Dodawanie i zmienianie transakcji",
       "writeHint": "Będzie mogła dodawać, zmieniać i usuwać transakcje oraz komentować budżety. Nie będzie mogła edytować Twoich kont, kategorii ani budżetów, ani zmieniać Twoich ustawień.",

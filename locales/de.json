@@ -3625,7 +3625,7 @@
     },
     "permission": {
       "read": "Ihre Daten lesen",
-      "readHint": "Sie sieht Ihre Konten, Transaktionen, Budgets, Pläne, Berichte, Kategorien, Tags, Zahlungsempfänger, Labels, Schulden, wiederkehrenden Transaktionen, Ihren Importverlauf und mit wem Sie Konten teilen.",
+      "readHint": "Sie sieht Ihre Konten, Transaktionen, Budgets, Pläne, Berichte, Kategorien, Tags, Zahlungsempfänger, Labels, Schulden, wiederkehrenden Transaktionen, Ihren Importverlauf, Ihr Profil und Ihre Einstellungen und mit wem Sie Konten teilen.",
       "readOnly": "Ändern kann sie nichts.",
       "write": "Transaktionen hinzufügen und ändern",
       "writeHint": "Sie kann Transaktionen hinzufügen, ändern und löschen und Budgets kommentieren. Ihre Konten, Kategorien und Budgets kann sie nicht bearbeiten, und Ihre Einstellungen kann sie nicht ändern.",

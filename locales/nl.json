@@ -3625,7 +3625,7 @@
     },
     "permission": {
       "read": "Uw gegevens lezen",
-      "readHint": "De app ziet uw rekeningen, transacties, budgetten, plannen, rapporten, categorieën, tags, begunstigden, labels, schulden, terugkerende transacties, importgeschiedenis en met wie u rekeningen deelt.",
+      "readHint": "De app ziet uw rekeningen, transacties, budgetten, plannen, rapporten, categorieën, tags, begunstigden, labels, schulden, terugkerende transacties, importgeschiedenis, uw profiel en instellingen en met wie u rekeningen deelt.",
       "readOnly": "Er kan niets worden gewijzigd.",
       "write": "Transacties toevoegen en wijzigen",
       "writeHint": "De app kan transacties toevoegen, wijzigen en verwijderen en opmerkingen bij budgetten plaatsen. Uw rekeningen, categorieën en budgetten kan de app niet bewerken, en uw instellingen kan de app niet wijzigen.",

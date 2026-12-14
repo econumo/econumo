@@ -3625,7 +3625,7 @@
     },
     "permission": {
       "read": "Ler os seus dados",
-      "readHint": "Verá as suas contas, transações, orçamentos, planos, relatórios, categorias, tags, beneficiários, etiquetas, dívidas, transações recorrentes, o histórico de importações e com quem partilha contas.",
+      "readHint": "Verá as suas contas, transações, orçamentos, planos, relatórios, categorias, tags, beneficiários, etiquetas, dívidas, transações recorrentes, o histórico de importações, o seu perfil e definições, e com quem partilha contas.",
       "readOnly": "Não poderá alterar nada.",
       "write": "Adicionar e alterar transações",
       "writeHint": "Poderá adicionar, alterar e eliminar transações e comentar orçamentos. Não poderá editar as suas contas, categorias ou orçamentos, nem alterar as suas definições.",

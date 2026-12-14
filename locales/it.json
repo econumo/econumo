@@ -3625,7 +3625,7 @@
     },
     "permission": {
       "read": "Leggere i tuoi dati",
-      "readHint": "Vedrà i tuoi conti, transazioni, budget, piani, report, categorie, tag, beneficiari, etichette, debiti, transazioni ricorrenti, la cronologia importazioni e con chi condividi i conti.",
+      "readHint": "Vedrà i tuoi conti, transazioni, budget, piani, report, categorie, tag, beneficiari, etichette, debiti, transazioni ricorrenti, la cronologia importazioni, il tuo profilo e le impostazioni e con chi condividi i conti.",
       "readOnly": "Non potrà modificare nulla.",
       "write": "Aggiungere e modificare transazioni",
       "writeHint": "Potrà aggiungere, modificare ed eliminare transazioni e commentare i budget. Non potrà modificare i tuoi conti, categorie o budget, né cambiare le tue impostazioni.",
