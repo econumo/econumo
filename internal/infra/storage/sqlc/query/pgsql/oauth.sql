@@ -34,7 +34,12 @@ WHERE users_identities.id = sqlc.arg(id)
   AND EXISTS (SELECT 1 FROM users u WHERE u.id = users_identities.user_id AND u.credentials_generation = sqlc.arg(credentials_generation));
 
 -- name: GetIdentityRefreshToken :one
-SELECT id, refresh_token_enc FROM users_identities WHERE user_id = $1 AND provider = $2;
+-- Read only by the account wipe, under a row lock so a returning sign-in cannot
+-- store a newer token between this read and the cascade delete.
+SELECT id, refresh_token_enc FROM users_identities WHERE user_id = $1 AND provider = $2 FOR UPDATE;
+
+-- name: IdentityExists :one
+SELECT EXISTS (SELECT 1 FROM users_identities WHERE id = $1);
 
 -- name: ClearIdentityRefreshToken :exec
 UPDATE users_identities SET refresh_token_enc = NULL WHERE id = $1;

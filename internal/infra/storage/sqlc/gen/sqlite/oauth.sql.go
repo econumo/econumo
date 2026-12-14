@@ -229,7 +229,8 @@ type GetIdentityRefreshTokenRow struct {
 	RefreshTokenEnc *string
 }
 
-// Read only by the account wipe, never by a lookup an API response uses.
+// Read only by the account wipe, never by a lookup an API response uses. The
+// single writer already serializes it with a returning sign-in's update.
 func (q *Queries) GetIdentityRefreshToken(ctx context.Context, arg GetIdentityRefreshTokenParams) (GetIdentityRefreshTokenRow, error) {
 	row := q.db.QueryRowContext(ctx, getIdentityRefreshToken, arg.UserID, arg.Provider)
 	var i GetIdentityRefreshTokenRow
@@ -285,6 +286,17 @@ func (q *Queries) GetOAuthState(ctx context.Context, stateHash string) (OauthSta
 		&i.ExpiresAt,
 	)
 	return i, err
+}
+
+const identityExists = `-- name: IdentityExists :one
+SELECT EXISTS (SELECT 1 FROM users_identities WHERE id = ?)
+`
+
+func (q *Queries) IdentityExists(ctx context.Context, id string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, identityExists, id)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const insertIdentityIfGeneration = `-- name: InsertIdentityIfGeneration :execrows

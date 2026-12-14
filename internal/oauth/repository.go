@@ -32,6 +32,7 @@ type Identities interface {
 	// ClearRefreshToken drops the identity's stored refresh token: a repoint
 	// to another provider account that issued none.
 	ClearRefreshToken(ctx context.Context, id vo.Id) error
+	Exists(ctx context.Context, id vo.Id) (bool, error)
 	DeleteByUserProvider(ctx context.Context, userID vo.Id, provider string) (int64, error)
 }
 

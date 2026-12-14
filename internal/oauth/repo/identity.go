@@ -34,6 +34,7 @@ type identityQuerier interface {
 	UpdateIdentityIfGeneration(ctx context.Context, db backend.DBTX, p updateIdentityParams) (int64, error)
 	GetIdentityRefreshToken(ctx context.Context, db backend.DBTX, p refreshTokenParams) (refreshTokenRow, error)
 	ClearIdentityRefreshToken(ctx context.Context, db backend.DBTX, id string) error
+	IdentityExists(ctx context.Context, db backend.DBTX, id string) (bool, error)
 	DeleteIdentityByUserProvider(ctx context.Context, db backend.DBTX, p deleteIdentityParams) (int64, error)
 }
 
@@ -137,6 +138,10 @@ func (r *IdentityRepo) GetRefreshToken(ctx context.Context, userID vo.Id, provid
 
 func (r *IdentityRepo) ClearRefreshToken(ctx context.Context, id vo.Id) error {
 	return r.q.ClearIdentityRefreshToken(ctx, r.db(ctx), id.String())
+}
+
+func (r *IdentityRepo) Exists(ctx context.Context, id vo.Id) (bool, error) {
+	return r.q.IdentityExists(ctx, r.db(ctx), id.String())
 }
 
 func (r *IdentityRepo) DeleteByUserProvider(ctx context.Context, userID vo.Id, provider string) (int64, error) {

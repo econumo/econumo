@@ -52,6 +52,11 @@ func (identitySqliteQuerier) DeleteIdentityByUserProvider(ctx context.Context, d
 	return sqlitegen.New(db).DeleteIdentityByUserProvider(ctx, p)
 }
 
+func (identitySqliteQuerier) IdentityExists(ctx context.Context, db backend.DBTX, id string) (bool, error) {
+	n, err := sqlitegen.New(db).IdentityExists(ctx, id)
+	return n != 0, err
+}
+
 func (identitySqliteQuerier) ClearIdentityRefreshToken(ctx context.Context, db backend.DBTX, id string) error {
 	return sqlitegen.New(db).ClearIdentityRefreshToken(ctx, id)
 }

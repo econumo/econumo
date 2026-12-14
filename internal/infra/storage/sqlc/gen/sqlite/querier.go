@@ -359,7 +359,8 @@ type Querier interface {
 	// OAuth feature queries: identities, in-flight states, one-shot handoffs.
 	GetIdentityByProviderSubject(ctx context.Context, arg GetIdentityByProviderSubjectParams) (GetIdentityByProviderSubjectRow, error)
 	GetIdentityByUserProvider(ctx context.Context, arg GetIdentityByUserProviderParams) (GetIdentityByUserProviderRow, error)
-	// Read only by the account wipe, never by a lookup an API response uses.
+	// Read only by the account wipe, never by a lookup an API response uses. The
+	// single writer already serializes it with a returning sign-in's update.
 	GetIdentityRefreshToken(ctx context.Context, arg GetIdentityRefreshTokenParams) (GetIdentityRefreshTokenRow, error)
 	GetImportAccountLinkByID(ctx context.Context, id string) (ImportAccountLink, error)
 	GetImportCredentialKey(ctx context.Context, userID string) (ImportCredentialKey, error)
@@ -506,6 +507,7 @@ type Querier interface {
 	HideGlobalCurrencies(ctx context.Context, arg HideGlobalCurrenciesParams) error
 	// Only a row still due moves: one rescheduled meanwhile keeps its own time.
 	HoldNotificationDelivery(ctx context.Context, arg HoldNotificationDeliveryParams) error
+	IdentityExists(ctx context.Context, id string) (int64, error)
 	// Access-token queries (access_tokens): login sessions + personal access
 	// tokens. Liveness (revoked/expired) is evaluated in the app layer (Go
 	// time.Time), not in SQL, to avoid engine date-format differences; the

@@ -49,9 +49,12 @@ is nothing to revoke.
   Apple sign-in.
 - **Revoke.** Only in the account wipe: the inactivity pass, `schedule-user-deletion`'s desktop
   wipe (a no-op there, no providers) and `user:delete`. The wipe reads the tokens of the user's
-  Apple identities inside its transaction, before the cascade removes the rows, and registers
-  the revoke with `TxManager.AfterCommit`, so a rolled-back wipe revokes nothing and a nested
-  call fires only on the outermost COMMIT. After commit it calls `POST
+  Apple identities inside its transaction, before the cascade removes the rows (`FOR UPDATE` on
+  PostgreSQL, so a returning sign-in cannot store a newer token in between; SQLite's single
+  writer already serializes them), and registers the revoke with `TxManager.AfterCommit`, so a
+  rolled-back wipe revokes nothing and a nested call fires only on the outermost COMMIT. A hook
+  survives a rolled-back savepoint, so before decrypting it checks the identity row is gone and
+  skips with a WARN if it is still there. After commit it calls `POST
   https://appleid.apple.com/auth/revoke` (`client_id`, the existing ES256 `client_secret` JWT,
   `token`, `token_type_hint=refresh_token`) inline, best effort, with a 5 s timeout on a
   detached context. Never retried; a failure or a token that no longer decrypts (key changed)

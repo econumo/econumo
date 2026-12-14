@@ -38,8 +38,12 @@ WHERE users_identities.id = sqlc.arg(id)
   AND EXISTS (SELECT 1 FROM users u WHERE u.id = users_identities.user_id AND u.credentials_generation = sqlc.arg(credentials_generation));
 
 -- name: GetIdentityRefreshToken :one
--- Read only by the account wipe, never by a lookup an API response uses.
+-- Read only by the account wipe, never by a lookup an API response uses. The
+-- single writer already serializes it with a returning sign-in's update.
 SELECT id, refresh_token_enc FROM users_identities WHERE user_id = ? AND provider = ?;
+
+-- name: IdentityExists :one
+SELECT EXISTS (SELECT 1 FROM users_identities WHERE id = ?);
 
 -- name: ClearIdentityRefreshToken :exec
 UPDATE users_identities SET refresh_token_enc = NULL WHERE id = ?;

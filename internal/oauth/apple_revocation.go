@@ -115,6 +115,17 @@ func (s *Service) revokeApple(ctx context.Context, identityID vo.Id, sealed stri
 			slog.WarnContext(ctx, "oauth apple revoke failed", "identity_id", identityID.String(), "err_type", fmt.Sprintf("panic:%T", r))
 		}
 	}()
+	// AfterCommit fires on the outermost COMMIT even when the savepoint that
+	// wiped the account rolled back; a surviving row means nothing was deleted.
+	exists, err := s.identities.Exists(ctx, identityID)
+	if err != nil {
+		slog.WarnContext(ctx, "oauth apple revoke failed", "identity_id", identityID.String(), "err_type", fmt.Sprintf("%T", err))
+		return
+	}
+	if exists {
+		slog.WarnContext(ctx, "oauth apple revoke skipped", "identity_id", identityID.String(), "err_type", "identity_kept")
+		return
+	}
 	token, err := s.sealer.Open(sealed, identityID.String())
 	if err != nil {
 		slog.WarnContext(ctx, "oauth apple revoke failed", "identity_id", identityID.String(), "err_type", "undecryptable")

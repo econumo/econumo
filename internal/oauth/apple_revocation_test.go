@@ -265,7 +265,11 @@ func saveAppleIdentityWithToken(t *testing.T, h *harness, userID vo.Id) (string,
 // wipeUser runs the wipe's revocation step and its user delete in one
 // transaction, failing it after the delete when fail is set.
 func wipeUser(h *harness, userID vo.Id, fail error) error {
-	return h.db.TX.WithTx(context.Background(), func(ctx context.Context) error {
+	return wipeUserIn(context.Background(), h, userID, fail)
+}
+
+func wipeUserIn(ctx context.Context, h *harness, userID vo.Id, fail error) error {
+	return h.db.TX.WithTx(ctx, func(ctx context.Context) error {
 		if err := h.svc.RevokeAppleTokenOnCommit(ctx, userID); err != nil {
 			return err
 		}
@@ -300,6 +304,34 @@ func TestWipe_RolledBackRevokesNothing(t *testing.T) {
 	}
 	if _, err := h.ids.GetByUserProvider(context.Background(), uid, model.OAuthProviderApple); err != nil {
 		t.Fatal("the identity must still be there")
+	}
+}
+
+// A wipe nested in a caller's transaction runs in a savepoint; the commit hook
+// survives the savepoint's rollback, so it must find the row still there and
+// send nothing.
+func TestWipe_RolledBackSavepointRevokesNothing(t *testing.T) {
+	h, _ := appleHarness(t)
+	uid := appleSignedUpUser(t, h)
+	logs := captureLogs(t)
+	boom := errors.New("a later wipe step fails")
+	err := h.db.TX.WithTx(context.Background(), func(ctx context.Context) error {
+		if err := wipeUserIn(ctx, h, uid, boom); !errors.Is(err, boom) {
+			t.Errorf("nested wipe err = %v", err)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(h.fake.Revocations()); n != 0 {
+		t.Fatalf("a rolled-back savepoint revoked %d tokens", n)
+	}
+	if _, err := h.ids.GetByUserProvider(context.Background(), uid, model.OAuthProviderApple); err != nil {
+		t.Fatal("the identity must still be there")
+	}
+	if !strings.Contains(logs.String(), "oauth apple revoke skipped") {
+		t.Fatalf("no skip warning in %q", logs.String())
 	}
 }
 

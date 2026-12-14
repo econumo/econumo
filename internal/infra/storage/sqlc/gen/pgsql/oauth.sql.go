@@ -216,7 +216,7 @@ func (q *Queries) GetIdentityByUserProvider(ctx context.Context, arg GetIdentity
 }
 
 const getIdentityRefreshToken = `-- name: GetIdentityRefreshToken :one
-SELECT id, refresh_token_enc FROM users_identities WHERE user_id = $1 AND provider = $2
+SELECT id, refresh_token_enc FROM users_identities WHERE user_id = $1 AND provider = $2 FOR UPDATE
 `
 
 type GetIdentityRefreshTokenParams struct {
@@ -229,6 +229,8 @@ type GetIdentityRefreshTokenRow struct {
 	RefreshTokenEnc *string
 }
 
+// Read only by the account wipe, under a row lock so a returning sign-in cannot
+// store a newer token between this read and the cascade delete.
 func (q *Queries) GetIdentityRefreshToken(ctx context.Context, arg GetIdentityRefreshTokenParams) (GetIdentityRefreshTokenRow, error) {
 	row := q.db.QueryRowContext(ctx, getIdentityRefreshToken, arg.UserID, arg.Provider)
 	var i GetIdentityRefreshTokenRow
@@ -284,6 +286,17 @@ func (q *Queries) GetOAuthState(ctx context.Context, stateHash string) (OauthSta
 		&i.ExpiresAt,
 	)
 	return i, err
+}
+
+const identityExists = `-- name: IdentityExists :one
+SELECT EXISTS (SELECT 1 FROM users_identities WHERE id = $1)
+`
+
+func (q *Queries) IdentityExists(ctx context.Context, id string) (bool, error) {
+	row := q.db.QueryRowContext(ctx, identityExists, id)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const insertIdentityIfGeneration = `-- name: InsertIdentityIfGeneration :execrows

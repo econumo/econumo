@@ -54,6 +54,10 @@ func (identityPgsqlQuerier) DeleteIdentityByUserProvider(ctx context.Context, db
 	return pgsqlgen.New(db).DeleteIdentityByUserProvider(ctx, pgsqlgen.DeleteIdentityByUserProviderParams(p))
 }
 
+func (identityPgsqlQuerier) IdentityExists(ctx context.Context, db backend.DBTX, id string) (bool, error) {
+	return pgsqlgen.New(db).IdentityExists(ctx, id)
+}
+
 func (identityPgsqlQuerier) ClearIdentityRefreshToken(ctx context.Context, db backend.DBTX, id string) error {
 	return pgsqlgen.New(db).ClearIdentityRefreshToken(ctx, id)
 }
