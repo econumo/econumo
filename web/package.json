@@ -66,7 +66,7 @@
     "fake-indexeddb": "^6.2.8",
     "jsdom": "^31.0.1",
     "msw": "^2.15.0",
-    "oxlint": "^1.76.0",
+    "oxlint": "^1.97.0",
     "typescript": "~7.0.2",
     "vite": "^8.4.1",
     "vitest": "^5.1.0"
