@@ -163,12 +163,13 @@ func TestAppRaces_PostgreSQL(t *testing.T) {
 		if n := r.count(t, `SELECT COUNT(*) FROM access_tokens t JOIN oauth_grants g ON g.id = t.grant_id
 			WHERE t.scope = 'write' AND t.revoked_at IS NULL AND g.revoked_at IS NULL AND NOT EXISTS (
 			SELECT 1 FROM oauth_app_installs i WHERE i.user_id = g.user_id AND i.client_id = g.client_id
-			AND i.state = 'approved' AND i.approved_access = 'write')`); n != 0 {
+			AND i.state = 'approved' AND i.granted_permissions LIKE '%import%' AND i.granted_permissions LIKE '%write%')`); n != 0 {
 			t.Fatalf("round %d: %d live write tokens without a current write approval", round, n)
 		}
 		if n := r.count(t, `SELECT COUNT(*) FROM oauth_grants g WHERE g.revoked_at IS NULL AND NOT EXISTS (
 			SELECT 1 FROM oauth_app_installs i WHERE i.user_id = g.user_id AND i.client_id = g.client_id
-			AND i.state = 'approved' AND i.approved_access = g.scope)`); n != 0 {
+			AND i.state = 'approved'
+			AND CASE WHEN i.granted_permissions LIKE '%import%' AND i.granted_permissions LIKE '%write%' THEN 'write' ELSE 'read' END = g.scope)`); n != 0 {
 			t.Fatalf("round %d: %d live grants without a current approval of their scope", round, n)
 		}
 		for what, q := range map[string]string{

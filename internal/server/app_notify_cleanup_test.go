@@ -37,8 +37,8 @@ func newNotifyingRig(t *testing.T) *notifyingRig {
 	r.writeToken(t, r.session)
 	r.user = r.principal(t, r.session).UserID
 	var approval string
-	if err := r.db.Raw.QueryRow(r.db.Rebind(`SELECT approval_id FROM oauth_app_installs WHERE user_id = ? AND client_id = ? AND approved_notifications = ?`),
-		r.user.String(), r.notes.String(), true).Scan(&approval); err != nil {
+	if err := r.db.Raw.QueryRow(r.db.Rebind(`SELECT approval_id FROM oauth_app_installs WHERE user_id = ? AND client_id = ? AND granted_permissions LIKE ?`),
+		r.user.String(), r.notes.String(), "%notifications%").Scan(&approval); err != nil {
 		t.Fatalf("no approval with notifications: %v", err)
 	}
 	f := fixture.New(t, r.db)

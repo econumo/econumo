@@ -1170,7 +1170,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Records the user's approval of the origin, access and notifications they were shown; refused with authserver.manifest_changed when the app's stored ones differ. A session token only.",
+                "description": "Records the user's approval of the origin and permission list they were shown, granting every required permission and the optional ones in grant; refused with authserver.manifest_changed when the app's stored ones differ. The same consent again keeps the approval; any other mints a new one. A session token only.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1421,7 +1421,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Puts an official app back on the launcher (id), or installs and approves the app at an address (url) with the access and notifications the user was shown. A session token only.",
+                "description": "Puts an official app back on the launcher (id), or installs and approves the app at an address (url): permissions is the list the user was shown, grant the optional permissions they switched on. A session token only.",
                 "consumes": [
                     "application/json"
                 ],
@@ -2015,7 +2015,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Fetches the manifest of an app the user installed by address again. A change to its access, notifications or origin clears the approval. A session token only.",
+                "description": "Fetches the manifest of an app the user installed by address again. A change to its permission list or origin clears the approval. A session token only.",
                 "consumes": [
                     "application/json"
                 ],
@@ -18803,9 +18803,6 @@ const docTemplate = `{
         "model.AppPreviewResult": {
             "type": "object",
             "properties": {
-                "access": {
-                    "type": "string"
-                },
                 "description": {
                     "type": "string"
                 },
@@ -18822,11 +18819,14 @@ const docTemplate = `{
                 "name": {
                     "type": "string"
                 },
-                "notifications": {
-                    "type": "boolean"
-                },
                 "origin": {
                     "type": "string"
+                },
+                "permissions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "website": {
                     "type": "string"
@@ -18836,15 +18836,18 @@ const docTemplate = `{
         "model.AppView": {
             "type": "object",
             "properties": {
-                "access": {
-                    "type": "string"
-                },
                 "approvedByOperator": {
                     "description": "ApprovedByOperator: the approval is the operator's (app:preinstall), not the user's.",
                     "type": "boolean"
                 },
                 "description": {
                     "type": "string"
+                },
+                "granted": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "hasNotifications": {
                     "description": "HasNotifications is the launcher dot: the current approval has notifications waiting.",
@@ -18886,18 +18889,18 @@ const docTemplate = `{
                         }
                     ]
                 },
-                "notifications": {
-                    "type": "boolean"
-                },
-                "notificationsGranted": {
-                    "description": "NotificationsGranted: the approval lets the app notify; Notifications is what the manifest asks.",
-                    "type": "boolean"
-                },
                 "origin": {
                     "type": "string"
                 },
                 "page": {
                     "type": "string"
+                },
+                "permissions": {
+                    "description": "Permissions is what the manifest asks; Granted what the approval grants\nof it (empty while the app is not approved).",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "website": {
                     "type": "string"
@@ -18938,21 +18941,24 @@ const docTemplate = `{
         "model.ApproveAppRequest": {
             "type": "object",
             "properties": {
-                "access": {
-                    "type": "string"
+                "grant": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "id": {
                     "type": "string"
                 },
-                "notifications": {
-                    "type": "boolean"
-                },
-                "notificationsAcknowledged": {
-                    "description": "As in InstallAppRequest.",
-                    "type": "boolean"
-                },
                 "origin": {
                     "type": "string"
+                },
+                "permissions": {
+                    "description": "Permissions and Grant: as in InstallAppRequest.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },
@@ -22428,18 +22434,22 @@ const docTemplate = `{
         "model.InstallAppRequest": {
             "type": "object",
             "properties": {
-                "access": {
-                    "type": "string"
+                "grant": {
+                    "description": "Grant is the optional permissions the user switched on.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "id": {
                     "type": "string"
                 },
-                "notifications": {
-                    "type": "boolean"
-                },
-                "notificationsAcknowledged": {
-                    "description": "True when the screen showed the user that the app may send notifications;\nwithout it an approval never grants them.",
-                    "type": "boolean"
+                "permissions": {
+                    "description": "Permissions is the list the screen showed; it must still be the manifest's.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "url": {
                     "type": "string"

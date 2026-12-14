@@ -10,8 +10,8 @@ import (
 func init() {
 	const base = "/api/v1/authserver/"
 	const apps = "/api/v1/apps/"
-	notes := func(access string) map[string]any {
-		return map[string]any{"id": AppGlobalClientID, "origin": AppNotesOrigin, "access": access, "notifications": false}
+	notes := func(permissions ...string) map[string]any {
+		return map[string]any{"id": AppGlobalClientID, "origin": AppNotesOrigin, "permissions": permissions, "grant": []string{}}
 	}
 	register(Scenario{Name: "apps_lifecycle", Calls: func() []Call {
 		var calendarID string
@@ -19,20 +19,20 @@ func init() {
 		return []Call{
 			{Label: "get-app-list", Method: "GET", Path: apps + "get-app-list", Auth: "owner", Setup: SeedEmbeddedApp},
 			{Label: "err:get-app-list-read-token", Method: "GET", Path: apps + "get-app-list", Auth: "read"},
-			{Label: "approve-app", Method: "POST", Path: apps + "approve-app", Auth: "owner", Body: notes("write")},
+			{Label: "approve-app", Method: "POST", Path: apps + "approve-app", Auth: "owner", Body: notes("read", "write", "import")},
 			{Label: "err:approve-app-snapshot-mismatch", Method: "POST", Path: apps + "approve-app", Auth: "owner", Body: notes("read")},
-			{Label: "approve-app-readonly", Method: "POST", Path: apps + "approve-app", Auth: "readonly", Body: notes("write")},
+			{Label: "approve-app-readonly", Method: "POST", Path: apps + "approve-app", Auth: "readonly", Body: notes("read", "write", "import")},
 			{Label: "preview-app", Method: "POST", Path: apps + "preview-app", Auth: "owner", Body: map[string]any{"url": AppCalendarOrigin}},
 			{Label: "err:preview-app-readonly", Method: "POST", Path: apps + "preview-app", Auth: "readonly", Body: map[string]any{"url": AppCalendarOrigin}},
 			{Label: "err:preview-app-unavailable", Method: "POST", Path: apps + "preview-app", Auth: "owner", Body: map[string]any{"url": AppDownOrigin}},
 			{Label: "err:preview-app-invalid", Method: "POST", Path: apps + "preview-app", Auth: "owner", Body: map[string]any{"url": AppBrokenOrigin}},
 			{Label: "err:preview-app-blank-url", Method: "POST", Path: apps + "preview-app", Auth: "owner", Body: map[string]any{"url": ""}},
 			{Label: "install-app", Method: "POST", Path: apps + "install-app", Auth: "owner",
-				Body: map[string]any{"url": AppCalendarOrigin, "access": "read"}, CaptureIDInto: &calendarID, CapturePath: "data.id"},
+				Body: map[string]any{"url": AppCalendarOrigin, "permissions": []string{"read"}, "grant": []string{}}, CaptureIDInto: &calendarID, CapturePath: "data.id"},
 			{Label: "install-app-again-returns-existing", Method: "POST", Path: apps + "install-app", Auth: "owner",
-				Body: map[string]any{"url": AppCalendarOrigin, "access": "read"}},
+				Body: map[string]any{"url": AppCalendarOrigin, "permissions": []string{"read"}, "grant": []string{}}},
 			{Label: "err:install-app-changed", Method: "POST", Path: apps + "install-app", Auth: "owner",
-				Body: map[string]any{"url": AppCalendarOrigin, "access": "write"}},
+				Body: map[string]any{"url": AppCalendarOrigin, "permissions": []string{"read", "write", "import"}, "grant": []string{}}},
 			{Label: "update-app", Method: "POST", Path: apps + "update-app", Auth: "owner", Body: calendar},
 			{Label: "err:update-app-global", Method: "POST", Path: apps + "update-app", Auth: "owner", Body: map[string]any{"id": AppGlobalClientID}},
 			{Label: "set-app-order", Method: "POST", Path: apps + "set-app-order", Auth: "owner",
@@ -69,7 +69,7 @@ func init() {
 		return []Call{
 			{Label: "err:preview-app-disabled", Method: "POST", Path: apps + "preview-app", Auth: "owner", Body: map[string]any{"url": AppCalendarOrigin}},
 			{Label: "err:install-app-disabled", Method: "POST", Path: apps + "install-app", Auth: "owner",
-				Body: map[string]any{"url": AppCalendarOrigin, "access": "read"}},
+				Body: map[string]any{"url": AppCalendarOrigin, "permissions": []string{"read"}, "grant": []string{}}},
 		}
 	}})
 
@@ -80,13 +80,13 @@ func init() {
 		notesID := map[string]any{"id": AppGlobalClientID}
 		return []Call{
 			{Label: "get-app-list", Method: "GET", Path: apps + "get-app-list", Auth: "owner", Setup: SeedAppWriteTokens},
-			{Label: "err:approve-app", Method: "POST", Path: apps + "approve-app", Auth: "guest", Body: notes("write")},
+			{Label: "err:approve-app", Method: "POST", Path: apps + "approve-app", Auth: "guest", Body: notes("read", "write", "import")},
 			{Label: "err:issue-app-code", Method: "POST", Path: apps + "issue-app-code", Auth: "owner",
 				Body: map[string]any{"id": AppGlobalClientID, "codeChallenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", "origin": AppNotesOrigin}},
 			{Label: "err:install-app-by-id", Method: "POST", Path: apps + "install-app", Auth: "owner", Body: notesID},
 			{Label: "err:preview-app", Method: "POST", Path: apps + "preview-app", Auth: "owner", Body: map[string]any{"url": AppCalendarOrigin}},
 			{Label: "err:install-app-by-address", Method: "POST", Path: apps + "install-app", Auth: "owner",
-				Body: map[string]any{"url": AppCalendarOrigin, "access": "read"}},
+				Body: map[string]any{"url": AppCalendarOrigin, "permissions": []string{"read"}, "grant": []string{}}},
 			{Label: "set-app-order", Method: "POST", Path: apps + "set-app-order", Auth: "owner", Body: map[string]any{"ids": []any{AppGlobalClientID}}},
 			{Label: "err:app-token-data-route", Method: "GET", Path: "/api/v1/account/get-account-list", Auth: "appwrite"},
 			{Label: "err:set-app-launcher", Method: "POST", Path: apps + "set-app-launcher", Auth: "appwrite", Body: map[string]any{"text": "Dinner"}},
@@ -108,11 +108,11 @@ func init() {
 		return []Call{
 			{Label: "err:preview-app", Method: "POST", Path: apps + "preview-app", Auth: "owner", Body: map[string]any{"url": AppForeignOrigin}},
 			{Label: "err:install-app-by-address", Method: "POST", Path: apps + "install-app", Auth: "owner",
-				Body: map[string]any{"url": AppForeignOrigin, "access": "read"}},
+				Body: map[string]any{"url": AppForeignOrigin, "permissions": []string{"read"}, "grant": []string{}}},
 			{Label: "get-app-list", Method: "GET", Path: apps + "get-app-list", Auth: "owner", Setup: SeedExcludedAppWriteTokens},
 			{Label: "err:issue-app-code", Method: "POST", Path: apps + "issue-app-code", Auth: "owner",
 				Body: map[string]any{"id": AppGlobalClientID, "codeChallenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", "origin": AppNotesOrigin}},
-			{Label: "err:approve-app", Method: "POST", Path: apps + "approve-app", Auth: "guest", Body: notes("write")},
+			{Label: "err:approve-app", Method: "POST", Path: apps + "approve-app", Auth: "guest", Body: notes("read", "write", "import")},
 			{Label: "err:app-token-data-route", Method: "GET", Path: "/api/v1/account/get-account-list", Auth: "appwrite"},
 		}
 	}})
@@ -130,23 +130,21 @@ func init() {
 		}
 	}})
 
-	// An approval grants notifications only with the acknowledgement that the
-	// screen showed them.
+	// Notifications are optional: an approval without them in grant still
+	// approves, and a grant of a name the manifest does not ask for is refused.
 	register(Scenario{Name: "apps_notifications_consent", Calls: func() []Call {
-		alerts := func(notifications, acknowledged bool) map[string]any {
-			b := map[string]any{"id": AppAlertsClientID, "origin": AppAlertsOrigin, "access": "read", "notifications": notifications}
-			if acknowledged {
-				b["notificationsAcknowledged"] = true
-			}
-			return b
+		alerts := func(permissions []string, grant ...string) map[string]any {
+			return map[string]any{"id": AppAlertsClientID, "origin": AppAlertsOrigin, "permissions": permissions, "grant": append([]string{}, grant...)}
 		}
+		asked := []string{"read", "notifications"}
 		return []Call{
-			{Label: "approve-app-unacknowledged", Method: "POST", Path: apps + "approve-app", Auth: "owner", Setup: SeedNotifyingApp,
-				Body: alerts(true, false)},
-			{Label: "get-app-list-unapproved", Method: "GET", Path: apps + "get-app-list", Auth: "owner"},
-			{Label: "approve-app-acknowledged", Method: "POST", Path: apps + "approve-app", Auth: "owner", Body: alerts(true, true)},
-			{Label: "get-app-list-approved", Method: "GET", Path: apps + "get-app-list", Auth: "owner"},
-			{Label: "err:approve-app-mismatch", Method: "POST", Path: apps + "approve-app", Auth: "guest", Body: alerts(false, false)},
+			{Label: "approve-app-withheld", Method: "POST", Path: apps + "approve-app", Auth: "owner", Setup: SeedNotifyingApp,
+				Body: alerts(asked)},
+			{Label: "get-app-list-withheld", Method: "GET", Path: apps + "get-app-list", Auth: "owner"},
+			{Label: "approve-app-granted", Method: "POST", Path: apps + "approve-app", Auth: "owner", Body: alerts(asked, "notifications")},
+			{Label: "get-app-list-granted", Method: "GET", Path: apps + "get-app-list", Auth: "owner"},
+			{Label: "err:approve-app-mismatch", Method: "POST", Path: apps + "approve-app", Auth: "guest", Body: alerts([]string{"read"})},
+			{Label: "err:approve-app-grant-not-optional", Method: "POST", Path: apps + "approve-app", Auth: "guest", Body: alerts(asked, "read")},
 		}
 	}})
 

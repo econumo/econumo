@@ -167,8 +167,8 @@ func TestImport_CopiesAppLogoBytesAndInstalls(t *testing.T) {
 		VALUES (?, 'Reports', '["https://reports.test"]', ?, 1, 'https://reports.test')`, client, ts)
 	src.Exec(t, `INSERT INTO oauth_apps (client_id, name, manifest, logo_type, fetched_at, logo)
 		VALUES (?, 'Reports', '{}', 'image/png', ?, ?)`, client, ts, logo)
-	src.Exec(t, `INSERT INTO oauth_app_installs (user_id, client_id, state, approved_origin, approved_access, approved_notifications, approval_id, approved_at, launcher_text, created_at, updated_at, notify_send_since)
-		VALUES (?, ?, 'approved', 'https://reports.test', 'write', 1, ?, ?, '2 new', ?, ?, ?)`, uid, client, approval, ts, ts, ts, ts)
+	src.Exec(t, `INSERT INTO oauth_app_installs (user_id, client_id, state, approved_origin, requested_permissions, granted_permissions, approval_id, approved_at, launcher_text, created_at, updated_at, notify_send_since)
+		VALUES (?, ?, 'approved', 'https://reports.test', 'notifications read', 'notifications read', ?, ?, '2 new', ?, ?, ?)`, uid, client, approval, ts, ts, ts, ts)
 	src.Exec(t, `INSERT INTO oauth_authorization_codes (code_hash, client_id, user_id, redirect_uri, code_challenge, resource, credentials_generation, created_at, expires_at, scope, approval_id)
 		VALUES ('code', ?, ?, 'https://reports.test', 'c', 'r', 0, ?, ?, 'write', ?)`, client, uid, ts, ts, approval)
 
@@ -182,11 +182,10 @@ func TestImport_CopiesAppLogoBytesAndInstalls(t *testing.T) {
 	if !bytes.Equal(got, logo) {
 		t.Fatalf("logo = %x, want %x", got, logo)
 	}
-	var state, launcher string
-	var notifications bool
-	if err := dst.Raw.QueryRowContext(ctx, `SELECT state, launcher_text, approved_notifications FROM oauth_app_installs WHERE client_id = $1 AND approval_id = $2`,
-		client, approval).Scan(&state, &launcher, &notifications); err != nil || state != "approved" || launcher != "2 new" || !notifications {
-		t.Fatalf("install = %q %q %v, err %v", state, launcher, notifications, err)
+	var state, launcher, granted string
+	if err := dst.Raw.QueryRowContext(ctx, `SELECT state, launcher_text, granted_permissions FROM oauth_app_installs WHERE client_id = $1 AND approval_id = $2`,
+		client, approval).Scan(&state, &launcher, &granted); err != nil || state != "approved" || launcher != "2 new" || granted != "notifications read" {
+		t.Fatalf("install = %q %q %q, err %v", state, launcher, granted, err)
 	}
 	var codeApproval string
 	if err := dst.Raw.QueryRowContext(ctx, `SELECT approval_id FROM oauth_authorization_codes WHERE code_hash = 'code'`).Scan(&codeApproval); err != nil || codeApproval != approval {

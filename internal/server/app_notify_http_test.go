@@ -311,8 +311,8 @@ func TestAppNotify_EveryOutcomeIsChargedOnce(t *testing.T) {
 		unapproved          bool
 	}
 	unapprove := func(t *testing.T, user vo.Id) {
-		if _, err := r.db.Raw.Exec(r.db.Rebind(`UPDATE oauth_app_installs SET approved_notifications = ? WHERE user_id = ? AND client_id = ?`),
-			false, user.String(), r.notes.String()); err != nil {
+		if _, err := r.db.Raw.Exec(r.db.Rebind(`UPDATE oauth_app_installs SET granted_permissions = ? WHERE user_id = ? AND client_id = ?`),
+			"import read write", user.String(), r.notes.String()); err != nil {
 			t.Fatal(err)
 		}
 	}
