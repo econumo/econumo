@@ -3636,6 +3636,8 @@
       "import": "Importer des données",
       "importHint": "Elle pourra importer des fichiers et des opérations bancaires. Un import peut créer des comptes, des catégories, des bénéficiaires, des tags et des étiquettes.",
       "notifications": "Vous envoyer des notifications",
+      "ai": "Utiliser l’IA avec vos données",
+      "aiHint": "Elle pourra envoyer vos données, y compris les montants et les descriptions des transactions, au fournisseur d’IA.",
       "optional": "Facultatif",
       "saveFailed": "Enregistrement impossible. Réessayez."
     },

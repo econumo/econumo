@@ -3636,6 +3636,8 @@
       "import": "Importowanie danych",
       "importHint": "Będzie mogła importować pliki i transakcje bankowe. Import może dodać konta, kategorie, odbiorców, tagi i etykiety.",
       "notifications": "Wysyłanie Ci powiadomień",
+      "ai": "Używanie AI z Twoimi danymi",
+      "aiHint": "Będzie mogła wysyłać Twoje dane, w tym kwoty i opisy transakcji, do dostawcy AI.",
       "optional": "Opcjonalnie",
       "saveFailed": "Nie udało się zapisać. Spróbuj ponownie."
     },

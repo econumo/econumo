@@ -3636,6 +3636,8 @@
       "import": "Daten importieren",
       "importHint": "Sie kann Dateien und Bankbuchungen importieren. Ein Import kann Konten, Kategorien, Zahlungsempfänger, Tags und Labels anlegen.",
       "notifications": "Ihnen Benachrichtigungen senden",
+      "ai": "KI mit Ihren Daten nutzen",
+      "aiHint": "Sie kann Ihre Daten, einschließlich Beträgen und Transaktionsbeschreibungen, an den KI-Anbieter senden.",
       "optional": "Optional",
       "saveFailed": "Speichern fehlgeschlagen. Versuchen Sie es erneut."
     },

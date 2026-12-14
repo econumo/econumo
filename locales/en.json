@@ -3636,6 +3636,8 @@
       "import": "Import data",
       "importHint": "It will be able to import files and bank transactions. An import can add accounts, categories, payees, tags and labels.",
       "notifications": "Send you notifications",
+      "ai": "Use AI with your data",
+      "aiHint": "It will be able to send your data, including amounts and transaction descriptions, to the AI provider.",
       "optional": "Optional",
       "saveFailed": "Couldn't save. Try again."
     },

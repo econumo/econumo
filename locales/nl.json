@@ -3636,6 +3636,8 @@
       "import": "Gegevens importeren",
       "importHint": "De app kan bestanden en banktransacties importeren. Een import kan rekeningen, categorieën, begunstigden, tags en labels aanmaken.",
       "notifications": "U meldingen sturen",
+      "ai": "AI gebruiken met uw gegevens",
+      "aiHint": "De app kan uw gegevens, inclusief bedragen en omschrijvingen van transacties, naar de AI-aanbieder sturen.",
       "optional": "Optioneel",
       "saveFailed": "Opslaan is mislukt. Probeer het opnieuw."
     },
