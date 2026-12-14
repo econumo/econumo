@@ -6488,7 +6488,8 @@ switch (Settings > Profile) is on unless an item says otherwise.
       one answer per question id.
 - [ ] 📱 With AI on for the app, clear the site's storage (or open it for the first time after a
       new release) and open the app's page directly: the loader shows until the profile has
-      loaded, then the app starts with `init.ai` `{ask: true, decisions: true}`.
+      loaded, then the app starts with `init.ai` `{ask: true, decisions: true}`. With the
+      server unreachable the app starts after about 5 s with `init.ai` false.
 - [ ] Switching it off again in the popup: the app restarts with `init.ai` false, and an ask
       or a decision made with the token it held before answers 400
       `authserver.app_ai_not_approved`. No approval screen shows at any point.

@@ -179,7 +179,7 @@ unless `ECONUMO_APPS=true` (see Configuration switches below).
   `AI_DECISIONS_ENABLED`, user data loaded and `userAiActive`. Computed when the frame
   starts, so for an app granted `ai` on a server with AI the host shows its loader instead
   of mounting the frame until the user query has data (after a cache-busting release the
-  user may load after the frame would start); a failed user load starts it with AI off, and
+  user may load after the frame would start); a failed or paused (offline) user load, or one still retrying after 5 s (`USER_WAIT_MS`), starts it with AI off, and
   the wait is latched so a later refetch never unmounts a started frame: a grant change restarts the frame (`liveBinding` compares the granted set), a
   change of the user's AI option or of the server does not. Switching `ai` on fires
   `appAppAiAllowed`.

@@ -370,7 +370,8 @@ grant_type=authorization_code&code=…&redirect_uri=<your origin>&client_id=<ini
 
 Every route is classified in one table, `AppAccessRoutes`
 (`internal/web/middleware/appaccess.go`); an app token reaches a route only when the table
-names a permission for it and the user granted that permission.
+names a permission for it and the user granted that permission, or when the route is one of
+the app-only routes (the notification, AI and launcher routes below), each with its own rule.
 
 - `read`: every read an app may make (accounts, folders, budgets, plan, reports, budget
   comments, categories, tags, payees, labels, currencies and rates, debts, recurring
@@ -439,8 +440,9 @@ Text under the app's sidebar entry, at most 40 characters of plain text:
   Control and format characters are removed; longer text is refused with a validation
   error. Empty text clears it. A token whose approval is gone gets the frozen 401; an
   approval taken away while the request runs can instead answer HTTP 400 with the message
-  "This app needs your approval before it can open." (`authserver.app_not_approved`, no
-  `messageCode`). Treat both as "not approved" and call `authorize()`.
+  "This app needs your approval before it can open.", with no `messageCode` and an empty
+  `errors`. Treat the 401, and a 400 from this route whose `errors` is empty, as "not
+  approved" and call `authorize()`.
 - The `launcher` message: this tab only, gone on reload.
 - Text stored with `set-app-launcher` reaches a tab that is already open on the shell's next
   list refresh (up to a minute) or on reload; send the `launcher` message as well to change
@@ -719,7 +721,9 @@ if (info.ai.ask) {
     const { text } = await frame.askAI(tokens, { prompt: 'Suggest a name for a savings goal.' })
     show(text)
   } catch (err) {
-    if (err.code === 'authserver.app_ai_off' || err.code === 'authserver.app_ai_unavailable') {
+    if (err.code === 'authserver.app_ai_off') {
+      tellUserAIIsOffInSettings()
+    } else if (err.code === 'authserver.app_ai_unavailable') {
       hideAI()
     } else {
       throw err

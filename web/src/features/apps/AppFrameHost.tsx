@@ -20,7 +20,7 @@ import type { AppRefusal } from './errors'
 import { createFrameController, type FrameBinding, type FrameController, type FrameControllerDeps } from './frameController'
 import { setLauncherOverride } from './launcherStore'
 import { appGranted, appPermissions } from './queries'
-import { appFrameSrc, FRAME_SANDBOX, isShellOrigin, shellOrigins, type AppTheme, type InitPayload } from './protocol'
+import { appFrameSrc, FRAME_SANDBOX, isShellOrigin, shellOrigins, USER_WAIT_MS, type AppTheme, type InitPayload } from './protocol'
 import { endAppsSession } from './session'
 import { useSessionSnapshot } from '@/lib/sessionSnapshot'
 
@@ -142,14 +142,20 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
   }
   const [state, setState] = useState<HostState>('starting')
   // init.ai is sent once per frame: after a cold start the user may load after
-  // the frame would start, so an app that may get AI waits for it. A failed
-  // (even while it retries) or paused (offline) load starts the frame with AI off, and once over the wait never returns: a
-  // refetch puts an errored query without data back to pending.
+  // the frame would start, so an app that may get AI waits for it. A failed or
+  // paused (offline) load, or one still retrying after USER_WAIT_MS, starts the
+  // frame with AI off, and once over the wait never returns: a refetch puts an
+  // errored query without data back to pending.
   const [userWaitOver, setUserWaitOver] = useState(false)
-  const waitsForUser = !userWaitOver && aiMayBeOffered(app) && user.data === undefined && !user.isError && user.failureCount === 0 && user.fetchStatus !== 'paused'
+  const waitsForUser = !userWaitOver && aiMayBeOffered(app) && user.data === undefined && !user.isError && user.fetchStatus !== 'paused'
   if (!userWaitOver && !waitsForUser) {
     setUserWaitOver(true)
   }
+  useEffect(() => {
+    if (!waitsForUser) return
+    const timer = setTimeout(() => setUserWaitOver(true), USER_WAIT_MS)
+    return () => clearTimeout(timer)
+  }, [waitsForUser])
   const [attempt, setAttempt] = useState(0)
 
   const theme: AppTheme = resolvedTheme === 'dark' ? 'dark' : 'light'

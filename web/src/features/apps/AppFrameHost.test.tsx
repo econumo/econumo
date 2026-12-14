@@ -14,7 +14,7 @@ import { METRICS, trackEvent } from '@/lib/metrics'
 import { setToken } from '@/lib/storage'
 import { AppFrameHost, type AppFrameHostProps } from './AppFrameHost'
 import { useLauncherOverrides } from './launcherStore'
-import { FRAME_READY_TIMEOUT_MS, FRAME_SANDBOX } from './protocol'
+import { FRAME_READY_TIMEOUT_MS, FRAME_SANDBOX, USER_WAIT_MS } from './protocol'
 
 vi.mock('@/api/apps', () => ({ issueAppCode: vi.fn() }))
 vi.mock('@/api/user', () => ({ getUserData: vi.fn(() => new Promise(() => {})) }))
@@ -248,18 +248,23 @@ describe('init.ai', () => {
     expect(frameEl()).toBe(frame)
   })
 
-  test('a user load that keeps retrying starts the frame with AI off after its first failure', async () => {
+  test('a user load that keeps retrying starts the frame with AI off after the wait', async () => {
     window.econumoConfig = AI_CONFIG
     vi.mocked(getUserData).mockRejectedValue(new Error('unreachable'))
-    const retrying = new QueryClient({ defaultOptions: { queries: { retry: true, retryDelay: 60_000 } } })
+    const retrying = new QueryClient({ defaultOptions: { queries: { retry: true, retryDelay: 600_000 } } })
+    vi.useFakeTimers()
     try {
       renderHost({ app: aiApp }, { client: retrying })
-      await waitFor(() => expect(document.querySelector('iframe')).not.toBeNull())
-      expect(retrying.getQueryState(['user'])?.status).toBe('pending')
+      await act(async () => { await vi.advanceTimersByTimeAsync(USER_WAIT_MS - 1) })
+      expect(retrying.getQueryState(['user'])?.fetchFailureCount).toBe(1)
+      expect(document.querySelector('iframe')).toBeNull()
+      await act(async () => { await vi.advanceTimersByTimeAsync(1) })
+      expect(document.querySelector('iframe')).not.toBeNull()
       const post = spyPost()
       fromFrame({ type: 'ready' })
       expect((post.mock.calls[0][0] as { ai: unknown }).ai).toEqual({ ask: false, decisions: false })
     } finally {
+      vi.useRealTimers()
       vi.mocked(getUserData).mockReset()
       retrying.clear()
     }
