@@ -144,10 +144,11 @@ The frame is sandboxed:
 - The frame is torn down, and a code in flight dropped, on sign-out, a sign-in change in
   another tab, the app lock, navigating away from the app, a change of the approval, a
   change of the app's origin or `page` path, or a change of the set of granted
-  permissions. A change switched in the settings popup over the app counts when the popup
-  closes, and only if the set then differs from when it opened (switched on and back off
-  restarts nothing); one made in Settings > Apps or on another device or tab counts as
-  soon as Econumo sees it. After a permission change a new frame loads at the current
+  permissions. While the app's settings popup is open the set is held as it was when the
+  popup opened, whoever changes it: a change counts when the popup closes, and only if the
+  set then differs (switched on and back off restarts nothing). With the popup closed, a
+  change made in Settings > Apps or on another device or tab counts as soon as Econumo
+  sees it. After a permission change a new frame loads at the current
   `?p=` path: what your page held in memory is gone, it gets a new `init` with the new
   `permissions`, and it calls `authorize()` again. The frame survives changes of `?p=` and
   the settings popup otherwise.

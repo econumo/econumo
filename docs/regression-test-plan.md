@@ -6215,7 +6215,8 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       token it held before now answers 200 and shows in the Inbox. Switching it off again
       removes the app's notices from the Inbox and the dot, and the next send answers 400
       again. Switching it on and back off before closing the popup reloads nothing; a
-      switch changed in Settings > Apps in another tab reloads the open app there too.
+      switch changed in Settings > Apps in another tab reloads the open app there too,
+      at once, or, if that app's popup is open there, only when it closes.
       No approval screen shows at any point, and Settings > Profile > Connected
       apps keeps the app's entry.
 - [ ] 📱 The Send / dot switches are a draft: flipping one sends nothing. Save sends the change
