@@ -242,6 +242,27 @@ export function clearAllDrafts(): void {
   }
 }
 
+const finishedKey = (userId: Id) => `econumo-onboarded:${userId}`
+
+// Onboarding completed: the progress goes, and a marker tells another tab still showing the
+// form not to write it back. It holds no data, so a sign-out leaves it.
+export function finishDraft(userId: Id): void {
+  clearDraft(userId)
+  try {
+    if (localStorage.getItem(finishedKey(userId)) === null) localStorage.setItem(finishedKey(userId), '1')
+  } catch {
+    // storage unavailable: nothing is kept to write back over either
+  }
+}
+
+export function isDraftFinished(userId: Id): boolean {
+  try {
+    return localStorage.getItem(finishedKey(userId)) !== null
+  } catch {
+    return false
+  }
+}
+
 export function clearDraft(userId: Id): void {
   try {
     localStorage.removeItem(storageKey(userId))

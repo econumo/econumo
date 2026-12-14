@@ -86,12 +86,9 @@ export function CategoriesStep({
   const live = existing.filter((c) => !c.archived)
   const [stored, setRows] = useState<CategoryRow[]>(() => {
     // a draft from before rows could be removed kept unticked rows as `checked: false`
-    // a live category of the same name created meanwhile (an import) takes the row's place; a row
-    // named like an archived one stays, to restore it on submit
-    if (initialForm) {
-      const liveNames = new Set(live.map((c) => nameKey(c.type, c.name)))
-      return initialForm.rows.filter((r) => !liveNames.has(nameKey(r.type, labelled(r, t).name)))
-    }
+    // rows come back as they were: a name an existing category already has is left out on
+    // submit, and one an archived category has restores it, as before the reload
+    if (initialForm) return initialForm.rows
     const kept = (initialRows ?? []).filter((r) => (r as { checked?: boolean }).checked !== false)
     const seeded = kept.filter((r) => !taken.has(nameKey(r.type, labelled(r, t).name)))
     if (initialRows && initialRows.length > 0) return seeded

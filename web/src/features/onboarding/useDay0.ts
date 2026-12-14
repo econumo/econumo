@@ -18,12 +18,13 @@ import { scheduleIconRefresh } from '@/features/iconSuggestion/refresh'
 import { placeholderIcon } from '@/lib/icons'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { getSessionUserId, hasToken } from '@/lib/storage'
-import { notUser, sendStep } from './finishImport'
+import { notUser, sendStep, StepSessionChangedError } from './finishImport'
 import { onboardingProgress, storedStepState } from './onboardingProgress'
 import {
   emptyDraft,
   loadDraft,
   saveDraft,
+  isDraftFinished,
   saveForm as storeForm,
   type AccountRow,
   type CategoryRow,
@@ -58,7 +59,19 @@ export function useDay0() {
   // read on every render, not memoised: forms are saved without a re-render, and a form mounted
   // again (after a load error) must seed from what was typed last
   void version
-  const draft: Day0Draft | null = userId ? loadDraft(userId) : null
+  const stored: Day0Draft | null = userId ? loadDraft(userId) : null
+  // a form kept for a step answered some other way (another device, a queued plan write, a save
+  // whose answer was lost) is the past: the step seeds from what the server holds
+  const progress = onboardingProgress(user)
+  const draft: Day0Draft | null =
+    stored && stored.forms
+      ? {
+          ...stored,
+          forms: Object.fromEntries(
+            Object.entries(stored.forms).filter(([step]) => progress !== null && storedStepState(progress, step as Day0Step) !== 'done'),
+          ),
+        }
+      : stored
 
   const current = useCallback((): Day0Draft => (userId ? loadDraft(userId) : null) ?? emptyDraft(), [userId])
 
@@ -81,7 +94,7 @@ export function useDay0() {
       if (!userId || cached?.id !== userId) return
       // a tab still showing a user signed out (or replaced) in another tab keeps nothing
       const sessionUser = getSessionUserId()
-      if (!hasToken() || (sessionUser !== null && sessionUser !== userId)) return
+      if (!hasToken() || (sessionUser !== null && sessionUser !== userId) || isDraftFinished(userId)) return
       const progress = onboardingProgress(cached)
       if (progress === null || storedStepState(progress, step) === 'done') return
       storeForm(userId, step, form)
@@ -99,6 +112,13 @@ export function useDay0() {
     ): Promise<T | undefined> => {
       if (!userId) {
         return undefined
+      }
+      // a tab whose session now belongs to another user writes nothing, not even the form
+      const sessionUser = getSessionUserId()
+      if (sessionUser !== null && sessionUser !== userId) {
+        const err = new StepSessionChangedError()
+        setError(err)
+        throw err
       }
       setPending(true)
       setError(null)

@@ -11,7 +11,7 @@ import { scheduleIconRefresh } from '@/features/iconSuggestion/refresh'
 import { placeholderIcon } from '@/lib/icons'
 import { setToken } from '@/lib/storage'
 import { useDay0 } from './useDay0'
-import { loadDraft, saveDraft, emptyDraft, type AccountRow, type CategoriesForm, type CategoryRow } from './draft'
+import { finishDraft, loadDraft, saveDraft, emptyDraft, type AccountRow, type CategoriesForm, type CategoryRow } from './draft'
 import { stepRoutes, userWith, type StepServer } from './onboardingRoutes.test-utils'
 
 vi.mock('@/lib/metrics', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/metrics')>()), trackEvent: vi.fn() }))
@@ -398,6 +398,29 @@ describe('useDay0', () => {
       localStorage.clear()
       const done = await ready('completed')
       act(() => done.result.current.saveForm('plan', { budgetId: 'b-1', amounts: {} }))
+      expect(loadDraft('u1')).toBeNull()
+    })
+
+    it('a form kept for a step already done is not handed to the step', async () => {
+      saveDraft('u1', { ...emptyDraft(), forms: { categories: form, plan: { budgetId: 'b-1', amounts: {} } } })
+      const { result } = await ready('categories')
+      expect(result.current.draft?.forms).toEqual({ plan: { budgetId: 'b-1', amounts: {} } })
+    })
+
+    it('a tab still open after onboarding was completed elsewhere writes no form back', async () => {
+      const { result } = await ready()
+      finishDraft('u1')
+      act(() => result.current.saveForm('plan', { budgetId: 'b-1', amounts: {} }))
+      expect(loadDraft('u1')).toBeNull()
+    })
+
+    it('a tab whose session now belongs to another user neither writes the form nor sends the step', async () => {
+      const { result } = await ready()
+      setToken('tok2', 'u2')
+      await act(async () => {
+        await expect(result.current.saveCategories(cats)).rejects.toBeTruthy()
+      })
+      expect(srv.calls).toEqual([])
       expect(loadDraft('u1')).toBeNull()
     })
 

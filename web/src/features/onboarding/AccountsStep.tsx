@@ -185,7 +185,9 @@ export function AccountsStep({
   const iconOfExisting = (a: ExistingAccount) => (isArchived(a) ? a.icon : iconEdits[a.id] || a.icon)
   // Main changes only through the Currencies chips; until then it is the user's first account's
   // currency as it stands on the server, else the first draft row's, else the default
-  const initialMain = existing.find((a) => !a.hidden)?.currencyId || existing[0]?.currencyId || leftover[0]?.currencyId || defaultId
+  // (a restored form's rows are not a submit: their currencies never decide Main)
+  const initialMain =
+    existing.find((a) => !a.hidden)?.currencyId || existing[0]?.currencyId || (initialForm ? '' : leftover[0]?.currencyId) || defaultId
   const mainId: Id | null = mainOverride || initialMain || null
   const update = (key: string, patch: Partial<AccountRow>) => setRows((prev) => prev.map((r) => (r.key === key ? { ...r, ...patch } : r)))
   const markEdited = (key: string, field: keyof NonNullable<AccountRow['edited']>, patch: Partial<AccountRow>) =>
@@ -247,7 +249,6 @@ export function AccountsStep({
       setConflicts((prev) => [...prev, ...merge.conflicts])
     }
   }
-  // Main is stored as it stands, so a reload never moves it to a restored row's currency
   const formChanged = useRef(onFormChange)
   useLayoutEffect(() => {
     formChanged.current = onFormChange
@@ -257,7 +258,7 @@ export function AccountsStep({
     formChanged.current?.({
       rows: allRows,
       extraCurrencyIds: extraIds,
-      mainCurrencyId: mainId,
+      mainCurrencyId: mainOverride,
       currencies: picked,
       icons: iconEdits,
       balances: balanceEdits,
@@ -268,7 +269,7 @@ export function AccountsStep({
       knownAccounts: existingIds === '' ? [] : existingIds.split(','),
       locale: i18n.language,
     })
-  }, [allRows, extraIds, mainId, picked, iconEdits, balanceEdits, wanted, considered, notes, conflicts, existingIds, i18n.language])
+  }, [allRows, extraIds, mainOverride, picked, iconEdits, balanceEdits, wanted, considered, notes, conflicts, existingIds, i18n.language])
   const settle = (accountId: Id, field: MergeConflict['field']) =>
     setConflicts((prev) => prev.filter((c) => !(c.accountId === accountId && c.field === field)))
   const answer = (c: MergeConflict, value: string) => {

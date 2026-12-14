@@ -220,6 +220,16 @@ describe('Accounts after a reload', () => {
     expect(screen.getByRole('button', { name: /^Main currency/ })).toHaveAttribute('aria-label', main!)
   })
 
+  it('a Main never picked follows accounts that arrived while the form was away', async () => {
+    const user = userEvent.setup()
+    mount()
+    await ready()
+    expect(form!.mainCurrencyId).toBeNull()
+    await user.click(screen.getByRole('button', { name: /^Remove/ }))
+    reload([{ ...card, currencyId: 'cur-eur' }])
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Main currency/ })).toHaveAccessibleName('Main currency: EUR'))
+  })
+
   it('an account that appeared while the form was away takes over the row of its name', async () => {
     const wallet: ExistingAccount = { id: 'a9', name: 'Wallet', icon: 'wallet', balance: '5', currencyId: 'cur-usd' }
     form = {
