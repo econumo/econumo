@@ -110,7 +110,9 @@ unless `ECONUMO_APPS=true` (see Configuration switches below).
   `oauth_apps`, stored manifests rewritten to `permissions`, every approval reset to
   `consent_required`, every operator approval cleared, app notifications deleted) and
   `20261221000000` (scope `app`, `oauth_grants.approval_id`) both revoke the grants, codes
-  and tokens of embeddable clients: apps were never on in a release.
+  and tokens of embeddable clients, except `mcp` ones (the embedded flow never minted `mcp`;
+  a client given an app URL keeps its redirect-flow MCP connections): apps were never on in
+  a release.
 - CORS: only while the OAuth server is enabled, `/api/v1/` answers every embeddable client's
   origin like an `ECONUMO_CORS_ALLOW_ORIGIN` entry; the set (`authserver.AppOriginCache`)
   reloads at most once a minute with a 5 s limit and fails closed; an install or uninstall

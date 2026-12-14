@@ -3,7 +3,9 @@
 -- space-joined: what the manifest asked for and what was granted. The consent
 -- text changes, so every approval is reset to consent_required, every operator
 -- approval is cleared, and the grants, tokens and codes of embeddable clients
--- are revoked; the stored manifests are rewritten to the new field. Altered in
+-- are revoked, except the mcp ones: the embedded flow never minted mcp, and a
+-- client given an app URL keeps its redirect-flow MCP connections. The stored
+-- manifests are rewritten to the new field. Altered in
 -- place: the rows are reset while the old CHECKs still hold, and dropping a
 -- column drops the unnamed CHECKs that name it, so the new ones are named.
 -- The ALTERs take ACCESS EXCLUSIVE on oauth_app_installs and oauth_apps. A
@@ -73,7 +75,8 @@ UPDATE oauth_apps SET manifest = (
 
 UPDATE access_tokens SET revoked_at = (now() AT TIME ZONE 'UTC')::timestamp(0)
 WHERE revoked_at IS NULL AND grant_id IN (
-    SELECT g.id FROM oauth_grants g JOIN oauth_clients c ON c.id = g.client_id WHERE c.app_origin IS NOT NULL);
+    SELECT g.id FROM oauth_grants g JOIN oauth_clients c ON c.id = g.client_id
+    WHERE c.app_origin IS NOT NULL AND g.scope <> 'mcp');
 UPDATE oauth_grants SET revoked_at = (now() AT TIME ZONE 'UTC')::timestamp(0)
-WHERE revoked_at IS NULL AND client_id IN (SELECT id FROM oauth_clients WHERE app_origin IS NOT NULL);
-DELETE FROM oauth_authorization_codes WHERE client_id IN (SELECT id FROM oauth_clients WHERE app_origin IS NOT NULL);
+WHERE revoked_at IS NULL AND scope <> 'mcp' AND client_id IN (SELECT id FROM oauth_clients WHERE app_origin IS NOT NULL);
+DELETE FROM oauth_authorization_codes WHERE scope <> 'mcp' AND client_id IN (SELECT id FROM oauth_clients WHERE app_origin IS NOT NULL);

@@ -6392,6 +6392,8 @@ its own token (guide `docs/apps.md`, section Notifications). External channels a
 - [ ] After the upgrade that brings the permission list, every app asks for approval again
       on its next open, the tokens it held answer 401 "Invalid access token", and the app
       notices sent before the upgrade are gone. Allow from the new screen opens the app.
+      An MCP client connected through a client that also has an app URL keeps working
+      without connecting again.
 - [ ] 📱 A notice appears in the Inbox's "Apps" section, the last section, with the app's
       logo and name and the text as plain text (markup, a URL or a right-to-left override
       shows literally, not as a link); it is counted in the Inbox badge.

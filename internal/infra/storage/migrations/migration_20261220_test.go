@@ -30,6 +30,8 @@ const (
 	apNotice    = "00000000-0000-4000-8000-0000000002f1"
 	apDest      = "00000000-0000-4000-8000-0000000002f2"
 	apApproval2 = "00000000-0000-4000-8000-0000000002c2"
+	apAppMcpGr  = "00000000-0000-4000-8000-0000000002d3"
+	apAppMcpTok = "00000000-0000-4000-8000-0000000002e3"
 )
 
 func TestMigration20261220_ResetsApprovalsAndRewritesManifests(t *testing.T) {
@@ -126,12 +128,15 @@ func checkAppPermissions(t *testing.T, db *sql.DB, rebind func(string) string, m
 	}
 	grant(apGrant, apNotes, "write")
 	grant(apPlainGr, apPlain, "mcp")
+	// An MCP connection through the redirect flow of a client that also has an app URL.
+	grant(apAppMcpGr, apNotes, "mcp")
 	token := func(id, grantID, scope string) {
 		mustExec(`INSERT INTO access_tokens (id, user_id, kind, token_hash, scope, created_at, last_used_at, expires_at, grant_id)
 			VALUES (?, ?, 'oauth', ?, ?, `+ts+`, `+ts+`, '2099-01-01 00:00:00', ?)`, id, apUser1, "hash-"+id, scope, grantID)
 	}
 	token(apToken, apGrant, "write")
 	token(apPlainTok, apPlainGr, "mcp")
+	token(apAppMcpTok, apAppMcpGr, "mcp")
 	mustExec(`INSERT INTO oauth_authorization_codes (code_hash, client_id, user_id, redirect_uri, code_challenge, resource,
 		credentials_generation, created_at, expires_at, scope, approval_id)
 		VALUES ('app-code', ?, ?, 'https://notes.test', 'c', 'https://x.test/mcp', 1, `+ts+`, '2099-01-01 00:00:00', 'write', ?)`,
@@ -140,6 +145,10 @@ func checkAppPermissions(t *testing.T, db *sql.DB, rebind func(string) string, m
 		credentials_generation, created_at, expires_at, scope)
 		VALUES ('plain-code', ?, ?, 'https://c.test/cb', 'c', 'https://x.test/mcp', 1, `+ts+`, '2099-01-01 00:00:00', 'mcp')`,
 		apPlain, apUser1)
+	mustExec(`INSERT INTO oauth_authorization_codes (code_hash, client_id, user_id, redirect_uri, code_challenge, resource,
+		credentials_generation, created_at, expires_at, scope)
+		VALUES ('app-mcp-code', ?, ?, 'https://c.test/cb', 'c', 'https://x.test/mcp', 1, `+ts+`, '2099-01-01 00:00:00', 'mcp')`,
+		apNotes, apUser1)
 	notice := func(id, approval string) {
 		mustExec(`INSERT INTO notifications (id, user_id, kind, state, first_seen_at, activated_at, updated_at, expires_at,
 			client_id, approval_id, app_notification_id, app_text)
@@ -207,6 +216,9 @@ func checkAppPermissions(t *testing.T, db *sql.DB, rebind func(string) string, m
 		`SELECT COUNT(*) FROM oauth_grants WHERE id = '` + apPlainGr + `' AND revoked_at IS NULL`:    1,
 		`SELECT COUNT(*) FROM access_tokens WHERE id = '` + apPlainTok + `' AND revoked_at IS NULL`:  1,
 		`SELECT COUNT(*) FROM oauth_authorization_codes WHERE code_hash = 'plain-code'`:              1,
+		`SELECT COUNT(*) FROM oauth_grants WHERE id = '` + apAppMcpGr + `' AND revoked_at IS NULL`:   1,
+		`SELECT COUNT(*) FROM access_tokens WHERE id = '` + apAppMcpTok + `' AND revoked_at IS NULL`: 1,
+		`SELECT COUNT(*) FROM oauth_authorization_codes WHERE code_hash = 'app-mcp-code'`:            1,
 		`SELECT COUNT(*) FROM notifications WHERE kind = 'app'`:                                      0,
 		`SELECT COUNT(*) FROM notification_deliveries WHERE notification_id = '` + apNotice + `'`:    0,
 		`SELECT COUNT(*) FROM notification_destinations WHERE id = '` + apDest + `'`:                 1,

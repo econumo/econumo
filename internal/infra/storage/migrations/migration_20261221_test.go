@@ -34,6 +34,8 @@ const (
 	agOddTok    = "00000000-0000-4000-8000-0000000003e7"
 	agProbeCli  = "00000000-0000-4000-8000-0000000003b3"
 	agProbeUser = "00000000-0000-4000-8000-0000000003a2"
+	agAppMCP    = "00000000-0000-4000-8000-0000000003d9"
+	agAppMCPTok = "00000000-0000-4000-8000-0000000003e9"
 )
 
 func TestMigration20261221_BindsGrantsToApprovals(t *testing.T) {
@@ -133,6 +135,8 @@ func checkAppGrants(t *testing.T, db *sql.DB, rebind func(string) string, migrat
 	grant(agWrite, agNotes, "write", nil)
 	grant(agDeadWrite, agNotes, "write", "2026-12-02 10:00:00")
 	grant(agAppRead, agNotes, "read", nil)
+	// 20261220 keeps the redirect-flow MCP connections of a client with an app URL.
+	grant(agAppMCP, agNotes, "mcp", nil)
 	// Hand-edited rows: a scope nothing mints, and app before grants had an approval.
 	grant(agOdd, agPlain, "admin", nil)
 	grant(agOddApp, agNotes, "app", nil)
@@ -145,6 +149,7 @@ func checkAppGrants(t *testing.T, db *sql.DB, rebind func(string) string, migrat
 	token(agWriteTok, agWrite, "write")
 	token(agAppTok, agAppRead, "read")
 	token(agOddTok, agOdd, "mcp")
+	token(agAppMCPTok, agAppMCP, "mcp")
 	code := func(hash, clientID, scope string, approval any) {
 		mustExec(`INSERT INTO oauth_authorization_codes (code_hash, client_id, user_id, redirect_uri, code_challenge, resource,
 			credentials_generation, created_at, expires_at, scope, approval_id)
@@ -153,25 +158,29 @@ func checkAppGrants(t *testing.T, db *sql.DB, rebind func(string) string, migrat
 	}
 	code("app-code", agNotes, "write", agApproval)
 	code("plain-code", agPlain, "read", nil)
+	code("app-mcp-code", agNotes, "mcp", nil)
 
 	migrate()
 
 	for q, want := range map[string]int{
-		`SELECT COUNT(*) FROM oauth_grants WHERE id = '` + agMCP + `' AND revoked_at IS NULL AND scope = 'mcp' AND approval_id IS NULL`:   1,
-		`SELECT COUNT(*) FROM oauth_grants WHERE id = '` + agRead + `' AND revoked_at IS NULL AND scope = 'read' AND approval_id IS NULL`: 1,
-		`SELECT COUNT(*) FROM oauth_grants WHERE id = '` + agWrite + `' AND revoked_at IS NOT NULL AND scope = 'read'`:                    1,
-		`SELECT COUNT(*) FROM oauth_grants WHERE id = '` + agDeadWrite + `' AND revoked_at = '2026-12-02 10:00:00' AND scope = 'read'`:    1,
-		`SELECT COUNT(*) FROM oauth_grants WHERE id = '` + agAppRead + `' AND revoked_at IS NOT NULL AND scope = 'read'`:                  1,
-		`SELECT COUNT(*) FROM oauth_grants WHERE scope NOT IN ('mcp', 'read') OR approval_id IS NOT NULL`:                                 0,
-		`SELECT COUNT(*) FROM access_tokens WHERE id = '` + agMCPTok + `' AND revoked_at IS NULL`:                                         1,
-		`SELECT COUNT(*) FROM access_tokens WHERE id = '` + agReadTok + `' AND revoked_at IS NULL`:                                        1,
-		`SELECT COUNT(*) FROM access_tokens WHERE id = '` + agWriteTok + `' AND revoked_at IS NOT NULL`:                                   1,
-		`SELECT COUNT(*) FROM access_tokens WHERE id = '` + agAppTok + `' AND revoked_at IS NOT NULL`:                                     1,
-		`SELECT COUNT(*) FROM oauth_grants WHERE id = '` + agOdd + `' AND revoked_at IS NOT NULL AND scope = 'mcp'`:                       1,
-		`SELECT COUNT(*) FROM oauth_grants WHERE id = '` + agOddApp + `' AND revoked_at IS NOT NULL AND scope = 'mcp'`:                    1,
-		`SELECT COUNT(*) FROM access_tokens WHERE id = '` + agOddTok + `' AND revoked_at IS NOT NULL`:                                     1,
-		`SELECT COUNT(*) FROM oauth_authorization_codes WHERE code_hash = 'app-code'`:                                                     0,
-		`SELECT COUNT(*) FROM oauth_authorization_codes WHERE code_hash = 'plain-code' AND scope = 'read' AND approval_id IS NULL`:        1,
+		`SELECT COUNT(*) FROM oauth_grants WHERE id = '` + agMCP + `' AND revoked_at IS NULL AND scope = 'mcp' AND approval_id IS NULL`:    1,
+		`SELECT COUNT(*) FROM oauth_grants WHERE id = '` + agRead + `' AND revoked_at IS NULL AND scope = 'read' AND approval_id IS NULL`:  1,
+		`SELECT COUNT(*) FROM oauth_grants WHERE id = '` + agWrite + `' AND revoked_at IS NOT NULL AND scope = 'read'`:                     1,
+		`SELECT COUNT(*) FROM oauth_grants WHERE id = '` + agDeadWrite + `' AND revoked_at = '2026-12-02 10:00:00' AND scope = 'read'`:     1,
+		`SELECT COUNT(*) FROM oauth_grants WHERE id = '` + agAppRead + `' AND revoked_at IS NOT NULL AND scope = 'read'`:                   1,
+		`SELECT COUNT(*) FROM oauth_grants WHERE scope NOT IN ('mcp', 'read') OR approval_id IS NOT NULL`:                                  0,
+		`SELECT COUNT(*) FROM access_tokens WHERE id = '` + agMCPTok + `' AND revoked_at IS NULL`:                                          1,
+		`SELECT COUNT(*) FROM access_tokens WHERE id = '` + agReadTok + `' AND revoked_at IS NULL`:                                         1,
+		`SELECT COUNT(*) FROM access_tokens WHERE id = '` + agWriteTok + `' AND revoked_at IS NOT NULL`:                                    1,
+		`SELECT COUNT(*) FROM access_tokens WHERE id = '` + agAppTok + `' AND revoked_at IS NOT NULL`:                                      1,
+		`SELECT COUNT(*) FROM oauth_grants WHERE id = '` + agOdd + `' AND revoked_at IS NOT NULL AND scope = 'mcp'`:                        1,
+		`SELECT COUNT(*) FROM oauth_grants WHERE id = '` + agOddApp + `' AND revoked_at IS NOT NULL AND scope = 'mcp'`:                     1,
+		`SELECT COUNT(*) FROM access_tokens WHERE id = '` + agOddTok + `' AND revoked_at IS NOT NULL`:                                      1,
+		`SELECT COUNT(*) FROM oauth_authorization_codes WHERE code_hash = 'app-code'`:                                                      0,
+		`SELECT COUNT(*) FROM oauth_authorization_codes WHERE code_hash = 'plain-code' AND scope = 'read' AND approval_id IS NULL`:         1,
+		`SELECT COUNT(*) FROM oauth_grants WHERE id = '` + agAppMCP + `' AND revoked_at IS NULL AND scope = 'mcp' AND approval_id IS NULL`: 1,
+		`SELECT COUNT(*) FROM access_tokens WHERE id = '` + agAppMCPTok + `' AND revoked_at IS NULL`:                                       1,
+		`SELECT COUNT(*) FROM oauth_authorization_codes WHERE code_hash = 'app-mcp-code' AND scope = 'mcp' AND approval_id IS NULL`:        1,
 	} {
 		if n := count(q); n != want {
 			t.Errorf("%s = %d, want %d", q, n, want)
