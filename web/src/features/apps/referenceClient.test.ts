@@ -308,12 +308,14 @@ describe('connectEconumoFrame', () => {
     expect(f.postedOfType('launcher')).toHaveLength(0)
   })
 
-  test('setLauncherText rejects with the status when the server refuses the text', async () => {
+  test('setLauncherText rejects with the status, no code and the field errors when the server refuses the text', async () => {
     const f = fakeFrame()
-    const fetch = vi.fn(async () => new Response(JSON.stringify({ success: false, message: 'Too long', code: 400, errors: {} }), { status: 400 }))
+    const errors = { text: ['This value is too long. It should have 40 characters or less.'] }
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ success: false, message: 'Form validation error', code: 400, errors }), { status: 400 }))
     const frame = connectEconumoFrame({ window: f.window, trustedIssuers: [ISSUER], fetch })
     f.send(INIT)
-    await expect(frame.setLauncherText({ issuer: ISSUER, access_token: 'eco_oat_a' }, 'x'.repeat(41))).rejects.toMatchObject({ message: 'http_400', description: 'Too long' })
+    await expect(frame.setLauncherText({ issuer: ISSUER, access_token: 'eco_oat_a' }, 'x'.repeat(41)))
+      .rejects.toMatchObject({ message: 'http_400', description: 'Form validation error', code: '', errors, retryAfter: undefined })
     expect(f.postedOfType('launcher')).toHaveLength(0)
   })
 
@@ -329,14 +331,6 @@ describe('connectEconumoFrame', () => {
     answer(new Response(JSON.stringify({ success: true, message: '', data: {} }), { status: 200 }))
     await done
     expect(f.postedOfType('launcher')).toHaveLength(1)
-  })
-
-  test('setLauncherText rejects with the messageCode of a coded refusal', async () => {
-    const f = fakeFrame()
-    const fetch = vi.fn(async () => new Response(JSON.stringify({ success: false, message: 'No', code: 400, errors: {}, messageCode: 'authserver.app_not_approved' }), { status: 400 }))
-    const frame = connectEconumoFrame({ window: f.window, trustedIssuers: [ISSUER], fetch })
-    f.send(INIT)
-    await expect(frame.setLauncherText({ issuer: ISSUER, access_token: 'eco_oat_a' }, 'x')).rejects.toMatchObject({ message: 'http_400', code: 'authserver.app_not_approved' })
   })
 
   const ASK = { system: 'Be brief.', prompt: 'Name a fruit.', schema: { name: 'reply', json: { type: 'object', properties: { fruit: { type: 'string' } }, required: ['fruit'], additionalProperties: false } } }
@@ -401,16 +395,34 @@ describe('connectEconumoFrame', () => {
       const fetch = vi.fn(async () => new Response(JSON.stringify(body), { status: 400 }))
       const frame = connectEconumoFrame({ window: f.window, trustedIssuers: [ISSUER], fetch })
       f.send(INIT)
-      await expect(call(frame)).rejects.toMatchObject({ message: 'http_400', description: 'AI is switched off for this account.', code: 'authserver.app_ai_off' })
+      await expect(call(frame)).rejects.toMatchObject({ message: 'http_400', description: 'AI is switched off for this account.', code: 'authserver.app_ai_off', errors: {}, retryAfter: undefined })
     })
 
-    test('rejects a 429 with http_429 and no code', async () => {
+    test('rejects a 429 with http_429, no code and the Retry-After seconds', async () => {
       const f = fakeFrame()
       const body = { success: false, message: 'Too many attempts. Try again later.', code: 429, errors: {} }
-      const fetch = vi.fn(async () => new Response(JSON.stringify(body), { status: 429 }))
+      const fetch = vi.fn(async () => new Response(JSON.stringify(body), { status: 429, headers: { 'Retry-After': '42' } }))
       const frame = connectEconumoFrame({ window: f.window, trustedIssuers: [ISSUER], fetch })
       f.send(INIT)
-      await expect(call(frame)).rejects.toMatchObject({ message: 'http_429', code: '' })
+      await expect(call(frame)).rejects.toMatchObject({ message: 'http_429', code: '', retryAfter: 42 })
+    })
+
+    test('rejects a validation refusal with its field errors', async () => {
+      const f = fakeFrame()
+      const errors = { prompt: ['This value should not be blank.'] }
+      const fetch = vi.fn(async () => new Response(JSON.stringify({ success: false, message: 'Validation failed', code: 400, errors }), { status: 400 }))
+      const frame = connectEconumoFrame({ window: f.window, trustedIssuers: [ISSUER], fetch })
+      f.send(INIT)
+      await expect(call(frame)).rejects.toMatchObject({ message: 'http_400', code: '', errors })
+    })
+
+    test('a network failure rejects with the fetch error itself', async () => {
+      const f = fakeFrame()
+      const failure = new TypeError('Failed to fetch')
+      const fetch = vi.fn(async () => { throw failure })
+      const frame = connectEconumoFrame({ window: f.window, trustedIssuers: [ISSUER], fetch })
+      f.send(INIT)
+      await expect(call(frame)).rejects.toBe(failure)
     })
 
     test('rejects a success that carries no answer with bad_response', async () => {

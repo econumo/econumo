@@ -75,7 +75,7 @@ unless `ECONUMO_APPS=true` (see Configuration switches below).
   stay), so they leave Connected apps and the grant cap at once. The granted set is read from the install row on
   every request, so `set-app-permissions` acts at once with no new token. Every session app
   route takes only a live `session` token (`IsLiveSession`, checked before the
-  disabled-server check); the three app-only routes take only an app grant's token.
+  disabled-server check); the five app-only routes take only an app grant's token.
 - Optional permissions: `set-app-permissions` (`{id, permissions, permission, on}`:
   `permissions` the list the screen showed, refused as changed when it is not the
   manifest's; `permission` ONE optional name the manifest asks for, `on` its new state)
@@ -151,11 +151,14 @@ unless `ECONUMO_APPS=true` (see Configuration switches below).
   model); then the body (whole body read under its cap plus one byte, trailing bytes
   included; decoder; `Validate()`); for `ask-ai` with a schema, `app_ai_unavailable` when
   the server has no JSON-schema support (`AppAI.Schemas`, the DSN's `json` flag) whatever
-  the schema looks like, and `ai.Schema.Check` only on a server that has it (target order;
-  until the fix wave the code checks the schema's form first); then `recheckAppAI` right
-  before the provider request (the same transaction again plus the user's `AIActive`:
-  `app_ai_not_approved` or `app_ai_off`); then the provider (`app_ai_failed`, or
-  `app_ai_unavailable` for a 400 to a schema-carrying request). Every coded refusal is a
+  the schema's form (its name and size are already validated), and `ai.Schema.Check` only
+  on a server that has it; then `recheckAppAI` right before the provider request (the same
+  transaction again plus the user's `AIActive`: `app_ai_not_approved` or `app_ai_off`); then
+  the provider (`app_ai_failed`, or `app_ai_unavailable` for ANY provider 400 to a
+  schema-carrying request: the client cannot tell a refused schema from, say, a prompt over
+  the context window, so the app reads it as unavailable for that request alone). A body
+  read error (not an oversize) is a static validation error on `body`: the error text names
+  the client's address and reaches neither the answer nor the access log. Every coded refusal is a
   fieldless 400 with `messageCode`; validation errors have the static `Msg` "Validation
   failed" and their detail in the field errors only, so the access log holds no content.
 - No provider call inside a transaction or under a lock; the provider gets a context of its
@@ -174,7 +177,9 @@ unless `ECONUMO_APPS=true` (see Configuration switches below).
   ignored. Audit: subject `ai`, verbs `asked` / `decided`, kind write.
 - SPA: `init.ai {ask, decisions}` (`AppFrameHost.initAi`): `ai` granted, `AI_ENABLED` /
   `AI_DECISIONS_ENABLED`, user data loaded and `userAiActive`. Computed when the frame
-  starts: a grant change restarts the frame (`liveBinding` compares the granted set), a
+  starts, so for an app granted `ai` on a server with AI the host shows its loader instead
+  of mounting the frame until the user query has data (after a cache-busting release the
+  user may load after the frame would start); a failed user load starts it with AI off: a grant change restarts the frame (`liveBinding` compares the granted set), a
   change of the user's AI option or of the server does not. Switching `ai` on fires
   `appAppAiAllowed`.
 

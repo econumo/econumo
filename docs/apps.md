@@ -631,10 +631,12 @@ The answer is `{"success": true, "message": "", "data": {"text": "…"}}`.
   `format`. A schema outside it is a validation error on the `schema` field naming where it
   leaves the subset.
 - A schema is never dropped: on a server that cannot enforce reply schemas (the operator's
-  AI address has no JSON-schema support), a request with a `schema` answers
-  `authserver.app_ai_unavailable` whatever the schema looks like, and the schema's form is
-  checked only on a server that supports schemas. A schema the provider refuses answers
-  `authserver.app_ai_unavailable` too, and a reply that is not valid JSON
+  AI address has no JSON-schema support), a request with a schema with a valid name and size
+  answers `authserver.app_ai_unavailable`, and the schema's form is checked only on a server
+  that supports schemas. When the provider refuses a request that carries a schema, it
+  answers `authserver.app_ai_unavailable` too, for that request alone: any provider refusal
+  of such a request reads this way, a schema the provider will not take as much as a prompt
+  over the model's context window. A reply that is not valid JSON answers
   `authserver.app_ai_failed`. Without a schema, ask for JSON in the prompt and parse it
   yourself.
 
@@ -688,7 +690,7 @@ instead):
 | 402 | the user's account is read-only | hide AI until the next start |
 | `authserver.app_ai_not_approved` | the user has not granted `ai` (left off or switched off), or the app is not official | offer the feature only when `init.permissions` has `ai`; tell the user they can switch AI on in the app's settings in Econumo |
 | 429 `"Too many attempts. Try again later."` | over 20 calls a minute or 300 a day for this user and app, both routes together | wait for `Retry-After`; do not retry in a loop |
-| `authserver.app_ai_unavailable` | the server has no model for this kind of call, or cannot enforce the reply schema | hide the feature; without a schema it will not work later either until the operator changes the server |
+| `authserver.app_ai_unavailable` | the server has no model for this kind of call or cannot enforce reply schemas, or the provider refused this request with a schema | hide the feature only when `init.ai` says false or a request without a schema gets it too; a request with a schema may get it for that request alone (see Asking) |
 | validation error | the body breaks a rule above (`errors` names the field) | fix the request |
 | `authserver.app_ai_off` | the user's own AI switch is off (checked right before the provider is called) | tell the user AI is off in their Econumo settings |
 | `authserver.app_ai_failed` | the provider failed, timed out, or answered unusably | let the user try again later |
@@ -703,9 +705,12 @@ instead):
 
 The reference client's `frame.askAI(tokens, { system, prompt, schema })` and
 `frame.makeAIDecision(tokens, { state, questions })` post with the app's own token to the
-issuer `tokens` came from (rejecting with `issuer_mismatch` and sending nothing otherwise),
-and reject a refusal with `Error('http_<status>')` carrying `.description` (the message) and
-`.code` (the `messageCode`, empty when there is none):
+issuer `tokens` came from (rejecting with `issuer_mismatch` and sending nothing otherwise).
+An answer other than 2xx rejects with `Error('http_<status>')` carrying `.description` (the
+message), `.code` (the `messageCode`, empty when there is none), `.errors` (the field errors,
+`{}` when there are none) and `.retryAfter` (the seconds of a 429's `Retry-After`, otherwise
+`undefined`). A 200 without the expected `text` or `answers` rejects with
+`Error('bad_response')`, and a network failure with `fetch`'s own error:
 
 ```js
 const info = await frame.init

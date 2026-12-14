@@ -27,7 +27,8 @@ in the root `CLAUDE.md`. Which routes an `app` or `read` token may call: `embedd
 - **App-only routes**: `apps/set-app-launcher`, `send-app-notification`,
   `clear-app-notification`, `ask-ai` and `make-ai-decision` take only an embedded app's own
   token; a session, any PAT, an `mcp` or a redirect-flow `read` token gets the frozen 401
-  (`AppOnly` in `middleware.AppAccessRoutes`; `embedded-apps.md`).
+  (`AppOnly` in `middleware.AppAccessRoutes`; `embedded-apps.md`). `scope=ai` (like every
+  app permission) is refused with `invalid_scope` in the redirect flow.
 - **`Idempotency-Key`** (`internal/web/middleware/idempotency.go`): the SPA sends a UUIDv7 on
   every `POST`. The server checks the table BEFORE the handler and records the key inside the
   request's own DB transaction. A replay answers HTTP 409 with `common.operation_locked` and

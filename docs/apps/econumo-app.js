@@ -203,10 +203,6 @@ export function connectEconumoFrame(opts = {}) {
     }
   }
 
-  // Both attempts stay open until the call settles: the shell ignores a second
-  // authorize while the first is still in flight, so the first one's code may
-  // be the only answer. Each code is bound to its own verifier, which never
-  // leaves this document's memory.
   // A token goes only to the instance that issued it: an app framed by
   // another instance must not hand that instance this one's token.
   async function appCall(tokens, route, body) {
@@ -228,11 +224,18 @@ export function connectEconumoFrame(opts = {}) {
       const err = new Error(`http_${res.status}`)
       err.description = isRecord(json) && typeof json.message === 'string' ? json.message : ''
       err.code = isRecord(json) && typeof json.messageCode === 'string' ? json.messageCode : ''
+      err.errors = isRecord(json) && isRecord(json.errors) ? json.errors : {}
+      const retryAfter = res.headers?.get('Retry-After') ?? ''
+      err.retryAfter = /^\d+$/.test(retryAfter) ? Number(retryAfter) : undefined
       throw err
     }
     return isRecord(json) ? json.data : undefined
   }
 
+  // Both attempts stay open until the call settles: the shell ignores a second
+  // authorize while the first is still in flight, so the first one's code may
+  // be the only answer. Each code is bound to its own verifier, which never
+  // leaves this document's memory.
   function requestCode(info, timeoutMs) {
     return new Promise((resolve, reject) => {
       let timer = null

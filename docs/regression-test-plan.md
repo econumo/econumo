@@ -6486,6 +6486,9 @@ switch (Settings > Profile) is on unless an item says otherwise.
       app answers 200 with a text, an ask with a schema answers 200 with a JSON `text`
       following it, and a decision with a `yesno` and a `choice` question answers 200 with
       one answer per question id.
+- [ ] With AI on for the app, clear the site's storage (or open it for the first time after a
+      new release) and open the app's page directly: the loader shows until the profile has
+      loaded, then the app starts with `init.ai` `{ask: true, decisions: true}`.
 - [ ] Switching it off again in the popup: the app restarts with `init.ai` false, and an ask
       or a decision made with the token it held before answers 400
       `authserver.app_ai_not_approved`. No approval screen shows at any point.
@@ -6530,8 +6533,9 @@ switch (Settings > Profile) is on unless an item says otherwise.
       AI").
 - [ ] 📱 Settings > Profile > Security > Activity lists the app's calls as "AI: asked" and
       "AI: decided" under the app's name (repeats within a minute as "AI: asked 3 times"),
-      with "Refused" under refused ones; no prompt, question or answer text appears anywhere
-      on the page, and the server log has none of it either.
+      with "Refused" under refused ones (a provider failure, `authserver.app_ai_failed`, is
+      an HTTP 400 and shows as refused too); no prompt, question or answer text appears
+      anywhere on the page, and the server log has none of it either.
 
 ## 13. Cross-cutting & platform
 

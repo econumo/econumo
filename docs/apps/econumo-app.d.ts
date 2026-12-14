@@ -45,13 +45,18 @@ export type EconumoAIAnswer =
   | { type: 'none' }
 
 /**
- * How an app call rejects when the server refuses it: message is http_<status>, description
- * the envelope's message, code its messageCode (for example authserver.app_ai_off), empty
- * when the answer has none (a 429, a validation error, set-app-launcher's refusals).
+ * How an app call rejects when the server answers non-2xx: message is http_<status>,
+ * description the envelope's message, code its messageCode (for example
+ * authserver.app_ai_off), empty when the answer has none (a 429, a validation error,
+ * set-app-launcher's refusals). errors is the envelope's field errors ({} when absent),
+ * retryAfter the seconds of the Retry-After header (a 429), undefined without one.
+ * A network failure rejects with fetch's own TypeError instead.
  */
 export interface EconumoCallError extends Error {
   description: string
   code: string
+  errors: Record<string, string[]>
+  retryAfter?: number
 }
 
 export interface EconumoAuthorization {
@@ -95,15 +100,15 @@ export interface EconumoFrame {
    * token (every device, on the shell's next list refresh) and, once it is stored, posts
    * the launcher message (this tab, at once). Rejects with Error('issuer_mismatch'), sending nothing, when the
    * tokens were issued by another instance than the one framing the app now, and with
-   * Error('http_<status>') (an EconumoCallError), posting nothing, when the server refuses
-   * the text.
+   * Error('http_<status>') (an EconumoCallError), posting nothing, when the server answers
+   * non-2xx.
    */
   setLauncherText(tokens: Pick<EconumoTokens, 'issuer' | 'access_token'>, text: string): Promise<void>
   /**
    * Waits for init, then posts to ask-ai with the app's own access token and resolves with the
    * model's text (with a schema, the JSON document as a string). Rejects with
    * Error('issuer_mismatch'), sending nothing, as setLauncherText does; with an
-   * EconumoCallError when the server refuses or the call fails (code authserver.app_ai_*);
+   * EconumoCallError when the server answers non-2xx (code authserver.app_ai_* when coded);
    * with Error('bad_response') when a 200 does not carry text.
    */
   askAI(
