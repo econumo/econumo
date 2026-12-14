@@ -86,9 +86,12 @@ export function CategoriesStep({
   const live = existing.filter((c) => !c.archived)
   const [stored, setRows] = useState<CategoryRow[]>(() => {
     // a draft from before rows could be removed kept unticked rows as `checked: false`
-    // rows come back as they were: a name an existing category already has is left out on
-    // submit, and one an archived category has restores it, as before the reload
-    if (initialForm) return initialForm.rows
+    // a live category of the same name created meanwhile (an import) takes the row's place; a
+    // row named like an archived one stays, to restore it on submit
+    if (initialForm) {
+      const liveNames = new Set(live.map((c) => nameKey(c.type, c.name)))
+      return initialForm.rows.filter((r) => !liveNames.has(nameKey(r.type, labelled(r, t).name)))
+    }
     const kept = (initialRows ?? []).filter((r) => (r as { checked?: boolean }).checked !== false)
     const seeded = kept.filter((r) => !taken.has(nameKey(r.type, labelled(r, t).name)))
     if (initialRows && initialRows.length > 0) return seeded
@@ -193,22 +196,20 @@ export function CategoriesStep({
     touch(key)
     setDrafts((prev) => ({ ...prev, [type]: '' }))
   }
-  // text a reload left under Add your own is added as though the field had lost focus, so a
-  // Save and continue right away keeps it
-  const flushed = useRef(false)
-  useEffect(() => {
-    if (flushed.current) return
-    flushed.current = true
-    addDraft('expense')
-    addDraft('income')
-    // once, with the text the form was seeded with
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+
+  // Text still under Add your own (a reload leaves it there, unfocused) is saved like a row
+  // added from it, so Save and continue never drops what the field shows.
+  const [pendingKeys] = useState(() => ({ expense: uuidv7(), income: uuidv7() }))
+  const typedRows = (['expense', 'income'] as const).flatMap((type): CategoryRow[] => {
+    const name = drafts[type].trim()
+    return name === '' ? [] : [{ key: pendingKeys[type], name, type, icon: defaultCategoryIcon }]
+  })
+  const submitted = [...rows, ...typedRows]
 
   // a blank row or a second row of the same name is left out
   const normalized = () => {
     const seen = new Set(taken)
-    return rows.flatMap((r) => {
+    return submitted.flatMap((r) => {
       const name = r.name.trim()
       const id = nameKey(r.type, name)
       if (name === '' || seen.has(id)) return []
@@ -217,9 +218,9 @@ export function CategoriesStep({
     })
   }
 
-  const invalidName = new Set(rows.filter((r) => r.name.trim() !== '' && !nameLengthValid(r.name)).map((r) => r.key))
+  const invalidName = new Set(submitted.filter((r) => r.name.trim() !== '' && !nameLengthValid(r.name)).map((r) => r.key))
   // a renamed row that names an archived category restores it on submit
-  const revived = new Set(rows.flatMap((r) => (r.name.trim() === '' ? [] : [archivedNamed(r.type, r.name.trim())?.id ?? []].flat())))
+  const revived = new Set(submitted.flatMap((r) => (r.name.trim() === '' ? [] : [archivedNamed(r.type, r.name.trim())?.id ?? []].flat())))
   const finallyArchived = (c: ExistingCategory) => isArchived(c) && !revived.has(c.id)
   const keptExisting = existing.filter((c) => !finallyArchived(c)).length
   const canContinue = !pending && invalidName.size === 0 && keptExisting + normalized().length > 0

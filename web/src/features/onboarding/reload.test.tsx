@@ -109,10 +109,9 @@ describe('Categories after a reload', () => {
     for (const button of screen.getAllByRole('button', { name: /^Remove / })) await user.click(button)
     await user.type(within(screen.getByTestId('group-income')).getByPlaceholderText('Add your own'), 'Tips')
     const onContinue = reload()
-    // the text left in the field becomes its row, as though the field had lost focus
-    expect(screen.getAllByTestId('category-row')).toHaveLength(1)
-    expect(screen.getByDisplayValue('Tips')).toBeInTheDocument()
-    expect(within(screen.getByTestId('group-income')).getByPlaceholderText('Add your own')).toHaveValue('')
+    // the text stays in the field to finish typing, and Save and continue saves it as a row
+    expect(screen.queryAllByTestId('category-row')).toHaveLength(0)
+    expect(within(screen.getByTestId('group-income')).getByPlaceholderText('Add your own')).toHaveValue('Tips')
     await user.click(screen.getByRole('button', { name: 'Save and continue' }))
     expect((onContinue.mock.calls[0][0] as CategoryRow[]).map((r) => r.name)).toEqual(['Tips'])
   })
