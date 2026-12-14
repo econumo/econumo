@@ -14,7 +14,6 @@ const INIT = {
   language: 'en',
   theme: 'light',
   timezone: 'Europe/Berlin',
-  permissions: ['read'],
 }
 
 type Listener = (event: unknown) => void
@@ -99,46 +98,6 @@ describe('connectEconumoFrame', () => {
     await expect(frame.init).resolves.toMatchObject({ issuer: ISSUER, clientId: 'client-1' })
     vi.advanceTimersByTime(5000)
     expect(f.postedOfType('ready')).toHaveLength(1)
-  })
-
-  test('init returns the granted permissions', async () => {
-    const f = fakeFrame()
-    const frame = connectEconumoFrame({ window: f.window })
-    f.send({ ...INIT, permissions: ['read', 'notifications'] })
-    await expect(frame.init).resolves.toEqual({
-      issuer: ISSUER,
-      clientId: 'client-1',
-      userId: 'user-1',
-      path: '/start',
-      language: 'en',
-      theme: 'light',
-      timezone: 'Europe/Berlin',
-      permissions: ['read', 'notifications'],
-    })
-  })
-
-  test('an init without permissions reads as none granted', async () => {
-    const f = fakeFrame()
-    const frame = connectEconumoFrame({ window: f.window })
-    const { permissions: _, ...withoutPermissions } = INIT
-    f.send(withoutPermissions)
-    await expect(frame.init).resolves.toMatchObject({ permissions: [] })
-  })
-
-  test.each([
-    { permissions: 'read' },
-    { permissions: null },
-    { permissions: { 0: 'read' } },
-    { permissions: [1] },
-    { permissions: ['read', null] },
-  ])('an init with the permissions $permissions is ignored', async ({ permissions }) => {
-    const f = fakeFrame()
-    const frame = connectEconumoFrame({ window: f.window })
-    const seen = vi.fn()
-    void frame.init.then(seen)
-    f.send({ ...INIT, permissions })
-    await Promise.resolve()
-    expect(seen).not.toHaveBeenCalled()
   })
 
   test('init from the parent pins the shell origin; a later message from another origin is ignored', async () => {
