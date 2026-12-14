@@ -43,6 +43,11 @@ export const queryKeys = {
   importBridges: (apiBase: string) => ['importBridges', apiBase] as const,
   notificationSettings: ['notificationSettings'] as const,
   notifications: ['notifications'] as const,
+  apps: ['apps'] as const,
+  appNotifications: ['appNotifications'] as const,
+  // queryPersist never stores this root.
+  auditEventsAll: ['auditEvents'] as const,
+  auditEvents: (appId: string | null) => ['auditEvents', appId] as const,
 }
 
 export const TEN_MINUTES = 10 * 60_000

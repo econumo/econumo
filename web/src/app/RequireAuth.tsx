@@ -13,8 +13,8 @@ export function RequireAuth() {
   const location = useLocation()
   const { locked } = useAppLock()
   if (!getToken()) {
-    // An app's authorization request must survive the sign-in; the helper
-    // accepts only the consent route and ignores every other path.
+    // An authorization request and an app's deep link must survive the
+    // sign-in; the helper accepts only those and ignores every other path.
     rememberPostLoginRedirect(location.pathname + location.search)
     return <Navigate to={hasDesktopProfiles() ? RouterPage.PROFILES : RouterPage.LOGIN} replace />
   }

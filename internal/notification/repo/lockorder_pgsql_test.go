@@ -42,6 +42,36 @@ func TestRepo_RekeyConflictTakesDeliveriesBeforeNotifications(t *testing.T) {
 	})
 }
 
+// An uninstall, a client delete or a reclaim deletes the app's rows while the
+// dispatcher may hold one of their deliveries.
+func TestAppCleanupLocksDeliveriesBeforeNotifications(t *testing.T) {
+	for name, del := range map[string]func(context.Context, env, appPair) error{
+		"by client and user": func(ctx context.Context, e env, p appPair) error {
+			return e.repo.DeleteAppByClient(ctx, p.client, &p.user)
+		},
+		"by client": func(ctx context.Context, e env, p appPair) error {
+			return e.repo.DeleteAppByClient(ctx, p.client, nil)
+		},
+		"by user": func(ctx context.Context, e env, p appPair) error {
+			return e.repo.DeleteAppByUser(ctx, p.user)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t)
+			p := installedApp(t, e, e.userID)
+			n := e.appNotification(p, "k1", "Hello", "")
+			lockDeliveryFirst(t, e, n, func(ctx context.Context) error { return e.repo.InsertApp(ctx, n) },
+				func(ctx context.Context) error { return del(ctx, e, p) })
+			if _, _, ok := e.deliveryState(t, n.ID); ok {
+				t.Fatal("delivery kept after the delete")
+			}
+			if exists(t, e, n.ID) {
+				t.Fatal("the app notification is still there")
+			}
+		})
+	}
+}
+
 func TestRepo_DeleteForUserWipeTakesDeliveriesBeforeNotifications(t *testing.T) {
 	t.Run("the user's own warning", func(t *testing.T) {
 		e := newEnv(t)

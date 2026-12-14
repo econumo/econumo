@@ -1,14 +1,15 @@
 import { useRef, useState, type ReactNode } from 'react'
-import { ArrowDownUp, GripVertical, MoreVertical, Plus, Search } from 'lucide-react'
+import { ArrowDownUp, Plus, Search } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { compareNames } from '@/lib/collate'
 import { Button } from '@/components/ui/button'
 import { SearchInput } from '@/components/SearchInput'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { RowActionsMenu, RowActionsSheet, type RowAction } from '@/components/RowActions'
+import { rowSheetTrigger } from '@/components/rowSheetTrigger'
 import { Switch } from '@/components/ui/switch'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { InfoBox } from '@/components/InfoBox'
-import { ResponsiveDialog } from '@/components/ResponsiveDialog'
+import { DragGrip, listRowClass } from '@/components/ListRow'
 import { EntityIcon } from '@/components/EntityIcon'
 import { SortDialog } from '@/components/SortDialog'
 import { SortableList, type SortableHandleProps } from '@/components/SortableList'
@@ -29,14 +30,7 @@ export interface ClassificationItem {
   icon?: string
 }
 
-export interface RowAction {
-  label: string
-  destructive?: boolean
-  disabled?: boolean
-  /** tooltip, e.g. why a disabled action is unavailable */
-  title?: string
-  onSelect: () => void
-}
+export type { RowAction }
 
 export interface RowSwitchState {
   checked: boolean
@@ -304,30 +298,26 @@ export function ClassificationList<T extends ClassificationItem>({
     </label>
   ) : null
 
+  const actionsFor = (item: T): RowAction[] => {
+    const only = rowActions?.(item)
+    const actions = only ?? [
+      { label: t('common.button.edit.label'), onSelect: () => onEdit(item) },
+      ...(extraActions?.(item) ?? []),
+      { label: t('common.button.delete.label'), destructive: true, onSelect: () => setDeleteTarget(item) },
+    ]
+    return actions.map((action) => ({ ...action, disabled: action.disabled || !online }))
+  }
+
   const renderRow = (item: T, handle?: SortableHandleProps) => {
     const actionable = hasActions?.(item) ?? true
     const rowSwitchState = switchFor(item)
     return (
       <div
-        className={`flex items-center rounded-md px-1 ${
-          isCompact
-            ? `gap-3 py-3 ${actionable ? 'active:bg-accent' : ''}`
-            : `gap-2 py-1.5 ${actionable ? 'cursor-pointer hover:bg-accent' : ''}`
-        }`}
+        className={listRowClass(isCompact, actionable)}
         onClick={actionable ? () => (isCompact ? setSheetItem(item) : setOpenMenuId(item.id)) : undefined}
+        {...(actionable && isCompact ? rowSheetTrigger(`actions ${item.name}`, () => setSheetItem(item)) : {})}
       >
-        {handle ? (
-          <button
-            type="button"
-            aria-label={`drag ${item.name}`}
-            className="cursor-grab touch-none text-muted-foreground"
-            onClick={(e) => e.stopPropagation()}
-            {...handle.attributes}
-            {...(handle.listeners ?? {})}
-          >
-            <GripVertical className="size-4" />
-          </button>
-        ) : null}
+        {handle ? <DragGrip label={`drag ${item.name}`} handle={handle} /> : null}
         {showIcon ? <EntityIcon name={item.icon} className={`text-base ${iconClassName?.(item) ?? 'text-muted-foreground'}`} /> : null}
         <span className="flex min-w-0 flex-1 flex-col">
           <span className={`truncate text-sm ${item.isArchived === 1 ? 'text-muted-foreground' : ''}`} title={item.name}>
@@ -351,51 +341,12 @@ export function ClassificationList<T extends ClassificationItem>({
           />
         ) : null}
         {actionable && !isCompact ? (
-          <DropdownMenu open={openMenuId === item.id} onOpenChange={(open) => setOpenMenuId(open ? item.id : null)}>
-            <DropdownMenuTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                aria-label={`actions ${item.name}`}
-                onClick={(e) => e.stopPropagation()}
-              >
-                <MoreVertical className="size-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            {/* portaled content still bubbles React clicks to the row — don't reopen the menu */}
-            <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
-              {(() => {
-                const only = rowActions?.(item)
-                if (only) {
-                  return only.map((action) => (
-                    <DropdownMenuItem
-                      key={action.label}
-                      variant={action.destructive ? 'destructive' : undefined}
-                      disabled={action.disabled || !online}
-                      title={action.title}
-                      onSelect={action.onSelect}
-                    >
-                      {action.label}
-                    </DropdownMenuItem>
-                  ))
-                }
-                return (
-                  <>
-                    <DropdownMenuItem disabled={!online} onSelect={() => onEdit(item)}>{t('common.button.edit.label')}</DropdownMenuItem>
-                    {extraActions?.(item).map((action) => (
-                      <DropdownMenuItem key={action.label} variant={action.destructive ? 'destructive' : undefined} disabled={!online} onSelect={action.onSelect}>
-                        {action.label}
-                      </DropdownMenuItem>
-                    ))}
-                    <DropdownMenuItem variant="destructive" disabled={!online} onSelect={() => setDeleteTarget(item)}>
-                      {t('common.button.delete.label')}
-                    </DropdownMenuItem>
-                  </>
-                )
-              })()}
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <RowActionsMenu
+            label={`actions ${item.name}`}
+            open={openMenuId === item.id}
+            onOpenChange={(open) => setOpenMenuId(open ? item.id : null)}
+            actions={actionsFor(item)}
+          />
         ) : null}
       </div>
     )
@@ -477,62 +428,7 @@ export function ClassificationList<T extends ClassificationItem>({
       )}
 
       {/* compact tap-on-row action sheet */}
-      <ResponsiveDialog open={sheetItem !== null} onOpenChange={(open) => !open && setSheetItem(null)} title={sheetItem?.name ?? ''}>
-        <div className="flex flex-col gap-2 [&_button]:h-11">
-          {(() => {
-            const only = sheetItem ? rowActions?.(sheetItem) : undefined
-            const actionButton = (action: RowAction) => (
-              <Button
-                key={action.label}
-                type="button"
-                variant="outline"
-                disabled={action.disabled || !online}
-                title={action.title}
-                className={action.destructive ? 'text-destructive hover:text-destructive' : undefined}
-                onClick={() => {
-                  action.onSelect()
-                  setSheetItem(null)
-                }}
-              >
-                {action.label}
-              </Button>
-            )
-            if (only) {
-              return only.map(actionButton)
-            }
-            return (
-              <>
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={!online}
-                  onClick={() => {
-                    if (sheetItem) {
-                      onEdit(sheetItem)
-                    }
-                    setSheetItem(null)
-                  }}
-                >
-                  {t('common.button.edit.label')}
-                </Button>
-                {sheetItem ? extraActions?.(sheetItem).map(actionButton) : null}
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="text-destructive hover:text-destructive"
-                  disabled={!online}
-                  onClick={() => {
-                    setDeleteTarget(sheetItem)
-                    setSheetItem(null)
-                  }}
-                >
-                  {t('common.button.delete.label')}
-                </Button>
-              </>
-            )
-          })()}
-        </div>
-      </ResponsiveDialog>
+      <RowActionsSheet title={sheetItem?.name ?? ''} actions={sheetItem ? actionsFor(sheetItem) : null} onClose={() => setSheetItem(null)} />
 
       {onMove && onSort ? (
         <SortDialog

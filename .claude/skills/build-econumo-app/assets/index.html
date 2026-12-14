@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Example app</title>
+<style>
+  :root { color-scheme: light; --bg: #fff; --fg: #1d1d1f; --muted: #666; }
+  [data-theme="dark"] { color-scheme: dark; --bg: #16181d; --fg: #e8e8ea; --muted: #9a9aa2; }
+  body { font: 15px/1.45 system-ui, sans-serif; margin: 0; padding: 16px; background: var(--bg); color: var(--fg); }
+  #view { color: var(--muted); }
+</style>
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+  <p id="status">Connecting...</p>
+  <p id="view"></p>
+  <ul id="accounts"></ul>
+  <p><a href="/" data-route>Home</a> | <a href="/details" data-route>Details</a></p>
+</body>
+</html>

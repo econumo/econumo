@@ -1,4 +1,4 @@
-import { getSessionUserId, getToken, hasToken, rememberSessionUser, setSignInListener, setToken, removeToken, getItem, setItem } from './storage'
+import { getLastSessionUserId, getSessionUserId, getToken, hasToken, rememberSessionUser, setSignInListener, setToken, removeToken, getItem, setItem } from './storage'
 
 beforeEach(() => localStorage.clear())
 
@@ -39,6 +39,17 @@ describe('session user', () => {
     expect(getSessionUserId()).toBe('u1')
     removeToken()
     expect(getSessionUserId()).toBeNull()
+  })
+
+  it('the tab\'s last user follows each sign-in and outlives the session', () => {
+    sessionStorage.clear()
+    setToken('abc', 'u1')
+    removeToken()
+    expect(getLastSessionUserId()).toBe('u1')
+    setToken('def', 'u2')
+    expect(getLastSessionUserId()).toBe('u2')
+    setToken('ghi')
+    expect(getLastSessionUserId()).toBeNull()
   })
 
   it('a token stored without a user forgets the previous session\'s user', () => {

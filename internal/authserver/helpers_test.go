@@ -29,16 +29,50 @@ type fakeCreds struct {
 	deadTokens map[vo.Id]bool
 	purged     []time.Time
 	scopes     map[string]model.TokenScope // issued token -> scope
+	// liveSessions holds the token ids IsLiveSession accepts.
+	liveSessions map[vo.Id]bool
+	// onLock runs inside LockForOAuth, like a reclaim committing just before.
+	onLock func(ctx context.Context)
+	// oauthTokens maps the live OAuth token ids OAuthTokenGrant accepts to their
+	// user and grant.
+	oauthTokens map[vo.Id]fakeOAuthToken
 }
 
-func (f *fakeCreds) LockForOAuth(_ context.Context, u vo.Id) (int64, error) {
+type fakeOAuthToken struct{ user, grant vo.Id }
+
+func (f *fakeCreds) addOAuthToken(user, token, grant vo.Id) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.oauthTokens == nil {
+		f.oauthTokens = map[vo.Id]fakeOAuthToken{}
+	}
+	f.oauthTokens[token] = fakeOAuthToken{user, grant}
+}
+
+func (f *fakeCreds) OAuthTokenGrant(_ context.Context, userID, tokenID vo.Id) (vo.Id, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	t, ok := f.oauthTokens[tokenID]
+	if !ok || !t.user.Equal(userID) {
+		return vo.Id{}, false, nil
+	}
+	return t.grant, true, nil
+}
+
+func (f *fakeCreds) LockForOAuth(ctx context.Context, u vo.Id) (int64, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.locked = append(f.locked, u)
+	if f.onLock != nil {
+		f.onLock(ctx)
+	}
 	return f.gen, nil
 }
 func (f *fakeCreds) IsTokenLive(_ context.Context, _, tokenID vo.Id) (bool, error) {
 	return !f.deadTokens[tokenID], nil
+}
+func (f *fakeCreds) IsLiveSession(_ context.Context, _, tokenID vo.Id) (bool, error) {
+	return f.liveSessions[tokenID], nil
 }
 func (f *fakeCreds) PurgeDeadOAuthTokens(_ context.Context, cutoff time.Time) (int64, error) {
 	f.purged = append(f.purged, cutoff)

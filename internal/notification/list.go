@@ -177,40 +177,108 @@ func notificationNotFound() error {
 	return &errs.ValidationError{Msg: "This notification no longer exists.", MsgCode: errs.CodeNotificationNotFound}
 }
 
-// Dismiss hides one of the caller's warnings for good. Only the notification
-// row is locked and written: the dispatcher locks a delivery before its
-// notification, so touching deliveries here would invert that order. A pending
-// delivery of a dismissed row is skipped by the dispatcher's claim check. A
-// candidate was never shown, so it reads as not found.
-func (s *Service) Dismiss(ctx context.Context, userID vo.Id, req model.DismissNotificationRequest) (*struct{}, error) {
+// Dismiss hides one of the caller's notifications for good. Only the
+// notification row is written and no delivery is touched: the dispatcher
+// locks a delivery before its notification, so touching deliveries here would
+// invert that order. A pending delivery of a dismissed row is skipped by the
+// dispatcher's claim check. A candidate was never shown, so it reads as not
+// found.
+func (s *Service) Dismiss(ctx context.Context, userID, tokenID vo.Id, req model.DismissNotificationRequest) (*struct{}, error) {
 	id, err := vo.ParseId(req.Id)
 	if err != nil {
 		return nil, notificationNotFound()
 	}
-	err = s.tx.WithTx(ctx, func(ctx context.Context) error {
-		if err := s.repo.LockRow(ctx, id); err != nil {
-			return err
-		}
-		n, err := s.repo.Get(ctx, id)
-		var nf *errs.NotFoundError
-		if errors.As(err, &nf) {
-			return notificationNotFound()
-		}
-		if err != nil {
-			return err
-		}
-		if !n.UserID.Equal(userID) || n.State == model.NotificationCandidate {
-			return notificationNotFound()
-		}
-		if n.State == model.NotificationDismissed {
-			return nil
-		}
-		n.State = model.NotificationDismissed
-		n.UpdatedAt = s.clock.Now().UTC().Truncate(time.Second)
-		return s.repo.Save(ctx, n)
-	})
+	n, err := s.ownRow(ctx, userID, id)
+	if err != nil {
+		return nil, err
+	}
+	if n.Kind == model.NotificationKindApp {
+		err = s.dismissApp(ctx, userID, tokenID, n)
+	} else {
+		err = s.dismissRow(ctx, userID, id)
+	}
 	if err != nil {
 		return nil, err
 	}
 	return &struct{}{}, nil
+}
+
+// ownRow reads the caller's shown row; anything else reads as not found.
+func (s *Service) ownRow(ctx context.Context, userID, id vo.Id) (*model.Notification, error) {
+	n, err := s.repo.Get(ctx, id)
+	var nf *errs.NotFoundError
+	if errors.As(err, &nf) {
+		return nil, notificationNotFound()
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !n.UserID.Equal(userID) || n.State == model.NotificationCandidate {
+		return nil, notificationNotFound()
+	}
+	return n, nil
+}
+
+func (s *Service) dismissRow(ctx context.Context, userID, id vo.Id) error {
+	return s.tx.WithTx(ctx, func(ctx context.Context) error {
+		if err := s.repo.LockRow(ctx, id); err != nil {
+			return err
+		}
+		n, err := s.ownRow(ctx, userID, id)
+		if err != nil {
+			return err
+		}
+		if n.State == model.NotificationDismissed {
+			return nil
+		}
+		return s.repo.Dismiss(ctx, id, s.clock.Now())
+	})
+}
+
+// dismissApp takes the user row before the client share lock and the
+// notification row, the order a send and a clear take them in, so a send
+// that read the row as active commits before the dismissal reads it.
+func (s *Service) dismissApp(ctx context.Context, userID, tokenID vo.Id, n *model.Notification) error {
+	if s.apps == nil {
+		return notificationNotFound()
+	}
+	if err := s.requireLiveSession(ctx, userID, tokenID); err != nil {
+		return err
+	}
+	return s.tx.WithTx(ctx, func(ctx context.Context) error {
+		if err := s.users.LockRow(ctx, userID); err != nil {
+			return err
+		}
+		if err := s.requireLiveSession(ctx, userID, tokenID); err != nil {
+			return err
+		}
+		var nf *errs.NotFoundError
+		if err := s.apps.LockForDismiss(ctx, userID, n.App.ClientID); errors.As(err, &nf) {
+			return notificationNotFound()
+		} else if err != nil {
+			return err
+		}
+		if err := s.repo.LockRow(ctx, n.ID); err != nil {
+			return err
+		}
+		cur, err := s.ownRow(ctx, userID, n.ID)
+		if err != nil {
+			return err
+		}
+		if cur.State == model.NotificationDismissed {
+			return nil
+		}
+		return s.repo.Dismiss(ctx, n.ID, s.clock.Now())
+	})
+}
+
+func (s *Service) requireLiveSession(ctx context.Context, userID, tokenID vo.Id) error {
+	live, err := s.users.PresenterIsLiveSession(ctx, userID, tokenID)
+	if err != nil {
+		return err
+	}
+	if !live {
+		return errs.NewUnauthorized("Invalid access token")
+	}
+	return nil
 }

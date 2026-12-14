@@ -584,20 +584,6 @@ func (s *Service) prepare(ctx context.Context, d model.Delivery, instance string
 	}, nil
 }
 
-// nextWindowCheck is when a delivery outside the window is looked at again:
-// the next window start, or sooner.
-func nextWindowCheck(view recipientView, now time.Time) time.Time {
-	local := now.In(view.loc)
-	start := time.Date(local.Year(), local.Month(), local.Day(), view.from, 0, 0, 0, view.loc)
-	if !local.Before(start) {
-		start = time.Date(local.Year(), local.Month(), local.Day()+1, view.from, 0, 0, 0, view.loc)
-	}
-	if start.Sub(now) > windowRecheck {
-		return now.Add(windowRecheck)
-	}
-	return start
-}
-
 // recordOutcome writes a send result fenced by the delivery's claim. A lost
 // claim ends it: the delivery belongs to a later attempt and the destination
 // is left alone.

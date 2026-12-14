@@ -6,7 +6,7 @@ import { ChevronLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { SignOutDialog } from './SignOutDialog'
 import { UserAvatar } from '@/components/UserAvatar'
-import { getVersionLabel, backendHost, isAppleWalletImportEnabled, isDesktop, isFeedbackEnabled, isSimpleFINImportEnabled } from '@/lib/config'
+import { appsAvailable, getVersionLabel, backendHost, isAppleWalletImportEnabled, isDesktop, isFeedbackEnabled, isSimpleFINImportEnabled } from '@/lib/config'
 import { useAvailableUpdate } from '@/hooks/useAvailableUpdate'
 import { useIsCompact } from '@/hooks/useIsCompact'
 import { useNavigate } from 'react-router'
@@ -190,6 +190,7 @@ export function SettingsPage() {
             {isDesktop() ? null : <MenuRow label={t('connections.pages.settings.menu_item')} to={RouterPage.SETTINGS_CONNECTIONS} />}
             <MenuRow label={t('budgets.page.settings.menu_item')} to={RouterPage.SETTINGS_BUDGETS} />
             <MenuRow label={t('settings.recurring.menu_item')} to={RouterPage.SETTINGS_RECURRING} />
+            {appsAvailable() ? <MenuRow label={t('apps.settings.menuItem')} to={RouterPage.SETTINGS_APPS} /> : null}
           </MenuGroup>
 
           <MenuGroup label={t('settings.page.groups.classification')}>

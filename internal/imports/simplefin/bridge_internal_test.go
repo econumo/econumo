@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/econumo/econumo/internal/infra/safefetch"
 	"github.com/econumo/econumo/internal/model"
 )
 
@@ -42,8 +43,8 @@ func TestBridgeTransport_HasNoProxyAndRefusesRedirects(t *testing.T) {
 	if !ok {
 		t.Fatalf("SimpleFIN transport = %T, want the guard's *http.Transport", sf.http.Transport)
 	}
-	if _, err := sfTr.DialContext(context.Background(), "tcp", "127.0.0.1:1"); !errors.Is(err, errBlockedAddress) {
-		t.Fatalf("SimpleFIN dial to loopback: err = %v, want errBlockedAddress", err)
+	if _, err := sfTr.DialContext(context.Background(), "tcp", "127.0.0.1:1"); !errors.Is(err, safefetch.ErrBlockedAddress) {
+		t.Fatalf("SimpleFIN dial to loopback: err = %v, want safefetch.ErrBlockedAddress", err)
 	}
 	if sf.http.CheckRedirect == nil {
 		t.Fatal("SimpleFIN client must refuse redirects")

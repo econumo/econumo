@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/activity"
 	"github.com/econumo/econumo/internal/shared/datetime"
 	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/vo"
@@ -32,7 +33,14 @@ func (s *Service) reconcileDebt(ctx context.Context, userID vo.Id, req model.Rec
 		}
 	}
 	return s.withSetUpDebt(ctx, userID, id, func(ctx context.Context, cur *model.Debt, snaps []*model.DebtSnapshot, today time.Time, digits int) error {
-		return s.writeStatement(ctx, cur, in.statement(snapshotTerms(snaps[len(snaps)-1]), today, digits), today, digits)
+		replaced, err := s.writeStatement(ctx, cur, in.statement(snapshotTerms(snaps[len(snaps)-1]), today, digits), today, digits)
+		if err != nil {
+			return err
+		}
+		if replaced {
+			activity.SetVerb(ctx, activity.VerbChanged)
+		}
+		return nil
 	})
 }
 
@@ -135,22 +143,23 @@ func validateStatement(t, origin model.DebtTerms, today time.Time, digits int, c
 	return validateTerms(t, origin, digits, changes)
 }
 
-// writeStatement validates a statement balance on a set-up debt and stores it.
-func (s *Service) writeStatement(ctx context.Context, cur *model.Debt, t model.DebtTerms, today time.Time, digits int) error {
+// writeStatement validates a statement balance on a set-up debt and stores
+// it; replaced reports that a statement of the same date was overwritten.
+func (s *Service) writeStatement(ctx context.Context, cur *model.Debt, t model.DebtTerms, today time.Time, digits int) (replaced bool, err error) {
 	snaps, err := s.repo.Snapshots(ctx, []vo.Id{cur.ID})
 	if err != nil {
-		return err
+		return false, err
 	}
 	if len(snaps) == 0 {
-		return errs.NewNotFound("Debt not found")
+		return false, errs.NewNotFound("Debt not found")
 	}
 	changes, err := s.repo.RateChanges(ctx, []vo.Id{cur.ID})
 	if err != nil {
-		return err
+		return false, err
 	}
 	t.Payment = paymentInForce(snaps, changes, t.AsOf, digits)
 	if err := validateStatement(t, snapshotTerms(snaps[0]), today, digits, changes); err != nil {
-		return err
+		return false, err
 	}
 	return s.storeStatement(ctx, cur, t)
 }
@@ -169,29 +178,28 @@ func paymentInForce(snaps []*model.DebtSnapshot, changes []*model.DebtRateChange
 // the first snapshot), else adds one; the splits of the payments after its
 // date are dropped so the next sync splits them from it, and the debt's
 // current terms follow the latest snapshot.
-func (s *Service) storeStatement(ctx context.Context, cur *model.Debt, t model.DebtTerms) error {
+func (s *Service) storeStatement(ctx context.Context, cur *model.Debt, t model.DebtTerms) (replaced bool, err error) {
 	snaps, err := s.repo.Snapshots(ctx, []vo.Id{cur.ID})
 	if err != nil {
-		return err
+		return false, err
 	}
 	if len(snaps) == 0 {
-		return errs.NewNotFound("Debt not found")
+		return false, errs.NewNotFound("Debt not found")
 	}
 	changes, err := s.repo.RateChanges(ctx, []vo.Id{cur.ID})
 	if err != nil {
-		return err
+		return false, err
 	}
 	digits, err := s.rates.FractionDigits(ctx, cur.CurrencyID)
 	if err != nil {
-		return err
+		return false, err
 	}
 	t.Payment = paymentInForce(snaps, changes, t.AsOf, digits)
-	replaced := false
 	for _, sn := range snaps[1:] {
 		if sn.AsOf.Equal(t.AsOf) {
 			sn.Balance, sn.Payment, sn.Schedule, sn.LastPaymentDate = t.Balance, t.Payment, t.Schedule, t.LastPaymentDate
 			if err := s.repo.UpdateSnapshot(ctx, sn); err != nil {
-				return err
+				return false, err
 			}
 			replaced = true
 			break
@@ -199,13 +207,13 @@ func (s *Service) storeStatement(ctx context.Context, cur *model.Debt, t model.D
 	}
 	if !replaced {
 		if err := s.repo.AddSnapshot(ctx, s.snapshotOf(cur.ID, t, s.clock.Now())); err != nil {
-			return err
+			return false, err
 		}
 	}
 	if err := s.dropSplitsAfter(ctx, cur, t.AsOf); err != nil {
-		return err
+		return false, err
 	}
-	return s.followLatest(ctx, cur)
+	return replaced, s.followLatest(ctx, cur)
 }
 
 // followLatest copies the latest snapshot into the debt's current terms,

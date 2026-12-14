@@ -4,6 +4,7 @@ import (
 	"net/url"
 	"testing"
 
+	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
@@ -66,5 +67,34 @@ func TestConnectedApps_IsGlobal(t *testing.T) {
 		if want := app.ClientName == "Global"; app.IsGlobal != want {
 			t.Errorf("%s: isGlobal = %v", app.ClientName, app.IsGlobal)
 		}
+	}
+}
+
+func TestListConnectedApps_ClientIDAndEmbeddable(t *testing.T) {
+	a := newAppsFixture(t)
+	cid, code := approve(t, a.s, a.user)
+	if _, err := exchange(a.s, cid, code); err != nil {
+		t.Fatal(err)
+	}
+	notes := a.approvedNotes(t)
+	if _, err := exchangeApp(a.s, notes, notesOrigin, a.issue(t, notes, notesOrigin)); err != nil {
+		t.Fatal(err)
+	}
+	list, err := a.s.ListConnectedApps(ctx, a.user)
+	if err != nil || len(list) != 2 {
+		t.Fatalf("%+v %v", list, err)
+	}
+	byClient := map[string]model.ConnectedAppResult{}
+	for _, r := range list {
+		byClient[r.ClientID] = r
+		if r.ID == r.ClientID {
+			t.Fatalf("id must stay the grant id: %+v", r)
+		}
+	}
+	if r, ok := byClient[cid]; !ok || r.IsEmbeddable {
+		t.Fatalf("ordinary client: %+v", byClient)
+	}
+	if r, ok := byClient[notes.String()]; !ok || !r.IsEmbeddable {
+		t.Fatalf("embeddable client: %+v", byClient)
 	}
 }

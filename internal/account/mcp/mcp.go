@@ -9,6 +9,7 @@ import (
 
 	appaccount "github.com/econumo/econumo/internal/account"
 	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/activity"
 	"github.com/econumo/econumo/internal/shared/reqctx"
 	"github.com/econumo/econumo/internal/shared/vo"
 	webmcp "github.com/econumo/econumo/internal/web/mcp"
@@ -61,8 +62,9 @@ func requestLimit(in createAccountInput) model.OptionalDecimal {
 
 func Register(svc *appaccount.Service) webmcp.Register {
 	return func(s *sdk.Server) {
-		sdk.AddTool(s, webmcp.ReadOnlyTool("list_accounts", "List accounts",
+		webmcp.AddTool(s, webmcp.ReadOnlyTool("list_accounts", "List accounts",
 			"The user's accounts with current balances."),
+			webmcp.ToolAction{Subject: activity.SubjectAccount, Verb: activity.VerbRead},
 			func(ctx context.Context, req *sdk.CallToolRequest, in emptyInput) (*sdk.CallToolResult, model.GetAccountListResult, error) {
 				reqctx.AddLogAttr(ctx, "tool", "list_accounts")
 				userID, err := webmcp.UserID(ctx)
@@ -76,8 +78,9 @@ func Register(svc *appaccount.Service) webmcp.Register {
 				return nil, model.GetAccountListResult{Items: items}, nil
 			})
 
-		sdk.AddTool(s, webmcp.WriteTool("create_account", "Create account",
+		webmcp.AddTool(s, webmcp.WriteTool("create_account", "Create account",
 			"Create an account for the caller. currency_id is required (use list_currencies). Optional opening balance, icon, kind (none, checking, savings, credit_card) and negative_limit (overdraft or credit limit; checking and credit_card only). folder_id may be omitted only by a user with no folders yet (one is then created automatically); otherwise it is required."),
+			webmcp.ToolAction{Subject: activity.SubjectAccount, Verb: activity.VerbAdded},
 			func(ctx context.Context, req *sdk.CallToolRequest, in createAccountInput) (*sdk.CallToolResult, createAccountResult, error) {
 				reqctx.AddLogAttr(ctx, "tool", "create_account")
 				userID, err := webmcp.UserID(ctx)

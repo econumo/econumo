@@ -1,4 +1,4 @@
-import { getInstanceId, backendHost, selfHosted, locale, isCustomApiAllowed, isRegistrationAllowed, getVersion, getVersionLabel, getVersionRef, getCacheBuster, getBillingUrl, getUserDeletionDays, mcpUrl, isAiDecisionsEnabled, isDesktop, isAppleWalletImportEnabled, desktopMcpUrl, desktopExecutable, getAccountKinds, isAiStatementsEnabled } from './config'
+import { getInstanceId, backendHost, selfHosted, locale, isCustomApiAllowed, isRegistrationAllowed, getVersion, getVersionLabel, getVersionRef, getCacheBuster, getBillingUrl, getUserDeletionDays, mcpUrl, isAiDecisionsEnabled, isDesktop, isAppleWalletImportEnabled, desktopMcpUrl, desktopExecutable, appsAvailable, appsIssuer, isAppsEnabled, isAppInstallByAddressEnabled, isAppsAllowHttpEnabled, getAccountKinds, isAiStatementsEnabled } from './config'
 
 beforeEach(() => {
   localStorage.clear()
@@ -190,6 +190,67 @@ describe('desktop keys', () => {
     window.econumoConfig = { DESKTOP_MCP_URL: 'http://127.0.0.1:8181/mcp', DESKTOP_EXECUTABLE: '/Applications/Econumo.app/x' }
     expect(desktopMcpUrl()).toBe('http://127.0.0.1:8181/mcp')
     expect(desktopExecutable()).toBe('/Applications/Econumo.app/x')
+  })
+})
+
+describe('apps', () => {
+  const MCP = window.location.origin + '/mcp'
+
+  it('isAppsEnabled is the server switch alone', () => {
+    window.econumoConfig = { APPS: true }
+    expect(isAppsEnabled()).toBe(true)
+    window.econumoConfig = { APPS: false, MCP_URL: MCP }
+    expect(isAppsEnabled()).toBe(false)
+    window.econumoConfig = {}
+    expect(isAppsEnabled()).toBe(false)
+  })
+
+  it('appsAvailable needs APPS and an MCP_URL for this backend', () => {
+    window.econumoConfig = { APPS: true, MCP_URL: MCP }
+    expect(appsAvailable()).toBe(true)
+    window.econumoConfig = { APPS: false, MCP_URL: MCP }
+    expect(appsAvailable()).toBe(false)
+    window.econumoConfig = { APPS: true, MCP_URL: '' }
+    expect(appsAvailable()).toBe(false)
+    window.econumoConfig = { ALLOW_CUSTOM_API: true, APPS: true, MCP_URL: MCP }
+    selfHosted(true)
+    backendHost('https://other.example.test')
+    expect(appsAvailable()).toBe(false)
+  })
+
+  it('appsAvailable is false when the page is not served at the issuer origin', () => {
+    window.econumoConfig = { APPS: true, APPS_USER_INSTALL: true, MCP_URL: 'https://m.test/mcp' }
+    expect(appsAvailable()).toBe(false)
+    expect(appsIssuer()).toBe('')
+    expect(isAppInstallByAddressEnabled()).toBe(false)
+    expect(mcpUrl()).toBe('https://m.test/mcp')
+  })
+
+  it('appsIssuer is the origin of MCP_URL', () => {
+    window.econumoConfig = { APPS: true, MCP_URL: MCP }
+    expect(appsIssuer()).toBe(window.location.origin)
+    window.econumoConfig = { APPS: false, MCP_URL: MCP }
+    expect(appsIssuer()).toBe('')
+  })
+
+  it('install by address needs APPS_USER_INSTALL too', () => {
+    window.econumoConfig = { APPS: true, APPS_USER_INSTALL: true, MCP_URL: MCP }
+    expect(isAppInstallByAddressEnabled()).toBe(true)
+    window.econumoConfig = { APPS: true, APPS_USER_INSTALL: false, MCP_URL: MCP }
+    expect(isAppInstallByAddressEnabled()).toBe(false)
+    window.econumoConfig = { APPS: false, APPS_USER_INSTALL: true, MCP_URL: MCP }
+    expect(isAppInstallByAddressEnabled()).toBe(false)
+    window.econumoConfig = { APPS: true, APPS_USER_INSTALL: true, MCP_URL: '' }
+    expect(isAppInstallByAddressEnabled()).toBe(false)
+  })
+
+  it('http apps need APPS_ALLOW_HTTP and install by address', () => {
+    window.econumoConfig = { APPS: true, APPS_USER_INSTALL: true, APPS_ALLOW_HTTP: true, MCP_URL: MCP }
+    expect(isAppsAllowHttpEnabled()).toBe(true)
+    window.econumoConfig = { APPS: true, APPS_USER_INSTALL: true, MCP_URL: MCP }
+    expect(isAppsAllowHttpEnabled()).toBe(false)
+    window.econumoConfig = { APPS: true, APPS_USER_INSTALL: false, APPS_ALLOW_HTTP: true, MCP_URL: MCP }
+    expect(isAppsAllowHttpEnabled()).toBe(false)
   })
 })
 

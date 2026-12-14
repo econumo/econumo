@@ -242,11 +242,11 @@ func TestNotificationRecipients(t *testing.T) {
 		e.promote(t)
 		e.clock.t = e.at(10, 6)
 		w := e.one(t, e.writer, model.NotificationActive)
-		if _, err := e.svc.Dismiss(context.Background(), vo.MustParseId(e.writer), model.DismissNotificationRequest{Id: w.ID.String()}); err != nil {
+		if _, err := e.svc.Dismiss(context.Background(), vo.MustParseId(e.writer), vo.NewId(), model.DismissNotificationRequest{Id: w.ID.String()}); err != nil {
 			t.Fatal(err)
 		}
 		o := e.one(t, e.owner, model.NotificationActive)
-		if _, err := e.svc.Dismiss(context.Background(), vo.MustParseId(e.writer), model.DismissNotificationRequest{Id: o.ID.String()}); err == nil {
+		if _, err := e.svc.Dismiss(context.Background(), vo.MustParseId(e.writer), vo.NewId(), model.DismissNotificationRequest{Id: o.ID.String()}); err == nil {
 			t.Fatal("the writer dismissed the owner's warning")
 		}
 		e.reconcileAll(t, e.at(10, 10))

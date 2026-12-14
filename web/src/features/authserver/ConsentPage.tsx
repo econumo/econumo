@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, type ReactNode } from 'react'
 import { isAxiosError } from 'axios'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useSearchParams } from 'react-router'
@@ -23,6 +23,7 @@ import {
   useAuthorizationRequest,
   useDeclineAuthorization,
 } from './queries'
+import { useInteractionArmed } from './useInteractionArmed'
 
 function Shell({ children }: { children: ReactNode }) {
   return (
@@ -36,72 +37,6 @@ function Shell({ children }: { children: ReactNode }) {
 // the way out, both full width and tall enough to hit on a phone.
 const primaryButton = 'h-11 w-full bg-econumo-yellow text-econumo-yellow-text hover:bg-econumo-yellow/85'
 const secondaryButton = 'h-11 w-full'
-
-const ARM_DELAY_MS = 500
-
-// Double-clickjacking guard: a page that opens this one under the user's
-// cursor can make the second click of a double-click land on Allow. Allow is
-// armed only while this page is visible AND focused, and only after the user
-// demonstrably interacts with it (a pointer that actually moves, or a key) or
-// after it has stayed visible and focused for ARM_DELAY_MS. The listeners stay
-// installed for the component's lifetime: losing focus or visibility disarms
-// the button again and cancels the pending timer, so returning to an
-// already-open consent window restarts the wait instead of leaving Allow
-// clickable.
-function useInteractionArmed() {
-  const [armed, setArmed] = useState(false)
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const clearTimer = () => {
-      if (timer !== undefined) {
-        clearTimeout(timer)
-        timer = undefined
-      }
-    }
-    const ready = () => document.visibilityState === 'visible' && document.hasFocus()
-    const arm = () => {
-      clearTimer()
-      setArmed(true)
-    }
-    const armIfReady = () => {
-      if (ready()) arm()
-    }
-    const disarm = () => {
-      clearTimer()
-      setArmed(false)
-    }
-    const sync = () => {
-      if (ready()) {
-        timer ??= setTimeout(() => {
-          timer = undefined
-          armIfReady()
-        }, ARM_DELAY_MS)
-      } else {
-        disarm()
-      }
-    }
-    // Browsers dispatch motionless pointer events when content appears under a
-    // resting cursor; only real movement counts.
-    const onPointerMove = (e: PointerEvent) => {
-      if (e.movementX !== 0 || e.movementY !== 0) armIfReady()
-    }
-    sync()
-    document.addEventListener('visibilitychange', sync)
-    window.addEventListener('focus', sync)
-    window.addEventListener('blur', disarm)
-    window.addEventListener('pointermove', onPointerMove)
-    window.addEventListener('keydown', armIfReady)
-    return () => {
-      clearTimer()
-      document.removeEventListener('visibilitychange', sync)
-      window.removeEventListener('focus', sync)
-      window.removeEventListener('blur', disarm)
-      window.removeEventListener('pointermove', onPointerMove)
-      window.removeEventListener('keydown', armIfReady)
-    }
-  }, [])
-  return armed
-}
 
 function AllowButton({ disabled, onClick, children }: { disabled: boolean; onClick: () => void; children: ReactNode }) {
   const armed = useInteractionArmed()
