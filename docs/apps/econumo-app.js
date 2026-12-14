@@ -59,7 +59,15 @@ function readInit(data) {
     return null
   }
   const { issuer, clientId, userId, path, language, theme, timezone } = data
-  return { issuer, clientId, userId, path, language, theme, timezone, permissions: [...permissions] }
+  return { issuer, clientId, userId, path, language, theme, timezone, permissions: [...permissions], ai: readAi(data.ai) }
+}
+
+// A malformed ai does not make the init unacceptable: it reads as no AI.
+function readAi(ai) {
+  if (isRecord(ai) && typeof ai.ask === 'boolean' && typeof ai.decisions === 'boolean') {
+    return { ask: ai.ask, decisions: ai.decisions }
+  }
+  return { ask: false, decisions: false }
 }
 
 /**
@@ -199,6 +207,32 @@ export function connectEconumoFrame(opts = {}) {
   // authorize while the first is still in flight, so the first one's code may
   // be the only answer. Each code is bound to its own verifier, which never
   // leaves this document's memory.
+  // A token goes only to the instance that issued it: an app framed by
+  // another instance must not hand that instance this one's token.
+  async function appCall(tokens, route, body) {
+    const info = await init
+    if (!isRecord(tokens) || tokens.issuer !== info.issuer || typeof tokens.access_token !== 'string') {
+      throw new Error('issuer_mismatch')
+    }
+    const doFetch = opts.fetch ?? globalThis.fetch
+    const res = await doFetch(`${info.issuer}/api/v1/apps/${route}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tokens.access_token}` },
+      body: JSON.stringify(body),
+      credentials: 'omit',
+      redirect: 'error',
+      cache: 'no-store',
+    })
+    const json = await res.json().catch(() => null)
+    if (!res.ok) {
+      const err = new Error(`http_${res.status}`)
+      err.description = isRecord(json) && typeof json.message === 'string' ? json.message : ''
+      err.code = isRecord(json) && typeof json.messageCode === 'string' ? json.messageCode : ''
+      throw err
+    }
+    return isRecord(json) ? json.data : undefined
+  }
+
   function requestCode(info, timeoutMs) {
     return new Promise((resolve, reject) => {
       let timer = null
@@ -276,30 +310,25 @@ export function connectEconumoFrame(opts = {}) {
     launcher(text) {
       send({ type: 'launcher', text })
     },
-    // A token goes only to the instance that issued it: an app framed by
-    // another instance must not hand that instance this one's token.
     async setLauncherText(tokens, text) {
-      const info = await init
-      if (!isRecord(tokens) || tokens.issuer !== info.issuer || typeof tokens.access_token !== 'string') {
-        throw new Error('issuer_mismatch')
-      }
-      const token = tokens.access_token
-      const doFetch = opts.fetch ?? globalThis.fetch
-      const res = await doFetch(`${info.issuer}/api/v1/apps/set-app-launcher`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ text }),
-        credentials: 'omit',
-        redirect: 'error',
-        cache: 'no-store',
-      })
-      if (!res.ok) {
-        const json = await res.json().catch(() => null)
-        const err = new Error(`http_${res.status}`)
-        err.description = isRecord(json) && typeof json.message === 'string' ? json.message : ''
-        throw err
-      }
+      await appCall(tokens, 'set-app-launcher', { text })
       send({ type: 'launcher', text })
+    },
+    async askAI(tokens, request) {
+      const { system, prompt, schema } = request
+      const data = await appCall(tokens, 'ask-ai', { system, prompt, schema })
+      if (!isRecord(data) || typeof data.text !== 'string') {
+        throw new Error('bad_response')
+      }
+      return { text: data.text }
+    },
+    async makeAIDecision(tokens, request) {
+      const { state, questions } = request
+      const data = await appCall(tokens, 'make-ai-decision', { state, questions })
+      if (!isRecord(data) || !isRecord(data.answers)) {
+        throw new Error('bad_response')
+      }
+      return { answers: data.answers }
     },
     on(type, fn) {
       listeners[type].add(fn)

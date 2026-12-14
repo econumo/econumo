@@ -114,7 +114,30 @@ describe('connectEconumoFrame', () => {
       theme: 'light',
       timezone: 'Europe/Berlin',
       permissions: ['read', 'notifications'],
+      ai: { ask: false, decisions: false },
     })
+  })
+
+  test('init copies the ai flags the shell sent', async () => {
+    const f = fakeFrame()
+    const frame = connectEconumoFrame({ window: f.window })
+    f.send({ ...INIT, permissions: ['read', 'ai'], ai: { ask: true, decisions: false } })
+    await expect(frame.init).resolves.toMatchObject({ permissions: ['read', 'ai'], ai: { ask: true, decisions: false } })
+  })
+
+  test.each([
+    { ai: undefined },
+    { ai: null },
+    { ai: true },
+    { ai: [true, true] },
+    { ai: { ask: true } },
+    { ai: { ask: 'true', decisions: true } },
+    { ai: { ask: true, decisions: 1 } },
+  ])('an init with the ai $ai reads as no AI and is still accepted', async ({ ai }) => {
+    const f = fakeFrame()
+    const frame = connectEconumoFrame({ window: f.window })
+    f.send({ ...INIT, ai })
+    await expect(frame.init).resolves.toMatchObject({ issuer: ISSUER, ai: { ask: false, decisions: false } })
   })
 
   test('an init without permissions reads as none granted', async () => {
@@ -306,6 +329,97 @@ describe('connectEconumoFrame', () => {
     answer(new Response(JSON.stringify({ success: true, message: '', data: {} }), { status: 200 }))
     await done
     expect(f.postedOfType('launcher')).toHaveLength(1)
+  })
+
+  test('setLauncherText rejects with the messageCode of a coded refusal', async () => {
+    const f = fakeFrame()
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ success: false, message: 'No', code: 400, errors: {}, messageCode: 'authserver.app_not_approved' }), { status: 400 }))
+    const frame = connectEconumoFrame({ window: f.window, trustedIssuers: [ISSUER], fetch })
+    f.send(INIT)
+    await expect(frame.setLauncherText({ issuer: ISSUER, access_token: 'eco_oat_a' }, 'x')).rejects.toMatchObject({ message: 'http_400', code: 'authserver.app_not_approved' })
+  })
+
+  const ASK = { system: 'Be brief.', prompt: 'Name a fruit.', schema: { name: 'reply', json: { type: 'object', properties: { fruit: { type: 'string' } }, required: ['fruit'], additionalProperties: false } } }
+  const DECIDE = {
+    state: { title: 'Weekly shop' },
+    questions: {
+      q1: { type: 'yesno' as const, instructions: 'Is it groceries?', criteria: { true: 'food', false: 'other' } },
+      q2: { type: 'choice' as const, instructions: 'Which store?', criteria: { a: 'A', b: 'B' } },
+    },
+  }
+
+  describe.each([
+    {
+      name: 'askAI',
+      route: 'ask-ai',
+      call: (frame: ReturnType<typeof connectEconumoFrame>) => frame.askAI({ issuer: ISSUER, access_token: 'eco_oat_a' }, ASK),
+      sent: ASK,
+      data: { text: '{"fruit":"pear"}' },
+    },
+    {
+      name: 'makeAIDecision',
+      route: 'make-ai-decision',
+      call: (frame: ReturnType<typeof connectEconumoFrame>) => frame.makeAIDecision({ issuer: ISSUER, access_token: 'eco_oat_a' }, DECIDE),
+      sent: DECIDE,
+      data: { answers: { q1: { type: 'yesno', value: 0.9, confidence: 0.8 }, q2: { type: 'none' } } },
+    },
+  ])('$name', ({ route, call, sent, data }) => {
+    test('posts to the issuer with the app token, no credentials, no redirects, no cache, after init', async () => {
+      const f = fakeFrame()
+      const fetch = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => new Response(JSON.stringify({ success: true, message: '', data }), { status: 200 }))
+      const frame = connectEconumoFrame({ window: f.window, trustedIssuers: [ISSUER], fetch })
+      const done = call(frame)
+      expect(fetch).not.toHaveBeenCalled()
+      f.send(INIT)
+      await expect(done).resolves.toEqual(data)
+      const [url, init] = fetch.mock.calls[0]
+      expect(url).toBe('https://e.test/api/v1/apps/' + route)
+      expect(init!.method).toBe('POST')
+      expect(init!.credentials).toBe('omit')
+      expect(init!.redirect).toBe('error')
+      expect(init!.cache).toBe('no-store')
+      const headers = new Headers(init!.headers)
+      expect(headers.get('Authorization')).toBe('Bearer eco_oat_a')
+      expect(headers.get('Content-Type')).toBe('application/json')
+      expect(JSON.parse(String(init!.body))).toEqual(sent)
+      expect(f.posted().map((p) => p.message.type)).toEqual(['ready'])
+    })
+
+    test('sends nothing when the tokens were issued by another instance than the one framing the app', async () => {
+      const f = fakeFrame()
+      const fetch = vi.fn(async () => new Response('{}', { status: 200 }))
+      const frame = connectEconumoFrame({ window: f.window, trustedIssuers: 'any', fetch })
+      f.send({ ...INIT, issuer: 'https://b.test' }, 'https://b.test')
+      await frame.init
+      await expect(call(frame)).rejects.toThrow('issuer_mismatch')
+      expect(fetch).not.toHaveBeenCalled()
+    })
+
+    test('rejects with the status, the message and the messageCode of a coded refusal', async () => {
+      const f = fakeFrame()
+      const body = { success: false, message: 'AI is switched off for this account.', code: 400, errors: {}, messageCode: 'authserver.app_ai_off' }
+      const fetch = vi.fn(async () => new Response(JSON.stringify(body), { status: 400 }))
+      const frame = connectEconumoFrame({ window: f.window, trustedIssuers: [ISSUER], fetch })
+      f.send(INIT)
+      await expect(call(frame)).rejects.toMatchObject({ message: 'http_400', description: 'AI is switched off for this account.', code: 'authserver.app_ai_off' })
+    })
+
+    test('rejects a 429 with http_429 and no code', async () => {
+      const f = fakeFrame()
+      const body = { success: false, message: 'Too many attempts. Try again later.', code: 429, errors: {} }
+      const fetch = vi.fn(async () => new Response(JSON.stringify(body), { status: 429 }))
+      const frame = connectEconumoFrame({ window: f.window, trustedIssuers: [ISSUER], fetch })
+      f.send(INIT)
+      await expect(call(frame)).rejects.toMatchObject({ message: 'http_429', code: '' })
+    })
+
+    test('rejects a success that carries no answer with bad_response', async () => {
+      const f = fakeFrame()
+      const fetch = vi.fn(async () => new Response(JSON.stringify({ success: true, message: '', data: {} }), { status: 200 }))
+      const frame = connectEconumoFrame({ window: f.window, trustedIssuers: [ISSUER], fetch })
+      f.send(INIT)
+      await expect(call(frame)).rejects.toThrow('bad_response')
+    })
   })
 
   test('nothing but ready is posted before init', async () => {

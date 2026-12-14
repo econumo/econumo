@@ -8,10 +8,50 @@ export interface EconumoInit {
   timezone: string
   /**
    * The permissions the user granted, as of when the frame started (read, write, import,
-   * notifications); empty when the shell sent none. The shell restarts the frame after the
+   * notifications, ai); empty when the shell sent none. The shell restarts the frame after the
    * user changes them in the app's settings popup.
    */
   permissions: string[]
+  /**
+   * Whether askAI (ask) and makeAIDecision (decisions) are expected to work: ai granted, the
+   * server configured for that kind of call and the user's AI on, as of when the frame
+   * started. A hint only: a later change of the user's AI or of the server does not restart
+   * the frame, so the call's answer decides. Both false when the shell sent none.
+   */
+  ai: { ask: boolean; decisions: boolean }
+}
+
+/** A reply schema for askAI; json must fit the structured-output subset (docs/apps.md, AI). */
+export interface EconumoAISchema {
+  name: string
+  json: Record<string, unknown>
+}
+
+export interface EconumoAIQuestion {
+  type: 'yesno' | 'choice'
+  instructions: string
+  /** yesno: exactly the keys true and false; choice: 2 to 50 option keys. */
+  criteria: Record<string, string>
+}
+
+/**
+ * One answer: yesno carries value (0 to 1) and confidence; choice carries the chosen option
+ * key, confidence and, when the model gave them, probabilities; none (no usable answer)
+ * carries nothing else.
+ */
+export type EconumoAIAnswer =
+  | { type: 'yesno'; value: number; confidence: number }
+  | { type: 'choice'; choice: string; confidence: number; probabilities?: Record<string, number> }
+  | { type: 'none' }
+
+/**
+ * How an app call rejects when the server refuses it: message is http_<status>, description
+ * the envelope's message, code its messageCode (for example authserver.app_ai_off), empty
+ * when the answer has none (a 429, a validation error, set-app-launcher's refusals).
+ */
+export interface EconumoCallError extends Error {
+  description: string
+  code: string
 }
 
 export interface EconumoAuthorization {
@@ -55,9 +95,29 @@ export interface EconumoFrame {
    * token (every device, on the shell's next list refresh) and, once it is stored, posts
    * the launcher message (this tab, at once). Rejects with Error('issuer_mismatch'), sending nothing, when the
    * tokens were issued by another instance than the one framing the app now, and with
-   * Error('http_<status>'), posting nothing, when the server refuses the text.
+   * Error('http_<status>') (an EconumoCallError), posting nothing, when the server refuses
+   * the text.
    */
   setLauncherText(tokens: Pick<EconumoTokens, 'issuer' | 'access_token'>, text: string): Promise<void>
+  /**
+   * Waits for init, then posts to ask-ai with the app's own access token and resolves with the
+   * model's text (with a schema, the JSON document as a string). Rejects with
+   * Error('issuer_mismatch'), sending nothing, as setLauncherText does; with an
+   * EconumoCallError when the server refuses or the call fails (code authserver.app_ai_*);
+   * with Error('bad_response') when a 200 does not carry text.
+   */
+  askAI(
+    tokens: Pick<EconumoTokens, 'issuer' | 'access_token'>,
+    request: { system?: string; prompt: string; schema?: EconumoAISchema },
+  ): Promise<{ text: string }>
+  /**
+   * Waits for init, then posts to make-ai-decision with the app's own access token and resolves
+   * with one answer per question id. Rejects as askAI does.
+   */
+  makeAIDecision(
+    tokens: Pick<EconumoTokens, 'issuer' | 'access_token'>,
+    request: { state?: Record<string, unknown>; questions: Record<string, EconumoAIQuestion> },
+  ): Promise<{ answers: Record<string, EconumoAIAnswer> }>
   on(type: 'route' | 'theme' | 'language', fn: (value: string) => void): () => void
 }
 
@@ -71,7 +131,7 @@ export interface EconumoFrameOptions {
   trustedIssuers?: string[] | 'any'
   /** One more origin init is accepted from besides the issuer's own (a development shell, say). */
   shellOrigin?: string
-  /** Used by setLauncherText; defaults to the global fetch. */
+  /** Used by setLauncherText, askAI and makeAIDecision; defaults to the global fetch. */
   fetch?: typeof fetch
 }
 
