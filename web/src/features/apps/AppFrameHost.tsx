@@ -141,6 +141,15 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
     setMountUserId(userCandidate)
   }
   const [state, setState] = useState<HostState>('starting')
+  // init.ai is sent once per frame: after a cold start the user may load after
+  // the frame would start, so an app that may get AI waits for it. A failed
+  // load starts the frame with AI off, and once over the wait never returns: a
+  // refetch puts an errored query without data back to pending.
+  const [userWaitOver, setUserWaitOver] = useState(false)
+  const waitsForUser = !userWaitOver && aiMayBeOffered(app) && user.data === undefined && !user.isError
+  if (!userWaitOver && !waitsForUser) {
+    setUserWaitOver(true)
+  }
   const [attempt, setAttempt] = useState(0)
 
   const theme: AppTheme = resolvedTheme === 'dark' ? 'dark' : 'light'
@@ -315,10 +324,6 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
       </Notice>
     )
   }
-  // init.ai is sent once per frame: after a cold start the user may load after
-  // the frame would start, so an app that may get AI waits for it. A failed
-  // load starts the frame with AI off.
-  const waitsForUser = aiMayBeOffered(app) && user.data === undefined && !user.isError
   if (mountUserId === null || mount.token === null || waitsForUser) {
     return (
       <div className={cn('flex h-full w-full items-center justify-center', className)}>

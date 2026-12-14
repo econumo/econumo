@@ -6486,7 +6486,7 @@ switch (Settings > Profile) is on unless an item says otherwise.
       app answers 200 with a text, an ask with a schema answers 200 with a JSON `text`
       following it, and a decision with a `yesno` and a `choice` question answers 200 with
       one answer per question id.
-- [ ] With AI on for the app, clear the site's storage (or open it for the first time after a
+- [ ] 📱 With AI on for the app, clear the site's storage (or open it for the first time after a
       new release) and open the app's page directly: the loader shows until the profile has
       loaded, then the app starts with `init.ai` `{ask: true, decisions: true}`.
 - [ ] Switching it off again in the popup: the app restarts with `init.ai` false, and an ask

@@ -236,11 +236,16 @@ describe('init.ai', () => {
   test('a failed user load starts the frame with AI off', async () => {
     window.econumoConfig = AI_CONFIG
     vi.mocked(getUserData).mockRejectedValueOnce(new Error('offline'))
-    renderHost({ app: aiApp }, { client: makeClient(false) })
+    const { client } = renderHost({ app: aiApp }, { client: makeClient(false) })
     await waitFor(() => expect(document.querySelector('iframe')).not.toBeNull())
+    const frame = frameEl()
     const post = spyPost()
     fromFrame({ type: 'ready' })
     expect((post.mock.calls[0][0] as { ai: unknown }).ai).toEqual({ ask: false, decisions: false })
+    void client.refetchQueries({ queryKey: ['user'] })
+    await flush()
+    expect(client.getQueryState(['user'])?.fetchStatus).toBe('fetching')
+    expect(frameEl()).toBe(frame)
   })
 
   test('an app without ai does not wait for the user', () => {

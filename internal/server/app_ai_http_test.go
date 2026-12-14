@@ -248,7 +248,11 @@ func TestAppAI_BodyReadErrorIsAStaticRefusal(t *testing.T) {
 			t.Fatalf("%s: %d %s", path, rec.Code, rec.Body.String())
 		}
 	}
-	if got := logs.String(); strings.Contains(got, "203.0.113.7") || strings.Contains(got, "connection reset") {
+	got := logs.String()
+	if !strings.Contains(got, "status=400") {
+		t.Fatalf("the access lines were not captured: %q", got)
+	}
+	if strings.Contains(got, "203.0.113.7") || strings.Contains(got, "connection reset") {
 		t.Fatalf("the log holds the read error: %q", got)
 	}
 	if n := r.provider.n(); n != 0 {

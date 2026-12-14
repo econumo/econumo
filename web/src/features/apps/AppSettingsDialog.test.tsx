@@ -275,16 +275,16 @@ describe('the ai permission switch', () => {
     vi.mocked(setAppPermissions).mockImplementation(() => new Promise<AppDto>((_resolve, rej) => {
       reject = rej
     }))
+    // Both saved off, so a pending state leaking to the other row would show.
+    stored = { ...stored, granted: ['read'] }
     renderPage()
-    await userEvent.click(await enabledSwitch(AI_SWITCH))
-    expect(screen.getByRole('switch', AI_SWITCH)).toBeChecked()
-    await userEvent.click(screen.getByRole('switch', NOTIFY_SWITCH))
+    await userEvent.click(await enabledSwitch(NOTIFY_SWITCH))
     expect(screen.getByRole('switch', NOTIFY_SWITCH)).toBeChecked()
-    expect(setAppPermissions).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('switch', AI_SWITCH)).not.toBeChecked()
     act(() => reject(new Error('down')))
     expect(await screen.findByText("Couldn't save. Try again.")).toBeInTheDocument()
+    expect(screen.getByRole('switch', NOTIFY_SWITCH)).not.toBeChecked()
     expect(screen.getByRole('switch', AI_SWITCH)).not.toBeChecked()
-    expect(screen.getByRole('switch', NOTIFY_SWITCH)).toBeChecked()
   })
 })
 
