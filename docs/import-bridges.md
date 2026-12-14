@@ -147,6 +147,11 @@ variable, so the setting never reaches it.
 A bridge answers two requests. This is all Econumo sends. Start from the example bridge,
 which implements exactly this.
 
+Building with a coding agent: the `build-econumo-bridge` skill restates this section for an
+agent, with a dependency-free starter bridge and local testing steps. It lives in
+[econumo/skills](https://github.com/econumo/skills), a Claude Code plugin
+(`/plugin marketplace add econumo/skills`, then `/plugin install econumo@econumo`).
+
 ### Claim
 
 ```
