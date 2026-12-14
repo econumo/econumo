@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -565,6 +566,73 @@ func TestAskStrict_SendsTheSchemaAndTheTokenCap(t *testing.T) {
 	}
 }
 
+func TestAskStrict_SystemAndCapOnTheWire(t *testing.T) {
+	for _, tc := range []struct {
+		dialect, system string
+		cap             int
+	}{
+		{"openai", "", 100},
+		{"openai", "SYS", 100},
+		{"openai", "SYS", -5},
+		{"anthropic", "", 100},
+		{"anthropic", "SYS", 100},
+		{"anthropic", "SYS", -5},
+	} {
+		t.Run(fmt.Sprintf("%s/%q/%d", tc.dialect, tc.system, tc.cap), func(t *testing.T) {
+			var got map[string]any
+			var mu sync.Mutex
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				mu.Lock()
+				_ = json.NewDecoder(r.Body).Decode(&got)
+				mu.Unlock()
+				if tc.dialect == "anthropic" {
+					_, _ = io.WriteString(w, anthropicReply("hi", "end_turn"))
+					return
+				}
+				_, _ = io.WriteString(w, okReply("hi", "stop"))
+			}))
+			defer srv.Close()
+			c := New(Config{Dialect: tc.dialect, ChatURL: chatURL(tc.dialect, srv.URL), Model: "m"})
+			if out, err := c.AskStrict(context.Background(), "u", tc.system, "USER", nil, tc.cap); err != nil || out != "hi" {
+				t.Fatalf("out=%q err=%v", out, err)
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			messages, _ := got["messages"].([]any)
+			if tc.dialect == "anthropic" {
+				if sys, has := got["system"]; (tc.system == "") == has || (has && sys != tc.system) {
+					t.Fatalf("system = %v", got["system"])
+				}
+				if len(messages) != 1 || messages[0].(map[string]any)["role"] != "user" {
+					t.Fatalf("messages = %v", messages)
+				}
+				want := float64(anthropicMaxTokens)
+				if tc.cap > 0 {
+					want = float64(min(tc.cap, anthropicMaxTokens))
+				}
+				if got["max_tokens"] != want {
+					t.Fatalf("max_tokens = %v, want %v", got["max_tokens"], want)
+				}
+				return
+			}
+			var roles []string
+			for _, m := range messages {
+				roles = append(roles, m.(map[string]any)["role"].(string))
+			}
+			want := []string{"system", "user"}
+			if tc.system == "" {
+				want = []string{"user"}
+			}
+			if !slices.Equal(roles, want) {
+				t.Fatalf("roles = %v, want %v", roles, want)
+			}
+			if mt, has := got["max_tokens"]; (tc.cap > 0) != has || (has && mt != float64(tc.cap)) {
+				t.Fatalf("max_tokens = %v", mt)
+			}
+		})
+	}
+}
+
 func TestAskStrict_SchemaWithJSONOffIsRefusedUnsent(t *testing.T) {
 	var calls atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -652,7 +720,7 @@ func TestAskStrict_IgnoresTheStickyFlag(t *testing.T) {
 		_, _ = io.WriteString(w, okReply(`{"ok":true}`, "stop"))
 	}))
 	defer srv.Close()
-	captureLogs(t)
+	logs := captureLogs(t)
 	c := New(Config{ChatURL: chatURL("", srv.URL), Model: "m", JSONSchema: true})
 	if _, err := c.CompleteOnce(context.Background(), "u", "s", "u", testStrictSchema); !errors.Is(err, ErrSchemaRejected) || !c.noSchema.Load() {
 		t.Fatalf("setup: err=%v noSchema=%v", err, c.noSchema.Load())
@@ -664,6 +732,9 @@ func TestAskStrict_IgnoresTheStickyFlag(t *testing.T) {
 	defer mu.Unlock()
 	if len(withSchema) != 2 || !withSchema[1] {
 		t.Fatalf("schema sent = %v", withSchema)
+	}
+	if n := strings.Count(logs.String(), "ai endpoint rejects reply schemas"); n != 1 {
+		t.Fatalf("logged the switch-off %d times, want once (CompleteOnce only): %q", n, logs.String())
 	}
 }
 
@@ -740,7 +811,7 @@ func TestAskStrict_OneRequest(t *testing.T) {
 				ctx, cancel = context.WithTimeout(context.Background(), 50*time.Millisecond)
 			}
 			defer cancel()
-			captureLogs(t)
+			logs := captureLogs(t)
 			c := New(Config{ChatURL: chatURL("", srv.URL), Model: "m", JSONSchema: true})
 			_, err := c.AskStrict(ctx, "u", "s", "u", testStrictSchema, 100)
 			if (tc.status == 200 && !tc.sleep) != (err == nil) {
@@ -748,6 +819,9 @@ func TestAskStrict_OneRequest(t *testing.T) {
 			}
 			if calls.Load() != 1 {
 				t.Fatalf("requests = %d", calls.Load())
+			}
+			if logs.Len() != 0 {
+				t.Fatalf("logged: %q", logs.String())
 			}
 		})
 	}

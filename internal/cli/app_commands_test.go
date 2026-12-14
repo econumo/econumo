@@ -1053,3 +1053,15 @@ func TestAppPreinstall_AI(t *testing.T) {
 		t.Fatalf("app:show:\n%s", stdout)
 	}
 }
+
+func TestPreinstallNotRequested_NamesTheFlag(t *testing.T) {
+	for p, want := range map[model.Permission]string{
+		model.PermissionAI:            "--ai: ",
+		model.PermissionNotifications: "--notifications: ",
+		model.Permission("future"):    "--future: ",
+	} {
+		if got := preinstallNotRequested(p).Error(); !strings.HasPrefix(got, want) {
+			t.Fatalf("%s: %q", p, got)
+		}
+	}
+}

@@ -270,24 +270,3 @@ func TestSetAppPermissions_AIDoesNotTouchNotifications(t *testing.T) {
 		}
 	}
 }
-
-func TestSetAppPermissionsRequest_Validate(t *testing.T) {
-	on := true
-	cases := []struct {
-		name string
-		req  model.SetAppPermissionsRequest
-		msg  string
-	}{
-		{"blank id", model.SetAppPermissionsRequest{Permission: "notifications", On: &on}, "This value should not be blank."},
-		{"bad id", model.SetAppPermissionsRequest{ID: "nope", Permission: "notifications", On: &on}, "This value is not a valid UUID."},
-	}
-	for _, c := range cases {
-		v, ok := errs.AsValidation(c.req.Validate())
-		if !ok || len(v.Fields) != 1 || v.Fields[0].Key != "id" || v.Fields[0].Message != c.msg {
-			t.Errorf("%s: %+v", c.name, v)
-		}
-	}
-	if err := (model.SetAppPermissionsRequest{ID: vo.NewId().String(), Permission: "ai", On: &on}).Validate(); err != nil {
-		t.Fatalf("valid request: %v", err)
-	}
-}

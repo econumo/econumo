@@ -138,18 +138,15 @@ func logAppAIFailure(ctx context.Context, userID, clientID vo.Id, err error) {
 func (s *Service) AskAI(ctx context.Context, userID, clientID, tokenID vo.Id, req model.AskAIRequest) (model.AskAIResult, error) {
 	var schema *ai.Schema
 	if req.Schema != nil {
+		if !s.appAI.Schemas {
+			return model.AskAIResult{}, appAIUnavailable()
+		}
 		schema = &ai.Schema{Name: req.Schema.Name, JSON: req.Schema.JSON}
 		if err := schema.Check(); err != nil {
 			// The path names the app's schema and properties: it goes to the
 			// caller only, never to Msg, which the access log records.
 			return model.AskAIResult{}, errs.NewValidation("Validation failed", errs.FieldError{Key: "schema", Message: err.Error()})
 		}
-		if !s.appAI.Schemas {
-			return model.AskAIResult{}, appAIUnavailable()
-		}
-	}
-	if s.appAI.Asker == nil {
-		return model.AskAIResult{}, appAIUnavailable()
 	}
 	if err := s.recheckAppAI(ctx, userID, clientID, tokenID); err != nil {
 		return model.AskAIResult{}, err
@@ -187,9 +184,6 @@ func (s *Service) MakeAIDecision(ctx context.Context, userID, clientID, tokenID 
 		}
 		dr.Questions[id] = ai.Question{Type: t, Instructions: q.Instructions, Criteria: q.Criteria}
 	}
-	if s.appAI.Decider == nil {
-		return model.MakeAIDecisionResult{}, appAIUnavailable()
-	}
 	if err := s.recheckAppAI(ctx, userID, clientID, tokenID); err != nil {
 		return model.MakeAIDecisionResult{}, err
 	}
@@ -208,15 +202,17 @@ func (s *Service) MakeAIDecision(ctx context.Context, userID, clientID, tokenID 
 	return out, nil
 }
 
+func unitInterval(v float64) bool { return v >= 0 && v <= 1 }
+
 func decisionAnswer(q model.AIDecisionQuestion, a ai.Answer, answered bool) model.AIDecisionAnswer {
 	none := model.AIDecisionAnswer{Type: model.AIDecisionNone}
-	if !answered || a.Refused() {
+	if !answered || a.Refused() || !unitInterval(a.Confidence) {
 		return none
 	}
 	confidence := a.Confidence
 	switch q.Type {
 	case model.AIDecisionYesNo:
-		if a.Type != ai.QuestionNoul || !a.HasNoul {
+		if a.Type != ai.QuestionNoul || !a.HasNoul || !unitInterval(a.Noul) {
 			return none
 		}
 		value := a.Noul
@@ -227,6 +223,9 @@ func decisionAnswer(q model.AIDecisionQuestion, a ai.Answer, answered bool) mode
 		}
 		var probs map[string]float64
 		for option, p := range a.Probabilities {
+			if !unitInterval(p) {
+				return none
+			}
 			if _, ok := q.Criteria[option]; ok {
 				if probs == nil {
 					probs = map[string]float64{}

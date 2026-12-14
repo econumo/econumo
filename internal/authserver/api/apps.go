@@ -336,7 +336,9 @@ func (h *Handlers) appAICall(w http.ResponseWriter, r *http.Request, decisions b
 	if r.Body != nil {
 		var err error
 		if raw, err = io.ReadAll(io.LimitReader(r.Body, maxBody+1)); err != nil {
-			httpx.WriteError(ctx, w, err)
+			// The read error names the client's address: it reaches neither the
+			// answer nor the access log.
+			httpx.WriteError(ctx, w, errs.NewValidation("Validation failed", errs.FieldError{Key: "body", Message: "The request body could not be read"}))
 			return
 		}
 	}

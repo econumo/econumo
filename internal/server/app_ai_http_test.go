@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -220,6 +221,38 @@ func TestAppAI_BodyCap(t *testing.T) {
 	}
 	if n := r.provider.n(); n != 4 {
 		t.Fatalf("the provider was called %d times, want 4", n)
+	}
+}
+
+// failingBody fails mid-read with a text that would carry the client's address.
+type failingBody struct{}
+
+func (failingBody) Read([]byte) (int, error) {
+	return 0, errors.New("read tcp 127.0.0.1:8181->203.0.113.7:51234: connection reset by peer")
+}
+
+func TestAppAI_BodyReadErrorIsAStaticRefusal(t *testing.T) {
+	r := newAIRig(t)
+	token := r.aiToken(t, "readerr@example.test")
+	logs := captureAILog(t)
+	for _, path := range []string{middleware.AppAskAIPath, middleware.AppDecideAIPath} {
+		req := httptest.NewRequest("POST", path, failingBody{})
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+token)
+		rec := httptest.NewRecorder()
+		r.h.ServeHTTP(rec, req)
+		out := map[string]any{}
+		_ = json.Unmarshal(rec.Body.Bytes(), &out)
+		fields, _ := out["errors"].(map[string]any)
+		if rec.Code != 400 || fields["body"] == nil || strings.Contains(rec.Body.String(), "203.0.113.7") {
+			t.Fatalf("%s: %d %s", path, rec.Code, rec.Body.String())
+		}
+	}
+	if got := logs.String(); strings.Contains(got, "203.0.113.7") || strings.Contains(got, "connection reset") {
+		t.Fatalf("the log holds the read error: %q", got)
+	}
+	if n := r.provider.n(); n != 0 {
+		t.Fatalf("the provider was called %d times", n)
 	}
 }
 

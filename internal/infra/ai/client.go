@@ -407,9 +407,10 @@ func (c *Client) AskStrict(ctx context.Context, userID, system, user string, sch
 	return content, nil
 }
 
-// send makes one completion request; maxTokens 0 keeps the dialect's default
-// budget.
+// send makes one completion request; maxTokens of 0 or less keeps the
+// dialect's default budget. An empty system sends no system message.
 func (c *Client) send(ctx context.Context, userID, system, user string, schema *Schema, maxTokens int) ([]byte, int, error) {
+	maxTokens = max(maxTokens, 0)
 	var payload any
 	if c.cfg.Dialect == "anthropic" {
 		budget := anthropicMaxTokens
@@ -422,7 +423,11 @@ func (c *Client) send(ctx context.Context, userID, system, user string, schema *
 		}
 		payload = r
 	} else {
-		r := request{Model: c.cfg.Model, MaxTokens: maxTokens, Messages: []message{{Role: "system", Content: system}, {Role: "user", Content: user}}}
+		messages := []message{{Role: "user", Content: user}}
+		if system != "" {
+			messages = []message{{Role: "system", Content: system}, messages[0]}
+		}
+		r := request{Model: c.cfg.Model, MaxTokens: maxTokens, Messages: messages}
 		if schema != nil {
 			r.ResponseFormat = &responseFormat{Type: "json_schema", JSONSchema: jsonSchema{Name: schema.Name, Strict: true, Schema: schema.JSON}}
 		}

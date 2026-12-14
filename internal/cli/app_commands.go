@@ -425,10 +425,7 @@ func runAppPreinstall(ctx context.Context, c *container, args []string) error {
 	}
 	p, err := c.apps.PreinstallApp(ctx, id, grant)
 	if nr := (appauthserver.PreinstallNotRequestedError{}); errors.As(err, &nr) {
-		if nr.Permission == model.PermissionAI {
-			return errors.New("--ai: the app's manifest does not ask to use AI")
-		}
-		return errors.New("--notifications: the app's manifest does not ask to send notifications")
+		return preinstallNotRequested(nr.Permission)
 	}
 	if errors.Is(err, appauthserver.ErrAppNotGlobal) {
 		return errors.New("only a global app can be installed for everyone")
@@ -453,6 +450,18 @@ func runAppPreinstall(ctx context.Context, c *container, args []string) error {
 	}
 	warnAppsOff(c)
 	return nil
+}
+
+// preinstallNotRequested names the flag of the permission: each optional
+// permission's flag is its name.
+func preinstallNotRequested(p model.Permission) error {
+	switch p {
+	case model.PermissionAI:
+		return errors.New("--ai: the app's manifest does not ask to use AI")
+	case model.PermissionNotifications:
+		return errors.New("--notifications: the app's manifest does not ask to send notifications")
+	}
+	return fmt.Errorf("--%s: the app's manifest does not ask for this permission", p)
 }
 
 func preinstallState(p *model.AppPreinstall, perm model.Permission) string {

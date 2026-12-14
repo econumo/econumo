@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"sync"
@@ -557,6 +558,12 @@ func TestAskAI_Schema(t *testing.T) {
 		if _, err := f.ask(withSchema); !hasCode(err, errs.CodeAuthServerAppAIUnavailable) {
 			t.Fatalf("%v", err)
 		}
+		// Unavailable comes before the subset check: whatever the schema looks
+		// like, this server cannot enforce it.
+		open := model.AskAIRequest{Prompt: "p", Schema: &model.AskAISchema{Name: "verdict", JSON: json.RawMessage(`{"type":"object"}`)}}
+		if _, err := f.ask(open); !hasCode(err, errs.CodeAuthServerAppAIUnavailable) {
+			t.Fatalf("off the subset: %v", err)
+		}
 		if f.asker.n() != 0 {
 			t.Fatal("the asker was called")
 		}
@@ -692,6 +699,12 @@ func TestMakeAIDecision_UnusableAnswersAreNone(t *testing.T) {
 		"other type":        {"pay": {Type: ai.QuestionChoice, Choice: "true"}, "kind": {Type: ai.QuestionNoul, Noul: 1, HasNoul: true}},
 		"noul without one":  {"pay": {Type: ai.QuestionNoul, Confidence: 0.9}, "kind": {Type: ai.QuestionChoice, Choice: ""}},
 		"choice not listed": {"pay": {Type: ai.QuestionNoul}, "kind": {Type: ai.QuestionChoice, Choice: "other", Confidence: 0.9}},
+		"value out of range": {"pay": {Type: ai.QuestionNoul, Noul: 1.5, HasNoul: true, Confidence: 0.9},
+			"kind": {Type: ai.QuestionChoice, Choice: "rent", Confidence: 0.9, Probabilities: map[string]float64{"rent": 1.2}}},
+		"confidence out of range": {"pay": {Type: ai.QuestionNoul, Noul: 1, HasNoul: true, Confidence: -0.1},
+			"kind": {Type: ai.QuestionChoice, Choice: "rent", Confidence: 2}},
+		"NaN": {"pay": {Type: ai.QuestionNoul, Noul: math.NaN(), HasNoul: true, Confidence: 0.9},
+			"kind": {Type: ai.QuestionChoice, Choice: "rent", Confidence: 0.9, Probabilities: map[string]float64{"rent": 0.9, "other": math.NaN()}}},
 	}
 	for name, answers := range cases {
 		t.Run(name, func(t *testing.T) {
