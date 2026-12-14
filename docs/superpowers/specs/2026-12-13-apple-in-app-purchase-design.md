@@ -1,6 +1,6 @@
 # Apple in-app purchase (desktop step 3)
 
-Status: draft, revised after design reviews 1-6 (2026-12-13).
+Status: PARKED (2026-12-13). The owner chose to submit the `mas` app without selling (step 2, guideline 3.1.3(f)); this design is the fallback if App Review refuses that reading or the owner later wants in-app sales. Revised after design reviews 1-6; not approved for implementation.
 
 Spans the Mac shell (`cmd/desktop`), Econumo (server + SPA) and billing (`econumo/billing`).
 Builds on step 2 (`2026-12-12-desktop-cloud-mode-design.md`): the `mas` build shows Econumo Cloud
