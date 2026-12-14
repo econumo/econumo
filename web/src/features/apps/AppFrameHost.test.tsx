@@ -248,6 +248,23 @@ describe('init.ai', () => {
     expect(frameEl()).toBe(frame)
   })
 
+  test('a user load that keeps retrying starts the frame with AI off after its first failure', async () => {
+    window.econumoConfig = AI_CONFIG
+    vi.mocked(getUserData).mockRejectedValue(new Error('unreachable'))
+    const retrying = new QueryClient({ defaultOptions: { queries: { retry: true, retryDelay: 60_000 } } })
+    try {
+      renderHost({ app: aiApp }, { client: retrying })
+      await waitFor(() => expect(document.querySelector('iframe')).not.toBeNull())
+      expect(retrying.getQueryState(['user'])?.status).toBe('pending')
+      const post = spyPost()
+      fromFrame({ type: 'ready' })
+      expect((post.mock.calls[0][0] as { ai: unknown }).ai).toEqual({ ask: false, decisions: false })
+    } finally {
+      vi.mocked(getUserData).mockReset()
+      retrying.clear()
+    }
+  })
+
   test('a user load paused offline starts the frame with AI off', async () => {
     window.econumoConfig = AI_CONFIG
     onlineManager.setOnline(false)

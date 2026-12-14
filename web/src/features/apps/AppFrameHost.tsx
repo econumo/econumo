@@ -143,10 +143,10 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
   const [state, setState] = useState<HostState>('starting')
   // init.ai is sent once per frame: after a cold start the user may load after
   // the frame would start, so an app that may get AI waits for it. A failed
-  // or paused (offline) load starts the frame with AI off, and once over the wait never returns: a
+  // (even while it retries) or paused (offline) load starts the frame with AI off, and once over the wait never returns: a
   // refetch puts an errored query without data back to pending.
   const [userWaitOver, setUserWaitOver] = useState(false)
-  const waitsForUser = !userWaitOver && aiMayBeOffered(app) && user.data === undefined && !user.isError && user.fetchStatus !== 'paused'
+  const waitsForUser = !userWaitOver && aiMayBeOffered(app) && user.data === undefined && !user.isError && user.failureCount === 0 && user.fetchStatus !== 'paused'
   if (!userWaitOver && !waitsForUser) {
     setUserWaitOver(true)
   }
