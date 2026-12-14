@@ -54,8 +54,12 @@ function readInit(data) {
   if (data.theme !== 'light' && data.theme !== 'dark') {
     return null
   }
+  const permissions = data.permissions === undefined ? [] : data.permissions
+  if (!Array.isArray(permissions) || !permissions.every((p) => typeof p === 'string')) {
+    return null
+  }
   const { issuer, clientId, userId, path, language, theme, timezone } = data
-  return { issuer, clientId, userId, path, language, theme, timezone }
+  return { issuer, clientId, userId, path, language, theme, timezone, permissions: [...permissions] }
 }
 
 /**
