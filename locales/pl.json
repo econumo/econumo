@@ -3663,6 +3663,7 @@
     "lastAt": "ostatnio o {time}",
     "subject": {
       "account": "Konto",
+      "ai": "AI",
       "budget": "Budżet",
       "budget_account": "Konto budżetu",
       "budget_element": "Wiersz budżetu",
@@ -3695,6 +3696,7 @@
     },
     "subjects": {
       "account": "Konta",
+      "ai": "AI",
       "budget": "Budżety",
       "budget_account": "Konta budżetu",
       "budget_element": "Wiersze budżetu",
@@ -3730,9 +3732,11 @@
       "added": "dodano",
       "applied": "zastosowano",
       "archived": "zarchiwizowano",
+      "asked": "zapytano",
       "changed": "zmieniono",
       "completed": "zakończono",
       "copied": "skopiowano",
+      "decided": "zdecydowano",
       "deleted": "usunięto",
       "denied": "odmówiono",
       "discarded": "odrzucono",

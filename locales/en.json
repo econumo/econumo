@@ -3663,6 +3663,7 @@
     "lastAt": "last at {time}",
     "subject": {
       "account": "Account",
+      "ai": "AI",
       "budget": "Budget",
       "budget_account": "Budget account",
       "budget_element": "Budget row",
@@ -3695,6 +3696,7 @@
     },
     "subjects": {
       "account": "Accounts",
+      "ai": "AI",
       "budget": "Budgets",
       "budget_account": "Budget accounts",
       "budget_element": "Budget rows",
@@ -3730,9 +3732,11 @@
       "added": "added",
       "applied": "applied",
       "archived": "archived",
+      "asked": "asked",
       "changed": "changed",
       "completed": "completed",
       "copied": "copied",
+      "decided": "decided",
       "deleted": "deleted",
       "denied": "denied",
       "discarded": "discarded",

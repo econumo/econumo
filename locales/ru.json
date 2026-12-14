@@ -3663,6 +3663,7 @@
     "lastAt": "последний раз в {time}",
     "subject": {
       "account": "Счёт",
+      "ai": "ИИ",
       "budget": "Бюджет",
       "budget_account": "Счёт бюджета",
       "budget_element": "Строка бюджета",
@@ -3695,6 +3696,7 @@
     },
     "subjects": {
       "account": "Счета",
+      "ai": "ИИ",
       "budget": "Бюджеты",
       "budget_account": "Счета бюджета",
       "budget_element": "Строки бюджета",
@@ -3730,9 +3732,11 @@
       "added": "добавлено",
       "applied": "применено",
       "archived": "перенесено в архив",
+      "asked": "запрошено",
       "changed": "изменено",
       "completed": "завершено",
       "copied": "скопировано",
+      "decided": "решено",
       "deleted": "удалено",
       "denied": "отказано",
       "discarded": "отброшено",

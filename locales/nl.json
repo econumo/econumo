@@ -3663,6 +3663,7 @@
     "lastAt": "laatst om {time}",
     "subject": {
       "account": "Rekening",
+      "ai": "AI",
       "budget": "Budget",
       "budget_account": "Budgetrekening",
       "budget_element": "Budgetregel",
@@ -3695,6 +3696,7 @@
     },
     "subjects": {
       "account": "Rekeningen",
+      "ai": "AI",
       "budget": "Budgetten",
       "budget_account": "Budgetrekeningen",
       "budget_element": "Budgetregels",
@@ -3730,9 +3732,11 @@
       "added": "toegevoegd",
       "applied": "toegepast",
       "archived": "gearchiveerd",
+      "asked": "gevraagd",
       "changed": "gewijzigd",
       "completed": "afgerond",
       "copied": "gekopieerd",
+      "decided": "besloten",
       "deleted": "verwijderd",
       "denied": "geweigerd",
       "discarded": "verworpen",

@@ -3663,6 +3663,7 @@
     "lastAt": "última às {time}",
     "subject": {
       "account": "Conta",
+      "ai": "IA",
       "budget": "Orçamento",
       "budget_account": "Conta do orçamento",
       "budget_element": "Linha do orçamento",
@@ -3695,6 +3696,7 @@
     },
     "subjects": {
       "account": "Contas",
+      "ai": "IA",
       "budget": "Orçamentos",
       "budget_account": "Contas do orçamento",
       "budget_element": "Linhas do orçamento",
@@ -3730,9 +3732,11 @@
       "added": "adicionado",
       "applied": "aplicado",
       "archived": "arquivado",
+      "asked": "consultado",
       "changed": "alterado",
       "completed": "concluído",
       "copied": "copiado",
+      "decided": "decidido",
       "deleted": "eliminado",
       "denied": "negado",
       "discarded": "descartado",

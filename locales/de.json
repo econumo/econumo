@@ -3663,6 +3663,7 @@
     "lastAt": "zuletzt um {time}",
     "subject": {
       "account": "Konto",
+      "ai": "KI",
       "budget": "Budget",
       "budget_account": "Budgetkonto",
       "budget_element": "Budgetzeile",
@@ -3695,6 +3696,7 @@
     },
     "subjects": {
       "account": "Konten",
+      "ai": "KI",
       "budget": "Budgets",
       "budget_account": "Budgetkonten",
       "budget_element": "Budgetzeilen",
@@ -3730,9 +3732,11 @@
       "added": "hinzugefügt",
       "applied": "angewendet",
       "archived": "archiviert",
+      "asked": "gefragt",
       "changed": "geändert",
       "completed": "abgeschlossen",
       "copied": "kopiert",
+      "decided": "entschieden",
       "deleted": "gelöscht",
       "denied": "verweigert",
       "discarded": "verworfen",

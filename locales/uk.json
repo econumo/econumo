@@ -3663,6 +3663,7 @@
     "lastAt": "востаннє о {time}",
     "subject": {
       "account": "Рахунок",
+      "ai": "ШІ",
       "budget": "Бюджет",
       "budget_account": "Рахунок бюджету",
       "budget_element": "Рядок бюджету",
@@ -3695,6 +3696,7 @@
     },
     "subjects": {
       "account": "Рахунки",
+      "ai": "ШІ",
       "budget": "Бюджети",
       "budget_account": "Рахунки бюджету",
       "budget_element": "Рядки бюджету",
@@ -3730,9 +3732,11 @@
       "added": "додано",
       "applied": "застосовано",
       "archived": "перенесено в архів",
+      "asked": "запитано",
       "changed": "змінено",
       "completed": "завершено",
       "copied": "скопійовано",
+      "decided": "вирішено",
       "deleted": "видалено",
       "denied": "відмовлено",
       "discarded": "відкинуто",
