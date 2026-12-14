@@ -13,6 +13,11 @@ client, with only the access the user approved.
 The app's code never runs on Econumo's origin and never sees the user's session. The shell
 does not forward API calls and never holds the app's tokens.
 
+Building with a coding agent: the `build-econumo-app` skill restates this guide for an agent,
+with a starter app and the reference client. It lives in
+[econumo/skills](https://github.com/econumo/skills), a Claude Code plugin
+(`/plugin marketplace add econumo/skills`, then `/plugin install econumo@econumo`).
+
 Apps are off by default: the operator turns them on with `ECONUMO_APPS=true`. While it is
 off, apps do not exist for users (no sidebar group, no Settings > Apps, no app
 notifications) and the server treats every app, official ones included, as inert: none is

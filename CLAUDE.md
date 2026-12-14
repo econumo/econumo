@@ -78,6 +78,9 @@ reserved for releases, never for development.
 - **Comments**: only exceptional scenarios and non-obvious business or frozen-contract
   rationale (the why). No comments restating a name or signature, no section dividers. Leave
   Swagger `// @…` blocks and `// Code generated … DO NOT EDIT.` markers intact.
+- **App standard**: a change to what an embedded app sees (manifest, handshake, token reach,
+  `docs/apps.md`, `docs/apps/econumo-app.js`) is followed by the same change to the
+  `build-econumo-app` skill in the `econumo/skills` repository.
 - **Audit log**: a new app-allowed route or MCP tool names its subject and verb for the audit
   log; a new subject gets its `audit.subject.*` and `audit.subjects.*` keys, a new verb its
   `audit.verb.*` key (guard `i18ntest/audit_keys_test.go`). Every new `/api/v1` route is
