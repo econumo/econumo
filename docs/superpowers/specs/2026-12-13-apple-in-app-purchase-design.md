@@ -546,8 +546,8 @@ None rejected in any round. Narrowed in round 1: #17 the AppKit sheet's macOS ve
 taken as fact (URL is the baseline); #15 Sign in with Apple revocation stays the step-2 PR;
 #5 `CONSUMPTION_REQUEST` is record-only; #14 US link-out exceptions unused per the owner.
 
-## Open questions for the owner
+## Owner decisions
 
-1. **Overlap make-whole policy**: if a user ends up paying both Apple and Paddle (a race), should
-   billing refund the unused Paddle period automatically, or only cancel it at period end and let
-   support refund on request?
+1. **Overlap make-whole policy** (decided 2026-12-13): if a user ends up paying both Apple and
+   Paddle (a race), billing cancels the Paddle subscription at the end of its current period and
+   alerts support; a refund of the overlap goes through support on request. No automatic refund.
