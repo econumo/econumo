@@ -307,6 +307,15 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 	if cfg.PasswordLoginDisabled {
 		oauthSvc.DisablePasswordLogin()
 	}
+	// Sign in with Apple tokens are kept, sealed, and revoked when the account
+	// wipe commits; an unreadable Apple key fails the build like the slot does.
+	appleSealer, appleRevoker, err := appoauth.AppleRevocationFromConfig(cfg, seams.OAuthHTTPClient)
+	if err != nil {
+		return nil, err
+	}
+	if appleSealer != nil {
+		oauthSvc.EnableAppleRevocation(appleSealer, appleRevoker, txm)
+	}
 	userSvc.SetAppVersion(version.Version)
 	userSvc.SetLogoutURLBuilder(oauthLogoutURLs{oauth: oauthSvc})
 	userSvc.SetOAuthReclaimer(NewOAuthReclaimer(oauthSvc))
@@ -331,6 +340,9 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 	}
 	if cfg.AppURL != "" && !authSrv.Enabled() {
 		slog.Warn("mcp oauth disabled: ECONUMO_URL must be an https origin with no path (plain http only on a loopback host)")
+	}
+	if cfg.OAuthAppleEnabled() && cfg.OAuthAppleTokenKey == nil {
+		slog.Warn("apple token revocation off: set ECONUMO_OAUTH_APPLE_TOKEN_KEY to keep and revoke Sign in with Apple tokens")
 	}
 
 	// Shared-account access resolver (account owner + connected-user grant role),
@@ -691,7 +703,7 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 	userSvc.SetDeletionSender(mailer.NewDeletionSender(mailTransport, cfg.MailFrom, cfg.MailReplyTo, cfg.AppURL))
 	userSvc.SetTxState(txm)
 	wiper := NewUserDataWiper(debtSvc, categoryRepo, budgetSvc, accountSvc, transactionSvc,
-		currencyManageSvc, authSrv, importsRepo, idempotencyStore, oauthStates, notificationRepo)
+		currencyManageSvc, authSrv, importsRepo, idempotencyStore, oauthStates, oauthSvc, notificationRepo)
 	userSvc.SetDataWiper(wiper)
 
 	// Its own limiter: a grant id is never counted per IP. The scope is pinned so

@@ -10,6 +10,15 @@ import (
 	"time"
 )
 
+const clearIdentityRefreshToken = `-- name: ClearIdentityRefreshToken :exec
+UPDATE users_identities SET refresh_token_enc = NULL WHERE id = $1
+`
+
+func (q *Queries) ClearIdentityRefreshToken(ctx context.Context, id string) error {
+	_, err := q.db.ExecContext(ctx, clearIdentityRefreshToken, id)
+	return err
+}
+
 const countIdentitiesByUser = `-- name: CountIdentitiesByUser :one
 SELECT COUNT(*) FROM users_identities WHERE user_id = $1
 `
@@ -140,10 +149,21 @@ type GetIdentityByProviderSubjectParams struct {
 	Subject  string
 }
 
+type GetIdentityByProviderSubjectRow struct {
+	ID        string
+	UserID    string
+	Provider  string
+	Issuer    string
+	Subject   string
+	Email     string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
 // OAuth feature queries: identities, in-flight states, one-shot handoffs.
-func (q *Queries) GetIdentityByProviderSubject(ctx context.Context, arg GetIdentityByProviderSubjectParams) (UsersIdentity, error) {
+func (q *Queries) GetIdentityByProviderSubject(ctx context.Context, arg GetIdentityByProviderSubjectParams) (GetIdentityByProviderSubjectRow, error) {
 	row := q.db.QueryRowContext(ctx, getIdentityByProviderSubject, arg.Provider, arg.Issuer, arg.Subject)
-	var i UsersIdentity
+	var i GetIdentityByProviderSubjectRow
 	err := row.Scan(
 		&i.ID,
 		&i.UserID,
@@ -168,9 +188,20 @@ type GetIdentityByUserProviderParams struct {
 	Provider string
 }
 
-func (q *Queries) GetIdentityByUserProvider(ctx context.Context, arg GetIdentityByUserProviderParams) (UsersIdentity, error) {
+type GetIdentityByUserProviderRow struct {
+	ID        string
+	UserID    string
+	Provider  string
+	Issuer    string
+	Subject   string
+	Email     string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+func (q *Queries) GetIdentityByUserProvider(ctx context.Context, arg GetIdentityByUserProviderParams) (GetIdentityByUserProviderRow, error) {
 	row := q.db.QueryRowContext(ctx, getIdentityByUserProvider, arg.UserID, arg.Provider)
-	var i UsersIdentity
+	var i GetIdentityByUserProviderRow
 	err := row.Scan(
 		&i.ID,
 		&i.UserID,
@@ -181,6 +212,27 @@ func (q *Queries) GetIdentityByUserProvider(ctx context.Context, arg GetIdentity
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
+	return i, err
+}
+
+const getIdentityRefreshToken = `-- name: GetIdentityRefreshToken :one
+SELECT id, refresh_token_enc FROM users_identities WHERE user_id = $1 AND provider = $2
+`
+
+type GetIdentityRefreshTokenParams struct {
+	UserID   string
+	Provider string
+}
+
+type GetIdentityRefreshTokenRow struct {
+	ID              string
+	RefreshTokenEnc *string
+}
+
+func (q *Queries) GetIdentityRefreshToken(ctx context.Context, arg GetIdentityRefreshTokenParams) (GetIdentityRefreshTokenRow, error) {
+	row := q.db.QueryRowContext(ctx, getIdentityRefreshToken, arg.UserID, arg.Provider)
+	var i GetIdentityRefreshTokenRow
+	err := row.Scan(&i.ID, &i.RefreshTokenEnc)
 	return i, err
 }
 
@@ -235,9 +287,10 @@ func (q *Queries) GetOAuthState(ctx context.Context, stateHash string) (OauthSta
 }
 
 const insertIdentityIfGeneration = `-- name: InsertIdentityIfGeneration :execrows
-INSERT INTO users_identities (id, user_id, provider, issuer, subject, email, created_at, updated_at)
-SELECT $1, $2, $3, $4, $5, $6, $7, $8
-WHERE EXISTS (SELECT 1 FROM users u WHERE u.id = $9 AND u.credentials_generation = $10)
+INSERT INTO users_identities (id, user_id, provider, issuer, subject, email, created_at, updated_at, refresh_token_enc)
+SELECT $1, $2, $3, $4, $5, $6,
+       $7, $8, $9
+WHERE EXISTS (SELECT 1 FROM users u WHERE u.id = $10 AND u.credentials_generation = $11)
 `
 
 type InsertIdentityIfGenerationParams struct {
@@ -249,7 +302,8 @@ type InsertIdentityIfGenerationParams struct {
 	Email                 string
 	CreatedAt             time.Time
 	UpdatedAt             time.Time
-	ID_2                  string
+	RefreshTokenEnc       *string
+	OwnerID               string
 	CredentialsGeneration int64
 }
 
@@ -264,7 +318,8 @@ func (q *Queries) InsertIdentityIfGeneration(ctx context.Context, arg InsertIden
 		arg.Email,
 		arg.CreatedAt,
 		arg.UpdatedAt,
-		arg.ID_2,
+		arg.RefreshTokenEnc,
+		arg.OwnerID,
 		arg.CredentialsGeneration,
 	)
 	if err != nil {
@@ -352,15 +407,26 @@ WHERE user_id = $1
 ORDER BY created_at, id
 `
 
-func (q *Queries) ListIdentitiesByUser(ctx context.Context, userID string) ([]UsersIdentity, error) {
+type ListIdentitiesByUserRow struct {
+	ID        string
+	UserID    string
+	Provider  string
+	Issuer    string
+	Subject   string
+	Email     string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+func (q *Queries) ListIdentitiesByUser(ctx context.Context, userID string) ([]ListIdentitiesByUserRow, error) {
 	rows, err := q.db.QueryContext(ctx, listIdentitiesByUser, userID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []UsersIdentity{}
+	items := []ListIdentitiesByUserRow{}
 	for rows.Next() {
-		var i UsersIdentity
+		var i ListIdentitiesByUserRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.UserID,
@@ -386,9 +452,10 @@ func (q *Queries) ListIdentitiesByUser(ctx context.Context, userID string) ([]Us
 
 const updateIdentityIfGeneration = `-- name: UpdateIdentityIfGeneration :execrows
 UPDATE users_identities
-SET issuer = $1, subject = $2, email = $3, updated_at = $4
-WHERE users_identities.id = $5
-  AND EXISTS (SELECT 1 FROM users u WHERE u.id = users_identities.user_id AND u.credentials_generation = $6)
+SET issuer = $1, subject = $2, email = $3, updated_at = $4,
+    refresh_token_enc = COALESCE($5, refresh_token_enc)
+WHERE users_identities.id = $6
+  AND EXISTS (SELECT 1 FROM users u WHERE u.id = users_identities.user_id AND u.credentials_generation = $7)
 `
 
 type UpdateIdentityIfGenerationParams struct {
@@ -396,6 +463,7 @@ type UpdateIdentityIfGenerationParams struct {
 	Subject               string
 	Email                 string
 	UpdatedAt             time.Time
+	RefreshTokenEnc       *string
 	ID                    string
 	CredentialsGeneration int64
 }
@@ -406,6 +474,7 @@ func (q *Queries) UpdateIdentityIfGeneration(ctx context.Context, arg UpdateIden
 		arg.Subject,
 		arg.Email,
 		arg.UpdatedAt,
+		arg.RefreshTokenEnc,
 		arg.ID,
 		arg.CredentialsGeneration,
 	)

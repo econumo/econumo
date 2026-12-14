@@ -60,6 +60,13 @@ type wipeOAuthStates interface {
 	DeleteByLinkUser(ctx context.Context, userID vo.Id) (int64, error)
 }
 
+// wipeOAuthTokens reads the user's Apple refresh token inside the wipe (the
+// identity row goes with the user row by cascade) and revokes it once the
+// wipe commits.
+type wipeOAuthTokens interface {
+	RevokeAppleTokenOnCommit(ctx context.Context, userID vo.Id) error
+}
+
 type wipeNotifications interface {
 	DeleteForUserWipe(ctx context.Context, userID vo.Id) error
 }
@@ -76,6 +83,7 @@ type UserDataWiper struct {
 	imports       wipeImports
 	idempotency   wipeIdempotency
 	oauthStates   wipeOAuthStates
+	oauthTokens   wipeOAuthTokens
 	notifications wipeNotifications
 }
 
@@ -84,12 +92,12 @@ var _ appuser.DataWiper = (*UserDataWiper)(nil)
 func NewUserDataWiper(
 	debts wipeDebts, categories wipeCategories, budgets wipeBudgets, accounts wipeAccounts,
 	transactions wipeTransactions, currencies wipeCurrencies, apps wipeApps, imports wipeImports,
-	idempotency wipeIdempotency, oauthStates wipeOAuthStates, notifications wipeNotifications,
+	idempotency wipeIdempotency, oauthStates wipeOAuthStates, oauthTokens wipeOAuthTokens, notifications wipeNotifications,
 ) *UserDataWiper {
 	return &UserDataWiper{
 		debts: debts, categories: categories, budgets: budgets, accounts: accounts,
 		transactions: transactions, currencies: currencies, apps: apps, imports: imports,
-		idempotency: idempotency, oauthStates: oauthStates, notifications: notifications,
+		idempotency: idempotency, oauthStates: oauthStates, oauthTokens: oauthTokens, notifications: notifications,
 	}
 }
 
@@ -173,6 +181,7 @@ func (w *UserDataWiper) Erase(ctx context.Context, userID vo.Id) error {
 			_, err := w.oauthStates.DeleteByLinkUser(ctx, userID)
 			return err
 		},
+		w.oauthTokens.RevokeAppleTokenOnCommit,
 		w.budgets.DeleteOwned,
 		// Explicitly, so the cascade from the users and accounts rows finds no
 		// warning left: it would lock a notification before its deliveries,

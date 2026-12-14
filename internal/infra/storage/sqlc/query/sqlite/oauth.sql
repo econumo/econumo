@@ -23,15 +23,26 @@ SELECT COUNT(*) FROM users_identities WHERE user_id = ?;
 -- Same fence as InsertAccessTokenIfGeneration: a callback that resolved its
 -- user before an account reclaim must not land an identity after it. A plain
 -- INSERT, never an upsert: an identity the reclaim deleted must stay deleted.
-INSERT INTO users_identities (id, user_id, provider, issuer, subject, email, created_at, updated_at)
-SELECT ?, ?, ?, ?, ?, ?, ?, ?
-WHERE EXISTS (SELECT 1 FROM users u WHERE u.id = ? AND u.credentials_generation = ?);
+INSERT INTO users_identities (id, user_id, provider, issuer, subject, email, created_at, updated_at, refresh_token_enc)
+SELECT sqlc.arg(id), sqlc.arg(user_id), sqlc.arg(provider), sqlc.arg(issuer), sqlc.arg(subject), sqlc.arg(email),
+       sqlc.arg(created_at), sqlc.arg(updated_at), sqlc.narg(refresh_token_enc)
+WHERE EXISTS (SELECT 1 FROM users u WHERE u.id = sqlc.arg(owner_id) AND u.credentials_generation = sqlc.arg(credentials_generation));
 
 -- name: UpdateIdentityIfGeneration :execrows
+-- A NULL refresh_token_enc keeps the stored one: a sign-in whose token
+-- response carried none must not drop the token the account wipe revokes.
 UPDATE users_identities
-SET issuer = ?, subject = ?, email = ?, updated_at = ?
-WHERE users_identities.id = ?
-  AND EXISTS (SELECT 1 FROM users u WHERE u.id = users_identities.user_id AND u.credentials_generation = ?);
+SET issuer = sqlc.arg(issuer), subject = sqlc.arg(subject), email = sqlc.arg(email), updated_at = sqlc.arg(updated_at),
+    refresh_token_enc = COALESCE(sqlc.narg(refresh_token_enc), refresh_token_enc)
+WHERE users_identities.id = sqlc.arg(id)
+  AND EXISTS (SELECT 1 FROM users u WHERE u.id = users_identities.user_id AND u.credentials_generation = sqlc.arg(credentials_generation));
+
+-- name: GetIdentityRefreshToken :one
+-- Read only by the account wipe, never by a lookup an API response uses.
+SELECT id, refresh_token_enc FROM users_identities WHERE user_id = ? AND provider = ?;
+
+-- name: ClearIdentityRefreshToken :exec
+UPDATE users_identities SET refresh_token_enc = NULL WHERE id = ?;
 
 -- name: DeleteIdentityByUserProvider :execrows
 DELETE FROM users_identities WHERE user_id = ? AND provider = ?;

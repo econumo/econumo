@@ -59,6 +59,7 @@ func TestApplyDesktopMode_ForcesProfile(t *testing.T) {
 		MailProvider:          "resend",
 		AppURL:                "https://x.test",
 		OAuthGoogleClientID:   "g",
+		OAuthAppleTokenKey:    make([]byte, 32),
 		OIDCIssuerURL:         "https://i.test",
 		BillingURL:            "https://b.test",
 		Affiliates:            []model.AffiliateCookie{{Program: "p", Cookie: "c"}},
@@ -82,7 +83,7 @@ func TestApplyDesktopMode_ForcesProfile(t *testing.T) {
 	if c.MailProvider != "console" {
 		t.Errorf("MailProvider = %q", c.MailProvider)
 	}
-	if c.AppURL != "" || c.OAuthEnabled() || c.BillingURL != "" || len(c.Affiliates) != 0 {
+	if c.AppURL != "" || c.OAuthEnabled() || c.OAuthAppleTokenKey != nil || c.BillingURL != "" || len(c.Affiliates) != 0 {
 		t.Error("hosted surfaces must be cleared")
 	}
 	if c.AdminPort != "" || c.AdminToken != "" {

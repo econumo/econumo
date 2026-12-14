@@ -45,6 +45,15 @@ func (identityPgsqlQuerier) UpdateIdentityIfGeneration(ctx context.Context, db b
 	return pgsqlgen.New(db).UpdateIdentityIfGeneration(ctx, pgsqlgen.UpdateIdentityIfGenerationParams(p))
 }
 
+func (identityPgsqlQuerier) GetIdentityRefreshToken(ctx context.Context, db backend.DBTX, p refreshTokenParams) (refreshTokenRow, error) {
+	row, err := pgsqlgen.New(db).GetIdentityRefreshToken(ctx, pgsqlgen.GetIdentityRefreshTokenParams(p))
+	return refreshTokenRow(row), err
+}
+
 func (identityPgsqlQuerier) DeleteIdentityByUserProvider(ctx context.Context, db backend.DBTX, p deleteIdentityParams) (int64, error) {
 	return pgsqlgen.New(db).DeleteIdentityByUserProvider(ctx, pgsqlgen.DeleteIdentityByUserProviderParams(p))
+}
+
+func (identityPgsqlQuerier) ClearIdentityRefreshToken(ctx context.Context, db backend.DBTX, id string) error {
+	return pgsqlgen.New(db).ClearIdentityRefreshToken(ctx, id)
 }

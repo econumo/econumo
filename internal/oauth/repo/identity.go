@@ -15,7 +15,9 @@ import (
 )
 
 type (
-	identityRow            = sqlitegen.UsersIdentity
+	identityRow            = sqlitegen.GetIdentityByProviderSubjectRow
+	refreshTokenRow        = sqlitegen.GetIdentityRefreshTokenRow
+	refreshTokenParams     = sqlitegen.GetIdentityRefreshTokenParams
 	insertIdentityParams   = sqlitegen.InsertIdentityIfGenerationParams
 	updateIdentityParams   = sqlitegen.UpdateIdentityIfGenerationParams
 	identityByUserProvider = sqlitegen.GetIdentityByUserProviderParams
@@ -30,6 +32,8 @@ type identityQuerier interface {
 	CountIdentitiesByUser(ctx context.Context, db backend.DBTX, userID string) (int64, error)
 	InsertIdentityIfGeneration(ctx context.Context, db backend.DBTX, p insertIdentityParams) (int64, error)
 	UpdateIdentityIfGeneration(ctx context.Context, db backend.DBTX, p updateIdentityParams) (int64, error)
+	GetIdentityRefreshToken(ctx context.Context, db backend.DBTX, p refreshTokenParams) (refreshTokenRow, error)
+	ClearIdentityRefreshToken(ctx context.Context, db backend.DBTX, id string) error
 	DeleteIdentityByUserProvider(ctx context.Context, db backend.DBTX, p deleteIdentityParams) (int64, error)
 }
 
@@ -100,16 +104,39 @@ func (r *IdentityRepo) CountByUser(ctx context.Context, userID vo.Id) (int64, er
 func (r *IdentityRepo) InsertIfCurrent(ctx context.Context, i *model.Identity, generation int64) (int64, error) {
 	return r.q.InsertIdentityIfGeneration(ctx, r.db(ctx), insertIdentityParams{
 		ID: i.ID.String(), UserID: i.UserID.String(), Provider: i.Provider, Issuer: i.Issuer, Subject: i.Subject, Email: i.Email,
-		CreatedAt: i.CreatedAt, UpdatedAt: i.UpdatedAt,
-		ID_2: i.UserID.String(), CredentialsGeneration: generation,
+		CreatedAt: i.CreatedAt, UpdatedAt: i.UpdatedAt, RefreshTokenEnc: i.RefreshTokenEnc,
+		OwnerID: i.UserID.String(), CredentialsGeneration: generation,
 	})
 }
 
 func (r *IdentityRepo) UpdateIfCurrent(ctx context.Context, i *model.Identity, generation int64) (int64, error) {
 	return r.q.UpdateIdentityIfGeneration(ctx, r.db(ctx), updateIdentityParams{
-		Issuer: i.Issuer, Subject: i.Subject, Email: i.Email, UpdatedAt: i.UpdatedAt,
+		Issuer: i.Issuer, Subject: i.Subject, Email: i.Email, UpdatedAt: i.UpdatedAt, RefreshTokenEnc: i.RefreshTokenEnc,
 		ID: i.ID.String(), CredentialsGeneration: generation,
 	})
+}
+
+func (r *IdentityRepo) GetRefreshToken(ctx context.Context, userID vo.Id, provider string) (*model.IdentityRefreshToken, error) {
+	row, err := r.q.GetIdentityRefreshToken(ctx, r.db(ctx), refreshTokenParams{UserID: userID.String(), Provider: provider})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, errs.NewNotFound("Identity not found")
+		}
+		return nil, err
+	}
+	id, err := vo.ParseId(row.ID)
+	if err != nil {
+		return nil, err
+	}
+	out := &model.IdentityRefreshToken{ID: id}
+	if row.RefreshTokenEnc != nil {
+		out.Sealed = *row.RefreshTokenEnc
+	}
+	return out, nil
+}
+
+func (r *IdentityRepo) ClearRefreshToken(ctx context.Context, id vo.Id) error {
+	return r.q.ClearIdentityRefreshToken(ctx, r.db(ctx), id.String())
 }
 
 func (r *IdentityRepo) DeleteByUserProvider(ctx context.Context, userID vo.Id, provider string) (int64, error) {

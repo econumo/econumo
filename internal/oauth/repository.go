@@ -26,6 +26,12 @@ type Identities interface {
 	// UpdateIfCurrent rewrites issuer/subject/email of an EXISTING identity
 	// under the same fence; 0 rows means the row is gone or the generation moved.
 	UpdateIfCurrent(ctx context.Context, i *model.Identity, generation int64) (int64, error)
+	// GetRefreshToken returns the (user, provider) identity's sealed refresh
+	// token (Sealed "" when none is stored). Only the account wipe reads it.
+	GetRefreshToken(ctx context.Context, userID vo.Id, provider string) (*model.IdentityRefreshToken, error)
+	// ClearRefreshToken drops the identity's stored refresh token: a repoint
+	// to another provider account that issued none.
+	ClearRefreshToken(ctx context.Context, id vo.Id) error
 	DeleteByUserProvider(ctx context.Context, userID vo.Id, provider string) (int64, error)
 }
 

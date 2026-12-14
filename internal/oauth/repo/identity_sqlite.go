@@ -16,11 +16,20 @@ func (identitySqliteQuerier) GetIdentityByProviderSubject(ctx context.Context, d
 }
 
 func (identitySqliteQuerier) GetIdentityByUserProvider(ctx context.Context, db backend.DBTX, p identityByUserProvider) (identityRow, error) {
-	return sqlitegen.New(db).GetIdentityByUserProvider(ctx, p)
+	row, err := sqlitegen.New(db).GetIdentityByUserProvider(ctx, p)
+	return identityRow(row), err
 }
 
 func (identitySqliteQuerier) ListIdentitiesByUser(ctx context.Context, db backend.DBTX, userID string) ([]identityRow, error) {
-	return sqlitegen.New(db).ListIdentitiesByUser(ctx, userID)
+	rows, err := sqlitegen.New(db).ListIdentitiesByUser(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]identityRow, len(rows))
+	for i, row := range rows {
+		out[i] = identityRow(row)
+	}
+	return out, nil
 }
 
 func (identitySqliteQuerier) CountIdentitiesByUser(ctx context.Context, db backend.DBTX, userID string) (int64, error) {
@@ -35,6 +44,14 @@ func (identitySqliteQuerier) UpdateIdentityIfGeneration(ctx context.Context, db 
 	return sqlitegen.New(db).UpdateIdentityIfGeneration(ctx, p)
 }
 
+func (identitySqliteQuerier) GetIdentityRefreshToken(ctx context.Context, db backend.DBTX, p refreshTokenParams) (refreshTokenRow, error) {
+	return sqlitegen.New(db).GetIdentityRefreshToken(ctx, p)
+}
+
 func (identitySqliteQuerier) DeleteIdentityByUserProvider(ctx context.Context, db backend.DBTX, p deleteIdentityParams) (int64, error) {
 	return sqlitegen.New(db).DeleteIdentityByUserProvider(ctx, p)
+}
+
+func (identitySqliteQuerier) ClearIdentityRefreshToken(ctx context.Context, db backend.DBTX, id string) error {
+	return sqlitegen.New(db).ClearIdentityRefreshToken(ctx, id)
 }
