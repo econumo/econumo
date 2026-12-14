@@ -64,6 +64,15 @@ const (
 	AppReadToken        = "eco_oat_owner-app-read-token-0000000000000000000000"
 	AppReadTokenID      = "e5000000-0000-0000-0000-000000000001"
 
+	// The operator's Assistant app, whose manifest asks for read and ai: the
+	// owner's approval granting both, its app grant and access token.
+	AppAIClientID   = "e1000000-0000-0000-0000-000000000006"
+	AppAIOrigin     = "https://assistant.example.test"
+	AppAIApprovalID = "e3000000-0000-0000-0000-000000000005"
+	AppAIGrantID    = "e2000000-0000-0000-0000-000000000007"
+	AppAIToken      = "eco_oat_owner-app-ai-token-000000000000000000000000"
+	AppAITokenID    = "e5000000-0000-0000-0000-000000000003"
+
 	// A redirect-flow read grant of the owner on the embeddable Notes client
 	// (no approval) and its access token.
 	AppRedirectReadGrantID = "e2000000-0000-0000-0000-000000000006"
@@ -257,4 +266,33 @@ func SeedAppRedirectReadToken(t *testing.T, h *Harness) {
 	f.AccessToken(fixture.AccessToken{ID: AppRedirectReadTokenID, UserID: OwnerID, Kind: model.TokenKindOAuth,
 		TokenHash: appuser.HashAccessToken(AppRedirectReadToken), Name: "Notes", Scope: string(model.TokenScopeRead),
 		ExpiresAt: &exp, GrantID: AppRedirectReadGrantID})
+}
+
+// SeedApprovedAIApp adds the operator's global Assistant app (read, ai),
+// approved by the owner with ai granted, with AppAIToken on an app grant of
+// that approval.
+func SeedApprovedAIApp(t *testing.T, h *Harness) {
+	t.Helper()
+	ctx := context.Background()
+	repo := authserverrepo.NewRepo(h.db.Engine, h.db.TX)
+	id := vo.MustParseId(AppAIClientID)
+	if err := repo.InsertClient(ctx, &model.OAuthClient{ID: id, Name: "Assistant", RedirectURIs: []string{AppAIOrigin},
+		CreatedAt: ClockTime, IsGlobal: true}); err != nil {
+		t.Fatal(err)
+	}
+	checked := ClockTime
+	app := model.OAuthClientApp{Origin: AppAIOrigin, FetchedAt: ClockTime, CheckedAt: &checked,
+		Manifest: model.AppManifest{Version: 1, Name: "Assistant", Description: "Answers about spending", Permissions: []string{"read", "ai"}, Page: "/"}}
+	if _, err := repo.SetClientApp(ctx, id, app, nil, false); err != nil {
+		t.Fatal(err)
+	}
+	f := fixture.New(t, h.db)
+	f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: OwnerID, ClientID: AppAIClientID, Origin: AppAIOrigin,
+		Requested: "ai read", ApprovalID: AppAIApprovalID})
+	f.OAuthGrant(fixture.OAuthGrant{ID: AppAIGrantID, UserID: OwnerID, ClientID: AppAIClientID,
+		RefreshHash: "seeded-refresh-" + AppAIGrantID, Scope: string(model.TokenScopeApp), ApprovalID: AppAIApprovalID})
+	exp := ClockTime.AddDate(1, 0, 0)
+	f.AccessToken(fixture.AccessToken{ID: AppAITokenID, UserID: OwnerID, Kind: model.TokenKindOAuth,
+		TokenHash: appuser.HashAccessToken(AppAIToken), Name: "Assistant", Scope: string(model.TokenScopeApp),
+		ExpiresAt: &exp, GrantID: AppAIGrantID})
 }

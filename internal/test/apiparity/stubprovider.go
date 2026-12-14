@@ -3,9 +3,12 @@ package apiparity
 import (
 	"context"
 	"encoding/json"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/econumo/econumo/internal/imports"
+	"github.com/econumo/econumo/internal/infra/ai"
 	"github.com/econumo/econumo/internal/model"
 )
 
@@ -84,4 +87,30 @@ func (stubProvider) ClaimSetupToken(_ context.Context, token string) (string, er
 		return "", imports.ErrSetupTokenRejected
 	}
 	return stubAccessURL, nil
+}
+
+// stubAI is the app AI routes' provider in a WithAppAI harness: ask answers
+// a fixed text, or {"ok":true} when a schema is sent; a decision answers 0.9
+// to every yes/no question and the first option key, in sorted order, to
+// every choice.
+type stubAI struct{}
+
+func (stubAI) AskStrict(_ context.Context, _, _, _ string, schema *ai.Schema, _ int) (string, error) {
+	if schema != nil {
+		return `{"ok":true}`, nil
+	}
+	return "Stub answer", nil
+}
+
+func (stubAI) Decide(_ context.Context, _ string, req ai.DecisionRequest) (map[string]ai.Answer, error) {
+	out := make(map[string]ai.Answer, len(req.Questions))
+	for id, q := range req.Questions {
+		if q.Type == ai.QuestionNoul {
+			out[id] = ai.Answer{Type: ai.QuestionNoul, Noul: 0.9, HasNoul: true, Confidence: 0.8}
+			continue
+		}
+		keys := slices.Sorted(maps.Keys(q.Criteria))
+		out[id] = ai.Answer{Type: ai.QuestionChoice, Choice: keys[0], Confidence: 0.7, Probabilities: map[string]float64{keys[0]: 0.7}}
+	}
+	return out, nil
 }
