@@ -30,5 +30,7 @@ func RegisterAPI(h *Handlers, authn middleware.TokenAuthenticator) router.Regist
 		mux.Handle("POST /api/v1/apps/set-app-permissions", auth(coded(h.SetAppPermissions)))
 		mux.Handle("POST /api/v1/apps/issue-app-code", auth(coded(h.IssueAppCode)))
 		mux.Handle("POST /api/v1/apps/set-app-launcher", auth(h.SetAppLauncher))
+		mux.Handle("POST /api/v1/apps/ask-ai", auth(coded(h.AskAI)))
+		mux.Handle("POST /api/v1/apps/make-ai-decision", auth(coded(h.MakeAIDecision)))
 	}
 }
