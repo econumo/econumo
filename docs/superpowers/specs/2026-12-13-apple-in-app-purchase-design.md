@@ -1,6 +1,6 @@
 # Apple in-app purchase (desktop step 3)
 
-Status: draft, revised after design reviews 1-5 (2026-12-13).
+Status: draft, revised after design reviews 1-6 (2026-12-13).
 
 Spans the Mac shell (`cmd/desktop`), Econumo (server + SPA) and billing (`econumo/billing`).
 Builds on step 2 (`2026-12-12-desktop-cloud-mode-design.md`): the `mas` build shows Econumo Cloud
@@ -53,9 +53,11 @@ paid for (3.1.3(b)), shown neutrally.
   an identifier echoed by Apple, not a credential. No token → purchase disabled.
 - **Chain ownership**: an `originalTransactionId` chain is bound to its token's owner on its
   first verified transaction.
-  - A confirmation returns the caller's access only when the chain's verified binding names the
-    caller (the signed token on a bound chain, or the support binding for a tokenless one); the
-    beneficiary never comes from the client, and another account's identity is never shown.
+  - **The stored binding is authoritative on every ingestion path** (confirmation, live and
+    historical notifications, restore, reconciliation): a transaction belongs to its chain's bound
+    owner whatever token it carries. A confirmation returns the caller's access only when that
+    binding names the caller; the beneficiary never comes from the client, and another account's
+    identity is never shown.
   - A different token on a bound chain is a conflict: recorded, alerted, the chain does not move
     on its own. The one exception is the support rebind below.
   - A tokenless transaction (bought outside the app) joins a bound chain. An unfamiliar tokenless
@@ -66,13 +68,19 @@ paid for (3.1.3(b)), shown neutrally.
   - **Support rebind** (billing CLI, audited: operator, reason, old and new owner, time): moves a
     bound chain to an Econumo account the user chooses, after the same fresh read. The only
     exception to immutable bindings; later renewals and refunds follow the new owner, the old
-    owner's access is recomputed in the same transaction.
+    owner's access is recomputed in the same transaction. Billing then calls Set App Account
+    Token so future renewals carry the new owner's token (a failure is retried; the binding wins
+    meanwhile).
 - **Undelivered real payments, one rule**: a real (production) payment that reaches nobody, from
   a deleted or conflicting binding, the wrong environment, or a resubscription made outside the
   app that bypassed Buy, has `canFinish` false, alerts the operator, and is never finished on
-  expiry. It resolves only through Apple's `REFUND` notification or a support rebind (then
-  delivered and finished). The shell implements no in-app refund request, so `REFUND_DECLINED`
-  is not relied on.
+  expiry. It settles only on: proof that access was effective during the paid period (an applied
+  grant carrying that period's entitlement while the period ran; a later `readonly` grant with a
+  higher revision never counts), a **compensating grant** (support extends the beneficiary's
+  access by the missed time, e.g. after a rebind of an already expired period), or a confirmed
+  **full** refund (`revocationPercentage` 100). A partial refund leaves the unrefunded,
+  undelivered portion outstanding until a compensating grant covers it. The shell implements no
+  in-app refund request, so `REFUND_DECLINED` is not relied on.
   - Chain ids persist within a group, so a resubscription lands on the old chain: **before Buy**
     billing checks the binding of every chain this Apple ID has in the group (running, expired,
     revoked; step 3). Any chain bound to another or a deleted Econumo account blocks Buy with a
@@ -98,7 +106,7 @@ App Review buys in the **sandbox**, through the submitted binary, against produc
   tag (then `APPLE_SANDBOX_ALL=true` enables it); the production binary has no such code path.
 - **Environment preflight**: `store.info` reports the verified `AppTransaction` environment of
   the running app; `get-apple-subscription` reports `acceptedEnvironment` for the caller
-  (`Sandbox` for listed accounts, `Production` otherwise; either in an `appletest` billing). Buy
+  (`Sandbox` for listed accounts, `Production` otherwise; `Any` in an `appletest` billing). Buy
   is enabled only when they match. A production payment that still reaches a listed account
   (e.g. a tester on a store-installed build) is recorded without a grant and answers
   `wrong_environment`; it falls under the undelivered-payment rule above.
@@ -134,14 +142,15 @@ App Review buys in the **sandbox**, through the submitted binary, against produc
   current doc and generation (as the sign-in ops). Events for a document that is gone are
   dropped, but the transaction stays in the map, so the next document drains it. Local mode never
   receives them; they wait for Cloud.
-- **Account changes without a new document** are checked server-side: billing credits the token's
+- **Account changes without a new document** are checked server-side: billing credits the chain's bound
   owner whoever drains the transaction (`wrong_account` for anyone else). The SPA drops in-flight
   purchase state on sign-in/sign-out, like the transaction store's epoch.
 
 ### Purchase protocol (SPA, `mas` Cloud only)
 
 1. **Load**: `GET /api/v1/user/get-apple-subscription` → `{appAccountToken, products:
-   [{id, period}], eligibility, apple, manageUrl}` where `eligibility` is `eligible` |
+   [{id, period}], eligibility, acceptedEnvironment, apple, manageUrl}` where
+   `acceptedEnvironment` is `Production` | `Sandbox` | `Any` (see Environments), and `eligibility` is `eligible` |
    `apple_active` | `managed_elsewhere` (Paddle or a partner pays) | `lifetime` | `unavailable`,
    and `apple` is `{state, productId, nextProductId, expiresAt, autoRenew, inGrace, inRetry}` or
    null. Never contains web prices or links.
@@ -223,7 +232,9 @@ New billing tables besides `apple_accounts` (names left to the builder):
   periods, never stored separately.
 - `apple_periods(id uuid PK, environment, original_transaction_id, web_order_line_item_id NULL
   UNIQUE per chain, product_id, purchase_date, expires_at, price_milli, currency, is_upgraded,
-  revocation_date, revocation_reason, revocation_type, state_signed_at, purchase_id NULL)`.
+  revocation_date, revocation_reason, revocation_type, revocation_percentage, state_signed_at,
+  purchase_id NULL, delivered_at NULL, compensated_by NULL)`. `delivered_at` records proof that
+  the period's entitlement was effective in Econumo while the period ran.
 - `apple_transactions(PK (environment, transaction_id), original_transaction_id, period_id NULL,
   resolved, delivery_rev NULL)`: every transaction id seen (original, renewal, restore aliases).
   Refunds, revocations and reversals under any alias apply to its period.
@@ -281,8 +292,10 @@ increases on every recompute. A transaction's `delivery_rev` is set by the recom
 resolved state first enters entitlement computation, and moved forward again whenever
 authoritative evidence reinstates or extends its entitlement (refund reversal, renewal
 extension, rebind); duplicate polls and ingestion alone never change it. It is delivered once
-Econumo applied a grant with a revision ≥ that value; a grant skipped as superseded never counts
-by itself. Budgets (our call): 3 s per Apple API call,
+Econumo applied a grant with a revision ≥ that value **that includes the transaction's
+entitlement** (the grant's `until` covers the period, or it is a lifetime), while the period was
+current; a superseded grant, or a later grant that no longer includes it (e.g. `readonly` after
+expiry), never counts. Budgets (our call): 3 s per Apple API call,
 then up to 3 s for the inline grant, else `pending_activation` and the worker; Econumo's confirm
 client timeout is 10 s (get-access keeps 3 s). Econumo's confirm handler opens no DB transaction
 and takes no user-row lock while waiting (the idempotency key is recorded after the response,
@@ -304,14 +317,22 @@ expiry and the hourly reconciler reads every chain near its expiry.
 **Lifetime provenance (persisted in Econumo)**: Econumo stores `access_source` (`billing` |
 `local`) with the access columns, written under the user row lock in the same update.
 `/admin/set-access` takes `source: "billing"` (billing always sends it, both providers); CLI
-`user:set-access`, the deletion re-grant and other local grants write `local`. Econumo downgrades
-a lifetime (`full` without `until`) only when its stored source is `billing`; a billing grant
-that would downgrade a `local` lifetime is answered `kept: "lifetime"` and counts as delivered.
-A refunded Paddle lifetime (source `billing`) is downgraded as today. Backfill (one-time
-migration command step fed by billing's lifetime purchase list): a lifetime is marked `billing` when billing has
-ANY lifetime purchase for the user, refunded included, then billing's normal recompute downgrades
-the refunded ones; only lifetimes with no billing purchase are marked `local`. The deletion record
-stores the access source, and the lifetime re-grant writes that stored source.
+`user:set-access` and other local grants write `local`; the deletion re-grant writes the source
+stored in the deletion record. Econumo downgrades a lifetime (`full` without `until`) only when
+its stored source is `billing`; a billing grant that would downgrade a `local` lifetime is
+answered `kept: "lifetime"` and counts as delivered. A refunded Paddle lifetime (source
+`billing`) is downgraded as today.
+
+- **Backfill** (one-time migration command step fed by billing's settled lifetime purchases:
+  status paid or refunded, never abandoned checkouts): a lifetime is `billing` when such a
+  purchase exists, and billing's normal recompute then downgrades the refunded ones; it is
+  `local` when no settled purchase exists, or when an Econumo local grant (users audit /
+  CLI log) is newer than the last refund.
+- **Re-grant refund routing**: the lifetime re-grant already records old → new user
+  (`deletion_regrant.go`, `fromUserId`). Econumo exposes these on the admin listener
+  (`/admin/lifetime-regrants?since=…`, same cursor rules as `/admin/deleted-users`); billing
+  stores the redirect and resolves a purchase's beneficiary through it, so a later refund of the
+  old id's lifetime downgrades the current beneficiary.
 
 | Apple chain state | `until` pushed | renewing |
 |---|---|---|
@@ -505,6 +526,11 @@ Uses an In-App Purchase key (issuer id, key id, private key file; env `APPLE_IAP
   alias resolved after an unrelated grant, and a refund reversal, are not reported delivered by an
   older grant. Backfill marks a refunded Paddle lifetime `billing` and it is downgraded. Marketing
   exports an Apple-only subscriber like a never-paid user.
+- A grant delayed past expiry then superseded by `readonly` does not count as delivery; a rebind
+  of an expired period needs a compensating grant; a 50 % refund of an undelivered period stays
+  outstanding. A historical transaction with the old token after a rebind credits the new owner.
+  A Paddle refund of a lifetime re-granted after deletion downgrades the new account. Backfill
+  ignores abandoned checkouts and keeps a local grant made after a refund `local`.
 - Lifetime, Paddle, partner-paid users: neutral status, no purchase; Paddle checkout and resume
   refused for an Apple subscriber; simultaneous attempts; older `mas` shell; no Paddle
   request/price/link in `mas` cold or cached; deletion warning; renewal after deletion alerts.
@@ -513,12 +539,6 @@ Uses an In-App Purchase key (issuer id, key id, private key file; env `APPLE_IAP
 
 Exact route, table and config names, Swift/cgo wiring after the spike, screen layout, the test
 root CA behind a build tag, and the Apple fixtures for verifier compatibility tests.
-
-## Known pre-existing gaps / follow-ups
-
-- A Paddle refund for a lifetime that was re-granted to a new account after deletion still
-  targets the deleted user id (Paddle's purchase links the old id). Pre-existing, not introduced
-  here; follow-up outside this design.
 
 ## Rejected review points
 
