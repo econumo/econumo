@@ -1,10 +1,11 @@
 import { StrictMode, useState } from 'react'
-import { act, fireEvent, render, screen } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider, type RouteObject } from 'react-router'
 import { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios'
 import type { AppDto, IssueAppCodeResultDto } from '@/api/dto/apps'
 import { issueAppCode } from '@/api/apps'
+import { getUserData } from '@/api/user'
 import { RequireAuth } from '@/app/RequireAuth'
 import { writeConfig } from '@/features/appLock/config'
 import { initAppLock, lock, resetAppLockForTests, unlock } from '@/features/appLock/lockStore'
@@ -13,10 +14,10 @@ import { METRICS, trackEvent } from '@/lib/metrics'
 import { setToken } from '@/lib/storage'
 import { AppFrameHost, type AppFrameHostProps } from './AppFrameHost'
 import { useLauncherOverrides } from './launcherStore'
-import { FRAME_READY_TIMEOUT_MS, FRAME_SANDBOX } from './protocol'
+import { FRAME_READY_TIMEOUT_MS, FRAME_SANDBOX, USER_WAIT_MS } from './protocol'
 
 vi.mock('@/api/apps', () => ({ issueAppCode: vi.fn() }))
-vi.mock('@/api/user', () => ({ getUserData: () => new Promise(() => {}) }))
+vi.mock('@/api/user', () => ({ getUserData: vi.fn(() => new Promise(() => {})) }))
 vi.mock('@/lib/metrics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/metrics')>()),
   trackEvent: vi.fn(),
@@ -178,12 +179,119 @@ test('ready shows the frame and posts init; a code reaches it with the echoed ch
   expect(post).toHaveBeenCalledWith({
     econumo: 1, type: 'init', issuer: window.location.origin, clientId: 'a1', userId: 'u1', path: '/embed',
     language: 'en', theme: 'light', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, permissions: ['read'],
+    ai: { ask: false, decisions: false },
   }, 'https://app.test')
   fromFrame({ type: 'authorize', codeChallenge: C1 })
   pending[0].resolve({ code: 'k' })
   await flush()
   expect(post).toHaveBeenLastCalledWith({ econumo: 1, type: 'code', codeChallenge: C1, code: 'k' }, 'https://app.test')
   window.econumoConfig = {}
+})
+
+describe('init.ai', () => {
+  const AI_CONFIG = { APPS: true, MCP_URL: window.location.origin + '/mcp', AI_ENABLED: true, AI_DECISIONS_ENABLED: true }
+  const aiApp: AppDto = { ...app, permissions: ['read', 'ai'], granted: ['read', 'ai'] }
+
+  afterEach(() => {
+    window.econumoConfig = {}
+  })
+
+  function initAi(opts: { app?: AppDto; config?: Partial<typeof AI_CONFIG>; user?: object } = {}) {
+    window.econumoConfig = { ...AI_CONFIG, ...opts.config }
+    const client = makeClient(false)
+    client.setQueryData(['user'], opts.user ?? { id: 'u1', accessLevel: 'full', options: [] })
+    renderHost({ app: opts.app ?? aiApp }, { client })
+    const post = spyPost()
+    fromFrame({ type: 'ready' })
+    return (post.mock.calls[0][0] as { ai: unknown }).ai
+  }
+
+  test('both on when ai is granted, both config flags are on and the loaded user has AI active', () => {
+    expect(initAi()).toEqual({ ask: true, decisions: true })
+  })
+
+  test.each([
+    ['not granted', { app: { ...aiApp, granted: ['read'] } as AppDto }, { ask: false, decisions: false }],
+    ['AI_ENABLED off', { config: { AI_ENABLED: false } }, { ask: false, decisions: true }],
+    ['AI_DECISIONS_ENABLED off', { config: { AI_DECISIONS_ENABLED: false } }, { ask: true, decisions: false }],
+    ["the user's ai option off", { user: { id: 'u1', accessLevel: 'full', options: [{ name: 'ai', value: '0' }] } }, { ask: false, decisions: false }],
+    ['a read-only user', { user: { id: 'u1', accessLevel: 'readonly', options: [] } }, { ask: false, decisions: false }],
+  ])('%s', (_name, opts, want) => {
+    expect(initAi(opts)).toEqual(want)
+  })
+
+  test('with the user not loaded yet the frame waits; once it loads, init carries its ai', async () => {
+    window.econumoConfig = AI_CONFIG
+    const client = makeClient(false)
+    renderHost({ app: aiApp }, { client })
+    expect(document.querySelector('iframe')).toBeNull()
+    expect(screen.getByRole('status')).toBeInTheDocument()
+    act(() => { client.setQueryData(['user'], { id: 'u1', accessLevel: 'full', options: [] }) })
+    await waitFor(() => expect(document.querySelector('iframe')).not.toBeNull())
+    const post = spyPost()
+    fromFrame({ type: 'ready' })
+    expect((post.mock.calls[0][0] as { ai: unknown }).ai).toEqual({ ask: true, decisions: true })
+  })
+
+  test('a failed user load starts the frame with AI off', async () => {
+    window.econumoConfig = AI_CONFIG
+    vi.mocked(getUserData).mockRejectedValueOnce(new Error('offline'))
+    const { client } = renderHost({ app: aiApp }, { client: makeClient(false) })
+    await waitFor(() => expect(document.querySelector('iframe')).not.toBeNull())
+    const frame = frameEl()
+    const post = spyPost()
+    fromFrame({ type: 'ready' })
+    expect((post.mock.calls[0][0] as { ai: unknown }).ai).toEqual({ ask: false, decisions: false })
+    void client.refetchQueries({ queryKey: ['user'] })
+    await flush()
+    expect(client.getQueryState(['user'])?.fetchStatus).toBe('fetching')
+    expect(frameEl()).toBe(frame)
+  })
+
+  test('a user load that keeps retrying starts the frame with AI off after the wait', async () => {
+    window.econumoConfig = AI_CONFIG
+    vi.mocked(getUserData).mockRejectedValue(new Error('unreachable'))
+    const retrying = new QueryClient({ defaultOptions: { queries: { retry: true, retryDelay: 600_000 } } })
+    vi.useFakeTimers()
+    try {
+      renderHost({ app: aiApp }, { client: retrying })
+      await act(async () => { await vi.advanceTimersByTimeAsync(USER_WAIT_MS - 1) })
+      expect(retrying.getQueryState(['user'])?.fetchFailureCount).toBe(1)
+      expect(document.querySelector('iframe')).toBeNull()
+      await act(async () => { await vi.advanceTimersByTimeAsync(1) })
+      expect(document.querySelector('iframe')).not.toBeNull()
+      const post = spyPost()
+      fromFrame({ type: 'ready' })
+      expect((post.mock.calls[0][0] as { ai: unknown }).ai).toEqual({ ask: false, decisions: false })
+    } finally {
+      vi.useRealTimers()
+      vi.mocked(getUserData).mockReset()
+      retrying.clear()
+    }
+  })
+
+  test('a user load paused offline starts the frame with AI off', async () => {
+    window.econumoConfig = AI_CONFIG
+    onlineManager.setOnline(false)
+    try {
+      const { client } = renderHost({ app: aiApp }, { client: makeClient(false) })
+      await waitFor(() => expect(document.querySelector('iframe')).not.toBeNull())
+      expect(client.getQueryState(['user'])?.fetchStatus).toBe('paused')
+      const post = spyPost()
+      fromFrame({ type: 'ready' })
+      expect((post.mock.calls[0][0] as { ai: unknown }).ai).toEqual({ ask: false, decisions: false })
+    } finally {
+      onlineManager.setOnline(true)
+    }
+  })
+
+  test('an app without ai does not wait for the user', () => {
+    window.econumoConfig = AI_CONFIG
+    renderHost({}, { client: makeClient(false) })
+    const post = spyPost()
+    fromFrame({ type: 'ready' })
+    expect((post.mock.calls[0][0] as { ai: unknown }).ai).toEqual({ ask: false, decisions: false })
+  })
 })
 
 test('a session change in another tab removes the frame and offers Reload', () => {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/econumo/econumo/internal/infra/ai"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
@@ -45,9 +46,44 @@ type AppOrderStore interface {
 	SetAppOrder(ctx context.Context, userID vo.Id, ids []string) error
 }
 
+// AppAsker is the provider an app's ask-ai reaches: one request, no retry, a
+// schema enforced or refused, never dropped.
+type AppAsker interface {
+	AskStrict(ctx context.Context, userID, system, user string, schema *ai.Schema, maxTokens int) (string, error)
+}
+
+type AppDecider interface {
+	Decide(ctx context.Context, userID string, req ai.DecisionRequest) (map[string]ai.Answer, error)
+}
+
+// UserAI tells whether the user's AI is active (their option on, with full
+// access). AIActive runs in the caller's transaction.
+type UserAI interface {
+	AIActive(ctx context.Context, userID vo.Id) (bool, error)
+}
+
+// AICharger counts an app's AI calls; Release gives back the newest attempt
+// Reserve counted.
+type AICharger interface {
+	Reserve(scope, key string) error
+	Release(scope, key string)
+}
+
+// AppAI is what the app AI routes need. A nil Asker or Decider answers
+// app_ai_unavailable for that kind of call, as does a nil Users; Schemas is
+// whether the asker can enforce a reply schema. Nil chargers allow.
+type AppAI struct {
+	Asker       AppAsker
+	Decider     AppDecider
+	Schemas     bool
+	Users       UserAI
+	Minute, Day AICharger
+}
+
 const (
 	RateScopeRegister    = "oauth-register"
 	RateScopeAppInstall  = "app-install"
 	RateScopeAppCode     = "app-code"
 	RateScopeAppLauncher = "app-launcher"
+	RateScopeAppAI       = "app-ai"
 )

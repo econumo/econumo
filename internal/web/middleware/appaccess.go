@@ -22,6 +22,14 @@ const (
 	AppNotifyClearPath = "/api/v1/apps/clear-app-notification"
 )
 
+// AppAskAIPath and AppDecideAIPath are where an app's own token asks the AI,
+// only with POST. They add no data but spend the operator's AI budget, so a
+// lapsed user does not keep them.
+const (
+	AppAskAIPath    = "/api/v1/apps/ask-ai"
+	AppDecideAIPath = "/api/v1/apps/make-ai-decision"
+)
+
 // AppRoute is a route's admission rules and the action its activity entries
 // carry. A route an app cannot reach may still carry an action: only a full
 // personal token is admitted there, and its entries keep the specific wording
@@ -30,7 +38,7 @@ const (
 type AppRoute struct {
 	// Permission is what an app grant needs for the route; "" admits no app token.
 	Permission model.Permission
-	// AppOnly marks the launcher and the notification routes: any app grant
+	// AppOnly marks the launcher, notification and AI routes: any app grant
 	// reaches them, and nothing else does.
 	AppOnly bool
 	// RedirectRead marks the frozen nine GETs of a redirect-flow read token.
@@ -74,8 +82,8 @@ func tokenOnly(r AppRoute) AppRoute {
 	return r
 }
 
-// appOnly keeps the route's action: the handlers of the notification routes
-// check the app's notification permission themselves.
+// appOnly keeps the route's action: the handlers of the notification and AI
+// routes check the app's permission themselves.
 func appOnly(r AppRoute) AppRoute {
 	r.Permission, r.AppOnly = "", true
 	return r
@@ -229,7 +237,7 @@ var AppAccessRoutes = map[string]AppRoute{
 	"GET /api/v1/account/get-folder-list":  reads(activity.SubjectFolder),
 	"POST /api/v1/account/move-folder":     tokenWrites(activity.SubjectFolder, activity.VerbMoved),
 
-	// The apps module: the SPA's app management, session only, and the three
+	// The apps module: the SPA's app management, session only, and the five
 	// routes an app calls with its own token, which any app grant reaches.
 	// The launcher keeps no action: an app's launcher call is not recorded.
 	// Every other apps/ route is closed to app tokens.
@@ -248,6 +256,8 @@ var AppAccessRoutes = map[string]AppRoute{
 	"POST /api/v1/apps/set-app-launcher":         lapsedOK(appOnly(denied)),
 	"POST /api/v1/apps/send-app-notification":    lapsedOK(appOnly(writes(activity.SubjectNotification, activity.VerbSent))),
 	"POST /api/v1/apps/clear-app-notification":   lapsedOK(appOnly(writes(activity.SubjectNotification, activity.VerbRemoved))),
+	"POST /api/v1/apps/ask-ai":                   appOnly(writes(activity.SubjectAI, activity.VerbAsked)),
+	"POST /api/v1/apps/make-ai-decision":         appOnly(writes(activity.SubjectAI, activity.VerbDecided)),
 
 	"GET /api/v1/authserver/get-authorization-request": denied,
 	"POST /api/v1/authserver/approve-authorization":    lapsedOK(denied),

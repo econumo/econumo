@@ -60,7 +60,7 @@ Serve a JSON document at `<origin>/.well-known/econumo.json`:
 | `names` | no | translations of `name`, keyed by language (`de en es fr it nl pl pt ru uk zh`); other keys are dropped |
 | `description` | no | at most 200 characters |
 | `descriptions` | no | translations of `description`, same keys |
-| `permissions` | yes | what the app may do: a list of `read`, `write`, `import` and `notifications`, each at most once, `read` always included (see [Permissions](#permissions)) |
+| `permissions` | yes | what the app may do: a list of `read`, `write`, `import`, `notifications` and `ai`, each at most once, `read` always included (see [Permissions](#permissions)) |
 | `page` | yes | path of the app's page |
 | `logo` | no | path of a PNG or SVG on the app's origin, at most 64 KB |
 | `icon` | no | a name from Econumo's icon catalogue (`icons/icons.json`), shown when there is no logo; an unknown name is dropped |
@@ -101,10 +101,17 @@ them in one step.
 | `write` | add, change, move and delete transactions, and add, change and delete budget comments | required when listed |
 | `import` | import data: a CSV import (`transaction/import-transaction-list`), importing or retrying a queued bank transaction (`import/import-queued-event`, `import/retry-event`) and importing a deleted one again (`import/reimport-link`) | required when listed |
 | `notifications` | send the user notifications (see [Notifications](#notifications)) | optional |
+| `ai` | ask the server's AI model, with whatever the app sends it (see [AI](#ai)) | optional; official apps only |
 
 - A manifest with an unknown name (`admin`, a typo), a repeated name or no `read` is
   invalid: Econumo refuses to install it, and a refresh to such a manifest keeps the
   previous copy.
+- Only an official app (one the operator registered) may list `ai`: the AI runs on the
+  operator's provider and account. Preview and install by address of a manifest listing it
+  answer "Only official apps can use AI." (`authserver.app_ai_not_allowed`), and a refresh
+  of an app installed by address to such a manifest is refused the same way and keeps the
+  previous copy. When the operator makes such an app official (`app:make-global`), a refresh
+  takes the new list and every user approves it again, as for any permission change.
 - A required permission is all or nothing: the user approves every required one the
   manifest lists, or the app does not open.
 - An optional permission is off on the approval screen until the user switches it on. The
@@ -164,7 +171,7 @@ From the shell to the app:
 
 | Type | Fields | When |
 |---|---|---|
-| `init` | `issuer`, `clientId`, `userId`, `path`, `language`, `theme` (`light`/`dark`), `timezone` (IANA), `permissions` (the names the user granted, as when the frame started) | after every `ready` |
+| `init` | `issuer`, `clientId`, `userId`, `path`, `language`, `theme` (`light`/`dark`), `timezone` (IANA), `permissions` (the names the user granted, as when the frame started), `ai` (`{ask, decisions}`, booleans, see [AI](#ai)) | after every `ready` |
 | `theme` | `theme` | the user switched theme |
 | `language` | `language` | the user switched language |
 | `route` | `path` | the user moved through history (Back/Forward) or opened a link to the app with another path. A `route` the app sent is not echoed back. |
@@ -363,7 +370,8 @@ grant_type=authorization_code&code=…&redirect_uri=<your origin>&client_id=<ini
 
 Every route is classified in one table, `AppAccessRoutes`
 (`internal/web/middleware/appaccess.go`); an app token reaches a route only when the table
-names a permission for it and the user granted that permission.
+names a permission for it and the user granted that permission, or when the route is one of
+the app-only routes (the notification, AI and launcher routes below), each with its own rule.
 
 - `read`: every read an app may make (accounts, folders, budgets, plan, reports, budget
   comments, categories, tags, payees, labels, currencies and rates, debts, recurring
@@ -381,6 +389,9 @@ names a permission for it and the user granted that permission.
 - `notifications`: `apps/send-app-notification` and `apps/clear-app-notification`. Any app
   token is let through to them; one whose user has not granted `notifications` gets a
   coded refusal (see [Notifications](#notifications)).
+- `ai`: `apps/ask-ai` and `apps/make-ai-decision`. Any app token is let through to them;
+  one whose user has not granted `ai`, or of an app that is not official, gets a coded
+  refusal (see [AI](#ai)).
 - No permission: `POST /api/v1/apps/set-app-launcher`, which every app token reaches.
 - The routes that write accounts, folders, budgets, envelopes, limits, categories, tags,
   payees, labels, currencies, debts, recurring payments, settings, import rules or
@@ -392,13 +403,15 @@ names a permission for it and the user granted that permission.
   app match users (a family calendar needs to know who the family is): it carries each
   connected user's id, name and avatar, the accounts shared between you, and that user's
   access level and date, sign-up date and deletion mark. No emails.
-- The three routes an app calls (`set-app-launcher`, `send-app-notification`,
-  `clear-app-notification`) take only an embedded app's own token: a session, a personal
-  API token of any scope and any other OAuth token (an MCP client's, a redirect-flow `read`
-  token) answer the frozen 401 there.
+- The five routes an app calls (`set-app-launcher`, `send-app-notification`,
+  `clear-app-notification`, `ask-ai`, `make-ai-decision`) take only an embedded app's own
+  token: a session, a personal API token of any scope and any other OAuth token (an MCP
+  client's, a redirect-flow `read` token, even of the same app) answer the frozen 401 there.
+  No MCP tool wraps them.
 - Anything else answers the frozen 401 `"Invalid access token"`.
 - For a user whose account is read-only (trial over), every `POST` from an app token answers
-  402; reads, `set-app-launcher` and the two notification routes still work.
+  402, `ask-ai` and `make-ai-decision` included; reads, `set-app-launcher` and the two
+  notification routes still work.
 
 ## Calling the API from the browser
 
@@ -427,8 +440,9 @@ Text under the app's sidebar entry, at most 40 characters of plain text:
   Control and format characters are removed; longer text is refused with a validation
   error. Empty text clears it. A token whose approval is gone gets the frozen 401; an
   approval taken away while the request runs can instead answer HTTP 400 with the message
-  "This app needs your approval before it can open." (`authserver.app_not_approved`, no
-  `messageCode`). Treat both as "not approved" and call `authorize()`.
+  "This app needs your approval before it can open.", with no `messageCode` and an empty
+  `errors`. Handle the 401 like any other (refresh once, then `authorize()`); on a 400 from
+  this route whose `errors` is empty, call `authorize()`.
 - The `launcher` message: this tab only, gone on reload.
 - Text stored with `set-app-launcher` reaches a tab that is already open on the shell's next
   list refresh (up to a minute) or on reload; send the `launcher` message as well to change
@@ -552,6 +566,172 @@ refused and malformed ones included (a request refused with 401 is not counted);
 limit the answer is 429. The connection's request limit (`ECONUMO_RATE_LIMIT_APP`) applies as
 well.
 
+## AI
+
+An official app whose manifest lists `ai`, and whose user granted it, can use the AI model
+the operator configured for Econumo (`ECONUMO_AI_DSN`): a free-form request (`ask-ai`) and
+the decision model's yes/no and pick-one answers (`make-ai-decision`). Econumo chooses the
+model; the request has no model field. The app needs no AI account of its own.
+
+`ai` is optional: it is off on the approval screen until the user switches it on, under the
+row "Use AI with your data" and its hint "It will be able to send your data, including
+amounts and transaction descriptions, to the AI provider.", and the user can switch it on or
+off at any time in the app's settings popup. The operator can grant it for everyone with
+`app:preinstall <id> --ai` (see [Installing](#installing)).
+
+Econumo's own AI features send the provider only an allowlist of names and types, never
+amounts, dates or descriptions. That allowlist does not apply to what an app sends: the app
+already reads the user's data and chooses what to put in its request, and the consent says
+so. Send only what the request needs.
+
+Nothing of a request or a reply is stored or logged by Econumo: no prompt, system text,
+schema, state, question or answer. A failure logs the user, the app and the kind of error.
+The Activity page lists each call as "AI: asked" or "AI: decided" (see
+[What Econumo records](#what-econumo-records)).
+
+### `init.ai`
+
+`init` carries `ai: { ask, decisions }`: `ask` is true when `ai` is granted, the server has a
+chat model and the user's own AI switch is on (and the account is not read-only);
+`decisions` the same with the decision model. Both are false when the shell sent none.
+
+It is a snapshot taken when the frame starts. Switching the app's `ai` permission restarts
+the frame, as any permission change does, so the new `init` shows it. A later change of the
+user's own AI switch, or of the server's AI settings, does not restart the frame. Treat
+`init.ai` as a hint for what to offer, and let the call's answer decide: handle
+`authserver.app_ai_off` and `authserver.app_ai_unavailable` on every call.
+
+### Asking
+
+```
+POST {issuer}/api/v1/apps/ask-ai
+Authorization: Bearer <access_token>
+Content-Type: application/json
+
+{"system": "You sort shopping lists.", "prompt": "milk, nails, bread",
+ "schema": {"name": "sorted", "json": {"type": "object", "additionalProperties": false,
+   "required": ["food"], "properties": {"food": {"type": "array", "items": {"type": "string"}}}}}}
+```
+
+The answer is `{"success": true, "message": "", "data": {"text": "…"}}`.
+
+| Field | Rules |
+|---|---|
+| `system` | optional, at most 8192 bytes |
+| `prompt` | 1 to 65536 bytes |
+| `schema` | optional: `name` matches `^[A-Za-z0-9_-]{1,64}$`, and `name` and `json` together are at most 16384 bytes |
+
+- The whole body is at most 131072 bytes, trailing bytes included. Sizes are bytes of UTF-8,
+  not characters.
+- The reply is capped at 4096 tokens and the call at 60 seconds. A reply cut by the cap
+  answers `authserver.app_ai_failed`, never part of a text.
+- With `schema`, the reply follows it and `text` is the JSON document as a string. The
+  schema must fit the structured-output subset the providers enforce: every object (a node
+  with `properties` or `"type": "object"`) has `"additionalProperties": false` and lists all
+  its properties in `required` (make a value optional by allowing `null`), and no node uses
+  `minLength`, `maxLength`, `minimum`, `maximum`, `minItems`, `maxItems`, `pattern` or
+  `format`. A schema outside it is a validation error on the `schema` field naming where it
+  leaves the subset.
+- A schema is never dropped: on a server that cannot enforce reply schemas (the operator's
+  AI address has no JSON-schema support), a request with a schema with a valid name and size
+  answers `authserver.app_ai_unavailable`, and the schema's form is checked only on a server
+  that supports schemas. When the provider refuses a request that carries a schema, it
+  answers `authserver.app_ai_unavailable` too, for that request alone: any provider refusal
+  of such a request reads this way, a schema the provider will not take as much as a prompt
+  over the model's context window. A reply that is not valid JSON answers
+  `authserver.app_ai_failed`. Without a schema, ask for JSON in the prompt and parse it
+  yourself.
+
+### Decisions
+
+```
+POST {issuer}/api/v1/apps/make-ai-decision
+Authorization: Bearer <access_token>
+Content-Type: application/json
+
+{"state": {"payee": "Corner Shop", "note": "weekly"},
+ "questions": {
+   "groceries": {"type": "yesno", "instructions": "Is this a grocery purchase?",
+                 "criteria": {"true": "food or household goods", "false": "anything else"}},
+   "store": {"type": "choice", "instructions": "Which store kind is it?",
+             "criteria": {"super": "a supermarket", "corner": "a small shop"}}}}
+```
+
+answers
+
+```json
+{"success": true, "message": "", "data": {"answers": {
+  "groceries": {"type": "yesno", "value": 0.92, "confidence": 0.8},
+  "store": {"type": "choice", "choice": "corner", "confidence": 0.7,
+            "probabilities": {"super": 0.3, "corner": 0.7}}}}}
+```
+
+| Field | Rules |
+|---|---|
+| `state` | optional: a JSON object of at most 16384 bytes, what the questions are about |
+| `questions` | 1 to 25, keyed by an id matching `^[a-z0-9_]{1,32}$` |
+| `type` | `yesno` (`criteria` exactly `true` and `false`) or `choice` (2 to 50 options keyed like the ids) |
+| `instructions` | 1 to 2048 bytes |
+| `criteria` | each description at most 2048 bytes |
+
+- The whole body is at most 262144 bytes; the call has 30 seconds.
+- Every asked id is answered. `yesno` carries `value` (0 to 1, how likely the answer is
+  yes) and `confidence`; `choice` carries the chosen option key, `confidence` and, when the
+  model gave them, `probabilities`. An answer the model refused, left out or gave in the
+  wrong form is `{"type": "none"}`, never a guess: decide for yourself what a `none` means.
+
+### Refusals
+
+Both routes answer in this order; each refusal but the first two and the 429 is HTTP 400
+with a stable `messageCode` to match on (a validation error carries its fields in `errors`
+instead):
+
+| Answer | When | What the app should do |
+|---|---|---|
+| 401 `"Invalid access token"` | not a live token of this app (a session, a personal or MCP token, another `Origin`, an approval gone or replaced) | call `authorize()` again |
+| 402 | the user's account is read-only | hide AI until the next start |
+| `authserver.app_ai_not_approved` | the user has not granted `ai` (left off or switched off), or the app is not official | offer the feature only when `init.permissions` has `ai`; tell the user they can switch AI on in the app's settings in Econumo |
+| 429 `"Too many attempts. Try again later."` | over 20 calls a minute or 300 a day for this user and app, both routes together | wait for `Retry-After`; do not retry in a loop |
+| `authserver.app_ai_unavailable` | the server has no model for this kind of call or cannot enforce reply schemas, or the provider refused this request with a schema | hide the feature only when `init.ai` says false or a request without a schema gets it too; a request with a schema may get it for that request alone (see Asking) |
+| validation error | the body breaks a rule above (`errors` names the field) | fix the request |
+| `authserver.app_ai_off` | the user's own AI switch is off (checked right before the provider is called) | tell the user AI is off in their Econumo settings |
+| `authserver.app_ai_failed` | the provider failed, timed out, or answered unusably | let the user try again later |
+
+- Every request that gets past `authserver.app_ai_not_approved` counts against the limits,
+  refused and malformed ones included. The connection's request limit
+  (`ECONUMO_RATE_LIMIT_APP`) applies as well.
+- `Idempotency-Key` is ignored: a retried call asks the model again and counts again.
+- The permission and the user's AI switch are read on every call: switching `ai` on in the
+  popup lets the tokens the app holds call at once, and switching it off stops the next call
+  (also one already admitted, before it reaches the provider).
+
+The reference client's `frame.askAI(tokens, { system, prompt, schema })` and
+`frame.makeAIDecision(tokens, { state, questions })` post with the app's own token to the
+issuer `tokens` came from (rejecting with `issuer_mismatch` and sending nothing otherwise).
+An answer other than 2xx rejects with `Error('http_<status>')` carrying `.description` (the
+message), `.code` (the `messageCode`, empty when there is none), `.errors` (the field errors,
+`{}` when there are none) and `.retryAfter` (the seconds of a 429's `Retry-After`, otherwise
+`undefined`). A 200 without the expected `text` or `answers` rejects with
+`Error('bad_response')`, and a network failure with `fetch`'s own error:
+
+```js
+const info = await frame.init
+if (info.ai.ask) {
+  try {
+    const { text } = await frame.askAI(tokens, { prompt: 'Suggest a name for a savings goal.' })
+    show(text)
+  } catch (err) {
+    if (err.code === 'authserver.app_ai_off') {
+      tellUserAIIsOffInSettings()
+    } else if (err.code === 'authserver.app_ai_unavailable') {
+      hideAI()
+    } else {
+      throw err
+    }
+  }
+}
+```
+
 ## Installing
 
 Both ways need `ECONUMO_APPS=true` on the server. The CLI works with it off too, so an
@@ -567,8 +747,11 @@ operator can register apps before turning them on.
   official app for every user, so it opens with no approval screen, for users created later
   too. It grants every required permission the manifest lists. Add `--notifications` to
   grant `notifications` too (refused when the manifest does not list it); without it the app
-  opens but may not notify. Each user can still switch `notifications` on or off in the app's
-  settings popup. A user who uninstalled the app, or revoked it, keeps that choice and
+  opens but may not notify. Add `--ai` to grant `ai` the same way (refused when the
+  manifest does not list it; without it the command prints "The app asks to use AI; without
+  --ai it may not."): every user then gets the app's AI without seeing the AI row of the
+  approval screen, so use it only for an app you would allow for everyone. Each user can
+  still switch `notifications` and `ai` on or off in the app's settings popup. A user who uninstalled the app, or revoked it, keeps that choice and
   approves again on the next install. A change of the app's address or permissions ends it
   until you run the command again. `app:preinstall <id> --off` stops it
   for users who have not opened the app yet; users who did keep it (`app:disconnect` revokes
@@ -649,6 +832,9 @@ the app from the same kind of network.
 | Codes (each `authorize` that reaches the server) | 120 per user per rate-limit window |
 | `set-app-launcher` | 120 per user and app per window |
 | `send-app-notification` / `clear-app-notification` | 20 / 120 per user and app per minute (not the window below) |
+| `ask-ai` and `make-ai-decision` together | 20 per minute and 300 per day per user and app (not the window below) |
+| `ask-ai` | body 128 KB; `system` 8 KB; `prompt` 64 KB; `schema` 16 KB; reply 4096 tokens; 60 s |
+| `make-ai-decision` | body 256 KB; 25 questions; 2 to 50 options; `state` 16 KB; texts 2 KB; 30 s |
 | Notification id / text / path | 200 characters / 200 characters / 200 bytes |
 | Active notifications | 20 per user and app; the oldest is dropped |
 | Notification expiry | 7 days by default, at most 30 |
@@ -676,7 +862,8 @@ the limit are counted together, one entry per minute.
 Nothing else is kept: no request bodies, amounts, names or other text from the user's data,
 and no addresses or query strings. Calls to `set-app-launcher` and the token exchange are not
 recorded. Sends and clears are recorded as "Notification: sent" and "Notification: removed",
-never with the notification's id, text or path.
+never with the notification's id, text or path. AI calls are recorded as "AI: asked" and
+"AI: decided", never with the prompt, the questions or the answer.
 
 Users see the log under Settings > Profile > Security > Activity, filtered by app if they like. The same log lists the requests of the user's API
 tokens, each named by its label. Changes

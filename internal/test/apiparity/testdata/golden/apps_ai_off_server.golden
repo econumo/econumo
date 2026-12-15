@@ -1,0 +1,21 @@
+== err:ask-ai-unavailable POST /api/v1/apps/ask-ai [appai] -> 400
+{"success":false,"message":"AI isn't available for this request on this server.","code":400,"errors":{},"messageCode":"authserver.app_ai_unavailable"}
+
+== err:make-ai-decision-unavailable POST /api/v1/apps/make-ai-decision [appai] -> 400
+{"success":false,"message":"AI isn't available for this request on this server.","code":400,"errors":{},"messageCode":"authserver.app_ai_unavailable"}
+
+== err:ask-ai-session POST /api/v1/apps/ask-ai [owner] -> 401
+{"success":false,"message":"Invalid access token","code":0,"errors":{}}
+
+== err:ask-ai-full-pat POST /api/v1/apps/ask-ai [fullpat] -> 401
+{"success":false,"message":"Invalid access token","code":0,"errors":{}}
+
+== err:ask-ai-app-without-ai POST /api/v1/apps/ask-ai [appnotify] -> 400
+{"success":false,"message":"This app isn't approved to use AI.","code":400,"errors":{},"messageCode":"authserver.app_ai_not_approved"}
+
+== err:make-ai-decision-app-without-ai POST /api/v1/apps/make-ai-decision [appnotify] -> 400
+{"success":false,"message":"This app isn't approved to use AI.","code":400,"errors":{},"messageCode":"authserver.app_ai_not_approved"}
+
+== err:ask-ai-readonly POST /api/v1/apps/ask-ai [appreadonly] -> 402
+{"success":false,"message":"Read-only access. Write operations are disabled.","code":402,"errors":{}}
+

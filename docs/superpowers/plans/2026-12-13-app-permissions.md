@@ -189,6 +189,8 @@ Decisions:
 
 ### Task 5: Changing optional permissions (`apps/set-app-permissions`)
 
+> Superseded by part 2 (`2026-12-14-app-ai.md`): the request body is `{id, permissions, permission, on}`, one optional permission per call, not the whole `grant`.
+
 **Files:**
 - Create: `internal/authserver/permissions.go`, `permissions_test.go`
 - Modify: `internal/model/app_dto.go`, `internal/authserver/api/{apps,routes}.go`, repo + queries, `internal/web/middleware/appaccess.go` (classify: no app token, `LapsedOK`), apiparity catalogue (`apps_permissions`), goldens, swagger.

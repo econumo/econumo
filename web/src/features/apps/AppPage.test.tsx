@@ -761,8 +761,9 @@ describe('the settings popup inside the app', () => {
     beforeEach(() => {
       stored = { ...app, permissions: NOTIFY, granted: ['read'] }
       vi.mocked(getAppList).mockImplementation(() => Promise.resolve([stored]))
-      vi.mocked(setAppPermissions).mockReset().mockImplementation(async ({ grant }) => {
-        stored = { ...stored, granted: ['read', ...grant] }
+      vi.mocked(setAppPermissions).mockReset().mockImplementation(async ({ permission, on }) => {
+        const rest = stored.granted.filter((p) => p !== permission)
+        stored = { ...stored, granted: on ? [...rest, permission] : rest }
         return stored
       })
     })
@@ -803,7 +804,7 @@ describe('the settings popup inside the app', () => {
       const dialog = await screen.findByRole('dialog')
       await toggle(dialog)
       await toggle(dialog)
-      expect(setAppPermissions).toHaveBeenLastCalledWith({ id: ID, permissions: NOTIFY, grant: [] })
+      expect(setAppPermissions).toHaveBeenLastCalledWith({ id: ID, permissions: NOTIFY, permission: 'notifications', on: false })
       await act(async () => {
         codes[0].resolve({ code: 'k' })
       })

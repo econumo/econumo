@@ -25,7 +25,7 @@ func (s *Service) SetAppLauncher(ctx context.Context, userID, clientID, tokenID 
 		if _, err := s.creds.LockForOAuth(ctx, userID); err != nil {
 			return err
 		}
-		if _, err := s.lockAppGrant(ctx, userID, clientID, tokenID); err != nil {
+		if _, _, err := s.lockAppGrant(ctx, userID, clientID, tokenID); err != nil {
 			return err
 		}
 		n, err := s.repo.SetLauncherText(ctx, userID, clientID, model.CleanAppText(req.Text), s.clock.Now().UTC())

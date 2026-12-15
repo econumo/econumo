@@ -100,6 +100,7 @@ export const METRICS = {
   APP_NOTIFICATION_OPEN: 'appAppNotificationOpened',
   APP_NOTIFICATION_DISMISS: 'appAppNotificationDismissed',
   APP_PERMISSIONS_SET: 'appAppPermissionsSet',
+  APP_AI_ALLOWED: 'appAppAiAllowed',
   ACCOUNT_CREATE: 'appAccountCreate',
   ACCOUNT_UPDATE: 'appAccountUpdate',
   ACCOUNT_KIND_SET: 'appAccountKindSet',

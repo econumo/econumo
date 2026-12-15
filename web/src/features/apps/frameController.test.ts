@@ -10,6 +10,7 @@ const C1 = 'a'.repeat(43)
 const C2 = 'b'.repeat(43)
 const initPayload: InitPayload = {
   issuer: 'https://e.test', clientId: 'a1', userId: 'u1', path: '/', language: 'en', theme: 'light', timezone: 'UTC', permissions: ['read'],
+  ai: { ask: false, decisions: false },
 }
 
 const msg = (data: object, over: Partial<{ origin: string; source: MessageEventSource | null }> = {}) => ({

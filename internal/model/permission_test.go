@@ -18,7 +18,8 @@ func TestParseRequestedPermissions(t *testing.T) {
 		{name: "nil", in: nil, wantErr: true},
 		{name: "no read", in: []string{"write"}, wantErr: true},
 		{name: "repeat", in: []string{"read", "read"}, wantErr: true},
-		{name: "unknown", in: []string{"read", "ai"}, wantErr: true},
+		{name: "ai", in: []string{"read", "ai"}, want: "ai read"},
+		{name: "unknown", in: []string{"read", "admin"}, wantErr: true},
 		{name: "case", in: []string{"read", "Read"}, wantErr: true},
 		{name: "blank", in: []string{"read", ""}, wantErr: true},
 	}
@@ -59,7 +60,7 @@ func TestPermissionSet_Canonical(t *testing.T) {
 	if err != nil || got != "notifications read" {
 		t.Fatalf(`ParsePermissionSet("notifications read") = %q, %v`, got, err)
 	}
-	for _, bad := range []string{"read read", "read ai", " read", "read  write"} {
+	for _, bad := range []string{"read read", "admin read", " read", "read  write"} {
 		if _, err := ParsePermissionSet(bad); err == nil {
 			t.Fatalf("ParsePermissionSet(%q) accepted", bad)
 		}
@@ -74,18 +75,21 @@ func TestPermissionSet_RequiredOptional(t *testing.T) {
 	if got := s.Optional(); got != "notifications" {
 		t.Fatalf("Optional = %q, want %q", got, "notifications")
 	}
-	if !PermissionNotifications.Optional() || PermissionRead.Optional() || PermissionWrite.Optional() || PermissionImport.Optional() {
-		t.Fatal("only notifications is optional")
+	if !PermissionNotifications.Optional() || !PermissionAI.Optional() || PermissionRead.Optional() || PermissionWrite.Optional() || PermissionImport.Optional() {
+		t.Fatal("only notifications and ai are optional")
+	}
+	if got := NewPermissionSet(PermissionRead, PermissionAI).Optional(); got != NewPermissionSet(PermissionAI) {
+		t.Fatalf("Optional = %q, want %q", got, "ai")
 	}
 }
 
 func TestPermissionSet_ListOrder(t *testing.T) {
-	s := PermissionSet("import notifications read write")
-	want := []Permission{PermissionRead, PermissionWrite, PermissionImport, PermissionNotifications}
+	s := PermissionSet("ai import notifications read write")
+	want := []Permission{PermissionRead, PermissionWrite, PermissionImport, PermissionNotifications, PermissionAI}
 	if got := s.List(); !slices.Equal(got, want) {
 		t.Fatalf("List = %v, want %v", got, want)
 	}
-	if got := s.Names(); !slices.Equal(got, []string{"read", "write", "import", "notifications"}) {
+	if got := s.Names(); !slices.Equal(got, []string{"read", "write", "import", "notifications", "ai"}) {
 		t.Fatalf("Names = %v", got)
 	}
 	if got := PermissionSet("").Names(); got == nil || len(got) != 0 {
@@ -118,13 +122,13 @@ func TestNewPermissionSet_PanicsOnUnknown(t *testing.T) {
 			t.Fatal("NewPermissionSet accepted an unknown name")
 		}
 	}()
-	NewPermissionSet(PermissionRead, "ai")
+	NewPermissionSet(PermissionRead, "admin")
 }
 
 // Contains is a grant check: an unknown name in its argument is never
 // contained, even in a set built by hand that holds the same text.
 func TestPermissionSet_ContainsFailsClosed(t *testing.T) {
-	if PermissionSet("ai read").Contains(PermissionSet("ai read")) {
+	if PermissionSet("admin read").Contains(PermissionSet("admin read")) {
 		t.Fatal("a set with an unknown name contains itself")
 	}
 	if !NewPermissionSet(PermissionRead, PermissionWrite).Contains(PermissionSet("write read")) {

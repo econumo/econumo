@@ -39,8 +39,10 @@ type Call struct {
 	// redirect-flow read token of the Notes client; SeedAppRedirectReadToken),
 	// "fullpat" (the owner's full-scope PAT; seed it with SeedFullPAT),
 	// "appnotify" (the owner's app token of the Alerts app, granted read and
-	// notifications; seed it with SeedApprovedNotifyingApp), "" (public/no
-	// token), in a WithWebPush
+	// notifications; seed it with SeedApprovedNotifyingApp), "appai" (the
+	// owner's app token of the Assistant app, granted read and ai;
+	// SeedApprovedAIApp), "appreadonly" (the readonly user's app token of the
+	// Notes app; SeedAppTokens), "" (public/no token), in a WithWebPush
 	// harness "owner2" (the owner's second session) or "pat" (the owner's
 	// other full-scope PAT), and in a WithPendingShares harness "share_guest"
 	// (an accepted guest-role share of SharedAccount), "share_pending" (an
@@ -145,6 +147,9 @@ type Scenario struct {
 	// Clock, when non-zero, is the instant the server runs at instead of
 	// ClockTime (WithClock).
 	Clock time.Time
+	// AppAI runs the scenario with the deterministic AI provider of the app
+	// AI routes (WithAppAI); without it the server has no AI.
+	AppAI bool
 }
 
 // HarnessOptions are the NewHarness options this scenario needs.
@@ -170,6 +175,9 @@ func (s Scenario) HarnessOptions() []HarnessOption {
 	}
 	if !s.Clock.IsZero() {
 		opts = append(opts, WithClock(s.Clock))
+	}
+	if s.AppAI {
+		opts = append(opts, WithAppAI())
 	}
 	return opts
 }

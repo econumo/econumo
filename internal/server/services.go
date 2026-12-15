@@ -439,6 +439,18 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 	// model (cfg.AIDecisionsEnabled); nil (no ECONUMO_AI_DSN) leaves every
 	// feature without AI.
 	var aiClient *ai.Client
+	// The app AI routes' limits: fixed, keyed by user and app, every grant of
+	// one user for one app sharing them. Pinned like the app-notification
+	// limiter: the keys name real users and clients.
+	appAIPinned := map[string]bool{appauthserver.RateScopeAppAI: true}
+	appAI := appauthserver.AppAI{
+		Users:   NewAuthServerUserAI(userRepo, clk),
+		Schemas: cfg.AIJSON,
+		Minute: ratelimit.New(ratelimit.Config{Limits: map[string]int{appauthserver.RateScopeAppAI: 20},
+			Window: time.Minute, Pinned: appAIPinned}, clk),
+		Day: ratelimit.New(ratelimit.Config{Limits: map[string]int{appauthserver.RateScopeAppAI: 300},
+			Window: 24 * time.Hour, Pinned: appAIPinned}, clk),
+	}
 	if cfg.AIEnabled || cfg.AIDecisionsEnabled {
 		aiCfg := ai.Config{
 			Dialect: cfg.AIDialect, ChatURL: cfg.AIChatURL, DecisionsURL: cfg.AIDecisionsURL,
@@ -451,7 +463,29 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 			aiCfg.Sign = func(uid string) (string, error) { return aiSigner.SignAI(uid, clk.Now()) }
 		}
 		aiClient = ai.New(aiCfg)
+		// Apps get a client of their own: the shared one stops sending schemas
+		// for the whole process after one rejected schema, which an app must
+		// not cause for Econumo's own features. It follows no redirect, so a
+		// request never reaches another host.
+		appCfg := aiCfg
+		appCfg.NoRedirect = true
+		appClient := ai.New(appCfg)
+		if cfg.AIEnabled {
+			appAI.Asker = appClient
+		}
+		if cfg.AIDecisionsEnabled {
+			appAI.Decider = appClient
+		}
 	}
+	if seams.AppAsker != nil {
+		appAI.Asker, appAI.Schemas = seams.AppAsker, true
+	}
+	if seams.AppDecider != nil {
+		appAI.Decider, appAI.Schemas = seams.AppDecider, true
+	}
+	// Set without AI too: an approved app then gets app_ai_unavailable, not
+	// a 401, and is charged like any other call.
+	authSrv.SetAppAI(appAI)
 	accountHandlers := handleraccount.NewHandlers(accountSvc)
 
 	// Budget service is built before connection: delete-connection's unwind

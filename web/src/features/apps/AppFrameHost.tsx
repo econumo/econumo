@@ -6,12 +6,13 @@ import { useTheme } from 'next-themes'
 import { useQueryClient } from '@tanstack/react-query'
 import { issueAppCode } from '@/api/apps'
 import type { AppDto } from '@/api/dto/apps'
+import type { CurrentUserDto } from '@/api/dto/user'
 import { CoinLoader } from '@/components/CoinLoader'
 import { Button } from '@/components/ui/button'
 import { onBeforeAppLockReload, useLockStore } from '@/features/appLock/lockStore'
-import { useUserData } from '@/features/user/queries'
+import { userAiActive, useUserData } from '@/features/user/queries'
 import { useOnline } from '@/hooks/useOnline'
-import { appsIssuer, backendHost } from '@/lib/config'
+import { appsIssuer, backendHost, isAiDecisionsEnabled, isAiEnabled } from '@/lib/config'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { getSessionUserId, getToken } from '@/lib/storage'
 import { cn } from '@/lib/utils'
@@ -19,7 +20,7 @@ import type { AppRefusal } from './errors'
 import { createFrameController, type FrameBinding, type FrameController, type FrameControllerDeps } from './frameController'
 import { setLauncherOverride } from './launcherStore'
 import { appGranted, appPermissions } from './queries'
-import { appFrameSrc, FRAME_SANDBOX, isShellOrigin, shellOrigins, type AppTheme, type InitPayload } from './protocol'
+import { appFrameSrc, FRAME_SANDBOX, isShellOrigin, shellOrigins, USER_WAIT_MS, type AppTheme, type InitPayload } from './protocol'
 import { endAppsSession } from './session'
 import { useSessionSnapshot } from '@/lib/sessionSnapshot'
 
@@ -109,6 +110,16 @@ function FrameInstance({ src, title, visible, deps, liveBinding, onUnbound, cont
   )
 }
 
+function aiMayBeOffered(app: AppDto): boolean {
+  return appGranted(app).includes('ai') && (isAiEnabled() || isAiDecisionsEnabled())
+}
+
+// userAiActive reads an absent user as on: without a loaded user, AI stays off.
+function initAi(app: AppDto, user: CurrentUserDto | undefined): InitPayload['ai'] {
+  const allowed = appGranted(app).includes('ai') && user !== undefined && userAiActive(user)
+  return { ask: allowed && isAiEnabled(), decisions: allowed && isAiDecisionsEnabled() }
+}
+
 export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, className }: AppFrameHostProps): JSX.Element {
   const { t, i18n } = useTranslation()
   const { resolvedTheme } = useTheme()
@@ -130,14 +141,29 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
     setMountUserId(userCandidate)
   }
   const [state, setState] = useState<HostState>('starting')
+  // init.ai is sent once per frame: after a cold start the user may load after
+  // the frame would start, so an app that may get AI waits for it. A failed or
+  // paused (offline) load, or one still retrying after USER_WAIT_MS, starts the
+  // frame with AI off, and once over the wait never returns: a refetch puts an
+  // errored query without data back to pending.
+  const [userWaitOver, setUserWaitOver] = useState(false)
+  const waitsForUser = !userWaitOver && aiMayBeOffered(app) && user.data === undefined && !user.isError && user.fetchStatus !== 'paused'
+  if (!userWaitOver && !waitsForUser) {
+    setUserWaitOver(true)
+  }
+  useEffect(() => {
+    if (!waitsForUser) return
+    const timer = setTimeout(() => setUserWaitOver(true), USER_WAIT_MS)
+    return () => clearTimeout(timer)
+  }, [waitsForUser])
   const [attempt, setAttempt] = useState(0)
 
   const theme: AppTheme = resolvedTheme === 'dark' ? 'dark' : 'light'
   const controllerRef = useRef<FrameController | null>(null)
   const appRoutesRef = useRef<string[]>([])
   const openTrackedRef = useRef(false)
-  const latest = useRef({ app, path, theme, language: i18n.language, mountUserId, onAppRoute, onRefusal })
-  latest.current = { app, path, theme, language: i18n.language, mountUserId, onAppRoute, onRefusal }
+  const latest = useRef({ app, path, theme, language: i18n.language, mountUserId, onAppRoute, onRefusal, user: user.data })
+  latest.current = { app, path, theme, language: i18n.language, mountUserId, onAppRoute, onRefusal, user: user.data }
 
   function effectiveUserId(): string | null {
     return getSessionUserId() ?? latest.current.mountUserId
@@ -240,6 +266,7 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
       theme: latest.current.theme,
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       permissions: [...appGranted(latest.current.app)],
+      ai: initAi(latest.current.app, latest.current.user),
     }),
     onRoute: (appPath, replace) => {
       // A report of where the app already is would only add a history entry.
@@ -303,7 +330,7 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
       </Notice>
     )
   }
-  if (mountUserId === null || mount.token === null) {
+  if (mountUserId === null || mount.token === null || waitsForUser) {
     return (
       <div className={cn('flex h-full w-full items-center justify-center', className)}>
         <CoinLoader />

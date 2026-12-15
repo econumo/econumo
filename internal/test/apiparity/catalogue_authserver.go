@@ -43,6 +43,8 @@ func init() {
 			{Label: "get-authorization-request-global-app", Method: "GET", Path: query(OAuthGlobalClientID, globalCallback, challenge), Auth: "guest"},
 			{Label: "approve-authorization-global-app", Method: "POST", Path: "/api/v1/authserver/approve-authorization", Auth: "guest", Body: authBody(OAuthGlobalClientID, globalCallback)},
 			{Label: "get-authorization-request-app-scope-redirects-invalid-scope", Method: "GET", Path: query(OAuthClientID, callback, challenge) + "&scope=app", Auth: "owner"},
+			{Label: "get-authorization-request-ai-scope-redirects-invalid-scope", Method: "GET", Path: query(OAuthClientID, callback, challenge) + "&scope=ai", Auth: "owner"},
+			{Label: "get-authorization-request-mcp-ai-scope-redirects-invalid-scope", Method: "GET", Path: query(OAuthClientID, callback, challenge) + "&scope=mcp%20ai", Auth: "owner"},
 			{Label: "approve-authorization-write-scope-redirects-invalid-scope", Method: "POST", Path: "/api/v1/authserver/approve-authorization", Auth: "owner", Body: writeBody},
 			{Label: "err:decline-authorization-redirect-mismatch", Method: "POST", Path: "/api/v1/authserver/decline-authorization", Auth: "owner", Body: authBody(OAuthClientID, "https://evil.example.test/cb")},
 		}

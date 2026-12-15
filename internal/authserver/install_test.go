@@ -346,7 +346,7 @@ func TestInstallApp_SnapshotDiffers(t *testing.T) {
 	for _, req := range []model.InstallAppRequest{
 		{URL: calendarOrigin, Permissions: []string{"read", "write", "import", "notifications"}},
 		{URL: calendarOrigin},
-		{URL: calendarOrigin, Permissions: []string{"read", "ai"}},
+		{URL: calendarOrigin, Permissions: []string{"read", "admin"}},
 	} {
 		_, err := a.s.InstallApp(ctx, a.user, session, req)
 		if !hasCode(err, errs.CodeAuthServerManifestChanged) {
@@ -796,7 +796,7 @@ func TestApproveApp_WithdrawingNotificationsIsANewApproval(t *testing.T) {
 func TestApproveApp_GrantOfANameNotOptionalOrNotRequestedIsRefused(t *testing.T) {
 	a := newAppsFixture(t)
 	notes := a.globalNotes(t)
-	for _, grant := range [][]string{{"write"}, {"read"}, {"notifications"}, {"ai"}} {
+	for _, grant := range [][]string{{"write"}, {"read"}, {"notifications"}, {"admin"}} {
 		req := approveReq(notes, notesApproval())
 		req.Grant = grant
 		_, err := a.s.ApproveApp(ctx, a.user, session, req)

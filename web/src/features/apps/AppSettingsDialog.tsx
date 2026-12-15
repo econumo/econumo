@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { OPTIONAL_APP_PERMISSIONS, orderedPermissions, type AppDto, type AppNotificationSettingsDto, type AppPermission } from '@/api/dto/apps'
+import { orderedPermissions, type AppDto, type AppNotificationSettingsDto, type AppPermission } from '@/api/dto/apps'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
@@ -135,14 +135,17 @@ function AppSettingsBody({ app, approved, usable }: { app: AppDto; approved: boo
   const save = useSetAppPermissions()
   // The list as rendered: a name this build does not know is neither shown nor sent.
   const permissions = orderedPermissions(appPermissions(app))
-  // While a change is on its way the switch shows it; a failure turns it back.
-  const granted = save.isPending && save.variables.id === app.id ? save.variables.grant : appGranted(app)
+  // While a change is on its way its switch shows it; a failure turns it back.
+  const saved = appGranted(app)
+  const changing = save.isPending && save.variables.id === app.id ? save.variables : undefined
+  const granted = changing === undefined
+    ? saved
+    : [...saved.filter((p) => p !== changing.permission), ...(changing.on ? [changing.permission] : [])]
   const onToggle = (permission: AppPermission, on: boolean) => {
     if (!online || save.isPending) {
       return
     }
-    const grant = OPTIONAL_APP_PERMISSIONS.filter((p) => permissions.includes(p) && (p === permission ? on : granted.includes(p)))
-    save.mutate({ id: app.id, permissions, grant })
+    save.mutate({ id: app.id, permissions, permission, on })
   }
   return (
     <>

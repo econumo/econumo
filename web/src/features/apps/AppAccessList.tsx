@@ -18,6 +18,8 @@ function permissionText(t: TFunction, permission: AppPermission): { title: strin
       return { title: t('apps.permission.import'), hint: t('apps.permission.importHint') }
     case 'notifications':
       return { title: t('apps.permission.notifications'), hint: '' }
+    case 'ai':
+      return { title: t('apps.permission.ai'), hint: t('apps.permission.aiHint') }
   }
 }
 

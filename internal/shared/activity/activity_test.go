@@ -12,8 +12,8 @@ import (
 
 func TestSets_ClosedAndValid(t *testing.T) {
 	subjects := activity.Subjects()
-	if len(subjects) != 30 {
-		t.Fatalf("subjects: got %d, want 30", len(subjects))
+	if len(subjects) != 31 {
+		t.Fatalf("subjects: got %d, want 31", len(subjects))
 	}
 	if !sort.SliceIsSorted(subjects, func(i, j int) bool { return subjects[i] < subjects[j] }) {
 		t.Fatal("subjects are not sorted")
@@ -27,8 +27,8 @@ func TestSets_ClosedAndValid(t *testing.T) {
 		}
 	}
 	verbs := activity.Verbs()
-	if len(verbs) != 31 {
-		t.Fatalf("verbs: got %d, want 31", len(verbs))
+	if len(verbs) != 33 {
+		t.Fatalf("verbs: got %d, want 33", len(verbs))
 	}
 	if !sort.SliceIsSorted(verbs, func(i, j int) bool { return verbs[i] < verbs[j] }) {
 		t.Fatal("verbs are not sorted")

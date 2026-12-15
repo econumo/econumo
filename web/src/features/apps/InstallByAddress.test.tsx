@@ -166,7 +166,7 @@ test('Install grants notifications when its switch is turned on', async () => {
 })
 
 test('Install sends the list as shown: a name this build does not know is left out', async () => {
-  vi.mocked(previewApp).mockResolvedValue({ ...preview, permissions: ['read', 'ai'] as AppPreviewDto['permissions'] })
+  vi.mocked(previewApp).mockResolvedValue({ ...preview, permissions: ['read', 'admin'] as AppPreviewDto['permissions'] })
   renderIt()
   await previewAddress()
   await screen.findByRole('button', { name: 'Install' })

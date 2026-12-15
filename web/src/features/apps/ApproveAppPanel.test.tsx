@@ -106,7 +106,7 @@ test('Allow grants nothing optional by default, even for an app that asks for no
 })
 
 test('Allow sends the list as shown: a name this build does not know is left out', async () => {
-  const facing = { ...app, permissions: ['read', 'ai'] as AppDto['permissions'] }
+  const facing = { ...app, permissions: ['read', 'admin'] as AppDto['permissions'] }
   vi.mocked(getAppList).mockResolvedValue([facing])
   vi.mocked(approveApp).mockResolvedValue({ ...facing, granted: ['read'], isApproved: true })
   const { onApproved } = renderPanel()

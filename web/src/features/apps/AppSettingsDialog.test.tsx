@@ -167,8 +167,9 @@ describe('the optional permission switch', () => {
   beforeEach(() => {
     stored = { ...app, permissions: NOTIFY, granted: ['read'] }
     vi.mocked(getAppList).mockImplementation(() => Promise.resolve([stored]))
-    vi.mocked(setAppPermissions).mockImplementation(({ grant }) => {
-      stored = { ...stored, granted: ['read', ...grant] }
+    vi.mocked(setAppPermissions).mockImplementation(({ permission, on }) => {
+      const rest = stored.granted.filter((p) => p !== permission)
+      stored = { ...stored, granted: on ? [...rest, permission] : rest }
       return Promise.resolve(stored)
     })
   })
@@ -185,27 +186,27 @@ describe('the optional permission switch', () => {
     expect(toggle).not.toBeChecked()
     expect(screen.queryByRole('group', { name: 'Notifications' })).not.toBeInTheDocument()
     await userEvent.click(toggle)
-    expect(setAppPermissions).toHaveBeenCalledWith({ id: ID, permissions: NOTIFY, grant: ['notifications'] })
+    expect(setAppPermissions).toHaveBeenCalledWith({ id: ID, permissions: NOTIFY, permission: 'notifications', on: true })
     expect(await screen.findByRole('group', { name: 'Notifications' })).toBeInTheDocument()
     expect(screen.getByRole('switch', NOTIFY_SWITCH)).toBeChecked()
     expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_PERMISSIONS_SET, { permission: 'notifications', on: true, global: true })
   })
 
-  test('turning it off posts an empty grant and hides the notification switches', async () => {
+  test('turning it off posts it off and hides the notification switches', async () => {
     stored = { ...stored, granted: NOTIFY }
     renderPage()
     await screen.findByRole('group', { name: 'Notifications' })
     await userEvent.click(await permissionSwitch())
-    expect(setAppPermissions).toHaveBeenCalledWith({ id: ID, permissions: NOTIFY, grant: [] })
+    expect(setAppPermissions).toHaveBeenCalledWith({ id: ID, permissions: NOTIFY, permission: 'notifications', on: false })
     await waitFor(() => expect(screen.queryByRole('group', { name: 'Notifications' })).not.toBeInTheDocument())
     expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_PERMISSIONS_SET, { permission: 'notifications', on: false, global: true })
   })
 
   test('it sends the list as shown: a name this build does not know is left out', async () => {
-    stored = { ...stored, permissions: ['read', 'ai', 'notifications'] as AppDto['permissions'] }
+    stored = { ...stored, permissions: ['read', 'admin', 'notifications'] as AppDto['permissions'] }
     renderPage()
     await userEvent.click(await permissionSwitch())
-    expect(setAppPermissions).toHaveBeenCalledWith({ id: ID, permissions: NOTIFY, grant: ['notifications'] })
+    expect(setAppPermissions).toHaveBeenCalledWith({ id: ID, permissions: NOTIFY, permission: 'notifications', on: true })
   })
 
   test('offline it is disabled and posts nothing', async () => {
@@ -226,6 +227,64 @@ describe('the optional permission switch', () => {
     expect(await screen.findByText("Couldn't save. Try again.")).toBeInTheDocument()
     expect(screen.getByRole('switch', NOTIFY_SWITCH)).not.toBeChecked()
     expect(trackEvent).not.toHaveBeenCalledWith(METRICS.APP_PERMISSIONS_SET, expect.anything())
+  })
+})
+
+describe('the ai permission switch', () => {
+  const ASKS: AppDto['permissions'] = ['read', 'notifications', 'ai']
+  const AI_SWITCH = { name: 'Use AI with your data' }
+  let stored: AppDto
+
+  beforeEach(() => {
+    stored = { ...app, permissions: ASKS, granted: ['read', 'notifications'] }
+    vi.mocked(getAppList).mockImplementation(() => Promise.resolve([stored]))
+  })
+
+  async function enabledSwitch(name: { name: string }) {
+    const toggle = await screen.findByRole('switch', name)
+    await waitFor(() => expect(toggle).toBeEnabled())
+    return toggle
+  }
+
+  test('flipping ai posts that one permission and nothing about notifications', async () => {
+    vi.mocked(setAppPermissions).mockImplementation(() => {
+      stored = { ...stored, granted: ['read', 'notifications', 'ai'] }
+      return Promise.resolve(stored)
+    })
+    renderPage()
+    const toggle = await enabledSwitch(AI_SWITCH)
+    expect(toggle).not.toBeChecked()
+    await userEvent.click(toggle)
+    expect(setAppPermissions).toHaveBeenCalledWith({ id: ID, permissions: ASKS, permission: 'ai', on: true })
+    await waitFor(() => expect(screen.getByRole('switch', AI_SWITCH)).toBeChecked())
+    expect(screen.getByRole('switch', NOTIFY_SWITCH)).toBeChecked()
+  })
+
+  test('flipping notifications posts only notifications', async () => {
+    vi.mocked(setAppPermissions).mockImplementation(() => {
+      stored = { ...stored, granted: ['read'] }
+      return Promise.resolve(stored)
+    })
+    renderPage()
+    await userEvent.click(await enabledSwitch(NOTIFY_SWITCH))
+    expect(setAppPermissions).toHaveBeenCalledWith({ id: ID, permissions: ASKS, permission: 'notifications', on: false })
+  })
+
+  test('while pending only the named row shows the requested state; a failure shows the saved state again', async () => {
+    let reject: (err: Error) => void = () => {}
+    vi.mocked(setAppPermissions).mockImplementation(() => new Promise<AppDto>((_resolve, rej) => {
+      reject = rej
+    }))
+    // Both saved off, so a pending state leaking to the other row would show.
+    stored = { ...stored, granted: ['read'] }
+    renderPage()
+    await userEvent.click(await enabledSwitch(NOTIFY_SWITCH))
+    expect(screen.getByRole('switch', NOTIFY_SWITCH)).toBeChecked()
+    expect(screen.getByRole('switch', AI_SWITCH)).not.toBeChecked()
+    act(() => reject(new Error('down')))
+    expect(await screen.findByText("Couldn't save. Try again.")).toBeInTheDocument()
+    expect(screen.getByRole('switch', NOTIFY_SWITCH)).not.toBeChecked()
+    expect(screen.getByRole('switch', AI_SWITCH)).not.toBeChecked()
   })
 })
 

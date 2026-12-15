@@ -87,7 +87,7 @@ test('each function calls its exact method and path and unwraps data', async () 
   expect(await uninstallApp(app.id)).toBeUndefined()
   expect(await approveApp({ id: app.id, origin: app.origin, permissions: ['read', 'write'], grant: [] })).toEqual(app)
   expect(await setAppOrder([app.id, 'other'])).toBeUndefined()
-  expect(await setAppPermissions({ id: app.id, permissions: ['read', 'notifications'], grant: ['notifications'] })).toEqual(app)
+  expect(await setAppPermissions({ id: app.id, permissions: ['read', 'notifications'], permission: 'notifications', on: true })).toEqual(app)
   expect(seen.map(({ method, path, body }) => ({ method, path, body }))).toEqual([
     { method: 'GET', path: '/api/v1/apps/get-app-list', body: undefined },
     { method: 'POST', path: '/api/v1/apps/preview-app', body: { url: 'notes.example.test' } },
@@ -96,6 +96,6 @@ test('each function calls its exact method and path and unwraps data', async () 
     { method: 'POST', path: '/api/v1/apps/uninstall-app', body: { id: app.id } },
     { method: 'POST', path: '/api/v1/apps/approve-app', body: { id: app.id, origin: app.origin, permissions: ['read', 'write'], grant: [] } },
     { method: 'POST', path: '/api/v1/apps/set-app-order', body: { ids: [app.id, 'other'] } },
-    { method: 'POST', path: '/api/v1/apps/set-app-permissions', body: { id: app.id, permissions: ['read', 'notifications'], grant: ['notifications'] } },
+    { method: 'POST', path: '/api/v1/apps/set-app-permissions', body: { id: app.id, permissions: ['read', 'notifications'], permission: 'notifications', on: true } },
   ])
 })

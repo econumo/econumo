@@ -5430,7 +5430,7 @@ and an MCP client — Claude Code (`claude mcp add --transport http econumo
       read-and-change sentence. A read-only (lapsed trial) user can Allow the
       `read` request, but Allow on an `mcp` one shows the read-only message.
 - [ ] A consent link asking for an embedded app's permission (`&scope=write`, `import`,
-      `notifications` or `app`, alone or next to `read`) shows "This app sent an invalid
+      `notifications`, `ai` or `app`, alone or next to `read` or `mcp`) shows "This app sent an invalid
       request" with no Allow, and "Return to <host>" sends the client back with
       `error=invalid_scope`; nothing appears under Connected apps.
 - [ ] After a `read` app is allowed, it appears under Settings > Profile >
@@ -5935,11 +5935,12 @@ the `/oauth/token` exchange. The app UI is checked in 12d.
 - [ ] The app routes (`get-app-list`, `issue-app-code`, `approve-app`,
       `set-app-permissions`, ...) called with a personal access token or an OAuth token
       answer 401 "Invalid access token".
-- [ ] The three routes an app calls answer 401 "Invalid access token" to anything but an
+- [ ] The five routes an app calls answer 401 "Invalid access token" to anything but an
       embedded app's own token: `POST /api/v1/apps/set-app-launcher` with
       `{"text": "x"}` and a session token (`login`), a full personal API token, an MCP
-      client's token, or a `read` token from 12a; the same for `send-app-notification`
-      and `clear-app-notification`. The app's own token gets 200 on `set-app-launcher`.
+      client's token, or a `read` token from 12a; the same for `send-app-notification`,
+      `clear-app-notification`, `ask-ai` (`{"prompt": "x"}`) and `make-ai-decision`. The
+      app's own token gets 200 on `set-app-launcher`.
 - [ ] The code exchange answers `"scope": "app"`. After the user approves the app again
       (uninstall, install and Allow), the token from before answers 401 "Invalid access
       token" and its refresh token is refused at `/oauth/token` (`invalid_grant`).
@@ -5947,7 +5948,7 @@ the `/oauth/token` exchange. The app UI is checked in 12d.
       `/oauth/token` afterwards: `invalid_grant` for an official app,
       `invalid_client` for an app installed by address (its client is gone).
       The app's earlier tokens answer 401.
-- [ ] The token of an app granted all four permissions (`"permissions": ["read", "write",
+- [ ] The token of an app granted every permission but `ai` (`"permissions": ["read", "write",
       "import", "notifications"]`, notifications switched on at approval) answers 401 on
       `user/update-password`,
       `user/get-session-list`, `connection/generate-invite`,
@@ -5960,7 +5961,8 @@ the `/oauth/token` exchange. The app UI is checked in 12d.
       `connection/get-connection-list`, `import/import-queued-event`,
       `apps/send-app-notification` and `clear-app-notification`; with an `Origin` header
       other than the app's origin it answers 401 everywhere; for a user whose trial lapsed
-      its writes answer 402, except `set-app-launcher` and the two notification routes. A
+      its writes answer 402, except `set-app-launcher` and the two notification routes (an
+      AI app's `ask-ai` and `make-ai-decision` answer 402 too, see 12g). A
       request with an app token and an `X-Timezone` header, admitted or refused, leaves
       the user's stored timezone unchanged.
 - [ ] A read-only app (`"permissions": ["read"]`): the approval screen lists only "Read
@@ -6010,7 +6012,8 @@ the `/oauth/token` exchange. The app UI is checked in 12d.
       everyone: <origin>, permissions read write, granted read write." and "Users without
       the app open it with no consent screen. A change of its address or permissions ends
       this until you run the command again."; `app:list` shows `yes (notifications not
-      asked)` under FOR EVERYONE (or "withheld" / "allowed") and `app:show` the same on its
+      asked, AI not asked)` under FOR EVERYONE (each "withheld" or "allowed" when the
+      manifest asks for it) and `app:show` the same on its
       "Installed for everyone" line. A user who never opened the app, and a user created
       afterwards, open it from the sidebar with no approval screen; its settings popup
       lists the permissions and says nothing about who installed it.
@@ -6081,7 +6084,9 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       budgets, or change your settings."; for `import`, "Import data" with the hint "It will
       be able to import files and bank transactions. An import can add accounts,
       categories, payees, tags and labels."; for `notifications`, "Send you notifications"
-      with "Optional" under it and a switch, off. An app that lists neither `write` nor
+      with "Optional" under it and a switch, off; for `ai` (official apps only), "Use AI with
+      your data" with the hint "It will be able to send your data, including amounts and
+      transaction descriptions, to the AI provider.", "Optional" and a switch, off. An app that lists neither `write` nor
       `import` shows "It can't change anything." under the list.
       An app installed by address shows "From
       <host>" and "Installed by its address. Econumo doesn't check what this app
@@ -6472,6 +6477,76 @@ its own token (guide `docs/apps.md`, section Notifications). External channels a
       cancels the mark and shows no notice). `user:delete` A: B's notice from A's app leaves
       B's Inbox (and B's app dot), no `notification_deliveries` row of it is left, and B's
       notice from the official app stays.
+
+## 12g. AI for apps
+
+Same setup as 12d, plus `ECONUMO_AI_DSN` with both a chat model (`model=`, and the `json`
+flag) and a decision model (`decision_model=`), and an official app whose manifest lists
+`"permissions": ["read", "ai"]` and whose page uses the reference client's `askAI` and
+`makeAIDecision` (guide `docs/apps.md`, section AI) and shows `init.ai`. The user's own AI
+switch (Settings > Profile) is on unless an item says otherwise.
+
+- [ ] 📱 The approval screen shows "Use AI with your data" with its hint, "Optional" and a
+      switch, off. Allow with it off: the app opens, `init.permissions` has no `ai`,
+      `init.ai` is `{ask: false, decisions: false}`, and an ask answers 400
+      `authserver.app_ai_not_approved` ("This app isn't approved to use AI.").
+- [ ] 📱 Switching "Use AI with your data" on in the app's settings popup saves at once (greyed
+      out while it saves and offline); closing the popup restarts the app, and its new `init`
+      has `ai` in `permissions` and `ai: {ask: true, decisions: true}`. An ask from the
+      app answers 200 with a text, an ask with a schema answers 200 with a JSON `text`
+      following it, and a decision with a `yesno` and a `choice` question answers 200 with
+      one answer per question id.
+- [ ] 📱 With AI on for the app, clear the site's storage (or open it for the first time after a
+      new release) and open the app's page directly: the loader shows until the profile has
+      loaded, then the app starts with `init.ai` `{ask: true, decisions: true}`. With the
+      server unreachable the app starts after about 5 s with `init.ai` false.
+- [ ] Switching it off again in the popup: the app restarts with `init.ai` false, and an ask
+      or a decision made with the token it held before answers 400
+      `authserver.app_ai_not_approved`. No approval screen shows at any point.
+- [ ] Two tabs with the app's settings popup open: switch AI off in the first tab, then
+      switch "Send you notifications" in the second (stale) tab. After both tabs reload, AI
+      is still off and notifications have the second tab's value.
+- [ ] With AI on for the app, switch the user's own AI off in Settings > Profile: the open app
+      is not restarted (its `init.ai` still says true), and its next ask and decision answer
+      400 `authserver.app_ai_off` ("AI is switched off for this account."). After the app
+      reloads, `init.ai` is `{ask: false, decisions: false}`. Switching the user's AI back on
+      makes the calls answer 200 again.
+- [ ] `init.ai` follows the server: with only `model=` in `ECONUMO_AI_DSN`, `{ask: true,
+      decisions: false}` and a decision answers `authserver.app_ai_unavailable`; with only
+      `decision_model=`, the other way round. Without the `json` flag, an ask with a schema
+      answers `authserver.app_ai_unavailable` and one without a schema answers 200.
+- [ ] Without `ECONUMO_AI_DSN`, the app approved with AI on gets `init.ai` false, and both
+      an ask and a decision answer 400 `authserver.app_ai_unavailable` ("AI isn't
+      available for this request on this server.").
+- [ ] Limits: the 21st call within a minute (asks and decisions together, from any of the
+      app's sign-ins for this user) answers HTTP 429 "Too many attempts. Try again later."
+      with `Retry-After`; another user of the same app still gets 200.
+- [ ] Bad requests answer 400 with the field in `errors` and no `messageCode`: an empty
+      `prompt`, a schema with a property not in `required`, a `yesno` question whose criteria
+      are not exactly `true` and `false`, a choice with one option, 26 questions, a body over
+      131072 bytes for an ask.
+- [ ] `ask-ai` and `make-ai-decision` with a session token, a full personal API token or an MCP
+      client's token answer 401 "Invalid access token"; the app's token sent with another
+      website's `Origin` header answers 401 too.
+- [ ] A read-only (lapsed trial) user: both routes answer 402 for the app's token, and
+      `init.ai` is false; the user can still switch the app's AI in the popup.
+- [ ] 📱 An app installed by address whose manifest lists `ai`: Install a custom app shows
+      "Only official apps can use AI." at the preview and installs nothing; an app installed
+      by address whose refreshed manifest adds `ai` (Check for updates) answers the same,
+      keeps its previous manifest and keeps working. `app:make-global` on it, then
+      `app:update <id> --refresh`, takes the new manifest and asks every user to approve again.
+- [ ] `app:preinstall <id>` on the AI app prints "The app asks to use AI; without --ai it may
+      not." and `app:list` shows `yes (notifications not asked, AI withheld)`; with `--ai`
+      the "granted" list includes `ai`, `app:list` shows `AI allowed`, a new user opens the
+      app with no approval screen and its asks answer 200, and the popup shows the AI switch
+      on (switching it off stops the asks). `app:preinstall <id> --ai` on an app whose
+      manifest does not list `ai` is refused ("--ai: the app's manifest does not ask to use
+      AI").
+- [ ] 📱 Settings > Profile > Security > Activity lists the app's calls as "AI: asked" and
+      "AI: decided" under the app's name (repeats within a minute as "AI: asked 3 times"),
+      with "Refused" under refused ones (a provider failure, `authserver.app_ai_failed`, is
+      an HTTP 400 and shows as refused too); no prompt, question or answer text appears
+      anywhere on the page, and the server log has none of it either.
 
 ## 13. Cross-cutting & platform
 

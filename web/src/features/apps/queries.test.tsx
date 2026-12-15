@@ -177,6 +177,33 @@ test('approve fires appAppApprove and invalidates apps', async () => {
   expect(invalidate).toHaveBeenCalledWith({ queryKey: ['apps'] })
 })
 
+test('allowing with ai switched on fires the AI event; without it, none', async () => {
+  const asks: AppDto['permissions'] = ['read', 'ai']
+  server.use(
+    http.post('*/api/v1/apps/approve-app', () => ok({ ...app, permissions: asks, granted: asks })),
+    http.post('*/api/v1/apps/install-app', () => ok({ ...app, permissions: asks, granted: ['read'] })),
+  )
+  const { wrapper } = makeWrapper()
+  const writes = renderHook(() => ({ approve: useAppApprove(), install: useAppInstall() }), { wrapper }).result
+  writes.current.approve.mutate({ id: app.id, origin: app.origin, permissions: asks, grant: ['ai'] })
+  await waitFor(() => expect(writes.current.approve.isSuccess).toBe(true))
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_AI_ALLOWED, { global: true })
+  vi.mocked(trackEvent).mockClear()
+  writes.current.install.mutate({ url: app.origin, permissions: asks, grant: [] })
+  await waitFor(() => expect(writes.current.install.isSuccess).toBe(true))
+  expect(trackEvent).not.toHaveBeenCalledWith(METRICS.APP_AI_ALLOWED, expect.anything())
+})
+
+test('installing with ai switched on fires the AI event', async () => {
+  const asks: AppDto['permissions'] = ['read', 'ai']
+  server.use(http.post('*/api/v1/apps/install-app', () => ok({ ...app, permissions: asks, granted: asks, isGlobal: false })))
+  const { wrapper } = makeWrapper()
+  const { result } = renderHook(() => useAppInstall(), { wrapper })
+  result.current.mutate({ url: app.origin, permissions: asks, grant: ['ai'] })
+  await waitFor(() => expect(result.current.isSuccess).toBe(true))
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_AI_ALLOWED, { global: false })
+})
+
 test('uninstall invalidates apps and connected apps, clears the launcher override, fires appAppUninstall', async () => {
   server.use(http.post('*/api/v1/apps/uninstall-app', () => ok({})))
   const { queryClient, wrapper } = makeWrapper()
@@ -1013,9 +1040,9 @@ describe('the optional permission switch', () => {
     queryClient.setQueryData(['apps'], [quiet, userApp])
     const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
     const { result } = renderHook(() => useSetAppPermissions(), { wrapper })
-    result.current.mutate({ id: app.id, permissions: NOTIFY, grant: ['notifications'] })
+    result.current.mutate({ id: app.id, permissions: NOTIFY, permission: 'notifications', on: true })
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
-    expect(body).toEqual({ id: app.id, permissions: NOTIFY, grant: ['notifications'] })
+    expect(body).toEqual({ id: app.id, permissions: NOTIFY, permission: 'notifications', on: true })
     expect(queryClient.getQueryData(['apps'])).toEqual([notifying, userApp])
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['apps'] })
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['appNotifications'] })
@@ -1027,9 +1054,45 @@ describe('the optional permission switch', () => {
     const { queryClient, wrapper } = makeWrapper()
     queryClient.setQueryData(['apps'], [{ ...notifying, isGlobal: false }])
     const { result } = renderHook(() => useSetAppPermissions(), { wrapper })
-    result.current.mutate({ id: app.id, permissions: NOTIFY, grant: [] })
+    result.current.mutate({ id: app.id, permissions: NOTIFY, permission: 'notifications', on: false })
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_PERMISSIONS_SET, { permission: 'notifications', on: false, global: false }]])
+  })
+
+  test('switching ai on fires the AI event once next to the permission event', async () => {
+    const asks: AppDto['permissions'] = ['read', 'notifications', 'ai']
+    server.use(http.post('*/api/v1/apps/set-app-permissions', () => ok({ ...quiet, permissions: asks, granted: ['read', 'ai'] })))
+    const { queryClient, wrapper } = makeWrapper()
+    queryClient.setQueryData(['apps'], [{ ...quiet, permissions: asks }])
+    const { result } = renderHook(() => useSetAppPermissions(), { wrapper })
+    result.current.mutate({ id: app.id, permissions: asks, permission: 'ai', on: true })
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(vi.mocked(trackEvent).mock.calls).toEqual([
+      [METRICS.APP_PERMISSIONS_SET, { permission: 'ai', on: true, global: true }],
+      [METRICS.APP_AI_ALLOWED, { global: true }],
+    ])
+  })
+
+  test('switching ai off fires no AI event', async () => {
+    const asks: AppDto['permissions'] = ['read', 'ai']
+    server.use(http.post('*/api/v1/apps/set-app-permissions', () => ok({ ...quiet, permissions: asks, granted: ['read'] })))
+    const { queryClient, wrapper } = makeWrapper()
+    queryClient.setQueryData(['apps'], [{ ...quiet, permissions: asks, granted: asks }])
+    const { result } = renderHook(() => useSetAppPermissions(), { wrapper })
+    result.current.mutate({ id: app.id, permissions: asks, permission: 'ai', on: false })
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_PERMISSIONS_SET, { permission: 'ai', on: false, global: true }]])
+  })
+
+  test('with a stale cache, ai switched on elsewhere fires nothing about AI for a local notifications switch', async () => {
+    const asks: AppDto['permissions'] = ['read', 'notifications', 'ai']
+    server.use(http.post('*/api/v1/apps/set-app-permissions', () => ok({ ...quiet, permissions: asks, granted: ['read', 'notifications', 'ai'] })))
+    const { queryClient, wrapper } = makeWrapper()
+    queryClient.setQueryData(['apps'], [{ ...quiet, permissions: asks, granted: ['read'] }])
+    const { result } = renderHook(() => useSetAppPermissions(), { wrapper })
+    result.current.mutate({ id: app.id, permissions: asks, permission: 'notifications', on: true })
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_PERMISSIONS_SET, { permission: 'notifications', on: true, global: true }]])
   })
 
   test('a failed save toasts nothing, fires nothing and invalidates both lists', async () => {
@@ -1040,7 +1103,7 @@ describe('the optional permission switch', () => {
       queryClient.setQueryData(['apps'], [quiet])
       const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
       const { result } = renderHook(() => useSetAppPermissions(), { wrapper })
-      result.current.mutate({ id: app.id, permissions: NOTIFY, grant: ['notifications'] })
+      result.current.mutate({ id: app.id, permissions: NOTIFY, permission: 'notifications', on: true })
       await waitFor(() => expect(result.current.isError).toBe(true))
       await new Promise((r) => setTimeout(r, 20))
       expect(toastError).not.toHaveBeenCalled()
