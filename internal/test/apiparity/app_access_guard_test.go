@@ -129,6 +129,25 @@ func TestGuard_AppOnlyRoutes(t *testing.T) {
 	}
 }
 
+// "users" is the narrow read of who the user is and knows: no route with
+// account, budget or transaction data may join it.
+func TestGuard_UsersRoutes(t *testing.T) {
+	want := map[string]bool{
+		"GET /api/v1/connection/get-connection-list": true, "GET /api/v1/user/get-user-data": true,
+	}
+	for route, r := range middleware.AppAccessRoutes {
+		if r.UsersOK != want[route] {
+			t.Errorf("%s: UsersOK = %v, want %v", route, r.UsersOK, want[route])
+		}
+		if r.UsersOK && r.Permission != model.PermissionRead {
+			t.Errorf("%s: a users route must be a read route, needs %q", route, r.Permission)
+		}
+		if r.Permission == model.PermissionUsers {
+			t.Errorf("%s: mark it usersOK(reads(...)): read covers everything users does", route)
+		}
+	}
+}
+
 func TestGuard_ImportRoutes(t *testing.T) {
 	want := map[string]bool{
 		"POST /api/v1/transaction/import-transaction-list": true, "POST /api/v1/import/import-queued-event": true,

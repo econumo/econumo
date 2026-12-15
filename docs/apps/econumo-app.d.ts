@@ -7,7 +7,7 @@ export interface EconumoInit {
   theme: 'light' | 'dark'
   timezone: string
   /**
-   * The permissions the user granted, as of when the frame started (read, write, import,
+   * The permissions the user granted, as of when the frame started (read, users, write, import,
    * notifications, ai); empty when the shell sent none. The shell restarts the frame after the
    * user changes them in the app's settings popup.
    */

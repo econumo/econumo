@@ -11,6 +11,7 @@ type Permission string
 
 const (
 	PermissionRead          Permission = "read"
+	PermissionUsers         Permission = "users"
 	PermissionWrite         Permission = "write"
 	PermissionImport        Permission = "import"
 	PermissionNotifications Permission = "notifications"
@@ -18,7 +19,7 @@ const (
 )
 
 // AppPermissionNames is every known name, in display order.
-var AppPermissionNames = []Permission{PermissionRead, PermissionWrite, PermissionImport, PermissionNotifications, PermissionAI}
+var AppPermissionNames = []Permission{PermissionRead, PermissionUsers, PermissionWrite, PermissionImport, PermissionNotifications, PermissionAI}
 
 // Optional reports whether the user may decline the permission and still install the app.
 func (p Permission) Optional() bool {
@@ -67,8 +68,9 @@ func ParsePermissionSet(stored string) (PermissionSet, error) {
 	return set, nil
 }
 
-// ParseRequestedPermissions reads a manifest or request list: non-empty, known names, no
-// repeats, read present.
+// ParseRequestedPermissions reads a manifest or request list: known names, no
+// repeats, read or users present, and read next to write or import, whose
+// answers carry the user's data.
 func ParseRequestedPermissions(names []string) (PermissionSet, error) {
 	if len(names) == 0 {
 		return "", fmt.Errorf("permissions must not be empty")
@@ -85,7 +87,14 @@ func ParseRequestedPermissions(names []string) (PermissionSet, error) {
 		seen = append(seen, p)
 	}
 	if !slices.Contains(seen, PermissionRead) {
-		return "", fmt.Errorf("permissions must include %q", PermissionRead)
+		for _, p := range []Permission{PermissionWrite, PermissionImport} {
+			if slices.Contains(seen, p) {
+				return "", fmt.Errorf("permission %q needs %q", p, PermissionRead)
+			}
+		}
+		if !slices.Contains(seen, PermissionUsers) {
+			return "", fmt.Errorf("permissions must include %q or %q", PermissionRead, PermissionUsers)
+		}
 	}
 	return NewPermissionSet(seen...), nil
 }

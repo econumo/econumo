@@ -3630,6 +3630,8 @@
     "permission": {
       "read": "Lire vos données",
       "readHint": "Elle verra vos comptes, transactions, budgets, plans, rapports, catégories, tags, bénéficiaires, étiquettes, dettes, transactions récurrentes, votre historique des imports, votre profil et vos paramètres, et les personnes avec qui vous partagez des comptes.",
+      "users": "Voir votre profil et les personnes liées à vous",
+      "usersHint": "Elle verra votre nom, votre adresse e-mail et vos paramètres, ainsi que les personnes avec qui vous êtes en lien dans Econumo.",
       "readOnly": "Elle ne pourra rien modifier.",
       "write": "Ajouter et modifier des transactions",
       "writeHint": "Elle pourra ajouter, modifier et supprimer des transactions et commenter vos budgets. Elle ne pourra ni modifier vos comptes, catégories ou budgets, ni changer vos paramètres.",

@@ -6027,7 +6027,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Returns the user's connected users, each with the accounts shared between them.",
+                "description": "Returns the user's connected users, each with the accounts shared between them (none for an app granted \"users\" without \"read\").",
                 "produces": [
                     "application/json"
                 ],

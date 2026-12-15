@@ -12,6 +12,8 @@ function permissionText(t: TFunction, permission: AppPermission): { title: strin
   switch (permission) {
     case 'read':
       return { title: t('apps.permission.read'), hint: t('apps.permission.readHint') }
+    case 'users':
+      return { title: t('apps.permission.users'), hint: t('apps.permission.usersHint') }
     case 'write':
       return { title: t('apps.permission.write'), hint: t('apps.permission.writeHint') }
     case 'import':
