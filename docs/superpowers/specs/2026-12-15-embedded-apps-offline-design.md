@@ -1,9 +1,10 @@
 # Embedded apps: offline reading, faster opening, cache reset
 
-Status: approved by the owner on 2026-12-15 (with 7 days as the offline limit). Builds on #629, #631 and #632 (permission list, approval-bound tokens,
-`init.permissions`); implementation starts after they merge and after the `econumo-apps` manifests
-and token check move from `access` to the permission list, without which no Econumo app works with
-those builds. Extends `2026-11-29-embedded-apps-design.md` and, where the two disagree, replaces it.
+Status: approved by the owner on 2026-12-15 (with 7 days as the offline limit). Builds on #629, #631
+and #632 (permission list, approval-bound tokens, `init.permissions`); Econumo's part starts after
+they merge and after the `econumo-apps` manifests and token check move from `access` to the
+permission list, without which no Econumo app works with those builds. Step 1, the apps' code cache,
+waits for neither. Extends `2026-11-29-embedded-apps-design.md` and, where the two disagree, replaces it.
 
 ## Intent
 
@@ -325,20 +326,20 @@ nobody has asked to tune them.
 
 ## econumo-apps
 
-- `packages/econumo-app`: worker source and a Vite plugin that lists the build's files; scripts,
-  styles and the page are precached, fonts are cached on first use. Registration, `update()` and the
-  offline session state (`renew()` rejects with `offline` without a retry loop; `online: true`
+- `packages/econumo-app`: registration, `update()` and the offline session state (`renew()` rejects with `offline` without a retry loop; `online: true`
   starts it). `failed` when the app chunk does not load or the first render throws. If the chunk
   neither loads nor fails within 15 seconds, the bootstrap shows "Still loading" with **Try again**,
   which posts `failed`: the user decides, because a slow phone looks the same as a stuck one. The
   upstream client and reset page are copied unchanged, hashes checked.
-- `internal/web/spa`: serves `/app/sw.js` with `Cache-Control: no-cache` and
+- `internal/web/spa`: holds the worker source and fills in the build's files, which the server has
+  embedded anyway, so no build plugin is needed. Scripts, styles and the page are precached, fonts
+  are cached on first use. It serves `/app/sw.js` with `Cache-Control: no-cache` and
   `Service-Worker-Allowed: /app` (the apps open at `/app`, outside that script's default scope), the
   reset page with its own policy, and the kill-switch worker.
 - The server writes `ECONUMO_URL` into the page, so the same value goes into the worker script:
   otherwise a changed address would leave the old page cached with no new build to replace it.
 - Sign-in carries the app's API version number; the shared server code refuses one below the app's
-  minimum with `client_outdated`.
+  minimum with `client_outdated` (under `errors.apiVersion`: the envelope's `code` is a number).
 - `appconfig`: `<APP>_OFFLINE`. Manifest handler: `offline`.
 - **Checklists** saves its list and the contents of the checklists opened on this device, most
   recently opened first until about 900 KB; the rest show "Open this list online first". Contents
