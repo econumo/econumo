@@ -610,6 +610,8 @@ type OauthState struct {
 	LinkUserID   *string
 	CreatedAt    time.Time
 	ExpiresAt    time.Time
+	ReturnPort   int64
+	ReturnNonce  string
 }
 
 type OperationRequestsID struct {
@@ -770,14 +772,15 @@ type UsersHiddenCurrency struct {
 }
 
 type UsersIdentity struct {
-	ID        string
-	UserID    string
-	Provider  string
-	Issuer    string
-	Subject   string
-	Email     string
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	ID              string
+	UserID          string
+	Provider        string
+	Issuer          string
+	Subject         string
+	Email           string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	RefreshTokenEnc *string
 }
 
 type UsersOption struct {

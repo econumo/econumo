@@ -117,10 +117,10 @@ unless `ECONUMO_APPS=true` (see Configuration switches below).
   Every new `/api/v1` route must be classified there (guard
   `internal/test/apiparity/app_access_guard_test.go`). An app token with an `Origin` header
   other than its app's gets the frozen 401.
-- Migrations `20261220000000` (the permission columns of `oauth_app_installs` and
+- Migrations `20261222000000` (the permission columns of `oauth_app_installs` and
   `oauth_apps`, stored manifests rewritten to `permissions`, every approval reset to
   `consent_required`, every operator approval cleared, app notifications deleted) and
-  `20261221000000` (scope `app`, `oauth_grants.approval_id`) both revoke the grants, codes
+  `20261223000000` (scope `app`, `oauth_grants.approval_id`) both revoke the grants, codes
   and tokens of embeddable clients, except `mcp` ones (the embedded flow never minted `mcp`;
   a client given an app URL keeps its redirect-flow MCP connections): apps were never on in
   a release.

@@ -11,7 +11,8 @@ const (
 	OAuthProviderApple  = "apple"
 	OAuthProviderOIDC   = "oidc"
 
-	OAuthClientWeb = "web"
+	OAuthClientWeb     = "web"
+	OAuthClientDesktop = "desktop"
 
 	OAuthIntentLogin = "login"
 	OAuthIntentLink  = "link"
@@ -53,6 +54,16 @@ type Identity struct {
 	Email     string
 	CreatedAt time.Time
 	UpdatedAt time.Time
+	// RefreshTokenEnc is write-only: the sealed provider refresh token a write
+	// stores (nil keeps the stored one). Lookups never fill it.
+	RefreshTokenEnc *string
+}
+
+// IdentityRefreshToken is an identity's sealed refresh token, read only by the
+// account wipe.
+type IdentityRefreshToken struct {
+	ID     vo.Id
+	Sealed string
 }
 
 func NewIdentity(id, userID vo.Id, provider, issuer, subject, email string, now time.Time) *Identity {
@@ -89,8 +100,12 @@ type OAuthState struct {
 	Client     string
 	Intent     string
 	LinkUserID vo.Id // zero unless Intent == OAuthIntentLink
-	CreatedAt  time.Time
-	ExpiresAt  time.Time
+	// ReturnPort and ReturnNonce are set only for Client == OAuthClientDesktop:
+	// the callback then hands the result to the app's 127.0.0.1 listener.
+	ReturnPort  int
+	ReturnNonce string
+	CreatedAt   time.Time
+	ExpiresAt   time.Time
 }
 
 func (s *OAuthState) IsExpired(now time.Time) bool { return !now.Before(s.ExpiresAt) }

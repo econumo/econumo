@@ -1792,12 +1792,14 @@
     "page": {
       "sign_in": {
         "header": "Inloggen",
-        "session_expired": "Uw sessie is verlopen. Log opnieuw in."
+        "session_expired": "Uw sessie is verlopen. Log opnieuw in.",
+        "desktop_logout_link": "Mogelijk bent u nog ingelogd bij uw inlogprovider. Open deze link in uw browser om daar uit te loggen:"
       },
       "sign_up": {
         "header": "Registreren",
+        "analytics_notice": "Econumo deelt anonieme gebruiksgegevens om de app te helpen verbeteren. U kunt dit uitschakelen in Instellingen. <a>Privacybeleid</a>",
         "privacy": {
-          "text": "Door u te registreren gaat u akkoord met ons <a href=\"https://econumo.com/docs/legal/privacy-policy/\" target=\"_blank\" class='register-form-privacy-link'>Privacybeleid</a> en onze <a href=\"https://econumo.com/docs/legal/terms-of-service/\" target=\"_blank\" class='register-form-privacy-link'>Servicevoorwaarden</a>"
+          "text": "Door u te registreren gaat u akkoord met ons <a href=\"{privacyUrl}\" target=\"_blank\" class='register-form-privacy-link'>Privacybeleid</a> en onze <a href=\"{termsUrl}\" target=\"_blank\" class='register-form-privacy-link'>Servicevoorwaarden</a>"
         }
       }
     },
@@ -1828,6 +1830,10 @@
         "account_inactive": "Dit account is gedeactiveerd.",
         "account_exists_password": "Er bestaat al een account met dit e-mailadres. Log in met uw wachtwoord (of stel het opnieuw in) en koppel deze provider daarna in Instellingen.",
         "account_exists_contact_admin": "Er bestaat al een account met dit e-mailadres dat niet automatisch kan worden gekoppeld. Neem contact op met uw beheerder."
+      },
+      "desktop": {
+        "waiting": "Rond het inloggen af in uw browser",
+        "browser_failed": "Uw browser kon niet worden geopend. Probeer het opnieuw."
       }
     }
   },
@@ -3119,7 +3125,8 @@
       "password_help": "Als u uw wachtwoord vergeet, kunt u het alleen via Terminal opnieuw instellen.",
       "action": "Gebruiker aanmaken",
       "pending": "Gebruiker aanmaken…",
-      "failed": "Kan de gebruiker niet aanmaken. Probeer het opnieuw."
+      "failed": "Kan de gebruiker niet aanmaken. Probeer het opnieuw.",
+      "analytics_notice": "Econumo deelt anonieme gebruiksgegevens om de app te helpen verbeteren. U kunt dit uitschakelen in Instellingen. <a>Privacybeleid</a>"
     },
     "password": {
       "title": "Inloggen als {name}",
@@ -3557,6 +3564,24 @@
       "turn_on": "Inschakelen",
       "not_now": "Niet nu"
     }
+  },
+  "desktopChooser": {
+    "language": "Taal",
+    "title": "Waar wilt u Econumo gebruiken?",
+    "local": "Op deze computer",
+    "localHint": "Uw gegevens blijven alleen op deze computer.",
+    "cloud": "Econumo Cloud",
+    "cloudHint": "Gebruik Econumo op al uw apparaten.",
+    "current": "Huidig",
+    "cancel": "Annuleren",
+    "offlineTitle": "Econumo Cloud is niet bereikbaar",
+    "offlineHint": "Controleer uw internetverbinding en probeer het daarna opnieuw.",
+    "retry": "Opnieuw proberen",
+    "switchLocation": "Locatie wijzigen…",
+    "localFailedTitle": "Econumo kon de gegevens op deze computer niet openen.",
+    "portTakenHint": "Dit adres is in gebruik. Een nieuw adres opent dezelfde lokale database.",
+    "newAddress": "Starten op een nieuw adres",
+    "newAddressWarning": "Wijzigingen die nog niet zijn verzonden blijven op het oude adres."
   },
   "apps": {
     "page": {

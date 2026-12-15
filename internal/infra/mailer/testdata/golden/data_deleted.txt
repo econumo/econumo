@@ -4,7 +4,7 @@ Your Econumo account has been deleted.
 
 We hope to see you again. Here are the Econumo website and our GitHub repository:
 
-https://econumo.com
+https://econumo.com/?utm_source=econumo-email&utm_medium=email&utm_campaign=account-deleted
 https://github.com/econumo/econumo
 
 This cannot be undone. No action is needed.

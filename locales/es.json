@@ -1792,12 +1792,14 @@
     "page": {
       "sign_in": {
         "header": "Iniciar sesión",
-        "session_expired": "Tu sesión ha expirado. Vuelve a iniciar sesión."
+        "session_expired": "Tu sesión ha expirado. Vuelve a iniciar sesión.",
+        "desktop_logout_link": "Es posible que sigas con la sesión iniciada en tu proveedor de acceso. Abre este enlace en tu navegador para cerrarla allí:"
       },
       "sign_up": {
         "header": "Crear cuenta",
+        "analytics_notice": "Econumo comparte datos de uso anónimos para ayudar a mejorar la app. Puedes desactivarlo en Ajustes. <a>Política de privacidad</a>",
         "privacy": {
-          "text": "Al registrarte, aceptas nuestra <a href=\"https://econumo.com/docs/legal/privacy-policy/\" target=\"_blank\" class='register-form-privacy-link'>Política de privacidad</a> y nuestros <a href=\"https://econumo.com/docs/legal/terms-of-service/\" target=\"_blank\" class='register-form-privacy-link'>Términos del servicio</a>"
+          "text": "Al registrarte, aceptas nuestra <a href=\"{privacyUrl}\" target=\"_blank\" class='register-form-privacy-link'>Política de privacidad</a> y nuestros <a href=\"{termsUrl}\" target=\"_blank\" class='register-form-privacy-link'>Términos del servicio</a>"
         }
       }
     },
@@ -1828,6 +1830,10 @@
         "account_inactive": "Esta cuenta ha sido desactivada.",
         "account_exists_password": "Ya existe una cuenta con esta dirección de correo. Inicia sesión con tu contraseña (o restablécela) y luego vincula este proveedor desde Configuración.",
         "account_exists_contact_admin": "Ya existe una cuenta con esta dirección de correo electrónico y no se puede vincular automáticamente. Ponte en contacto con tu administrador."
+      },
+      "desktop": {
+        "waiting": "Termina de iniciar sesión en tu navegador",
+        "browser_failed": "No se pudo abrir tu navegador. Inténtalo de nuevo."
       }
     }
   },
@@ -3119,7 +3125,8 @@
       "password_help": "Si olvidas la contraseña, solo podrás restablecerla desde Terminal.",
       "action": "Crear usuario",
       "pending": "Creando usuario…",
-      "failed": "No se pudo crear el usuario. Inténtalo de nuevo."
+      "failed": "No se pudo crear el usuario. Inténtalo de nuevo.",
+      "analytics_notice": "Econumo comparte datos de uso anónimos para ayudar a mejorar la app. Puedes desactivarlo en Ajustes. <a>Política de privacidad</a>"
     },
     "password": {
       "title": "Iniciar sesión como {name}",
@@ -3557,6 +3564,24 @@
       "turn_on": "Activar",
       "not_now": "Ahora no"
     }
+  },
+  "desktopChooser": {
+    "language": "Idioma",
+    "title": "¿Dónde quieres usar Econumo?",
+    "local": "En este ordenador",
+    "localHint": "Tus datos se quedan solo en este ordenador.",
+    "cloud": "Econumo Cloud",
+    "cloudHint": "Usa Econumo en todos tus dispositivos.",
+    "current": "Actual",
+    "cancel": "Cancelar",
+    "offlineTitle": "No se puede conectar con Econumo Cloud",
+    "offlineHint": "Comprueba tu conexión a internet y vuelve a intentarlo.",
+    "retry": "Reintentar",
+    "switchLocation": "Cambiar ubicación…",
+    "localFailedTitle": "Econumo no pudo abrir los datos de este ordenador.",
+    "portTakenHint": "Esta dirección está en uso. Una dirección nueva abre la misma base de datos local.",
+    "newAddress": "Iniciar en una dirección nueva",
+    "newAddressWarning": "Los cambios aún no enviados se quedan en la dirección anterior."
   },
   "apps": {
     "page": {

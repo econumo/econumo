@@ -1,7 +1,7 @@
 -- Embedded apps: an app's code and grant carry scope app and the approval they
 -- were issued under; a code or grant without an approval is the redirect
 -- flow's (mcp or read). Scope write is no longer minted. Rows minted between
--- 20261220000000 and this version are fenced first: app codes are deleted, and
+-- 20261222000000 and this version are fenced first: app codes are deleted, and
 -- write grants and tokens and the read ones of embeddable clients are revoked.
 -- Every write grant, revoked ones included, becomes a dead read grant, so the
 -- new CHECK holds for every row. A grant of any other scope (only a hand

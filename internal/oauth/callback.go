@@ -74,7 +74,7 @@ func (s *Service) Callback(ctx context.Context, provider string, in CallbackInpu
 	if st.Intent == model.OAuthIntentLink {
 		return s.link(ctx, st, provider, issuer, claims.Subject, email)
 	}
-	return s.login(ctx, st, provider, issuer, claims, email, toks.IDToken)
+	return s.login(ctx, st, provider, issuer, claims, email, toks.IDToken, toks.RefreshToken)
 }
 
 // consumeState loads and DELETES the state row; a consumed state is invalid.
@@ -140,7 +140,7 @@ func appleName(raw string) string {
 	return strings.TrimSpace(u.Name.FirstName + " " + u.Name.LastName)
 }
 
-func (s *Service) login(ctx context.Context, st *model.OAuthState, provider, issuer string, claims oidc.Claims, email, idToken string) string {
+func (s *Service) login(ctx context.Context, st *model.OAuthState, provider, issuer string, claims oidc.Claims, email, idToken, refreshToken string) string {
 	now := s.clock.Now()
 	var tokenForSession *string
 	if provider == model.OAuthProviderOIDC {
@@ -166,6 +166,7 @@ func (s *Service) login(ctx context.Context, st *model.OAuthState, provider, iss
 		// legitimately continues under the new generation. The fenced UPDATE
 		// decides which of the two happened.
 		id.UpdateEmail(email, now)
+		id.RefreshTokenEnc = s.sealToken(ctx, provider, refreshToken, id.ID)
 		if n, serr := s.identities.UpdateIfCurrent(ctx, id, u.CredentialsGeneration); serr != nil || n != 1 {
 			logWarn(ctx, "oauth callback: identity save", orReclaimed(serr), "provider", provider)
 			return s.errorURLFor(st, "provider_error")
@@ -197,7 +198,7 @@ func (s *Service) login(ctx context.Context, st *model.OAuthState, provider, iss
 			reqctx.AddLogAttr(ctx, "oauth_password_account", true)
 			return s.errorURLFor(st, "account_exists_password")
 		}
-		if serr := s.autoLink(ctx, u, provider, issuer, claims.Subject, email, now, u.CredentialsGeneration); serr != nil {
+		if serr := s.autoLink(ctx, u, provider, issuer, claims.Subject, email, refreshToken, now, u.CredentialsGeneration); serr != nil {
 			logWarn(ctx, "oauth callback: auto-link", serr, "provider", provider)
 			return s.errorURLFor(st, "provider_error")
 		}
@@ -226,7 +227,9 @@ func (s *Service) login(ctx context.Context, st *model.OAuthState, provider, iss
 		if lerr := s.users.LockRow(ctx, u.ID); lerr != nil {
 			return lerr
 		}
-		return rowsOrReclaimed(s.identities.InsertIfCurrent(ctx, model.NewIdentity(s.identities.NextIdentity(), u.ID, provider, issuer, claims.Subject, email, now), u.CredentialsGeneration))
+		identity := model.NewIdentity(s.identities.NextIdentity(), u.ID, provider, issuer, claims.Subject, email, now)
+		identity.RefreshTokenEnc = s.sealToken(ctx, provider, refreshToken, identity.ID)
+		return rowsOrReclaimed(s.identities.InsertIfCurrent(ctx, identity, u.CredentialsGeneration))
 	}); serr != nil {
 		logWarn(ctx, "oauth callback: identity insert", serr, "provider", provider)
 		return s.errorURLFor(st, "provider_error")
@@ -241,8 +244,8 @@ func (s *Service) login(ctx context.Context, st *model.OAuthState, provider, iss
 // is the same person; an account with a password never reaches here (step 6).
 // The owner is still told, best-effort: gaining a sign-in method without
 // asking for one must be noticeable.
-func (s *Service) autoLink(ctx context.Context, u *model.User, provider, issuer, subject, email string, now time.Time, generation int64) error {
-	if err := s.saveLinkedIdentity(ctx, u.ID, provider, issuer, subject, email, now, generation); err != nil {
+func (s *Service) autoLink(ctx context.Context, u *model.User, provider, issuer, subject, email, refreshToken string, now time.Time, generation int64) error {
+	if err := s.saveLinkedIdentity(ctx, u.ID, provider, issuer, subject, email, refreshToken, now, generation); err != nil {
 		return err
 	}
 	if s.notifier != nil {
@@ -260,7 +263,7 @@ func (s *Service) autoLink(ctx context.Context, u *model.User, provider, issuer,
 // account's row lock is held across the lookup and the write, so the generation
 // fence cannot be read from inside an account reclaim that is still open (see
 // CompleteLink).
-func (s *Service) saveLinkedIdentity(ctx context.Context, userID vo.Id, provider, issuer, subject, email string, now time.Time, generation int64) error {
+func (s *Service) saveLinkedIdentity(ctx context.Context, userID vo.Id, provider, issuer, subject, email, refreshToken string, now time.Time, generation int64) error {
 	return s.tx.WithTx(ctx, func(ctx context.Context) error {
 		if lerr := s.users.LockRow(ctx, userID); lerr != nil {
 			return lerr
@@ -268,13 +271,26 @@ func (s *Service) saveLinkedIdentity(ctx context.Context, userID vo.Id, provider
 		existing, err := s.identities.GetByUserProvider(ctx, userID, provider)
 		switch {
 		case err == nil:
+			// A repointed row stands for another provider account, so the old
+			// account's token is overwritten, or dropped when the new one
+			// issued none; it is not revoked.
+			repointed := existing.Issuer != issuer || existing.Subject != subject
 			existing.Repoint(issuer, subject, email, now)
-			return rowsOrReclaimed(s.identities.UpdateIfCurrent(ctx, existing, generation))
+			existing.RefreshTokenEnc = s.sealToken(ctx, provider, refreshToken, existing.ID)
+			if err := rowsOrReclaimed(s.identities.UpdateIfCurrent(ctx, existing, generation)); err != nil {
+				return err
+			}
+			if repointed && existing.RefreshTokenEnc == nil {
+				return s.identities.ClearRefreshToken(ctx, existing.ID)
+			}
+			return nil
 		default:
 			if _, ok := errs.AsNotFound(err); !ok {
 				return err
 			}
-			return rowsOrReclaimed(s.identities.InsertIfCurrent(ctx, model.NewIdentity(s.identities.NextIdentity(), userID, provider, issuer, subject, email, now), generation))
+			identity := model.NewIdentity(s.identities.NextIdentity(), userID, provider, issuer, subject, email, now)
+			identity.RefreshTokenEnc = s.sealToken(ctx, provider, refreshToken, identity.ID)
+			return rowsOrReclaimed(s.identities.InsertIfCurrent(ctx, identity, generation))
 		}
 	})
 }
@@ -354,7 +370,7 @@ func (s *Service) mintHandoff(ctx context.Context, st *model.OAuthState, userID 
 		return s.errorURLFor(st, "provider_error")
 	}
 	reqctx.AddLogAttr(ctx, "user_id", userID.String())
-	return s.successURL(code)
+	return s.successURL(st, code)
 }
 
 // link resolves the callback of a link flow WITHOUT writing the identity. The
@@ -402,5 +418,5 @@ func (s *Service) link(ctx context.Context, st *model.OAuthState, provider, issu
 		return s.errorURLFor(st, "provider_error")
 	}
 	reqctx.AddLogAttr(ctx, "user_id", st.LinkUserID.String())
-	return s.linkPendingURL(code)
+	return s.linkPendingURL(st, code)
 }

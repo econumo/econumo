@@ -9,6 +9,7 @@ import { useOnline } from '@/hooks/useOnline'
 import { useCreatePersonalToken, usePersonalTokens, useRevokePersonalToken } from '@/features/settings/security'
 import { apiErrorMessage } from '@/lib/apiError'
 import { backendHost, getWebsiteUrl } from '@/lib/config'
+import { websiteLink } from '@/lib/websiteLink'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { isIOS, openAppUrl } from '@/lib/platform'
 import { useCreateImportSource, useDeleteImportSource } from './queries'
@@ -18,7 +19,9 @@ import { STEPS, forgetSetupTicks, type StepId, type WalletSetup } from './wallet
 // the served basename IS the name the deep link and the automation address.
 export const WALLET_SHORTCUT_NAME = 'econumo'
 export const WALLET_SHORTCUT_URL = `/shortcuts/${WALLET_SHORTCUT_NAME}.shortcut`
-export const WALLET_GUIDE_URL = `${getWebsiteUrl()}/docs/user-guide/apple-wallet`
+function walletGuideUrl(anchor = ''): string {
+  return websiteLink(`${getWebsiteUrl()}/docs/user-guide/apple-wallet${anchor}`, 'wallet-guide')
+}
 const SHORTCUTS_APP_URL = 'shortcuts://'
 const INGEST_TOKEN_NAME = 'Apple Wallet'
 
@@ -74,7 +77,7 @@ function GuideLinks({ step }: { step: ShortcutsStep }) {
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
       <span className="text-muted-foreground">{t('imports.apple_wallet.steps.guide_title')}</span>
       {(['26', '27'] as const).map((ios) => (
-        <a key={ios} href={`${WALLET_GUIDE_URL}${GUIDE_ANCHORS[step][ios]}`} target="_blank" rel="noopener"
+        <a key={ios} href={walletGuideUrl(GUIDE_ANCHORS[step][ios])} target="_blank" rel="noopener"
           className="inline-flex items-center gap-1.5 text-econumo-link underline-offset-2 hover:underline"
           onClick={() => trackEvent(METRICS.IMPORT_SETUP_GUIDE_OPEN, { provider: 'apple-wallet', step, ios })}>
           {t(`imports.apple_wallet.steps.guide_ios${ios}`)}<ExternalLink className="size-3.5" />
@@ -375,7 +378,7 @@ export function AppleWalletSetup({ setup }: { setup: WalletSetup }) {
     </button>
   ) : null
   const instructionsLink = (
-    <a href={WALLET_GUIDE_URL} target="_blank" rel="noopener" className="inline-flex items-center gap-1.5 text-xs text-econumo-link underline-offset-2 hover:underline">
+    <a href={walletGuideUrl()} target="_blank" rel="noopener" className="inline-flex items-center gap-1.5 text-xs text-econumo-link underline-offset-2 hover:underline">
       {t('imports.apple_wallet.instructions')}<ExternalLink className="size-3.5" />
     </a>
   )

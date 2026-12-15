@@ -25,6 +25,7 @@ type Querier interface {
 	ClaimOAuthAppCheck(ctx context.Context, arg ClaimOAuthAppCheckParams) (int64, error)
 	ClaimOAuthClient(ctx context.Context, arg ClaimOAuthClientParams) (int64, error)
 	ClearExpiredNotificationFacts(ctx context.Context, arg ClearExpiredNotificationFactsParams) error
+	ClearIdentityRefreshToken(ctx context.Context, id string) error
 	ClearImportAccountLinkPendingCheckedAt(ctx context.Context, id string) error
 	ClearImportAccountLinksPendingCheckedAtBySource(ctx context.Context, sourceID string) error
 	// Clearing other users' import links that point at a deleted user's entities.
@@ -287,8 +288,11 @@ type Querier interface {
 	GetHiddenCurrencyIDs(ctx context.Context, userID string) ([]string, error)
 	GetIdempotencyKey(ctx context.Context, arg GetIdempotencyKeyParams) (*string, error)
 	// OAuth feature queries: identities, in-flight states, one-shot handoffs.
-	GetIdentityByProviderSubject(ctx context.Context, arg GetIdentityByProviderSubjectParams) (UsersIdentity, error)
-	GetIdentityByUserProvider(ctx context.Context, arg GetIdentityByUserProviderParams) (UsersIdentity, error)
+	GetIdentityByProviderSubject(ctx context.Context, arg GetIdentityByProviderSubjectParams) (GetIdentityByProviderSubjectRow, error)
+	GetIdentityByUserProvider(ctx context.Context, arg GetIdentityByUserProviderParams) (GetIdentityByUserProviderRow, error)
+	// Read only by the account wipe, under a row lock so a returning sign-in cannot
+	// store a newer token between this read and the cascade delete.
+	GetIdentityRefreshToken(ctx context.Context, arg GetIdentityRefreshTokenParams) (GetIdentityRefreshTokenRow, error)
 	GetImportAccountLinkByID(ctx context.Context, id string) (ImportAccountLink, error)
 	GetImportCredentialKey(ctx context.Context, userID string) (ImportCredentialKey, error)
 	GetImportEventByID(ctx context.Context, id string) (ImportEvent, error)
@@ -407,6 +411,7 @@ type Querier interface {
 	HideGlobalCurrencies(ctx context.Context, arg HideGlobalCurrenciesParams) error
 	// Only a row still due moves: one rescheduled meanwhile keeps its own time.
 	HoldNotificationDelivery(ctx context.Context, arg HoldNotificationDeliveryParams) error
+	IdentityExists(ctx context.Context, id string) (bool, error)
 	// Access-token queries (access_tokens). See the sqlite sibling for the flow;
 	// liveness is evaluated in the app layer, not SQL.
 	// See the sqlite sibling.
@@ -572,7 +577,7 @@ type Querier interface {
 	ListFolderMembershipsByUser(ctx context.Context, userID string) ([]AccountsFolder, error)
 	ListFoldersByUser(ctx context.Context, userID string) ([]Folder, error)
 	ListGrantedOAuthClientIDs(ctx context.Context, arg ListGrantedOAuthClientIDsParams) ([]string, error)
-	ListIdentitiesByUser(ctx context.Context, userID string) ([]UsersIdentity, error)
+	ListIdentitiesByUser(ctx context.Context, userID string) ([]ListIdentitiesByUserRow, error)
 	ListImportAccountLinksBySource(ctx context.Context, sourceID string) ([]ImportAccountLink, error)
 	ListImportBridgeConnections(ctx context.Context) ([]ListImportBridgeConnectionsRow, error)
 	ListImportEventsBySourceStatus(ctx context.Context, arg ListImportEventsBySourceStatusParams) ([]ImportEvent, error)

@@ -27,3 +27,17 @@ func TestAnalyticsOnlyWhenStampedOn(t *testing.T) {
 		}
 	}
 }
+
+func TestDesktopChannel(t *testing.T) {
+	old := Channel
+	t.Cleanup(func() { Channel = old })
+	for stamp, want := range map[string]string{"": "direct", "direct": "direct", "bogus": "direct", "mas": "mas", "msstore": "msstore"} {
+		Channel = stamp
+		if got := DesktopChannel(); got != want {
+			t.Fatalf("Channel=%q: DesktopChannel() = %q, want %q", stamp, got, want)
+		}
+		if store := StoreBuild(); store != (want != "direct") {
+			t.Fatalf("Channel=%q: StoreBuild() = %v", stamp, store)
+		}
+	}
+}

@@ -1,6 +1,8 @@
 package model
 
 import (
+	"encoding/json"
+	"regexp"
 	"strings"
 
 	"github.com/econumo/econumo/internal/shared/errs"
@@ -11,9 +13,36 @@ type ProviderItem struct {
 	Name string `json:"name"`
 }
 
+// StartOAuthRequest's return fields are raw JSON because only the desktop
+// client reads them: a web client sending them with any JSON type must decode
+// and validate exactly as before they existed, like any unknown field.
 type StartOAuthRequest struct {
-	Provider string `json:"provider"`
-	Client   string `json:"client"`
+	Provider    string          `json:"provider"`
+	Client      string          `json:"client"`
+	ReturnPort  json.RawMessage `json:"returnPort,omitempty" swaggertype:"integer"`
+	ReturnNonce json.RawMessage `json:"returnNonce,omitempty" swaggertype:"string"`
+}
+
+var returnNonceRe = regexp.MustCompile(`^[A-Za-z0-9_-]{16,128}$`)
+
+// Port is the desktop app's loopback port, 0 for any other client or when
+// the value is not an integer.
+func (r StartOAuthRequest) Port() int {
+	var port int
+	if r.Client != OAuthClientDesktop || json.Unmarshal(r.ReturnPort, &port) != nil {
+		return 0
+	}
+	return port
+}
+
+// Nonce is the desktop app's per-attempt nonce, "" for any other client or
+// when the value is not a string.
+func (r StartOAuthRequest) Nonce() string {
+	var nonce string
+	if r.Client != OAuthClientDesktop || json.Unmarshal(r.ReturnNonce, &nonce) != nil {
+		return ""
+	}
+	return nonce
 }
 
 func (r StartOAuthRequest) Validate() error {
@@ -21,7 +50,16 @@ func (r StartOAuthRequest) Validate() error {
 	if !IsOAuthProvider(r.Provider) {
 		fields = append(fields, errs.FieldError{Key: "provider", Message: "The value you selected is not a valid choice.", Code: errs.CodeInvalidChoice})
 	}
-	if r.Client != OAuthClientWeb {
+	switch r.Client {
+	case OAuthClientWeb:
+	case OAuthClientDesktop:
+		if p := r.Port(); p < 1024 || p > 65535 {
+			fields = append(fields, errs.FieldError{Key: "returnPort", Message: "The value you selected is not a valid choice.", Code: errs.CodeInvalidChoice})
+		}
+		if !returnNonceRe.MatchString(r.Nonce()) {
+			fields = append(fields, errs.FieldError{Key: "returnNonce", Message: "The value you selected is not a valid choice.", Code: errs.CodeInvalidChoice})
+		}
+	default:
 		fields = append(fields, errs.FieldError{Key: "client", Message: "The value you selected is not a valid choice.", Code: errs.CodeInvalidChoice})
 	}
 	if len(fields) > 0 {

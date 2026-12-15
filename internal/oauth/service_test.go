@@ -3,6 +3,7 @@ package oauth_test
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"net/url"
 	"strings"
 	"sync"
@@ -683,7 +684,7 @@ func TestListAndUnlinkIdentities(t *testing.T) {
 	if _, err := h.svc.UnlinkIdentity(context.Background(), u.ID, model.UnlinkIdentityRequest{Provider: "google"}); err == nil {
 		t.Fatal("unlinking a missing identity is an error")
 	}
-	pw := h.users.seed(t, "pw@example.test", model.AlgorithmArgon2id)
+	pw := h.users.seed(h.t, "pw@example.test", model.AlgorithmArgon2id)
 	saveIdentity(t, h, model.NewIdentity(vo.NewId(), pw.ID, "google", h.fake.IssuerURL(), "g2", "pw@example.test", h.clock.Now()))
 	if _, err := h.svc.UnlinkIdentity(context.Background(), pw.ID, model.UnlinkIdentityRequest{Provider: "google"}); err != nil {
 		t.Fatalf("a password user may unlink their only identity: %v", err)
@@ -693,7 +694,7 @@ func TestListAndUnlinkIdentities(t *testing.T) {
 func TestUnlinkIdentity_PasswordDoesNotCountWhenPasswordLoginIsDisabled(t *testing.T) {
 	h := newHarness(t, false, true)
 	h.svc.DisablePasswordLogin()
-	pw := h.users.seed(t, "pw@example.test", model.AlgorithmArgon2id)
+	pw := h.users.seed(h.t, "pw@example.test", model.AlgorithmArgon2id)
 	saveIdentity(t, h, model.NewIdentity(vo.NewId(), pw.ID, "google", h.fake.IssuerURL(), "g1", "pw@example.test", h.clock.Now()))
 	_, err := h.svc.UnlinkIdentity(context.Background(), pw.ID, model.UnlinkIdentityRequest{Provider: "google"})
 	if v, ok := errs.AsValidation(err); !ok || v.MsgCode != errs.CodeOAuthLastSignInMethod {
@@ -770,7 +771,7 @@ func TestUnlinkIdentity_ConcurrentUnlinksKeepOneSignInMethod(t *testing.T) {
 
 func TestInactiveUserRejected(t *testing.T) {
 	h := newHarness(t, false, true)
-	u := h.users.seed(t, "gone@example.test", model.AlgorithmArgon2id)
+	u := h.users.seed(h.t, "gone@example.test", model.AlgorithmArgon2id)
 	u.IsActive = false
 	saveIdentity(t, h, model.NewIdentity(vo.NewId(), u.ID, "google", h.fake.IssuerURL(), h.fake.Subject, "gone@example.test", h.clock.Now()))
 	if r := h.login("google", "web"); r != "https://app.example.test/login?oauthError=account_inactive" {
@@ -1371,5 +1372,253 @@ func TestCallback_EmailDrift_ResetBetweenChecksAndWriteIsRefused(t *testing.T) {
 	}
 	if len(h.users.replaced) != 0 {
 		t.Fatalf("replaced %v", h.users.replaced)
+	}
+}
+
+const desktopNonce = "abcdefghijklmnop"
+
+func desktopReq(provider string) model.StartOAuthRequest {
+	return model.StartOAuthRequest{Provider: provider, Client: model.OAuthClientDesktop,
+		ReturnPort: json.RawMessage("50123"), ReturnNonce: json.RawMessage(`"` + desktopNonce + `"`)}
+}
+
+func loopbackURL(v url.Values) string {
+	return "http://127.0.0.1:50123/econumo-signin#" + v.Encode()
+}
+
+func desktopErrorURL(intent, code string) string {
+	return loopbackURL(url.Values{"kind": {"error"}, "error": {code}, "intent": {intent}, "nonce": {desktopNonce}, "iss": {"https://app.example.test"}})
+}
+
+func fragmentOf(t *testing.T, redirect string) url.Values {
+	t.Helper()
+	u, err := url.Parse(redirect)
+	if err != nil {
+		t.Fatal(err)
+	}
+	frag, err := url.ParseQuery(u.Fragment)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return frag
+}
+
+// desktopFlow starts a desktop flow (a link when linkUser is set), runs the
+// provider's consent and answers the callback; edit adjusts the callback input.
+func (h *harness) desktopFlow(linkUser vo.Id, provider string, edit func(*appoauth.CallbackInput)) string {
+	h.t.Helper()
+	var (
+		res *model.StartOAuthResult
+		err error
+	)
+	if linkUser.IsZero() {
+		res, err = h.svc.StartLogin(context.Background(), desktopReq(provider))
+	} else {
+		res, err = h.svc.StartLink(context.Background(), linkUser, desktopReq(provider))
+	}
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	h.flow = res.Flow
+	q := mustQuery(h.t, res.Url)
+	in := appoauth.CallbackInput{Code: h.fake.IssueCode(q.Get("nonce"), q.Get("code_challenge")), State: q.Get("state")}
+	if edit != nil {
+		edit(&in)
+	}
+	return h.svc.Callback(context.Background(), provider, in)
+}
+
+func TestDesktopLoginReturnsToLoopback(t *testing.T) {
+	h := newHarness(t, false, true)
+	h.fake.Email, h.fake.EmailVerified = "desk@example.test", true
+	redirect := h.desktopFlow(vo.Id{}, "oidc", nil)
+	code := fragmentOf(t, redirect).Get("code")
+	want := loopbackURL(url.Values{"kind": {"login"}, "code": {code}, "nonce": {desktopNonce}, "iss": {"https://app.example.test"}})
+	if code == "" || redirect != want {
+		t.Fatalf("redirect %s, want %s", redirect, want)
+	}
+	if strings.Contains(redirect, h.flow) {
+		t.Fatal("the flow secret must never reach the loopback")
+	}
+	res, err := h.svc.ExchangeHandoff(context.Background(), model.ExchangeHandoffRequest{Code: code, Flow: h.flow}, "UA/1")
+	if err != nil || res.Token == "" {
+		t.Fatalf("%+v %v", res, err)
+	}
+}
+
+func TestDesktopStartStoresTheReturnOnTheStateRow(t *testing.T) {
+	h := newHarness(t, false, true)
+	res, err := h.svc.StartLogin(context.Background(), desktopReq("google"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := mustQuery(t, res.Url).Get("state")
+	if !strings.HasPrefix(state, "desktop.") {
+		t.Fatalf("state %s", state)
+	}
+	st, err := h.states.Get(context.Background(), oidc.Sha256Hex(state))
+	if err != nil || st.Client != "desktop" || st.ReturnPort != 50123 || st.ReturnNonce != desktopNonce {
+		t.Fatalf("%+v %v", st, err)
+	}
+}
+
+func TestDesktopLinkReturnsToLoopback(t *testing.T) {
+	h := newHarness(t, false, true)
+	u := h.users.seed(t, "me@example.test", model.AlgorithmArgon2id)
+	redirect := h.desktopFlow(u.ID, "google", nil)
+	code := fragmentOf(t, redirect).Get("code")
+	want := loopbackURL(url.Values{"kind": {"link"}, "code": {code}, "nonce": {desktopNonce}, "iss": {"https://app.example.test"}})
+	if code == "" || redirect != want {
+		t.Fatalf("redirect %s, want %s", redirect, want)
+	}
+	res, err := h.svc.CompleteLink(context.Background(), u.ID, model.CompleteLinkRequest{Code: code, Flow: h.flow})
+	if err != nil || res.Provider != "google" {
+		t.Fatalf("%+v %v", res, err)
+	}
+}
+
+func TestDesktopErrorsReturnToLoopback(t *testing.T) {
+	deny := func(in *appoauth.CallbackInput) { in.Code, in.Error = "", "access_denied" }
+	badCode := func(in *appoauth.CallbackInput) { in.Code = "not-a-code" }
+	noEmail := func(h *harness) { h.fake.OmitEmailInIDToken, h.fake.Email, h.fake.NoUserInfo = true, "", true }
+	unverified := func(h *harness) { h.fake.EmailVerified = false }
+
+	t.Run("login", func(t *testing.T) {
+		cases := []struct {
+			code     string
+			register bool
+			setup    func(h *harness)
+			edit     func(*appoauth.CallbackInput)
+		}{
+			{"denied", true, nil, deny},
+			{"provider_error", true, nil, badCode},
+			{"email_required", true, noEmail, nil},
+			{"email_unverified", true, unverified, nil},
+			{"account_inactive", true, func(h *harness) {
+				u := h.users.seed(h.t, "gone@example.test", model.AlgorithmArgon2id)
+				u.IsActive = false
+				saveIdentity(h.t, h, model.NewIdentity(vo.NewId(), u.ID, "oidc", h.fake.IssuerURL(), h.fake.Subject, "gone@example.test", h.clock.Now()))
+			}, nil},
+			{"account_exists_password", true, func(h *harness) {
+				h.users.seed(h.t, "pw@example.test", model.AlgorithmArgon2id)
+				h.fake.Email, h.fake.EmailVerified = "pw@example.test", true
+			}, nil},
+			{"registration_disabled", false, func(h *harness) { h.fake.EmailVerified = true }, nil},
+		}
+		for _, c := range cases {
+			t.Run(c.code, func(t *testing.T) {
+				h := newHarness(t, false, c.register)
+				if c.setup != nil {
+					c.setup(h)
+				}
+				if r := h.desktopFlow(vo.Id{}, "oidc", c.edit); r != desktopErrorURL("login", c.code) {
+					t.Fatalf("redirect %s", r)
+				}
+			})
+		}
+	})
+
+	t.Run("link", func(t *testing.T) {
+		cases := []struct {
+			code  string
+			setup func(h *harness, me *model.User)
+			edit  func(*appoauth.CallbackInput)
+		}{
+			{"denied", nil, deny},
+			{"provider_error", nil, badCode},
+			{"email_required", func(h *harness, _ *model.User) { noEmail(h) }, nil},
+			{"email_unverified", func(h *harness, _ *model.User) { unverified(h) }, nil},
+			{"identity_taken", func(h *harness, _ *model.User) {
+				h.fake.EmailVerified = true
+				other := h.users.seed(h.t, "other@example.test", model.AlgorithmArgon2id)
+				saveIdentity(h.t, h, model.NewIdentity(vo.NewId(), other.ID, "oidc", h.fake.IssuerURL(), h.fake.Subject, "other@example.test", h.clock.Now()))
+			}, nil},
+			{"provider_already_linked", func(h *harness, me *model.User) {
+				h.fake.EmailVerified = true
+				saveIdentity(h.t, h, model.NewIdentity(vo.NewId(), me.ID, "oidc", h.fake.IssuerURL(), "another-subject", "me@example.test", h.clock.Now()))
+			}, nil},
+		}
+		for _, c := range cases {
+			t.Run(c.code, func(t *testing.T) {
+				h := newHarness(t, false, true)
+				me := h.users.seed(t, "me@example.test", model.AlgorithmArgon2id)
+				if c.setup != nil {
+					c.setup(h, me)
+				}
+				if r := h.desktopFlow(me.ID, "oidc", c.edit); r != desktopErrorURL("link", c.code) {
+					t.Fatalf("redirect %s", r)
+				}
+			})
+		}
+	})
+}
+
+func TestDesktopInvalidState(t *testing.T) {
+	h := newHarness(t, false, true)
+	if r := h.svc.Callback(context.Background(), "oidc", appoauth.CallbackInput{Code: "c", State: "desktop.doesnotexist"}); r != "https://app.example.test/login?oauthError=invalid_state" {
+		t.Fatalf("unknown desktop state: %s", r)
+	}
+	res, err := h.svc.StartLogin(context.Background(), desktopReq("google"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := mustQuery(t, res.Url)
+	h.svc.Callback(context.Background(), "google", appoauth.CallbackInput{Error: "access_denied", State: q.Get("state")})
+	if r := h.svc.Callback(context.Background(), "google", appoauth.CallbackInput{Code: "c", State: q.Get("state")}); r != "https://app.example.test/login?oauthError=invalid_state" {
+		t.Fatalf("replayed desktop state: %s", r)
+	}
+}
+
+func TestDesktopIssIsTheCanonicalOrigin(t *testing.T) {
+	h := newHarness(t, false, true)
+	h.fake.EmailVerified = true
+	svc := appoauth.NewService(h.providers, h.users, h.ids, h.states, h.hands, h.db.TX, h.clock, nil, "HTTPS://App.Example.TEST:443/", true)
+	res, err := svc.StartLogin(context.Background(), desktopReq("oidc"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := mustQuery(t, res.Url)
+	r := svc.Callback(context.Background(), "oidc", appoauth.CallbackInput{Error: "access_denied", State: q.Get("state")})
+	if got := fragmentOf(t, r).Get("iss"); got != "https://app.example.test" {
+		t.Fatalf("iss %q from %s", got, r)
+	}
+}
+
+// Web flows, including a web request carrying the desktop fields, keep today's
+// redirects and store nothing of the extras.
+func TestWebRedirectsUnchanged(t *testing.T) {
+	h := newHarness(t, false, true)
+	h.fake.Email, h.fake.EmailVerified = "web@example.test", true
+	webWithExtras := model.StartOAuthRequest{Provider: "oidc", Client: "web",
+		ReturnPort: json.RawMessage(`"x"`), ReturnNonce: json.RawMessage(`"` + desktopNonce + `"`)}
+	res, err := h.svc.StartLogin(context.Background(), webWithExtras)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.flow = res.Flow
+	q := mustQuery(t, res.Url)
+	st, err := h.states.Get(context.Background(), oidc.Sha256Hex(q.Get("state")))
+	if err != nil || st.ReturnPort != 0 || st.ReturnNonce != "" {
+		t.Fatalf("web extras stored: %+v %v", st, err)
+	}
+	redirect := h.svc.Callback(context.Background(), "oidc", appoauth.CallbackInput{Code: h.fake.IssueCode(q.Get("nonce"), q.Get("code_challenge")), State: q.Get("state")})
+	frag := fragmentOf(t, redirect)
+	if !strings.HasPrefix(redirect, "https://app.example.test/oauth/callback#handoff=") || len(frag) != 1 {
+		t.Fatalf("web login redirect %s", redirect)
+	}
+	if r := h.svc.Callback(context.Background(), "oidc", appoauth.CallbackInput{Code: "c", State: "web.doesnotexist"}); r != "https://app.example.test/login?oauthError=invalid_state" {
+		t.Fatalf("web invalid state %s", r)
+	}
+	other := h.users.seed(t, "other@example.test", model.AlgorithmArgon2id)
+	if r := h.startLink(other.ID, "oidc", "web"); r != "https://app.example.test/settings/profile/linked-accounts?oauthError=identity_taken" {
+		t.Fatalf("web link error %s", r)
+	}
+	h.fake.Subject = "fresh-subject"
+	if r := h.startLink(other.ID, "oidc", "web"); !strings.HasPrefix(r, "https://app.example.test/settings/profile/linked-accounts#linkHandoff=") {
+		t.Fatalf("web link pending %s", r)
+	}
+	h.fake.EmailVerified = false
+	if r := h.login("oidc", "web"); r != "https://app.example.test/login?oauthError=email_unverified" {
+		t.Fatalf("web login error %s", r)
 	}
 }

@@ -7,6 +7,9 @@
 == err:start-login-unconfigured POST /api/v1/oauth/start-login [] -> 400
 {"success":false,"message":"Sign-in provider is not configured","code":400,"errors":{}}
 
+== start-login-desktop POST /api/v1/oauth/start-login [] -> 200
+{"success":true,"message":"","data":{"url":"https://idp.example.test/authorize?client_id=test-client&code_challenge=<random>&code_challenge_method=S256&nonce=<random>&redirect_uri=https%3A%2F%2Fapp.example.test%2Fapi%2Fv1%2Foauth%2Fcallback-oidc&response_type=code&scope=openid+profile+email&state=<random>","flow":"<oauth-flow>"}}
+
 == err:start-login-bad-client POST /api/v1/oauth/start-login [] -> 400
 {"success":false,"message":"Form validation error","code":400,"errors":{"client":["The value you selected is not a valid choice."]}}
 

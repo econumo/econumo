@@ -12,7 +12,7 @@ import (
 	"github.com/econumo/econumo/internal/infra/storage/sqlite"
 )
 
-const appGrantsVersion = "20261221000000"
+const appGrantsVersion = "20261223000000"
 
 const (
 	agUser      = "00000000-0000-4000-8000-0000000003a1"
@@ -38,7 +38,7 @@ const (
 	agAppMCPTok = "00000000-0000-4000-8000-0000000003e9"
 )
 
-func TestMigration20261221_BindsGrantsToApprovals(t *testing.T) {
+func TestMigration20261223_BindsGrantsToApprovals(t *testing.T) {
 	ctx := context.Background()
 	db, err := sqlite.New().Open(ctx, "file:app_grants?mode=memory&cache=shared")
 	if err != nil {
@@ -93,7 +93,7 @@ func TestMigration20261221_BindsGrantsToApprovals(t *testing.T) {
 }
 
 // checkAppGrants is shared with the PostgreSQL twin (enginecompare tag): it
-// seeds the 20261220 schema, migrates, and checks the fence, the rewritten
+// seeds the 20261222 schema, migrates, and checks the fence, the rewritten
 // write grants and the new constraints.
 func checkAppGrants(t *testing.T, db *sql.DB, rebind func(string) string, migrate func()) {
 	t.Helper()
@@ -135,7 +135,7 @@ func checkAppGrants(t *testing.T, db *sql.DB, rebind func(string) string, migrat
 	grant(agWrite, agNotes, "write", nil)
 	grant(agDeadWrite, agNotes, "write", "2026-12-02 10:00:00")
 	grant(agAppRead, agNotes, "read", nil)
-	// 20261220 keeps the redirect-flow MCP connections of a client with an app URL.
+	// 20261222 keeps the redirect-flow MCP connections of a client with an app URL.
 	grant(agAppMCP, agNotes, "mcp", nil)
 	// Hand-edited rows: a scope nothing mints, and app before grants had an approval.
 	grant(agOdd, agPlain, "admin", nil)

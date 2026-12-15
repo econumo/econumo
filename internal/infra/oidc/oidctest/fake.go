@@ -12,6 +12,7 @@ import (
 	"math/big"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -56,6 +57,11 @@ type Fake struct {
 	TokenEndpointOverride         string
 	JWKSOverride                  string
 	UserInfoOverride              string
+	// RefreshToken, when set, is returned by /token (off by default, so flows
+	// that never asked for one store nothing).
+	RefreshToken string
+	// RevokeStatus, when non-zero, is the status /auth/revoke answers.
+	RevokeStatus int
 
 	mu       sync.Mutex
 	key      *rsa.PrivateKey
@@ -63,6 +69,7 @@ type Fake struct {
 	codes    map[string]pending
 	tokens   map[string]bool // issued access tokens
 	requests []string
+	revoked  []url.Values
 }
 
 func New(t testing.TB) *Fake {
@@ -77,6 +84,7 @@ func New(t testing.TB) *Fake {
 	mux.HandleFunc("/jwks", f.jwks)
 	mux.HandleFunc("/userinfo", f.userinfo)
 	mux.HandleFunc("/end-session", f.record)
+	mux.HandleFunc("/auth/revoke", f.revoke)
 	f.Server = httptest.NewServer(mux)
 	t.Cleanup(f.Server.Close)
 	return f
@@ -258,9 +266,37 @@ func (f *Fake) token(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	f.tokens[access] = true
 	f.mu.Unlock()
-	_ = json.NewEncoder(w).Encode(map[string]any{
+	resp := map[string]any{
 		"access_token": access, "token_type": "Bearer", "id_token": f.SignIDToken(f.claims(p.nonce)),
-	})
+	}
+	f.mu.Lock()
+	if f.RefreshToken != "" {
+		resp["refresh_token"] = f.RefreshToken
+	}
+	f.mu.Unlock()
+	_ = json.NewEncoder(w).Encode(resp)
+}
+
+// revoke records Apple-style token revocations (form-encoded POST).
+func (f *Fake) revoke(w http.ResponseWriter, r *http.Request) {
+	f.note(r)
+	_ = r.ParseForm()
+	f.mu.Lock()
+	f.revoked = append(f.revoked, r.PostForm)
+	status := f.RevokeStatus
+	f.mu.Unlock()
+	if status != 0 {
+		w.WriteHeader(status)
+		return
+	}
+	w.WriteHeader(http.StatusOK)
+}
+
+// Revocations returns the form of every /auth/revoke request, in order.
+func (f *Fake) Revocations() []url.Values {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]url.Values(nil), f.revoked...)
 }
 
 func (f *Fake) userinfo(w http.ResponseWriter, r *http.Request) {

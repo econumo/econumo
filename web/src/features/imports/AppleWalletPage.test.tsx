@@ -36,7 +36,7 @@ it.each([false, true])('uses the same setup card before and after receiving paym
   server.use(...coreHandlers({ importSources: [{ ...wireSource, cards: hasPayments ? wireSource.cards : [] }] }))
   renderPage()
   const instructions = await screen.findByRole('link', { name: 'Setup instructions' })
-  expect(instructions).toHaveAttribute('href', 'https://econumo.com/docs/user-guide/apple-wallet')
+  expect(instructions).toHaveAttribute('href', 'https://econumo.com/docs/user-guide/apple-wallet?utm_source=econumo-selfhosted&utm_medium=app&utm_campaign=wallet-guide')
   expect(instructions).toHaveAttribute('target', '_blank')
   expect(screen.getAllByRole('link', { name: 'Setup instructions' })).toHaveLength(1)
   const card = instructions.closest('.rounded-lg')!
