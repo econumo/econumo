@@ -1,6 +1,6 @@
 # Embedded apps: offline reading, faster opening, cache reset
 
-Status: draft for approval. Builds on #629, #631 and #632 (permission list, approval-bound tokens,
+Status: approved by the owner on 2026-12-15 (with 7 days as the offline limit). Builds on #629, #631 and #632 (permission list, approval-bound tokens,
 `init.permissions`); implementation starts after they merge and after the `econumo-apps` manifests
 and token check move from `access` to the permission list, without which no Econumo app works with
 those builds. Extends `2026-11-29-embedded-apps-design.md` and, where the two disagree, replaces it.
@@ -195,8 +195,8 @@ cache checks session, lock, approval and expiry before showing it again.
 ### Offline opening
 
 An app opens **offline** when all hold: the manifest says `offline`; the restored list has it
-installed, approved and allowed on this server; a usable record exists; `confirmedAt` is at most 24
-hours old and not in the future; the app lock is open. It happens when the browser is offline, or
+installed, approved and allowed on this server; a usable record exists; `confirmedAt` is at most 7
+days old and not in the future; the app lock is open. It happens when the browser is offline, or
 when the list request fails for lack of an answer, or has not answered within 4 seconds (the limit
 the shell's worker uses): a phone in a shop often claims to be online. An HTTP answer, an error
 included, is an answer and never opens offline.
@@ -207,7 +207,7 @@ The last good list is stored whatever the state of the query.
 
 If any condition fails, today's offline notice shows, also when the browser claims to be online
 (`OfflineNotice` hides itself then, so it takes a way to force it). An offline view that reaches the
-24 hours while open is closed with the same notice. If the app says no `ready` in 10 seconds
+7 days while open is closed with the same notice. If the app says no `ready` in 10 seconds
 offline, the same notice replaces the frame, and the saved data stays.
 
 The shell shows a line above the frame: "Offline. Saved 12 minutes ago. You can read but not change
@@ -229,7 +229,7 @@ goes into `init`, so the app paints before its sign-in finishes.
 
 Releasing `saved` before the sign-in gives the app's code nothing new: code at an approved origin
 can sign in silently and read the live data. The exception is an approval withdrawn elsewhere while
-this device is offline, which the 24 hours bound.
+this device is offline, which the 7 days bound.
 
 ## Cache reset
 
@@ -294,7 +294,7 @@ It never asks the app's own code for help, because that code may be what is brok
 | `authorize` refused as not approved, changed, not found, not installed or not for this server | that app's record |
 | Uninstall, and revoke in Connected apps, on success | that app's record, without waiting for the list |
 | `save` with `null` | that app's record |
-| 24 hours without a confirmation, or 30 days since the save | that record, when read and at start |
+| 7 days without a confirmation, or 30 days since the save | that record, when read and at start |
 | Start of the app | records of another user, or all when no one is signed in |
 
 The first row hangs on `endAppsSession`, which every session end already runs; `signOutLocally` also
@@ -308,7 +308,7 @@ cache holds nothing about the user, so it stays after sign-out; uninstalling res
 | Dial | Value | Where |
 |---|---|---|
 | App works offline | off | manifest `offline` |
-| Longest time offline without a confirmed approval | 24 h | shell constant |
+| Longest time offline without a confirmed approval | 7 days | shell constant |
 | Longest life of saved data | 30 days since the save | shell constant |
 | Wait for the list before opening offline | 4 s | shell constant |
 | Saved data per app / all apps | 1 MB / 10 MB | shell constants |
@@ -357,7 +357,9 @@ nobody has asked to tune them.
   offline and reset pass in `local-testing.md`. The review checklist gains: worker scope excludes
   `/.well-known/`, worker script address never removed, nothing about the user in a cache, no token
   in `save`, `failed` on a build that cannot start.
-- `econumo-apps`: `run-app-in-local-econumo` gains how to check a production build offline, after a
+- `econumo-apps`: a skill of its own, `offline-econumo-app` (asked for by the owner): the rules, the
+  dials, the reset levels and how to check them in an app of that repo.
+  `run-app-in-local-econumo` gains how to check a production build offline, after a
   restart, and through every reset level (the dev server has no worker); `style-econumo-app` the
   look of disabled controls and saved data; `docs/architecture.md` and `docs/adding-an-app.md`.
 - Econumo: `docs/apps.md`, `docs/internals/embedded-apps.md`, `docs/internals/frontend.md`,
@@ -391,7 +393,7 @@ nobody has asked to tune them.
 ## Calls made here, not by the owner
 
 Any app may declare `offline`, user-installed ones too (Codex would start with operator apps only);
-a list not confirmed online for 24 hours no longer opens offline; 4 seconds before opening offline;
+4 seconds before opening offline;
 the size limits; 30 days for saved data; the automatic single self-repair; only checklists opened on
 the device are readable offline; code caches and owed resets surviving sign-out.
 
