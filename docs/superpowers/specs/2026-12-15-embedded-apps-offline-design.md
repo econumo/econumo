@@ -40,11 +40,20 @@ The real Checklists build in a cross-site frame with the production sandbox flag
 | Browser restarted, app server down | browser error page | 0.24 s (saved data stood in for) |
 
 - Preloading the app chunk made no difference, so it is not part of this design.
-- With the default worker lifecycle a new build took up to three opens to arrive. With `skipWaiting`
-  and an explicit `registration.update()` it arrived on the next open in most runs, at worst one
-  later.
-- A page outside the worker's scope removed a worker and its caches while a broken build was being
-  served from it.
+- With the default worker lifecycle a new build arrived late and unevenly, in one run not within
+  three opens. That lifecycle is not used.
+- The reset rules of this document, eight runs each, on a minimal page in the same kind of frame,
+  opens a little over a second apart:
+
+| Starting from | Action | Result, all 8 runs |
+|---|---|---|
+| a healthy build | new build deployed | new build on the 2nd open |
+| a cached build that never says `ready` | fixed build deployed, nothing else | fixed on the 2nd open |
+| the same | reset page | `ok: true`; fixed on the 1st open |
+| the same | kill switch | served from the network on the 2nd open |
+
+- `Clear-Site-Data: "cache"` on the reset page did not make Chrome download a cached file again, so
+  it is not used.
 
 Not tested: Safari, iOS, Firefox. WebKit documents service workers in third-party frames as
 partitioned and does not say whether their caches persist. If one is dropped, the user gets the
@@ -93,6 +102,8 @@ only up to 1 MB of UTF-8. Anything else is ignored.
 **App to shell**: `{type: "failed"}`: the app's code could not load or start, or its server answered
 that this build is too old. The shell repairs it (Cache reset, level 2). The apps' bootstrap says
 `ready` before it loads the interface, so a broken interface is invisible without this message.
+Received offline, it shows the offline notice, marks the saved data suspect and leaves a reset owed
+for the next online open.
 
 **`authorize` while `online` is false** is answered `{type: "code", codeChallenge, error:
 "offline"}` at once; the reference client rejects with `Error('offline')`, and a later call uses a
@@ -104,10 +115,9 @@ dependencies. It does nothing until its parent posts `{econumo: 1, type: "reset"
 unregisters every service worker of the origin, deletes every Cache Storage entry, checks that none
 is left and answers `{econumo: 1, type: "reset", id, ok: boolean}`. An API the browser does not
 offer there counts as empty. The reference file ships in `docs/apps/econumo-reset.html` and is
-copied as is. It is served with `Cache-Control: no-store` and `Clear-Site-Data: "cache"` (which also
-drops the browser's own copies where supported), and may be framed by the same origins as the app.
-**No worker scope may include `/.well-known/`**: a page the broken worker controls could not be
-trusted to remove it. The shell refuses `/.well-known/` as an app path (`?p=`, `route`, the
+copied as is. It is served with `Cache-Control: no-store` and may be framed by the same origins as
+the app. **No worker scope may include `/.well-known/`**: a page the broken worker controls could
+not be trusted to remove it. The shell refuses `/.well-known/` as an app path (`?p=`, `route`, the
 manifest's `page`).
 
 **Rules for authors**
@@ -167,13 +177,14 @@ and restored lists never move it (the rule `answers.ts` already applies).
 - Any IndexedDB failure turns the store off for the tab; apps then behave as today.
 
 **Deleting is instant; erasing follows.** `localStorage` holds the current epochs: one random value
-for all apps and one per app. A record carries both as they were when its `save` message arrived,
-and is usable only while both still match (a missing epoch matches nothing). A deletion first writes
-a new epoch, which is synchronous and seen by every tab, then erases the rows. So a stalled
-IndexedDB, a tab killed halfway, a suspended tab that missed the announcement or a write that lands
-late can leave bytes on disk for a while, but never a record that is shown. Rows with an old epoch
-are erased at start and before each write. Every read and write also checks that token and user are
-still those of the frame.
+for all apps and one per app. A frame notes both when it mounts; its saves carry those values, and
+are dropped once they are no longer current, so a frame opened before a deletion can never write
+after it. A record is usable only while both still match (a missing epoch matches nothing). A
+deletion first writes a new epoch, which is synchronous and seen by every tab, then erases the rows.
+So a stalled IndexedDB, a tab killed halfway, a suspended tab that missed the announcement or a
+write that lands late can leave bytes on disk for a while, but never a record that is shown. Rows
+with an old epoch are erased at start and before each write. Every read and write also checks that
+token and user are still those of the frame.
 
 **Tabs.** Deletions and resets are also announced on a `BroadcastChannel`, so every tab removes its
 frame of the app concerned, or all of them. A tab that resumes checks the epochs first.
@@ -237,7 +248,8 @@ Each row works without the ones above it.
 1. The shell writes an **owed reset** (`resets` in `econumo-apps`: origin and a new id), and deletes
    the saved data where the level does that.
 2. It takes a Web Lock for the origin, so two tabs never reset at once, and announces the reset;
-   every tab removes its frame of the app. Without Web Locks the id below still keeps this correct.
+   every tab removes its frame of the app. Without Web Locks a late reset in one tab can remove the
+   worker another tab just installed; that costs one open from the network, nothing else.
 3. It loads the reset page in a hidden frame with the same sandbox, posts the command with the id
    and accepts the answer only from that window and origin, with that id, within 10 seconds.
 4. On `ok: true` it removes the owed reset **if the id is still the stored one**; if not, the newer
@@ -250,8 +262,10 @@ It never asks the app's own code for help, because that code may be what is brok
   signing out would leave the broken code with nothing owed.
 - If it fails: "Could not reset the app. Check your connection and try again." with **Try again**
   and **Open anyway**; the reset stays owed. To keep this rare, Econumo's server fetches the reset
-  page whenever it fetches a manifest with `offline: true`, and without it treats the manifest as
-  invalid (an earlier copy is kept, as for any invalid manifest).
+  page whenever it fetches a manifest with `offline: true`. A definite miss (a 4xx, or not HTML)
+  stores the manifest with `offline: false`; no answer keeps the previous value of that one field.
+  The rest of the manifest, permissions and issuers above all, applies either way. Opened anyway, a
+  broken build still leaves by level 1 or 5, which need no reset page.
 - Level 2 runs only for an app with `offline: true`, once per app view. A second failure shows
   today's notice, whose Try again also resets first. The record is marked suspect and not handed out
   again, offline included, until the app replaces it. A reopen goes to the manifest's `page` if the
@@ -304,7 +318,7 @@ cache holds nothing about the user, so it stays after sign-out; uninstalling res
 | Automatic resets per app view | 1 | shell constant |
 | Oldest API version an app's server accepts | per app | app server |
 | Builds kept in the code cache | 2 | worker |
-| Worker on or off for an Econumo app | `<APP>_OFFLINE`, on | app environment |
+| Worker on or off for an Econumo app | `<APP>_OFFLINE`, off until step 2, then on | app environment |
 
 Those an author meets are listed in `docs/apps.md` and in the skill. None is an Econumo setting:
 nobody has asked to tune them.
@@ -314,8 +328,10 @@ nobody has asked to tune them.
 - `packages/econumo-app`: worker source and a Vite plugin that lists the build's files; scripts,
   styles and the page are precached, fonts are cached on first use. Registration, `update()` and the
   offline session state (`renew()` rejects with `offline` without a retry loop; `online: true`
-  starts it). `failed` when the app chunk does not load or the first render throws. The upstream
-  client and reset page are copied unchanged, hashes checked.
+  starts it). `failed` when the app chunk does not load or the first render throws. If the chunk
+  neither loads nor fails within 15 seconds, the bootstrap shows "Still loading" with **Try again**,
+  which posts `failed`: the user decides, because a slow phone looks the same as a stuck one. The
+  upstream client and reset page are copied unchanged, hashes checked.
 - `internal/web/spa`: serves `/app/sw.js` with `Cache-Control: no-cache` and
   `Service-Worker-Allowed: /app` (the apps open at `/app`, outside that script's default scope), the
   reset page with its own policy, and the kill-switch worker.
@@ -325,7 +341,9 @@ nobody has asked to tune them.
   minimum with `client_outdated`.
 - `appconfig`: `<APP>_OFFLINE`. Manifest handler: `offline`.
 - **Checklists** saves its list and the contents of the checklists opened on this device, most
-  recently opened first until about 900 KB; the rest show "Open this list online first". Built from
+  recently opened first until about 900 KB; the rest show "Open this list online first". Contents
+  older than their entry in the list (another member changed it since) are shown with "Changed
+  since. Go online to update": an older grocery list is more use in the shop than none. Built from
   server answers, not from the React Query cache, which holds optimistic counts. Each list answer
   drops the contents of checklists no longer in it (the user may have been removed); so does a 404.
   Opened offline, every write control is disabled. The in-memory write queue of an app opened online
@@ -363,29 +381,33 @@ nobody has asked to tune them.
 ## Order of work
 
 0. `econumo-apps`: the permission list (a prerequisite, its own change).
-1. `econumo-apps`: worker, reset page, kill switch. Faster repeat opens on its own.
-2. Econumo: the standard, saved data, offline opening, reset levels 2 to 4.
+1. `econumo-apps`: worker, reset page, kill switch, shipped with `<APP>_OFFLINE` off by default:
+   until step 2 the user has no reset of their own, so the worker is only switched on for testing.
+2. Econumo: the standard, saved data, offline opening, reset levels 2 to 4. Once it is released,
+   `<APP>_OFFLINE` becomes on by default.
 3. `econumo/skills`: in step with 2.
 4. `econumo-apps`: Checklists saved data and offline view, then Share's list.
 
 ## Calls made here, not by the owner
 
-Any app may declare `offline`, user-installed ones too; 4 seconds before opening offline; the size
-limits; 30 days for saved data; the automatic single self-repair; only checklists opened on the
-device are readable offline; code caches and owed resets surviving sign-out.
+Any app may declare `offline`, user-installed ones too (Codex would start with operator apps only);
+a list not confirmed online for 24 hours no longer opens offline; 4 seconds before opening offline;
+the size limits; 30 days for saved data; the automatic single self-repair; only checklists opened on
+the device are readable offline; code caches and owed resets surviving sign-out.
 
 ## Review
 
-Codex reviewed the draft twice on 2026-12-15. Taken: deleting before the sign-out request, the
-back-forward cache, reset ids with a lock and a broadcast, owed resets surviving sign-out, Open
-anyway, `failed`, the API version, `approval` in the code answer, deletion on uninstall and revoke,
-keeping the last good list, dropping the advance fetch of checklists, shared epochs, suspect
-records, checking the reset page with the manifest, and forgetting a hanging code request. Not
-taken:
+Codex reviewed the draft three times on 2026-12-15. The third pass left five points and one new one;
+each was settled with the smallest fix or a reason in place, and not sent back. Taken: deleting
+before the sign-out request, the back-forward cache, reset ids with a lock and a broadcast, owed
+resets surviving sign-out, Open anyway, `failed`, the API version, `approval` in the code answer,
+deletion on uninstall and revoke, keeping the last good list, dropping the advance fetch of
+checklists, shared epochs, suspect records, checking the reset page with the manifest, and
+forgetting a hanging code request. Not taken:
 
 - A timer that resets an app which said `ready` but reports no finished render: a slow phone would
-  look the same as a broken build, and the reset would make it slower. `failed` and the button cover
-  it.
+  look the same as a broken build, and the reset would make it slower. `failed`, the bootstrap's Try
+  again and the Reset button cover it.
 - Keeping a build's cache for as long as any frame uses it: frames end on every navigation away, and
   an app that misses a chunk reports `failed`.
 - Binding `saved` to one document of the app: the origin is the boundary. Any document of it can
