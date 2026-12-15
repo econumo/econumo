@@ -1792,10 +1792,12 @@
     "page": {
       "sign_in": {
         "header": "Connexion",
-        "session_expired": "Votre session a expiré. Veuillez vous reconnecter."
+        "session_expired": "Votre session a expiré. Veuillez vous reconnecter.",
+        "desktop_logout_link": "Vous êtes peut-être encore connecté chez votre fournisseur de connexion. Ouvrez ce lien dans votre navigateur pour vous y déconnecter :"
       },
       "sign_up": {
         "header": "Inscription",
+        "analytics_notice": "Econumo partage des données d’utilisation anonymes pour aider à améliorer l’application. Vous pouvez le désactiver dans les Paramètres. <a>Politique de confidentialité</a>",
         "privacy": {
           "text": "En vous inscrivant, vous acceptez notre <a href=\"{privacyUrl}\" target=\"_blank\" class='register-form-privacy-link'>Politique de confidentialité</a> et nos <a href=\"{termsUrl}\" target=\"_blank\" class='register-form-privacy-link'>Conditions d’utilisation</a>"
         }
@@ -1828,6 +1830,10 @@
         "account_inactive": "Ce compte a été désactivé.",
         "account_exists_password": "Un compte existe déjà avec cette adresse e-mail. Connectez-vous avec votre mot de passe (ou réinitialisez-le), puis associez ce fournisseur depuis les Paramètres.",
         "account_exists_contact_admin": "Un compte existe déjà avec cette adresse e-mail et ne peut pas être associé automatiquement. Contactez votre administrateur."
+      },
+      "desktop": {
+        "waiting": "Terminez la connexion dans votre navigateur",
+        "browser_failed": "Impossible d'ouvrir votre navigateur. Réessayez."
       }
     }
   },
@@ -3119,7 +3125,8 @@
       "password_help": "Si vous oubliez votre mot de passe, vous ne pourrez le réinitialiser que depuis le Terminal.",
       "action": "Créer l’utilisateur",
       "pending": "Création de l’utilisateur…",
-      "failed": "Impossible de créer l’utilisateur. Réessayez."
+      "failed": "Impossible de créer l’utilisateur. Réessayez.",
+      "analytics_notice": "Econumo partage des données d’utilisation anonymes pour aider à améliorer l’application. Vous pouvez le désactiver dans les Paramètres. <a>Politique de confidentialité</a>"
     },
     "password": {
       "title": "Se connecter en tant que {name}",
@@ -3552,6 +3559,24 @@
       "turn_on": "Activer",
       "not_now": "Pas maintenant"
     }
+  },
+  "desktopChooser": {
+    "language": "Langue",
+    "title": "Où souhaitez-vous utiliser Econumo ?",
+    "local": "Sur cet ordinateur",
+    "localHint": "Vos données restent uniquement sur cet ordinateur.",
+    "cloud": "Econumo Cloud",
+    "cloudHint": "Utilisez Econumo sur tous vos appareils.",
+    "current": "Actuel",
+    "cancel": "Annuler",
+    "offlineTitle": "Impossible de joindre Econumo Cloud",
+    "offlineHint": "Vérifiez votre connexion Internet, puis réessayez.",
+    "retry": "Réessayer",
+    "switchLocation": "Changer d'emplacement…",
+    "localFailedTitle": "Econumo n'a pas pu ouvrir les données de cet ordinateur.",
+    "portTakenHint": "Cette adresse est déjà utilisée. Une nouvelle adresse ouvre la même base de données locale.",
+    "newAddress": "Démarrer sur une nouvelle adresse",
+    "newAddressWarning": "Les modifications pas encore envoyées restent à l'ancienne adresse."
   },
   "apps": {
     "page": {

@@ -18,7 +18,7 @@ var procCoTaskMemAlloc = windows.NewLazySystemDLL("ole32.dll").NewProc("CoTaskMe
 // fakeCOM is a COM object whose methods are Go callbacks: its first word
 // points at the vtable, as a real object's does.
 type fakeCOM struct {
-	vtbl *[8]uintptr
+	vtbl *[80]uintptr
 }
 
 // newFakeCOM pins the object and its vtable for the test: the code under test
@@ -26,7 +26,7 @@ type fakeCOM struct {
 // while Go is re-entered.
 func newFakeCOM(t *testing.T, slots map[int]uintptr) uintptr {
 	t.Helper()
-	f := &fakeCOM{vtbl: new([8]uintptr)}
+	f := &fakeCOM{vtbl: new([80]uintptr)}
 	for slot, fn := range slots {
 		f.vtbl[slot] = fn
 	}
@@ -121,5 +121,68 @@ func TestComAddHandler_ReportsFailure(t *testing.T) {
 	failing := newFakeCOM(t, map[int]uintptr{3: addFail})
 	if err := comAddHandler(failing, 3, h); err == nil {
 		t.Fatal("a failed add was not reported")
+	}
+}
+
+var (
+	getInt32OK  = windows.NewCallback(func(this, out uintptr) uintptr { *(*int32)(wordPointer(out)) = -7; return hrOK })
+	getUint64OK = windows.NewCallback(func(this, out uintptr) uintptr {
+		*(*uint64)(wordPointer(out)) = 1<<40 + 3
+		return hrOK
+	})
+	getFail = windows.NewCallback(func(this, out uintptr) uintptr { return hrFail })
+	// queryOnly answers QueryInterface for iidCoreWebView2_4 only, with itself.
+	queryOnly = windows.NewCallback(func(this, riid, ppv uintptr) uintptr {
+		if *(*windows.GUID)(wordPointer(riid)) != iidCoreWebView2_4 {
+			*(*uintptr)(wordPointer(ppv)) = 0
+			return hrNoInterface
+		}
+		*(*uintptr)(wordPointer(ppv)) = this
+		return hrOK
+	})
+	addedScript string
+	addScript   = windows.NewCallback(func(this, script, handler uintptr) uintptr {
+		addedScript = windows.UTF16PtrToString((*uint16)(wordPointer(script)))
+		return hrOK
+	})
+)
+
+func TestComGetters_ReadValuesAndReportFailures(t *testing.T) {
+	obj := newFakeCOM(t, map[int]uintptr{3: getInt32OK, 4: getUint64OK, 5: getFail})
+	if v, err := comGetInt32(obj, 3); err != nil || v != -7 {
+		t.Fatalf("comGetInt32 = %d, %v", v, err)
+	}
+	if v, err := comGetUint64(obj, 4); err != nil || v != 1<<40+3 {
+		t.Fatalf("comGetUint64 = %d, %v", v, err)
+	}
+	if _, err := comGetInt32(obj, 5); err == nil {
+		t.Fatal("a failed int getter was not reported")
+	}
+	if _, err := comGetUint64(obj, 5); err == nil {
+		t.Fatal("a failed uint64 getter was not reported")
+	}
+	if _, err := comGetString(obj, 5); err == nil {
+		t.Fatal("a failed string getter was not reported")
+	}
+}
+
+func TestComQueryInterface(t *testing.T) {
+	obj := newFakeCOM(t, map[int]uintptr{slotQueryInterface: queryOnly})
+	if got, err := comQueryInterface(obj, iidCoreWebView2_4); err != nil || got != obj {
+		t.Fatalf("comQueryInterface = %#x, %v; want %#x", got, err, obj)
+	}
+	if _, err := comQueryInterface(obj, iidNavCompletedArgs2); err == nil {
+		t.Fatal("a missing interface was not reported")
+	}
+}
+
+func TestComAddScript_PassesTheScript(t *testing.T) {
+	obj := newFakeCOM(t, map[int]uintptr{slotAddScriptOnDocument: addScript})
+	h := newComHandler(iidAddScriptCompletedHandler, func(hr, id uintptr) uintptr { return 0 })
+	if err := comAddScript(obj, messageGuardScript, h); err != nil {
+		t.Fatal(err)
+	}
+	if addedScript != messageGuardScript {
+		t.Fatalf("registered %q", addedScript)
 	}
 }

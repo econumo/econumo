@@ -108,3 +108,37 @@ func TestAppEndpoint_RelaysToTheListeningPortNotTheSavedOne(t *testing.T) {
 		t.Fatalf("the process on the saved port got %d requests", n)
 	}
 }
+
+func TestAppEndpoint_NamesCloudModeWhenTheAppRunsInCloud(t *testing.T) {
+	dir := t.TempDir()
+	holdLock(t, dir)
+	var squatter atomic.Int32
+	writeDataFile(t, dir, "port", countingMCPServer(t, &squatter))
+	if err := saveLocation(dir, locationCloud); err != nil {
+		t.Fatal(err)
+	}
+	want := `{"jsonrpc":"2.0","id":1,"error":{"code":-32000,"message":"Econumo is not running on this computer. Choose On this computer to connect AI apps to local data."}}`
+	if got := relayThroughAppEndpoint(t, dir); got != want {
+		t.Fatalf("got %s", got)
+	}
+	if n := squatter.Load(); n != 0 {
+		t.Fatalf("the process on the saved port got %d requests", n)
+	}
+
+	if err := saveLocation(dir, locationLocal); err != nil {
+		t.Fatal(err)
+	}
+	if got := relayThroughAppEndpoint(t, dir); got != notRunningReply {
+		t.Fatalf("local location: got %s", got)
+	}
+}
+
+func TestAppEndpoint_CloudLocationWithoutTheAppIsNotRunning(t *testing.T) {
+	dir := t.TempDir()
+	if err := saveLocation(dir, locationCloud); err != nil {
+		t.Fatal(err)
+	}
+	if got := relayThroughAppEndpoint(t, dir); got != notRunningReply {
+		t.Fatalf("got %s", got)
+	}
+}

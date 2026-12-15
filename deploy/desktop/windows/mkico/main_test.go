@@ -97,3 +97,33 @@ func TestSidebar_IsA164x314BitmapWithTheIconOnWhite(t *testing.T) {
 		t.Fatalf("icon centre is %v (BGR), want the icon colour", p)
 	}
 }
+
+func TestWriteLogos_WritesEachLogoAtItsSize(t *testing.T) {
+	dir := t.TempDir()
+	in := filepath.Join("..", "..", "..", "..", "web", "public", "icons", "android-chrome-512x512.png")
+	if err := writeLogos(in, dir); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]int{"StoreLogo.png": 50, "Square150x150Logo.png": 150, "Square44x44Logo.png": 44}
+	for name, size := range want {
+		f, err := os.Open(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		img, err := png.Decode(f)
+		f.Close()
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if b := img.Bounds(); b.Dx() != size || b.Dy() != size {
+			t.Errorf("%s is %dx%d, want %dx%d", name, b.Dx(), b.Dy(), size, size)
+		}
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != len(want) {
+		t.Errorf("wrote %d files, want %d", len(entries), len(want))
+	}
+}

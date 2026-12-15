@@ -611,6 +611,8 @@ type OauthState struct {
 	LinkUserID   *string
 	CreatedAt    time.Time
 	ExpiresAt    time.Time
+	ReturnPort   int64
+	ReturnNonce  string
 }
 
 type OperationRequestsID struct {

@@ -1792,10 +1792,12 @@
     "page": {
       "sign_in": {
         "header": "登录",
-        "session_expired": "您的会话已过期，请重新登录。"
+        "session_expired": "您的会话已过期，请重新登录。",
+        "desktop_logout_link": "您可能仍在登录服务提供方处保持登录。请在浏览器中打开此链接以在那里退出登录："
       },
       "sign_up": {
         "header": "注册",
+        "analytics_notice": "Econumo 会共享匿名使用数据，以帮助改进应用。您可以在“设置”中关闭。<a>隐私政策</a>",
         "privacy": {
           "text": "注册即表示您同意我们的<a href=\"{privacyUrl}\" target=\"_blank\" class='register-form-privacy-link'>隐私政策</a>和<a href=\"{termsUrl}\" target=\"_blank\" class='register-form-privacy-link'>服务条款</a>"
         }
@@ -1828,6 +1830,10 @@
         "account_inactive": "该账户已被停用。",
         "account_exists_password": "该邮箱地址已有账户。请用密码登录（或重置密码），然后在设置中关联该提供方。",
         "account_exists_contact_admin": "该邮箱地址已有账户，无法自动关联。请联系管理员。"
+      },
+      "desktop": {
+        "waiting": "请在浏览器中完成登录",
+        "browser_failed": "无法打开浏览器，请重试。"
       }
     }
   },
@@ -3119,7 +3125,8 @@
       "password_help": "如果忘记密码，只能通过“终端”重置。",
       "action": "创建用户",
       "pending": "正在创建用户…",
-      "failed": "无法创建用户。请重试。"
+      "failed": "无法创建用户。请重试。",
+      "analytics_notice": "Econumo 会共享匿名使用数据，以帮助改进应用。您可以在“设置”中关闭。<a>隐私政策</a>"
     },
     "password": {
       "title": "以 {name} 的身份登录",
@@ -3552,6 +3559,24 @@
       "turn_on": "开启",
       "not_now": "暂不"
     }
+  },
+  "desktopChooser": {
+    "language": "语言",
+    "title": "您想在哪里使用 Econumo？",
+    "local": "在这台电脑上",
+    "localHint": "数据仅保存在这台电脑上。",
+    "cloud": "Econumo Cloud",
+    "cloudHint": "在所有设备上使用 Econumo。",
+    "current": "当前",
+    "cancel": "取消",
+    "offlineTitle": "无法连接到 Econumo Cloud",
+    "offlineHint": "请检查网络连接，然后重试。",
+    "retry": "重试",
+    "switchLocation": "切换位置…",
+    "localFailedTitle": "Econumo 无法打开这台电脑上的数据。",
+    "portTakenHint": "此地址已被占用。新地址会打开同一个本地数据库。",
+    "newAddress": "使用新地址启动",
+    "newAddressWarning": "尚未发送的更改会保留在旧地址。"
   },
   "apps": {
     "page": {

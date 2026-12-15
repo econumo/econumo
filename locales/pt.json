@@ -1792,10 +1792,12 @@
     "page": {
       "sign_in": {
         "header": "Iniciar sessão",
-        "session_expired": "A sua sessão expirou. Inicie sessão novamente."
+        "session_expired": "A sua sessão expirou. Inicie sessão novamente.",
+        "desktop_logout_link": "A sessão no seu fornecedor de início de sessão pode continuar aberta. Abra esta ligação no seu navegador para a terminar:"
       },
       "sign_up": {
         "header": "Registo",
+        "analytics_notice": "O Econumo partilha dados de utilização anónimos para ajudar a melhorar a aplicação. Pode desativar isto nas Definições. <a>Política de privacidade</a>",
         "privacy": {
           "text": "Ao registar-se, concorda com a nossa <a href=\"{privacyUrl}\" target=\"_blank\" class='register-form-privacy-link'>Política de Privacidade</a> e os <a href=\"{termsUrl}\" target=\"_blank\" class='register-form-privacy-link'>Termos de Serviço</a>"
         }
@@ -1828,6 +1830,10 @@
         "account_inactive": "Esta conta foi desativada.",
         "account_exists_password": "Já existe uma conta com este endereço de e-mail. Inicie sessão com a sua palavra-passe (ou redefina-a) e depois associe este fornecedor nas Definições.",
         "account_exists_contact_admin": "Já existe uma conta com este endereço de e-mail e não pode ser associada automaticamente. Contacte o seu administrador."
+      },
+      "desktop": {
+        "waiting": "Termine o início de sessão no seu navegador",
+        "browser_failed": "Não foi possível abrir o seu navegador. Tente novamente."
       }
     }
   },
@@ -3119,7 +3125,8 @@
       "password_help": "Se se esquecer da palavra-passe, só a poderá repor a partir do Terminal.",
       "action": "Criar utilizador",
       "pending": "A criar o utilizador…",
-      "failed": "Não foi possível criar o utilizador. Tente novamente."
+      "failed": "Não foi possível criar o utilizador. Tente novamente.",
+      "analytics_notice": "O Econumo partilha dados de utilização anónimos para ajudar a melhorar a aplicação. Pode desativar isto nas Definições. <a>Política de privacidade</a>"
     },
     "password": {
       "title": "Iniciar sessão como {name}",
@@ -3552,6 +3559,24 @@
       "turn_on": "Ativar",
       "not_now": "Agora não"
     }
+  },
+  "desktopChooser": {
+    "language": "Idioma",
+    "title": "Onde pretende utilizar o Econumo?",
+    "local": "Neste computador",
+    "localHint": "Mantenha os seus dados apenas neste computador.",
+    "cloud": "Econumo Cloud",
+    "cloudHint": "Utilize o Econumo em todos os seus dispositivos.",
+    "current": "Atual",
+    "cancel": "Cancelar",
+    "offlineTitle": "Não é possível aceder ao Econumo Cloud",
+    "offlineHint": "Verifique a ligação à Internet e tente novamente.",
+    "retry": "Tentar novamente",
+    "switchLocation": "Mudar de localização…",
+    "localFailedTitle": "O Econumo não conseguiu abrir os dados deste computador.",
+    "portTakenHint": "Este endereço está em uso. Um novo endereço abre a mesma base de dados local.",
+    "newAddress": "Iniciar num novo endereço",
+    "newAddressWarning": "As alterações ainda não enviadas ficam no endereço antigo."
   },
   "apps": {
     "page": {

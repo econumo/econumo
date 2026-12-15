@@ -44,3 +44,7 @@ ds-bundle/
 .design-sync/learnings/
 .design-sync/node_modules
 /cmd/desktop/rsrc_windows_*.syso
+
+# The desktop chooser build (web/desktop/embed.go embeds it); only the placeholder is committed.
+/web/desktop/dist/*
+!/web/desktop/dist/.gitkeep

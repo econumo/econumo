@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Econumo</title>
+</head>
+<body>
+<p id="status">Finishing sign-in…</p>
+<noscript><p>Turn on JavaScript in this browser to finish signing in to Econumo.</p></noscript>
+<form id="signin" method="post" action="/econumo-signin"></form>
+<script>
+(function () {
+  var params = new URLSearchParams(location.hash.slice(1));
+  var form = document.getElementById("signin");
+  var keys = ["kind", "code", "error", "intent", "nonce", "iss"];
+  var found = false;
+  keys.forEach(function (key) {
+    var value = params.get(key);
+    if (value === null) {
+      return;
+    }
+    var input = document.createElement("input");
+    input.type = "hidden";
+    input.name = key;
+    input.value = value;
+    form.appendChild(input);
+    found = true;
+  });
+  history.replaceState(null, "", location.pathname);
+  if (!found) {
+    document.getElementById("status").textContent = "This sign-in link is not valid.";
+    return;
+  }
+  form.submit();
+})();
+</script>
+</body>
+</html>

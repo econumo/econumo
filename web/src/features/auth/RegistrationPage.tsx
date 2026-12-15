@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { useForm } from 'react-hook-form'
-import { useTranslation } from 'react-i18next'
+import { Trans, useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -9,6 +9,7 @@ import { FailDialog } from '@/components/FailDialog'
 import { apiErrorMessage } from '@/lib/apiError'
 import { PasswordInput } from '@/components/PasswordInput'
 import * as config from '@/lib/config'
+import { inDesktopShell } from '@/lib/desktopShell'
 import { takePostLoginRedirect } from '@/features/authserver/postLoginRedirect'
 import { getToken } from '@/lib/storage'
 import { isNotEmpty, isValidEmail, isValidHttpUrl, isValidName, isValidPassword } from '@/lib/validation'
@@ -23,6 +24,8 @@ import { websiteLink } from '@/lib/websiteLink'
 function htmlAttr(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;')
 }
+
+const PRIVACY_POLICY_URL = 'https://econumo.com/docs/legal/privacy-policy/'
 
 interface RegistrationForm {
   name: string
@@ -210,9 +213,18 @@ export function RegistrationPage() {
           ) : null}
 
           <div className="text-xs text-muted-foreground" dangerouslySetInnerHTML={{ __html: t('auth.page.sign_up.privacy.text', {
-            privacyUrl: htmlAttr(websiteLink('https://econumo.com/docs/legal/privacy-policy/', 'sign-up-legal')),
+            privacyUrl: htmlAttr(websiteLink(PRIVACY_POLICY_URL, 'sign-up-legal')),
             termsUrl: htmlAttr(websiteLink('https://econumo.com/docs/legal/terms-of-service/', 'sign-up-legal')),
           }) }} />
+          {/* store builds send analytics on by default, so a new account hears about it first, as on the local profile form */}
+          {inDesktopShell() && config.isStoreBuild() && config.isProductAnalyticsBuild() ? (
+            <p className="text-xs text-muted-foreground">
+              <Trans
+                i18nKey="auth.page.sign_up.analytics_notice"
+                components={{ a: <a href={websiteLink(PRIVACY_POLICY_URL, 'sign-up-analytics')} target="_blank" rel="noopener noreferrer" className="text-econumo-link underline-offset-2 hover:underline" /> }}
+              />
+            </p>
+          ) : null}
         </form>
 
         <FailDialog

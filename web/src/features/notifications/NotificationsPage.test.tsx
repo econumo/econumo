@@ -1176,3 +1176,17 @@ describe('daily reminder', () => {
     expect(screen.getByRole('combobox', { name: 'Remind me after' })).toBeDisabled()
   })
 })
+
+it('shows no Push row inside the desktop window; the Inbox and Telegram rows stay', async () => {
+  const ua = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 AppleWebKit/605.1.15 EconumoDesktop/1.9.0 (direct)')
+  try {
+    current = settings({ available: true })
+    current.channels.push({ provider: 'webpush', kind: 'device', available: true, publicKey: 'BKEY', devices: [] })
+    renderPage()
+    expect(await screen.findByTestId('telegram-row')).toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: 'Inbox' })).toBeInTheDocument()
+    expect(screen.queryByTestId('push-row')).not.toBeInTheDocument()
+  } finally {
+    ua.mockRestore()
+  }
+})

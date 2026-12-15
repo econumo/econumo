@@ -370,7 +370,7 @@ func (s *Service) mintHandoff(ctx context.Context, st *model.OAuthState, userID 
 		return s.errorURLFor(st, "provider_error")
 	}
 	reqctx.AddLogAttr(ctx, "user_id", userID.String())
-	return s.successURL(code)
+	return s.successURL(st, code)
 }
 
 // link resolves the callback of a link flow WITHOUT writing the identity. The
@@ -418,5 +418,5 @@ func (s *Service) link(ctx context.Context, st *model.OAuthState, provider, issu
 		return s.errorURLFor(st, "provider_error")
 	}
 	reqctx.AddLogAttr(ctx, "user_id", st.LinkUserID.String())
-	return s.linkPendingURL(code)
+	return s.linkPendingURL(st, code)
 }

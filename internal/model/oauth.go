@@ -11,7 +11,8 @@ const (
 	OAuthProviderApple  = "apple"
 	OAuthProviderOIDC   = "oidc"
 
-	OAuthClientWeb = "web"
+	OAuthClientWeb     = "web"
+	OAuthClientDesktop = "desktop"
 
 	OAuthIntentLogin = "login"
 	OAuthIntentLink  = "link"
@@ -99,8 +100,12 @@ type OAuthState struct {
 	Client     string
 	Intent     string
 	LinkUserID vo.Id // zero unless Intent == OAuthIntentLink
-	CreatedAt  time.Time
-	ExpiresAt  time.Time
+	// ReturnPort and ReturnNonce are set only for Client == OAuthClientDesktop:
+	// the callback then hands the result to the app's 127.0.0.1 listener.
+	ReturnPort  int
+	ReturnNonce string
+	CreatedAt   time.Time
+	ExpiresAt   time.Time
 }
 
 func (s *OAuthState) IsExpired(now time.Time) bool { return !now.Before(s.ExpiresAt) }

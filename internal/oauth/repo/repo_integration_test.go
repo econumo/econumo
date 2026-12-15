@@ -261,6 +261,42 @@ func TestInsertIfCurrent_RefusesAStaleGeneration(t *testing.T) {
 	}
 }
 
+func TestStateRepo_DesktopReturnRoundTrip(t *testing.T) {
+	db := dbtest.New(t)
+	ctx := context.Background()
+	now := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
+	states := NewStateRepo(db.Engine, db.TX)
+	rows := []*model.OAuthState{
+		{StateHash: "web", Provider: "google", Nonce: "n1", CodeVerifier: "v1", FlowHash: "f1", Client: model.OAuthClientWeb,
+			Intent: model.OAuthIntentLogin, CreatedAt: now, ExpiresAt: now.Add(model.OAuthStateTTL)},
+		{StateHash: "desktop", Provider: "oidc", Nonce: "n2", CodeVerifier: "v2", FlowHash: "f2", Client: model.OAuthClientDesktop,
+			Intent: model.OAuthIntentLogin, ReturnPort: 50123, ReturnNonce: "abcdefghijklmnop", CreatedAt: now, ExpiresAt: now.Add(model.OAuthStateTTL)},
+	}
+	for _, want := range rows {
+		if err := states.Insert(ctx, want); err != nil {
+			t.Fatal(err)
+		}
+		got, err := states.Get(ctx, want.StateHash)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !got.CreatedAt.Equal(want.CreatedAt) || !got.ExpiresAt.Equal(want.ExpiresAt) {
+			t.Fatalf("%s times: %+v", want.StateHash, got)
+		}
+		got.CreatedAt, got.ExpiresAt = want.CreatedAt, want.ExpiresAt
+		if *got != *want {
+			t.Fatalf("%s: got %+v, want %+v", want.StateHash, got, want)
+		}
+	}
+	// A row written before the return columns existed reads as a web row.
+	db.Exec(t, db.Rebind(`INSERT INTO oauth_states (state_hash, provider, nonce, code_verifier, flow_hash, client, intent, link_user_id, created_at, expires_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)`), "legacy", "google", "n3", "", "", "web", "login", now, now.Add(model.OAuthStateTTL))
+	legacy, err := states.Get(ctx, "legacy")
+	if err != nil || legacy.Client != model.OAuthClientWeb || legacy.ReturnPort != 0 || legacy.ReturnNonce != "" {
+		t.Fatalf("legacy row: %+v %v", legacy, err)
+	}
+}
+
 func TestIdentityRepo_RefreshTokenIsWriteOnlyAndKeptWhenAbsent(t *testing.T) {
 	db := dbtest.New(t)
 	uid := vo.MustParseId(fixture.New(t, db).User(fixture.User{}))

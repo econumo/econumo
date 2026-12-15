@@ -48,11 +48,11 @@ UPDATE users_identities SET refresh_token_enc = NULL WHERE id = $1;
 DELETE FROM users_identities WHERE user_id = $1 AND provider = $2;
 
 -- name: InsertOAuthState :exec
-INSERT INTO oauth_states (state_hash, provider, nonce, code_verifier, flow_hash, client, intent, link_user_id, created_at, expires_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10);
+INSERT INTO oauth_states (state_hash, provider, nonce, code_verifier, flow_hash, client, intent, link_user_id, created_at, expires_at, return_port, return_nonce)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12);
 
 -- name: GetOAuthState :one
-SELECT state_hash, provider, nonce, code_verifier, flow_hash, client, intent, link_user_id, created_at, expires_at
+SELECT state_hash, provider, nonce, code_verifier, flow_hash, client, intent, link_user_id, created_at, expires_at, return_port, return_nonce
 FROM oauth_states
 WHERE state_hash = $1;
 

@@ -265,7 +265,7 @@ func (q *Queries) GetOAuthHandoff(ctx context.Context, codeHash string) (OauthHa
 }
 
 const getOAuthState = `-- name: GetOAuthState :one
-SELECT state_hash, provider, nonce, code_verifier, flow_hash, client, intent, link_user_id, created_at, expires_at
+SELECT state_hash, provider, nonce, code_verifier, flow_hash, client, intent, link_user_id, created_at, expires_at, return_port, return_nonce
 FROM oauth_states
 WHERE state_hash = ?
 `
@@ -284,6 +284,8 @@ func (q *Queries) GetOAuthState(ctx context.Context, stateHash string) (OauthSta
 		&i.LinkUserID,
 		&i.CreatedAt,
 		&i.ExpiresAt,
+		&i.ReturnPort,
+		&i.ReturnNonce,
 	)
 	return i, err
 }
@@ -382,8 +384,8 @@ func (q *Queries) InsertOAuthHandoff(ctx context.Context, arg InsertOAuthHandoff
 }
 
 const insertOAuthState = `-- name: InsertOAuthState :exec
-INSERT INTO oauth_states (state_hash, provider, nonce, code_verifier, flow_hash, client, intent, link_user_id, created_at, expires_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO oauth_states (state_hash, provider, nonce, code_verifier, flow_hash, client, intent, link_user_id, created_at, expires_at, return_port, return_nonce)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type InsertOAuthStateParams struct {
@@ -397,6 +399,8 @@ type InsertOAuthStateParams struct {
 	LinkUserID   *string
 	CreatedAt    time.Time
 	ExpiresAt    time.Time
+	ReturnPort   int64
+	ReturnNonce  string
 }
 
 func (q *Queries) InsertOAuthState(ctx context.Context, arg InsertOAuthStateParams) error {
@@ -411,6 +415,8 @@ func (q *Queries) InsertOAuthState(ctx context.Context, arg InsertOAuthStatePara
 		arg.LinkUserID,
 		arg.CreatedAt,
 		arg.ExpiresAt,
+		arg.ReturnPort,
+		arg.ReturnNonce,
 	)
 	return err
 }

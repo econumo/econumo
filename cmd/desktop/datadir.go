@@ -16,6 +16,7 @@ import (
 
 	"github.com/econumo/econumo/internal/config"
 	"github.com/econumo/econumo/internal/infra/storage/backend"
+	"github.com/econumo/econumo/internal/version"
 )
 
 const (
@@ -196,9 +197,14 @@ func openLog(dir string) (io.WriteCloser, error) {
 // logLevel defaults to errors only: a desktop app that runs for weeks must not
 // grow a request log nobody reads. ECONUMO_LOG_LEVEL, when the binary is started
 // from a terminal, raises it for debugging; it is read before prepareEnv clears it.
+// Inspectable test builds log at info, so a smoke launched through
+// LaunchServices (which passes no environment) can read the first page's URL.
 func logLevel() string {
 	if v := os.Getenv("ECONUMO_LOG_LEVEL"); v != "" {
 		return v
+	}
+	if webViewInspectable {
+		return "info"
 	}
 	return "error"
 }
@@ -232,10 +238,14 @@ func desktopConfig(dir, port string) (config.Config, error) {
 	if err != nil {
 		return config.Config{}, err
 	}
-	exe, err := os.Executable()
+	exe, err := shownExecutable()
 	if err != nil {
 		return config.Config{}, err
 	}
 	cfg.DesktopExecutable = exe
+	cfg.DesktopChannel = version.DesktopChannel()
+	if version.StoreBuild() {
+		cfg.CheckUpdates = false
+	}
 	return cfg, nil
 }

@@ -16,7 +16,8 @@ import { takePostLoginRedirect } from '@/features/authserver/postLoginRedirect'
 import { getToken } from '@/lib/storage'
 import { isNotEmpty, isValidEmail, isValidHttpUrl } from '@/lib/validation'
 import { CustomServerSection } from './CustomServerSection'
-import { passwordLoginAvailable } from './oauthQueries'
+import { inDesktopShell } from '@/lib/desktopShell'
+import { forgetDesktopLogoutUrl, passwordLoginAvailable, peekDesktopLogoutUrl } from './oauthQueries'
 import { ProviderButtons } from './ProviderButtons'
 import { RecoveryDialog } from './RecoveryDialog'
 import { VerifyEmailDialog } from './VerifyEmailDialog'
@@ -47,6 +48,12 @@ export function LoginPage() {
   const deletionDays = config.getUserDeletionDays()
   const oauthError = searchParams.get('oauthError')
   const customApiAllowed = config.isCustomApiAllowed()
+  const [desktopLogoutUrl] = useState(() => (inDesktopShell() ? peekDesktopLogoutUrl() : ''))
+  useEffect(() => {
+    if (desktopLogoutUrl) {
+      forgetDesktopLogoutUrl()
+    }
+  }, [desktopLogoutUrl])
 
   const { register, handleSubmit, setValue, getValues, watch, control, formState: { errors } } = useForm<LoginForm>({
     mode: 'onTouched',
@@ -133,6 +140,17 @@ export function LoginPage() {
                 : deletionDays > 0
                   ? pluralPick(t('auth.login.deletion_scheduled'), deletionDays, i18n.language)
                   : t('auth.login.deletion_scheduled_manual')}
+            </AlertDescription>
+          </Alert>
+        ) : null}
+
+        {desktopLogoutUrl ? (
+          <Alert>
+            <AlertDescription>
+              {t('auth.page.sign_in.desktop_logout_link')}{' '}
+              <a href={desktopLogoutUrl} className="break-all underline">
+                {desktopLogoutUrl}
+              </a>
             </AlertDescription>
           </Alert>
         ) : null}

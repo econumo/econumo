@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:desktop": "vite build -c desktop/vite.config.ts",
     "lint": "oxlint",
     "preview": "vite preview",
     "test": "vitest run",
