@@ -1,4 +1,5 @@
 import { getItem, removeItem, setItem } from './storage'
+import { desktopShellInfo, inDesktopShell } from './desktopShell'
 
 export interface LocaleOption {
   value: string
@@ -30,6 +31,7 @@ export interface EconumoConfig {
   IMPORT_APPLE_WALLET?: boolean
   DESKTOP_MCP_URL?: string
   DESKTOP_EXECUTABLE?: string
+  DESKTOP_CHANNEL?: string
   LILTAG_CONFIG_URL?: string
   LILTAG_CACHE_TTL?: string
   IMPORT_MATCHER?: { matchDays: number; tipDays: number; tipTolerancePct: number; tokenMinLength: number }
@@ -164,8 +166,13 @@ export function getVersionLabel(): string {
 }
 
 // The server merges BILLING_URL unconditionally into the served
-// econumo-config.js (server truth); '' means billing UI is disabled.
+// econumo-config.js (server truth); '' means billing UI is disabled. The Mac
+// App Store build may show no purchase anywhere (Apple's rules), so its
+// window hides billing whatever the server says.
 export function getBillingUrl(): string {
+  if (desktopChannel() === 'mas') {
+    return ''
+  }
   return window.econumoConfig?.BILLING_URL || ''
 }
 
@@ -297,6 +304,23 @@ export function desktopExecutable(): string {
   return window.econumoConfig?.DESKTOP_EXECUTABLE || ''
 }
 
+export type DesktopChannel = 'direct' | 'mas' | 'msstore'
+
+// The local desktop server stamps its channel; Econumo Cloud serves every
+// client alike, so in the desktop window it comes from the marker.
+export function desktopChannel(): DesktopChannel {
+  const channel = window.econumoConfig?.DESKTOP_CHANNEL
+  if (channel === 'direct' || channel === 'mas' || channel === 'msstore') {
+    return channel
+  }
+  return desktopShellInfo()?.channel ?? 'direct'
+}
+
+// The Mac App Store and Microsoft Store builds are updated by their store.
+export function isStoreBuild(): boolean {
+  return desktopChannel() !== 'direct'
+}
+
 // ECONUMO_FEEDBACK: on unless the server says otherwise.
 export function isFeedbackEnabled(): boolean {
   return window.econumoConfig?.FEEDBACK !== false
@@ -308,7 +332,11 @@ export function isProductAnalyticsBuild(): boolean {
   return window.econumoConfig?.PRODUCT_ANALYTICS === true
 }
 
+// The desktop window shows exactly one server, the one it loaded.
 export function isCustomApiAllowed(): boolean {
+  if (inDesktopShell()) {
+    return false
+  }
   const allowCustomApi = window.econumoConfig?.ALLOW_CUSTOM_API
   if (typeof allowCustomApi === 'boolean') {
     return allowCustomApi

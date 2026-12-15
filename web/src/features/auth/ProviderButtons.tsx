@@ -1,8 +1,10 @@
 import { useTranslation } from 'react-i18next'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { inDesktopShell } from '@/lib/desktopShell'
 import type { OAuthProviderId } from '@/api/dto/oauth'
 import { ProviderMark } from './providerIcons'
-import { oauthFlowCanReturnHere, useProviders, useStartOAuth } from './oauthQueries'
+import { desktopStartErrorKey, oauthFlowCanReturnHere, useProviders, useStartOAuth } from './oauthQueries'
 
 // Apple's button must be black-on-white or white-on-black with the mark;
 // Google's must be light with the multi-colour mark. Both get the auth pages'
@@ -40,6 +42,11 @@ export function ProviderButtons({ intent, divider = intent === 'login' }: { inte
           <span>{t('auth.oauth.divider')}</span>
           <div className="h-px flex-1 bg-border" />
         </div>
+      ) : null}
+      {start.isError && inDesktopShell() ? (
+        <Alert variant="destructive">
+          <AlertDescription>{t(desktopStartErrorKey(start.error))}</AlertDescription>
+        </Alert>
       ) : null}
       {providers.data.map((p) => (
         <Button

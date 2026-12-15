@@ -58,6 +58,7 @@ import { useFullReload } from '@/features/transactions/useFullReload'
 import { useAddTransactionLink } from '@/features/transactions/useAddTransactionLink'
 import { recordPathname } from '@/lib/navigation'
 import { usePushHealth } from '@/features/notifications/push/usePushHealth'
+import { useDesktopStartEvent } from '@/features/desktop/useDesktopStartEvent'
 
 function useIsFullyLoaded() {
   const queries = [
@@ -100,6 +101,7 @@ export function ApplicationLayout() {
   const location = useLocation()
   usePushHealth()
   useAddTransactionLink()
+  useDesktopStartEvent()
   const [searchParams] = useSearchParams()
   // Recorded during render (idempotent per pathname) so children mounting in
   // this same pass can already read their origin via previousPathname().

@@ -43,7 +43,7 @@ beforeEach(() => {
 it('links to the release notes in a new window after an upgrade', () => {
   render(<WhatsNewNotice />)
   const link = screen.getByRole('link', { name: "What's new in v1.6" })
-  expect(link).toHaveAttribute('href', 'https://econumo.com/releases/v1.6.0')
+  expect(link).toHaveAttribute('href', 'https://econumo.com/releases/v1.6.0?utm_source=econumo-selfhosted&utm_medium=app&utm_campaign=whats-new')
   expect(link).toHaveAttribute('target', '_blank')
 })
 
@@ -57,7 +57,7 @@ it.each([
   render(<WhatsNewNotice />)
   const link = screen.getByRole('link')
   expect(link.textContent).toBe(`What's new in ${line}`)
-  expect(link).toHaveAttribute('href', `https://econumo.com/releases/${line}.0`)
+  expect(link).toHaveAttribute('href', `https://econumo.com/releases/${line}.0?utm_source=econumo-selfhosted&utm_medium=app&utm_campaign=whats-new`)
 })
 
 it('stores the running version, not the notes version', async () => {

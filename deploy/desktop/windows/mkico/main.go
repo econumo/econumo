@@ -1,7 +1,10 @@
 // Command mkico turns the app's square PNG icon into the Windows .ico the
 // NSIS installer needs (the exe gets its icon from go-winres instead) and,
-// optionally, the installer's 164x314 welcome/finish sidebar bitmap.
+// optionally, the installer's 164x314 welcome/finish sidebar bitmap. With
+// -logos it writes the three PNG logos the MSIX manifest names instead.
 // Usage: go run ./deploy/desktop/windows/mkico <in.png> <out.ico> [<sidebar.bmp>]
+//
+//	go run ./deploy/desktop/windows/mkico -logos <in.png> <out-dir>
 package main
 
 import (
@@ -11,30 +14,70 @@ import (
 	"image"
 	"image/png"
 	"os"
+	"path/filepath"
 )
 
 // Small sizes are 32-bit DIBs, which every reader accepts; 256 is PNG, the
 // only form Windows stores that size in.
 var sizes = []int{16, 24, 32, 48, 64, 256}
 
+// logos are the MSIX manifest's Logo, Square150x150Logo and Square44x44Logo.
+var logos = []struct {
+	name string
+	size int
+}{{"StoreLogo.png", 50}, {"Square150x150Logo.png", 150}, {"Square44x44Logo.png", 44}}
+
 func main() {
-	if len(os.Args) != 3 && len(os.Args) != 4 {
-		fmt.Fprintln(os.Stderr, "usage: mkico <in.png> <out.ico> [<sidebar.bmp>]")
+	var err error
+	switch {
+	case len(os.Args) == 4 && os.Args[1] == "-logos":
+		err = writeLogos(os.Args[2], os.Args[3])
+	case len(os.Args) == 3 || len(os.Args) == 4:
+		err = run(os.Args[1], os.Args[2], os.Args[3:]...)
+	default:
+		fmt.Fprintln(os.Stderr, "usage: mkico <in.png> <out.ico> [<sidebar.bmp>]\n       mkico -logos <in.png> <out-dir>")
 		os.Exit(2)
 	}
-	if err := run(os.Args[1], os.Args[2], os.Args[3:]...); err != nil {
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "mkico:", err)
 		os.Exit(1)
 	}
 }
 
-func run(in, out string, sidebarOut ...string) error {
+func decode(in string) (image.Image, error) {
 	f, err := os.Open(in)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return png.Decode(f)
+}
+
+func writeLogos(in, dir string) error {
+	src, err := decode(in)
 	if err != nil {
 		return err
 	}
-	defer f.Close()
-	src, err := png.Decode(f)
+	if b := src.Bounds(); b.Dx() != b.Dy() || b.Dx() < 150 {
+		return fmt.Errorf("need a square icon of at least 150 px, got %dx%d", b.Dx(), b.Dy())
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	for _, l := range logos {
+		var buf bytes.Buffer
+		if err := png.Encode(&buf, scale(src, l.size)); err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(dir, l.name), buf.Bytes(), 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func run(in, out string, sidebarOut ...string) error {
+	src, err := decode(in)
 	if err != nil {
 		return err
 	}

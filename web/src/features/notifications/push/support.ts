@@ -1,6 +1,7 @@
 import { backendHost, isDesktop } from '@/lib/config'
 import { isIOS } from '@/lib/platform'
 import { isStandalone } from '@/features/install/installPrompt'
+import { inDesktopShell } from '@/lib/desktopShell'
 
 export type PushSupport = 'supported' | 'ios-install' | 'unsupported'
 
@@ -13,7 +14,8 @@ function ownOrigin(): boolean {
 }
 
 export function pushSupport(): PushSupport {
-  if (!window.isSecureContext || isDesktop() || !ownOrigin()) {
+  // neither desktop web view delivers Web Push
+  if (!window.isSecureContext || isDesktop() || inDesktopShell() || !ownOrigin()) {
     return 'unsupported'
   }
   // Safari offers no PushManager outside an installed web app, so this check comes before the API probes

@@ -14,7 +14,7 @@ import (
 	"github.com/econumo/econumo/internal/model"
 )
 
-const appPermissionsVersion = "20261220000000"
+const appPermissionsVersion = "20261222000000"
 
 const (
 	apUser1     = "00000000-0000-4000-8000-0000000002a1"
@@ -34,7 +34,7 @@ const (
 	apAppMcpTok = "00000000-0000-4000-8000-0000000002e3"
 )
 
-func TestMigration20261220_ResetsApprovalsAndRewritesManifests(t *testing.T) {
+func TestMigration20261222_ResetsApprovalsAndRewritesManifests(t *testing.T) {
 	ctx := context.Background()
 	// Opened like production (foreign keys ON): the composite foreign key to
 	// the rebuilt install table is checked, and a migration that left rows

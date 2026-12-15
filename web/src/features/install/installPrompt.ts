@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { isDesktop } from '@/lib/config'
+import { inDesktopShell } from '@/lib/desktopShell'
 import { isIOS } from '@/lib/platform'
 
 // Chromium's install prompt; not in the DOM typings.
@@ -61,7 +62,7 @@ export function isStandalone(): boolean {
 
 export function installMode(): InstallMode | null {
   // the desktop app is already an app; its web view can pass for macOS Safari
-  if (installed || isStandalone() || isDesktop()) {
+  if (installed || isStandalone() || isDesktop() || inDesktopShell()) {
     return null
   }
   if (deferredPrompt) {
@@ -100,7 +101,7 @@ function isAndroidChrome(ua: string): boolean {
 // surface keeps installMode().
 export function stepInstallMode(): InstallMode | null {
   const mode = installMode()
-  if (mode !== null || installed || isStandalone() || isDesktop()) {
+  if (mode !== null || installed || isStandalone() || isDesktop() || inDesktopShell()) {
     return mode
   }
   return isAndroidChrome(navigator.userAgent) ? 'android_chrome' : null

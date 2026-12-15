@@ -1792,12 +1792,14 @@
     "page": {
       "sign_in": {
         "header": "Sign in",
-        "session_expired": "Your session has expired. Please sign in again."
+        "session_expired": "Your session has expired. Please sign in again.",
+        "desktop_logout_link": "Your sign-in provider may still be signed in. Open this link in your browser to sign out there:"
       },
       "sign_up": {
         "header": "Sign up",
+        "analytics_notice": "Econumo shares anonymous usage data to help improve the app. You can turn this off in Settings. <a>Privacy policy</a>",
         "privacy": {
-          "text": "By registering, you agree to our <a href=\"https://econumo.com/docs/legal/privacy-policy/\" target=\"_blank\" class='register-form-privacy-link'>Privacy Policy</a> and <a href=\"https://econumo.com/docs/legal/terms-of-service/\" target=\"_blank\" class='register-form-privacy-link'>Terms of Service</a>"
+          "text": "By registering, you agree to our <a href=\"{privacyUrl}\" target=\"_blank\" class='register-form-privacy-link'>Privacy Policy</a> and <a href=\"{termsUrl}\" target=\"_blank\" class='register-form-privacy-link'>Terms of Service</a>"
         }
       }
     },
@@ -1828,6 +1830,10 @@
         "account_inactive": "This account has been deactivated.",
         "account_exists_password": "An account with this email address already exists. Sign in with your password (or reset it), then link this provider from Settings.",
         "account_exists_contact_admin": "An account with this email address already exists and can't be linked automatically. Contact your administrator."
+      },
+      "desktop": {
+        "waiting": "Finish signing in in your browser",
+        "browser_failed": "Couldn't open your browser. Try again."
       }
     }
   },
@@ -3119,7 +3125,8 @@
       "password_help": "If you forget your password, you can only reset it from Terminal.",
       "action": "Create user",
       "pending": "Creating user…",
-      "failed": "Couldn't create the user. Try again."
+      "failed": "Couldn't create the user. Try again.",
+      "analytics_notice": "Econumo shares anonymous usage data to help improve the app. You can turn this off in Settings. <a>Privacy policy</a>"
     },
     "password": {
       "title": "Sign in as {name}",
@@ -3552,6 +3559,24 @@
       "turn_on": "Turn on",
       "not_now": "Not now"
     }
+  },
+  "desktopChooser": {
+    "language": "Language",
+    "title": "Where would you like to use Econumo?",
+    "local": "On this computer",
+    "localHint": "Keep your data on this computer only.",
+    "cloud": "Econumo Cloud",
+    "cloudHint": "Use Econumo across your devices.",
+    "current": "Current",
+    "cancel": "Cancel",
+    "offlineTitle": "Can't reach Econumo Cloud",
+    "offlineHint": "Check your internet connection, then try again.",
+    "retry": "Retry",
+    "switchLocation": "Switch Location…",
+    "localFailedTitle": "Econumo couldn't open the data on this computer.",
+    "portTakenHint": "This address is in use. A new address opens the same local database.",
+    "newAddress": "Start on a new address",
+    "newAddressWarning": "Changes not yet sent stay at the old address."
   },
   "apps": {
     "page": {

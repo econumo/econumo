@@ -4,6 +4,7 @@ package config
 
 import (
 	"bytes"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -31,6 +32,8 @@ type Config struct {
 	AppleWalletDisabled bool
 	// DesktopExecutable is set by cmd/desktop, never from the environment.
 	DesktopExecutable string
+	// DesktopChannel is set by cmd/desktop from the build stamp, never from the environment.
+	DesktopChannel string
 	// DesktopKey is set by cmd/desktop per launch, never from the environment.
 	DesktopKey string
 
@@ -110,6 +113,7 @@ type Config struct {
 	OAuthAppleTeamID        string   // ECONUMO_OAUTH_APPLE_TEAM_ID
 	OAuthAppleKeyID         string   // ECONUMO_OAUTH_APPLE_KEY_ID
 	OAuthApplePrivateKey    string   // contents of the .p8 file named by ECONUMO_OAUTH_APPLE_PRIVATE_KEY_FILE
+	OAuthAppleTokenKey      []byte   // ECONUMO_OAUTH_APPLE_TOKEN_KEY (32 bytes); nil = Apple tokens are not kept, so not revoked
 	OIDCIssuerURL           string   // ECONUMO_OIDC_ISSUER_URL
 	OIDCClientID            string   // ECONUMO_OIDC_CLIENT_ID
 	OIDCClientSecret        string   // ECONUMO_OIDC_CLIENT_SECRET
@@ -666,6 +670,16 @@ func loadOAuth(c *Config) error {
 			return fmt.Errorf("ECONUMO_OAUTH_APPLE_PRIVATE_KEY_FILE: %s is empty", path)
 		}
 		c.OAuthApplePrivateKey = string(key)
+	}
+
+	// Desktop mode drops the key (no providers there), so a leftover one may
+	// not fail the boot.
+	if raw := os.Getenv("ECONUMO_OAUTH_APPLE_TOKEN_KEY"); raw != "" && !c.Desktop() {
+		key, kerr := base64.StdEncoding.DecodeString(raw)
+		if kerr != nil || len(key) != 32 {
+			return errors.New("ECONUMO_OAUTH_APPLE_TOKEN_KEY: must be 32 random bytes in standard base64 (openssl rand -base64 32)")
+		}
+		c.OAuthAppleTokenKey = key
 	}
 
 	oidc, err := requireAll("ECONUMO_OIDC", "ECONUMO_OIDC_ISSUER_URL", "ECONUMO_OIDC_CLIENT_ID", "ECONUMO_OIDC_CLIENT_SECRET")

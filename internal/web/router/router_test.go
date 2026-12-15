@@ -585,6 +585,17 @@ func TestServedConfig_DesktopMode(t *testing.T) {
 	}
 }
 
+func TestServedConfig_DesktopChannelOnlyInDesktopMode(t *testing.T) {
+	body := servedConfig(t, config.Config{Mode: config.ModeDesktop, Port: "47000", DesktopChannel: "mas"})
+	if !strings.Contains(body, `"DESKTOP_CHANNEL":"mas"`) {
+		t.Fatalf("missing DESKTOP_CHANNEL:\n%s", body)
+	}
+	body = servedConfig(t, config.Config{DesktopChannel: "mas"})
+	if strings.Contains(body, "DESKTOP_CHANNEL") {
+		t.Fatalf("server mode carries DESKTOP_CHANNEL:\n%s", body)
+	}
+}
+
 func TestConfig_AppsFlags(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "econumo-config.js"), []byte("window.econumoConfig={};"), 0o644); err != nil {

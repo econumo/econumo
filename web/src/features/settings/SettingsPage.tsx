@@ -8,6 +8,7 @@ import { SignOutDialog } from './SignOutDialog'
 import { UserAvatar } from '@/components/UserAvatar'
 import { appsAvailable, getVersionLabel, backendHost, isAppleWalletImportEnabled, isDesktop, isFeedbackEnabled, isSimpleFINImportEnabled } from '@/lib/config'
 import { useAvailableUpdate } from '@/hooks/useAvailableUpdate'
+import { websiteLink } from '@/lib/websiteLink'
 import { useIsCompact } from '@/hooks/useIsCompact'
 import { useNavigate } from 'react-router'
 import { RouterPage } from '@/app/router-pages'
@@ -132,7 +133,7 @@ export function SettingsPage() {
 
           {update ? (
             <a
-              href={update.url}
+              href={websiteLink(update.url, 'settings-update')}
               target="_blank"
               rel="noreferrer"
               className="flex items-center justify-between gap-2 rounded-lg bg-primary/10 px-4 py-3.5 text-sm font-medium text-econumo-link hover:bg-primary/15"
@@ -232,7 +233,7 @@ export function SettingsPage() {
 
       <footer className="flex items-center justify-center gap-2 py-1 text-xs text-muted-foreground/60">
         <a
-          href="https://econumo.com"
+          href={websiteLink('https://econumo.com/', 'settings')}
           target="_blank"
           rel="noreferrer"
           className="transition-colors hover:text-muted-foreground"

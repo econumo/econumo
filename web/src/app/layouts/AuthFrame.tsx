@@ -5,6 +5,7 @@ import { InstallBanner } from '@/features/install/InstallBanner'
 import logo from '@/assets/econumo.svg'
 import darkLogo from '@/assets/econumo-dark.svg'
 import { cn } from '@/lib/utils'
+import { websiteLink } from '@/lib/websiteLink'
 
 // The signed-out frame shared by the sign-in pages and the app-consent page, so
 // every page a visitor sees before (or instead of) the app has the same logo,
@@ -62,7 +63,7 @@ export function AuthFrame({ children, variant = 'default' }: { children: ReactNo
           <a
             target="_blank"
             rel="nofollow"
-            href={t('common.help.url')}
+            href={websiteLink(t('common.help.url'), 'auth-footer')}
             title={t('common.help.label')}
             className="transition-colors hover:text-foreground"
           >

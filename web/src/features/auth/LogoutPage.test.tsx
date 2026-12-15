@@ -1,4 +1,5 @@
 import { render, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
@@ -12,9 +13,11 @@ import { addChange } from '@/features/pendingWrites/queue'
 import { loadPendingWrites, mutate, resetPendingWritesForTests } from '@/features/pendingWrites/store'
 import { APP_LOCK_ATTEMPTS_KEY, APP_LOCK_CONFIG_KEY } from '@/features/appLock/keys'
 import { METRICS, trackEvent } from '@/lib/metrics'
+import { installFakeShell } from '@/test/fakeDesktopShell'
 import { queryClient } from '@/app/queryClient'
 import { setLauncherOverride, useLauncherOverrides } from '@/features/apps/launcherStore'
 import { LogoutPage } from './LogoutPage'
+import { LoginPage } from './LoginPage'
 import { signOutPush, signOutPushLocal } from '@/features/notifications/push/operations'
 import { writePushState } from '@/features/notifications/push/store'
 
@@ -230,6 +233,63 @@ it('navigates to the IdP end-session url when logout returns one', async () => {
   renderPage()
   await waitFor(() => expect(assign).toHaveBeenCalledWith('https://idp/end?x=1'))
   expect(localStorage.getItem('token')).toBeNull()
+})
+
+describe('in the desktop window', () => {
+  let shell: ReturnType<typeof installFakeShell>
+  afterEach(() => {
+    shell.uninstall()
+    sessionStorage.clear()
+    vi.restoreAllMocks()
+  })
+
+  it('opens the end-session url in the system browser, then lands on /login', async () => {
+    shell = installFakeShell()
+    localStorage.setItem('token', 'eco_ses_x')
+    server.use(http.post('*/api/v1/user/logout-user', () =>
+      HttpResponse.json({ success: true, message: '', data: { result: 'test', logoutUrl: 'https://idp/end?x=1', provider: 'oidc' } })))
+    renderPage()
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login'))
+    expect(shell.opened()).toEqual(['https://idp/end?x=1'])
+    expect(assign).not.toHaveBeenCalledWith('https://idp/end?x=1')
+    expect(localStorage.getItem('token')).toBeNull()
+    expect(sessionStorage.getItem('desktopLogoutUrl')).toBeNull()
+  })
+
+  it('lands on /login when the shell does not answer the open within 5 s', async () => {
+    shell = installFakeShell({ open: 'silent' })
+    localStorage.setItem('token', 'eco_ses_x')
+    server.use(http.post('*/api/v1/user/logout-user', () =>
+      HttpResponse.json({ success: true, message: '', data: { result: 'test', logoutUrl: 'https://idp/end', provider: 'oidc' } })))
+    renderPage()
+    await vi.waitFor(() => expect(shell.opened()).toEqual(['https://idp/end']))
+    expect(assign).not.toHaveBeenCalled()
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login'), { timeout: 8000 })
+    expect(sessionStorage.getItem('desktopLogoutUrl')).toBe('https://idp/end')
+  }, 15000)
+
+  it('a refused same-origin end-session open still lands on /login, which offers the link', async () => {
+    shell = installFakeShell({ open: false })
+    localStorage.setItem('token', 'eco_ses_x')
+    server.use(
+      http.post('*/api/v1/user/logout-user', () =>
+        HttpResponse.json({ success: true, message: '', data: { result: 'test', logoutUrl: '/oidc/end-session?state=1', provider: 'oidc' } })),
+      http.get('*/api/v1/oauth/get-provider-list', () => HttpResponse.json({ success: true, message: '', data: [] })),
+    )
+    renderPage()
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login'))
+    const endSession = new URL('/oidc/end-session?state=1', window.location.href).href
+    expect(shell.opened()).toEqual([endSession])
+
+    window.matchMedia = vi.fn().mockImplementation((q: string) => ({ matches: false, media: q, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
+    const login = createMemoryRouter([{ path: '/login', element: <LoginPage /> }], { initialEntries: ['/login'] })
+    const { findByRole } = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <RouterProvider router={login} />
+      </QueryClientProvider>,
+    )
+    expect(await findByRole('link', { name: endSession })).toHaveAttribute('href', endSession)
+  })
 })
 
 it('redirects to /login for a provider session without an end-session url', async () => {

@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	projectWebsite    = "https://econumo.com"
+	projectWebsite    = "https://econumo.com/?utm_source=econumo-email&utm_medium=email&utm_campaign=account-deleted"
 	projectRepository = "https://github.com/econumo/econumo"
 )
 

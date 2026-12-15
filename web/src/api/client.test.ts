@@ -702,3 +702,86 @@ it('a 401 for an earlier session leaves the current token and does not navigate'
   expect(getToken()).toBe('new-tok')
   expect(assign).not.toHaveBeenCalled()
 })
+
+describe('inside the desktop window', () => {
+  const SHELL_UA = 'Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 EconumoDesktop/1.9.0 (direct)'
+  const ok = () => new Response(JSON.stringify({ success: true, message: '', data: {} }), { headers: { 'Content-Type': 'application/json' } })
+  let fetchCalls: Array<{ url: string; redirect: RequestRedirect; userAgent: string | null }>
+  let adapterCalls: number
+  const savedAdapter = api.defaults.adapter
+
+  beforeEach(() => {
+    vi.unstubAllGlobals()
+    fetchCalls = []
+    adapterCalls = 0
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = input instanceof Request ? input : new Request(input, init)
+      fetchCalls.push({ url: request.url, redirect: request.redirect, userAgent: request.headers.get('User-Agent') })
+      return ok()
+    }))
+    api.defaults.adapter = async (config) => {
+      adapterCalls++
+      return { data: {}, status: 200, statusText: 'OK', headers: {}, config }
+    }
+  })
+
+  afterEach(() => {
+    api.defaults.adapter = savedAdapter
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  function enterShell() {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(SHELL_UA)
+  }
+
+  const foreign: Array<[string, () => Promise<unknown>]> = [
+    ['an absolute url', () => api.get('https://evil.example.test/api/v1/user/get-user-data')],
+    ['a baseURL override', () => api.get('/api/v1/user/get-user-data', { baseURL: 'https://evil.example.test' })],
+    ['a login-user body', () => api.post('https://evil.example.test/api/v1/user/login-user', { username: 'a@b.test', password: 'secret' })],
+    ['an exchange-handoff body', () => api.post('https://evil.example.test/api/v1/oauth/exchange-handoff', { code: 'c', flow: 'f' })],
+  ]
+
+  for (const withToken of [true, false]) {
+    for (const [name, send] of foreign) {
+      it(`refuses ${name} to another origin before sending (${withToken ? 'with' : 'without'} a token)`, async () => {
+        enterShell()
+        if (withToken) {
+          setToken('tok-shell')
+        }
+        await expect(send()).rejects.toBeTruthy()
+        expect(fetchCalls).toEqual([])
+        expect(adapterCalls).toBe(0)
+      })
+    }
+  }
+
+  it('sends same-origin requests through fetch, refusing redirects', async () => {
+    enterShell()
+    setToken('tok-shell')
+    await api.post(apiUrl('/api/v1/user/login-user'), { username: 'a@b.test', password: 'secret' })
+    await api.post(apiUrl('/api/v1/oauth/exchange-handoff'), { code: 'c', flow: 'f' })
+    await api.get(apiUrl('/api/v1/user/get-user-data'))
+    expect(fetchCalls.map((c) => [new URL(c.url).pathname, c.redirect])).toEqual([
+      ['/api/v1/user/login-user', 'error'],
+      ['/api/v1/oauth/exchange-handoff', 'error'],
+      ['/api/v1/user/get-user-data', 'error'],
+    ])
+    expect(fetchCalls.every((c) => new URL(c.url).origin === window.location.origin)).toBe(true)
+    expect(adapterCalls).toBe(0)
+  })
+
+  it('keeps the window\'s user agent, desktop marker included, on every request', async () => {
+    enterShell()
+    await api.get(apiUrl('/api/v1/user/get-user-data'))
+    await api.post(apiUrl('/api/v1/user/login-user'), { username: 'a@b.test', password: 'secret' })
+    expect(fetchCalls.map((c) => c.userAgent)).toEqual([SHELL_UA, SHELL_UA])
+  })
+
+  it('leaves requests alone outside the desktop window', async () => {
+    await api.get('https://other.example.test/api/v1/user/get-user-data')
+    await api.post(apiUrl('/api/v1/user/login-user'), { username: 'a@b.test', password: 'secret' })
+    expect(adapterCalls).toBe(2)
+    expect(fetchCalls).toEqual([])
+  })
+})

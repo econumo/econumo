@@ -107,3 +107,8 @@ describe('workerSupportsPush', () => {
     }
   })
 })
+
+test('inside the desktop window, Cloud included', () => {
+  define(navigator, 'userAgent', 'Mozilla/5.0 AppleWebKit/605.1.15 EconumoDesktop/1.9.0 (direct)')
+  expect(pushSupport()).toBe('unsupported')
+})

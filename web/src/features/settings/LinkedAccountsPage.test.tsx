@@ -6,6 +6,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
 import { Toaster } from '@/components/ui/sonner'
+import { resetDesktopBridgeForTests } from '@/lib/desktopBridge'
 import { LinkedAccountsPage } from './LinkedAccountsPage'
 
 const providers = [{ id: 'google', name: 'Google' }, { id: 'apple', name: 'Apple' }]
@@ -173,6 +174,49 @@ it('falls back to the generic provider error for an unknown code', async () => {
   mockUser(true)
   renderPage('/settings/profile/linked-accounts?oauthError=made_up')
   expect(await screen.findByText('The sign-in provider returned an error. Please try again.')).toBeInTheDocument()
+})
+
+describe('in the desktop window', () => {
+  const shell = window as unknown as { webkit?: unknown; __econumoDesktop?: { receive(m: unknown): void } }
+
+  beforeEach(() => {
+    resetDesktopBridgeForTests()
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 AppleWebKit/605.1.15 EconumoDesktop/1.9.0 (direct)')
+  })
+
+  afterEach(() => {
+    delete shell.webkit
+    vi.restoreAllMocks()
+  })
+
+  it('a shell that cannot open the browser says so', async () => {
+    mockUser(true)
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: 'Link' }))
+    expect(await screen.findByText("Couldn't open your browser. Try again.")).toBeInTheDocument()
+    expect(screen.queryByText('The sign-in provider returned an error. Please try again.')).not.toBeInTheDocument()
+  })
+
+  it('a server refusing the start keeps the sign-in error', async () => {
+    shell.webkit = {
+      messageHandlers: {
+        econumo: {
+          postMessage: (text: string) => {
+            const m = JSON.parse(text) as { id?: string; op: string; doc: string }
+            if (m.op === 'signin.begin') {
+              setTimeout(() => shell.__econumoDesktop?.receive({ id: m.id, ok: true, port: 41999, nonce: 'n1', doc: m.doc }), 0)
+            }
+          },
+        },
+      },
+    }
+    server.use(http.post('*/api/v1/oauth/start-link', () => HttpResponse.json({ success: false, message: 'no', code: 400, errors: {} }, { status: 400 })))
+    mockUser(true)
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: 'Link' }))
+    expect(await screen.findByText('The sign-in provider returned an error. Please try again.')).toBeInTheDocument()
+    expect(screen.queryByText("Couldn't open your browser. Try again.")).not.toBeInTheDocument()
+  })
 })
 
 // The link callback returns to the backend's origin: a custom backend on a

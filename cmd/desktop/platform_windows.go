@@ -8,12 +8,21 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/econumo/econumo/internal/version"
 	"golang.org/x/sys/windows"
 )
 
 // dataDirBase is the local, not the roaming, AppData: a SQLite database must
-// not travel between machines with a roaming profile.
+// not travel between machines with a roaming profile. The Store build uses its
+// package folder (see resolveStoreBase).
 func dataDirBase() (string, error) {
+	base, store, err := resolveStoreBase(version.DesktopChannel(), lookupPackageFamily, os.Getenv("LOCALAPPDATA"))
+	if err != nil {
+		return "", err
+	}
+	if store {
+		return base, nil
+	}
 	if dir := os.Getenv("LOCALAPPDATA"); dir != "" {
 		return dir, nil
 	}

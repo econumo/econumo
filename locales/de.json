@@ -1792,12 +1792,14 @@
     "page": {
       "sign_in": {
         "header": "Anmelden",
-        "session_expired": "Ihre Sitzung ist abgelaufen. Bitte melden Sie sich erneut an."
+        "session_expired": "Ihre Sitzung ist abgelaufen. Bitte melden Sie sich erneut an.",
+        "desktop_logout_link": "Beim Anmeldeanbieter sind Sie möglicherweise noch angemeldet. Öffnen Sie diesen Link in Ihrem Browser, um sich dort abzumelden:"
       },
       "sign_up": {
         "header": "Registrieren",
+        "analytics_notice": "Econumo teilt anonyme Nutzungsdaten, um die App zu verbessern. Sie können das in den Einstellungen ausschalten. <a>Datenschutzerklärung</a>",
         "privacy": {
-          "text": "Mit der Registrierung stimmen Sie unserer <a href=\"https://econumo.com/docs/legal/privacy-policy/\" target=\"_blank\" class='register-form-privacy-link'>Datenschutzerklärung</a> und unseren <a href=\"https://econumo.com/docs/legal/terms-of-service/\" target=\"_blank\" class='register-form-privacy-link'>Nutzungsbedingungen</a> zu"
+          "text": "Mit der Registrierung stimmen Sie unserer <a href=\"{privacyUrl}\" target=\"_blank\" class='register-form-privacy-link'>Datenschutzerklärung</a> und unseren <a href=\"{termsUrl}\" target=\"_blank\" class='register-form-privacy-link'>Nutzungsbedingungen</a> zu"
         }
       }
     },
@@ -1828,6 +1830,10 @@
         "account_inactive": "Dieses Konto wurde deaktiviert.",
         "account_exists_password": "Es existiert bereits ein Konto mit dieser E-Mail-Adresse. Melden Sie sich mit Ihrem Passwort an (oder setzen Sie es zurück) und verknüpfen Sie diesen Anbieter dann in den Einstellungen.",
         "account_exists_contact_admin": "Es existiert bereits ein Konto mit dieser E-Mail-Adresse, das nicht automatisch verknüpft werden kann. Wenden Sie sich an Ihren Administrator."
+      },
+      "desktop": {
+        "waiting": "Schließen Sie die Anmeldung in Ihrem Browser ab",
+        "browser_failed": "Ihr Browser konnte nicht geöffnet werden. Versuchen Sie es erneut."
       }
     }
   },
@@ -3119,7 +3125,8 @@
       "password_help": "Wenn Sie Ihr Passwort vergessen, können Sie es nur im Terminal zurücksetzen.",
       "action": "Benutzer erstellen",
       "pending": "Benutzer wird erstellt…",
-      "failed": "Der Benutzer konnte nicht erstellt werden. Versuchen Sie es erneut."
+      "failed": "Der Benutzer konnte nicht erstellt werden. Versuchen Sie es erneut.",
+      "analytics_notice": "Econumo teilt anonyme Nutzungsdaten, um die App zu verbessern. Sie können das in den Einstellungen ausschalten. <a>Datenschutzerklärung</a>"
     },
     "password": {
       "title": "Als {name} anmelden",
@@ -3552,6 +3559,24 @@
       "turn_on": "Einschalten",
       "not_now": "Nicht jetzt"
     }
+  },
+  "desktopChooser": {
+    "language": "Sprache",
+    "title": "Wo möchten Sie Econumo nutzen?",
+    "local": "Auf diesem Computer",
+    "localHint": "Ihre Daten bleiben nur auf diesem Computer.",
+    "cloud": "Econumo Cloud",
+    "cloudHint": "Nutzen Sie Econumo auf all Ihren Geräten.",
+    "current": "Aktuell",
+    "cancel": "Abbrechen",
+    "offlineTitle": "Econumo Cloud ist nicht erreichbar",
+    "offlineHint": "Prüfen Sie Ihre Internetverbindung und versuchen Sie es dann erneut.",
+    "retry": "Erneut versuchen",
+    "switchLocation": "Ort wechseln…",
+    "localFailedTitle": "Econumo konnte die Daten auf diesem Computer nicht öffnen.",
+    "portTakenHint": "Diese Adresse ist belegt. Eine neue Adresse öffnet dieselbe lokale Datenbank.",
+    "newAddress": "Auf einer neuen Adresse starten",
+    "newAddressWarning": "Noch nicht gesendete Änderungen bleiben unter der alten Adresse."
   },
   "apps": {
     "page": {
