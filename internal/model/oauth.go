@@ -54,6 +54,16 @@ type Identity struct {
 	Email     string
 	CreatedAt time.Time
 	UpdatedAt time.Time
+	// RefreshTokenEnc is write-only: the sealed provider refresh token a write
+	// stores (nil keeps the stored one). Lookups never fill it.
+	RefreshTokenEnc *string
+}
+
+// IdentityRefreshToken is an identity's sealed refresh token, read only by the
+// account wipe.
+type IdentityRefreshToken struct {
+	ID     vo.Id
+	Sealed string
 }
 
 func NewIdentity(id, userID vo.Id, provider, issuer, subject, email string, now time.Time) *Identity {

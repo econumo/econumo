@@ -141,6 +141,15 @@ navigation (single-pane vs sidebar).
       a message naming the variable; the removed inline
       `ECONUMO_OAUTH_APPLE_PRIVATE_KEY` also fails at boot and points to the
       file variable.
+- [ ] Apple token revocation: with `ECONUMO_OAUTH_APPLE_TOKEN_KEY` set, sign in
+      with Apple, then delete the account (`user:mark-deleted` +
+      `user:delete`, or the inactivity cleanup): Econumo disappears from the
+      Apple ID's "Sign in with Apple" apps list (appleid.apple.com, or
+      Settings > Apple ID on an iPhone) and the server log has no
+      `oauth apple revoke failed` line. Unlinking Apple in Settings leaves
+      Econumo on that list. Without the key the server
+      boots with one `apple token revocation off` warning; a malformed key
+      fails at boot naming the variable, without printing the value.
 - [ ] First sign-in through a provider (no matching Econumo account, email
       verified) creates a new account and lands on onboarding.
 - [ ] Sign-in through a provider whose verified email matches an existing
@@ -1707,7 +1716,8 @@ items marked so, once with `ECONUMO_IMPORT_SIMPLEFIN=false`.
       `account is required` check-in removed from the Failed imports section.
       "Done" completes the step by hand and matches the size and filled style
       of step 1’s Done button. The setup guide’s "Setup instructions" link
-      opens `https://econumo.com/docs/user-guide/apple-wallet` in a new tab
+      opens `https://econumo.com/docs/user-guide/apple-wallet` (with the
+      `utm_campaign=wallet-guide` tags) in a new tab
       throughout setup and after setup is complete.
 - [ ] Step 2 once done, iOS 📱: the step still offers "Connect the Shortcut"
       (outline style) with the note "Connecting again replaces the token the
@@ -6698,6 +6708,7 @@ its own token (guide `docs/apps.md`, section Notifications). External channels a
       line, an existing user sees "What's new in vX.Y", with no patch number,
       in the sidebar (expanded sidebar and the phone drawer; not the
       collapsed rail). The link opens `https://econumo.com/releases/vX.Y.0`
+      (with `utm_campaign=whats-new` tags)
       in a new window, whatever patch is running (v1.6.x -> v1.7.2 shows
       v1.7 and links v1.7.0); a patch upgrade within
       the line (v1.7.0 -> v1.7.2) shows no card. Hidden while onboarding is
@@ -6706,6 +6717,14 @@ its own token (guide `docs/apps.md`, section Notifications). External channels a
       registered on the current version never sees it; a `dev` build or a
       downgrade shows nothing. Works for a read-only (lapsed) user too (no
       402).
+- [ ] Website links carry UTM tags 📱: every link to econumo.com (the sign-in
+      footer, the sign-up Privacy Policy and Terms of Service links, the Settings
+      footer and new-version row, the sidebar update notice, What's new, the Apple
+      Wallet guide) opens with `utm_source` (`econumo-cloud` on app.econumo.com,
+      `econumo-desktop` in the desktop app, `econumo-selfhosted` elsewhere, never
+      the server's address), `utm_medium=app` and a `utm_campaign` naming the
+      spot; an anchor stays after the tags. The account-deleted email's
+      econumo.com button carries `utm_source=econumo-email&utm_medium=email&utm_campaign=account-deleted`.
 - [ ] Version label: with `ECONUMO_VERSION=demo-42` set at RUNTIME, the
       sidebar header reads `demo-42`, while the update notice above still
       compares the real binary version (so a current build shows no update

@@ -188,7 +188,7 @@ describe('the usage-data line', () => {
     window.econumoConfig = { PRODUCT_ANALYTICS: true }
     renderPage()
     const notice = await screen.findByText(NOTICE)
-    expect(notice.querySelector('a')).toHaveAttribute('href', 'https://econumo.com/docs/legal/privacy-policy/')
+    expect(notice.querySelector('a')).toHaveAttribute('href', 'https://econumo.com/docs/legal/privacy-policy/?utm_source=econumo-selfhosted&utm_medium=app&utm_campaign=sign-up-analytics')
   })
 
   it.each([
@@ -204,4 +204,11 @@ describe('the usage-data line', () => {
     expect(await screen.findByLabelText('Name')).toBeInTheDocument()
     expect(screen.queryByText(NOTICE)).not.toBeInTheDocument()
   })
+})
+
+it('links the legal pages with UTM tags', () => {
+  renderPage()
+  const tags = '?utm_source=econumo-selfhosted&utm_medium=app&utm_campaign=sign-up-legal'
+  expect(screen.getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute('href', 'https://econumo.com/docs/legal/privacy-policy/' + tags)
+  expect(screen.getByRole('link', { name: 'Terms of Service' })).toHaveAttribute('href', 'https://econumo.com/docs/legal/terms-of-service/' + tags)
 })

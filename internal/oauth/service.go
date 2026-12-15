@@ -31,6 +31,9 @@ type Service struct {
 	issuer            string // canonical origin of appURL, the loopback return's iss
 	allowRegistration bool
 	notifier          Notifier
+	sealer            TokenSealer
+	revoker           TokenRevoker
+	after             AfterCommitter
 	// Zero value = password sign-in enabled, matching ECONUMO_PASSWORD_LOGIN's default.
 	passwordLoginDisabled bool
 

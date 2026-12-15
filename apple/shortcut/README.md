@@ -54,7 +54,7 @@ automation on the old one.
 
 The same recipe, reduced to the actions a user can type in, is the
 illustrated guide that the setup guide’s *Setup instructions* link opens
-(`WALLET_GUIDE_URL` in `web/src/features/imports/AppleWalletSetup.tsx`,
+(`walletGuideUrl` in `web/src/features/imports/AppleWalletSetup.tsx`,
 `https://econumo.com/docs/user-guide/apple-wallet`); keep the URL, headers
 and field names in the two in sync.
 

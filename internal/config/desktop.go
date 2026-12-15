@@ -30,6 +30,7 @@ func ApplyDesktopMode(c *Config) error {
 
 	c.OAuthGoogleClientID, c.OAuthGoogleClientSecret = "", ""
 	c.OAuthAppleClientID, c.OAuthAppleTeamID, c.OAuthAppleKeyID, c.OAuthApplePrivateKey = "", "", "", ""
+	c.OAuthAppleTokenKey = nil
 	c.OIDCIssuerURL, c.OIDCClientID, c.OIDCClientSecret, c.OIDCName = "", "", "", ""
 	c.OIDCScopes, c.OIDCTrustEmail = nil, false
 

@@ -97,7 +97,23 @@ never lets you download it again, so save it somewhere safe immediately.
    ECONUMO_OAUTH_APPLE_TEAM_ID=<team id>
    ECONUMO_OAUTH_APPLE_KEY_ID=<key id>
    ECONUMO_OAUTH_APPLE_PRIVATE_KEY_FILE=/etc/econumo/apple.p8
+   ECONUMO_OAUTH_APPLE_TOKEN_KEY=<openssl rand -base64 32>
    ```
+
+8. `ECONUMO_OAUTH_APPLE_TOKEN_KEY` is optional but needed for an app on the
+   App Store: Apple requires that an account deletion revokes the user's Sign
+   in with Apple tokens (App Review guideline 5.1.1(v)). With the key set,
+   Econumo keeps the refresh token of each Apple sign-in, encrypted with it
+   (AES-256-GCM), and calls Apple's `/auth/revoke` right after an account is
+   deleted (Settings "Delete my data", the inactivity cleanup or
+   `user:delete`). Unlinking Apple in Settings or a password reset only drops
+   the stored token. A failed revocation is logged as a warning and never
+   blocks the deletion. Without the key nothing is kept or revoked, and the
+   server logs one warning at boot; a malformed key fails at boot. An Apple
+   identity linked from Settings, or one that signed in before the key was
+   set, gets its token on its next Apple sign-in. Keep the key stable: a
+   changed key cannot open the tokens stored under the old one. Desktop mode
+   ignores the key.
 
 Apple is a fixed issuer (`https://appleid.apple.com`) and its email claim
 is always treated as verified. Apple only sends the user's

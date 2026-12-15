@@ -419,7 +419,7 @@ it.each([
   const body = step(title)
   for (const [name, anchor] of [['iOS 26', a26], ['iOS 27', a27]] as const) {
     const link = within(body).getByRole('link', { name })
-    expect(link).toHaveAttribute('href', `https://econumo.com/docs/user-guide/apple-wallet${anchor}`)
+    expect(link).toHaveAttribute('href', `https://econumo.com/docs/user-guide/apple-wallet?utm_source=econumo-selfhosted&utm_medium=app&utm_campaign=wallet-guide${anchor}`)
     expect(link).toHaveAttribute('target', '_blank')
   }
   const open = within(body).getByRole('link', { name: 'Open Shortcuts' })

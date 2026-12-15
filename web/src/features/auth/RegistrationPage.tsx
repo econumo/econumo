@@ -18,6 +18,12 @@ import { CustomServerSection } from './CustomServerSection'
 import { passwordLoginAvailable } from './oauthQueries'
 import { ProviderButtons } from './ProviderButtons'
 import { useRegister } from './queries'
+import { websiteLink } from '@/lib/websiteLink'
+
+// The note is translated HTML with the links' addresses as placeholders.
+function htmlAttr(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;')
+}
 
 const PRIVACY_POLICY_URL = 'https://econumo.com/docs/legal/privacy-policy/'
 
@@ -206,13 +212,16 @@ export function RegistrationPage() {
             </CustomServerSection>
           ) : null}
 
-          <div className="text-xs text-muted-foreground" dangerouslySetInnerHTML={{ __html: t('auth.page.sign_up.privacy.text') }} />
+          <div className="text-xs text-muted-foreground" dangerouslySetInnerHTML={{ __html: t('auth.page.sign_up.privacy.text', {
+            privacyUrl: htmlAttr(websiteLink(PRIVACY_POLICY_URL, 'sign-up-legal')),
+            termsUrl: htmlAttr(websiteLink('https://econumo.com/docs/legal/terms-of-service/', 'sign-up-legal')),
+          }) }} />
           {/* store builds send analytics on by default, so a new account hears about it first, as on the local profile form */}
           {inDesktopShell() && config.isStoreBuild() && config.isProductAnalyticsBuild() ? (
             <p className="text-xs text-muted-foreground">
               <Trans
                 i18nKey="auth.page.sign_up.analytics_notice"
-                components={{ a: <a href={PRIVACY_POLICY_URL} target="_blank" rel="noopener noreferrer" className="text-econumo-link underline-offset-2 hover:underline" /> }}
+                components={{ a: <a href={websiteLink(PRIVACY_POLICY_URL, 'sign-up-analytics')} target="_blank" rel="noopener noreferrer" className="text-econumo-link underline-offset-2 hover:underline" /> }}
               />
             </p>
           ) : null}

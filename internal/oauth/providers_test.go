@@ -66,3 +66,31 @@ func TestProvidersFromConfig_AppleEnabled(t *testing.T) {
 		t.Fatalf("apple client secret %q %v", secret, err)
 	}
 }
+
+func TestAppleRevocationFromConfig(t *testing.T) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	slot := config.Config{OAuthAppleClientID: "com.example.web", OAuthAppleTeamID: "TEAM", OAuthAppleKeyID: "KEY",
+		OAuthApplePrivateKey: string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))}
+
+	if s, r, err := AppleRevocationFromConfig(slot, nil); err != nil || s != nil || r != nil {
+		t.Fatalf("no token key: %v %v %v", s, r, err)
+	}
+	if s, r, err := AppleRevocationFromConfig(config.Config{OAuthAppleTokenKey: make([]byte, 32)}, nil); err != nil || s != nil || r != nil {
+		t.Fatalf("no Apple slot: %v %v %v", s, r, err)
+	}
+	slot.OAuthAppleTokenKey = make([]byte, 32)
+	if s, r, err := AppleRevocationFromConfig(slot, nil); err != nil || s == nil || r == nil {
+		t.Fatalf("slot and key: %v %v %v", s, r, err)
+	}
+	slot.OAuthApplePrivateKey = "not a pem"
+	if _, _, err := AppleRevocationFromConfig(slot, nil); err == nil {
+		t.Fatal("a bad Apple key must fail")
+	}
+}
