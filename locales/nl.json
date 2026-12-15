@@ -3601,8 +3601,6 @@
       "official": "Officieel",
       "from": "Van {host}",
       "unverified": "Geïnstalleerd via het adres. Econumo controleert niet wat deze app doet.",
-      "readAccess": "De app kan uw rekeningen, transacties, categorieën, tags, labels, valuta's en uw profiel lezen. Er kan niets worden gewijzigd.",
-      "writeAccess": "De app kan uw gegevens lezen, transacties toevoegen, wijzigen en verwijderen, opmerkingen bij budgetten plaatsen en bestanden importeren. Een import kan rekeningen, categorieën, begunstigden, tags en labels aanmaken. Uw bestaande rekeningen, categorieën en budgetten kan de app niet bewerken of verwijderen, en uw instellingen kan de app niet wijzigen.",
       "allow": "Toestaan",
       "install": "Installeren",
       "notNow": "Niet nu",
@@ -3622,7 +3620,6 @@
       "available": "Beschikbare apps",
       "install": "Installeren",
       "official": "Officieel",
-      "approvedByOperator": "Voor u geïnstalleerd door de beheerder van de server.",
       "drag": "Sleep om de volgorde te wijzigen",
       "address": {
         "installCustom": "Eigen app installeren",
@@ -3639,9 +3636,6 @@
     },
     "app": {
       "access": "Toegang",
-      "readAccess": "Uw gegevens lezen",
-      "writeAccess": "Uw gegevens lezen en wijzigen",
-      "notifyAccess": "U meldingen sturen",
       "uninstall": "Verwijderen",
       "uninstallConfirm": "{name} verliest de toegang tot uw Econumo-gegevens en verdwijnt uit het menu.",
       "checkUpdates": "Controleren op updates",
@@ -3652,6 +3646,18 @@
       "notifyDot": "Stip op het pictogram tonen",
       "notifyDotHint": "De stip blijft staan zolang de app meldingen voor u heeft.",
       "notifyFailed": "Opslaan is mislukt. Probeer het opnieuw."
+    },
+    "permission": {
+      "read": "Uw gegevens lezen",
+      "readHint": "De app ziet uw rekeningen, transacties, budgetten, plannen, rapporten, categorieën, tags, begunstigden, labels, schulden, terugkerende transacties, importgeschiedenis, uw profiel en instellingen en met wie u rekeningen deelt.",
+      "readOnly": "Er kan niets worden gewijzigd.",
+      "write": "Transacties toevoegen en wijzigen",
+      "writeHint": "De app kan transacties toevoegen, wijzigen en verwijderen en opmerkingen bij budgetten plaatsen. Uw rekeningen, categorieën en budgetten kan de app niet bewerken, en uw instellingen kan de app niet wijzigen.",
+      "import": "Gegevens importeren",
+      "importHint": "De app kan bestanden en banktransacties importeren. Een import kan rekeningen, categorieën, begunstigden, tags en labels aanmaken.",
+      "notifications": "U meldingen sturen",
+      "optional": "Optioneel",
+      "saveFailed": "Opslaan is mislukt. Probeer het opnieuw."
     },
     "connected": {
       "embedded": "Opent binnen Econumo"

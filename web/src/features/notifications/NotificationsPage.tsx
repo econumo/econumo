@@ -13,7 +13,7 @@ import { RouterPage } from '@/app/router-pages'
 import type { NotificationSettingsDto, UpdateNotificationSettingsDto } from '@/api/dto/notification'
 import { SettingsShell } from '@/features/settings/SettingsShell'
 import { AppLogo } from '@/features/apps/AppLogo'
-import { useAppList } from '@/features/apps/queries'
+import { appGranted, useAppList } from '@/features/apps/queries'
 import { appsAvailable } from '@/lib/config'
 import {
   NOTIFY_FROM_MAX,
@@ -221,7 +221,7 @@ export function NotificationsPage() {
 function NotifyingApps() {
   const { t } = useTranslation()
   const { data } = useAppList()
-  const apps = appsAvailable() ? (data ?? []).filter((app) => app.isApproved && app.notificationsGranted) : []
+  const apps = appsAvailable() ? (data ?? []).filter((app) => app.isApproved && appGranted(app).includes('notifications')) : []
   if (apps.length === 0) return null
 
   return (

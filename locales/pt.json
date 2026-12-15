@@ -3601,8 +3601,6 @@
       "official": "Oficial",
       "from": "De {host}",
       "unverified": "Instalada pelo seu endereço. O Econumo não verifica o que esta aplicação faz.",
-      "readAccess": "Poderá ler as suas contas, transações, categorias, tags, etiquetas, moedas e o seu perfil. Não poderá alterar nada.",
-      "writeAccess": "Poderá ler os seus dados, adicionar, alterar e eliminar transações, comentar orçamentos e importar ficheiros. Uma importação pode criar contas, categorias, beneficiários, tags e etiquetas. Não poderá editar nem eliminar as suas contas, categorias ou orçamentos existentes, nem alterar as suas definições.",
       "allow": "Permitir",
       "install": "Instalar",
       "notNow": "Agora não",
@@ -3622,7 +3620,6 @@
       "available": "Aplicações disponíveis",
       "install": "Instalar",
       "official": "Oficial",
-      "approvedByOperator": "Instalada para si pelo administrador do servidor.",
       "drag": "Arraste para reordenar",
       "address": {
         "installCustom": "Instalar uma aplicação personalizada",
@@ -3639,9 +3636,6 @@
     },
     "app": {
       "access": "Acesso",
-      "readAccess": "Ler os seus dados",
-      "writeAccess": "Ler e alterar os seus dados",
-      "notifyAccess": "Enviar-lhe notificações",
       "uninstall": "Desinstalar",
       "uninstallConfirm": "{name} perderá o acesso aos seus dados do Econumo e sairá do menu.",
       "checkUpdates": "Procurar atualizações",
@@ -3652,6 +3646,18 @@
       "notifyDot": "Mostrar um ponto no ícone",
       "notifyDotHint": "O ponto mantém-se enquanto a aplicação tiver notificações por ver.",
       "notifyFailed": "Não foi possível guardar. Tente novamente."
+    },
+    "permission": {
+      "read": "Ler os seus dados",
+      "readHint": "Verá as suas contas, transações, orçamentos, planos, relatórios, categorias, tags, beneficiários, etiquetas, dívidas, transações recorrentes, o histórico de importações, o seu perfil e definições, e com quem partilha contas.",
+      "readOnly": "Não poderá alterar nada.",
+      "write": "Adicionar e alterar transações",
+      "writeHint": "Poderá adicionar, alterar e eliminar transações e comentar orçamentos. Não poderá editar as suas contas, categorias ou orçamentos, nem alterar as suas definições.",
+      "import": "Importar dados",
+      "importHint": "Poderá importar ficheiros e transações bancárias. Uma importação pode criar contas, categorias, beneficiários, tags e etiquetas.",
+      "notifications": "Enviar-lhe notificações",
+      "optional": "Opcional",
+      "saveFailed": "Não foi possível guardar. Tente novamente."
     },
     "connected": {
       "embedded": "Abre dentro do Econumo"

@@ -23,6 +23,7 @@ type scopedAuthn struct {
 	appName   string
 	tokenKind string
 	tokenName string
+	perms     model.PermissionSet
 }
 
 func (a scopedAuthn) Authenticate(context.Context, string) (model.Principal, error) {
@@ -37,7 +38,7 @@ func (a scopedAuthn) Authenticate(context.Context, string) (model.Principal, err
 	return model.Principal{
 		UserID: id, TokenID: id, Level: level, Scope: a.scope,
 		GrantID: a.grantID, ClientID: a.clientID, AppOrigin: a.appOrigin, AppName: a.appName,
-		TokenKind: a.tokenKind, TokenName: a.tokenName,
+		TokenKind: a.tokenKind, TokenName: a.tokenName, Permissions: a.perms,
 	}, nil
 }
 
@@ -131,7 +132,7 @@ func TestAuthWith_RefusedMCPTokenCarriesChallenge(t *testing.T) {
 	}
 }
 
-func TestReadScopePaths_ExactContract(t *testing.T) {
+func TestRedirectReadRoutes_ExactContract(t *testing.T) {
 	want := []string{
 		"/api/v1/user/get-user-data", "/api/v1/account/get-account-list",
 		"/api/v1/category/get-category-list", "/api/v1/tag/get-tag-list",
@@ -140,12 +141,18 @@ func TestReadScopePaths_ExactContract(t *testing.T) {
 		"/api/v1/transaction/get-account-transaction-list",
 		"/api/v1/transaction/get-transaction-list",
 	}
-	if len(middleware.ReadScopePaths) != len(want) {
-		t.Fatalf("len = %d, want %d", len(middleware.ReadScopePaths), len(want))
+	got := map[string]bool{}
+	for route, r := range middleware.AppAccessRoutes {
+		if r.RedirectRead {
+			got[route] = true
+		}
+	}
+	if len(got) != len(want) {
+		t.Fatalf("len = %d, want %d", len(got), len(want))
 	}
 	for _, p := range want {
-		if !middleware.ReadScopePaths[p] {
-			t.Fatalf("missing %s", p)
+		if !got["GET "+p] {
+			t.Fatalf("missing GET %s", p)
 		}
 	}
 }
@@ -202,13 +209,28 @@ func serveApp(t *testing.T, authn middleware.TokenAuthenticator, c appCall) (*ht
 	return rec, ran
 }
 
-func appToken(scope model.TokenScope, origin string) scopedAuthn {
+// The sets an app grant may hold: Notes' and a read-only app's.
+const (
+	allApp  model.PermissionSet = "import read write"
+	readApp model.PermissionSet = "read"
+)
+
+// clientToken is a token of a grant of an embeddable client (origin "" for a
+// plain client), with any scope.
+func clientToken(scope model.TokenScope, origin string) scopedAuthn {
 	client, grant := vo.NewId(), vo.NewId()
 	return scopedAuthn{scope: scope, clientID: &client, grantID: &grant, appOrigin: origin}
 }
 
-func TestAuth_WriteScopeGate(t *testing.T) {
-	write := appToken(model.TokenScopeWrite, notesOrigin)
+// appToken is an admitted app token whose approval grants perms.
+func appToken(perms model.PermissionSet, origin string) scopedAuthn {
+	a := clientToken(model.TokenScopeApp, origin)
+	a.perms = perms
+	return a
+}
+
+func TestAuth_AppTokenGate(t *testing.T) {
+	write := appToken(allApp, notesOrigin)
 	cases := []struct {
 		name  string
 		authn scopedAuthn
@@ -227,15 +249,15 @@ func TestAuth_WriteScopeGate(t *testing.T) {
 		{"write on allowed path, wrong method", write, appCall{method: http.MethodGet, path: "/api/v1/transaction/create-transaction"}, http.StatusUnauthorized},
 		{"write on the launcher", write, appCall{method: http.MethodPost, path: middleware.AppLauncherPath}, http.StatusOK},
 		{"write on /mcp", write, appCall{method: http.MethodPost, path: "/mcp", opts: middleware.AuthOptions{AllowMCPScope: true}}, http.StatusUnauthorized},
-		{"write without an app origin", appToken(model.TokenScopeWrite, ""), appCall{method: http.MethodPost, path: "/api/v1/transaction/create-transaction"}, http.StatusUnauthorized},
-		{"read app on the launcher", appToken(model.TokenScopeRead, notesOrigin), appCall{method: http.MethodPost, path: middleware.AppLauncherPath}, http.StatusOK},
-		{"read app on a write", appToken(model.TokenScopeRead, notesOrigin), appCall{method: http.MethodPost, path: "/api/v1/transaction/create-transaction"}, http.StatusUnauthorized},
-		{"read without an app origin on the launcher", appToken(model.TokenScopeRead, ""), appCall{method: http.MethodPost, path: middleware.AppLauncherPath}, http.StatusUnauthorized},
+		{"write without an app origin", appToken(allApp, ""), appCall{method: http.MethodPost, path: "/api/v1/transaction/create-transaction"}, http.StatusUnauthorized},
+		{"read app on the launcher", appToken(readApp, notesOrigin), appCall{method: http.MethodPost, path: middleware.AppLauncherPath}, http.StatusOK},
+		{"read app on a write", appToken(readApp, notesOrigin), appCall{method: http.MethodPost, path: "/api/v1/transaction/create-transaction"}, http.StatusUnauthorized},
+		{"read without an app origin on the launcher", appToken(readApp, ""), appCall{method: http.MethodPost, path: middleware.AppLauncherPath}, http.StatusUnauthorized},
 		{"write app GET on the launcher", write, appCall{method: http.MethodGet, path: middleware.AppLauncherPath}, http.StatusUnauthorized},
-		{"mcp app on the launcher", appToken(model.TokenScopeMCP, notesOrigin), appCall{method: http.MethodPost, path: middleware.AppLauncherPath}, http.StatusUnauthorized},
+		{"mcp app on the launcher", clientToken(model.TokenScopeMCP, notesOrigin), appCall{method: http.MethodPost, path: middleware.AppLauncherPath}, http.StatusUnauthorized},
 	}
 	for _, path := range []string{middleware.AppNotifySendPath, middleware.AppNotifyClearPath} {
-		read := appToken(model.TokenScopeRead, notesOrigin)
+		read := appToken(readApp, notesOrigin)
 		cases = append(cases, []struct {
 			name  string
 			authn scopedAuthn
@@ -245,8 +267,8 @@ func TestAuth_WriteScopeGate(t *testing.T) {
 			{"read app POST " + path, read, appCall{method: http.MethodPost, path: path}, http.StatusOK},
 			{"write app POST " + path, write, appCall{method: http.MethodPost, path: path}, http.StatusOK},
 			{"read app GET " + path, read, appCall{method: http.MethodGet, path: path}, http.StatusUnauthorized},
-			{"mcp app POST " + path, appToken(model.TokenScopeMCP, notesOrigin), appCall{method: http.MethodPost, path: path}, http.StatusUnauthorized},
-			{"read without an app origin POST " + path, appToken(model.TokenScopeRead, ""), appCall{method: http.MethodPost, path: path}, http.StatusUnauthorized},
+			{"mcp app POST " + path, clientToken(model.TokenScopeMCP, notesOrigin), appCall{method: http.MethodPost, path: path}, http.StatusUnauthorized},
+			{"read without an app origin POST " + path, appToken(readApp, ""), appCall{method: http.MethodPost, path: path}, http.StatusUnauthorized},
 			{"write app with a foreign origin POST " + path, write, appCall{method: http.MethodPost, path: path, origin: "https://evil.example.test"}, http.StatusUnauthorized},
 			{"read app with a foreign origin POST " + path, read, appCall{method: http.MethodPost, path: path, origin: "https://evil.example.test"}, http.StatusUnauthorized},
 		}...)
@@ -261,8 +283,74 @@ func TestAuth_WriteScopeGate(t *testing.T) {
 	}
 }
 
+// An app token reaches what its approval grants and the app-only routes;
+// nothing else reaches the app-only routes, a redirect read token of the same
+// embeddable client included.
+func TestAuth_AppPermissionAdmission(t *testing.T) {
+	const (
+		getBudget   = "/api/v1/budget/get-budget"
+		connections = "/api/v1/connection/get-connection-list"
+		createTx    = "/api/v1/transaction/create-transaction"
+		csvImport   = "/api/v1/transaction/import-transaction-list"
+	)
+	get := func(p string) appCall { return appCall{method: http.MethodGet, path: p} }
+	post := func(p string) appCall { return appCall{method: http.MethodPost, path: p} }
+	read := appToken(readApp, notesOrigin)
+	readWrite := appToken("read write", notesOrigin)
+	importRead := appToken("import read", notesOrigin)
+	type tcase struct {
+		name  string
+		authn scopedAuthn
+		call  appCall
+		want  int
+	}
+	cases := []tcase{
+		{"read on get-budget", read, get(getBudget), http.StatusOK},
+		{"read on get-connection-list", read, get(connections), http.StatusOK},
+		{"read on create-transaction", read, post(createTx), http.StatusUnauthorized},
+		{"read on the CSV import", read, post(csvImport), http.StatusUnauthorized},
+		{"read write on create-transaction", readWrite, post(createTx), http.StatusOK},
+		{"read write on the CSV import", readWrite, post(csvImport), http.StatusUnauthorized},
+		{"import read on the CSV import", importRead, post(csvImport), http.StatusOK},
+		{"import read on create-transaction", importRead, post(createTx), http.StatusUnauthorized},
+		{"an empty set on get-budget", appToken("", notesOrigin), get(getBudget), http.StatusUnauthorized},
+	}
+	// A token row left with the retired scope write, permissions or not,
+	// reaches nothing.
+	legacy := clientToken("write", notesOrigin)
+	legacy.perms = allApp
+	for _, c := range []appCall{get(getBudget), post(createTx), post(middleware.AppLauncherPath)} {
+		cases = append(cases, tcase{"a legacy write token on " + c.path, legacy, c, http.StatusUnauthorized})
+	}
+	appOnly := []string{middleware.AppLauncherPath, middleware.AppNotifySendPath, middleware.AppNotifyClearPath}
+	session := scopedAuthn{scope: model.TokenScopeFull, tokenKind: model.TokenKindSession}
+	fullPAT := scopedAuthn{scope: model.TokenScopeFull, tokenKind: model.TokenKindPersonal, tokenName: "Script"}
+	for _, path := range appOnly {
+		for name, a := range map[string]scopedAuthn{"read": read, "read write": readWrite, "import read": importRead,
+			"an empty set": appToken("", notesOrigin), "every permission": appToken(allApp, notesOrigin)} {
+			cases = append(cases, tcase{name + " on " + path, a, post(path), http.StatusOK})
+		}
+		for name, a := range map[string]scopedAuthn{
+			"a session":                             session,
+			"a full personal token":                 fullPAT,
+			"an mcp token":                          clientToken(model.TokenScopeMCP, notesOrigin),
+			"a redirect read token of the same app": clientToken(model.TokenScopeRead, notesOrigin),
+		} {
+			cases = append(cases, tcase{name + " on " + path, a, post(path), http.StatusUnauthorized})
+		}
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rec, _ := serveApp(t, tc.authn, tc.call)
+			if rec.Code != tc.want {
+				t.Fatalf("status = %d, want %d; body %s", rec.Code, tc.want, rec.Body.String())
+			}
+		})
+	}
+}
+
 func TestAuth_AppTokenOriginCheck(t *testing.T) {
-	write := appToken(model.TokenScopeWrite, notesOrigin)
+	write := appToken(allApp, notesOrigin)
 	cases := []struct {
 		name   string
 		authn  scopedAuthn
@@ -276,7 +364,7 @@ func TestAuth_AppTokenOriginCheck(t *testing.T) {
 		{"no origin", write, http.MethodPost, "/api/v1/transaction/create-transaction", "", http.StatusOK},
 		{"null origin", write, http.MethodPost, "/api/v1/transaction/create-transaction", "null", http.StatusUnauthorized},
 		{"foreign origin on the launcher", write, http.MethodPost, middleware.AppLauncherPath, "https://evil.example.test", http.StatusUnauthorized},
-		{"read app, foreign origin", appToken(model.TokenScopeRead, notesOrigin), http.MethodGet, "/api/v1/tag/get-tag-list", "https://evil.example.test", http.StatusUnauthorized},
+		{"read app, foreign origin", appToken(readApp, notesOrigin), http.MethodGet, "/api/v1/tag/get-tag-list", "https://evil.example.test", http.StatusUnauthorized},
 		{"grant-less read token, any origin", scopedAuthn{scope: model.TokenScopeRead}, http.MethodGet, "/api/v1/tag/get-tag-list", "https://anything.test", http.StatusOK},
 		{"session, any origin", scopedAuthn{scope: model.TokenScopeFull}, http.MethodPost, "/api/v1/transaction/create-transaction", "https://anything.test", http.StatusOK},
 	}
@@ -292,7 +380,7 @@ func TestAuth_AppTokenOriginCheck(t *testing.T) {
 
 func TestAuth_MCPTokenOriginCheck(t *testing.T) {
 	opts := middleware.AuthOptions{AllowMCPScope: true}
-	app := appToken(model.TokenScopeMCP, notesOrigin)
+	app := clientToken(model.TokenScopeMCP, notesOrigin)
 	cases := []struct {
 		name   string
 		authn  scopedAuthn
@@ -302,7 +390,7 @@ func TestAuth_MCPTokenOriginCheck(t *testing.T) {
 		{"app mcp token, foreign origin", app, "https://evil.example.test", http.StatusUnauthorized},
 		{"app mcp token, no origin", app, "", http.StatusOK},
 		{"app mcp token, its origin", app, notesOrigin, http.StatusOK},
-		{"plain mcp token, any origin", appToken(model.TokenScopeMCP, ""), "https://evil.example.test", http.StatusOK},
+		{"plain mcp token, any origin", clientToken(model.TokenScopeMCP, ""), "https://evil.example.test", http.StatusOK},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -342,7 +430,7 @@ func requireOAuthAttrs(t *testing.T, ctx context.Context, a scopedAuthn) {
 }
 
 func TestAuth_AppTokenContextAndLog(t *testing.T) {
-	a := appToken(model.TokenScopeWrite, notesOrigin)
+	a := appToken(allApp, notesOrigin)
 	a.userID = vo.NewId()
 	ctx := reqctx.WithLogAttrs(context.Background())
 	var got vo.Id
@@ -376,7 +464,7 @@ func TestAuth_AppTokenContextAndLog(t *testing.T) {
 }
 
 func TestAuth_RefusedOAuthRequestIsAttributed(t *testing.T) {
-	a := appToken(model.TokenScopeWrite, notesOrigin)
+	a := appToken(allApp, notesOrigin)
 	a.userID = vo.NewId()
 	ctx := reqctx.WithLogAttrs(context.Background())
 	rec, _ := serveApp(t, a, appCall{method: http.MethodPost, path: "/api/v1/user/update-password", ctx: ctx})
@@ -394,18 +482,20 @@ func TestAuth_RefusedOAuthRequestIsAttributed(t *testing.T) {
 	requireOAuthAttrs(t, ctx, a)
 }
 
-func TestAuth_WriteTokenOfReadonlyUserGets402(t *testing.T) {
-	a := appToken(model.TokenScopeWrite, notesOrigin)
+func TestAuth_AppTokenOfReadonlyUserGets402(t *testing.T) {
+	a := appToken(allApp, notesOrigin)
 	a.level = model.AccessLevelReadonly
-	rec, _ := serveApp(t, a, appCall{method: http.MethodPost, path: "/api/v1/transaction/create-transaction"})
-	if rec.Code != http.StatusPaymentRequired {
-		t.Fatalf("status = %d, want 402; body %s", rec.Code, rec.Body.String())
+	for _, path := range []string{"/api/v1/transaction/create-transaction", "/api/v1/budget/create-comment"} {
+		rec, _ := serveApp(t, a, appCall{method: http.MethodPost, path: path})
+		if rec.Code != http.StatusPaymentRequired {
+			t.Fatalf("%s: status = %d, want 402; body %s", path, rec.Code, rec.Body.String())
+		}
 	}
 }
 
 func TestAuth_ReadonlyUsersAppTokensReachTheLauncherAndNotifications(t *testing.T) {
 	for _, path := range []string{middleware.AppLauncherPath, middleware.AppNotifySendPath, middleware.AppNotifyClearPath} {
-		for _, scope := range []model.TokenScope{model.TokenScopeRead, model.TokenScopeWrite} {
+		for _, scope := range []model.PermissionSet{readApp, allApp} {
 			a := appToken(scope, notesOrigin)
 			a.level = model.AccessLevelReadonly
 			rec, _ := serveApp(t, a, appCall{method: http.MethodPost, path: path})
@@ -423,9 +513,9 @@ type idemScopedAuthn struct {
 
 func (a idemScopedAuthn) IdempotencyStore() middleware.IdempotencyStore { return a.store }
 
-func TestAuth_WriteTokenHasNoIdempotencyGuard(t *testing.T) {
+func TestAuth_AppTokenHasNoIdempotencyGuard(t *testing.T) {
 	store := &fakeIdemStore{}
-	a := idemScopedAuthn{scopedAuthn: appToken(model.TokenScopeWrite, notesOrigin), store: store}
+	a := idemScopedAuthn{scopedAuthn: appToken(allApp, notesOrigin), store: store}
 	calls := 0
 	for range 2 {
 		rec := serveIdem(t, a, http.MethodPost, "/api/v1/transaction/create-transaction", idemKey, func(w http.ResponseWriter, r *http.Request) {

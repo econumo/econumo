@@ -3601,8 +3601,6 @@
       "official": "Official",
       "from": "From {host}",
       "unverified": "Installed by its address. Econumo doesn't check what this app does.",
-      "readAccess": "It will be able to read your accounts, transactions, categories, tags, labels, currencies and your profile. It can't change anything.",
-      "writeAccess": "It will be able to read your data, add, change and delete transactions, comment on budgets and import files. An import can add accounts, categories, payees, tags and labels. It can't edit or delete your existing accounts, categories or budgets, or change your settings.",
       "allow": "Allow",
       "install": "Install",
       "notNow": "Not now",
@@ -3622,7 +3620,6 @@
       "available": "Available apps",
       "install": "Install",
       "official": "Official",
-      "approvedByOperator": "Installed for you by the server administrator.",
       "drag": "Drag to reorder",
       "address": {
         "installCustom": "Install a custom app",
@@ -3639,9 +3636,6 @@
     },
     "app": {
       "access": "Access",
-      "readAccess": "Read your data",
-      "writeAccess": "Read and change your data",
-      "notifyAccess": "Send you notifications",
       "uninstall": "Uninstall",
       "uninstallConfirm": "{name} will lose access to your Econumo data and leave the menu.",
       "checkUpdates": "Check for updates",
@@ -3652,6 +3646,18 @@
       "notifyDot": "Show a dot on the icon",
       "notifyDotHint": "The dot stays while the app has notifications waiting.",
       "notifyFailed": "Couldn't save. Try again."
+    },
+    "permission": {
+      "read": "Read your data",
+      "readHint": "It will see your accounts, transactions, budgets, plans, reports, categories, tags, payees, labels, debts, recurring payments, import history, your profile and settings, and who you share accounts with.",
+      "readOnly": "It can't change anything.",
+      "write": "Add and change transactions",
+      "writeHint": "It will be able to add, change and delete transactions and comment on budgets. It can't edit your accounts, categories or budgets, or change your settings.",
+      "import": "Import data",
+      "importHint": "It will be able to import files and bank transactions. An import can add accounts, categories, payees, tags and labels.",
+      "notifications": "Send you notifications",
+      "optional": "Optional",
+      "saveFailed": "Couldn't save. Try again."
     },
     "connected": {
       "embedded": "Opens inside Econumo"

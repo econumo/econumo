@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { hydrate, IsRestoringProvider, onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios'
-import { approveApp, getAppList, installApp, issueAppCode, setAppNotifications } from '@/api/apps'
+import { approveApp, getAppList, installApp, issueAppCode, setAppNotifications, setAppPermissions } from '@/api/apps'
 import type { AppDto, IssueAppCodeResultDto } from '@/api/dto/apps'
 import { queryKeys, TEN_MINUTES } from '@/app/queryKeys'
 import { writeConfig } from '@/features/appLock/config'
@@ -26,8 +26,8 @@ const C1 = 'a'.repeat(43)
 
 const app: AppDto = {
   id: ID, name: 'Splitter', description: 'Split bills.', logo: '', icon: 'apps', origin: 'https://app.test', page: '/embed',
-  website: '', access: 'read', notifications: false, launcherText: '', isGlobal: true,
-  isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationsGranted: false, notificationSettings: { send: true, dot: true }, hasNotifications: false,
+  website: '', permissions: ['read'], granted: ['read'], launcherText: '', isGlobal: true,
+  isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true }, hasNotifications: false,
 }
 
 let compact = false
@@ -401,7 +401,7 @@ test('approving after a not_approved refusal brings a new frame back', async () 
   const allow = await screen.findByRole('button', { name: 'Allow' })
   pointerMove(4)
   await userEvent.click(allow)
-  expect(approveApp).toHaveBeenCalledWith({ id: ID, origin: app.origin, access: app.access, notifications: app.notifications })
+  expect(approveApp).toHaveBeenCalledWith({ id: ID, origin: app.origin, permissions: app.permissions, grant: [] })
   const next = await findFrame()
   expect(next).not.toBe(iframe)
   expect(screen.queryByText('Open an app in Econumo')).not.toBeInTheDocument()
@@ -511,7 +511,7 @@ test('the list refetch without the app (uninstalled in another tab) removes the 
   expect(frameEl()).toBeNull()
 })
 
-test('a refetch with isApproved false, or a changed origin or access, removes the live iframe', async () => {
+test('a refetch with isApproved false, or a changed origin or permissions, removes the live iframe', async () => {
   const { client } = renderPage()
   let iframe = await findFrame()
   await refetchApps(client, [{ ...app, isApproved: false }])
@@ -525,22 +525,28 @@ test('a refetch with isApproved false, or a changed origin or access, removes th
   expect(frameEl()!.getAttribute('src')).toBe('https://moved.test/embed')
 
   iframe = frameEl()!
-  await refetchApps(client, [{ ...app, origin: 'https://moved.test', access: 'write' }])
+  await refetchApps(client, [{ ...app, origin: 'https://moved.test', permissions: ['read', 'write'], granted: ['read', 'write'] }])
   await waitFor(() => expect(iframe).not.toBeInTheDocument())
   expect(frameEl()).not.toBeNull()
 })
 
-test('a refetch with changed notifications or page path remounts the frame; a new name does not', async () => {
+test('a refetch with changed grants or page path remounts the frame; a new name or an equal list does not', async () => {
   const { client } = renderPage()
   let iframe = await findFrame()
   await refetchApps(client, [{ ...app, name: 'Renamed' }])
   expect(await screen.findByText('Renamed')).toBeInTheDocument()
   expect(frameEl()).toBe(iframe)
 
-  await refetchApps(client, [{ ...app, notifications: true }])
+  await refetchApps(client, [{ ...app, permissions: ['read'], granted: ['read'] }])
+  expect(frameEl()).toBe(iframe)
+
+  await refetchApps(client, [{ ...app, permissions: ['read', 'notifications'], granted: ['read', 'notifications'] }])
   await waitFor(() => expect(iframe).not.toBeInTheDocument())
   iframe = frameEl()!
-  await refetchApps(client, [{ ...app, notifications: true, page: '/home' }])
+  await refetchApps(client, [{ ...app, permissions: ['read', 'notifications'], granted: ['read'] }])
+  await waitFor(() => expect(iframe).not.toBeInTheDocument())
+  iframe = frameEl()!
+  await refetchApps(client, [{ ...app, permissions: ['read', 'notifications'], granted: ['read'], page: '/home' }])
   await waitFor(() => expect(iframe).not.toBeInTheDocument())
   expect(frameEl()!.getAttribute('src')).toBe('https://app.test/home')
 })
@@ -731,7 +737,7 @@ describe('the settings popup inside the app', () => {
   })
 
   test('Save in the popup posts the changed switch and steps back, leaving the app where it was', async () => {
-    const notifier = { ...app, notifications: true, notificationsGranted: true }
+    const notifier: AppDto = { ...app, permissions: ['read', 'notifications'], granted: ['read', 'notifications'] }
     vi.mocked(getAppList).mockResolvedValue([notifier])
     vi.mocked(setAppNotifications).mockReset().mockImplementation(async ({ send, dot }) => ({ ...notifier, notificationSettings: { send, dot } }))
     const { router } = renderPage()
@@ -746,6 +752,66 @@ describe('the settings popup inside the app', () => {
     expect(setAppNotifications).toHaveBeenCalledWith({ id: ID, send: false, dot: true })
     expect(router.state.location.search).toBe('')
     expect(frameEl()).toBe(iframe)
+  })
+
+  describe('a permission switched in the popup', () => {
+    const NOTIFY: AppDto['permissions'] = ['read', 'notifications']
+    let stored: AppDto
+
+    beforeEach(() => {
+      stored = { ...app, permissions: NOTIFY, granted: ['read'] }
+      vi.mocked(getAppList).mockImplementation(() => Promise.resolve([stored]))
+      vi.mocked(setAppPermissions).mockReset().mockImplementation(async ({ grant }) => {
+        stored = { ...stored, granted: ['read', ...grant] }
+        return stored
+      })
+    })
+
+    async function toggle(dialog: HTMLElement) {
+      const sw = await within(dialog).findByRole('switch', { name: 'Send you notifications' })
+      await waitFor(() => expect(sw).toBeEnabled())
+      const calls = vi.mocked(setAppPermissions).mock.calls.length
+      await userEvent.click(sw)
+      await waitFor(() => expect(setAppPermissions).toHaveBeenCalledTimes(calls + 1))
+      await waitFor(() => expect(sw).toBeEnabled())
+    }
+
+    test('restarts the frame only when the popup closes, and init then carries the new grant', async () => {
+      const { router } = renderPage()
+      const { iframe, post } = await readyFrame()
+      expect(post.mock.calls[0][0]).toMatchObject({ type: 'init', permissions: ['read'] })
+      await userEvent.click(screen.getByRole('button', { name: 'App settings' }))
+      const dialog = await screen.findByRole('dialog')
+      await toggle(dialog)
+      expect(await within(dialog).findByRole('group', { name: 'Notifications' })).toBeInTheDocument()
+      expect(frameEl()).toBe(iframe)
+      await act(() => router.navigate(-1))
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      await waitFor(() => expect(iframe).not.toBeInTheDocument())
+      const next = await findFrame()
+      const nextPost = vi.spyOn(next.contentWindow!, 'postMessage').mockImplementation(() => {})
+      fromFrame({ type: 'ready' }, next)
+      expect(nextPost.mock.calls[0][0]).toMatchObject({ type: 'init', permissions: ['read', 'notifications'] })
+    })
+
+    test('switched off and on again before closing, the frame stays and an authorization in flight completes', async () => {
+      const { router } = renderPage()
+      const { iframe, post } = await readyFrame()
+      fromFrame({ type: 'authorize', codeChallenge: C1 }, iframe)
+      await waitFor(() => expect(codes).toHaveLength(1))
+      await userEvent.click(screen.getByRole('button', { name: 'App settings' }))
+      const dialog = await screen.findByRole('dialog')
+      await toggle(dialog)
+      await toggle(dialog)
+      expect(setAppPermissions).toHaveBeenLastCalledWith({ id: ID, permissions: NOTIFY, grant: [] })
+      await act(async () => {
+        codes[0].resolve({ code: 'k' })
+      })
+      await waitFor(() => expect(post).toHaveBeenLastCalledWith({ econumo: 1, type: 'code', codeChallenge: C1, code: 'k' }, 'https://app.test'))
+      await act(() => router.navigate(-1))
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      expect(frameEl()).toBe(iframe)
+    })
   })
 
   test('a link with settings=1 opens the popup; closing it replaces the entry', async () => {

@@ -105,21 +105,21 @@ func (s *Service) ownApp(ctx context.Context, userID, clientID vo.Id) (*model.OA
 
 func (s *Service) appView(c model.OAuthClient, logo *model.AppLogo, in *model.OAuthAppInstall, lang string) model.AppView {
 	m := c.App.Manifest
-	perms := m.Permissions(c.App.Origin)
+	perms := m.Asks(c.App.Origin)
 	v := model.AppView{
 		ID: c.ID.String(), Name: m.LocalizedName(lang), Description: m.LocalizedDescription(lang), Icon: m.Icon,
-		Origin: c.App.Origin, Page: m.Page, Website: m.Website, Access: string(m.Access),
-		Notifications: m.Notifications, IsGlobal: c.IsGlobal, IsInstalled: true,
+		Origin: c.App.Origin, Page: m.Page, Website: m.Website, Permissions: perms.Requested.Names(),
+		Granted: []string{}, IsGlobal: c.IsGlobal, IsInstalled: true,
 		IsApproved:           in.Covers(perms),
 		NotificationSettings: model.AppNotificationSettings{Send: true, Dot: true},
 		NotForServer:         s.excluded(&c),
 	}
 	if v.IsApproved {
-		v.ApprovedByOperator, v.NotificationsGranted = in.ApprovedByOperator, in.Approved.Notifications
+		v.ApprovedByOperator, v.Granted = in.ApprovedByOperator, in.Granted.Names()
 	} else if p := operatorApproval(&c, in); p != nil {
 		// Shown as approved before the first launch stores it (issue-app-code
 		// or set-app-notifications): a read never writes.
-		v.IsApproved, v.ApprovedByOperator, v.NotificationsGranted = true, true, p.NotificationsGranted
+		v.IsApproved, v.ApprovedByOperator, v.Granted = true, true, p.Granted.Names()
 	}
 	if logo != nil {
 		v.Logo = logo.DataURL()
@@ -237,7 +237,7 @@ func (s *Service) ListUserApps(ctx context.Context, userID, tokenID vo.Id) ([]mo
 }
 
 func (s *Service) PreviewApp(ctx context.Context, userID, tokenID vo.Id, req model.PreviewAppRequest) (model.AppPreviewResult, error) {
-	if err := s.userURLFieldError("url", req.URL, false, ""); err != nil {
+	if err := s.userURLFieldError("url", req.URL, false, nil, nil); err != nil {
 		return model.AppPreviewResult{}, err
 	}
 	if err := s.appRoute(ctx, userID, tokenID); err != nil {
@@ -249,7 +249,7 @@ func (s *Service) PreviewApp(ctx context.Context, userID, tokenID vo.Id, req mod
 	}
 	lang, m := reqctx.Language(ctx), fetched.Manifest
 	res := model.AppPreviewResult{Origin: origin, Name: m.LocalizedName(lang), Description: m.LocalizedDescription(lang),
-		Icon: m.Icon, Website: m.Website, Access: string(m.Access), Notifications: m.Notifications}
+		Icon: m.Icon, Website: m.Website, Permissions: m.Asks(origin).Requested.Names()}
 	if fetched.Logo != nil {
 		res.Logo = fetched.Logo.DataURL()
 	}
@@ -268,7 +268,7 @@ func (s *Service) PreviewApp(ctx context.Context, userID, tokenID vo.Id, req mod
 // user was shown, compared against what is fetched now.
 func (s *Service) InstallApp(ctx context.Context, userID, tokenID vo.Id, req model.InstallAppRequest) (model.AppView, error) {
 	if strings.TrimSpace(req.ID) == "" {
-		if err := s.userURLFieldError("url", req.URL, true, req.Access); err != nil {
+		if err := s.userURLFieldError("url", req.URL, true, req.Permissions, req.Grant); err != nil {
 			return model.AppView{}, err
 		}
 	}
@@ -287,9 +287,10 @@ func (s *Service) InstallApp(ctx context.Context, userID, tokenID vo.Id, req mod
 	if err != nil {
 		return model.AppView{}, err
 	}
-	perms := fetched.Manifest.Permissions(origin)
-	if perms != (model.AppPermissions{Origin: origin, Access: model.TokenScope(req.Access), Notifications: req.Notifications}) {
-		return model.AppView{}, manifestChanged()
+	perms := fetched.Manifest.Asks(origin)
+	granted, err := approvalFor(perms, req.Permissions, req.Grant)
+	if err != nil {
+		return model.AppView{}, err
 	}
 	var existing *model.OAuthClient
 	if existing, err = s.existingApp(ctx, userID, origin); err != nil {
@@ -311,7 +312,7 @@ func (s *Service) InstallApp(ctx context.Context, userID, tokenID vo.Id, req mod
 			if n >= model.AppOrderMax {
 				return coded("You have reached the limit of installed apps. Uninstall one to add another.", errs.CodeAuthServerTooManyApps)
 			}
-			if id, err = s.insertUserApp(ctx, userID, origin, fetched, perms, req.NotificationsAcknowledged); err != nil {
+			if id, err = s.insertUserApp(ctx, userID, origin, fetched, perms, granted); err != nil {
 				return err
 			}
 			s.appOriginsChanged(ctx)
@@ -333,7 +334,7 @@ func (s *Service) InstallApp(ctx context.Context, userID, tokenID vo.Id, req mod
 	return s.viewApp(ctx, userID, id)
 }
 
-func (s *Service) insertUserApp(ctx context.Context, userID vo.Id, origin string, fetched model.FetchedApp, perms model.AppPermissions, acknowledged bool) (vo.Id, error) {
+func (s *Service) insertUserApp(ctx context.Context, userID vo.Id, origin string, fetched model.FetchedApp, perms model.AppPermissions, granted model.PermissionSet) (vo.Id, error) {
 	now := s.clock.Now().UTC()
 	c := model.OAuthClient{ID: vo.NewId(), Name: fetched.Manifest.Name, RedirectURIs: []string{origin}, CreatedAt: now,
 		LastUsedAt: &now, OwnerUserID: &userID}
@@ -346,20 +347,26 @@ func (s *Service) insertUserApp(ctx context.Context, userID vo.Id, origin string
 	if _, err := s.repo.SetClientApp(ctx, c.ID, storedApp(origin, fetched, now), fetched.Logo, false); err != nil {
 		return vo.Id{}, err
 	}
-	return c.ID, s.repo.UpsertApprovedInstall(ctx, newApproval(userID, c.ID, grantedPermissions(perms, acknowledged), now))
+	return c.ID, s.repo.UpsertApprovedInstall(ctx, newApproval(userID, c.ID, perms, granted, now))
 }
 
-// grantedPermissions is what an approval stores: notifications only when the
-// screen showed that the app may notify.
-func grantedPermissions(want model.AppPermissions, acknowledged bool) model.AppPermissions {
-	want.Notifications = want.Notifications && acknowledged
-	return want
+// approvalFor checks a consent against what the manifest asks now: the list the
+// screen showed must still be the manifest's (manifest_changed otherwise, as for
+// a list that does not parse), and grant may switch on only optional names it
+// lists. It returns what the approval grants.
+func approvalFor(asks model.AppPermissions, shown, grant []string) (model.PermissionSet, error) {
+	requested, err := model.ParseRequestedPermissions(shown)
+	if err != nil || requested != asks.Requested {
+		return "", manifestChanged()
+	}
+	return model.AppGrant(requested, grant)
 }
 
-func newApproval(userID, clientID vo.Id, perms model.AppPermissions, now time.Time) *model.OAuthAppInstall {
+func newApproval(userID, clientID vo.Id, perms model.AppPermissions, granted model.PermissionSet, now time.Time) *model.OAuthAppInstall {
 	approval, since := vo.NewId(), now.Truncate(time.Second)
 	return &model.OAuthAppInstall{UserID: userID, ClientID: clientID, State: model.AppInstallApproved,
-		Approved: &perms, ApprovalID: &approval, ApprovedAt: &now, NotifySendSince: &since, CreatedAt: now, UpdatedAt: now}
+		Approved: &perms, Granted: granted, ApprovalID: &approval, ApprovedAt: &now, NotifySendSince: &since,
+		CreatedAt: now, UpdatedAt: now}
 }
 
 func (s *Service) putBackGlobal(ctx context.Context, userID, tokenID, id vo.Id) error {
@@ -480,9 +487,9 @@ func (s *Service) UninstallApp(ctx context.Context, userID, tokenID vo.Id, req m
 // ApproveApp records the user's consent to the snapshot they were shown. It
 // holds the client's share lock, so an invalidation either runs before and the
 // snapshot no longer matches, or runs after and drops this approval too. A
-// readonly user may approve either access: approving changes no data.
+// readonly user may approve any permissions: approving changes no data.
 func (s *Service) ApproveApp(ctx context.Context, userID, tokenID vo.Id, req model.ApproveAppRequest) (model.AppView, error) {
-	if err := s.userURLFieldError("origin", req.Origin, true, req.Access); err != nil {
+	if err := s.userURLFieldError("origin", req.Origin, true, req.Permissions, req.Grant); err != nil {
 		return model.AppView{}, err
 	}
 	if err := s.appRoute(ctx, userID, tokenID); err != nil {
@@ -494,7 +501,6 @@ func (s *Service) ApproveApp(ctx context.Context, userID, tokenID vo.Id, req mod
 	if err != nil {
 		return model.AppView{}, manifestChanged()
 	}
-	want := model.AppPermissions{Origin: origin, Access: model.TokenScope(req.Access), Notifications: req.Notifications}
 	err = s.tx.WithTx(ctx, func(ctx context.Context) error {
 		if _, err := s.lockLiveSession(ctx, userID, tokenID); err != nil {
 			return err
@@ -519,28 +525,51 @@ func (s *Service) ApproveApp(ctx context.Context, userID, tokenID vo.Id, req mod
 		if s.excluded(c) {
 			return appNotForServer()
 		}
-		if c.App.Manifest.Permissions(c.App.Origin) != want {
+		asks := c.App.Manifest.Asks(c.App.Origin)
+		if asks.Origin != origin {
 			return manifestChanged()
 		}
-		// Already consented to everything the manifest asks: a stale tab
-		// without the acknowledgement must not downgrade it.
-		if in.IsApprovedFor(want) {
-			return nil
+		granted, err := approvalFor(asks, req.Permissions, req.Grant)
+		if err != nil {
+			return err
 		}
-		stored := grantedPermissions(want, req.NotificationsAcknowledged)
-		// A screen that never sends the acknowledgement mints one approval, not one per click.
-		if in.IsApprovedFor(stored) {
+		// The same consent again mints no new approval, one click or many.
+		if in.Covers(asks) && in.Granted == granted {
 			return nil
 		}
 		if err := s.dropAppNotifications(ctx, id, &userID); err != nil {
 			return err
 		}
-		return s.repo.UpsertApprovedInstall(ctx, newApproval(userID, id, stored, s.clock.Now().UTC()))
+		if in != nil && in.ApprovalID != nil {
+			if err := s.revokeUserAppGrants(ctx, userID, id); err != nil {
+				return err
+			}
+		}
+		return s.repo.UpsertApprovedInstall(ctx, newApproval(userID, id, asks, granted, s.clock.Now().UTC()))
 	})
 	if err != nil {
 		return model.AppView{}, err
 	}
 	return s.viewApp(ctx, userID, id)
+}
+
+// revokeUserAppGrants revokes the user's app grants of the client before a new
+// approval replaces the one they are bound to: they could no longer act, but
+// would stay listed in Connected apps and counted against the user's grant cap
+// until idle. Redirect-flow grants are not bound to an approval and stay.
+func (s *Service) revokeUserAppGrants(ctx context.Context, userID, clientID vo.Id) error {
+	grants, err := s.repo.ListUnrevokedGrants(ctx, userID)
+	if err != nil {
+		return err
+	}
+	var app []model.OAuthGrant
+	for _, g := range grants {
+		if g.Grant.ClientID.Equal(clientID) && g.Grant.Scope == model.TokenScopeApp {
+			app = append(app, g.Grant)
+		}
+	}
+	_, err = s.revokeGrants(ctx, clientID, &userID, app, s.clock.Now())
+	return err
 }
 
 // SetAppOrder drops the ids of apps the user does not see.

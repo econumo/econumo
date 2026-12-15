@@ -36,8 +36,8 @@ const embedded = [
 
 const plannerApp: AppDto = {
   id: 'app1', name: 'Planner', description: '', logo: '', icon: 'apps', origin: 'https://planner.example.test',
-  page: '/', website: '', access: 'write', notifications: false, launcherText: '',
-  isGlobal: true, isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationsGranted: false, notificationSettings: { send: true, dot: true }, hasNotifications: false,
+  page: '/', website: '', permissions: ['read', 'write', 'import'], granted: ['read', 'write', 'import'], launcherText: '',
+  isGlobal: true, isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true }, hasNotifications: false,
 }
 
 function renderPage() {
@@ -194,7 +194,7 @@ test('Uninstall confirms and calls uninstall-app with the client id, not a grant
   await waitFor(() => expect(uninstallApp).toHaveBeenCalledWith('app1'))
   expect(uninstallApp).toHaveBeenCalledTimes(1)
   expect(revokeConnectedApp).not.toHaveBeenCalled()
-  await waitFor(() => expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_UNINSTALL, { global: true, access: 'write' }))
+  await waitFor(() => expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_UNINSTALL, { global: true, permissions: 'read write import' }))
   await waitFor(() => expect(screen.queryByTestId('connected-app-client-app1')).not.toBeInTheDocument())
   expect(getConnectedApps).toHaveBeenCalledTimes(2)
   expect(getAppList).toHaveBeenCalledTimes(2)

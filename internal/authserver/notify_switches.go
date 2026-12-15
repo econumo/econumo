@@ -47,7 +47,7 @@ func (s *Service) SetAppNotifySwitches(ctx context.Context, userID, tokenID vo.I
 				return err
 			}
 		}
-		if in == nil || !in.Covers(c.App.Manifest.Permissions(c.App.Origin)) {
+		if in == nil || !in.Covers(c.App.Manifest.Asks(c.App.Origin)) {
 			return appNotApproved()
 		}
 		if !notifyApproved(in) {

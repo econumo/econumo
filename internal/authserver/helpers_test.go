@@ -3,6 +3,7 @@ package authserver
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -160,4 +161,14 @@ func authReq(clientID string) model.AuthorizationRequest {
 func hasCode(err error, code string) bool {
 	v, ok := errs.AsValidation(err)
 	return ok && v.MsgCode == code
+}
+
+var notificationsGrant = []model.Permission{model.PermissionNotifications}
+
+func grantsNotifications(v *model.AppView) bool {
+	return slices.Contains(v.Granted, string(model.PermissionNotifications))
+}
+
+func asksNotifications(v *model.AppView) bool {
+	return slices.Contains(v.Permissions, string(model.PermissionNotifications))
 }

@@ -80,13 +80,13 @@ func (s *Service) IssueAppCode(ctx context.Context, userID, tokenID vo.Id, req m
 			}
 		}
 		if in == nil || in.ApprovalID == nil || in.Approved == nil || in.Approved.Origin != req.Origin ||
-			!in.Covers(c.App.Manifest.Permissions(c.App.Origin)) {
+			!in.Covers(c.App.Manifest.Asks(c.App.Origin)) {
 			return appNotApproved()
 		}
 		now := s.clock.Now().UTC()
 		return s.repo.InsertCode(ctx, &model.OAuthAuthorizationCode{
 			CodeHash: hash, ClientID: id, UserID: userID, RedirectURI: in.Approved.Origin, CodeChallenge: req.CodeChallenge,
-			Resource: s.ResourceURL(), Scope: in.Approved.Access, CredentialsGeneration: gen, CreatedAt: now,
+			Resource: s.ResourceURL(), Scope: model.TokenScopeApp, CredentialsGeneration: gen, CreatedAt: now,
 			ExpiresAt: now.Add(CodeTTL), ApprovalID: in.ApprovalID,
 		})
 	})

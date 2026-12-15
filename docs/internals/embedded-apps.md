@@ -3,7 +3,8 @@
 An OAuth client with an app URL, shown inside Econumo in a frame: server rules, the three
 `ECONUMO_APPS*` switches, app notifications and the SPA side. Fuller sources: spec
 `2026-11-29-embedded-apps-design.md` (app notifications: its section "App notification rules"),
-guide `docs/apps.md`. The OAuth server underneath is in `mcp-oauth-server.md`, the record of
+spec `2026-12-13-app-permissions-and-ai-design.md` (the permission list; only its part 1 is
+built), guide `docs/apps.md`. The OAuth server underneath is in `mcp-oauth-server.md`, the record of
 what apps did in `audit-log.md`.
 
 ## Server
@@ -24,8 +25,18 @@ unless `ECONUMO_APPS=true` (see Configuration switches below).
   and closes an installed app while keeping it listed (tokens 401, codes/refreshes refused,
   notifications held and hidden; CORS and refreshes unchanged), read from the derived
   `oauth_apps.issuers` column; nothing is deleted.
+- Permissions (`model.Permission`): the manifest's `permissions` list of `read` (required in
+  every manifest), `write`, `import`, `notifications`; an unknown name, a repeat or no `read`
+  makes the manifest invalid. `read`, `write`, `import` are required (all or nothing at
+  approval), `notifications` is optional (off by default on the consent, switchable later).
+  Stored as `model.PermissionSet`, the names sorted and space-joined. An approval covers the
+  live manifest (`model.covered`, the one rule of the user's and the operator's approval) only
+  when origin and requested set are equal, every required name is granted and nothing
+  unrequested is. Any change of the manifest's list, an optional name included, is a
+  permission change.
 - `oauth_app_installs`: one row per (user, client), `approved` (the approved permission
-  snapshot = origin + `access` + `notifications`, and a fresh UUIDv7 `approval_id`),
+  snapshot = origin + `requested_permissions`, what was granted in `granted_permissions`,
+  and a fresh UUIDv7 `approval_id`),
   `uninstalled` or `consent_required` (an approval taken away by revoke, `app:disconnect --user`,
   reclaim, deactivate or deletion mark, or a reinstall: never covered by the operator's
   approval again). Checks read the stored snapshot, never the live manifest. A change of an
@@ -34,11 +45,13 @@ unless `ECONUMO_APPS=true` (see Configuration switches below).
   tokens in one transaction, users locked in id order, then the client. Attaching an app URL
   to a client that had none revokes nothing.
 - `app:preinstall <id> [--notifications] | --off`: the operator's approval of a global
-  fetched app for every user with NO install row (later users too), stored on `oauth_apps`,
-  created only by that command. `get-app-list` projects it (`approvedByOperator`,
-  `notificationsGranted`) and writes nothing; `issue-app-code` and `set-app-notifications`
-  store the row (`approved_by_operator`, granted permissions; `OAuthAppInstall.Covers`) under
-  the user lock then the client share lock. A permission-changing refresh or `--app-url`, and
+  fetched app for every user with NO install row (later users too), stored on `oauth_apps`
+  as the same two sets (every required name granted, `notifications` only with the flag and
+  only when requested), created only by that command. `get-app-list` projects it
+  (`approvedByOperator`, `permissions`, `granted`) and writes nothing; `issue-app-code`,
+  `set-app-notifications` and `set-app-permissions` store the row (`approved_by_operator`,
+  granted permissions; `OAuthAppInstall.Covers`) under the user lock then the client share
+  lock. A permission-changing refresh or `--app-url`, and
   a full `app:disconnect`, clear it; `--off` is prospective.
 - User deletion: the mark drops the user's app notifications (`DeleteForUser`), approvals,
   codes and grants (`RevokeAllForUser`); the wipe deletes the apps the user owns (installed by
@@ -47,32 +60,59 @@ unless `ECONUMO_APPS=true` (see Configuration switches below).
   (`DeleteForUserWipe`, every kind); the rest of the user's install rows go with the user-row
   cascade. Audit log rows (`audit_events`) of other users are kept.
 - Silent sign-in: `issue-app-code` (its caller sends no `Idempotency-Key`: the server exempts
-  nothing, and a replay must return a code) mints a code bound to the approved origin and
-  `approval_id`; the exchange refuses a code whose approval is no longer current. Every app
+  nothing, and a replay must return a code) mints a code of scope `app` bound to the approved
+  origin and `approval_id`; the grant keeps that `approval_id` (`oauth_grants.approval_id`:
+  set means an app grant, NULL a redirect-flow one). The exchange refuses a code whose
+  approval is no longer current, the gate admits an app token only while its grant's
+  `approval_id` is the install's current one (`GrantApp.Current`; else the frozen 401), and
+  the refresh answers `invalid_grant` then. An `approve-app` that mints a new `approval_id`
+  revokes the user's app grants of that client in its transaction (redirect-flow grants
+  stay), so they leave Connected apps and the grant cap at once. The granted set is read from the install row on
+  every request, so `set-app-permissions` acts at once with no new token. Every session app
   route takes only a live `session` token (`IsLiveSession`, checked before the
-  disabled-server check), except `set-app-launcher`, which takes the app's own token.
+  disabled-server check); the three app-only routes take only an app grant's token.
+- Optional permissions: `set-app-permissions` (`{id, permissions, grant}`: the list the
+  screen showed, refused as changed when it is not the manifest's; `grant` the optional
+  names on) under the user lock then the client share lock materializes the row from an
+  operator approval if needed, keeps the `approval_id` and the tokens, and only changes
+  `granted_permissions`. Withdrawing `notifications` deletes the app's deliveries then
+  notifications for the user; granting it again turns both switches on with
+  `notify_send_since` the next second. Allowed for a read-only account.
 - Routes: every app-specific route is in the path module `/api/v1/apps/` (swagger tag `Apps`;
   no Go package of its own: handlers stay in `authserver/api` and `notification/api`). The
   module's session-only routes are the SPA's app management (`get-app-list`, `preview-app`,
   `install-app`, `update-app`, `uninstall-app`, `approve-app`, `set-app-order`,
-  `set-app-notifications`, `issue-app-code`, `get-app-notification-list`); the only ones an app's own token may call are
+  `set-app-notifications`, `set-app-permissions`, `issue-app-code`,
+  `get-app-notification-list`); the only ones an app's own token may call are
   `set-app-launcher`, `send-app-notification` and `clear-app-notification`. A new app-only
   route goes there too. The audit log's list route is outside the module
   (`GET /api/v1/audit/get-audit-event-list`, see `audit-log.md`). The OAuth server's consent
   and connections
   (`get-authorization-request`, `approve-authorization`, `decline-authorization`,
   `get-connected-app-list`, `revoke-connected-app`) stay in `/api/v1/authserver/`.
-- Scope `write` (OAuth only, never a PAT) is admitted only on routes `middleware.AppAccessRoutes`
-  allows: reads, transaction and budget-comment writes, and the import routes that bring data in
-  (CSV import, import/retry a queued event, `reimport-link`); no structure, settings, recurring,
-  rule or suggestion write (`tokenOnly` keeps those routes' activity wording for personal
-  tokens; a CSV import still creates the accounts, categories, payees, tags and labels its rows
-  name), no account-security, sharing, billing or authserver route, and no
-  `apps/` route but `send-app-notification` and `clear-app-notification` (`set-app-launcher`
-  is listed as denied and admitted by its own exception, for read tokens too). Every new
-  `/api/v1` route must be classified there (guard
+- Scope `app` (OAuth only, never a PAT; `write` is no longer minted) is admitted by
+  `middleware.AppAccessRoutes`, the one route table (entries carry `Permission`, `AppOnly`,
+  `RedirectRead`, `LapsedOK` and the audit action): on a route whose `Permission` is in the
+  grant's set, and as a `POST` on the `AppOnly` routes. `read` is every app-allowed read, the
+  connection list included; `write` the transaction and budget-comment writes; `import` the
+  CSV import, import/retry a queued event and `reimport-link` (a CSV import still creates the
+  accounts, categories, payees, tags and labels its rows name). No structure, settings,
+  recurring, rule or suggestion write (`tokenOnly` keeps those routes' activity wording for
+  personal tokens), no account-security, sharing, billing or authserver route. `AppOnly`
+  (`set-app-launcher`, no permission; `send-app-notification` and `clear-app-notification`,
+  whose handlers check `notifications` and answer the coded
+  `authserver.app_notifications_not_approved`) admits any app grant and nothing else: a
+  session, a `full` PAT, an `mcp` or a redirect-flow `read` token gets the frozen 401.
+  Every new `/api/v1` route must be classified there (guard
   `internal/test/apiparity/app_access_guard_test.go`). An app token with an `Origin` header
   other than its app's gets the frozen 401.
+- Migrations `20261222000000` (the permission columns of `oauth_app_installs` and
+  `oauth_apps`, stored manifests rewritten to `permissions`, every approval reset to
+  `consent_required`, every operator approval cleared, app notifications deleted) and
+  `20261223000000` (scope `app`, `oauth_grants.approval_id`) both revoke the grants, codes
+  and tokens of embeddable clients, except `mcp` ones (the embedded flow never minted `mcp`;
+  a client given an app URL keeps its redirect-flow MCP connections): apps were never on in
+  a release.
 - CORS: only while the OAuth server is enabled, `/api/v1/` answers every embeddable client's
   origin like an `ECONUMO_CORS_ALLOW_ORIGIN` entry; the set (`authserver.AppOriginCache`)
   reloads at most once a minute with a 5 s limit and fails closed; an install or uninstall
@@ -117,14 +157,14 @@ unless `ECONUMO_APPS=true` (see Configuration switches below).
 **App notifications** (owned by `notification`; spec section "App notification rules",
 migration `20261218000000`; guide `docs/apps.md` Notifications):
 
-- Routes: `apps/send-app-notification` and `apps/clear-app-notification` take only the
-  embedded app's own `read`/`write` token (explicit exception in the auth gate, not
-  `ReadScopePaths`), are app-allowed and readonly-allowed, ignore `Idempotency-Key`, and
+- Routes: `apps/send-app-notification` and `apps/clear-app-notification` take only an app
+  grant's token (`AppOnly` in the route table), are readonly-allowed (`LapsedOK`), ignore `Idempotency-Key`, and
   answer the same empty success whatever happened. Their own limiter (20 sends / 120 clears
   per user and app per sliding minute) is charged in the handler BEFORE the body is
   decoded. `apps/get-app-notification-list`, `apps/set-app-notifications` and dismissal
   of an app row need a live session; `get-notification-list` never returns app rows.
-- Consent: only a snapshot approved with `notificationsAcknowledged` grants notifications;
+- Consent: only an approval whose `granted_permissions` has `notifications` grants them
+  (left off at approval, or switched off with `set-app-permissions`: the coded refusal);
   checks read the install, per user and app, not per grant. Switches `notify_send`/`notify_dot` (both on at each approval); Send off
   skips pending deliveries (`error_kind` `off`); `notify_send_since` (a whole second set in
   Go) means no backlog: a row activated before it never goes out externally. Both off

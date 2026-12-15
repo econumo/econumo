@@ -135,14 +135,14 @@ func (s *Service) normalizeUserOrigin(raw string) (string, error) {
 
 // userURLFieldError answers what the request's Validate left to the service
 // for an address that needs ECONUMO_APPS_ALLOW_HTTP: the address error while
-// the switch is off, else the access error. Preview has no access field
-// (access "" with checkAccess false).
-func (s *Service) userURLFieldError(key, raw string, checkAccess bool, access string) error {
+// the switch is off, else the grant error. Preview has no grant (checkGrant
+// false).
+func (s *Service) userURLFieldError(key, raw string, checkGrant bool, permissions, grant []string) error {
 	if !s.allowHTTP {
 		return model.AppURLFieldError(key, raw)
 	}
-	if checkAccess {
-		return model.AppAccessFieldError(access)
+	if checkGrant {
+		return model.AppGrantFieldError(permissions, grant)
 	}
 	return nil
 }

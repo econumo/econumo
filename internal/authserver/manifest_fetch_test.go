@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -15,7 +16,7 @@ import (
 var pngLogo = append([]byte("\x89PNG\r\n\x1a\n"), []byte("rest of the image")...)
 
 func manifestDoc(extra string) string {
-	return `{"version":1,"name":"Notes","access":"write","page":"/app"` + extra + `}`
+	return `{"version":1,"name":"Notes","permissions":["read","write","import"],"page":"/app"` + extra + `}`
 }
 
 type appServer struct {
@@ -49,7 +50,7 @@ func TestHTTPFetcher_ReadsManifestAndPNGLogo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Origin != a.URL || got.Manifest.Name != "Notes" || got.Manifest.Access != model.TokenScopeWrite {
+	if got.Origin != a.URL || got.Manifest.Name != "Notes" || !slices.Equal(got.Manifest.Permissions, []string{"read", "write", "import"}) {
 		t.Fatalf("fetched %+v", got)
 	}
 	if got.Logo == nil || got.Logo.Type != model.AppLogoPNG || !bytes.Equal(got.Logo.Data, pngLogo) {

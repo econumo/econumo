@@ -13,8 +13,7 @@ const facts: AppApprovalFacts = {
   logo: '',
   icon: 'note',
   origin: 'https://notes.example.test',
-  access: 'read',
-  notifications: false,
+  permissions: ['read'],
   isGlobal: true,
 }
 
@@ -56,13 +55,14 @@ afterEach(async () => {
   await act(() => i18n.changeLanguage('en'))
 })
 
-test('shows name, Official for a global app, description and the read access words', () => {
+test('shows name, Official for a global app, description and the read permission words', () => {
   render(<AppApproval {...props()} />)
   expect(screen.getByText('Open an app in Econumo')).toBeInTheDocument()
   expect(screen.getByText('Notes')).toBeInTheDocument()
   expect(screen.getByText('Official')).toBeInTheDocument()
   expect(screen.getByText('Keeps notes next to your money.')).toBeInTheDocument()
-  expect(screen.getByText(/read your accounts, transactions/)).toBeInTheDocument()
+  expect(screen.getByText('Read your data')).toBeInTheDocument()
+  expect(screen.getByText(/It will see your accounts, transactions/)).toBeInTheDocument()
   expect(screen.queryByText(/Installed by its address/)).not.toBeInTheDocument()
   expect(screen.queryByText(/^From /)).not.toBeInTheDocument()
 })
@@ -75,14 +75,14 @@ function renderEmbedded(over: Partial<AppApprovalProps>) {
 }
 
 test('embedded: no heading, logo, name or source, and Not now / Allow in the given footer', () => {
-  const footer = renderEmbedded({ facts: { ...facts, notifications: true } })
+  const footer = renderEmbedded({ facts: { ...facts, permissions: ['read', 'notifications'] } })
   expect(screen.queryByText('Open an app in Econumo')).not.toBeInTheDocument()
   expect(screen.queryByText('Notes')).not.toBeInTheDocument()
   expect(screen.queryByText('Official')).not.toBeInTheDocument()
   expect(screen.queryByRole('img')).not.toBeInTheDocument()
   expect(screen.getByText('Keeps notes next to your money.')).toBeInTheDocument()
-  expect(screen.getByText(/read your accounts, transactions/)).toBeInTheDocument()
-  expect(screen.getByTestId('app-approval-notifications')).toBeInTheDocument()
+  expect(screen.getByText(/It will see your accounts, transactions/)).toBeInTheDocument()
+  expect(screen.getByTestId('app-permission-notifications')).toBeInTheDocument()
   expect(within(footer).getAllByRole('button').map((b) => b.textContent)).toEqual(['Not now', 'Allow'])
   footer.remove()
 })
@@ -101,22 +101,76 @@ test('shows "From <host>" and the unverified line for an app installed by addres
   expect(screen.queryByText('Official')).not.toBeInTheDocument()
 })
 
-test('shows the write access words for write', () => {
-  render(<AppApproval {...props({ facts: { ...facts, access: 'write' } })} />)
-  expect(screen.getByText(/add, change and delete transactions, comment on budgets and import files/)).toBeInTheDocument()
-  expect(screen.queryByText(/read your accounts/)).not.toBeInTheDocument()
+function permissionRows() {
+  return within(screen.getByRole('list', { name: 'Access' })).getAllByRole('listitem')
+}
+
+test('one row per permission, in the order read, write, import, notifications', () => {
+  render(<AppApproval {...props({ facts: { ...facts, permissions: ['notifications', 'import', 'read', 'write'] } })} />)
+  expect(permissionRows().map((row) => row.dataset.testid)).toEqual([
+    'app-permission-read', 'app-permission-write', 'app-permission-import', 'app-permission-notifications',
+  ])
+  expect(screen.getByText('Add and change transactions')).toBeInTheDocument()
+  expect(screen.getByText(/add, change and delete transactions and comment on budgets/)).toBeInTheDocument()
+  expect(screen.getByText('Import data')).toBeInTheDocument()
+  expect(screen.getByText(/import files and bank transactions/)).toBeInTheDocument()
+  expect(screen.getByTestId('app-permission-notifications')).toHaveTextContent('Send you notifications')
 })
 
-test('an app that asks for notifications shows the notifications row in the Access list', () => {
-  render(<AppApproval {...props({ facts: { ...facts, notifications: true } })} />)
-  expect(screen.getByRole('list', { name: 'Access' })).toContainElement(screen.getByTestId('app-approval-notifications'))
-  expect(screen.getByTestId('app-approval-notifications')).toHaveTextContent('Send you notifications')
+test('the optional notifications row carries a switch, off by default; required rows have none', () => {
+  render(<AppApproval {...props({ facts: { ...facts, permissions: ['read', 'notifications'] } })} />)
+  const row = screen.getByTestId('app-permission-notifications')
+  expect(row).toHaveTextContent('Optional')
+  expect(within(row).getByRole('switch', { name: 'Send you notifications' })).not.toBeChecked()
+  expect(within(screen.getByTestId('app-permission-read')).queryByRole('switch')).not.toBeInTheDocument()
 })
 
-test('an app that does not ask shows no notifications sentence', () => {
+test('an app that does not ask shows no notifications row', () => {
   render(<AppApproval {...props()} />)
-  expect(screen.queryByTestId('app-approval-notifications')).not.toBeInTheDocument()
+  expect(screen.queryByTestId('app-permission-notifications')).not.toBeInTheDocument()
   expect(screen.queryByText(/send you notifications/i)).not.toBeInTheDocument()
+})
+
+test("the can't-change sentence shows for read alone, not with write or import", () => {
+  const { rerender } = render(<AppApproval {...props()} />)
+  expect(screen.getByText("It can't change anything.")).toBeInTheDocument()
+  rerender(<AppApproval {...props({ facts: { ...facts, permissions: ['read', 'write'] } })} />)
+  expect(screen.queryByText("It can't change anything.")).not.toBeInTheDocument()
+  rerender(<AppApproval {...props({ facts: { ...facts, permissions: ['read', 'import'] } })} />)
+  expect(screen.queryByText("It can't change anything.")).not.toBeInTheDocument()
+})
+
+test('Allow passes no grant by default and the switched-on optional permission after the switch', async () => {
+  const onAllow = vi.fn()
+  const shown = { ...facts, permissions: ['read', 'notifications'] as AppApprovalFacts['permissions'] }
+  render(<AppApproval {...props({ facts: shown, onAllow })} />)
+  pointerMove(4)
+  await userEvent.click(allowButton())
+  expect(onAllow).toHaveBeenLastCalledWith(shown, { permissions: ['read', 'notifications'], grant: [] })
+  await userEvent.click(screen.getByRole('switch', { name: 'Send you notifications' }))
+  expect(allowButton()).toBeEnabled()
+  await userEvent.click(allowButton())
+  expect(onAllow).toHaveBeenLastCalledWith(shown, { permissions: ['read', 'notifications'], grant: ['notifications'] })
+})
+
+test('a name this build does not know is neither shown nor passed to onAllow', async () => {
+  const onAllow = vi.fn()
+  const shown = { ...facts, permissions: ['read', 'ai', 'notifications'] as AppApprovalFacts['permissions'] }
+  render(<AppApproval {...props({ facts: shown, onAllow })} />)
+  expect(permissionRows().map((row) => row.dataset.testid)).toEqual(['app-permission-read', 'app-permission-notifications'])
+  await userEvent.click(screen.getByRole('switch', { name: 'Send you notifications' }))
+  pointerMove(4)
+  await userEvent.click(allowButton())
+  expect(onAllow).toHaveBeenLastCalledWith(shown, { permissions: ['read', 'notifications'], grant: ['notifications'] })
+})
+
+test('a changed manifest turns a switched-on optional row off again', async () => {
+  const shown = { ...facts, permissions: ['read', 'notifications'] as AppApprovalFacts['permissions'] }
+  const { rerender } = render(<AppApproval {...props({ facts: shown })} />)
+  await userEvent.click(screen.getByRole('switch', { name: 'Send you notifications' }))
+  expect(screen.getByRole('switch', { name: 'Send you notifications' })).toBeChecked()
+  rerender(<AppApproval {...props({ facts: { ...shown, permissions: ['read', 'write', 'notifications'] } })} />)
+  expect(screen.getByRole('switch', { name: 'Send you notifications' })).not.toBeChecked()
 })
 
 test('shows the changed, readonly and error lines when asked', () => {
@@ -134,7 +188,7 @@ test('Allow is disabled until armed and passes exactly the rendered facts', asyn
   expect(allowButton()).toBeEnabled()
   await userEvent.click(allowButton())
   expect(onAllow).toHaveBeenCalledTimes(1)
-  expect(onAllow.mock.calls[0][0]).toEqual(facts)
+  expect(onAllow.mock.calls[0]).toEqual([facts, { permissions: ['read'], grant: [] }])
 })
 
 test('Allow stays disabled while pending, awaiting facts or offline', () => {
@@ -150,7 +204,7 @@ test('Allow stays disabled while pending, awaiting facts or offline', () => {
 })
 
 test.each<[string, Partial<AppApprovalFacts> | string]>([
-  ['access', { access: 'write' }],
+  ['permissions', { permissions: ['read', 'write'] }],
   ['language', 'ru'],
   ['logo', { logo: 'data:image/png;base64,QUJD' }],
   ['official status', { isGlobal: false }],
@@ -193,7 +247,7 @@ test.each<[string, Partial<AppApprovalFacts> | string]>([
   act(() => {
     go().click()
   })
-  expect(onAllow).toHaveBeenCalledWith(next)
+  expect(onAllow).toHaveBeenCalledWith(next, { permissions: next.permissions, grant: [] })
 })
 
 test('name/description pairs that collide under a | join get different identities', () => {
@@ -207,7 +261,7 @@ test('the identity covers every fact on screen and the language', () => {
   for (const over of [
     { name: 'Other' }, { description: 'x' }, { logo: 'data:image/png;base64,QUJD' }, { icon: 'event' },
     { isGlobal: false }, { origin: 'https://notes.example.test:8443' }, { origin: 'http://notes.example.test' },
-    { access: 'write' as const }, { notifications: true },
+    { permissions: ['read', 'write'] as AppApprovalFacts['permissions'] }, { permissions: ['read', 'notifications'] as AppApprovalFacts['permissions'] },
   ]) {
     expect(approvalIdentity({ ...facts, ...over }, 'en'), JSON.stringify(over)).not.toBe(base)
   }

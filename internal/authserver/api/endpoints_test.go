@@ -259,13 +259,13 @@ func TestRevokeConnectedApp_EmbeddableEndpoint(t *testing.T) {
 	}
 	now := time.Now().UTC()
 	app := model.OAuthClientApp{Origin: "https://reports.example.test", FetchedAt: now,
-		Manifest: model.AppManifest{Version: 1, Name: "Reports", Access: model.TokenScopeRead, Page: "/"}}
+		Manifest: model.AppManifest{Version: 1, Name: "Reports", Permissions: []string{"read"}, Page: "/"}}
 	if n, err := repo.SetClientApp(ctx, grant.ClientID, app, nil, false); err != nil || n != 1 {
 		t.Fatalf("SetClientApp = %d %v", n, err)
 	}
 	approval := vo.NewId()
 	if err := repo.UpsertApprovedInstall(ctx, &model.OAuthAppInstall{UserID: grant.UserID, ClientID: grant.ClientID, State: model.AppInstallApproved,
-		Approved:   &model.AppPermissions{Origin: app.Origin, Access: model.TokenScopeRead},
+		Approved: &model.AppPermissions{Origin: app.Origin, Requested: "read"}, Granted: "read",
 		ApprovalID: &approval, ApprovedAt: &now, CreatedAt: now, UpdatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
@@ -313,7 +313,7 @@ func TestAppEndpoints_RefusePersonalToken(t *testing.T) {
 		t.Fatalf("session: %d %s", status, env.raw)
 	}
 	h.creds.notSession = true
-	approve := map[string]any{"id": "00000000-0000-0000-0000-00000000dead", "origin": "https://notes.example.test", "access": "read"}
+	approve := map[string]any{"id": "00000000-0000-0000-0000-00000000dead", "origin": "https://notes.example.test", "permissions": []string{"read"}}
 	for _, c := range []struct {
 		method, path string
 		body         any
@@ -350,7 +350,7 @@ func TestUninstallApp_BusyIsCoded(t *testing.T) {
 		t.Fatal(err)
 	}
 	app := model.OAuthClientApp{Origin: "https://busy.example.test", FetchedAt: now,
-		Manifest: model.AppManifest{Version: 1, Name: "Busy", Access: model.TokenScopeRead, Page: "/"}}
+		Manifest: model.AppManifest{Version: 1, Name: "Busy", Permissions: []string{"read"}, Page: "/"}}
 	if _, err := repo.SetClientApp(ctx, client.ID, app, nil, false); err != nil {
 		t.Fatal(err)
 	}

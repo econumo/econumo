@@ -11,12 +11,12 @@ func TestAppAccessRoutes_ZeroValueDenies(t *testing.T) {
 	if middleware.AppAccessRoutes["POST /api/v1/x/y"] != (middleware.AppRoute{}) {
 		t.Fatal("an unknown route must be the zero AppRoute")
 	}
-	if middleware.AppDenied != 0 {
-		t.Fatal("AppDenied must be the zero value")
+	if (middleware.AppRoute{}).AppReachable() {
+		t.Fatal("the zero AppRoute must be closed to apps")
 	}
 }
 
-// create-tag is app-denied but keeps its action, so a personal token's entry
+// create-tag is closed to apps but keeps its action, so a personal token's entry
 // still reads "Tag: added".
 func TestRouteAction(t *testing.T) {
 	cases := []struct {

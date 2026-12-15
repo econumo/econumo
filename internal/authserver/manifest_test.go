@@ -74,13 +74,22 @@ func (f *fakeFetcher) lastCall() fetchCall {
 	return f.calls[len(f.calls)-1]
 }
 
-func notesManifest(name string, access model.TokenScope, notifications bool) model.AppManifest {
-	return model.AppManifest{Version: 1, Name: name, Access: access, Page: "/", Notifications: notifications}
+// notesManifest asks read for access read and read write import for access
+// write, plus notifications when notifications is set.
+func notesManifest(name string, write, notifications bool) model.AppManifest {
+	perms := []string{"read"}
+	if write {
+		perms = append(perms, "write", "import")
+	}
+	if notifications {
+		perms = append(perms, "notifications")
+	}
+	return model.AppManifest{Version: 1, Name: name, Permissions: perms, Page: "/"}
 }
 
 func registerNotes(t *testing.T, s *Service, f *fakeFetcher) vo.Id {
 	t.Helper()
-	f.serve(notesOrigin, notesManifest("Notes", model.TokenScopeRead, false), nil)
+	f.serve(notesOrigin, notesManifest("Notes", false, false), nil)
 	c, _, err := s.RegisterEmbeddableApp(ctx, "Notes", notesOrigin, nil, false)
 	if err != nil {
 		t.Fatal(err)
@@ -92,7 +101,7 @@ func approveNotes(t *testing.T, s *Service, user, client vo.Id) vo.Id {
 	t.Helper()
 	now, approval := s.clock.Now(), vo.NewId()
 	if err := s.repo.UpsertApprovedInstall(ctx, &model.OAuthAppInstall{UserID: user, ClientID: client, State: model.AppInstallApproved,
-		Approved:   &model.AppPermissions{Origin: notesOrigin, Access: model.TokenScopeRead},
+		Approved: &model.AppPermissions{Origin: notesOrigin, Requested: "read"}, Granted: "read",
 		ApprovalID: &approval, ApprovedAt: &now, CreatedAt: now, UpdatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +153,7 @@ func TestRegisterEmbeddableApp_PublicWithOrigin(t *testing.T) {
 	s, _, _, _ := newTestService(t)
 	f := newFakeFetcher()
 	s.SetManifestFetcher(f)
-	f.serve(notesOrigin, notesManifest("Notes", model.TokenScopeWrite, false), nil)
+	f.serve(notesOrigin, notesManifest("Notes", true, false), nil)
 	c, secret, err := s.RegisterEmbeddableApp(ctx, "Notes", "notes.example.test/some/path", []string{"https://notes.example.test/cb"}, false)
 	if err != nil {
 		t.Fatal(err)
@@ -157,7 +166,7 @@ func TestRegisterEmbeddableApp_PublicWithOrigin(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !got.IsGlobal || got.SecretHash != nil || got.App == nil || got.App.Origin != notesOrigin ||
-		got.App.Manifest.Access != model.TokenScopeWrite || got.App.CheckedAt == nil {
+		!slices.Equal(got.App.Manifest.Permissions, []string{"read", "write", "import"}) || got.App.CheckedAt == nil {
 		t.Fatalf("stored %+v app %+v", got, got.App)
 	}
 	if !slices.Equal(got.RedirectURIs, []string{"https://notes.example.test/cb", notesOrigin}) {
@@ -169,7 +178,7 @@ func TestRegisterEmbeddableApp_Confidential(t *testing.T) {
 	s, _, _, _ := newTestService(t)
 	f := newFakeFetcher()
 	s.SetManifestFetcher(f)
-	f.serve(notesOrigin, notesManifest("Notes", model.TokenScopeRead, false), nil)
+	f.serve(notesOrigin, notesManifest("Notes", false, false), nil)
 	c, secret, err := s.RegisterEmbeddableApp(ctx, "Notes", notesOrigin, nil, true)
 	if err != nil || secret == "" {
 		t.Fatalf("secret %q err %v", secret, err)
@@ -193,7 +202,7 @@ func TestRegisterEmbeddableApp_FetchFailsStoresNothing(t *testing.T) {
 
 func TestRefreshApp_SilentChangeKeepsApprovals(t *testing.T) {
 	n := newNotesFixture(t)
-	n.f.serve(notesOrigin, notesManifest("Notes 2", model.TokenScopeRead, false), nil)
+	n.f.serve(notesOrigin, notesManifest("Notes 2", false, false), nil)
 	n.clock.Advance(time.Hour)
 	changed, err := n.s.RefreshApp(ctx, n.client)
 	if err != nil || changed {
@@ -210,7 +219,7 @@ func TestRefreshApp_SilentChangeKeepsApprovals(t *testing.T) {
 
 func TestRefreshApp_AccessChangeInvalidates(t *testing.T) {
 	n := newNotesFixture(t)
-	n.f.serve(notesOrigin, notesManifest("Notes", model.TokenScopeWrite, false), nil)
+	n.f.serve(notesOrigin, notesManifest("Notes", true, false), nil)
 	changed, err := n.s.RefreshApp(ctx, n.client)
 	if err != nil || !changed {
 		t.Fatalf("changed %v err %v", changed, err)
@@ -218,14 +227,14 @@ func TestRefreshApp_AccessChangeInvalidates(t *testing.T) {
 	if isApproved(t, n.s, n.user, n.client) || !isRevoked(t, n.s, n.grant) || n.hasCode() {
 		t.Fatal("approval, code or grant survived an access change")
 	}
-	if c := n.stored(t); c.App.Manifest.Access != model.TokenScopeWrite {
-		t.Fatalf("stored access %q", c.App.Manifest.Access)
+	if c := n.stored(t); !slices.Equal(c.App.Manifest.Permissions, []string{"read", "write", "import"}) {
+		t.Fatalf("stored permissions %q", c.App.Manifest.Permissions)
 	}
 }
 
 func TestRefreshApp_NotificationsChangeInvalidates(t *testing.T) {
 	n := newNotesFixture(t)
-	n.f.serve(notesOrigin, notesManifest("Notes", model.TokenScopeRead, true), nil)
+	n.f.serve(notesOrigin, notesManifest("Notes", false, true), nil)
 	changed, err := n.s.RefreshApp(ctx, n.client)
 	if err != nil || !changed {
 		t.Fatalf("changed %v err %v", changed, err)
@@ -273,10 +282,10 @@ func TestRefreshApp_UserAppIsUntrusted(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := clock.Now()
-	if _, err := s.repo.SetClientApp(ctx, id, model.OAuthClientApp{Origin: notesOrigin, Manifest: notesManifest("Mine", model.TokenScopeRead, false), FetchedAt: now, CheckedAt: &now}, nil, false); err != nil {
+	if _, err := s.repo.SetClientApp(ctx, id, model.OAuthClientApp{Origin: notesOrigin, Manifest: notesManifest("Mine", false, false), FetchedAt: now, CheckedAt: &now}, nil, false); err != nil {
 		t.Fatal(err)
 	}
-	f.serve(notesOrigin, notesManifest("Mine", model.TokenScopeRead, false), nil)
+	f.serve(notesOrigin, notesManifest("Mine", false, false), nil)
 	if _, err := s.RefreshApp(ctx, id); err != nil {
 		t.Fatal(err)
 	}
@@ -288,11 +297,11 @@ func TestRefreshApp_UserAppIsUntrusted(t *testing.T) {
 func TestRefreshApp_LogoFailureKeepsPreviousLogo(t *testing.T) {
 	n := newNotesFixture(t)
 	png := &model.AppLogo{Type: model.AppLogoPNG, Data: []byte("\x89PNG\r\n\x1a\nlogo")}
-	n.f.serve(notesOrigin, notesManifest("Notes", model.TokenScopeRead, false), png)
+	n.f.serve(notesOrigin, notesManifest("Notes", false, false), png)
 	if _, err := n.s.RefreshApp(ctx, n.client); err != nil {
 		t.Fatal(err)
 	}
-	n.f.serve(notesOrigin, withLogo(notesManifest("Notes 2", model.TokenScopeRead, false)), nil)
+	n.f.serve(notesOrigin, withLogo(notesManifest("Notes 2", false, false)), nil)
 	if _, err := n.s.RefreshApp(ctx, n.client); err != nil {
 		t.Fatal(err)
 	}
@@ -304,11 +313,11 @@ func TestRefreshApp_LogoFailureKeepsPreviousLogo(t *testing.T) {
 func TestRefreshApp_DroppedLogoIsCleared(t *testing.T) {
 	n := newNotesFixture(t)
 	png := &model.AppLogo{Type: model.AppLogoPNG, Data: []byte("\x89PNG\r\n\x1a\nlogo")}
-	n.f.serve(notesOrigin, withLogo(notesManifest("Notes", model.TokenScopeRead, false)), png)
+	n.f.serve(notesOrigin, withLogo(notesManifest("Notes", false, false)), png)
 	if _, err := n.s.RefreshApp(ctx, n.client); err != nil {
 		t.Fatal(err)
 	}
-	n.f.serve(notesOrigin, notesManifest("Notes 2", model.TokenScopeRead, false), nil)
+	n.f.serve(notesOrigin, notesManifest("Notes 2", false, false), nil)
 	if _, err := n.s.RefreshApp(ctx, n.client); err != nil {
 		t.Fatal(err)
 	}
@@ -323,12 +332,12 @@ func TestSetAppURL_Logo(t *testing.T) {
 		manifest model.AppManifest
 		keep     bool
 	}{
-		"fetch failed": {withLogo(notesManifest("Notes", model.TokenScopeRead, false)), true},
-		"dropped":      {notesManifest("Notes", model.TokenScopeRead, false), false},
+		"fetch failed": {withLogo(notesManifest("Notes", false, false)), true},
+		"dropped":      {notesManifest("Notes", false, false), false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			n := newNotesFixture(t)
-			n.f.serve(notesOrigin, withLogo(notesManifest("Notes", model.TokenScopeRead, false)), png)
+			n.f.serve(notesOrigin, withLogo(notesManifest("Notes", false, false)), png)
 			if _, err := n.s.SetAppURL(ctx, n.client, notesOrigin); err != nil {
 				t.Fatal(err)
 			}
@@ -360,8 +369,8 @@ func (n notesFixture) listedLogo(t *testing.T) (*model.AppLogo, string) {
 func TestRefreshApp_OriginMovedMeanwhileWritesNothing(t *testing.T) {
 	n := newNotesFixture(t)
 	const moved = "https://moved.example.test"
-	n.f.serve(moved, notesManifest("Moved", model.TokenScopeRead, false), nil)
-	n.f.serve(notesOrigin, notesManifest("Stale", model.TokenScopeWrite, false), nil)
+	n.f.serve(moved, notesManifest("Moved", false, false), nil)
+	n.f.serve(notesOrigin, notesManifest("Stale", true, false), nil)
 	n.f.hook = func() {
 		if _, err := n.s.SetAppURL(ctx, n.client, moved); err != nil {
 			t.Error(err)
@@ -378,14 +387,14 @@ func TestRefreshApp_OriginMovedMeanwhileWritesNothing(t *testing.T) {
 
 func TestRefreshApp_OlderAnswerDoesNotReplaceANewerCopy(t *testing.T) {
 	n := newNotesFixture(t)
-	n.f.serve(notesOrigin, notesManifest("Older", model.TokenScopeWrite, false), nil)
+	n.f.serve(notesOrigin, notesManifest("Older", true, false), nil)
 	n.f.hook = func() {
 		n.f.hook = nil
-		n.f.serve(notesOrigin, notesManifest("Newer", model.TokenScopeRead, false), nil)
+		n.f.serve(notesOrigin, notesManifest("Newer", false, false), nil)
 		if _, err := n.s.RefreshApp(ctx, n.client); err != nil {
 			t.Error(err)
 		}
-		n.f.serve(notesOrigin, notesManifest("Older", model.TokenScopeWrite, false), nil)
+		n.f.serve(notesOrigin, notesManifest("Older", true, false), nil)
 	}
 	changed, err := n.s.RefreshApp(ctx, n.client)
 	if err != nil || changed {
@@ -402,7 +411,7 @@ func TestRefreshApp_OlderAnswerDoesNotReplaceANewerCopy(t *testing.T) {
 func TestSetAppURL_MovesAndInvalidates(t *testing.T) {
 	n := newNotesFixture(t)
 	const moved = "https://moved.example.test"
-	n.f.serve(moved, notesManifest("Moved", model.TokenScopeRead, false), nil)
+	n.f.serve(moved, notesManifest("Moved", false, false), nil)
 	if revoked, err := n.s.SetAppURL(ctx, n.client, moved+"/path"); err != nil || !revoked {
 		t.Fatalf("revoked %v err %v", revoked, err)
 	}
@@ -429,7 +438,7 @@ func TestSetAppURL_AttachingKeepsRedirectGrants(t *testing.T) {
 	client := insertGlobalClient(t, s, clock.Now(), "https://claude.ai/api/mcp/auth_callback")
 	insertAppCode(t, s, user, client, vo.NewId())
 	grant := insertGrant(t, s, user, client, clock.Now(), nil)
-	f.serve(notesOrigin, notesManifest("Notes", model.TokenScopeRead, false), nil)
+	f.serve(notesOrigin, notesManifest("Notes", false, false), nil)
 
 	revoked, err := s.SetAppURL(ctx, client, notesOrigin)
 	if err != nil || revoked {
@@ -445,7 +454,7 @@ func TestSetAppURL_AttachingKeepsRedirectGrants(t *testing.T) {
 	}
 
 	const moved = "https://moved.example.test"
-	f.serve(moved, notesManifest("Notes", model.TokenScopeRead, false), nil)
+	f.serve(moved, notesManifest("Notes", false, false), nil)
 	if revoked, err := s.SetAppURL(ctx, client, moved); err != nil || !revoked {
 		t.Fatalf("move: revoked %v err %v", revoked, err)
 	}
@@ -456,7 +465,7 @@ func TestSetAppURL_AttachingKeepsRedirectGrants(t *testing.T) {
 
 func TestSetAppURL_SameSnapshotKeepsApprovals(t *testing.T) {
 	n := newNotesFixture(t)
-	n.f.serve(notesOrigin, notesManifest("Renamed", model.TokenScopeRead, false), nil)
+	n.f.serve(notesOrigin, notesManifest("Renamed", false, false), nil)
 	if revoked, err := n.s.SetAppURL(ctx, n.client, notesOrigin); err != nil || revoked {
 		t.Fatalf("revoked %v err %v", revoked, err)
 	}
@@ -500,7 +509,7 @@ func TestSetAppURL_RefusesUserApp(t *testing.T) {
 	s, _, clock, db := newTestServiceDB(t)
 	f := newFakeFetcher()
 	s.SetManifestFetcher(f)
-	f.serve(notesOrigin, notesManifest("Notes", model.TokenScopeRead, false), nil)
+	f.serve(notesOrigin, notesManifest("Notes", false, false), nil)
 	owner := newUser(t, db, fixture.User{})
 	id := vo.NewId()
 	if err := s.repo.InsertClient(ctx, &model.OAuthClient{ID: id, Name: "Mine", RedirectURIs: []string{"https://mine.example.test/cb"}, CreatedAt: clock.Now(), OwnerUserID: &owner}); err != nil {
@@ -521,7 +530,7 @@ func TestRefreshDueApps_OnlyDue(t *testing.T) {
 	s, _, clock, _ := newTestServiceDB(t)
 	f := newFakeFetcher()
 	s.SetManifestFetcher(f)
-	f.serve(notesOrigin, notesManifest("Notes", model.TokenScopeRead, false), nil)
+	f.serve(notesOrigin, notesManifest("Notes", false, false), nil)
 	due, _, err1 := s.RegisterEmbeddableApp(ctx, "Due", notesOrigin, nil, false)
 	clock.Advance(24 * time.Hour)
 	fresh, _, err2 := s.RegisterEmbeddableApp(ctx, "Fresh", notesOrigin, nil, false)
@@ -547,7 +556,7 @@ func TestRefreshDueApps_TwoProcessesFetchOnce(t *testing.T) {
 	s, creds, clock, db := newTestServiceDB(t)
 	f := newFakeFetcher()
 	s.SetManifestFetcher(f)
-	f.serve(notesOrigin, notesManifest("Notes", model.TokenScopeRead, false), nil)
+	f.serve(notesOrigin, notesManifest("Notes", false, false), nil)
 	if _, _, err := s.RegisterEmbeddableApp(ctx, "Notes", notesOrigin, nil, false); err != nil {
 		t.Fatal(err)
 	}

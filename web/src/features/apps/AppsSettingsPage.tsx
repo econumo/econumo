@@ -24,7 +24,7 @@ import { AppLogo } from './AppLogo'
 import { AppSettingsDialog } from './AppSettingsDialog'
 import { APP_SETTINGS_PUSHED, useCloseAppSettings } from './settingsHistory'
 import { InstallByAddressDialog } from './InstallByAddress'
-import { useAppInstall, useAppList, useAppOrder, useAppUninstall, useAppUpdate } from './queries'
+import { appPermissions, useAppInstall, useAppList, useAppOrder, useAppUninstall, useAppUpdate } from './queries'
 
 // Serves /settings/apps and /settings/apps/:appId, the list with that app's
 // settings popup open over it.
@@ -212,7 +212,7 @@ function AppsSettings({ byAddress }: { byAddress: boolean }) {
             const target = uninstalling
             setUninstalling(null)
             if (!uninstall.isPending) {
-              uninstall.mutate({ id: target.id, isGlobal: target.isGlobal, access: target.access })
+              uninstall.mutate({ id: target.id, isGlobal: target.isGlobal, permissions: appPermissions(target) })
             }
           }}
           title={t('apps.app.uninstall')}

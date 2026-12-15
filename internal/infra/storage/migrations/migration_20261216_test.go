@@ -11,7 +11,7 @@ import (
 
 func TestMigration20261216_KeepsExistingOAuthRows(t *testing.T) {
 	db := runUpTo(t, "embedded_apps_schema", "20261216000000")
-	checkEmbeddedAppsSchema(t, db, func(q string) string { return q }, func() { runAll(t, db) })
+	checkEmbeddedAppsSchema(t, db, func(q string) string { return q }, func() { runThrough(t, db, "20261216000000") })
 }
 
 // oauthRowDumps lists the pre-migration columns of every OAuth table, so the

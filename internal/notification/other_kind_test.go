@@ -40,7 +40,7 @@ func plantApp(e *harness, client, approval, key string, activated time.Time, des
 func installApp(e *harness) (client, approval string) {
 	client = e.f.OAuthClient(fixture.OAuthClient{OwnerUserID: e.user.String()})
 	approval = vo.NewId().String()
-	e.f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: e.user.String(), ClientID: client, Origin: "https://app.example", Access: "read", Notifications: true, ApprovalID: approval})
+	e.f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: e.user.String(), ClientID: client, Origin: "https://app.example", Requested: "notifications read", ApprovalID: approval})
 	return client, approval
 }
 

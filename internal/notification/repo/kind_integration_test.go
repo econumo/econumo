@@ -28,7 +28,7 @@ func plantAppFor(t *testing.T, e env, user vo.Id) vo.Id {
 	t.Helper()
 	client := e.f.OAuthClient(fixture.OAuthClient{OwnerUserID: user.String()})
 	approval := vo.NewId().String()
-	e.f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: user.String(), ClientID: client, Origin: "https://app.example", Access: "read", Notifications: true, ApprovalID: approval})
+	e.f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: user.String(), ClientID: client, Origin: "https://app.example", Requested: "notifications read", ApprovalID: approval})
 	id := vo.MustParseId(e.f.AppNotification(fixture.AppNotification{UserID: user.String(), ClientID: client, ApprovalID: approval, FirstSeenAt: t0.AddDate(-1, 0, 0)}))
 	mustNoErr(t, e.repo.InsertDelivery(context.Background(), e.delivery(id, model.DeliveryPending)))
 	return id
@@ -229,7 +229,7 @@ func TestRepo_AppKeyIsOneTo200Characters(t *testing.T) {
 	e := newEnv(t)
 	client := e.f.OAuthClient(fixture.OAuthClient{OwnerUserID: e.userID.String()})
 	approval := vo.NewId().String()
-	e.f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: e.userID.String(), ClientID: client, Origin: "https://app.example", Access: "read", Notifications: true, ApprovalID: approval})
+	e.f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: e.userID.String(), ClientID: client, Origin: "https://app.example", Requested: "notifications read", ApprovalID: approval})
 	key := strings.Repeat("é", 200)
 	id := vo.MustParseId(e.f.AppNotification(fixture.AppNotification{UserID: e.userID.String(), ClientID: client, ApprovalID: approval, Key: key}))
 	if !strings.Contains(rowText(t, e, id), "app_notification_id="+key+"\n") {
@@ -256,7 +256,7 @@ func installedApp(t *testing.T, e env, user vo.Id) appPair {
 func installFor(t *testing.T, e env, user, client vo.Id) appPair {
 	t.Helper()
 	approval := vo.NewId()
-	e.f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: user.String(), ClientID: client.String(), Origin: "https://app.example", Access: "read", Notifications: true, ApprovalID: approval.String()})
+	e.f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: user.String(), ClientID: client.String(), Origin: "https://app.example", Requested: "notifications read", ApprovalID: approval.String()})
 	return appPair{user: user, client: client, approval: approval}
 }
 

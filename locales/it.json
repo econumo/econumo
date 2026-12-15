@@ -3601,8 +3601,6 @@
       "official": "Ufficiale",
       "from": "Da {host}",
       "unverified": "Installata tramite il suo indirizzo. Econumo non verifica cosa fa questa app.",
-      "readAccess": "Potrà leggere i tuoi conti, transazioni, categorie, tag, etichette, valute e il tuo profilo. Non potrà modificare nulla.",
-      "writeAccess": "Potrà leggere i tuoi dati, aggiungere, modificare ed eliminare transazioni, commentare i budget e importare file. Un'importazione può creare conti, categorie, beneficiari, tag ed etichette. Non potrà modificare né eliminare i tuoi conti, categorie o budget esistenti, né cambiare le tue impostazioni.",
       "allow": "Consenti",
       "install": "Installa",
       "notNow": "Non ora",
@@ -3622,7 +3620,6 @@
       "available": "App disponibili",
       "install": "Installa",
       "official": "Ufficiale",
-      "approvedByOperator": "Installata per te dall'amministratore del server.",
       "drag": "Trascina per riordinare",
       "address": {
         "installCustom": "Installa un'app personalizzata",
@@ -3639,9 +3636,6 @@
     },
     "app": {
       "access": "Accesso",
-      "readAccess": "Leggere i tuoi dati",
-      "writeAccess": "Leggere e modificare i tuoi dati",
-      "notifyAccess": "Inviarti notifiche",
       "uninstall": "Disinstalla",
       "uninstallConfirm": "{name} perderà l'accesso ai tuoi dati di Econumo e sparirà dal menu.",
       "checkUpdates": "Cerca aggiornamenti",
@@ -3652,6 +3646,18 @@
       "notifyDot": "Mostra un punto sull'icona",
       "notifyDotHint": "Il punto resta finché l'app ha notifiche in attesa.",
       "notifyFailed": "Impossibile salvare. Riprova."
+    },
+    "permission": {
+      "read": "Leggere i tuoi dati",
+      "readHint": "Vedrà i tuoi conti, transazioni, budget, piani, report, categorie, tag, beneficiari, etichette, debiti, transazioni ricorrenti, la cronologia importazioni, il tuo profilo e le impostazioni e con chi condividi i conti.",
+      "readOnly": "Non potrà modificare nulla.",
+      "write": "Aggiungere e modificare transazioni",
+      "writeHint": "Potrà aggiungere, modificare ed eliminare transazioni e commentare i budget. Non potrà modificare i tuoi conti, categorie o budget, né cambiare le tue impostazioni.",
+      "import": "Importare dati",
+      "importHint": "Potrà importare file e transazioni bancarie. Un'importazione può creare conti, categorie, beneficiari, tag ed etichette.",
+      "notifications": "Inviarti notifiche",
+      "optional": "Facoltativo",
+      "saveFailed": "Impossibile salvare. Riprova."
     },
     "connected": {
       "embedded": "Si apre all'interno di Econumo"

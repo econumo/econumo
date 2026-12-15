@@ -24,6 +24,7 @@ import {
   useAppUpdate,
   useDismissAppNotification,
   useSetAppNotifications,
+  useSetAppPermissions,
 } from './queries'
 
 vi.mock('@/lib/metrics', async (importOriginal) => ({
@@ -33,9 +34,9 @@ vi.mock('@/lib/metrics', async (importOriginal) => ({
 
 const app: AppDto = {
   id: '0193a1b2-0000-7000-8000-000000000001', name: 'Notes', description: '', logo: '', icon: 'note',
-  origin: 'https://notes.example.test', page: '/', website: '', access: 'write', notifications: false,
+  origin: 'https://notes.example.test', page: '/', website: '', permissions: ['read', 'write', 'import'], granted: ['read', 'write', 'import'],
   launcherText: '', isGlobal: true, isInstalled: true, isApproved: true,
-  approvedByOperator: false, notForServer: false, notificationsGranted: false, notificationSettings: { send: true, dot: true }, hasNotifications: false,
+  approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true }, hasNotifications: false,
 }
 
 const ok = (data: unknown) => HttpResponse.json({ success: true, message: '', data })
@@ -152,27 +153,27 @@ test('useApp with fresh refetches on mount over a cached list and finds the app'
   expect(renderHook(() => useApp(undefined), { wrapper }).result.current.app).toBeUndefined()
 })
 
-test('install fires appAppInstall with access and global only', async () => {
+test('install fires appAppInstall with the requested permissions and global only', async () => {
   server.use(http.post('*/api/v1/apps/install-app', () => ok(app)))
   const { queryClient, wrapper } = makeWrapper()
   const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
   const { result } = renderHook(() => useAppInstall(), { wrapper })
   result.current.mutate({ id: app.id })
   await waitFor(() => expect(result.current.isSuccess).toBe(true))
-  expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_INSTALL, { access: 'write', global: true })
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_INSTALL, { permissions: 'read write import', global: true })
   const props = vi.mocked(trackEvent).mock.calls[0][1]!
-  expect(Object.keys(props).sort()).toEqual(['access', 'global'])
+  expect(Object.keys(props).sort()).toEqual(['global', 'permissions'])
   expect(invalidate).toHaveBeenCalledWith({ queryKey: ['apps'] })
 })
 
 test('approve fires appAppApprove and invalidates apps', async () => {
-  server.use(http.post('*/api/v1/apps/approve-app', () => ok({ ...app, access: 'read', isGlobal: false })))
+  server.use(http.post('*/api/v1/apps/approve-app', () => ok({ ...app, permissions: ['read'], granted: ['read'], isGlobal: false })))
   const { queryClient, wrapper } = makeWrapper()
   const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
   const { result } = renderHook(() => useAppApprove(), { wrapper })
-  result.current.mutate({ id: app.id, origin: app.origin, access: 'read', notifications: false })
+  result.current.mutate({ id: app.id, origin: app.origin, permissions: ['read'], grant: [] })
   await waitFor(() => expect(result.current.isSuccess).toBe(true))
-  expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_APPROVE, { access: 'read', global: false })
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_APPROVE, { permissions: 'read', global: false })
   expect(invalidate).toHaveBeenCalledWith({ queryKey: ['apps'] })
 })
 
@@ -185,7 +186,7 @@ test('uninstall invalidates apps and connected apps, clears the launcher overrid
   const { result } = renderHook(() => useAppUninstall(), { wrapper })
   result.current.mutate(app)
   await waitFor(() => expect(result.current.isSuccess).toBe(true))
-  expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_UNINSTALL, { global: true, access: 'write' })
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_UNINSTALL, { global: true, permissions: 'read write import' })
   expect(invalidate).toHaveBeenCalledWith({ queryKey: ['apps'] })
   expect(invalidate).toHaveBeenCalledWith({ queryKey: ['authserver', 'connected-apps'] })
   expect(useLauncherOverrides.getState().texts).toEqual({ other: 'kept' })
@@ -198,7 +199,7 @@ test('uninstall invalidates apps and connected apps, clears the launcher overrid
 
 test('update fires appAppUpdate; reorder fires appAppReorder with no properties', async () => {
   server.use(
-    http.post('*/api/v1/apps/update-app', () => ok({ ...app, isGlobal: false, access: 'read' })),
+    http.post('*/api/v1/apps/update-app', () => ok({ ...app, isGlobal: false, permissions: ['read'] })),
     http.post('*/api/v1/apps/set-app-order', () => ok({})),
   )
   const { queryClient, wrapper } = makeWrapper()
@@ -206,7 +207,7 @@ test('update fires appAppUpdate; reorder fires appAppReorder with no properties'
   const update = renderHook(() => useAppUpdate(), { wrapper }).result
   update.current.mutate(app.id)
   await waitFor(() => expect(update.current.isSuccess).toBe(true))
-  expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_UPDATE, { access: 'read', global: false })
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_UPDATE, { permissions: 'read', global: false })
 
   invalidate.mockClear()
   const order = renderHook(() => useAppOrder(), { wrapper }).result
@@ -239,7 +240,7 @@ function failingListWith(apps: AppDto[]) {
   return { queryClient, wrapper, list, calls: () => calls }
 }
 
-const userApp: AppDto = { ...app, id: '0193a1b2-0000-7000-8000-000000000002', name: 'Split', isGlobal: false, access: 'read' }
+const userApp: AppDto = { ...app, id: '0193a1b2-0000-7000-8000-000000000002', name: 'Split', isGlobal: false, permissions: ['read'], granted: ['read'] }
 
 test('install writes the returned app into the list even when the refetch fails', async () => {
   server.use(http.post('*/api/v1/apps/install-app', () => ok(app)))
@@ -254,12 +255,12 @@ test('install writes the returned app into the list even when the refetch fails'
   expect(list.current.data).toEqual([app])
 
   server.use(http.post('*/api/v1/apps/install-app', () => ok(userApp)))
-  install.current.mutate({ url: userApp.origin, access: 'read', notifications: false })
+  install.current.mutate({ url: userApp.origin, permissions: ['read'], grant: [] })
   await waitFor(() => expect(list.current.data).toEqual([app, userApp]))
 })
 
 test('update writes the returned app into the list even when the refetch fails', async () => {
-  const updated = { ...userApp, access: 'write' as const, isApproved: false }
+  const updated: AppDto = { ...userApp, permissions: ['read', 'write'], granted: [], isApproved: false }
   server.use(http.post('*/api/v1/apps/update-app', () => ok(updated)))
   const { wrapper, list } = failingListWith([app, userApp])
   await waitFor(() => expect(list.current.isError).toBe(true))
@@ -278,7 +279,7 @@ test('uninstall drops a user app and marks an official one not installed even wh
   uninstall.current.mutate(userApp)
   await waitFor(() => expect(list.current.data).toEqual([app]))
   uninstall.current.mutate(app)
-  await waitFor(() => expect(list.current.data).toEqual([{ ...app, isInstalled: false, isApproved: false }]))
+  await waitFor(() => expect(list.current.data).toEqual([{ ...app, isInstalled: false, isApproved: false, granted: [] }]))
 })
 
 type AppWrite = 'install' | 'update' | 'uninstall' | 'approve' | 'order'
@@ -291,7 +292,7 @@ function useAppWrite(name: AppWrite, perCall: { onSuccess: () => void; onError: 
     install: () => writes.install.mutate({ id: app.id }, perCall),
     update: () => writes.update.mutate(app.id, perCall),
     uninstall: () => writes.uninstall.mutate(app, perCall),
-    approve: () => writes.approve.mutate({ id: app.id, origin: app.origin, access: 'read', notifications: false }, perCall),
+    approve: () => writes.approve.mutate({ id: app.id, origin: app.origin, permissions: ['read'], grant: [] }, perCall),
     order: () => writes.order.mutate([app.id], perCall),
   }
   return { run: run[name], isIdle: writes[name].isIdle, isPending: writes[name].isPending }
@@ -299,9 +300,9 @@ function useAppWrite(name: AppWrite, perCall: { onSuccess: () => void; onError: 
 
 const WRITES: [AppWrite, string, unknown][] = [
   ['install', '*/api/v1/apps/install-app', app],
-  ['update', '*/api/v1/apps/update-app', { ...app, access: 'read' }],
+  ['update', '*/api/v1/apps/update-app', { ...app, permissions: ['read'] }],
   ['uninstall', '*/api/v1/apps/uninstall-app', {}],
-  ['approve', '*/api/v1/apps/approve-app', { ...app, access: 'read' }],
+  ['approve', '*/api/v1/apps/approve-app', { ...app, permissions: ['read'] }],
   ['order', '*/api/v1/apps/set-app-order', {}],
 ]
 
@@ -383,7 +384,7 @@ describe('an answer that lands after the session changed', () => {
       expect(w.queryClient.getQueryData(['apps'])).toEqual([app])
     }
     if (name === 'uninstall') {
-      expect(w.queryClient.getQueryData(['apps'])).toEqual([{ ...app, isInstalled: false, isApproved: false }])
+      expect(w.queryClient.getQueryData(['apps'])).toEqual([{ ...app, isInstalled: false, isApproved: false, granted: [] }])
     }
   })
 
@@ -997,6 +998,62 @@ describe('dismissing an app notification', () => {
   })
 })
 
+describe('the optional permission switch', () => {
+  const NOTIFY: AppDto['permissions'] = ['read', 'notifications']
+  const quiet: AppDto = { ...app, permissions: NOTIFY, granted: ['read'] }
+  const notifying: AppDto = { ...quiet, granted: NOTIFY }
+
+  test('posts set-app-permissions, replaces the cached app, invalidates both lists and fires the event', async () => {
+    let body: unknown
+    server.use(http.post('*/api/v1/apps/set-app-permissions', async ({ request }) => {
+      body = await request.json()
+      return ok(notifying)
+    }))
+    const { queryClient, wrapper } = makeWrapper()
+    queryClient.setQueryData(['apps'], [quiet, userApp])
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+    const { result } = renderHook(() => useSetAppPermissions(), { wrapper })
+    result.current.mutate({ id: app.id, permissions: NOTIFY, grant: ['notifications'] })
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(body).toEqual({ id: app.id, permissions: NOTIFY, grant: ['notifications'] })
+    expect(queryClient.getQueryData(['apps'])).toEqual([notifying, userApp])
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['apps'] })
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['appNotifications'] })
+    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_PERMISSIONS_SET, { permission: 'notifications', on: true, global: true }]])
+  })
+
+  test('switching off fires the event with on false', async () => {
+    server.use(http.post('*/api/v1/apps/set-app-permissions', () => ok({ ...quiet, isGlobal: false })))
+    const { queryClient, wrapper } = makeWrapper()
+    queryClient.setQueryData(['apps'], [{ ...notifying, isGlobal: false }])
+    const { result } = renderHook(() => useSetAppPermissions(), { wrapper })
+    result.current.mutate({ id: app.id, permissions: NOTIFY, grant: [] })
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_PERMISSIONS_SET, { permission: 'notifications', on: false, global: false }]])
+  })
+
+  test('a failed save toasts nothing, fires nothing and invalidates both lists', async () => {
+    const toastError = vi.spyOn(toast, 'error').mockImplementation(() => '')
+    try {
+      server.use(http.post('*/api/v1/apps/set-app-permissions', () => HttpResponse.json({ success: false, message: 'x', code: 500, exceptionType: 'x' }, { status: 500 })))
+      const { queryClient, wrapper } = makeWrapper()
+      queryClient.setQueryData(['apps'], [quiet])
+      const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+      const { result } = renderHook(() => useSetAppPermissions(), { wrapper })
+      result.current.mutate({ id: app.id, permissions: NOTIFY, grant: ['notifications'] })
+      await waitFor(() => expect(result.current.isError).toBe(true))
+      await new Promise((r) => setTimeout(r, 20))
+      expect(toastError).not.toHaveBeenCalled()
+      expect(trackEvent).not.toHaveBeenCalled()
+      expect(queryClient.getQueryData(['apps'])).toEqual([quiet])
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['apps'] })
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['appNotifications'] })
+    } finally {
+      toastError.mockRestore()
+    }
+  })
+})
+
 test('approve, install, uninstall and update invalidate the notification list', async () => {
   server.use(
     http.post('*/api/v1/apps/approve-app', () => ok(app)),
@@ -1010,8 +1067,8 @@ test('approve, install, uninstall and update invalidate the notification list', 
     approve: useAppApprove(), install: useAppInstall(), uninstall: useAppUninstall(), update: useAppUpdate(),
   }), { wrapper }).result
   const runs: [string, () => void, () => boolean][] = [
-    ['approve', () => writes.current.approve.mutate({ id: app.id, origin: app.origin, access: 'write', notifications: true, notificationsAcknowledged: true }), () => writes.current.approve.isSuccess],
-    ['install', () => writes.current.install.mutate({ id: app.id, notificationsAcknowledged: true }), () => writes.current.install.isSuccess],
+    ['approve', () => writes.current.approve.mutate({ id: app.id, origin: app.origin, permissions: ['read', 'notifications'], grant: ['notifications'] }), () => writes.current.approve.isSuccess],
+    ['install', () => writes.current.install.mutate({ id: app.id }), () => writes.current.install.isSuccess],
     ['uninstall', () => writes.current.uninstall.mutate(app), () => writes.current.uninstall.isSuccess],
     ['update', () => writes.current.update.mutate(app.id), () => writes.current.update.isSuccess],
   ]

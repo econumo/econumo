@@ -37,8 +37,10 @@ func TestReadTokenWritesNothing(t *testing.T) {
 			t.Errorf("%s %s = %d, want %d", method, path, res.StatusCode, want)
 		}
 	}
-	for path := range middleware.ReadScopePaths {
-		call(http.MethodGet, path, http.StatusOK)
+	for route, r := range middleware.AppAccessRoutes {
+		if r.RedirectRead {
+			call(http.MethodGet, strings.TrimPrefix(route, "GET "), http.StatusOK)
+		}
 	}
 	call(http.MethodGet, "/api/v1/budget/get-budget-list", http.StatusUnauthorized)
 	call(http.MethodPost, "/api/v1/user/update-name", http.StatusUnauthorized)

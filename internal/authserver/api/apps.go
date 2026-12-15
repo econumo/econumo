@@ -70,7 +70,7 @@ func (h *Handlers) PreviewApp(w http.ResponseWriter, r *http.Request) {
 // InstallApp handles POST /api/v1/apps/install-app.
 //
 // @Summary     Install an app
-// @Description Puts an official app back on the launcher (id), or installs and approves the app at an address (url) with the access and notifications the user was shown. A session token only.
+// @Description Puts an official app back on the launcher (id), or installs and approves the app at an address (url): permissions is the list the user was shown, grant the optional permissions they switched on. A session token only.
 // @Tags        Apps
 // @Accept      json
 // @Produce     json
@@ -92,7 +92,7 @@ func (h *Handlers) InstallApp(w http.ResponseWriter, r *http.Request) {
 // UpdateApp handles POST /api/v1/apps/update-app.
 //
 // @Summary     Update an app
-// @Description Fetches the manifest of an app the user installed by address again. A change to its access, notifications or origin clears the approval. A session token only.
+// @Description Fetches the manifest of an app the user installed by address again. A change to its permission list or origin clears the approval. A session token only.
 // @Tags        Apps
 // @Accept      json
 // @Produce     json
@@ -136,7 +136,7 @@ func (h *Handlers) UninstallApp(w http.ResponseWriter, r *http.Request) {
 // ApproveApp handles POST /api/v1/apps/approve-app.
 //
 // @Summary     Approve an app
-// @Description Records the user's approval of the origin, access and notifications they were shown; refused with authserver.manifest_changed when the app's stored ones differ. A session token only.
+// @Description Records the user's approval of the origin and permission list they were shown, granting every required permission and the optional ones in grant; refused with authserver.manifest_changed when the app's stored ones differ. The same consent again keeps the approval; any other mints a new one. A session token only.
 // @Tags        Apps
 // @Accept      json
 // @Produce     json
@@ -193,6 +193,26 @@ func (h *Handlers) SetAppNotifications(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// SetAppPermissions handles POST /api/v1/apps/set-app-permissions.
+//
+// @Summary     Set an app's optional permissions
+// @Description Switches the optional permissions of an approved app on or off without a new approval, and answers the app view: the app's tokens keep working and get the new set on their next call. permissions is the list the screen showed and must still be the manifest's (authserver.manifest_changed otherwise); grant names the optional permissions to have on. Withdrawing notifications deletes the app's stored notifications for the user; granting them again turns both notification switches on. Refused with authserver.app_not_approved when the app has no current approval. Allowed while the account is read-only. A session token only.
+// @Tags        Apps
+// @Accept      json
+// @Produce     json
+// @Param       request body     model.SetAppPermissionsRequest true "App id, the permissions shown and the optional ones granted"
+// @Success     200     {object} apidoc.JsonResponseOk{data=model.AppView}
+// @Failure     400     {object} apidoc.JsonResponseError
+// @Failure     401     {object} apidoc.JsonResponseUnauthorized
+// @Failure     500     {object} apidoc.JsonResponseException
+// @Security    Bearer
+// @Router      /api/v1/apps/set-app-permissions [post]
+func (h *Handlers) SetAppPermissions(w http.ResponseWriter, r *http.Request) {
+	endpoint.Handle(w, r, func(ctx context.Context, userID vo.Id, req model.SetAppPermissionsRequest) (model.AppView, error) {
+		return h.svc.SetAppPermissions(ctx, userID, tokenID(ctx), req)
+	})
+}
+
 // IssueAppCode handles POST /api/v1/apps/issue-app-code.
 //
 // @Summary     Issue an app code
@@ -217,7 +237,7 @@ func (h *Handlers) IssueAppCode(w http.ResponseWriter, r *http.Request) {
 // SetAppLauncher handles POST /api/v1/apps/set-app-launcher.
 //
 // @Summary     Set an app's launcher text
-// @Description Called by an embedded app with its own read or write app token (never a session) to set the short text under its own launcher entry; an empty text clears it. Invisible and control characters are removed. Refused with authserver.app_not_approved when the app's install is not approved.
+// @Description Called by an embedded app with its own app token (never a session or any other token) to set the short text under its own launcher entry; an empty text clears it. Invisible and control characters are removed. A token whose approval is no longer current gets 401.
 // @Tags        Apps
 // @Accept      json
 // @Produce     json
@@ -235,6 +255,6 @@ func (h *Handlers) SetAppLauncher(w http.ResponseWriter, r *http.Request) {
 		if !ok {
 			return model.AppEmptyResult{}, errs.NewUnauthorized("Invalid access token")
 		}
-		return h.svc.SetAppLauncher(ctx, userID, clientID, req)
+		return h.svc.SetAppLauncher(ctx, userID, clientID, tokenID(ctx), req)
 	})
 }

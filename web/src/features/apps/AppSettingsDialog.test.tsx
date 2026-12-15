@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider, useNavigate, useParams } from 'react-router'
 import { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios'
-import { approveApp, getAppList, installApp, setAppNotifications } from '@/api/apps'
+import { approveApp, getAppList, installApp, setAppNotifications, setAppPermissions } from '@/api/apps'
 import type { AppDto } from '@/api/dto/apps'
 import { queryKeys, TEN_MINUTES } from '@/app/queryKeys'
 import { Toaster } from '@/components/ui/sonner'
@@ -26,10 +26,11 @@ const ID = '0190c4c2-7a3b-7c8d-9e0f-123456789abc'
 
 const app: AppDto = {
   id: ID, name: 'Splitter', description: 'Split bills.', logo: '', icon: 'apps', origin: 'https://app.test', page: '/embed',
-  website: '', access: 'read', notifications: false, launcherText: '', isGlobal: true,
-  isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationsGranted: false, notificationSettings: { send: true, dot: true }, hasNotifications: false,
+  website: '', permissions: ['read'], granted: ['read'], launcherText: '', isGlobal: true,
+  isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true }, hasNotifications: false,
 }
-const byAddress: AppDto = { ...app, isGlobal: false, access: 'write' }
+const byAddress: AppDto = { ...app, isGlobal: false, permissions: ['read', 'write'], granted: ['read', 'write'] }
+const NOTIFY: AppDto['permissions'] = ['read', 'notifications']
 
 function makeClient(staleTime?: number): QueryClient {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime }, mutations: { retry: false } } })
@@ -80,6 +81,7 @@ beforeEach(() => {
   vi.mocked(getAppList).mockReset().mockResolvedValue([app])
   vi.mocked(installApp).mockReset()
   vi.mocked(setAppNotifications).mockReset()
+  vi.mocked(setAppPermissions).mockReset()
 })
 
 afterEach(() => {
@@ -129,48 +131,123 @@ test('an app installed by address shows its address once, read-only, above Acces
   expect(address.compareDocumentPosition(access) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
 
+function permissionRows(access: HTMLElement): (string | undefined)[] {
+  return within(access).getAllByRole('listitem').map((li) => li.dataset.testid)
+}
+
+const NOTIFY_SWITCH = { name: 'Send you notifications' }
+
 test.each([
-  ['read, without notifications', app, ['Read your data']],
-  ['write, with notifications', { ...byAddress, notifications: true, notificationsGranted: true }, ['Read and change your data', 'Send you notifications']],
-])('the Access block lists what was approved: %s', async (_name, target, rows) => {
+  ['read, without notifications', app, ['app-permission-read'], false],
+  ['write, notifications granted', { ...byAddress, permissions: ['read', 'write', 'notifications'], granted: ['read', 'write', 'notifications'] } as AppDto, ['app-permission-read', 'app-permission-write', 'app-permission-notifications'], true],
+  ['notifications asked, not granted', { ...app, permissions: NOTIFY }, ['app-permission-read', 'app-permission-notifications'], false],
+])('the Access block lists what the app asks for: %s', async (_name, target, rows, notifying) => {
   vi.mocked(getAppList).mockResolvedValue([target])
   renderPage()
   const access = await screen.findByRole('list', { name: 'Access' })
-  expect(within(access).getAllByRole('listitem').map((li) => li.firstChild?.textContent)).toEqual(rows)
+  expect(permissionRows(access)).toEqual(rows)
   expect(within(access).queryByRole('button')).not.toBeInTheDocument()
-  expect(screen.queryByRole('group', { name: 'Notifications' }) !== null).toBe(target.notifications)
+  expect(screen.queryByRole('group', { name: 'Notifications' }) !== null).toBe(notifying)
+  if (target.permissions.includes('notifications')) {
+    expect(within(access).getByRole('switch', NOTIFY_SWITCH)).toHaveAttribute('aria-checked', String(notifying))
+  }
+})
+
+test("the can't-change sentence shows under a read-only list only", async () => {
+  vi.mocked(getAppList).mockResolvedValue([app])
+  const { client } = renderPage()
+  expect(await screen.findByText("It can't change anything.")).toBeInTheDocument()
+  await refetchApps(client, [byAddress])
+  await waitFor(() => expect(screen.queryByText("It can't change anything.")).not.toBeInTheDocument())
+})
+
+describe('the optional permission switch', () => {
+  let stored: AppDto
+
+  beforeEach(() => {
+    stored = { ...app, permissions: NOTIFY, granted: ['read'] }
+    vi.mocked(getAppList).mockImplementation(() => Promise.resolve([stored]))
+    vi.mocked(setAppPermissions).mockImplementation(({ grant }) => {
+      stored = { ...stored, granted: ['read', ...grant] }
+      return Promise.resolve(stored)
+    })
+  })
+
+  async function permissionSwitch() {
+    const toggle = await screen.findByRole('switch', NOTIFY_SWITCH)
+    await waitFor(() => expect(toggle).toBeEnabled())
+    return toggle
+  }
+
+  test('turning it on posts set-app-permissions, fires the event and shows the notification switches', async () => {
+    renderPage()
+    const toggle = await permissionSwitch()
+    expect(toggle).not.toBeChecked()
+    expect(screen.queryByRole('group', { name: 'Notifications' })).not.toBeInTheDocument()
+    await userEvent.click(toggle)
+    expect(setAppPermissions).toHaveBeenCalledWith({ id: ID, permissions: NOTIFY, grant: ['notifications'] })
+    expect(await screen.findByRole('group', { name: 'Notifications' })).toBeInTheDocument()
+    expect(screen.getByRole('switch', NOTIFY_SWITCH)).toBeChecked()
+    expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_PERMISSIONS_SET, { permission: 'notifications', on: true, global: true })
+  })
+
+  test('turning it off posts an empty grant and hides the notification switches', async () => {
+    stored = { ...stored, granted: NOTIFY }
+    renderPage()
+    await screen.findByRole('group', { name: 'Notifications' })
+    await userEvent.click(await permissionSwitch())
+    expect(setAppPermissions).toHaveBeenCalledWith({ id: ID, permissions: NOTIFY, grant: [] })
+    await waitFor(() => expect(screen.queryByRole('group', { name: 'Notifications' })).not.toBeInTheDocument())
+    expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_PERMISSIONS_SET, { permission: 'notifications', on: false, global: true })
+  })
+
+  test('it sends the list as shown: a name this build does not know is left out', async () => {
+    stored = { ...stored, permissions: ['read', 'ai', 'notifications'] as AppDto['permissions'] }
+    renderPage()
+    await userEvent.click(await permissionSwitch())
+    expect(setAppPermissions).toHaveBeenCalledWith({ id: ID, permissions: NOTIFY, grant: ['notifications'] })
+  })
+
+  test('offline it is disabled and posts nothing', async () => {
+    onlineManager.setOnline(false)
+    const client = makeClient()
+    client.setQueryData(queryKeys.apps, [stored])
+    renderPage(client)
+    const toggle = await screen.findByRole('switch', NOTIFY_SWITCH)
+    expect(toggle).toBeDisabled()
+    await userEvent.click(toggle)
+    expect(setAppPermissions).not.toHaveBeenCalled()
+  })
+
+  test('a failed save shows the message and turns the switch back', async () => {
+    vi.mocked(setAppPermissions).mockRejectedValue(new Error('down'))
+    renderPage()
+    await userEvent.click(await permissionSwitch())
+    expect(await screen.findByText("Couldn't save. Try again.")).toBeInTheDocument()
+    expect(screen.getByRole('switch', NOTIFY_SWITCH)).not.toBeChecked()
+    expect(trackEvent).not.toHaveBeenCalledWith(METRICS.APP_PERMISSIONS_SET, expect.anything())
+  })
 })
 
 describe('an app installed by the administrator', () => {
-  const LINE = 'Installed for you by the server administrator.'
-
-  test('with notifications: the Access block lists them, the switches show, and one quiet line says who installed it', async () => {
-    vi.mocked(getAppList).mockResolvedValue([{ ...app, notifications: true, notificationsGranted: true, approvedByOperator: true }])
+  test('with notifications: the Access block lists them, the switches show, and nothing says who installed it', async () => {
+    vi.mocked(getAppList).mockResolvedValue([{ ...app, permissions: NOTIFY, granted: NOTIFY, approvedByOperator: true }])
     renderPage()
     const access = await screen.findByRole('list', { name: 'Access' })
-    expect(within(access).getAllByRole('listitem').map((li) => li.firstChild?.textContent)).toEqual(['Read your data', 'Send you notifications'])
+    expect(permissionRows(access)).toEqual(['app-permission-read', 'app-permission-notifications'])
     expect(screen.getByRole('group', { name: 'Notifications' })).toBeInTheDocument()
-    const line = screen.getByTestId('app-approved-by-operator')
-    expect(line).toHaveTextContent(LINE)
-    expect(line.className).not.toMatch(/font-(medium|semibold|bold)/)
+    expect(screen.queryByText(/administrator/)).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Allow' })).not.toBeInTheDocument()
   })
 
-  test('without notifications its manifest asks for: no notification row, no switches, a Close button', async () => {
-    vi.mocked(getAppList).mockResolvedValue([{ ...app, notifications: true, notificationsGranted: false, approvedByOperator: true }])
+  test('without notifications its manifest asks for: the permission switch off, no notification switches, a Close button', async () => {
+    vi.mocked(getAppList).mockResolvedValue([{ ...app, permissions: NOTIFY, granted: ['read'], approvedByOperator: true }])
     renderPage()
     const access = await screen.findByRole('list', { name: 'Access' })
-    expect(within(access).getAllByRole('listitem').map((li) => li.firstChild?.textContent)).toEqual(['Read your data'])
+    expect(within(access).getByRole('switch', NOTIFY_SWITCH)).not.toBeChecked()
     expect(screen.queryByRole('group', { name: 'Notifications' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: 'Close' }).length).toBe(2)
-    expect(screen.getByText(LINE)).toBeInTheDocument()
-  })
-
-  test('an app the user approved has no such line', async () => {
-    renderPage()
-    await screen.findByRole('list', { name: 'Access' })
-    expect(screen.queryByText(LINE)).not.toBeInTheDocument()
   })
 })
 
@@ -248,7 +325,7 @@ test('a cached app that is not allowed yet shows neither settings nor a footer w
 })
 
 describe('an app that is not allowed yet', () => {
-  const asking: AppDto = { ...app, notifications: true, isApproved: false }
+  const asking: AppDto = { ...app, permissions: NOTIFY, granted: [], isApproved: false }
 
   beforeEach(() => {
     vi.spyOn(document, 'hasFocus').mockReturnValue(true)
@@ -282,11 +359,10 @@ describe('an app that is not allowed yet', () => {
     expect(screen.queryByText(/Installed by its address/)).not.toBeInTheDocument()
   })
 
-  test('an app the administrator installed, with its approval taken away, shows no "installed by" line', async () => {
-    vi.mocked(getAppList).mockResolvedValue([{ ...asking, approvedByOperator: true, notificationsGranted: true }])
+  test('an app the administrator installed, with its approval taken away, shows no switches', async () => {
+    vi.mocked(getAppList).mockResolvedValue([{ ...asking, approvedByOperator: true, granted: NOTIFY }])
     renderPage()
     await screen.findByText('Split bills.')
-    expect(screen.queryByTestId('app-approved-by-operator')).not.toBeInTheDocument()
     expect(screen.queryByRole('switch')).not.toBeInTheDocument()
   })
 
@@ -303,7 +379,7 @@ describe('an app that is not allowed yet', () => {
     vi.mocked(getAppList).mockResolvedValue([asking])
     const { router, client } = renderPage()
     await screen.findByText('Split bills.')
-    await refetchApps(client, [{ ...asking, isApproved: true, notificationsGranted: true }])
+    await refetchApps(client, [{ ...asking, isApproved: true, granted: NOTIFY }])
     expect(await screen.findByRole('button', { name: 'Save' })).toBeInTheDocument()
     expect(screen.getByText('Read your data')).toBeInTheDocument()
     expect(screen.getByRole('switch', { name: 'Send notifications' })).toBeInTheDocument()
@@ -336,11 +412,11 @@ test('loading, list error with Try again, missing and uninstalled states', async
 })
 
 test('a lost approval swaps the settings for the description and Close, with no consent', async () => {
-  const notifier = { ...app, notifications: true, notificationsGranted: true }
+  const notifier: AppDto = { ...app, permissions: NOTIFY, granted: NOTIFY }
   vi.mocked(getAppList).mockResolvedValue([notifier])
   const { client, router } = renderPage()
   await screen.findByRole('switch', { name: 'Send notifications' })
-  await refetchApps(client, [{ ...notifier, isApproved: false, notificationsGranted: false }])
+  await refetchApps(client, [{ ...notifier, isApproved: false, granted: [] }])
   await waitFor(() => expect(screen.queryByRole('list', { name: 'Access' })).not.toBeInTheDocument())
   expect(screen.queryByRole('switch')).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
@@ -360,7 +436,7 @@ test('offline shows the offline notice', async () => {
 })
 
 describe('the notification switches', () => {
-  const notifier: AppDto = { ...app, notifications: true, notificationsGranted: true }
+  const notifier: AppDto = { ...app, permissions: NOTIFY, granted: NOTIFY }
   const SEND = { name: 'Send notifications' }
   const DOT = { name: 'Show a dot on the icon' }
   const SAVE = { name: 'Save' }

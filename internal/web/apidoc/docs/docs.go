@@ -1170,7 +1170,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Records the user's approval of the origin, access and notifications they were shown; refused with authserver.manifest_changed when the app's stored ones differ. A session token only.",
+                "description": "Records the user's approval of the origin and permission list they were shown, granting every required permission and the optional ones in grant; refused with authserver.manifest_changed when the app's stored ones differ. The same consent again keeps the approval; any other mints a new one. A session token only.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1239,7 +1239,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Called by an embedded app with its own read or write app token to remove its notification under the id, dismissed or not; the same answer when there is none. A message already delivered is not recalled. Every request that reaches the route with a live app token counts against 120 per minute per user and app. Refused with authserver.app_notifications_not_approved when the app's install is not approved with notifications.",
+                "description": "Called by an embedded app with its own app token to remove its notification under the id, dismissed or not; the same answer when there is none. A message already delivered is not recalled. Every request that reaches the route with a live app token counts against 120 per minute per user and app. Refused with authserver.app_notifications_not_approved when the app's current approval does not grant notifications; a token whose approval is no longer current gets 401.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1421,7 +1421,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Puts an official app back on the launcher (id), or installs and approves the app at an address (url) with the access and notifications the user was shown. A session token only.",
+                "description": "Puts an official app back on the launcher (id), or installs and approves the app at an address (url): permissions is the list the user was shown, grant the optional permissions they switched on. A session token only.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1658,7 +1658,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Called by an embedded app with its own read or write app token (never a session or a personal token) to show the user a notification under the app's id for it. A repeat of an id replaces the text, path and expiry of a notification the user has not dismissed and delivers nothing again; a dismissed one stays dismissed. expiresAt (\"YYYY-MM-DD HH:MM:SS\" UTC) defaults to 7 days ahead and may be at most 30. The answer is the same whether the notification was stored, updated, kept dismissed or dropped by the user's settings. Every request that reaches the route with a live app token counts against 20 per minute per user and app, malformed ones included (one refused with 401 does not). Refused with authserver.app_notifications_not_approved when the app's install is not approved with notifications.",
+                "description": "Called by an embedded app with its own app token (never a session or any other token) to show the user a notification under the app's id for it. A repeat of an id replaces the text, path and expiry of a notification the user has not dismissed and delivers nothing again; a dismissed one stays dismissed. expiresAt (\"YYYY-MM-DD HH:MM:SS\" UTC) defaults to 7 days ahead and may be at most 30. The answer is the same whether the notification was stored, updated, kept dismissed or dropped by the user's settings. Every request that reaches the route with a live app token counts against 20 per minute per user and app, malformed ones included (one refused with 401 does not). Refused with authserver.app_notifications_not_approved when the app's current approval does not grant notifications; a token whose approval is no longer current gets 401.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1733,7 +1733,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Called by an embedded app with its own read or write app token (never a session) to set the short text under its own launcher entry; an empty text clears it. Invisible and control characters are removed. Refused with authserver.app_not_approved when the app's install is not approved.",
+                "description": "Called by an embedded app with its own app token (never a session or any other token) to set the short text under its own launcher entry; an empty text clears it. Invisible and control characters are removed. A token whose approval is no longer current gets 401.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1939,6 +1939,75 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/apps/set-app-permissions": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Switches the optional permissions of an approved app on or off without a new approval, and answers the app view: the app's tokens keep working and get the new set on their next call. permissions is the list the screen showed and must still be the manifest's (authserver.manifest_changed otherwise); grant names the optional permissions to have on. Withdrawing notifications deletes the app's stored notifications for the user; granting them again turns both notification switches on. Refused with authserver.app_not_approved when the app has no current approval. Allowed while the account is read-only. A session token only.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Apps"
+                ],
+                "summary": "Set an app's optional permissions",
+                "parameters": [
+                    {
+                        "description": "App id, the permissions shown and the optional ones granted",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.SetAppPermissionsRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.AppView"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/apps/uninstall-app": {
             "post": {
                 "security": [
@@ -2015,7 +2084,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Fetches the manifest of an app the user installed by address again. A change to its access, notifications or origin clears the approval. A session token only.",
+                "description": "Fetches the manifest of an app the user installed by address again. A change to its permission list or origin clears the approval. A session token only.",
                 "consumes": [
                     "application/json"
                 ],
@@ -18803,9 +18872,6 @@ const docTemplate = `{
         "model.AppPreviewResult": {
             "type": "object",
             "properties": {
-                "access": {
-                    "type": "string"
-                },
                 "description": {
                     "type": "string"
                 },
@@ -18822,11 +18888,14 @@ const docTemplate = `{
                 "name": {
                     "type": "string"
                 },
-                "notifications": {
-                    "type": "boolean"
-                },
                 "origin": {
                     "type": "string"
+                },
+                "permissions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "website": {
                     "type": "string"
@@ -18836,15 +18905,18 @@ const docTemplate = `{
         "model.AppView": {
             "type": "object",
             "properties": {
-                "access": {
-                    "type": "string"
-                },
                 "approvedByOperator": {
                     "description": "ApprovedByOperator: the approval is the operator's (app:preinstall), not the user's.",
                     "type": "boolean"
                 },
                 "description": {
                     "type": "string"
+                },
+                "granted": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "hasNotifications": {
                     "description": "HasNotifications is the launcher dot: the current approval has notifications waiting.",
@@ -18886,18 +18958,18 @@ const docTemplate = `{
                         }
                     ]
                 },
-                "notifications": {
-                    "type": "boolean"
-                },
-                "notificationsGranted": {
-                    "description": "NotificationsGranted: the approval lets the app notify; Notifications is what the manifest asks.",
-                    "type": "boolean"
-                },
                 "origin": {
                     "type": "string"
                 },
                 "page": {
                     "type": "string"
+                },
+                "permissions": {
+                    "description": "Permissions is what the manifest asks; Granted what the approval grants\nof it (empty while the app is not approved).",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "website": {
                     "type": "string"
@@ -18938,21 +19010,24 @@ const docTemplate = `{
         "model.ApproveAppRequest": {
             "type": "object",
             "properties": {
-                "access": {
-                    "type": "string"
+                "grant": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "id": {
                     "type": "string"
                 },
-                "notifications": {
-                    "type": "boolean"
-                },
-                "notificationsAcknowledged": {
-                    "description": "As in InstallAppRequest.",
-                    "type": "boolean"
-                },
                 "origin": {
                     "type": "string"
+                },
+                "permissions": {
+                    "description": "Permissions and Grant: as in InstallAppRequest.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },
@@ -22428,18 +22503,22 @@ const docTemplate = `{
         "model.InstallAppRequest": {
             "type": "object",
             "properties": {
-                "access": {
-                    "type": "string"
+                "grant": {
+                    "description": "Grant is the optional permissions the user switched on.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "id": {
                     "type": "string"
                 },
-                "notifications": {
-                    "type": "boolean"
-                },
-                "notificationsAcknowledged": {
-                    "description": "True when the screen showed the user that the app may send notifications;\nwithout it an approval never grants them.",
-                    "type": "boolean"
+                "permissions": {
+                    "description": "Permissions is the list the screen showed; it must still be the manifest's.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "url": {
                     "type": "string"
@@ -24580,6 +24659,26 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "model.SetAppPermissionsRequest": {
+            "type": "object",
+            "properties": {
+                "grant": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "id": {
+                    "type": "string"
+                },
+                "permissions": {
                     "type": "array",
                     "items": {
                         "type": "string"

@@ -512,7 +512,7 @@ func TestClear(t *testing.T) {
 	e.clear("missing")
 
 	other := vo.MustParseId(e.f.OAuthClient(fixture.OAuthClient{OwnerUserID: e.user.String()}))
-	e.f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: e.user.String(), ClientID: other.String(), Origin: "https://other.example", Access: "read", Notifications: true, ApprovalID: vo.NewId().String()})
+	e.f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: e.user.String(), ClientID: other.String(), Origin: "https://other.example", Requested: "notifications read", ApprovalID: vo.NewId().String()})
 	foreign := e.store("shared-id", stored{client: other, delivery: true})
 	e.send("shared-id", "mine")
 	e.clear("shared-id")

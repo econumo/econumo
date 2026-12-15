@@ -25,20 +25,6 @@ type TokenAuthenticator interface {
 // IngestPathPrefix is the only route family an ingest-scoped token may reach.
 const IngestPathPrefix = "/api/v1/import/ingest-"
 
-// ReadScopePaths are the only routes a read-scoped token may call, and only
-// with GET. The apiparity guard asserts each is a registered GET route.
-var ReadScopePaths = map[string]bool{
-	"/api/v1/user/get-user-data":                       true,
-	"/api/v1/account/get-account-list":                 true,
-	"/api/v1/category/get-category-list":               true,
-	"/api/v1/tag/get-tag-list":                         true,
-	"/api/v1/label/get-label-list":                     true,
-	"/api/v1/currency/get-currency-list":               true,
-	"/api/v1/currency/get-currency-rate-list":          true,
-	"/api/v1/transaction/get-account-transaction-list": true,
-	"/api/v1/transaction/get-transaction-list":         true,
-}
-
 // MCPPath is the only path an mcp-scoped token may reach.
 const MCPPath = "/mcp"
 
@@ -82,118 +68,6 @@ var ctxKeyTokenID ctxKeyTokenIDType
 type ctxKeyAccessLevelType struct{}
 
 var ctxKeyAccessLevel ctxKeyAccessLevelType
-
-// ReadonlyAllowedPaths are the POST endpoints a restricted caller may still
-// reach. The principle: a restricted user may always secure their account,
-// leave it, or pay to restore it, but may not add data. update-password and
-// the email-change flow (request/confirm/resend) are security operations, so
-// locking someone out of rotating a compromised password or a compromised
-// email address would be indefensible; create-billing-link is how a lapsed
-// user reaches the payment portal, so blocking it would 402 exactly the
-// person trying to fix their access; create-personal-token is excluded
-// because it mints new write-capable credentials. update-analytics belongs
-// here because withdrawing consent to product analytics is a privacy right,
-// not a paid feature — it must work regardless of access level. update-ai
-// joins it for the same reason: keeping one's data away from the AI provider.
-// update-inactivity-period too: when one's own data is deleted is no paid
-// feature.
-// update-number-format too: how amounts read is a display setting, and the SPA
-// captures it silently on first load.
-// update-last-seen-version joins it: dismissing the "what's new" notice is
-// no paid feature either, and a 402 would leave it on screen for good.
-// request-user-deletion, confirm-user-deletion and schedule-user-deletion join
-// because leaving is a right whatever the access level. oauth/start-link,
-// oauth/complete-link and oauth/unlink-identity join for the same reason as
-// the email-change flow:
-// linking/unlinking a sign-in method is an account-security operation.
-// authserver/revoke-connected-app joins too: revoking a connected app removes
-// access, like revoking a token. authserver/decline-authorization joins as
-// well: declining writes nothing, and a restricted user must be able to send
-// the app back with a refusal. authserver/approve-authorization joins so a
-// restricted owner can still approve a read-only app; the service
-// itself refuses every non-read approval for a restricted caller with the
-// same 402. apps/approve-app, uninstall-app and set-app-order join
-// too: approving an app, removing an app's access and ordering the launcher
-// add no data. apps/issue-app-code joins so a restricted user can still
-// open an approved app: the token it leads to carries the approved access,
-// and a write token's writes still get the 402. apps/set-app-launcher
-// joins too: the app's text under its own icon adds no data.
-// apps/set-app-notifications joins as the user's control over the app
-// notifications a readonly user keeps receiving.
-// connection/delete-connection joins too: removing a connection only takes
-// access away, and someone leaving must be able to stop sharing first (the
-// Delete my data page tells them to). Invites and grants add access and stay
-// paid. desktop/set-password and desktop/remove-password join as the
-// profile's own credential operations, like update-password: a database
-// copied from a server may hold a lapsed trial. notification/update-settings
-// joins too: readonly users keep receiving low balance warnings, which change
-// no data, so they keep control over them, including connecting, confirming,
-// cancelling and disconnecting the notification channel they arrive in,
-// adding and removing push devices, sending a test notification, and
-// dismissing a warning. update-reminder joins for the same reason: the
-// setting is kept while the reminder stays paused, and a lapsed user can
-// still switch it off. apps/send-app-notification and
-// clear-app-notification join likewise: an app's notices are
-// what a readonly user keeps receiving, and they change no data.
-//
-// Exported so a guard test (internal/test/apiparity) can assert every path
-// here is still a real registered route, catching a route rename that would
-// otherwise leave a lapsed user unable to log out or rotate a password.
-//
-// /mcp is deliberately absent, which 402s a restricted caller off the WHOLE MCP
-// surface — JSON-RPC rides on POST, so even read-only tools are unreachable and
-// the client gets the REST error envelope rather than a JSON-RPC error. That
-// reads like a bug next to the "GET reads are never restricted" rule for REST,
-// and it is not: gating at the transport is the fail-closed choice, since
-// allowlisting /mcp to restore reads would open every write tool at once.
-// Per-tool enforcement is what this would need first.
-var ReadonlyAllowedPaths = map[string]bool{
-	"/api/v1/user/logout-user":                    true,
-	"/api/v1/user/revoke-session":                 true,
-	"/api/v1/user/revoke-other-sessions":          true,
-	"/api/v1/user/revoke-personal-token":          true,
-	"/api/v1/user/update-password":                true,
-	"/api/v1/user/create-billing-link":            true,
-	"/api/v1/user/request-email-change":           true,
-	"/api/v1/user/confirm-email-change":           true,
-	"/api/v1/user/resend-email-change-code":       true,
-	"/api/v1/user/request-user-deletion":          true,
-	"/api/v1/user/confirm-user-deletion":          true,
-	"/api/v1/user/schedule-user-deletion":         true,
-	"/api/v1/user/update-analytics":               true,
-	"/api/v1/user/update-ai":                      true,
-	"/api/v1/user/update-inactivity-period":       true,
-	"/api/v1/user/update-number-format":           true,
-	"/api/v1/user/update-ai-suggestions":          true,
-	"/api/v1/user/update-last-seen-version":       true,
-	"/api/v1/desktop/set-password":                true,
-	"/api/v1/desktop/remove-password":             true,
-	"/api/v1/oauth/start-link":                    true,
-	"/api/v1/oauth/complete-link":                 true,
-	"/api/v1/oauth/unlink-identity":               true,
-	"/api/v1/authserver/revoke-connected-app":     true,
-	"/api/v1/authserver/decline-authorization":    true,
-	"/api/v1/authserver/approve-authorization":    true,
-	"/api/v1/apps/approve-app":                    true,
-	"/api/v1/apps/uninstall-app":                  true,
-	"/api/v1/apps/set-app-order":                  true,
-	"/api/v1/apps/issue-app-code":                 true,
-	"/api/v1/apps/set-app-launcher":               true,
-	"/api/v1/apps/set-app-notifications":          true,
-	"/api/v1/connection/delete-connection":        true,
-	"/api/v1/notification/update-settings":        true,
-	"/api/v1/notification/update-reminder":        true,
-	"/api/v1/notification/start-channel-link":     true,
-	"/api/v1/notification/confirm-channel-link":   true,
-	"/api/v1/notification/cancel-channel-link":    true,
-	"/api/v1/notification/disconnect-channel":     true,
-	"/api/v1/notification/add-channel-device":     true,
-	"/api/v1/notification/remove-channel-device":  true,
-	"/api/v1/notification/send-test-notification": true,
-	"/api/v1/notification/dismiss-notification":   true,
-	AppNotifySendPath:                             true,
-	AppNotifyClearPath:                            true,
-}
 
 // AuthWith builds the authentication middleware with optional configuration.
 // It reads the "Authorization: Bearer <token>" header, authenticates the opaque
@@ -267,31 +141,31 @@ func AuthWith(authn TokenAuthenticator, opts AuthOptions) Middleware {
 					AppName: model.AuditAppName(p.TokenName, ""), Source: activity.SourceToken,
 				}, nil)
 			}
-			// Allowlist, not a denylist: full anywhere; ingest only under
-			// IngestPathPrefix; mcp only on /mcp while OAuth is enabled; read only on
-			// GET of ReadScopePaths; an app's read or write token on the launcher and
-			// on its own notification routes; an app's write token only on routes
-			// AppAccessRoutes allows. An empty or
-			// unknown stored scope is rejected everywhere — the repo read path does
-			// not validate the column, so this gate is the only place that does. The
-			// 401 text is identical to a bad token on purpose: a scoped credential
-			// must not reveal that it is valid elsewhere.
-			isApp := p.AppOrigin != ""
+			// Allowlist, not a denylist: full anywhere but the app-only routes;
+			// ingest only under IngestPathPrefix; mcp only on /mcp while OAuth is
+			// enabled; read only on the RedirectRead GETs; an app token on the
+			// app-only routes and on every route whose permission its approval
+			// grants (the gate resolved p.Permissions). An empty or unknown stored
+			// scope is rejected everywhere — the repo read path does not validate
+			// the column, so this gate is the only place that does. The 401 text is
+			// identical to a bad token on purpose: a scoped credential must not
+			// reveal that it is valid elsewhere.
+			isApp := p.Scope == model.TokenScopeApp && p.AppOrigin != ""
+			route := AppAccessRoutes[r.Method+" "+r.URL.Path]
 			switch {
-			case p.Scope == model.TokenScopeFull:
+			case p.Scope == model.TokenScopeFull && !route.AppOnly:
 			case p.Scope == model.TokenScopeIngest && strings.HasPrefix(r.URL.Path, IngestPathPrefix):
 			case p.Scope == model.TokenScopeMCP && opts.AllowMCPScope && r.URL.Path == MCPPath:
-			case p.Scope == model.TokenScopeRead && r.Method == http.MethodGet && ReadScopePaths[r.URL.Path]:
-			case (p.Scope == model.TokenScopeRead || p.Scope == model.TokenScopeWrite) && isApp &&
-				r.Method == http.MethodPost && (r.URL.Path == AppLauncherPath || r.URL.Path == AppNotifySendPath || r.URL.Path == AppNotifyClearPath):
-			case p.Scope == model.TokenScopeWrite && isApp && AppAccessRoutes[r.Method+" "+r.URL.Path].Access == AppAllowed:
+			case p.Scope == model.TokenScopeRead && r.Method == http.MethodGet && route.RedirectRead:
+			case isApp && r.Method == http.MethodPost && route.AppOnly:
+			case isApp && route.Permission != "" && p.Permissions.Has(route.Permission):
 			default:
 				deny(errs.NewUnauthorized("Invalid access token"))
 				return
 			}
-			// Defence in depth: an app's token used from a page of another origin
-			// is refused, whatever its scope.
-			if origin := r.Header.Get("Origin"); isApp && origin != "" && origin != p.AppOrigin {
+			// Defence in depth: a token of an embeddable client used from a page
+			// of another origin is refused, whatever its scope.
+			if origin := r.Header.Get("Origin"); p.AppOrigin != "" && origin != "" && origin != p.AppOrigin {
 				deny(errs.NewUnauthorized("Invalid access token"))
 				return
 			}
@@ -310,7 +184,7 @@ func AuthWith(authn TokenAuthenticator, opts AuthOptions) Middleware {
 			// domain is expected to widen, and an unrecognized level (empty
 			// string, or a future third level) must fail closed to read-only
 			// gating, not fall through to unrestricted write access.
-			if level != model.AccessLevelFull && r.Method == http.MethodPost && !ReadonlyAllowedPaths[r.URL.Path] {
+			if level != model.AccessLevelFull && r.Method == http.MethodPost && !route.LapsedOK {
 				httpx.WriteError(ctx, w, &errs.PaymentRequiredError{
 					Msg:  "Read-only access. Write operations are disabled.",
 					Code: errs.CodeReadonlyAccess,

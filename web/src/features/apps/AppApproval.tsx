@@ -1,6 +1,7 @@
+import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import type { AppAccess } from '@/api/dto/apps'
+import { isOptionalPermission, orderedPermissions, type AppPermission, type AppPermissionChoice } from '@/api/dto/apps'
 import { Button } from '@/components/ui/button'
 import { useOnline } from '@/hooks/useOnline'
 import { useInteractionArmed } from '@/features/authserver/useInteractionArmed'
@@ -14,8 +15,7 @@ export interface AppApprovalFacts {
   logo: string
   icon: string
   origin: string
-  access: AppAccess
-  notifications: boolean
+  permissions: AppPermission[]
   isGlobal: boolean
 }
 
@@ -31,26 +31,17 @@ export interface AppApprovalProps {
   embedded?: boolean
   // The popup's footer: an embedded consent renders Not now and Allow there.
   actionsTarget?: HTMLElement | null
-  onAllow: (facts: AppApprovalFacts) => void
+  // The permissions as the screen listed them (names this build does not know
+  // are not shown, so never sent) and the optional ones the user switched on.
+  onAllow: (facts: AppApprovalFacts, choice: AppPermissionChoice) => void
   onNotNow: () => void
 }
 
 const primaryButton = 'h-11 w-full bg-econumo-yellow text-econumo-yellow-text hover:bg-econumo-yellow/85'
 const secondaryButton = 'h-11 w-full'
 
-// The notifications row shows exactly when this is true.
-function showsNotificationsRow(f: AppApprovalFacts): boolean {
-  return f.notifications
-}
-
-// The server grants notifications only with this acknowledgement: it must come
-// from the facts the screen rendered and the user allowed, never from the DTO.
-export function notificationsAcknowledgement(shown: AppApprovalFacts): { notificationsAcknowledged?: true } {
-  return showsNotificationsRow(shown) ? { notificationsAcknowledged: true } : {}
-}
-
 export function approvalIdentity(f: AppApprovalFacts, language: string): string {
-  return JSON.stringify([f.name, f.description, f.logo, f.icon, f.isGlobal, f.origin, f.access, f.notifications, language])
+  return JSON.stringify([f.name, f.description, f.logo, f.icon, f.isGlobal, f.origin, orderedPermissions(f.permissions), language])
 }
 
 export function AppApproval({
@@ -68,7 +59,19 @@ export function AppApproval({
 }: AppApprovalProps) {
   const { t, i18n } = useTranslation()
   const online = useOnline()
-  const armed = useInteractionArmed(approvalIdentity(facts, i18n.language))
+  const shown = orderedPermissions(facts.permissions)
+  const identity = approvalIdentity(facts, i18n.language)
+  const armed = useInteractionArmed(identity)
+  // Off until the user turns them on, and off again for facts other than those
+  // they were turned on for.
+  const [switched, setSwitched] = useState<{ identity: string; on: AppPermission[] }>({ identity, on: [] })
+  const grant = switched.identity === identity
+    ? orderedPermissions(switched.on).filter((p) => isOptionalPermission(p) && shown.includes(p))
+    : []
+  const onToggle = (permission: AppPermission, on: boolean) => {
+    const rest = grant.filter((p) => p !== permission)
+    setSwitched({ identity, on: on ? [...rest, permission] : rest })
+  }
 
   const source = facts.isGlobal ? t('apps.approval.official') : t('apps.approval.from', { host: originHost(facts.origin) })
   const allowDisabled = pending || !!awaitingFacts || !online || !armed
@@ -76,7 +79,7 @@ export function AppApproval({
   const details = (
     <>
       {facts.description && <p className={embedded ? 'px-1 text-sm [overflow-wrap:anywhere]' : '[overflow-wrap:anywhere]'}>{facts.description}</p>}
-      <AppAccessList access={facts.access} notifications={showsNotificationsRow(facts)} />
+      <AppAccessList permissions={shown} granted={grant} onToggle={onToggle} switchesDisabled={pending} />
       {notes && (
         <div className={embedded ? 'flex flex-col gap-1 px-1 text-xs text-muted-foreground' : 'flex flex-col gap-2 text-sm text-muted-foreground'}>
           {!facts.isGlobal && <p className="text-xs">{t('apps.approval.unverified')}</p>}
@@ -97,7 +100,7 @@ export function AppApproval({
             <Button type="button" variant="secondary" onClick={onNotNow}>
               {t('apps.approval.notNow')}
             </Button>
-            <Button type="button" disabled={allowDisabled} onClick={() => onAllow(facts)}>
+            <Button type="button" disabled={allowDisabled} onClick={() => onAllow(facts, { permissions: shown, grant })}>
               {allowLabel}
             </Button>
           </>,
@@ -120,7 +123,7 @@ export function AppApproval({
         </div>
         {details}
         <div className="flex flex-col gap-3">
-          <Button className={primaryButton} disabled={allowDisabled} onClick={() => onAllow(facts)}>
+          <Button className={primaryButton} disabled={allowDisabled} onClick={() => onAllow(facts, { permissions: shown, grant })}>
             {allowLabel}
           </Button>
           <Button variant="secondary" className={secondaryButton} onClick={onNotNow}>

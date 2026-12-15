@@ -21,7 +21,7 @@ func (e *sendEnv) installedApp() (client, approval vo.Id) {
 	client = vo.MustParseId(e.f.OAuthClient(fixture.OAuthClient{OwnerUserID: e.user.String()}))
 	approval = vo.NewId()
 	e.f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: e.user.String(), ClientID: client.String(), Origin: "https://" + client.String() + ".example",
-		Access: "read", Notifications: true, ApprovalID: approval.String()})
+		Requested: "notifications read", ApprovalID: approval.String()})
 	return client, approval
 }
 

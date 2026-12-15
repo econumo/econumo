@@ -11,34 +11,6 @@ import (
 	"github.com/econumo/econumo/internal/web/middleware"
 )
 
-// TestGuard_ReadonlyAllowedPathsAreRealRoutes fails when a path in
-// middleware.ReadonlyAllowedPaths is not an actually-registered POST route —
-// e.g. after a route rename — which would otherwise silently strand a
-// restricted user unable to log out or rotate a password (both the map and
-// its own unit tests would stay green while production 402s the request).
-func TestGuard_ReadonlyAllowedPathsAreRealRoutes(t *testing.T) {
-	routes := registeredRoutes(t)
-	// Desktop routes are excluded from the parity scan (they are mounted only in
-	// desktop mode) but their paths may still be on the readonly allowlist.
-	desktopSrc, err := os.ReadFile(filepath.Join(repoRoot(t), "internal", "desktop", "api", "routes.go"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, line := range strings.Split(string(desktopSrc), "\n") {
-		if strings.HasPrefix(strings.TrimSpace(line), "//") {
-			continue
-		}
-		if m := routePatternRe.FindStringSubmatch(line); m != nil {
-			routes[m[1]] = true
-		}
-	}
-	for path := range middleware.ReadonlyAllowedPaths {
-		if !routes["POST "+path] {
-			t.Errorf("readonlyAllowedPaths has %q, but no registered POST route matches it — the route was likely renamed", path)
-		}
-	}
-}
-
 // publicPostRoutes returns the POST routes mounted WITHOUT the auth wrapper —
 // the public group (login/register/remind/reset). Those never reach the
 // access-level check, so they cannot return 402. Classification keys on the
@@ -104,7 +76,7 @@ func TestGuard_EveryRestrictedPostDocuments402(t *testing.T) {
 			continue
 		}
 		_, has402 := op.Responses["402"]
-		exempt := public[path] || middleware.ReadonlyAllowedPaths[path]
+		exempt := public[path] || middleware.AppAccessRoutes["POST "+path].LapsedOK
 		if allowlistedYet402[path] {
 			if !has402 {
 				missing = append(missing, path)
@@ -127,11 +99,11 @@ func TestGuard_EveryRestrictedPostDocuments402(t *testing.T) {
 			strings.Join(undocumented, "\n  "))
 	}
 	if len(missing) > 0 {
-		t.Errorf("restricted POST routes missing `@Failure 402 {object} apidoc.JsonResponseError` (add it, then `make swagger`) — UNLESS the route is meant to be exempt: public routes are classified by their registration line lacking the auth( wrapper, and allowlisted ones live on middleware.ReadonlyAllowedPaths; fix the registration/allowlist instead of annotating a route that cannot return 402:\n  %s",
+		t.Errorf("restricted POST routes missing `@Failure 402 {object} apidoc.JsonResponseError` (add it, then `make swagger`) — UNLESS the route is meant to be exempt: public routes are classified by their registration line lacking the auth( wrapper, and allowlisted ones are lapsedOK in middleware.AppAccessRoutes; fix the registration/allowlist instead of annotating a route that cannot return 402:\n  %s",
 			strings.Join(missing, "\n  "))
 	}
 	if len(unexpected) > 0 {
-		t.Errorf("these POST routes document 402 but can never return it — they are public or on middleware.ReadonlyAllowedPaths (drop the annotation, then `make swagger`):\n  %s",
+		t.Errorf("these POST routes document 402 but can never return it — they are public or lapsedOK in middleware.AppAccessRoutes (drop the annotation, then `make swagger`):\n  %s",
 			strings.Join(unexpected, "\n  "))
 	}
 }

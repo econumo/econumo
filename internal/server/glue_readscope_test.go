@@ -90,18 +90,25 @@ func TestOAuthScopeGate_ReadScope(t *testing.T) {
 type grantAuthenticator struct {
 	scope model.TokenScope
 	grant *vo.Id
+	user  vo.Id
+	kind  string
 }
 
 func (a grantAuthenticator) Authenticate(context.Context, string) (model.Principal, error) {
-	return model.Principal{UserID: vo.NewId(), TokenID: vo.NewId(), Level: model.AccessLevelFull, Scope: a.scope, GrantID: a.grant}, nil
+	user, kind := a.user, a.kind
+	if user.IsZero() {
+		user = vo.NewId()
+	}
+	if kind == "" {
+		kind = model.TokenKindOAuth
+	}
+	return model.Principal{UserID: user, TokenID: vo.NewId(), Level: model.AccessLevelFull, Scope: a.scope, GrantID: a.grant, TokenKind: kind}, nil
 }
 
 type fakeGrantApps struct {
-	client vo.Id
-	origin string
-	name   string
-	err    error
-	calls  int
+	app   model.GrantApp
+	err   error
+	calls int
 }
 
 func (f *fakeGrantApps) GrantApp(context.Context, vo.Id) (model.GrantApp, error) {
@@ -109,7 +116,7 @@ func (f *fakeGrantApps) GrantApp(context.Context, vo.Id) (model.GrantApp, error)
 	if f.err != nil {
 		return model.GrantApp{}, f.err
 	}
-	return model.GrantApp{ClientID: f.client, AppOrigin: f.origin, Name: f.name}, nil
+	return f.app, nil
 }
 
 func requireInvalidToken(t *testing.T, err error) {
@@ -120,37 +127,103 @@ func requireInvalidToken(t *testing.T, err error) {
 	}
 }
 
-func TestOAuthScopeGate_DropsWriteWhenDisabled(t *testing.T) {
-	grant := vo.NewId()
-	apps := &fakeGrantApps{client: vo.NewId(), origin: "https://notes.example.test"}
-	_, err := NewOAuthScopeGate(grantAuthenticator{scope: model.TokenScopeWrite, grant: &grant}, false, apps, nil).Authenticate(context.Background(), "t")
+// currentApp is the grant of an app token under its install's current
+// approval.
+func currentApp(user vo.Id) model.GrantApp {
+	return model.GrantApp{ClientID: vo.NewId(), AppOrigin: "https://notes.example.test", Name: "Notes", UserID: user,
+		Scope: model.TokenScopeApp, Live: true, Current: true, Granted: "import read write"}
+}
+
+func TestOAuthScopeGate_DropsAppWhenDisabled(t *testing.T) {
+	grant, user := vo.NewId(), vo.NewId()
+	apps := &fakeGrantApps{app: currentApp(user)}
+	_, err := NewOAuthScopeGate(grantAuthenticator{scope: model.TokenScopeApp, grant: &grant, user: user}, false, apps, nil).Authenticate(context.Background(), "t")
 	requireInvalidToken(t, err)
 	_, err = NewOAuthScopeGate(grantAuthenticator{scope: model.TokenScopeRead, grant: &grant}, false, apps, nil).Authenticate(context.Background(), "t")
 	requireInvalidToken(t, err)
-	_, err = NewOAuthScopeGate(scopeAuthenticator{model.TokenScopeWrite}, false, &fakeGrantApps{}, nil).Authenticate(context.Background(), "t")
+	_, err = NewOAuthScopeGate(scopeAuthenticator{model.TokenScopeApp}, false, &fakeGrantApps{}, nil).Authenticate(context.Background(), "t")
 	requireInvalidToken(t, err)
-	p, err := NewOAuthScopeGate(grantAuthenticator{scope: model.TokenScopeWrite, grant: &grant}, true, apps, nil).Authenticate(context.Background(), "t")
-	if err != nil || p.Scope != model.TokenScopeWrite {
-		t.Fatalf("enabled gate must pass write: %+v %v", p, err)
+	p, err := NewOAuthScopeGate(grantAuthenticator{scope: model.TokenScopeApp, grant: &grant, user: user}, true, apps, nil).Authenticate(context.Background(), "t")
+	if err != nil || p.Scope != model.TokenScopeApp {
+		t.Fatalf("enabled gate must pass app: %+v %v", p, err)
 	}
 }
 
 func TestOAuthScopeGate_ResolvesGrantApp(t *testing.T) {
-	grant := vo.NewId()
-	apps := &fakeGrantApps{client: vo.NewId(), origin: "https://notes.example.test", name: "Notes"}
-	for _, scope := range []model.TokenScope{model.TokenScopeWrite, model.TokenScopeRead, model.TokenScopeMCP} {
-		p, err := NewOAuthScopeGate(grantAuthenticator{scope: scope, grant: &grant}, true, apps, nil).Authenticate(context.Background(), "t")
-		if err != nil || p.ClientID == nil || !p.ClientID.Equal(apps.client) || p.AppOrigin != apps.origin || p.AppName != "Notes" {
+	grant, user := vo.NewId(), vo.NewId()
+	for _, scope := range []model.TokenScope{model.TokenScopeApp, model.TokenScopeRead, model.TokenScopeMCP} {
+		app := currentApp(user)
+		if scope != model.TokenScopeApp {
+			app.Scope, app.Current, app.Granted = scope, false, ""
+		}
+		apps := &fakeGrantApps{app: app}
+		p, err := NewOAuthScopeGate(grantAuthenticator{scope: scope, grant: &grant, user: user}, true, apps, nil).Authenticate(context.Background(), "t")
+		if err != nil || p.ClientID == nil || !p.ClientID.Equal(app.ClientID) || p.AppOrigin != app.AppOrigin || p.AppName != "Notes" {
 			t.Fatalf("%s: %+v %v", scope, p, err)
 		}
+		if scope == model.TokenScopeApp && p.Permissions != "import read write" {
+			t.Fatalf("an app token carries its approval's permissions, got %q", p.Permissions)
+		}
+		if scope != model.TokenScopeApp && p.Permissions != "" {
+			t.Fatalf("%s: a non-app token carries no permissions, got %q", scope, p.Permissions)
+		}
 	}
+}
+
+// An app token is admitted only under a live grant of its own user, of scope
+// app, of an embeddable client and of the install's current approval; any
+// other record is refused with the frozen 401.
+func TestOAuthScopeGate_AppTokenNeedsItsCurrentGrant(t *testing.T) {
+	user := vo.NewId()
+	grant := vo.NewId()
+	cases := map[string]func(*model.GrantApp){
+		"an expired or revoked grant": func(a *model.GrantApp) { a.Live = false },
+		"another user's grant":        func(a *model.GrantApp) { a.UserID = vo.NewId() },
+		"a read-scope grant":          func(a *model.GrantApp) { a.Scope, a.Current, a.Granted = model.TokenScopeRead, false, "" },
+		"an mcp grant":                func(a *model.GrantApp) { a.Scope, a.Current, a.Granted = model.TokenScopeMCP, false, "" },
+		"a client that is not an app": func(a *model.GrantApp) { a.AppOrigin = "" },
+		"a replaced approval or an install that requires consent": func(a *model.GrantApp) { a.Current, a.Granted = false, "" },
+	}
+	for name, mutate := range cases {
+		t.Run(name, func(t *testing.T) {
+			app := currentApp(user)
+			mutate(&app)
+			_, err := NewOAuthScopeGate(grantAuthenticator{scope: model.TokenScopeApp, grant: &grant, user: user}, true, &fakeGrantApps{app: app}, nil).Authenticate(context.Background(), "t")
+			requireInvalidToken(t, err)
+		})
+	}
+	t.Run("a missing grant", func(t *testing.T) {
+		_, err := NewOAuthScopeGate(grantAuthenticator{scope: model.TokenScopeApp, grant: &grant, user: user}, true,
+			&fakeGrantApps{err: errs.NewNotFound("Grant not found")}, nil).Authenticate(context.Background(), "t")
+		requireInvalidToken(t, err)
+	})
+	t.Run("a token without a grant", func(t *testing.T) {
+		apps := &fakeGrantApps{app: currentApp(user)}
+		_, err := NewOAuthScopeGate(grantAuthenticator{scope: model.TokenScopeApp, user: user}, true, apps, nil).Authenticate(context.Background(), "t")
+		requireInvalidToken(t, err)
+		if apps.calls != 0 {
+			t.Fatalf("resolver called %d times", apps.calls)
+		}
+	})
+	for _, kind := range []string{model.TokenKindSession, model.TokenKindPersonal} {
+		t.Run("a "+kind+" token of scope app", func(t *testing.T) {
+			_, err := NewOAuthScopeGate(grantAuthenticator{scope: model.TokenScopeApp, grant: &grant, user: user, kind: kind}, true,
+				&fakeGrantApps{app: currentApp(user)}, nil).Authenticate(context.Background(), "t")
+			requireInvalidToken(t, err)
+		})
+	}
+	t.Run("a read token under an app grant", func(t *testing.T) {
+		_, err := NewOAuthScopeGate(grantAuthenticator{scope: model.TokenScopeRead, grant: &grant, user: user}, true,
+			&fakeGrantApps{app: currentApp(user)}, nil).Authenticate(context.Background(), "t")
+		requireInvalidToken(t, err)
+	})
 }
 
 func TestOAuthScopeGate_GrantGoneIsUnauthorized(t *testing.T) {
 	grant := vo.NewId()
 	for _, failure := range []error{errs.NewNotFound("Grant not found"), errors.New("db down")} {
 		apps := &fakeGrantApps{err: failure}
-		_, err := NewOAuthScopeGate(grantAuthenticator{scope: model.TokenScopeWrite, grant: &grant}, true, apps, nil).Authenticate(context.Background(), "t")
+		_, err := NewOAuthScopeGate(grantAuthenticator{scope: model.TokenScopeApp, grant: &grant}, true, apps, nil).Authenticate(context.Background(), "t")
 		if err == nil {
 			t.Fatalf("%v: an unresolved grant must refuse the token", failure)
 		}
@@ -164,7 +237,7 @@ func TestOAuthScopeGate_NoGrantNoLookup(t *testing.T) {
 	apps := &fakeGrantApps{err: errors.New("must not be called")}
 	for _, scope := range []model.TokenScope{model.TokenScopeFull, model.TokenScopeIngest, model.TokenScopeRead} {
 		p, err := NewOAuthScopeGate(grantAuthenticator{scope: scope}, true, apps, nil).Authenticate(context.Background(), "t")
-		if err != nil || p.ClientID != nil || p.AppOrigin != "" || p.AppName != "" {
+		if err != nil || p.ClientID != nil || p.AppOrigin != "" || p.AppName != "" || p.Permissions != "" {
 			t.Fatalf("%s: %+v %v", scope, p, err)
 		}
 	}
@@ -194,7 +267,7 @@ func TestOAuthScopeGate_ForwardsCapabilities(t *testing.T) {
 
 func TestOAuthScopeGate_DisabledRefusesMCPScope(t *testing.T) {
 	grant := vo.NewId()
-	apps := &fakeGrantApps{client: vo.NewId(), name: "Claude"}
+	apps := &fakeGrantApps{app: model.GrantApp{ClientID: vo.NewId(), Name: "Claude", Scope: model.TokenScopeMCP, Live: true}}
 	_, err := NewOAuthScopeGate(grantAuthenticator{scope: model.TokenScopeMCP, grant: &grant}, false, apps, nil).Authenticate(context.Background(), "t")
 	requireInvalidToken(t, err)
 	if apps.calls != 0 {

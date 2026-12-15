@@ -49,7 +49,8 @@ type Repository interface {
 	ListVisibleAppRefs(ctx context.Context, userID vo.Id) ([]model.OAuthClient, error)
 	// FindUserAppByOrigin prefers a global app over the user's own (errs.NotFound when absent).
 	FindUserAppByOrigin(ctx context.Context, userID vo.Id, origin string) (*model.OAuthClient, error)
-	GetGrantApp(ctx context.Context, grantID vo.Id) (model.GrantApp, error) // errs.NotFound when the grant is gone
+	// GetGrantApp judges the grant's liveness at now; errs.NotFound when the grant is gone.
+	GetGrantApp(ctx context.Context, grantID vo.Id, now time.Time) (model.GrantApp, error)
 
 	GetInstall(ctx context.Context, userID, clientID vo.Id) (*model.OAuthAppInstall, error) // errs.NotFound when absent
 	// UpsertApprovedInstall keeps the launcher text and the notification
@@ -75,6 +76,10 @@ type Repository interface {
 	// SetNotifySwitches changes the switches of an approved install (0 rows
 	// otherwise); since is stored only when Send goes from off to on.
 	SetNotifySwitches(ctx context.Context, userID, clientID vo.Id, send, dot bool, since, now time.Time) (int64, error)
+	// SetGrantedPermissions changes what an approved install grants while its
+	// approval id is approvalID (0 rows otherwise); notifySince is given only
+	// when notifications are added, and turns both switches on.
+	SetGrantedPermissions(ctx context.Context, userID, clientID, approvalID vo.Id, granted model.PermissionSet, notifySince *time.Time, now time.Time) (int64, error)
 	// ListClientIDsByOwner lists the user apps the user owns, in id order.
 	ListClientIDsByOwner(ctx context.Context, userID vo.Id) ([]vo.Id, error)
 

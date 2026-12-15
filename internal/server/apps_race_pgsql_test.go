@@ -82,7 +82,7 @@ func TestAppRaces_PostgreSQL(t *testing.T) {
 		}
 		for _, v := range views {
 			if v.ID == r.notes.String() {
-				_, err = r.auth.ApproveApp(ctx, u.p.UserID, u.p.TokenID, model.ApproveAppRequest{ID: v.ID, Origin: v.Origin, Access: v.Access})
+				_, err = r.auth.ApproveApp(ctx, u.p.UserID, u.p.TokenID, model.ApproveAppRequest{ID: v.ID, Origin: v.Origin, Permissions: v.Permissions})
 				return err
 			}
 		}
@@ -99,7 +99,6 @@ func TestAppRaces_PostgreSQL(t *testing.T) {
 		o.record("exchange", err)
 	}
 
-	access := []model.TokenScope{model.TokenScopeWrite, model.TokenScopeRead}
 	for round := range 20 {
 		for _, u := range []*raceUser{a, b, c} {
 			u.session = r.login(t, u.email, u.password)
@@ -119,9 +118,9 @@ func TestAppRaces_PostgreSQL(t *testing.T) {
 			RedirectURI: rigNotes, CodeVerifier: rigVerifier, Resource: rigAppURL + "/mcp"}); err != nil {
 			t.Fatalf("round %d: exchange: %v", round, err)
 		}
-		// Every other round the refresh changes the access and invalidates
-		// everything; in the rest it changes nothing, so exchanges can win.
-		r.fetcher.setAccess(access[(round/2+1)%2])
+		// Every other round the refresh changes the permissions and replaces
+		// every approval; in the rest it changes nothing, so exchanges can win.
+		r.fetcher.setWrite(round/2%2 == 1)
 		newPassword := fmt.Sprintf("race-password-%d", round+1)
 
 		var wg sync.WaitGroup
@@ -160,16 +159,16 @@ func TestAppRaces_PostgreSQL(t *testing.T) {
 			AND i.state = 'approved' AND i.approval_id = c.approval_id)`); n != 0 {
 			t.Fatalf("round %d: %d codes of an approval that is not current", round, n)
 		}
-		if n := r.count(t, `SELECT COUNT(*) FROM access_tokens t JOIN oauth_grants g ON g.id = t.grant_id
-			WHERE t.scope = 'write' AND t.revoked_at IS NULL AND g.revoked_at IS NULL AND NOT EXISTS (
+		if n := r.count(t, `SELECT COUNT(*) FROM oauth_grants g WHERE g.revoked_at IS NULL AND (g.scope <> 'app' OR NOT EXISTS (
 			SELECT 1 FROM oauth_app_installs i WHERE i.user_id = g.user_id AND i.client_id = g.client_id
-			AND i.state = 'approved' AND i.approved_access = 'write')`); n != 0 {
-			t.Fatalf("round %d: %d live write tokens without a current write approval", round, n)
+			AND i.state = 'approved' AND i.approval_id = g.approval_id))`); n != 0 {
+			t.Fatalf("round %d: %d live grants without the current approval", round, n)
 		}
-		if n := r.count(t, `SELECT COUNT(*) FROM oauth_grants g WHERE g.revoked_at IS NULL AND NOT EXISTS (
+		if n := r.count(t, `SELECT COUNT(*) FROM access_tokens t JOIN oauth_grants g ON g.id = t.grant_id
+			WHERE t.scope = 'app' AND t.revoked_at IS NULL AND g.revoked_at IS NULL AND NOT EXISTS (
 			SELECT 1 FROM oauth_app_installs i WHERE i.user_id = g.user_id AND i.client_id = g.client_id
-			AND i.state = 'approved' AND i.approved_access = g.scope)`); n != 0 {
-			t.Fatalf("round %d: %d live grants without a current approval of their scope", round, n)
+			AND i.state = 'approved' AND i.approval_id = g.approval_id)`); n != 0 {
+			t.Fatalf("round %d: %d live app tokens without the current approval", round, n)
 		}
 		for what, q := range map[string]string{
 			"approval":   "SELECT COUNT(*) FROM oauth_app_installs WHERE user_id = ? AND state = 'approved'",
@@ -206,7 +205,7 @@ func TestIssueAppCode_ConcurrentUsersOfAGlobalApp_PostgreSQL(t *testing.T) {
 		r.register(t, email, password)
 		principals[i] = r.principal(t, r.login(t, email, password))
 		if _, err := r.auth.ApproveApp(ctx, principals[i].UserID, principals[i].TokenID,
-			model.ApproveAppRequest{ID: r.notes.String(), Origin: rigNotes, Access: string(model.TokenScopeWrite)}); err != nil {
+			model.ApproveAppRequest{ID: r.notes.String(), Origin: rigNotes, Permissions: []string{"read", "write", "import"}}); err != nil {
 			t.Fatal(err)
 		}
 	}

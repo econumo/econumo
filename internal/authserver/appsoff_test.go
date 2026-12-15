@@ -25,7 +25,7 @@ func TestAppsOff_EveryAppIsInert(t *testing.T) {
 		if id == r.calendar {
 			origin = calendarOrigin
 		}
-		if _, err := r.s.ApproveApp(ctx, r.user, session, model.ApproveAppRequest{ID: id.String(), Origin: origin, Access: "read"}); !hasCode(err, errs.CodeAuthServerAppNotFound) {
+		if _, err := r.s.ApproveApp(ctx, r.user, session, model.ApproveAppRequest{ID: id.String(), Origin: origin, Permissions: []string{"read"}}); !hasCode(err, errs.CodeAuthServerAppNotFound) {
 			t.Errorf("%s approve-app: %v", name, err)
 		}
 		if _, err := r.s.IssueAppCode(ctx, r.user, session, appCodeReq(id, origin)); !hasCode(err, errs.CodeAuthServerAppNotFound) {
@@ -45,7 +45,7 @@ func TestAppsOff_EveryAppIsInert(t *testing.T) {
 	if _, err := r.s.PreviewApp(ctx, r.user, session, model.PreviewAppRequest{URL: pingOrigin}); !hasCode(err, errs.CodeAuthServerAppInstallDisabled) {
 		t.Errorf("preview-app: %v", err)
 	}
-	if _, err := r.s.InstallApp(ctx, r.user, session, model.InstallAppRequest{URL: pingOrigin, Access: "read"}); !hasCode(err, errs.CodeAuthServerAppInstallDisabled) {
+	if _, err := r.s.InstallApp(ctx, r.user, session, model.InstallAppRequest{URL: pingOrigin, Permissions: []string{"read"}}); !hasCode(err, errs.CodeAuthServerAppInstallDisabled) {
 		t.Errorf("install-app by address: %v", err)
 	}
 	if origins, err := r.s.AppOrigins(ctx); err != nil || len(origins) != 0 {
