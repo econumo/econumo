@@ -159,14 +159,14 @@ it('hides non-semver version text while linking to the Econumo website', async (
   window.econumoConfig = { VERSION: 'dev' }
   renderPage()
   const label = await screen.findByRole('link', { name: 'Econumo' })
-  expect(label).toHaveAttribute('href', 'https://econumo.com')
+  expect(label).toHaveAttribute('href', 'https://econumo.com/?utm_source=econumo-selfhosted&utm_medium=app&utm_campaign=settings')
 })
 
 it('links a semver version to the Econumo website', async () => {
   window.econumoConfig = { VERSION: 'v1.2.3' }
   renderPage()
   const label = await screen.findByText('Econumo v1.2.3')
-  expect(label).toHaveAttribute('href', 'https://econumo.com')
+  expect(label).toHaveAttribute('href', 'https://econumo.com/?utm_source=econumo-selfhosted&utm_medium=app&utm_campaign=settings')
 })
 
 it('links to the API docs at the configured backend host', async () => {
@@ -211,7 +211,7 @@ it('shows the new-version menu row above the Finances group when an update is av
   mockUpdate.value = { version: 'v9.9.9', url: 'https://econumo.com/releases/v9.9.9/' }
   renderPage()
   const link = await screen.findByRole('link', { name: /v9\.9\.9/ })
-  expect(link).toHaveAttribute('href', 'https://econumo.com/releases/v9.9.9/')
+  expect(link).toHaveAttribute('href', 'https://econumo.com/releases/v9.9.9/?utm_source=econumo-selfhosted&utm_medium=app&utm_campaign=settings-update')
   expect(link).toHaveAttribute('target', '_blank')
   const finances = screen.getByText('Finances')
   expect(link.compareDocumentPosition(finances) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()

@@ -1797,7 +1797,7 @@
       "sign_up": {
         "header": "注册",
         "privacy": {
-          "text": "注册即表示您同意我们的<a href=\"https://econumo.com/docs/legal/privacy-policy/\" target=\"_blank\" class='register-form-privacy-link'>隐私政策</a>和<a href=\"https://econumo.com/docs/legal/terms-of-service/\" target=\"_blank\" class='register-form-privacy-link'>服务条款</a>"
+          "text": "注册即表示您同意我们的<a href=\"{privacyUrl}\" target=\"_blank\" class='register-form-privacy-link'>隐私政策</a>和<a href=\"{termsUrl}\" target=\"_blank\" class='register-form-privacy-link'>服务条款</a>"
         }
       }
     },

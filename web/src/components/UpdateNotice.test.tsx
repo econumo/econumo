@@ -16,7 +16,7 @@ beforeEach(() => {
 it('renders the release link when an update is available', () => {
   render(<UpdateNotice />)
   const link = screen.getByRole('link', { name: /v9\.9\.9/ })
-  expect(link).toHaveAttribute('href', 'https://econumo.com/releases/v9.9.9/')
+  expect(link).toHaveAttribute('href', 'https://econumo.com/releases/v9.9.9/?utm_source=econumo-selfhosted&utm_medium=app&utm_campaign=update-notice')
   expect(link).toHaveAttribute('target', '_blank')
 })
 
