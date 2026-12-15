@@ -1,4 +1,4 @@
-import axios, { type AxiosRequestConfig } from 'axios'
+import axios, { type AxiosRequestConfig, type InternalAxiosRequestConfig } from 'axios'
 import { v7 as uuidv7 } from 'uuid'
 import { toast } from 'sonner'
 import {
@@ -7,6 +7,7 @@ import {
 } from '@/lib/storage'
 import type { CurrentUserDto } from '@/api/dto/user'
 import { backendHost, locale } from '@/lib/config'
+import { inDesktopShell } from '@/lib/desktopShell'
 import i18n from '@/app/i18n'
 import { queryClient } from '@/app/queryClient'
 import { queryKeys } from '@/app/queryKeys'
@@ -275,7 +276,30 @@ function pushOriginOk(config: AxiosRequestConfig): boolean {
   }
 }
 
+// Resolved the way axios builds the URL it sends, params included. A URL that
+// cannot be parsed fails closed.
+function requestIsPageOrigin(config: InternalAxiosRequestConfig): boolean {
+  try {
+    return new URL(api.getUri(config), window.location.href).origin === window.location.origin
+  } catch {
+    return false
+  }
+}
+
 api.interceptors.request.use((config) => {
+  if (inDesktopShell()) {
+    // The desktop window shows one server and its sign-in forms post passwords and handoff
+    // codes: nothing leaves for another origin, not even after a redirect (XHR would follow a
+    // 307/308 and re-send the body).
+    if (!requestIsPageOrigin(config)) {
+      return Promise.reject(new axios.CanceledError('the desktop window talks only to its own server', undefined, config))
+    }
+    config.adapter = 'fetch'
+    config.fetchOptions = { ...config.fetchOptions, redirect: 'error' }
+    // axios's fetch adapter fills in its own User-Agent when none is set, which would replace
+    // the window's desktop marker wherever the runtime lets a page set that header.
+    config.headers.set('User-Agent', navigator.userAgent)
+  }
   config.headers.Accept = 'application/json'
   const token = getToken()
   if (config.pushToken !== undefined) {

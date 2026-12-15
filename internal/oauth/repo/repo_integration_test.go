@@ -260,3 +260,126 @@ func TestInsertIfCurrent_RefusesAStaleGeneration(t *testing.T) {
 		t.Fatalf("stale insert wrote %d rows", n)
 	}
 }
+
+func TestStateRepo_DesktopReturnRoundTrip(t *testing.T) {
+	db := dbtest.New(t)
+	ctx := context.Background()
+	now := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
+	states := NewStateRepo(db.Engine, db.TX)
+	rows := []*model.OAuthState{
+		{StateHash: "web", Provider: "google", Nonce: "n1", CodeVerifier: "v1", FlowHash: "f1", Client: model.OAuthClientWeb,
+			Intent: model.OAuthIntentLogin, CreatedAt: now, ExpiresAt: now.Add(model.OAuthStateTTL)},
+		{StateHash: "desktop", Provider: "oidc", Nonce: "n2", CodeVerifier: "v2", FlowHash: "f2", Client: model.OAuthClientDesktop,
+			Intent: model.OAuthIntentLogin, ReturnPort: 50123, ReturnNonce: "abcdefghijklmnop", CreatedAt: now, ExpiresAt: now.Add(model.OAuthStateTTL)},
+	}
+	for _, want := range rows {
+		if err := states.Insert(ctx, want); err != nil {
+			t.Fatal(err)
+		}
+		got, err := states.Get(ctx, want.StateHash)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !got.CreatedAt.Equal(want.CreatedAt) || !got.ExpiresAt.Equal(want.ExpiresAt) {
+			t.Fatalf("%s times: %+v", want.StateHash, got)
+		}
+		got.CreatedAt, got.ExpiresAt = want.CreatedAt, want.ExpiresAt
+		if *got != *want {
+			t.Fatalf("%s: got %+v, want %+v", want.StateHash, got, want)
+		}
+	}
+	// A row written before the return columns existed reads as a web row.
+	db.Exec(t, db.Rebind(`INSERT INTO oauth_states (state_hash, provider, nonce, code_verifier, flow_hash, client, intent, link_user_id, created_at, expires_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)`), "legacy", "google", "n3", "", "", "web", "login", now, now.Add(model.OAuthStateTTL))
+	legacy, err := states.Get(ctx, "legacy")
+	if err != nil || legacy.Client != model.OAuthClientWeb || legacy.ReturnPort != 0 || legacy.ReturnNonce != "" {
+		t.Fatalf("legacy row: %+v %v", legacy, err)
+	}
+}
+
+func TestIdentityRepo_RefreshTokenIsWriteOnlyAndKeptWhenAbsent(t *testing.T) {
+	db := dbtest.New(t)
+	uid := vo.MustParseId(fixture.New(t, db).User(fixture.User{}))
+	r := NewIdentityRepo(db.Engine, db.TX)
+	ctx := context.Background()
+	now := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
+
+	if _, err := r.GetRefreshToken(ctx, uid, model.OAuthProviderApple); err == nil {
+		t.Fatal("want not found")
+	} else if _, ok := errs.AsNotFound(err); !ok {
+		t.Fatalf("want *errs.NotFoundError, got %T", err)
+	}
+
+	id := model.NewIdentity(r.NextIdentity(), uid, model.OAuthProviderApple, "https://appleid.apple.com", "s1", "a@example.test", now)
+	if n, err := r.InsertIfCurrent(ctx, id, 0); err != nil || n != 1 {
+		t.Fatalf("insert %d %v", n, err)
+	}
+	tok, err := r.GetRefreshToken(ctx, uid, model.OAuthProviderApple)
+	if err != nil || !tok.ID.Equal(id.ID) || tok.Sealed != "" {
+		t.Fatalf("no token stored yet: %+v %v", tok, err)
+	}
+
+	first := "v1:first"
+	id.RefreshTokenEnc = &first
+	if n, err := r.UpdateIfCurrent(ctx, id, 0); err != nil || n != 1 {
+		t.Fatalf("update %d %v", n, err)
+	}
+	if sealed := sealedToken(t, r, ctx, uid, model.OAuthProviderApple); sealed != first {
+		t.Fatalf("stored %q", sealed)
+	}
+
+	// A later write without a token keeps the stored one.
+	id.RefreshTokenEnc = nil
+	id.UpdateEmail("b@example.test", now.Add(time.Minute))
+	if n, err := r.UpdateIfCurrent(ctx, id, 0); err != nil || n != 1 {
+		t.Fatalf("update %d %v", n, err)
+	}
+	if sealed := sealedToken(t, r, ctx, uid, model.OAuthProviderApple); sealed != first {
+		t.Fatalf("a write without a token dropped the stored one: %q", sealed)
+	}
+
+	// A stale generation writes nothing, the token included.
+	second := "v1:second"
+	id.RefreshTokenEnc = &second
+	if n, _ := r.UpdateIfCurrent(ctx, id, 9); n != 0 {
+		t.Fatalf("stale update wrote %d rows", n)
+	}
+	if sealed := sealedToken(t, r, ctx, uid, model.OAuthProviderApple); sealed != first {
+		t.Fatalf("stale write replaced the token: %q", sealed)
+	}
+
+	// Lookups never carry it.
+	got, _ := r.GetByUserProvider(ctx, uid, model.OAuthProviderApple)
+	if got.RefreshTokenEnc != nil {
+		t.Fatal("a lookup returned the sealed token")
+	}
+
+	other := model.NewIdentity(r.NextIdentity(), vo.MustParseId(fixture.New(t, db).User(fixture.User{Email: "two@example.test"})),
+		model.OAuthProviderApple, "https://appleid.apple.com", "s2", "c@example.test", now)
+	other.RefreshTokenEnc = &second
+	if n, err := r.InsertIfCurrent(ctx, other, 0); err != nil || n != 1 {
+		t.Fatalf("insert %d %v", n, err)
+	}
+	if sealed := sealedToken(t, r, ctx, other.UserID, model.OAuthProviderApple); sealed != second {
+		t.Fatalf("insert must store the token: %q", sealed)
+	}
+
+	if err := r.ClearRefreshToken(ctx, other.ID); err != nil {
+		t.Fatal(err)
+	}
+	if sealed := sealedToken(t, r, ctx, other.UserID, model.OAuthProviderApple); sealed != "" {
+		t.Fatalf("clear left %q", sealed)
+	}
+	if sealed := sealedToken(t, r, ctx, uid, model.OAuthProviderApple); sealed != first {
+		t.Fatalf("clear touched another identity: %q", sealed)
+	}
+}
+
+func sealedToken(t *testing.T, r *IdentityRepo, ctx context.Context, userID vo.Id, provider string) string {
+	t.Helper()
+	tok, err := r.GetRefreshToken(ctx, userID, provider)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tok.Sealed
+}

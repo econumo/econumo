@@ -10,6 +10,7 @@ import { UserAvatar } from '@/components/UserAvatar'
 import type { ConnectionDto, InviteDto } from '@/api/dto/connection'
 import { RouterPage } from '@/app/router-pages'
 import { apiErrorMessage } from '@/lib/apiError'
+import { desktopChannel } from '@/lib/config'
 import { accessDaysLeft, deriveAccessState } from '@/lib/access'
 import { pluralPick } from '@/lib/plural'
 import { useAccessState, useRenewingConnectionIds } from '@/features/user/queries'
@@ -30,6 +31,8 @@ export function ConnectionsPage() {
   const { billingEnabled, billingSettled } = useAccessState()
   const renewingIds = useRenewingConnectionIds()
   const portal = useOpenBillingPortal()
+  // the Mac App Store window names no subscription; a partner's read-only state is access, not a sale
+  const subscriptionTermShown = desktopChannel() !== 'mas'
 
   const [invite, setInvite] = useState<InviteDto | null>(null)
   const [acceptOpen, setAcceptOpen] = useState(false)
@@ -89,7 +92,7 @@ export function ConnectionsPage() {
                     <span className="truncate text-sm" title={connection.user.name}>
                       {connection.user.name}
                     </span>
-                    {connState !== 'full_access' ? (
+                    {connState === 'readonly' || (connState === 'trial' && subscriptionTermShown) ? (
                       <span className={`truncate text-xs ${connState === 'readonly' ? 'text-destructive' : 'text-muted-foreground'}`}>
                         {connState === 'readonly'
                           ? t('subscription.connections.status.readonly')

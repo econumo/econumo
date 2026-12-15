@@ -141,6 +141,15 @@ navigation (single-pane vs sidebar).
       a message naming the variable; the removed inline
       `ECONUMO_OAUTH_APPLE_PRIVATE_KEY` also fails at boot and points to the
       file variable.
+- [ ] Apple token revocation: with `ECONUMO_OAUTH_APPLE_TOKEN_KEY` set, sign in
+      with Apple, then delete the account (`user:mark-deleted` +
+      `user:delete`, or the inactivity cleanup): Econumo disappears from the
+      Apple ID's "Sign in with Apple" apps list (appleid.apple.com, or
+      Settings > Apple ID on an iPhone) and the server log has no
+      `oauth apple revoke failed` line. Unlinking Apple in Settings leaves
+      Econumo on that list. Without the key the server
+      boots with one `apple token revocation off` warning; a malformed key
+      fails at boot naming the variable, without printing the value.
 - [ ] First sign-in through a provider (no matching Econumo account, email
       verified) creates a new account and lands on onboarding.
 - [ ] Sign-in through a provider whose verified email matches an existing
@@ -1707,7 +1716,8 @@ items marked so, once with `ECONUMO_IMPORT_SIMPLEFIN=false`.
       `account is required` check-in removed from the Failed imports section.
       "Done" completes the step by hand and matches the size and filled style
       of step 1’s Done button. The setup guide’s "Setup instructions" link
-      opens `https://econumo.com/docs/user-guide/apple-wallet` in a new tab
+      opens `https://econumo.com/docs/user-guide/apple-wallet` (with the
+      `utm_campaign=wallet-guide` tags) in a new tab
       throughout setup and after setup is complete.
 - [ ] Step 2 once done, iOS 📱: the step still offers "Connect the Shortcut"
       (outline style) with the note "Connecting again replaces the token the
@@ -6853,6 +6863,7 @@ switch (Settings > Profile) is on unless an item says otherwise.
       line, an existing user sees "What's new in vX.Y", with no patch number,
       in the sidebar (expanded sidebar and the phone drawer; not the
       collapsed rail). The link opens `https://econumo.com/releases/vX.Y.0`
+      (with `utm_campaign=whats-new` tags)
       in a new window, whatever patch is running (v1.6.x -> v1.7.2 shows
       v1.7 and links v1.7.0); a patch upgrade within
       the line (v1.7.0 -> v1.7.2) shows no card. Hidden while onboarding is
@@ -6861,6 +6872,14 @@ switch (Settings > Profile) is on unless an item says otherwise.
       registered on the current version never sees it; a `dev` build or a
       downgrade shows nothing. Works for a read-only (lapsed) user too (no
       402).
+- [ ] Website links carry UTM tags 📱: every link to econumo.com (the sign-in
+      footer, the sign-up Privacy Policy and Terms of Service links, the Settings
+      footer and new-version row, the sidebar update notice, What's new, the Apple
+      Wallet guide) opens with `utm_source` (`econumo-cloud` on app.econumo.com,
+      `econumo-desktop` in the desktop app, `econumo-selfhosted` elsewhere, never
+      the server's address), `utm_medium=app` and a `utm_campaign` naming the
+      spot; an anchor stays after the tags. The account-deleted email's
+      econumo.com button carries `utm_source=econumo-email&utm_medium=email&utm_campaign=account-deleted`.
 - [ ] Version label: with `ECONUMO_VERSION=demo-42` set at RUNTIME, the
       sidebar header reads `demo-42`, while the update notice above still
       compares the real binary version (so a current build shows no update
@@ -7043,8 +7062,12 @@ A dedicated pass on Mobile (375×812) and Tablet (768×1024):
 
 ## 14a. Desktop app (macOS and Windows shells)
 
-Run in the desktop app (`APP_MODE` is `desktop`); a server install must be unchanged.
-Every item applies to both shells unless marked Windows; the Windows-only ones are at the end.
+Run in the desktop app (`APP_MODE` is `desktop`) after choosing "On this computer" (the
+chooser and Econumo Cloud have their own sections below); a server install must be unchanged.
+Every item applies to both shells unless marked Windows; the Windows-only ones follow, then
+the store builds (`docs/desktop.md`, "Store builds"). "Direct" means the dmg, the Windows
+installer or `make desktop-run`; the items above "Store builds" hold for the store builds too
+unless they name the direct build. None of these is a phone item.
 
 - [ ] No service worker is registered in the desktop app; a server install
       still registers it in production builds.
@@ -7208,14 +7231,19 @@ Every item applies to both shells unless marked Windows; the Windows-only ones a
 - [ ] `ECONUMO_INACTIVE_USER_MONTHS` / `ECONUMO_USER_DELETION_DAYS` set in the
       environment have no effect in the desktop app: no inactivity row, and no
       user is marked or wiped by the daily job.
-- [ ] The dmg built by the Desktop (macOS) workflow sends analytics: events
+- [ ] Direct build: the dmg built by the Desktop (macOS) workflow sends analytics: events
       carry `app_mode` `desktop` (and `server` on a server install from an
       official build). A local `make desktop-run` or a dmg built by hand
-      serves `"PRODUCT_ANALYTICS":false` and sends nothing to `t.econumo.com`.
-- [ ] When a newer release is published, the desktop app shows the same
+      serves `"PRODUCT_ANALYTICS":false` and sends nothing to `t.econumo.com`, and so does
+      the Windows installer, also when built by the workflow.
+- [ ] Direct build: when a newer release is published, the desktop app shows the same
       "Econumo <version> is out" sidebar notice and Settings row as a server;
       clicking it opens the release notes on econumo.com in the default
       browser, not inside the app window.
+- [ ] Mac (dmg and App Store build): a download that fails, for example with
+      access to Downloads refused in System Settings -> Privacy & Security ->
+      Files and Folders, shows a "The download failed" alert on the window with
+      the reason; the window stays usable.
 - [ ] Windows: `Econumo-Setup-<version>.exe` installs without an admin
       prompt into `%LOCALAPPDATA%\Programs\Econumo`, adds an "Econumo"
       Start menu entry (and a desktop shortcut only when its checkbox on the
@@ -7223,7 +7251,7 @@ Every item applies to both shells unless marked Windows; the Windows-only ones a
       Installed apps with its icon and version. "Open Econumo" on the last
       page starts it.
 - [ ] Windows: the window opens on the user list, sharp on a 150% scaled
-      display; the data lives in `%LOCALAPPDATA%\Econumo` (database, port,
+      display; the installed build's data lives in `%LOCALAPPDATA%\Econumo` (database, port,
       logs, backups, `WebView2`). Quitting and reopening keeps the user
       signed in.
 - [ ] Windows: Ctrl+C / Ctrl+V and the right-click menu work in text fields;
@@ -7238,16 +7266,186 @@ Every item applies to both shells unless marked Windows; the Windows-only ones a
       starting it again right after closing the window (while the closing
       copy is still stopping its server) opens a new window once that copy
       has quit (within about 10 s), rather than doing nothing.
-- [ ] Windows: running a newer installer while Econumo is open asks to close
+- [ ] Windows installer: running a newer installer while Econumo is open asks to close
       Econumo and quit any AI app that uses it (such as Claude Desktop), then
       retry; with the window closed but Claude Desktop still running, Retry
       keeps asking until Claude Desktop is quit; after that the upgrade
       completes and the data is kept. Uninstalling removes the program, shortcuts and the Installed apps
       entry, says where the data stays, and leaves `%LOCALAPPDATA%\Econumo`.
-- [ ] Windows: `Econumo.exe help` in a cmd window prints the usage there,
+- [ ] Windows installer: `Econumo.exe help` in a cmd window prints the usage there,
       while `Econumo.exe version > v.txt` puts the version in `v.txt` and
       nothing on screen; the Claude Desktop config in "Connect an AI app" names
       `C:\\Users\\...\\Econumo.exe` with escaped backslashes and works.
+
+### Local or Econumo Cloud (chooser and switching)
+
+Run in the direct build on each shell, then once in each store build. The sections above
+describe the local app; they apply after "On this computer" is chosen. None of these is a
+phone item.
+
+- [ ] First launch with an empty data folder: the window shows "Where would you like to use
+      Econumo?" with "On this computer" ("Keep your data on this computer only.") and "Econumo
+      Cloud" ("Use Econumo across your devices."), in the system language, buttons in
+      sentence case. With the system in dark mode the page is dark from the first paint, and
+      switching the system appearance while it is open restyles it at once. No server
+      starts (no `listening` file, no `econumo.sqlite`), and the page is not an Econumo SPA
+      screen. Closing the window quits the app.
+- [ ] The language pill in the chooser's top-right corner shows the system language; picking
+      another one in its list re-renders the chooser in that language at once, without leaving
+      it. The next launch starts in the system language again.
+- [ ] The "econumo.com" link under the chooser opens the website in the default browser; the
+      window stays on the chooser.
+- [ ] "On this computer" opens "Create a user" as before. The next launch opens the user list
+      with no chooser, and `location.json` in the data folder reads `{"location":"local"}`.
+- [ ] Upgrade path: with a data folder holding `econumo.sqlite` and users but no
+      `location.json` (a copy of an earlier build's folder), the first launch goes straight
+      to the user list with no chooser, and nothing is asked afterwards.
+- [ ] "Econumo Cloud" opens the Cloud sign-in page in the window; the title reads
+      `Econumo — app.econumo.com`; no local server starts and `econumo.sqlite` is neither
+      created nor modified (its modified time is unchanged). The next launch opens Cloud
+      directly. With `econumo.sqlite` replaced by a damaged file, a saved Cloud choice still
+      opens Cloud.
+- [ ] Switch Location… (Mac: Econumo menu; Windows: File menu) in each location opens the
+      chooser with the current one marked and a Cancel; Cancel returns to where the window was.
+- [ ] Local to Cloud and back, with a user signed in on each side: each side is still signed
+      in after the switch, and an edit saved offline while on one side (no network, shown as waiting
+      to send) is still waiting when you come back and sends once online. Local
+      data is never deleted by a switch. Leaving local stops the server (no second Econumo
+      process, `listening` removed) before Cloud shows; switching back right away opens the
+      local app without "already running" or a port clash.
+- [ ] Cloud unreachable at launch, no cached shell (network off, first visit): "Can't reach
+      Econumo Cloud" appears with "Check your internet connection, then try again.", Retry and
+      Switch Location…. Retry with the network back
+      opens Cloud. Switch Location… opens the chooser, and "On this computer" starts the local
+      app. A Cloud page answering 404 or 503 (a stamped test origin) shows the same recovery
+      view; a CSV export in Cloud does not.
+- [ ] Cloud offline after a visit: with the network off, a relaunch shows the cached app (not
+      the recovery view), a transaction can be added, shows as waiting to send and is
+      sent once the network is back.
+- [ ] Local failure: with `econumo.sqlite` made unreadable (or the port held by another
+      program), choosing or relaunching local shows "Econumo couldn't open the data on this
+      computer." with Retry and Switch Location…. With the saved port held by another
+      program, "This address is in use. A new address opens the same local database." shows
+      under the heading, and a "Start on a new address" button with "Changes not yet sent stay
+      at the old address." below a divider; using it opens the local app on another port (signed out there),
+      and Cancel on the chooser afterwards still offers it.
+- [ ] With the window on Cloud, a CLI command (`user:show`) still reaches the local database, and
+      the Claude Desktop MCP relay answers "Econumo is not running on this computer. Choose On this
+      computer to connect AI apps to local data."
+- [ ] Analytics (store or official build): a Cloud launch sends `appDesktopCloud` (with the
+      channel), a local launch sends `appDesktopLocal`, never both for one launch; the chooser
+      sends nothing; a completed browser sign-in sends `appDesktopBrowserSignIn`.
+- [ ] Windows: a PC whose WebView2 Runtime is too old for the shell shows "Econumo needs a
+      newer Microsoft Edge WebView2 Runtime than the one on this PC." with the download page
+      opening; a PC without it shows the "not installed" message as before.
+- [ ] Developer check (a build with `go build -tags inspectable`, DevTools on F12): a page script that
+      posts a non-string message to the window (Windows: F12 on the Cloud page, then
+      `chrome.webview.postMessage({})` in the console) is ignored and the app keeps answering the
+      next sign-in request. Release builds are covered by the Windows workflow's Cloud smoke.
+- [ ] After a choice on the chooser ("On this computer", "Econumo Cloud", Retry, "Start on a new
+      address") the clicked button shows a spinner and the choices are disabled until the window
+      moves; clicking again sends nothing more. Switch Location… stays available. If a new address
+      cannot be chosen, the chooser reloads on the local failure view with its buttons enabled.
+- [ ] Keyboard on the chooser: Tab reaches each choice, then Cancel, with a clear focus outline;
+      Enter or Space picks the focused choice. After Switch Location… on a recovery view, focus
+      is on the chooser's question. A screen reader reads the current choice as "… Current".
+- [ ] In the desktop window, when the system browser cannot be opened for a provider sign-in or
+      link (the shell refuses or does not answer), the sign-in page and Settings → Linked accounts
+      show "Couldn't open your browser. Try again."; a server refusing the start still shows "The
+      sign-in provider returned an error. Please try again."
+
+### Store builds (Mac App Store, Microsoft Store)
+
+Run in the `mas` build (`desktop-mac.yml`, `channel: mas`, or TestFlight) and the `msstore`
+package (`desktop-windows.yml`, `channel: msstore`, or the Store).
+
+- [ ] The first-run "Create a user" form and the "Add user" dialog show "Econumo
+      shares anonymous usage data to help improve the app. You can turn this off
+      in Settings." with a "Privacy policy" link that opens
+      econumo.com's privacy policy in the default browser. A direct build shows no
+      such line on either screen.
+- [ ] First launch opens the window on "Create a user"; `/econumo-config.js`
+      serves `DESKTOP_CHANNEL` `mas` (or `msstore`) and `"PRODUCT_ANALYTICS":true`.
+      After creating a user, quitting and reopening, the user is still signed in.
+- [ ] Mac App Store build: the data (database, `port`, `logs/`, `backups/`) is in
+      `~/Library/Containers/com.econumo.desktop.mas/Data/Library/Application Support/Econumo`;
+      nothing is created in `~/Library/Application Support/Econumo`, and a direct
+      build's database there is unchanged.
+- [ ] Microsoft Store build: the data (database, `port`, `logs`, `backups`,
+      `WebView2`) is in `%LOCALAPPDATA%\Packages\<package family>\LocalState\Econumo`;
+      with the installer build also installed, every file in its
+      `%LOCALAPPDATA%\Econumo` is unchanged, and starting either build while the
+      other runs opens or brings forward its own window only.
+- [ ] A CSV export lands in Downloads (Mac: revealed in Finder; Windows: Edge's
+      download bubble).
+- [ ] The CSV import's file picker opens and the import works.
+- [ ] Connected apps -> "Create a token": the Claude Desktop config's `command` is
+      `/Applications/Econumo.app/Contents/MacOS/Econumo` (Mac) or
+      `%LOCALAPPDATA%\Microsoft\WindowsApps\<package family>\econumo.exe`
+      with escaped backslashes (Microsoft Store). That path run from Terminal with
+      `user:change-password <email> <new>` exits 0, and the user then signs in
+      with the new password in the store build's window.
+- [ ] Claude Desktop with that config makes an authenticated tool call while the
+      store app runs, and answers "Econumo is not running…" after the app quits.
+- [ ] No "Econumo <version> is out" notice in the sidebar or Settings, even when
+      a newer release is published and with `ECONUMO_CHECK_UPDATES` set; the app
+      sends no request for GitHub releases.
+- [ ] Microsoft Store build: updating to a newer package version keeps the users
+      and data. Uninstalling removes the app, the `econumo.exe` alias and the whole
+      `LocalState\Econumo` folder (database and backups); an installer build's
+      `%LOCALAPPDATA%\Econumo` stays.
+
+### Econumo Cloud in the desktop window
+
+Run against a Cloud instance with `ECONUMO_BILLING_URL` set, opened in each build's window
+(the shell appends `EconumoDesktop/<version> (<channel>)` to the user agent) and, for
+comparison, in a browser.
+
+- [ ] Mac App Store window, one account per case: own trial ending within 3 days, own
+      read-only, a sale running, a partner whose trial ends within 3 days, a read-only
+      partner. On every screen, the first paint after a relaunch included: no top banner
+      with "Manage subscription", "Get the deal", a sale or a subscription countdown; no
+      Billing group in Settings; Connections shows no "Pay for {name}" button and no
+      "Subscription ends in …" line (a read-only partner still reads "Read-only"). The
+      read-only account still sees "Your account is read-only — you can view and export
+      your data, but not add or change it", and Settings → Profile → Delete my data opens.
+- [ ] The same accounts in a browser, the direct window and the Microsoft Store window
+      show the banners, the Billing group and "Pay for {name}" exactly as before.
+- [ ] Sign-up in the Mac App Store or Microsoft Store window shows "Econumo shares
+      anonymous usage data to help improve the app. You can turn this off in Settings."
+      with a "Privacy policy" link under the terms line. The direct window and a browser
+      show no such line.
+- [ ] In any build's window: Settings → Notifications has no Push notifications row, while
+      the Inbox switch and the Telegram row work; no install banner, popup or "Install the
+      app" row appears; the sign-in and sign-up forms offer no custom server. A browser on
+      the same instance still shows the Push row and its install offers.
+- [ ] Mac App Store and Microsoft Store windows show no "Econumo <version> is out" notice.
+- [ ] Google sign-in from the Cloud login page: "Finish signing in in your browser" with
+      Cancel shows in the window and the provider opens in the default browser; after
+      approving, the browser tab shows "You can close this tab and return to Econumo.", the
+      address bar no longer holds the code after the page loads, the Econumo window comes to
+      the front and is signed in. Repeat in Safari, Chrome and Edge (the form post is accepted
+      in each; a browser that sends `Origin: null` on it is refused and the window stays
+      waiting until it times out).
+- [ ] Sign in with Apple the same way (Apple returns by form POST); also with a custom OIDC
+      provider when the instance has one.
+- [ ] Settings → Sign-in methods → link a provider from the Cloud window: the
+      browser round trip ends with the provider linked and the window in Settings; a provider
+      already linked to another account shows its message in Settings.
+- [ ] A refused sign-in (denied at the provider, an account that already has a password, an
+      unverified email) returns to the window with the same message the login page shows, and
+      the waiting dialog closes.
+- [ ] Cancel in the waiting dialog closes it; finishing the abandoned attempt in the browser
+      afterwards changes nothing in the window. A second provider click while one is waiting
+      replaces the first attempt, and only the second's result signs in. Switch Location… or a
+      reload during the wait drops the attempt and a late browser return is ignored.
+- [ ] With the direct build and a store build both installed and running, a sign-in started
+      in one never signs in the other.
+- [ ] Log out in Cloud ends the session and shows the login page in the window (an OIDC
+      account also opens the provider's end-session page in the browser).
+- [ ] In Cloud, a CSV export from Settings → Data downloads to the system Downloads folder,
+      and a link that downloads from another origin is refused (no file); an ordinary
+      `https:` link opens the default browser, not the window. Both shells.
 
 ---
 

@@ -9,6 +9,7 @@ import { userOption, useUserData } from '@/features/user/queries'
 import { useOnline } from '@/hooks/useOnline'
 import { servesSelectedBackend } from '@/lib/selectedBackend'
 import { activeConfig } from '@/features/appLock/config'
+import { desktopChannel } from '@/lib/config'
 import { useBillingPortalStore } from './billingPortalStore'
 
 // The one place that opens the billing portal (banner, settings, connections).
@@ -30,6 +31,10 @@ export function useOpenBillingPortal() {
     /** the link is minted by the server: not offered offline */
     disabled: mutation.isPending || !online,
     open: (forUserId?: Id, options: { inTab?: boolean; onOpened?: () => void } = {}) => {
+      // the Mac App Store window may open no purchase, whatever control asked
+      if (desktopChannel() === 'mas') {
+        return
+      }
       const inTab = options.inTab === true || !servesSelectedBackend() || activeConfig() !== null
       const tab = inTab ? window.open('', '_blank') : null
       mutation.mutate(forUserId, {

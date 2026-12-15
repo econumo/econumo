@@ -36,13 +36,20 @@ and `docs/run-without-docker.md`.
   `deployment/docker/Dockerfile`.
 - Self-hosting: root `docker-compose.yml` + `.env.example`; Docker-free:
   `docs/run-without-docker.md` (`make release-binaries` builds the same artifacts).
-- **Desktop app** (spec `2026-12-01-desktop-app-design.md`, guide `docs/desktop.md`):
+- **Desktop app** (spec `2026-12-01-desktop-app-design.md`, guide `docs/desktop.md`): on first
+  launch the window asks local or Econumo Cloud (`app.econumo.com`, no self-hosted servers;
+  spec `2026-12-12-desktop-cloud-mode-design.md`; browser sign-in through a loopback listener;
+  `pnpm build:desktop` builds the embedded chooser). Local:
   `cmd/desktop` runs the server on `127.0.0.1` in desktop mode inside a native shell: Cocoa/WebKit
   on macOS (`shell_darwin.{go,m}`, the only cgo in the repo), Win32 + WebView2 on Windows
   (`shell_windows.go`, pure Go via `wailsapp/go-webview2`; spec
   `2026-12-05-desktop-windows-design.md`); other platforms build a stub. Mac: `make desktop-mac`
   / `desktop-mac-dmg` on a Mac or the manual `desktop-mac.yml`; Windows: `make desktop-windows`
   (NSIS per-user installer, any OS) or the manual `desktop-windows.yml` (build + smoke on a
-  Windows runner). Signing only from env vars and secrets; never attached to releases or R2. Desktop mode (`config.ApplyDesktopMode`) forces, among others,
+  Windows runner). Signing only from env vars and secrets; not attached to releases yet (a manual
+  `release_tag` run from `main` can attach them; never R2). Store builds: stamp
+  `DESKTOP_CHANNEL` (`direct`|`mas`|`msstore`, never from env; store = no update checks,
+  analytics on), `make desktop-mac-store` (pkg), `desktop-windows-exe DESKTOP_CHANNEL=msstore`
+  (MSIX). Desktop mode (`config.ApplyDesktopMode`) forces, among others,
   `AllowRegistration=false` and `AutoConnect=true`; users are profiles on one computer (spec
   `2026-12-02-desktop-profiles-design.md`).

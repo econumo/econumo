@@ -9,7 +9,10 @@ import type { CurrentUserDto } from '@/api/dto/user'
 import { signOutPush, signOutPushLocal } from '@/features/notifications/push/operations'
 import { hasDesktopProfiles } from '@/lib/desktopKey'
 import { RouterPage } from '@/app/router-pages'
+import { inDesktopShell } from '@/lib/desktopShell'
+import { openInBrowser } from '@/lib/desktopBridge'
 import { signOutLocally } from './localSignOut'
+import { rememberDesktopLogoutUrl } from './oauthQueries'
 
 export function LogoutPage() {
   // Latches the effect body to a single run so a re-render cannot slip in a
@@ -52,6 +55,13 @@ export function LogoutPage() {
         }
         // A provider that publishes no end-session endpoint (Google, Apple)
         // yields no url, so the local logout above is the whole exit.
+        if (logoutUrl && inDesktopShell()) {
+          // The provider's session lives in the system browser, not in this window.
+          const url = new URL(logoutUrl, window.location.href).href
+          await openInBrowser(url).catch(() => rememberDesktopLogoutUrl(url))
+          window.location.assign(RouterPage.LOGIN)
+          return
+        }
         if (logoutUrl) {
           window.location.assign(logoutUrl)
           return

@@ -10,7 +10,9 @@ import (
 func TestRunWindow_StopWindowUnblocks(t *testing.T) {
 	quits := 0
 	returned := make(chan error, 1)
-	go func() { returned <- runWindow("http://127.0.0.1:1/", func() { quits++ }) }()
+	go func() {
+		returned <- runWindow(windowOptions{URL: "http://127.0.0.1:1/", OnQuit: func() { quits++ }})
+	}()
 	stopWindow()
 	stopWindow()
 	select {

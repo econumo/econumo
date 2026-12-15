@@ -21,6 +21,7 @@ const (
 	relayTimeout       = "Econumo did not answer in time."
 	relayNoReply       = "Econumo answered HTTP 200 with no reply."
 	relayTokenRejected = "Econumo rejected the token. Create a new one in Econumo: Settings, Profile, Connect an AI app."
+	relayCloudMode     = "Econumo is not running on this computer. Choose On this computer to connect AI apps to local data."
 )
 
 // relay bridges newline-delimited JSON-RPC on stdio to the app's stateless
@@ -119,6 +120,9 @@ func relayOne(ctx context.Context, msg []byte, st *relayState, endpoint func() (
 	}
 
 	url, err := endpoint()
+	if errors.Is(err, errCloudMode) {
+		return fail(relayCloudMode)
+	}
 	if err != nil {
 		return fail(relayNotRunning)
 	}
@@ -248,13 +252,17 @@ func sanitizeErr(err error) string {
 	return err.Error()
 }
 
-var errAppNotRunning = errors.New("econumo is not running")
+var (
+	errAppNotRunning = errors.New("econumo is not running")
+	errCloudMode     = errors.New("econumo is using Econumo Cloud")
+)
 
 // appEndpoint requires the instance lock and then the listening file, in that
 // order: the lock alone is held through startup (backup, migrations, bind),
 // when the saved port may still belong to another local process, and a
 // listening file left by a crash is stale unless a running app holds the lock.
-// The saved port file is never used.
+// The saved port file is never used. A running app with no listening file
+// whose saved location is Cloud has no local server to relay to.
 func appEndpoint(dir string) (string, error) {
 	running, err := appRunning(dir)
 	if err != nil {
@@ -265,6 +273,9 @@ func appEndpoint(dir string) (string, error) {
 	}
 	port, err := readListening(dir)
 	if err != nil {
+		if l, ok, _ := loadLocation(dir); ok && l == locationCloud {
+			return "", errCloudMode
+		}
 		return "", err
 	}
 	return "http://127.0.0.1:" + port + "/mcp", nil

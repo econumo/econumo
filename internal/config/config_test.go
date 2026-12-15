@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -1174,6 +1175,73 @@ func TestLoad_OAuthApplePrivateKeyInlineRejected(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "ECONUMO_OAUTH_APPLE_PRIVATE_KEY_FILE") {
 		t.Fatalf("error must name the replacement, got %v", err)
+	}
+}
+
+func TestLoad_OAuthAppleTokenKey(t *testing.T) {
+	t.Setenv("DATABASE_URL", "sqlite:///tmp/x.sqlite")
+	key := bytes.Repeat([]byte{7}, 32)
+	t.Setenv("ECONUMO_OAUTH_APPLE_TOKEN_KEY", base64.StdEncoding.EncodeToString(key))
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(c.OAuthAppleTokenKey, key) {
+		t.Fatalf("key = %x", c.OAuthAppleTokenKey)
+	}
+	// Not part of the slot's all-or-nothing rule: the key alone enables nothing
+	// and fails nothing.
+	if c.OAuthAppleEnabled() {
+		t.Fatal("the token key must not enable the Apple slot")
+	}
+}
+
+func TestLoad_OAuthAppleTokenKeyAbsentIsAllowed(t *testing.T) {
+	appleEnv(t)
+	path := filepath.Join(t.TempDir(), "AuthKey.p8")
+	if err := os.WriteFile(path, []byte(applePEM), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ECONUMO_OAUTH_APPLE_PRIVATE_KEY_FILE", path)
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.OAuthAppleTokenKey != nil {
+		t.Fatal("no key configured")
+	}
+}
+
+func TestLoad_OAuthAppleTokenKeyMalformedFailsWithoutEcho(t *testing.T) {
+	for name, v := range map[string]string{
+		"not base64": "not-base64-%%%-SECRETVALUE",
+		"16 bytes":   base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{1}, 16)),
+		"url base64": base64.URLEncoding.EncodeToString(bytes.Repeat([]byte{0xfb}, 32)),
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("DATABASE_URL", "sqlite:///tmp/x.sqlite")
+			t.Setenv("ECONUMO_OAUTH_APPLE_TOKEN_KEY", v)
+			_, err := Load()
+			if err == nil {
+				t.Fatal("a malformed key must fail at boot")
+			}
+			if !strings.Contains(err.Error(), "ECONUMO_OAUTH_APPLE_TOKEN_KEY") || strings.Contains(err.Error(), v) {
+				t.Fatalf("error must name the variable and not echo the value: %v", err)
+			}
+		})
+	}
+}
+
+func TestLoad_DesktopIgnoresAMalformedAppleTokenKey(t *testing.T) {
+	t.Setenv("DATABASE_URL", "sqlite:///tmp/x.sqlite")
+	t.Setenv("ECONUMO_MODE", "desktop")
+	t.Setenv("ECONUMO_OAUTH_APPLE_TOKEN_KEY", "not-base64-%%%")
+	c, err := Load()
+	if err != nil {
+		t.Fatalf("a leftover key must not fail a desktop boot: %v", err)
+	}
+	if c.OAuthAppleTokenKey != nil {
+		t.Fatal("the key is kept in desktop mode")
 	}
 }
 

@@ -21,25 +21,38 @@ SELECT COUNT(*) FROM users_identities WHERE user_id = $1;
 
 -- name: InsertIdentityIfGeneration :execrows
 -- See the sqlite sibling.
-INSERT INTO users_identities (id, user_id, provider, issuer, subject, email, created_at, updated_at)
-SELECT $1, $2, $3, $4, $5, $6, $7, $8
-WHERE EXISTS (SELECT 1 FROM users u WHERE u.id = $9 AND u.credentials_generation = $10);
+INSERT INTO users_identities (id, user_id, provider, issuer, subject, email, created_at, updated_at, refresh_token_enc)
+SELECT sqlc.arg(id), sqlc.arg(user_id), sqlc.arg(provider), sqlc.arg(issuer), sqlc.arg(subject), sqlc.arg(email),
+       sqlc.arg(created_at), sqlc.arg(updated_at), sqlc.narg(refresh_token_enc)
+WHERE EXISTS (SELECT 1 FROM users u WHERE u.id = sqlc.arg(owner_id) AND u.credentials_generation = sqlc.arg(credentials_generation));
 
 -- name: UpdateIdentityIfGeneration :execrows
 UPDATE users_identities
-SET issuer = $1, subject = $2, email = $3, updated_at = $4
-WHERE users_identities.id = $5
-  AND EXISTS (SELECT 1 FROM users u WHERE u.id = users_identities.user_id AND u.credentials_generation = $6);
+SET issuer = sqlc.arg(issuer), subject = sqlc.arg(subject), email = sqlc.arg(email), updated_at = sqlc.arg(updated_at),
+    refresh_token_enc = COALESCE(sqlc.narg(refresh_token_enc), refresh_token_enc)
+WHERE users_identities.id = sqlc.arg(id)
+  AND EXISTS (SELECT 1 FROM users u WHERE u.id = users_identities.user_id AND u.credentials_generation = sqlc.arg(credentials_generation));
+
+-- name: GetIdentityRefreshToken :one
+-- Read only by the account wipe, under a row lock so a returning sign-in cannot
+-- store a newer token between this read and the cascade delete.
+SELECT id, refresh_token_enc FROM users_identities WHERE user_id = $1 AND provider = $2 FOR UPDATE;
+
+-- name: IdentityExists :one
+SELECT EXISTS (SELECT 1 FROM users_identities WHERE id = $1);
+
+-- name: ClearIdentityRefreshToken :exec
+UPDATE users_identities SET refresh_token_enc = NULL WHERE id = $1;
 
 -- name: DeleteIdentityByUserProvider :execrows
 DELETE FROM users_identities WHERE user_id = $1 AND provider = $2;
 
 -- name: InsertOAuthState :exec
-INSERT INTO oauth_states (state_hash, provider, nonce, code_verifier, flow_hash, client, intent, link_user_id, created_at, expires_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10);
+INSERT INTO oauth_states (state_hash, provider, nonce, code_verifier, flow_hash, client, intent, link_user_id, created_at, expires_at, return_port, return_nonce)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12);
 
 -- name: GetOAuthState :one
-SELECT state_hash, provider, nonce, code_verifier, flow_hash, client, intent, link_user_id, created_at, expires_at
+SELECT state_hash, provider, nonce, code_verifier, flow_hash, client, intent, link_user_id, created_at, expires_at, return_port, return_nonce
 FROM oauth_states
 WHERE state_hash = $1;
 

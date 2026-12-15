@@ -14,8 +14,8 @@ import (
 	"github.com/econumo/econumo/internal/infra/storage/pgsql"
 )
 
-// The PostgreSQL twin of TestMigration20261220_ResetsApprovalsAndRewritesManifests.
-func TestMigration20261220Pgsql_ResetsApprovalsAndRewritesManifests(t *testing.T) {
+// The PostgreSQL twin of TestMigration20261222_ResetsApprovalsAndRewritesManifests.
+func TestMigration20261222Pgsql_ResetsApprovalsAndRewritesManifests(t *testing.T) {
 	url := os.Getenv("DATABASE_TEST_PGSQL_URL")
 	if url == "" {
 		t.Skip("DATABASE_TEST_PGSQL_URL not set")
@@ -26,7 +26,7 @@ func TestMigration20261220Pgsql_ResetsApprovalsAndRewritesManifests(t *testing.T
 	}
 	db.SetMaxOpenConns(1)
 	ctx := context.Background()
-	const schema = "test_migration_20261220"
+	const schema = "test_migration_20261222"
 	if _, err := db.ExecContext(ctx, fmt.Sprintf(`DROP SCHEMA IF EXISTS %[1]s CASCADE; CREATE SCHEMA %[1]s; SET search_path TO %[1]s`, schema)); err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +46,7 @@ func TestMigration20261220Pgsql_ResetsApprovalsAndRewritesManifests(t *testing.T
 			t.Fatalf("migrations through %q: %v", through, err)
 		}
 	}
-	run("20261219999999")
+	run("20261221999999")
 	rebind := func(q string) string {
 		var b strings.Builder
 		n := 0

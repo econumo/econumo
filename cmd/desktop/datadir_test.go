@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/econumo/econumo/internal/infra/storage/backend"
+	"github.com/econumo/econumo/internal/version"
 )
 
 func TestChoosePort_PersistsAndReuses(t *testing.T) {
@@ -317,11 +318,63 @@ func TestBackupDatabase_NameUsesUTC(t *testing.T) {
 
 func TestLogLevel_DefaultsToErrorsOnly(t *testing.T) {
 	t.Setenv("ECONUMO_LOG_LEVEL", "")
-	if got := logLevel(); got != "error" {
-		t.Fatalf("logLevel() = %q, want %q", got, "error")
+	want := "error"
+	if webViewInspectable {
+		want = "info"
+	}
+	if got := logLevel(); got != want {
+		t.Fatalf("logLevel() = %q, want %q", got, want)
 	}
 	t.Setenv("ECONUMO_LOG_LEVEL", "debug")
 	if got := logLevel(); got != "debug" {
 		t.Fatalf("logLevel() = %q, want %q", got, "debug")
 	}
+}
+
+func TestDesktopConfig_StoreChannelTurnsUpdateChecksOff(t *testing.T) {
+	for _, stamp := range []string{"mas", "msstore"} {
+		t.Run(stamp, func(t *testing.T) {
+			restoreEnv(t)
+			old := version.Channel
+			t.Cleanup(func() { version.Channel = old })
+			version.Channel = stamp
+			// A test process has no package identity.
+			oldLookup := lookupPackageFamily
+			t.Cleanup(func() { lookupPackageFamily = oldLookup })
+			lookupPackageFamily = func() (string, error) { return "Econumo.App_abc", nil }
+			t.Setenv("LOCALAPPDATA", testLocalAppData)
+			t.Setenv("ECONUMO_CHECK_UPDATES", "true")
+			cfg, err := desktopConfig(t.TempDir(), "12345")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cfg.CheckUpdates || cfg.DesktopChannel != stamp {
+				t.Fatalf("CheckUpdates=%v DesktopChannel=%q", cfg.CheckUpdates, cfg.DesktopChannel)
+			}
+			want, err := os.Executable()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if runtime.GOOS == "windows" && stamp == "msstore" {
+				want = packagedAliasPath(testLocalAppData, "Econumo.App_abc")
+			}
+			if cfg.DesktopExecutable != want {
+				t.Fatalf("DesktopExecutable = %q, want %q", cfg.DesktopExecutable, want)
+			}
+		})
+	}
+	t.Run("direct", func(t *testing.T) {
+		restoreEnv(t)
+		old := version.Channel
+		t.Cleanup(func() { version.Channel = old })
+		version.Channel = ""
+		t.Setenv("ECONUMO_CHECK_UPDATES", "true")
+		cfg, err := desktopConfig(t.TempDir(), "12345")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !cfg.CheckUpdates || cfg.DesktopChannel != "direct" {
+			t.Fatalf("CheckUpdates=%v DesktopChannel=%q", cfg.CheckUpdates, cfg.DesktopChannel)
+		}
+	})
 }

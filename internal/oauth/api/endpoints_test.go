@@ -151,3 +151,67 @@ func TestStartLogin_RateLimited(t *testing.T) {
 		t.Fatalf("%d %s", status, env.raw)
 	}
 }
+
+func desktopBody(provider string) map[string]any {
+	return map[string]any{"provider": provider, "client": "desktop", "returnPort": 50123, "returnNonce": "abcdefghijklmnop"}
+}
+
+func assertLoopbackLogin(t *testing.T, resp *http.Response) {
+	t.Helper()
+	loc := resp.Header.Get("Location")
+	if resp.StatusCode != http.StatusFound || !strings.HasPrefix(loc, "http://127.0.0.1:50123/econumo-signin#") {
+		t.Fatalf("%d %s", resp.StatusCode, loc)
+	}
+	frag, _ := url.ParseQuery(strings.SplitN(loc, "#", 2)[1])
+	want := url.Values{"kind": {"login"}, "code": {frag.Get("code")}, "nonce": {"abcdefghijklmnop"}, "iss": {"https://app.example.test"}}
+	if frag.Get("code") == "" || loc != "http://127.0.0.1:50123/econumo-signin#"+want.Encode() {
+		t.Fatalf("location %s", loc)
+	}
+}
+
+func TestCallback_DesktopStateReturnsToLoopback(t *testing.T) {
+	for _, provider := range []string{"google", "oidc"} {
+		t.Run(provider, func(t *testing.T) {
+			h := newHarness(t)
+			status, env := h.do(t, http.MethodPost, "/api/v1/oauth/start-login", "", desktopBody(provider))
+			if status != 200 {
+				t.Fatalf("%d %s", status, env.raw)
+			}
+			var res struct{ Url string }
+			_ = json.Unmarshal(env.Data, &res)
+			q := mustQuery(t, res.Url)
+			code := h.fake.IssueCode(q.Get("nonce"), q.Get("code_challenge"))
+			assertLoopbackLogin(t, h.rawGet(t, "/api/v1/oauth/callback-"+provider+"?code="+url.QueryEscape(code)+"&state="+url.QueryEscape(q.Get("state"))))
+		})
+	}
+	t.Run("apple", func(t *testing.T) {
+		h := newHarness(t)
+		_, env := h.do(t, http.MethodPost, "/api/v1/oauth/start-login", "", desktopBody("apple"))
+		var res struct{ Url string }
+		_ = json.Unmarshal(env.Data, &res)
+		q := mustQuery(t, res.Url)
+		form := url.Values{"code": {h.fake.IssueCode(q.Get("nonce"), "")}, "state": {q.Get("state")}}
+		assertLoopbackLogin(t, h.rawPostForm(t, "/api/v1/oauth/callback-apple", form))
+	})
+}
+
+func TestStartLogin_DesktopRequiresAValidReturn(t *testing.T) {
+	h := newHarness(t)
+	status, env := h.do(t, http.MethodPost, "/api/v1/oauth/start-login", "", map[string]any{"provider": "google", "client": "desktop", "returnPort": 80, "returnNonce": "abcdefghijklmnop"})
+	if status != 400 || !strings.Contains(string(env.raw), `"returnPort"`) {
+		t.Fatalf("%d %s", status, env.raw)
+	}
+}
+
+// The desktop fields are unknown to a web client, so any value, whatever its
+// JSON type, is ignored as unknown fields always were.
+func TestStart_WebIgnoresWrongTypedDesktopFields(t *testing.T) {
+	h := newHarness(t)
+	extras := map[string]any{"provider": "google", "client": "web", "returnPort": "x", "returnNonce": 7}
+	if status, env := h.do(t, http.MethodPost, "/api/v1/oauth/start-login", "", extras); status != 200 {
+		t.Fatalf("start-login: %d %s", status, env.raw)
+	}
+	if status, env := h.do(t, http.MethodPost, "/api/v1/oauth/start-link", h.issueToken(t), extras); status != 200 {
+		t.Fatalf("start-link: %d %s", status, env.raw)
+	}
+}

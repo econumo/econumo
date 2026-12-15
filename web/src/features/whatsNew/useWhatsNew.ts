@@ -2,6 +2,7 @@ import { UserOptions } from '@/api/dto/user'
 import { isOnboardingCompleted, useUserData } from '@/features/user/queries'
 import { getVersion } from '@/lib/config'
 import { isNewerVersion, SEMVER } from '@/lib/version'
+import { websiteLink } from '@/lib/websiteLink'
 
 const RELEASE_NOTES_URL = 'https://econumo.com/releases/'
 
@@ -41,5 +42,5 @@ export function useWhatsNew(): WhatsNew | null {
   if (seen && SEMVER.test(seen) && !isNewerVersion(notes, seen)) {
     return null
   }
-  return { version, line, notesVersion: notes, url: RELEASE_NOTES_URL + notes }
+  return { version, line, notesVersion: notes, url: websiteLink(RELEASE_NOTES_URL + notes, 'whats-new') }
 }
