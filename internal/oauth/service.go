@@ -29,6 +29,9 @@ type Service struct {
 	appURL            string
 	allowRegistration bool
 	notifier          Notifier
+	sealer            TokenSealer
+	revoker           TokenRevoker
+	after             AfterCommitter
 	// Zero value = password sign-in enabled, matching ECONUMO_PASSWORD_LOGIN's default.
 	passwordLoginDisabled bool
 

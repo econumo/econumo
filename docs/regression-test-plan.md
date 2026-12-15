@@ -141,6 +141,15 @@ navigation (single-pane vs sidebar).
       a message naming the variable; the removed inline
       `ECONUMO_OAUTH_APPLE_PRIVATE_KEY` also fails at boot and points to the
       file variable.
+- [ ] Apple token revocation: with `ECONUMO_OAUTH_APPLE_TOKEN_KEY` set, sign in
+      with Apple, then delete the account (`user:mark-deleted` +
+      `user:delete`, or the inactivity cleanup): Econumo disappears from the
+      Apple ID's "Sign in with Apple" apps list (appleid.apple.com, or
+      Settings > Apple ID on an iPhone) and the server log has no
+      `oauth apple revoke failed` line. Unlinking Apple in Settings leaves
+      Econumo on that list. Without the key the server
+      boots with one `apple token revocation off` warning; a malformed key
+      fails at boot naming the variable, without printing the value.
 - [ ] First sign-in through a provider (no matching Econumo account, email
       verified) creates a new account and lands on onboarding.
 - [ ] Sign-in through a provider whose verified email matches an existing

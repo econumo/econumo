@@ -53,8 +53,9 @@ type Claims struct {
 }
 
 type Tokens struct {
-	IDToken     string
-	AccessToken string
+	IDToken      string
+	AccessToken  string
+	RefreshToken string
 }
 
 type Client struct {
@@ -226,9 +227,10 @@ func (c *Client) Exchange(ctx context.Context, code, codeVerifier, redirectURI s
 	}
 	defer func() { _ = resp.Body.Close() }()
 	var body struct {
-		IDToken     string `json:"id_token"`
-		AccessToken string `json:"access_token"`
-		Error       string `json:"error"`
+		IDToken      string `json:"id_token"`
+		AccessToken  string `json:"access_token"`
+		RefreshToken string `json:"refresh_token"`
+		Error        string `json:"error"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&body); err != nil {
 		return Tokens{}, fmt.Errorf("oidc: token response: %w", err)
@@ -239,7 +241,7 @@ func (c *Client) Exchange(ctx context.Context, code, codeVerifier, redirectURI s
 	if body.IDToken == "" {
 		return Tokens{}, errors.New("oidc: token response carries no id_token")
 	}
-	return Tokens{IDToken: body.IDToken, AccessToken: body.AccessToken}, nil
+	return Tokens{IDToken: body.IDToken, AccessToken: body.AccessToken, RefreshToken: body.RefreshToken}, nil
 }
 
 func (c *Client) VerifyIDToken(ctx context.Context, raw, nonce string, now time.Time) (Claims, error) {
