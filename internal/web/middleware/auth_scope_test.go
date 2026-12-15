@@ -292,12 +292,14 @@ func TestAuth_AppPermissionAdmission(t *testing.T) {
 		connections = "/api/v1/connection/get-connection-list"
 		createTx    = "/api/v1/transaction/create-transaction"
 		csvImport   = "/api/v1/transaction/import-transaction-list"
+		userData    = "/api/v1/user/get-user-data"
 	)
 	get := func(p string) appCall { return appCall{method: http.MethodGet, path: p} }
 	post := func(p string) appCall { return appCall{method: http.MethodPost, path: p} }
 	read := appToken(readApp, notesOrigin)
 	readWrite := appToken("read write", notesOrigin)
 	importRead := appToken("import read", notesOrigin)
+	users := appToken("users", notesOrigin)
 	type tcase struct {
 		name  string
 		authn scopedAuthn
@@ -313,6 +315,12 @@ func TestAuth_AppPermissionAdmission(t *testing.T) {
 		{"read write on the CSV import", readWrite, post(csvImport), http.StatusUnauthorized},
 		{"import read on the CSV import", importRead, post(csvImport), http.StatusOK},
 		{"import read on create-transaction", importRead, post(createTx), http.StatusUnauthorized},
+		{"users on get-connection-list", users, get(connections), http.StatusOK},
+		{"users on get-user-data", users, get(userData), http.StatusOK},
+		{"users on get-budget", users, get(getBudget), http.StatusUnauthorized},
+		{"users on create-transaction", users, post(createTx), http.StatusUnauthorized},
+		{"users on the CSV import", users, post(csvImport), http.StatusUnauthorized},
+		{"notifications alone on get-connection-list", appToken("notifications", notesOrigin), get(connections), http.StatusUnauthorized},
 		{"an empty set on get-budget", appToken("", notesOrigin), get(getBudget), http.StatusUnauthorized},
 	}
 	// A token row left with the retired scope write, permissions or not,

@@ -75,6 +75,7 @@ func TestParseAppManifest_Refusals(t *testing.T) {
 		"permission unknown":   manifestWith("permissions", `["read","admin"]`),
 		"permission repeated":  manifestWith("permissions", `["read","write","read"]`),
 		"permission upper":     manifestWith("permissions", `["read","Write"]`),
+		"write without read":   manifestWith("permissions", `["users", "write"]`),
 		"permission no read":   manifestWith("permissions", `["write"]`),
 		"only the old access":  `{"version":1,"name":"Share","access":"write","page":"/embed"}`,
 		"page missing":         manifestWith("page", ""),

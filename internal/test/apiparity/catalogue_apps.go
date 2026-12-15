@@ -248,4 +248,17 @@ func init() {
 			{Label: "set-app-launcher", Method: "POST", Path: apps + "set-app-launcher", Auth: "appread", Body: map[string]any{"text": "3 new"}},
 		}
 	}})
+
+	// An app approved for users alone knows who the user is and whom they are
+	// connected with, not which accounts they share.
+	register(Scenario{Name: "app_users_permission", Calls: func() []Call {
+		return []Call{
+			{Label: "get-user-data", Method: "GET", Path: "/api/v1/user/get-user-data", Auth: "appusers", Setup: SeedAppUsersToken},
+			{Label: "get-connection-list", Method: "GET", Path: "/api/v1/connection/get-connection-list", Auth: "appusers"},
+			{Label: "get-connection-list-session", Method: "GET", Path: "/api/v1/connection/get-connection-list", Auth: "owner"},
+			{Label: "err:get-account-list", Method: "GET", Path: "/api/v1/account/get-account-list", Auth: "appusers"},
+			{Label: "err:get-option-list", Method: "GET", Path: "/api/v1/user/get-option-list", Auth: "appusers"},
+			{Label: "set-app-launcher", Method: "POST", Path: apps + "set-app-launcher", Auth: "appusers", Body: map[string]any{"text": "2 left"}},
+		}
+	}})
 }

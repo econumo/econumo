@@ -117,6 +117,15 @@ test('one row per permission, in the order read, write, import, notifications', 
   expect(screen.getByTestId('app-permission-notifications')).toHaveTextContent('Send you notifications')
 })
 
+test('an app that asks for users alone shows its people row and that it changes nothing, not the read row', () => {
+  render(<AppApproval {...props({ facts: { ...facts, permissions: ['users'] } })} />)
+  expect(permissionRows().map((row) => row.dataset.testid)).toEqual(['app-permission-users'])
+  expect(screen.getByTestId('app-permission-users')).toHaveTextContent('See your profile and connected people')
+  expect(screen.getByTestId('app-permission-users')).toHaveTextContent(/your name, email and settings, and the people you're connected with/)
+  expect(within(screen.getByTestId('app-permission-users')).queryByRole('switch')).not.toBeInTheDocument()
+  expect(screen.getByText("It can't change anything.")).toBeInTheDocument()
+})
+
 test('the optional notifications row carries a switch, off by default; required rows have none', () => {
   render(<AppApproval {...props({ facts: { ...facts, permissions: ['read', 'notifications'] } })} />)
   const row = screen.getByTestId('app-permission-notifications')

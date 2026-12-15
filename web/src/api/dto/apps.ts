@@ -1,9 +1,9 @@
 import type { Id } from '../types'
 
-export type AppPermission = 'read' | 'write' | 'import' | 'notifications' | 'ai'
+export type AppPermission = 'read' | 'users' | 'write' | 'import' | 'notifications' | 'ai'
 
 // The order every permission list is shown and sent in.
-export const APP_PERMISSIONS: AppPermission[] = ['read', 'write', 'import', 'notifications', 'ai']
+export const APP_PERMISSIONS: AppPermission[] = ['read', 'users', 'write', 'import', 'notifications', 'ai']
 // What the user may withhold at approval and switch later in the app's settings.
 export const OPTIONAL_APP_PERMISSIONS: AppPermission[] = ['notifications', 'ai']
 

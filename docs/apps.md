@@ -60,7 +60,7 @@ Serve a JSON document at `<origin>/.well-known/econumo.json`:
 | `names` | no | translations of `name`, keyed by language (`de en es fr it nl pl pt ru uk zh`); other keys are dropped |
 | `description` | no | at most 200 characters |
 | `descriptions` | no | translations of `description`, same keys |
-| `permissions` | yes | what the app may do: a list of `read`, `write`, `import`, `notifications` and `ai`, each at most once, `read` always included (see [Permissions](#permissions)) |
+| `permissions` | yes | what the app may do: a list of `read`, `users`, `write`, `import`, `notifications` and `ai`, each at most once, with at least `read` or `users` (see [Permissions](#permissions)) |
 | `page` | yes | path of the app's page |
 | `logo` | no | path of a PNG or SVG on the app's origin, at most 64 KB |
 | `icon` | no | a name from Econumo's icon catalogue (`icons/icons.json`), shown when there is no logo; an unknown name is dropped |
@@ -97,15 +97,20 @@ them in one step.
 
 | Permission | The app may | Required or optional |
 |---|---|---|
-| `read` | read the user's data, budgets, reports and the connection list included | required, in every manifest |
+| `read` | read the user's data, budgets, reports and the connection list included | required when listed |
+| `users` | see only the user's profile and the people they are connected with: no accounts, transactions or budgets | required when listed |
 | `write` | add, change, move and delete transactions, and add, change and delete budget comments | required when listed |
 | `import` | import data: a CSV import (`transaction/import-transaction-list`), importing or retrying a queued bank transaction (`import/import-queued-event`, `import/retry-event`) and importing a deleted one again (`import/reimport-link`) | required when listed |
 | `notifications` | send the user notifications (see [Notifications](#notifications)) | optional |
 | `ai` | ask the server's AI model, with whatever the app sends it (see [AI](#ai)) | optional; official apps only |
 
-- A manifest with an unknown name (`admin`, a typo), a repeated name or no `read` is
-  invalid: Econumo refuses to install it, and a refresh to such a manifest keeps the
-  previous copy.
+- Every manifest lists `read` or `users`. An app that only needs to know who the user is and
+  whom they can share with (a checklist, a family calendar) lists `users` and leaves `read`
+  out. `read` reaches everything `users` does, so no app needs both. `write` and `import`
+  need `read` next to them.
+- A manifest with an unknown name (`admin`, a typo), a repeated name, neither `read` nor
+  `users`, or `write` or `import` without `read` is invalid: Econumo refuses to install it,
+  and a refresh to such a manifest keeps the previous copy.
 - Only an official app (one the operator registered) may list `ai`: the AI runs on the
   operator's provider and account. Preview and install by address of a manifest listing it
   answer "Only official apps can use AI." (`authserver.app_ai_not_allowed`), and a refresh
@@ -377,6 +382,9 @@ the app-only routes (the notification, AI and launcher routes below), each with 
   comments, categories, tags, payees, labels, currencies and rates, debts, recurring
   payments, transactions and their CSV export, import history, rules and suggestions,
   Econumo's own warnings in the Inbox, settings, user data, the connection list).
+- `users`: `GET /api/v1/user/get-user-data` (id, name, email, avatar and settings) and
+  `GET /api/v1/connection/get-connection-list`, where `sharedAccounts` is always empty for an
+  app without `read`. Nothing else.
 - `write`: `transaction/create-transaction`, `update-transaction`, `move-transaction`,
   `delete-transaction`, and `budget/create-comment`, `update-comment`, `delete-comment`.
 - `import`: `transaction/import-transaction-list`, `import/import-queued-event`,
@@ -399,9 +407,9 @@ the app-only routes (the notification, AI and launcher routes below), each with 
   sessions, tokens, passwords, email, billing, privacy switches, sharing, desktop profiles,
   every `authserver`/`oauth` route and every other `/api/v1/apps/` route (Econumo's own app
   management, which takes only a signed-in user's session).
-- The connection list (`GET /api/v1/connection/get-connection-list`, part of `read`) lets an
+- The connection list (`GET /api/v1/connection/get-connection-list`, part of `read` and of `users`) lets an
   app match users (a family calendar needs to know who the family is): it carries each
-  connected user's id, name and avatar, the accounts shared between you, and that user's
+  connected user's id, name and avatar, the accounts shared between you (with `read` only), and that user's
   access level and date, sign-up date and deletion mark. No emails.
 - The five routes an app calls (`set-app-launcher`, `send-app-notification`,
   `clear-app-notification`, `ask-ai`, `make-ai-decision`) take only an embedded app's own

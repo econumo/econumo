@@ -25,9 +25,10 @@ unless `ECONUMO_APPS=true` (see Configuration switches below).
   and closes an installed app while keeping it listed (tokens 401, codes/refreshes refused,
   notifications held and hidden; CORS and refreshes unchanged), read from the derived
   `oauth_apps.issuers` column; nothing is deleted.
-- Permissions (`model.Permission`): the manifest's `permissions` list of `read` (required in
-  every manifest), `write`, `import`, `notifications`, `ai`; an unknown name, a repeat or no
-  `read` makes the manifest invalid. `read`, `write`, `import` are required (all or nothing at
+- Permissions (`model.Permission`): the manifest's `permissions` list of `read`, `users`,
+  `write`, `import`, `notifications`, `ai`, with at least `read` or `users`; an unknown name, a
+  repeat, neither of the two, or `write`/`import` without `read` (their answers carry account
+  data) makes the manifest invalid. `read`, `users`, `write`, `import` are required (all or nothing at
   approval), `notifications` and `ai` are optional (off by default on the consent, switchable
   later). `ai` is for global apps only (`aiNeedsGlobal`, `authserver.app_ai_not_allowed`): the
   calls run on the operator's provider. It is checked at preview, install, approve,
@@ -101,10 +102,14 @@ unless `ECONUMO_APPS=true` (see Configuration switches below).
   (`get-authorization-request`, `approve-authorization`, `decline-authorization`,
   `get-connected-app-list`, `revoke-connected-app`) stay in `/api/v1/authserver/`.
 - Scope `app` (OAuth only, never a PAT; `write` is no longer minted) is admitted by
-  `middleware.AppAccessRoutes`, the one route table (entries carry `Permission`, `AppOnly`,
+  `middleware.AppAccessRoutes`, the one route table (entries carry `Permission`, `UsersOK`, `AppOnly`,
   `RedirectRead`, `LapsedOK` and the audit action): on a route whose `Permission` is in the
-  grant's set, and as a `POST` on the `AppOnly` routes. `read` is every app-allowed read, the
-  connection list included; `write` the transaction and budget-comment writes; `import` the
+  grant's set, on a `UsersOK` route when the set has `users`, and as a `POST` on the `AppOnly`
+  routes. `read` is every app-allowed read, the connection list included; `users` only
+  `user/get-user-data` and `connection/get-connection-list` (guard `TestGuard_UsersRoutes`),
+  whose handler empties `sharedAccounts` for a grant without `read`
+  (`middleware.NoFinancialReadFromCtx`): a route joining `UsersOK` must leave account data out
+  the same way; `write` the transaction and budget-comment writes; `import` the
   CSV import, import/retry a queued event and `reimport-link` (a CSV import still creates the
   accounts, categories, payees, tags and labels its rows name). No structure, settings,
   recurring, rule or suggestion write (`tokenOnly` keeps those routes' activity wording for

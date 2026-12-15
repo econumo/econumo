@@ -17,6 +17,12 @@ func TestParseRequestedPermissions(t *testing.T) {
 		{name: "empty", in: []string{}, wantErr: true},
 		{name: "nil", in: nil, wantErr: true},
 		{name: "no read", in: []string{"write"}, wantErr: true},
+		{name: "users alone", in: []string{"users"}, want: "users"},
+		{name: "users and optional", in: []string{"users", "notifications", "ai"}, want: "ai notifications users"},
+		{name: "users next to read", in: []string{"users", "read"}, want: "read users"},
+		{name: "optional alone", in: []string{"notifications"}, wantErr: true},
+		{name: "write without read", in: []string{"users", "write"}, wantErr: true},
+		{name: "import without read", in: []string{"users", "import"}, wantErr: true},
 		{name: "repeat", in: []string{"read", "read"}, wantErr: true},
 		{name: "ai", in: []string{"read", "ai"}, want: "ai read"},
 		{name: "unknown", in: []string{"read", "admin"}, wantErr: true},
@@ -75,7 +81,7 @@ func TestPermissionSet_RequiredOptional(t *testing.T) {
 	if got := s.Optional(); got != "notifications" {
 		t.Fatalf("Optional = %q, want %q", got, "notifications")
 	}
-	if !PermissionNotifications.Optional() || !PermissionAI.Optional() || PermissionRead.Optional() || PermissionWrite.Optional() || PermissionImport.Optional() {
+	if !PermissionNotifications.Optional() || !PermissionAI.Optional() || PermissionRead.Optional() || PermissionUsers.Optional() || PermissionWrite.Optional() || PermissionImport.Optional() {
 		t.Fatal("only notifications and ai are optional")
 	}
 	if got := NewPermissionSet(PermissionRead, PermissionAI).Optional(); got != NewPermissionSet(PermissionAI) {
@@ -84,12 +90,12 @@ func TestPermissionSet_RequiredOptional(t *testing.T) {
 }
 
 func TestPermissionSet_ListOrder(t *testing.T) {
-	s := PermissionSet("ai import notifications read write")
-	want := []Permission{PermissionRead, PermissionWrite, PermissionImport, PermissionNotifications, PermissionAI}
+	s := PermissionSet("ai import notifications read users write")
+	want := []Permission{PermissionRead, PermissionUsers, PermissionWrite, PermissionImport, PermissionNotifications, PermissionAI}
 	if got := s.List(); !slices.Equal(got, want) {
 		t.Fatalf("List = %v, want %v", got, want)
 	}
-	if got := s.Names(); !slices.Equal(got, []string{"read", "write", "import", "notifications", "ai"}) {
+	if got := s.Names(); !slices.Equal(got, []string{"read", "users", "write", "import", "notifications", "ai"}) {
 		t.Fatalf("Names = %v", got)
 	}
 	if got := PermissionSet("").Names(); got == nil || len(got) != 0 {

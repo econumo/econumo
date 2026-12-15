@@ -5429,7 +5429,7 @@ and an MCP client — Claude Code (`claude mcp add --transport http econumo
       the read-and-change sentence). No scope, `mcp`, or `mcp read` shows the
       read-and-change sentence. A read-only (lapsed trial) user can Allow the
       `read` request, but Allow on an `mcp` one shows the read-only message.
-- [ ] A consent link asking for an embedded app's permission (`&scope=write`, `import`,
+- [ ] A consent link asking for an embedded app's permission (`&scope=users`, `write`, `import`,
       `notifications`, `ai` or `app`, alone or next to `read` or `mcp`) shows "This app sent an invalid
       request" with no Allow, and "Return to <host>" sends the client back with
       `error=invalid_scope`; nothing appears under Connected apps.
@@ -5847,8 +5847,9 @@ the `/oauth/token` exchange. The app UI is checked in 12d.
       time; `app:list` has the ORIGIN, PERMISSIONS and FETCHED columns. An unreachable
       or invalid address fails and stores no app.
 - [ ] A manifest whose `permissions` names an unknown permission (`["read", "admin"]`),
-      repeats a name, leaves out `read`, or is missing (an old manifest with `"access":
-      "write"`) is invalid: `app:register ... --app-url` fails and stores no app, and
+      repeats a name, has neither `read` nor `users` (`["notifications"]`), has `write` or
+      `import` without `read` (`["users", "write"]`), or is missing (an old manifest with
+      `"access": "write"`) is invalid: `app:register ... --app-url` fails and stores no app, and
       Install a custom app answers "This address doesn't serve a valid Econumo app."
       An installed app whose refreshed manifest becomes invalid keeps its previous copy
       and keeps working.
@@ -5972,6 +5973,15 @@ the `/oauth/token` exchange. The app UI is checked in 12d.
       `connection/get-connection-list` and `set-app-launcher`, and 401 "Invalid access
       token" on `transaction/create-transaction`, `budget/create-comment`,
       `transaction/import-transaction-list` and `import/import-queued-event`.
+- [ ] 📱 A people-only app (`"permissions": ["users"]`): the approval screen lists only "See
+      your profile and connected people" and "It can't change anything."; its token gets 200
+      on `user/get-user-data`, `connection/get-connection-list` (the connected people, each
+      with an empty `sharedAccounts` even when an account is shared) and `set-app-launcher`,
+      and 401 "Invalid access token" on `account/get-account-list`, `budget/get-budget-list`,
+      `transaction/get-transaction-list`, `user/get-option-list` and
+      `transaction/create-transaction`. `init.permissions` is `["users"]`. When the app's
+      manifest changes from `["read"]` to `["users"]`, a refresh asks every user to approve
+      again.
 - [ ] An import-only app (`"permissions": ["read", "import"]`): its token imports a CSV
       file with `transaction/import-transaction-list` (200, the rows appear) and imports a
       queued bank transaction with `import/import-queued-event` (200; queue one first as in

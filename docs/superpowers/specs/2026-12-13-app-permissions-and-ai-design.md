@@ -63,6 +63,16 @@ protects nothing against it; curated routes would not serve "an app gets an LLM"
 owner chose general routes, two of them (2026-12-13). The allowlist stays for Econumo's
 own prompts.
 
+## Amendment, 2026-12-14: `users`
+
+The owner added a sixth permission after all. Dropping `people` was right for apps that have
+`read`, but an app such as a shared checklist needs only the people and had to ask for every
+account and transaction. `users` (required when listed, any app) reaches `user/get-user-data`
+and `connection/get-connection-list`, the latter with an empty `sharedAccounts` for a grant
+without `read`. `read` keeps reaching both. A manifest needs at least `read` or `users`;
+`write` and `import` need `read`. Where the text below says `read` is in every manifest, this
+amendment wins.
+
 ## The permissions
 
 | Permission | Reaches | Who may ask |

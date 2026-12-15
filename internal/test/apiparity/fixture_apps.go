@@ -64,6 +64,15 @@ const (
 	AppReadToken        = "eco_oat_owner-app-read-token-0000000000000000000000"
 	AppReadTokenID      = "e5000000-0000-0000-0000-000000000001"
 
+	// The operator's Lists app, whose manifest asks for users alone: the
+	// owner's approval, its app grant and access token.
+	AppUsersClientID   = "e1000000-0000-0000-0000-000000000007"
+	AppUsersOrigin     = "https://lists.example.test"
+	AppUsersApprovalID = "e3000000-0000-0000-0000-000000000006"
+	AppUsersGrantID    = "e2000000-0000-0000-0000-000000000008"
+	AppUsersToken      = "eco_oat_owner-app-users-token-000000000000000000000"
+	AppUsersTokenID    = "e5000000-0000-0000-0000-000000000004"
+
 	// The operator's Assistant app, whose manifest asks for read and ai: the
 	// owner's approval granting both, its app grant and access token.
 	AppAIClientID   = "e1000000-0000-0000-0000-000000000006"
@@ -252,6 +261,34 @@ func SeedAppReadToken(t *testing.T, h *Harness) {
 	f.AccessToken(fixture.AccessToken{ID: AppReadTokenID, UserID: OwnerID, Kind: model.TokenKindOAuth,
 		TokenHash: appuser.HashAccessToken(AppReadToken), Name: "Reader", Scope: string(model.TokenScopeApp),
 		ExpiresAt: &exp, GrantID: AppReadGrantID})
+}
+
+// SeedAppUsersToken adds the operator's Lists app (users only), approved by the
+// owner, with AppUsersToken on an app grant of that approval.
+func SeedAppUsersToken(t *testing.T, h *Harness) {
+	t.Helper()
+	ctx := context.Background()
+	repo := authserverrepo.NewRepo(h.db.Engine, h.db.TX)
+	id := vo.MustParseId(AppUsersClientID)
+	if err := repo.InsertClient(ctx, &model.OAuthClient{ID: id, Name: "Lists", RedirectURIs: []string{AppUsersOrigin},
+		CreatedAt: ClockTime, IsGlobal: true}); err != nil {
+		t.Fatal(err)
+	}
+	checked := ClockTime
+	app := model.OAuthClientApp{Origin: AppUsersOrigin, FetchedAt: ClockTime, CheckedAt: &checked,
+		Manifest: model.AppManifest{Version: 1, Name: "Lists", Description: "Shared lists", Permissions: []string{"users"}, Page: "/"}}
+	if _, err := repo.SetClientApp(ctx, id, app, nil, false); err != nil {
+		t.Fatal(err)
+	}
+	f := fixture.New(t, h.db)
+	f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: OwnerID, ClientID: AppUsersClientID, Origin: AppUsersOrigin,
+		Requested: "users", ApprovalID: AppUsersApprovalID})
+	f.OAuthGrant(fixture.OAuthGrant{ID: AppUsersGrantID, UserID: OwnerID, ClientID: AppUsersClientID,
+		RefreshHash: "seeded-refresh-" + AppUsersGrantID, Scope: string(model.TokenScopeApp), ApprovalID: AppUsersApprovalID})
+	exp := ClockTime.AddDate(1, 0, 0)
+	f.AccessToken(fixture.AccessToken{ID: AppUsersTokenID, UserID: OwnerID, Kind: model.TokenKindOAuth,
+		TokenHash: appuser.HashAccessToken(AppUsersToken), Name: "Lists", Scope: string(model.TokenScopeApp),
+		ExpiresAt: &exp, GrantID: AppUsersGrantID})
 }
 
 // SeedAppRedirectReadToken is SeedAppTokens plus AppRedirectReadToken: a

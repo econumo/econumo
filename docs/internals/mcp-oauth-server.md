@@ -25,7 +25,7 @@ is `internal/test/mcpparity/`.
   `approve-authorization`/`decline-authorization`). Token errors are RFC 6749 JSON, not the
   envelope.
 - Scopes (frozen): requested scopes containing `read` and not `mcp` grant `read`; anything
-  else grants `mcp`, except that a request naming `write`, `import`, `notifications`, `ai` or
+  else grants `mcp`, except that a request naming `users`, `write`, `import`, `notifications`, `ai` or
   `app` (alone or next to `read`/`mcp`) is refused with `invalid_scope` (app permissions are granted only through the embedded
   flow, scope `app`: `embedded-apps.md`). `mcp` tokens are admitted only on `/mcp`; `read`
   tokens only on `GET` of the nine `RedirectRead` routes of `middleware.AppAccessRoutes`,

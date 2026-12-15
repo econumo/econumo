@@ -69,6 +69,10 @@ type ctxKeyAccessLevelType struct{}
 
 var ctxKeyAccessLevel ctxKeyAccessLevelType
 
+type ctxKeyNoFinancialReadType struct{}
+
+var ctxKeyNoFinancialRead ctxKeyNoFinancialReadType
+
 // AuthWith builds the authentication middleware with optional configuration.
 // It reads the "Authorization: Bearer <token>" header, authenticates the opaque
 // token via authn, and on success stores the user id and the token row id in
@@ -158,7 +162,7 @@ func AuthWith(authn TokenAuthenticator, opts AuthOptions) Middleware {
 			case p.Scope == model.TokenScopeMCP && opts.AllowMCPScope && r.URL.Path == MCPPath:
 			case p.Scope == model.TokenScopeRead && r.Method == http.MethodGet && route.RedirectRead:
 			case isApp && r.Method == http.MethodPost && route.AppOnly:
-			case isApp && route.Permission != "" && p.Permissions.Has(route.Permission):
+			case isApp && route.admits(p.Permissions):
 			default:
 				deny(errs.NewUnauthorized("Invalid access token"))
 				return
@@ -196,6 +200,9 @@ func AuthWith(authn TokenAuthenticator, opts AuthOptions) Middleware {
 			ctx = context.WithValue(ctx, ctxKeyAccessLevel, level)
 			if p.ClientID != nil {
 				ctx = context.WithValue(ctx, ctxKeyClientID, *p.ClientID)
+			}
+			if isApp && !p.Permissions.Has(model.PermissionRead) {
+				ctx = context.WithValue(ctx, ctxKeyNoFinancialRead, true)
 			}
 			r = r.WithContext(ctx)
 			entry.Admit()
@@ -253,6 +260,14 @@ func TokenIDFromCtx(ctx context.Context) (vo.Id, bool) {
 func AccessLevelFromCtx(ctx context.Context) (model.AccessLevel, bool) {
 	l, ok := ctx.Value(ctxKeyAccessLevel).(model.AccessLevel)
 	return l, ok
+}
+
+// NoFinancialReadFromCtx reports whether the caller is an app whose grant lacks
+// "read" (one with "users" alone): a route it reaches must leave out what
+// belongs to the user's accounts.
+func NoFinancialReadFromCtx(ctx context.Context) bool {
+	v, _ := ctx.Value(ctxKeyNoFinancialRead).(bool)
+	return v
 }
 
 // RequireUser pulls the user id placed by the auth middleware; absence is

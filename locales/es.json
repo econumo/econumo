@@ -3655,6 +3655,8 @@
     "permission": {
       "read": "Leer tus datos",
       "readHint": "Verá tus cuentas, transacciones, presupuestos, planes, informes, categorías, tags, beneficiarios, etiquetas, deudas, transacciones recurrentes, historial de importaciones, tu perfil y ajustes, y con quién compartes cuentas.",
+      "users": "Ver tu perfil y las personas conectadas contigo",
+      "usersHint": "Verá tu nombre, correo electrónico y ajustes, y las personas con las que estás conectado en Econumo.",
       "readOnly": "No podrá cambiar nada.",
       "write": "Añadir y cambiar transacciones",
       "writeHint": "Podrá añadir, cambiar y eliminar transacciones y comentar presupuestos. No podrá editar tus cuentas, categorías o presupuestos, ni cambiar tus ajustes.",

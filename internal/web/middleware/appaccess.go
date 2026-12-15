@@ -38,6 +38,8 @@ const (
 type AppRoute struct {
 	// Permission is what an app grant needs for the route; "" admits no app token.
 	Permission model.Permission
+	// UsersOK marks the read routes the narrower "users" permission also reaches.
+	UsersOK bool
 	// AppOnly marks the launcher, notification and AI routes: any app grant
 	// reaches them, and nothing else does.
 	AppOnly bool
@@ -53,6 +55,11 @@ type AppRoute struct {
 // AppReachable reports whether any app token may be admitted on the route.
 func (r AppRoute) AppReachable() bool {
 	return r.Permission != "" || r.AppOnly
+}
+
+// admits reports whether an app grant of the set reaches the route by its permissions.
+func (r AppRoute) admits(granted model.PermissionSet) bool {
+	return r.Permission != "" && granted.Has(r.Permission) || r.UsersOK && granted.Has(model.PermissionUsers)
 }
 
 var denied = AppRoute{}
@@ -86,6 +93,11 @@ func tokenOnly(r AppRoute) AppRoute {
 // routes check the app's permission themselves.
 func appOnly(r AppRoute) AppRoute {
 	r.Permission, r.AppOnly = "", true
+	return r
+}
+
+func usersOK(r AppRoute) AppRoute {
+	r.UsersOK = true
 	return r
 }
 
@@ -309,7 +321,7 @@ var AppAccessRoutes = map[string]AppRoute{
 	"POST /api/v1/category/sort-category-list": tokenWrites(activity.SubjectCategory, activity.VerbReordered),
 	"GET /api/v1/category/get-category-list":   redirectRead(reads(activity.SubjectCategory)),
 
-	"GET /api/v1/connection/get-connection-list": reads(activity.SubjectConnection),
+	"GET /api/v1/connection/get-connection-list": usersOK(reads(activity.SubjectConnection)),
 	"POST /api/v1/connection/generate-invite":    denied,
 	"POST /api/v1/connection/delete-invite":      denied,
 	"POST /api/v1/connection/accept-invite":      denied,
@@ -496,7 +508,7 @@ var AppAccessRoutes = map[string]AppRoute{
 	"GET /api/v1/user/get-personal-token-list":   denied,
 	"POST /api/v1/user/create-personal-token":    denied,
 	"POST /api/v1/user/revoke-personal-token":    lapsedOK(denied),
-	"GET /api/v1/user/get-user-data":             redirectRead(reads(activity.SubjectProfile)),
+	"GET /api/v1/user/get-user-data":             usersOK(redirectRead(reads(activity.SubjectProfile))),
 	"GET /api/v1/user/get-option-list":           reads(activity.SubjectSettings),
 	"POST /api/v1/user/update-budget":            tokenWrites(activity.SubjectSettings, activity.VerbChanged),
 	"POST /api/v1/user/update-currency":          tokenWrites(activity.SubjectSettings, activity.VerbChanged),
