@@ -231,7 +231,7 @@ type AppNotificationSettings struct {
 func (a AppNotificationSettings) AllOff() bool { return !a.Send && !a.Dot && !a.Status }
 
 // SetAppNotificationsRequest sets Send and Dot absolutely, so both are
-// required; Status absent keeps the stored one.
+// required; Status absent keeps the stored one, or is off when both are.
 type SetAppNotificationsRequest struct {
 	ID     string `json:"id"`
 	Send   *bool  `json:"send"`

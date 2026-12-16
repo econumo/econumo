@@ -53,7 +53,10 @@ func (s *Service) SetAppNotifySwitches(ctx context.Context, userID, tokenID vo.I
 		if !notifyApproved(in) {
 			return appNotificationsNotApproved()
 		}
-		sw := model.AppNotificationSettings{Send: *req.Send, Dot: *req.Dot, Status: in.NotifyStatus}
+		// Status absent keeps the stored one, except with Send and Dot both
+		// off: a client that knows only those two still withdraws, as
+		// AppNotifyFieldError reads an absent status in notify.
+		sw := model.AppNotificationSettings{Send: *req.Send, Dot: *req.Dot, Status: in.NotifyStatus && (*req.Send || *req.Dot)}
 		if req.Status != nil {
 			sw.Status = *req.Status
 		}

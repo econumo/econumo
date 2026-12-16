@@ -195,4 +195,15 @@ func TestSetAppNotifySwitches_StatusAbsentKeepsIt(t *testing.T) {
 	if want := (model.AppNotificationSettings{Dot: true}); v.NotificationSettings != want {
 		t.Fatalf("view %+v", v.NotificationSettings)
 	}
+
+	// Both off without status: off too, so the permission is withdrawn.
+	n.setSwitches3(t, true, true, true)
+	dot = false
+	v, err = n.s.SetAppNotifySwitches(ctx, n.user, session, model.SetAppNotificationsRequest{ID: n.alerts.String(), Send: &send, Dot: &dot})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(v.Granted, "notifications") || v.NotificationSettings != (model.AppNotificationSettings{}) {
+		t.Fatalf("both off without status: %+v %v", v.NotificationSettings, v.Granted)
+	}
 }

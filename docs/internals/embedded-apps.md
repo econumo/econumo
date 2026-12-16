@@ -246,7 +246,8 @@ migration `20261218000000`; guide `docs/apps.md` Notifications):
   (`applyNotifyChoice`), so a Send meant to stay off is never on. `status` is optional
   everywhere (absent keeps the stored one, on for a new grant) so a client that knows only
   Send and Dot never turns it off; all off (status absent counts as off) is refused
-  (`notify` invalid choice). `set-app-notifications` with every switch off withdraws the
+  (`notify` invalid choice). `set-app-notifications` with every switch off (status absent counts
+  as off when Send and Dot are) withdraws the
   permission (`dropAppNotifications`, then the grant without it). The SPA sends every
   switch-on as `set-app-permissions` with `notify`: a grant the install already holds
   applies the choice (`restoreNotifyChoice`), so a stale list never refuses it. Migration
