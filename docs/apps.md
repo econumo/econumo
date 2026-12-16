@@ -200,7 +200,7 @@ From the app to the shell:
 | `route` | `path`, optional `replace` (boolean) | Econumo records the app's path in its URL; a new history entry, or a replacement with `replace: true`. The path follows the manifest's path rules. |
 | `navigate` | `to` | Econumo goes to one of exactly `/`, `/budget`, `/plan`, `/reports`, `/inbox`, `/account/<uuid>` (no query, no fragment, no trailing slash). Anything else is ignored. |
 | `launcher` | `text` | the text under the app's entry in the sidebar, for this tab only, until it reloads. Control and format characters are removed and the text cut to 40 characters; text longer than 1000 characters is ignored; empty text shows none. |
-| `failed` | none | the app cannot run: its code could not load or start, or its server answered that this build is too old. The shell removes the frame. An app with `offline: true` is repaired (see [Keeping the app's code in the browser](#keeping-the-apps-code-in-the-browser)); any other app gets the error notice with Try again. Send it only once the app has its `init`: before it the app does not know the shell's origin and may not post it. The reference client's `frame.failed()` drops a call made before `init`, so load the app's code after `await frame.init`, or call `failed()` after it. |
+| `failed` | none | the app cannot run: its code could not load or start, or its server answered that this build is too old. Only for a build that cannot start, never from an app already running (a lazy chunk missing after a deploy is the app's own reload offer). The shell removes the frame. An app with `offline: true` is repaired (see [Keeping the app's code in the browser](#keeping-the-apps-code-in-the-browser)); any other app gets the error notice with Try again. Send it only once the app has its `init`: before it the app does not know the shell's origin and may not post it. The reference client's `frame.failed()` drops a call made before `init`, so load the app's code after `await frame.init`, or call `failed()` after it. |
 
 ### The handshake
 
@@ -913,7 +913,7 @@ manifest applies either way.
   so the app sends an API version number when it starts its session; a server that no longer
   accepts it refuses, and the app posts `failed`.
 - Post `failed` (`frame.failed()`) when the app's code does not load or its first render
-  throws. An app that says `ready` before it loads its interface is otherwise broken without
+  throws: only while the build starts, never from an app already running. An app that says `ready` before it loads its interface is otherwise broken without
   Econumo knowing. A call before `init` is dropped, so load the code after `await frame.init`,
   or report the failure once `init` has arrived.
 - Nothing about the user goes into a cache: never store an API answer.
@@ -942,7 +942,9 @@ manifest applies either way.
 - A frame already running is left alone, in other tabs too; only Reset app replaces the frame
   in its own tab. Its worker, without a cache, answers from the network, so it cannot bring
   the broken build back. A frame left open over a deploy and a reset can miss a lazy chunk it
-  had not loaded yet, as after any deploy without a code cache: post `failed` then.
+  had not loaded yet, as after any deploy without a code cache. The app handles that as it
+  would after any deploy: it keeps what the user typed and offers a reload. It does not post
+  `failed`, which would make Econumo remove the frame and lose what was not saved.
 - Uninstalling an app with `offline: true` also resets it, best effort.
 - Without `offline: true`, a missing `ready` and `failed` show the error notice only.
 - An app at Econumo's own origin has no reset.
