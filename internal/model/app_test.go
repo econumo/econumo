@@ -477,7 +477,8 @@ func TestParseAppManifest_Offline(t *testing.T) {
 
 func TestParseAppManifest_PageNotUnderWellKnown(t *testing.T) {
 	for _, page := range []string{"/.well-known", "/.well-known/", "/.well-known/x", "/./.well-known/x", "/%2ewell-known/x",
-		"/%2e/.well-known/x", "/%252ewell-known/x", "/.well-known%2fx", "/.well-known?x", "//.well-known/x"} {
+		"/%2e/.well-known/x", "/%252ewell-known/x", "/.well-known%2fx", "/.well-known?x", "//.well-known/x",
+		"/%2f.well-known/x", "/%252ewell-known/%25FF"} {
 		if _, err := ParseAppManifest([]byte(manifestWith("page", strconv.Quote(page)))); !errors.Is(err, ErrAppManifestInvalid) {
 			t.Errorf("page %q: err = %v, want ErrAppManifestInvalid", page, err)
 		}
