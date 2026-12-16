@@ -35,7 +35,7 @@ const C1 = 'a'.repeat(43)
 const app: AppDto = {
   id: ID, name: 'Splitter', description: 'Split bills.', logo: '', icon: 'apps', origin: 'https://app.test', page: '/embed',
   website: '', permissions: ['read'], granted: ['read'], launcherText: '', isGlobal: true,
-  isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true }, hasNotifications: false, offline: false,
+  isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true, status: true }, hasNotifications: false, offline: false,
 }
 
 let compact = false
@@ -790,10 +790,10 @@ describe('the settings popup inside the app', () => {
     const { iframe } = await readyFrame()
     await userEvent.click(screen.getByRole('button', { name: 'App settings' }))
     const dialog = await screen.findByRole('dialog')
-    const dot = await within(dialog).findByRole('switch', { name: 'Show a dot on the icon' })
+    const dot = await within(dialog).findByRole('switch', { name: 'Badge' })
     await waitFor(() => expect(dot).toBeEnabled())
     await userEvent.click(dot)
-    await waitFor(() => expect(setAppPermissions).toHaveBeenCalledWith({ id: ID, permissions: ['read', 'notifications'], permission: 'notifications', on: true, notify: { send: true, dot: false } }))
+    await waitFor(() => expect(setAppPermissions).toHaveBeenCalledWith({ id: ID, permissions: ['read', 'notifications'], permission: 'notifications', on: true, notify: { send: true, dot: false, status: true } }))
     await waitFor(() => expect(dot).toBeEnabled())
     expect(within(dialog).queryByRole('button', { name: 'Save' })).toBeNull()
     expect(screen.getByRole('dialog')).toBeInTheDocument()
@@ -813,13 +813,13 @@ describe('the settings popup inside the app', () => {
       vi.mocked(getAppList).mockImplementation(() => Promise.resolve([stored]))
       vi.mocked(setAppPermissions).mockReset().mockImplementation(async ({ permission, on, notify }) => {
         const rest = stored.granted.filter((p) => p !== permission)
-        stored = { ...stored, granted: on ? [...rest, permission] : rest, notificationSettings: on ? notify ?? { send: true, dot: true } : stored.notificationSettings }
+        stored = { ...stored, granted: on ? [...rest, permission] : rest, notificationSettings: on ? notify ?? { send: true, dot: true, status: true } : stored.notificationSettings }
         return stored
       })
     })
 
     async function toggle(dialog: HTMLElement) {
-      const sw = await within(dialog).findByRole('switch', { name: 'Send you notifications' })
+      const sw = await within(dialog).findByRole('switch', { name: 'Allow notifications' })
       await waitFor(() => expect(sw).toBeEnabled())
       const calls = vi.mocked(setAppPermissions).mock.calls.length
       await userEvent.click(sw)
@@ -834,7 +834,7 @@ describe('the settings popup inside the app', () => {
       await userEvent.click(screen.getByRole('button', { name: 'App settings' }))
       const dialog = await screen.findByRole('dialog')
       await toggle(dialog)
-      expect(within(dialog).getByRole('switch', { name: 'Send you notifications' })).toBeChecked()
+      expect(within(dialog).getByRole('switch', { name: 'Allow notifications' })).toBeChecked()
       expect(frameEl()).toBe(iframe)
       await act(() => router.navigate(-1))
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())

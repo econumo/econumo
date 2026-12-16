@@ -18,8 +18,8 @@ const PNG = 'data:image/png;base64,QUJD'
 function makeApp(over: Partial<AppDto>): AppDto {
   return {
     id: 'a1', name: 'Splitter', description: '', logo: PNG, icon: 'note', origin: 'https://app.test', page: '/',
-    website: '', permissions: ['read'], granted: ['read'], launcherText: '', isGlobal: false,
-    isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true }, hasNotifications: false, offline: false, ...over,
+    website: '', permissions: ['read', 'notifications'], granted: ['read', 'notifications'], launcherText: '', isGlobal: false,
+    isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true, status: true }, hasNotifications: false, offline: false, ...over,
   }
 }
 
@@ -183,6 +183,29 @@ test('a frame override replaces the stored text in this tab', async () => {
   act(() => setLauncherOverride('a1', ''))
   expect(row).not.toHaveTextContent('Stored')
   expect(screen.getByText('Splitter').parentElement!.children).toHaveLength(1)
+})
+
+test('without the notifications grant the row shows no launcher text, stored or from a frame', async () => {
+  vi.mocked(getAppList).mockResolvedValue([makeApp({ launcherText: 'Stored', granted: ['read'] })])
+  setLauncherOverride('a1', 'Live')
+  renderSidebar()
+  const row = (await screen.findByText('Splitter')).closest('button')!
+  expect(row).not.toHaveTextContent('Stored')
+  expect(row).not.toHaveTextContent('Live')
+  expect(screen.getByText('Splitter').parentElement!.children).toHaveLength(1)
+})
+
+test('with Status text off the row shows no launcher text, and the frame text returns with it', async () => {
+  const quiet = makeApp({ launcherText: 'Stored', notificationSettings: { send: true, dot: true, status: false } })
+  vi.mocked(getAppList).mockResolvedValue([quiet])
+  const { client } = renderSidebar()
+  const row = (await screen.findByText('Splitter')).closest('button')!
+  act(() => setLauncherOverride('a1', 'Live'))
+  expect(row).not.toHaveTextContent('Stored')
+  expect(row).not.toHaveTextContent('Live')
+  act(() => client.setQueryData(['apps'], [{ ...quiet, notificationSettings: { send: true, dot: true, status: true } }]))
+  await waitFor(() => expect(row).toHaveTextContent('Live'))
+  expect(row).not.toHaveTextContent('Stored')
 })
 
 test('the group collapses and the state is remembered', async () => {

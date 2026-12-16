@@ -6030,10 +6030,10 @@ the `/oauth/token` exchange. The app UI is checked in 12d.
 - [ ] `app:preinstall <id> --notifications` on an app whose manifest does not list
       `notifications` is refused ("--notifications: the app's manifest does not ask to send
       notifications"); on one that lists it, the output's "granted" list includes
-      `notifications` and the popup shows "Send you notifications" and "Show a dot on the
-      icon" switched on. Without the flag the command also prints "The app asks
+      `notifications` and the popup shows "Allow notifications" switched on, with "Alerts",
+      "Badge" and "Status text" on under it. Without the flag the command also prints "The app asks
       to send notifications; without --notifications it may not.", the app opens, the popup
-      shows both switched off, and
+      shows "Allow notifications" off with no switches under it, and
       `send-app-notification` answers 400 `authserver.app_notifications_not_approved`.
       The user can switch it on in the popup; the app can then send. `app:preinstall` on an app installed by
       address, or on an MCP client with no app URL, is refused; `make-global` of an app
@@ -6093,10 +6093,9 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       transactions and comment on budgets. It can't edit your accounts, categories or
       budgets, or change your settings."; for `import`, "Import data" with the hint "It will
       be able to import files and bank transactions. An import can add accounts,
-      categories, payees, tags and labels."; for `notifications`, two rows: "Send you
+      categories, payees, tags and labels."; for `notifications`, one row "Send you
       notifications" with the hint "Notifications from this app reach you the same way as
-      Econumo's own." and "Show a dot on the icon" with the hint "The dot stays while the
-      app has notifications waiting.", each with "Optional" and a switch, on; for `ai` (official apps only), "Use AI with
+      Econumo's own.", "Optional" and a switch, on; for `ai` (official apps only), "Use AI with
       your data" with the hint "It will be able to send your data, including amounts and
       transaction descriptions, to the AI provider.", "Optional" and a switch, on. No
       "It can't change anything." line appears under the list, whatever it lists.
@@ -6115,10 +6114,14 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       that changes while the approval screen is open makes Allow answer "This app
       changed since you looked at it" on that screen (never in the settings popup),
       with the new permission rows shown; a second Allow approves it.
-- [ ] 📱 Text the app sends with `launcher` appears on the second line of its
-      sidebar row (on a phone under the tile name; in the collapsed rail in the
-      icon's tooltip), cut to 40 characters; an app that is not allowed yet
-      shows "Action required" there instead of its own text.
+- [ ] 📱 Text the app sends with `launcher` (or stores with `set-app-launcher`) appears on
+      the second line of its sidebar row (on a phone under the tile name; in the collapsed
+      rail in the icon's tooltip), cut to 40 characters, only for an app allowed to notify
+      with "Status text" on in its settings popup. Turning "Status text" or "Allow
+      notifications" off hides it at once, on every device after the next list refresh;
+      turning it back on shows the same text again. An app that does not ask for
+      `notifications` shows no text there. An app that is not allowed yet shows "Action
+      required" there instead of its own text.
 - [ ] 📱 The app page's header shows the app's logo, its name and a gear; on a
       phone it also has Back, which returns to the home list (to the menu while
       Getting started is not finished).
@@ -6223,32 +6226,37 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       a grey "App address" row under the card with its full address
       (`https://...`, selectable, wrapping on a phone, not editable; official apps
       have no such row), the description, an "Access" list of the permissions the app
-      asks for (grey rows with their hints as on the approval screen; "Send you
-      notifications" and "Show a dot on the icon" each with "Optional" and a switch
-      showing whether it is on; both off when notifications are not granted). There is
-      no separate Notifications section. The footer is a single Close. There is no Open, Uninstall or Check for
+      asks for except notifications (grey rows with their hints as on the approval screen;
+      "Use AI with your data" with "Optional" and a switch), and, for an app that asks to
+      notify, a "Notifications" section below it: one grey card with "Allow notifications"
+      and a switch and, only while it is on, "Alerts" ("Reach you the same way as Econumo's
+      own notifications."), "Badge" ("A dot on the app's icon while it has notifications
+      waiting.") and "Status text" ("A short line the app shows under its name in the
+      menu."), each with a switch. The footer is a single Close. There is no Open, Uninstall or Check for
       updates in the popup, no frame of the app and no Activity section.
-- [ ] 📱 Every switch in the Access list (optional permissions, Send you notifications,
-      Show a dot on the icon) saves at once (there is no Save): while one saves they are greyed out; offline and until the apps list has been refreshed it
+- [ ] 📱 Every switch in the popup (Use AI with your data, Allow notifications, Alerts,
+      Badge, Status text) saves at once (there is no Save): while one saves they are greyed out; offline and until the apps list has been refreshed it
       is greyed out too; a failed save shows "Couldn't save. Try again." and the switch
       turns back.
 - [ ] 📱 An optional permission switched off at approval, switched on later: approve an app
       listing `notifications` after switching it off; it opens, and its
       `send-app-notification` answers 400 "This app isn't approved to send notifications.".
-      Open the gear, switch "Send you notifications" on: "Show a dot on the icon" stays
-      off, and a reopened popup shows the same. Close the popup: the app reloads in its frame (a loader, then
+      Open the gear, switch "Allow notifications" on: "Alerts", "Badge" and "Status text"
+      appear under it, all on, and a reopened popup shows the same. Close the popup: the app reloads in its frame (a loader, then
       the page it was on) and its new `init` carries `permissions` with `notifications`; a send from the
-      token it held before now answers 200 and shows in the Inbox. Switching it off again
-      (both switches now off) removes the app's notices from the Inbox and the dot, and the next send answers 400
+      token it held before now answers 200 and shows in the Inbox. Switching "Allow
+      notifications" off again hides the three switches, removes the app's notices from the Inbox and the dot, and the next send answers 400
       again. Switching it on and back off before closing the popup reloads nothing; a
       switch changed in Settings > Apps in another tab reloads the open app there too,
       at once, or, if that app's popup is open there, only when it closes.
       No approval screen shows at any point, and Settings > Profile > Connected
       apps keeps the app's entry.
-- [ ] 📱 With both notification switches on, turning "Show a dot on the icon" off keeps
-      the app's notifications (they still reach you, no dot); turning "Send you
-      notifications" off as well withdraws the permission: the app's notices go, and its
-      sends answer 400 "This app isn't approved to send notifications.".
+- [ ] 📱 With every notification switch on, turning "Badge" off keeps the app's
+      notifications (they still reach you, no dot); turning "Alerts" off as well keeps the
+      permission while "Status text" is on (sends answer 200, the launcher text shows);
+      turning "Status text" off as well turns "Allow notifications" off and withdraws the
+      permission: the app's notices go, and its sends answer 400 "This app isn't approved to
+      send notifications.".
 - [ ] 📱 For an app not allowed yet (or one whose approval was taken away) the popup
       never asks for approval: it shows the app's card, the description and a single
       Close at the bottom. There is no Allow, no Not now, no "Access" list, no
@@ -6453,17 +6461,17 @@ the requests of the user's API tokens, which work on every install.
 ## 12f. Notifications from apps
 
 Same setup as 12d, with an app whose manifest lists `notifications` in `permissions`, approved
-with "Send you notifications" and "Show a dot on the icon" switched on, and a page that
+with "Send you notifications" switched on, and a page that
 sends `POST /api/v1/apps/send-app-notification` (and `clear-app-notification`) with
 its own token (guide `docs/apps.md`, section Notifications). External channels as in 12b.
-"Switches" are Send you notifications and Show a dot on the icon in the app's settings popup.
+"Switches" are Alerts, Badge and Status text under Allow notifications in the app's settings popup.
 
-- [ ] 📱 The approval screen of an app that asks shows two "Access" rows, "Send you
-      notifications" and "Show a dot on the icon", each with "Optional" and a switch, on; an
-      app that does not ask shows neither. Allow with both on grants notifications with both
-      switches on; Allow with only one on grants them with the other off (the popup shows
-      it so); Allow after switching both off opens the app without notifications (its sends
-      answer 400 "This app isn't approved to send notifications.").
+- [ ] 📱 The approval screen of an app that asks shows one "Access" row, "Send you
+      notifications", with "Optional" and a switch, on; an app that does not ask shows none.
+      Allow with it on grants notifications with every switch on (the popup shows "Allow
+      notifications" with "Alerts", "Badge" and "Status text" on); Allow after switching it
+      off opens the app without notifications (its sends answer 400 "This app isn't approved
+      to send notifications.").
 - [ ] An approval sent with a permission list other than the manifest's (`approve-app`
       with `permissions` from before a manifest change, or without `permissions`) answers
       "The app changed since you looked at it. Review it again." and approves nothing.
@@ -6477,8 +6485,8 @@ its own token (guide `docs/apps.md`, section Notifications). External channels a
       shows literally, not as a link); it is counted in the Inbox badge.
 - [ ] 📱 Open on a notice opens the app at the notice's path (`?p=` in the address bar)
       and does not dismiss it. Dismiss removes it from the Inbox and the badge.
-- [ ] After Dismiss, the app sending the same id again brings nothing back. Turning both
-      switches off and then on again frees the id: the next send of it shows again.
+- [ ] After Dismiss, the app sending the same id again brings nothing back. Turning "Allow
+      notifications" off and then on again frees the id: the next send of it shows again.
 - [ ] Sending the same id again while it is shown replaces its text in the Inbox and sends
       nothing again on Telegram or push. Clear removes it from the Inbox at the next refresh.
 - [ ] A 21st active notice of one app drops the oldest one from the Inbox.
@@ -6493,18 +6501,19 @@ its own token (guide `docs/apps.md`, section Notifications). External channels a
       refreshed), and after a failed refresh, the Apps section, its part of the badge and the
       dots are absent; the Inbox never flashes "All caught up" while the app notice list is
       still loading.
-- [ ] 📱 The app's settings popup shows the two switches in its "Access" list for an
-      approved app that asks to notify, with a single Close below. The switches are
+- [ ] 📱 The app's settings popup shows the "Notifications" section for an approved app
+      that asks to notify, with a single Close below. The switches are
       disabled offline, while a save runs and until the apps list has been refreshed after
       opening the page. A change takes effect at once (see 12d). A save that fails
       (connection lost) shows "Couldn't save. Try again." and the switch turns back.
-- [ ] Send off: the app's notices leave the Inbox and nothing more is sent on Telegram or
-      push, also a message that was on its way; the dot stays. Send back on: the notices
+- [ ] Alerts off: the app's notices leave the Inbox and nothing more is sent on Telegram or
+      push, also a message that was on its way; the dot stays. Alerts back on: the notices
       still active show in the Inbox again, but nothing sent before (or in the second of the
       change) goes out on Telegram or push.
-- [ ] Dot off hides the dot only. Both off withdraws the permission: everything the app
-      sent this user is removed (dismissed notices too), and sends answer 400 until a switch
-      is back on.
+- [ ] Badge off hides the dot only. Status text off hides the launcher text only. All
+      three off (or Allow notifications off) withdraws the permission: everything the app
+      sent this user is removed (dismissed notices too), and sends answer 400 until
+      notifications are allowed again.
 - [ ] The Inbox switch (12b) off hides the Apps section and its part of the badge, but not
       the dot and not the Telegram or push copies.
 - [ ] Telegram: a notice arrives as one message starting "App: <app name>", then the text,

@@ -3662,12 +3662,20 @@
       "importHint": "De app kan bestanden en banktransacties importeren. Een import kan rekeningen, categorieën, begunstigden, tags en labels aanmaken.",
       "notifications": "U meldingen sturen",
       "notificationsHint": "Meldingen van deze app bereiken u op dezelfde manier als die van Econumo.",
-      "dot": "Stip op het pictogram tonen",
-      "dotHint": "De stip blijft staan zolang de app meldingen voor u heeft.",
       "ai": "AI gebruiken met uw gegevens",
       "aiHint": "De app kan uw gegevens, inclusief bedragen en omschrijvingen van transacties, naar de AI-aanbieder sturen.",
       "optional": "Optioneel",
       "saveFailed": "Opslaan is mislukt. Probeer het opnieuw."
+    },
+    "notify": {
+      "title": "Meldingen",
+      "allow": "Meldingen toestaan",
+      "alerts": "Waarschuwingen",
+      "alertsHint": "Bereiken u op dezelfde manier als de meldingen van Econumo.",
+      "badge": "Badge",
+      "badgeHint": "Een stip op het pictogram van de app zolang er meldingen voor u klaarstaan.",
+      "status": "Statustekst",
+      "statusHint": "Een korte regel die de app in het menu onder zijn naam toont."
     },
     "connected": {
       "embedded": "Opent binnen Econumo"

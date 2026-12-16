@@ -29,7 +29,7 @@ vi.mock('next-themes', () => ({ useTheme: () => ({ resolvedTheme: theme.resolved
 const C1 = 'a'.repeat(43)
 const app: AppDto = {
   id: 'a1', name: 'Splitter', description: '', logo: '', icon: 'apps', origin: 'https://app.test', page: '/embed', 
-  website: '', permissions: ['read'], granted: ['read'], launcherText: '', isGlobal: true, isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true }, hasNotifications: false, offline: false,
+  website: '', permissions: ['read'], granted: ['read'], launcherText: '', isGlobal: true, isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true, status: true }, hasNotifications: false, offline: false,
 }
 
 interface Deferred {

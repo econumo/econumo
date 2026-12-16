@@ -3662,12 +3662,20 @@
       "importHint": "Elle pourra importer des fichiers et des opérations bancaires. Un import peut créer des comptes, des catégories, des bénéficiaires, des tags et des étiquettes.",
       "notifications": "Vous envoyer des notifications",
       "notificationsHint": "Les notifications de cette application vous parviennent de la même façon que celles d'Econumo.",
-      "dot": "Afficher un point sur l'icône",
-      "dotHint": "Le point reste affiché tant que l'application a des notifications en attente.",
       "ai": "Utiliser l’IA avec vos données",
       "aiHint": "Elle pourra envoyer vos données, y compris les montants et les descriptions des transactions, au fournisseur d’IA.",
       "optional": "Facultatif",
       "saveFailed": "Enregistrement impossible. Réessayez."
+    },
+    "notify": {
+      "title": "Notifications",
+      "allow": "Autoriser les notifications",
+      "alerts": "Alertes",
+      "alertsHint": "Vous parviennent de la même façon que les notifications d'Econumo.",
+      "badge": "Pastille",
+      "badgeHint": "Un point sur l'icône de l'application tant qu'elle a des notifications en attente.",
+      "status": "Texte d'état",
+      "statusHint": "Une courte ligne que l'application affiche sous son nom dans le menu."
     },
     "connected": {
       "embedded": "S'ouvre dans Econumo"

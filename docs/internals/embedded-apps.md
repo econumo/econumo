@@ -86,7 +86,7 @@ unless `ECONUMO_APPS=true` (see Configuration switches below).
   whole optional set (part 1's `grant` body, replaced by part 2): a page holding a stale
   set could otherwise switch back on a permission withdrawn meanwhile in another tab or
   device (AI switched off elsewhere, restored by a notifications click). Withdrawing `notifications` deletes the app's deliveries then
-  notifications for the user; granting it again turns both switches on with
+  notifications for the user; granting it again turns every switch on with
   `notify_send_since` the next second. Allowed for a read-only account.
 - Routes: every app-specific route is in the path module `/api/v1/apps/` (swagger tag `Apps`;
   no Go package of its own: handlers stay in `authserver/api` and `notification/api`). The
@@ -228,21 +228,30 @@ migration `20261218000000`; guide `docs/apps.md` Notifications):
   of an app row need a live session; `get-notification-list` never returns app rows.
 - Consent: only an approval whose `granted_permissions` has `notifications` grants them
   (switched off at approval, or with `set-app-permissions`: the coded refusal);
-  checks read the install, per user and app, not per grant. Switches `notify_send`/`notify_dot` (both on at each approval unless `notify` says otherwise); Send off
-  skips pending deliveries (`error_kind` `off`); `notify_send_since` (a whole second set in
-  Go) means no backlog: a row activated before it never goes out externally. Both off
-  withdraws the permission and deletes every row of the app for the user, dismissed ones
-  included.
-- The SPA shows `notifications` as the two switches (consent and settings popup, saved at
-  once): granted while either is on, the last one off withdraws the permission. Each change
-  is one call: `approve-app`, `install-app` and `set-app-permissions` (switching
-  notifications on) take an optional `notify` `{send, dot}`, stored in the grant's
-  transaction (`applyNotifyChoice`), so a Send meant to stay off is never on; both off is
-  refused (`notify` invalid choice). `set-app-notifications` with both off withdraws the
+  checks read the install, per user and app, not per grant. Switches `notify_send`,
+  `notify_dot`, `notify_status` (all on at each approval and each grant of notifications,
+  unless `notify` says otherwise); Send off skips pending deliveries (`error_kind` `off`);
+  `notify_send_since` (a whole second set in Go) means no backlog: a row activated before it
+  never goes out externally. Every switch off withdraws the permission and deletes every row
+  of the app for the user, dismissed ones included.
+- Launcher text: `set-app-launcher` needs no permission and always stores, but the app view
+  lists `launcherText` only while the approval grants `notifications` and `notify_status` is
+  on (`appView`); the SPA's `useLauncherText` applies the same gate to a live frame's
+  `launcher` message. The app is never told the text is hidden (no app-visible settings).
+- The SPA consent shows `notifications` as one optional row; the settings popup shows a
+  Notifications section (saved at once): Allow notifications (the permission) and, while on,
+  Alerts (`send`), Badge (`dot`) and Status text (`status`). Each change is one call:
+  `set-app-permissions` (switching notifications on) and `approve-app`/`install-app` take an
+  optional `notify` `{send, dot, status}`, stored in the grant's transaction
+  (`applyNotifyChoice`), so a Send meant to stay off is never on. `status` is optional
+  everywhere (absent keeps the stored one, on for a new grant) so a client that knows only
+  Send and Dot never turns it off; all off (status absent counts as off) is refused
+  (`notify` invalid choice). `set-app-notifications` with every switch off withdraws the
   permission (`dropAppNotifications`, then the grant without it). The SPA sends every
   switch-on as `set-app-permissions` with `notify`: a grant the install already holds
   applies the choice (`restoreNotifyChoice`), so a stale list never refuses it. Migration
-  `20261224000000` withdrew it from installs saved with both off before.
+  `20261224000000` withdrew it from installs saved with Send and Dot off before;
+  `20261225000000` added `notify_status`.
 - Cleanup of the app's rows (deliveries first) runs before every statement that removes or
   changes an approval, in the same transaction. Cap: 20 active rows per user and app,
   oldest evicted; expired rows deleted by the leased worker.

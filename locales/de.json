@@ -3662,12 +3662,20 @@
       "importHint": "Sie kann Dateien und Bankbuchungen importieren. Ein Import kann Konten, Kategorien, Zahlungsempfänger, Tags und Labels anlegen.",
       "notifications": "Ihnen Benachrichtigungen senden",
       "notificationsHint": "Benachrichtigungen dieser App erreichen Sie auf demselben Weg wie die von Econumo.",
-      "dot": "Punkt am Symbol anzeigen",
-      "dotHint": "Der Punkt bleibt, solange die App wartende Benachrichtigungen hat.",
       "ai": "KI mit Ihren Daten nutzen",
       "aiHint": "Sie kann Ihre Daten, einschließlich Beträgen und Transaktionsbeschreibungen, an den KI-Anbieter senden.",
       "optional": "Optional",
       "saveFailed": "Speichern fehlgeschlagen. Versuchen Sie es erneut."
+    },
+    "notify": {
+      "title": "Benachrichtigungen",
+      "allow": "Benachrichtigungen erlauben",
+      "alerts": "Hinweise",
+      "alertsHint": "Erreichen Sie auf demselben Weg wie die Benachrichtigungen von Econumo.",
+      "badge": "Kennzeichen",
+      "badgeHint": "Ein Punkt am Symbol der App, solange Benachrichtigungen warten.",
+      "status": "Statustext",
+      "statusHint": "Eine kurze Zeile, die die App im Menü unter ihrem Namen zeigt."
     },
     "connected": {
       "embedded": "Öffnet sich in Econumo"

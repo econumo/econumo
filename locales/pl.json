@@ -3662,12 +3662,20 @@
       "importHint": "Będzie mogła importować pliki i transakcje bankowe. Import może dodać konta, kategorie, odbiorców, tagi i etykiety.",
       "notifications": "Wysyłanie Ci powiadomień",
       "notificationsHint": "Powiadomienia z tej aplikacji docierają do Ciebie tak samo jak powiadomienia Econumo.",
-      "dot": "Pokazuj kropkę na ikonie",
-      "dotHint": "Kropka jest widoczna, dopóki aplikacja ma oczekujące powiadomienia.",
       "ai": "Używanie AI z Twoimi danymi",
       "aiHint": "Będzie mogła wysyłać Twoje dane, w tym kwoty i opisy transakcji, do dostawcy AI.",
       "optional": "Opcjonalnie",
       "saveFailed": "Nie udało się zapisać. Spróbuj ponownie."
+    },
+    "notify": {
+      "title": "Powiadomienia",
+      "allow": "Zezwalaj na powiadomienia",
+      "alerts": "Alerty",
+      "alertsHint": "Docierają do Ciebie tak samo jak powiadomienia Econumo.",
+      "badge": "Plakietka",
+      "badgeHint": "Kropka na ikonie aplikacji, dopóki ma oczekujące powiadomienia.",
+      "status": "Tekst stanu",
+      "statusHint": "Krótki wiersz, który aplikacja pokazuje w menu pod swoją nazwą."
     },
     "connected": {
       "embedded": "Otwiera się w Econumo"

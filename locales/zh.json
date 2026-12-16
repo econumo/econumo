@@ -3662,12 +3662,20 @@
       "importHint": "它将能够导入文件和银行交易。导入可能会添加账户、分类、收款人、标签和标记。",
       "notifications": "向您发送通知",
       "notificationsHint": "此应用的通知会以与 Econumo 自身通知相同的方式送达。",
-      "dot": "在图标上显示圆点",
-      "dotHint": "只要该应用有待处理的通知，圆点就会一直显示。",
       "ai": "使用 AI 处理您的数据",
       "aiHint": "它将能够把您的数据（包括金额和交易说明）发送给 AI 提供商。",
       "optional": "可选",
       "saveFailed": "无法保存，请重试。"
+    },
+    "notify": {
+      "title": "通知",
+      "allow": "允许通知",
+      "alerts": "提醒",
+      "alertsHint": "以与 Econumo 自身通知相同的方式送达。",
+      "badge": "标记",
+      "badgeHint": "应用有待处理的通知时，其图标上显示一个圆点。",
+      "status": "状态文字",
+      "statusHint": "应用在菜单中名称下方显示的一行简短文字。"
     },
     "connected": {
       "embedded": "在 Econumo 内打开"

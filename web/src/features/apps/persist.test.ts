@@ -14,7 +14,7 @@ function app(i: number, logoChars: number): AppDto {
   return {
     id: `a${i}`, name: `App ${i}`, description: '', logo: logo(logoChars), icon: 'apps', origin: `https://a${i}.example.test`,
     page: '/', website: '', permissions: ['read'], granted: ['read'], launcherText: '',
-    isGlobal: false, isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true }, hasNotifications: false, offline: false,
+    isGlobal: false, isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true, status: true }, hasNotifications: false, offline: false,
   }
 }
 
@@ -91,7 +91,7 @@ test('a persisted app never has hasNotifications true', () => {
   const apps = [{ ...app(0, 100), hasNotifications: true }, { ...app(1, 87_000), hasNotifications: true }, app(2, 100)]
   const kept = appsOf(trimPersistedApps(client(apps), session))!
   expect(kept.map((a) => a.hasNotifications)).toEqual([false, false, false])
-  expect(kept[0].notificationSettings).toEqual({ send: true, dot: true })
+  expect(kept[0].notificationSettings).toEqual({ send: true, dot: true, status: true })
   expect(apps[0].hasNotifications).toBe(true)
 })
 

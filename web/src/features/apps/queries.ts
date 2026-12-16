@@ -79,10 +79,11 @@ export function useLauncherListPath(): string {
   return user !== undefined && !isOnboardingCompleted(user) ? `${RouterPage.HOME}?menu=1` : RouterPage.HOME
 }
 
-// A list restored from a snapshot an earlier build wrote lacks both fields.
+// A list restored from a snapshot an earlier build wrote lacks these fields.
 // The switches it feeds stay disabled until a live answer replaces it.
 export function appNotificationSettings(app: AppDto): AppNotificationSettingsDto {
-  return (app as Partial<AppDto>).notificationSettings ?? { send: true, dot: true }
+  const settings: Partial<AppNotificationSettingsDto> | undefined = (app as Partial<AppDto>).notificationSettings
+  return { send: settings?.send ?? true, dot: settings?.dot ?? true, status: settings?.status ?? true }
 }
 
 // Read through these too: what such a list grants is unknown, so nothing.
@@ -342,12 +343,8 @@ function trackNotifyChange(before: AppNotificationSettingsDto, after: AppNotific
   if (before.dot !== after.dot) {
     trackEvent(METRICS.APP_NOTIFICATION_DOT_CHANGE, { enabled: after.dot })
   }
-}
-
-// A consent that left one notification switch off.
-function trackConsentNotify(app: AppDto, notify: AppNotificationSettingsDto | undefined) {
-  if (notify !== undefined && appGranted(app).includes('notifications')) {
-    trackNotifyChange({ send: true, dot: true }, appNotificationSettings(app))
+  if (before.status !== after.status) {
+    trackEvent(METRICS.APP_NOTIFICATION_STATUS_CHANGE, { enabled: after.status })
   }
 }
 
@@ -359,7 +356,6 @@ export function useAppInstall(): AppMutationResult<AppDto, InstallAppDto> {
     onSuccess: (app, req) => {
       trackEvent(METRICS.APP_INSTALL, appProps(app))
       trackAiAllowed(app, 'grant' in req && req.grant.includes('ai'))
-      trackConsentNotify(app, 'notify' in req ? req.notify : undefined)
       updateCachedApps(queryClient, (apps) => withApp(apps, app))
       return invalidateAppsAndNotices(queryClient)
     },
@@ -374,7 +370,6 @@ export function useAppApprove(): AppMutationResult<AppDto, ApproveAppDto> {
     onSuccess: (app, req) => {
       trackEvent(METRICS.APP_APPROVE, appProps(app))
       trackAiAllowed(app, req.grant.includes('ai'))
-      trackConsentNotify(app, req.notify)
       updateCachedApps(queryClient, (apps) => withApp(apps, app))
       return invalidateAppsAndNotices(queryClient)
     },
@@ -447,14 +442,13 @@ export function useAppOrder(): AppMutationResult<void, Id[]> {
   })
 }
 
-// The notifications permission as two switches: granted while either is on.
-// Each change is one set-app-permissions call: on carries the switches, both off withdraws.
-export interface SetAppNotifyDto {
+// The switches under Allow notifications: the permission is granted while
+// any is on. Each change is one set-app-permissions call: on carries the
+// switches, all off withdraws.
+export interface SetAppNotifyDto extends AppNotificationSettingsDto {
   id: Id
   // As for set-app-permissions: the list the screen showed.
   permissions: AppPermission[]
-  send: boolean
-  dot: boolean
 }
 
 interface NotifyState {
@@ -480,7 +474,7 @@ export function useSetAppNotify(): AppMutationResult<AppDto, SetAppNotifyDto> {
       }
       const before = notifyBefore.get(req) ?? notifyState(cached)
       notifyBefore.set(req, before)
-      const on = req.send || req.dot
+      const on = req.send || req.dot || req.status
       // A switch on always goes as a grant with the choice: the server applies
       // it whether or not another device withdrew or granted meanwhile.
       if (!on && !before.granted) {
@@ -488,7 +482,7 @@ export function useSetAppNotify(): AppMutationResult<AppDto, SetAppNotifyDto> {
       }
       return appsApi.setAppPermissions({
         id: req.id, permissions: req.permissions, permission: 'notifications', on,
-        ...(on ? { notify: { send: req.send, dot: req.dot } } : {}),
+        ...(on ? { notify: { send: req.send, dot: req.dot, status: req.status } } : {}),
       })
     },
     onSuccess: (app, req) => {
@@ -501,7 +495,7 @@ export function useSetAppNotify(): AppMutationResult<AppDto, SetAppNotifyDto> {
         trackNotifyChange(before.switches, after.switches)
       }
       updateCachedApps(queryClient, (apps) => withApp(apps, app))
-      // Withdrawing the permission or turning both switches off deletes the app's notices.
+      // Withdrawing the permission deletes the app's notices.
       void invalidateAppsAndNotices(queryClient)
     },
     // A lost answer may hide a committed change.
