@@ -6122,6 +6122,12 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
 - [ ] 📱 The app page's header shows the app's logo, its name and a gear; on a
       phone it also has Back, which returns to the home list (to the menu while
       Getting started is not finished).
+- [ ] 📱 iPhone home-screen app: in an app, tap a text field so the keyboard
+      opens, then tap Back with the keyboard still up. The home list fills the
+      screen as before: its top row sits below the status bar, and the footer
+      (Settings, reports, sync) sits at the bottom edge with no empty band
+      below it. Repeat after Back with the keyboard closed, and after switching
+      away from Econumo and back.
 - [ ] 📱 The gear opens the app's settings popup over the app, without leaving it
       (the address gains `settings=1`; on a phone the popup is a full-screen
       page). Move inside the app first (so `?p=` changes), then close the popup
