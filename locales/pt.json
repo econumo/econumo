@@ -3657,7 +3657,6 @@
       "readHint": "Verá as suas contas, transações, orçamentos, planos, relatórios, categorias, tags, beneficiários, etiquetas, dívidas, transações recorrentes, o histórico de importações, o seu perfil e definições, e com quem partilha contas.",
       "users": "Ver o seu perfil e as pessoas ligadas a si",
       "usersHint": "Verá o seu nome, e-mail e definições, e as pessoas a quem está ligado no Econumo.",
-      "readOnly": "Não poderá alterar nada.",
       "write": "Adicionar e alterar transações",
       "writeHint": "Poderá adicionar, alterar e eliminar transações e comentar orçamentos. Não poderá editar as suas contas, categorias ou orçamentos, nem alterar as suas definições.",
       "import": "Importar dados",

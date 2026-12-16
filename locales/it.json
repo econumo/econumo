@@ -3657,7 +3657,6 @@
       "readHint": "Vedrà i tuoi conti, transazioni, budget, piani, report, categorie, tag, beneficiari, etichette, debiti, transazioni ricorrenti, la cronologia importazioni, il tuo profilo e le impostazioni e con chi condividi i conti.",
       "users": "Vedere il tuo profilo e le persone collegate",
       "usersHint": "Vedrà il tuo nome, la tua email e le impostazioni, e le persone con cui sei in contatto in Econumo.",
-      "readOnly": "Non potrà modificare nulla.",
       "write": "Aggiungere e modificare transazioni",
       "writeHint": "Potrà aggiungere, modificare ed eliminare transazioni e commentare i budget. Non potrà modificare i tuoi conti, categorie o budget, né cambiare le tue impostazioni.",
       "import": "Importare dati",

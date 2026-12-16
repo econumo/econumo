@@ -62,15 +62,14 @@ export function AppApproval({
   const shown = orderedPermissions(facts.permissions)
   const identity = approvalIdentity(facts, i18n.language)
   const armed = useInteractionArmed(identity)
-  // Off until the user turns them on, and off again for facts other than those
-  // they were turned on for.
-  const [switched, setSwitched] = useState<{ identity: string; on: AppPermission[] }>({ identity, on: [] })
-  const grant = switched.identity === identity
-    ? orderedPermissions(switched.on).filter((p) => isOptionalPermission(p) && shown.includes(p))
-    : []
+  // On until the user turns them off, and on again for facts other than those
+  // they were turned off for.
+  const [switched, setSwitched] = useState<{ identity: string; off: AppPermission[] }>({ identity, off: [] })
+  const off = switched.identity === identity ? switched.off : []
+  const grant = shown.filter((p) => isOptionalPermission(p) && !off.includes(p))
   const onToggle = (permission: AppPermission, on: boolean) => {
-    const rest = grant.filter((p) => p !== permission)
-    setSwitched({ identity, on: on ? [...rest, permission] : rest })
+    const rest = off.filter((p) => p !== permission)
+    setSwitched({ identity, off: on ? rest : [...rest, permission] })
   }
 
   const source = facts.isGlobal ? t('apps.approval.official') : t('apps.approval.from', { host: originHost(facts.origin) })

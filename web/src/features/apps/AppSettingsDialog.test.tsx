@@ -153,14 +153,6 @@ test.each([
   }
 })
 
-test("the can't-change sentence shows under a read-only list only", async () => {
-  vi.mocked(getAppList).mockResolvedValue([app])
-  const { client } = renderPage()
-  expect(await screen.findByText("It can't change anything.")).toBeInTheDocument()
-  await refetchApps(client, [byAddress])
-  await waitFor(() => expect(screen.queryByText("It can't change anything.")).not.toBeInTheDocument())
-})
-
 describe('the optional permission switch', () => {
   let stored: AppDto
 
