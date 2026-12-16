@@ -75,6 +75,9 @@ export interface AppPreviewDto {
 export interface AppPermissionChoice {
   permissions: AppPermission[]
   grant: AppPermission[]
+  // The two notification switches, stored with a grant of notifications.
+  // Never both off: that is no grant.
+  notify?: AppNotificationSettingsDto
 }
 
 export type InstallAppDto = { id: Id } | ({ url: string } & AppPermissionChoice)
@@ -91,6 +94,8 @@ export interface SetAppPermissionsDto {
   permissions: AppPermission[]
   permission: AppPermission
   on: boolean
+  // As in AppPermissionChoice, when switching notifications on.
+  notify?: AppNotificationSettingsDto
 }
 
 export interface IssueAppCodeDto {

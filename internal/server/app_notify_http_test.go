@@ -245,9 +245,9 @@ func TestAppNotify_AnswersAreIdentical(t *testing.T) {
 	record("dismissed id", status, body)
 	status, body = r.send(t, bare, "k1", "No destination")
 	record("no destination", status, body)
-	r.switches(t, session, false, false)
-	status, body = r.send(t, token, "k3", "Dropped")
-	record("dropped", status, body)
+	r.switches(t, session, false, true)
+	status, body = r.send(t, token, "k3", "Send off")
+	record("send off", status, body)
 	r.switches(t, session, true, true)
 	status, body = r.send(t, token, "k4", "Send came back")
 	record("stored after Send came back", status, body)
@@ -259,8 +259,9 @@ func TestAppNotify_AnswersAreIdentical(t *testing.T) {
 			t.Errorf("%s: %s, want %s", label, b, appNotifyOK)
 		}
 	}
-	if n := r.count(t, "SELECT COUNT(*) FROM notifications WHERE user_id = ? AND app_notification_id = 'k3'", user); n != 0 {
-		t.Fatal("a send with both switches off was stored")
+	if n := r.count(t, `SELECT COUNT(*) FROM notification_deliveries d JOIN notifications n ON n.id = d.notification_id
+		WHERE n.user_id = ? AND n.app_notification_id = 'k3'`, user); n != 0 {
+		t.Fatal("a send with Send off has a delivery")
 	}
 }
 

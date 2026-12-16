@@ -27,6 +27,24 @@ func (r *notifyingRig) notesDot(t *testing.T) bool {
 	return false
 }
 
+// grantNotifications switches the permission back on after both switches
+// withdrew it.
+func (r *notifyingRig) grantNotifications(t *testing.T) {
+	t.Helper()
+	_, list := r.json(t, "GET", "/api/v1/apps/get-app-list", r.session, nil)
+	apps, _ := list["data"].([]any)
+	var asked any
+	for _, a := range apps {
+		if v, _ := a.(map[string]any); v["id"] == r.notes.String() {
+			asked = v["permissions"]
+		}
+	}
+	if status, out := r.json(t, "POST", "/api/v1/apps/set-app-permissions", r.session,
+		map[string]any{"id": r.notes.String(), "permissions": asked, "permission": "notifications", "on": true}); status != 200 {
+		t.Fatalf("set-app-permissions: %d %v", status, out)
+	}
+}
+
 func (r *notifyingRig) setSwitches(t *testing.T, send, dot bool) {
 	t.Helper()
 	if status, out := r.json(t, "POST", "/api/v1/apps/set-app-notifications", r.session,
@@ -70,7 +88,7 @@ func TestBothSwitchesOff_FreesADismissedId(t *testing.T) {
 		t.Fatal("the low-balance delivery was touched")
 	}
 
-	r.setSwitches(t, true, true)
+	r.grantNotifications(t)
 	for _, key := range []string{"k1", "live", "gone"} {
 		if _, err := repo.GetApp(ctx, r.user, r.notes, key); !isNotFoundErr(err) {
 			t.Errorf("%s: %v, want no row", key, err)

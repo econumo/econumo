@@ -550,6 +550,14 @@ func wantFrozen401Err(t *testing.T, label string, err error) {
 	}
 }
 
+func wantNotificationsNotApproved(t *testing.T, label string, err error) {
+	t.Helper()
+	var ve *errs.ValidationError
+	if !errors.As(err, &ve) || ve.MsgCode != errs.CodeAuthServerAppNotificationsNotApproved {
+		t.Fatalf("%s: %v, want app_notifications_not_approved", label, err)
+	}
+}
+
 func wantNoErr(t *testing.T, label string, err error) {
 	t.Helper()
 	if err != nil {
@@ -715,7 +723,8 @@ func TestSendAndSwitch_BothOrders(t *testing.T) {
 		r.waitLock(t, r.one.pid, "the send", sent)
 		release()
 		wantNoErr(t, "switches", waitDone(t, "switches", switched))
-		wantNoErr(t, "send", waitDone(t, "send", sent))
+		// Both off withdrew the permission before the send read the install.
+		wantNotificationsNotApproved(t, "send", waitDone(t, "send", sent))
 		r.wantNothingStored(t)
 	})
 	t.Run("send first, then both off", func(t *testing.T) {

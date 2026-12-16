@@ -35,9 +35,9 @@
 {"success":true,"message":"","data":[{"id":"e1000000-0000-0000-0000-000000000004","name":"Alerts","description":"Bill reminders","logo":"","icon":"","origin":"https://alerts.example.test","page":"/","website":"","permissions":["read","notifications"],"granted":["read","notifications"],"launcherText":"","notificationSettings":{"send":true,"dot":true},"hasNotifications":false,"isGlobal":true,"isInstalled":true,"isApproved":true,"approvedByOperator":false,"notForServer":false,"offline":false}]}
 
 == set-app-notifications-both-off POST /api/v1/apps/set-app-notifications [owner] -> 200
-{"success":true,"message":"","data":{"id":"e1000000-0000-0000-0000-000000000004","name":"Alerts","description":"Bill reminders","logo":"","icon":"","origin":"https://alerts.example.test","page":"/","website":"","permissions":["read","notifications"],"granted":["read","notifications"],"launcherText":"","notificationSettings":{"send":false,"dot":false},"hasNotifications":false,"isGlobal":true,"isInstalled":true,"isApproved":true,"approvedByOperator":false,"notForServer":false,"offline":false}}
+{"success":true,"message":"","data":{"id":"e1000000-0000-0000-0000-000000000004","name":"Alerts","description":"Bill reminders","logo":"","icon":"","origin":"https://alerts.example.test","page":"/","website":"","permissions":["read","notifications"],"granted":["read"],"launcherText":"","notificationSettings":{"send":false,"dot":false},"hasNotifications":false,"isGlobal":true,"isInstalled":true,"isApproved":true,"approvedByOperator":false,"notForServer":false,"offline":false}}
 
-== set-app-notifications-on POST /api/v1/apps/set-app-notifications [owner] -> 200
+== set-app-permissions-grant-again POST /api/v1/apps/set-app-permissions [owner] -> 200
 {"success":true,"message":"","data":{"id":"e1000000-0000-0000-0000-000000000004","name":"Alerts","description":"Bill reminders","logo":"","icon":"","origin":"https://alerts.example.test","page":"/","website":"","permissions":["read","notifications"],"granted":["read","notifications"],"launcherText":"","notificationSettings":{"send":true,"dot":true},"hasNotifications":false,"isGlobal":true,"isInstalled":true,"isApproved":true,"approvedByOperator":false,"notForServer":false,"offline":false}}
 
 == send-dismissed-id-after-both-off POST /api/v1/apps/send-app-notification [appnotify] -> 200

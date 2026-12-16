@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { hydrate, IsRestoringProvider, onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios'
-import { approveApp, getAppList, installApp, issueAppCode, setAppNotifications, setAppPermissions } from '@/api/apps'
+import { approveApp, getAppList, installApp, issueAppCode, setAppPermissions } from '@/api/apps'
 import type { AppDto, IssueAppCodeResultDto } from '@/api/dto/apps'
 import { queryKeys, TEN_MINUTES } from '@/app/queryKeys'
 import { writeConfig } from '@/features/appLock/config'
@@ -782,20 +782,24 @@ describe('the settings popup inside the app', () => {
     expect(frameEl()).toBe(iframe)
   })
 
-  test('Save in the popup posts the changed switch and steps back, leaving the app where it was', async () => {
+  test('a switch in the popup saves at once and keeps it open; Close then steps back, leaving the app where it was', async () => {
     const notifier: AppDto = { ...app, permissions: ['read', 'notifications'], granted: ['read', 'notifications'] }
     vi.mocked(getAppList).mockResolvedValue([notifier])
-    vi.mocked(setAppNotifications).mockReset().mockImplementation(async ({ send, dot }) => ({ ...notifier, notificationSettings: { send, dot } }))
+    vi.mocked(setAppPermissions).mockReset().mockImplementation(async ({ notify }) => ({ ...notifier, notificationSettings: notify ?? notifier.notificationSettings }))
     const { router } = renderPage()
     const { iframe } = await readyFrame()
     await userEvent.click(screen.getByRole('button', { name: 'App settings' }))
     const dialog = await screen.findByRole('dialog')
-    const send = await within(dialog).findByRole('switch', { name: 'Send notifications' })
-    await waitFor(() => expect(send).toBeEnabled())
-    await userEvent.click(send)
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+    const dot = await within(dialog).findByRole('switch', { name: 'Show a dot on the icon' })
+    await waitFor(() => expect(dot).toBeEnabled())
+    await userEvent.click(dot)
+    await waitFor(() => expect(setAppPermissions).toHaveBeenCalledWith({ id: ID, permissions: ['read', 'notifications'], permission: 'notifications', on: true, notify: { send: true, dot: false } }))
+    await waitFor(() => expect(dot).toBeEnabled())
+    expect(within(dialog).queryByRole('button', { name: 'Save' })).toBeNull()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(frameEl()).toBe(iframe)
+    await userEvent.click(within(dialog).getAllByRole('button', { name: 'Close' }).at(-1)!)
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-    expect(setAppNotifications).toHaveBeenCalledWith({ id: ID, send: false, dot: true })
     expect(router.state.location.search).toBe('')
     expect(frameEl()).toBe(iframe)
   })
@@ -807,9 +811,9 @@ describe('the settings popup inside the app', () => {
     beforeEach(() => {
       stored = { ...app, permissions: NOTIFY, granted: ['read'] }
       vi.mocked(getAppList).mockImplementation(() => Promise.resolve([stored]))
-      vi.mocked(setAppPermissions).mockReset().mockImplementation(async ({ permission, on }) => {
+      vi.mocked(setAppPermissions).mockReset().mockImplementation(async ({ permission, on, notify }) => {
         const rest = stored.granted.filter((p) => p !== permission)
-        stored = { ...stored, granted: on ? [...rest, permission] : rest }
+        stored = { ...stored, granted: on ? [...rest, permission] : rest, notificationSettings: on ? notify ?? { send: true, dot: true } : stored.notificationSettings }
         return stored
       })
     })
@@ -830,7 +834,7 @@ describe('the settings popup inside the app', () => {
       await userEvent.click(screen.getByRole('button', { name: 'App settings' }))
       const dialog = await screen.findByRole('dialog')
       await toggle(dialog)
-      expect(await within(dialog).findByRole('group', { name: 'Notifications' })).toBeInTheDocument()
+      expect(within(dialog).getByRole('switch', { name: 'Send you notifications' })).toBeChecked()
       expect(frameEl()).toBe(iframe)
       await act(() => router.navigate(-1))
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())

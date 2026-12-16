@@ -131,7 +131,8 @@ func init() {
 	}})
 
 	// Notifications are optional: an approval without them in grant still
-	// approves, and a grant of a name the manifest does not ask for is refused.
+	// approves, one with them stores the chosen switches, and a grant of a name
+	// the manifest does not ask for is refused.
 	register(Scenario{Name: "apps_notifications_consent", Calls: func() []Call {
 		alerts := func(permissions []string, grant ...string) map[string]any {
 			return map[string]any{"id": AppAlertsClientID, "origin": AppAlertsOrigin, "permissions": permissions, "grant": append([]string{}, grant...)}
@@ -141,15 +142,19 @@ func init() {
 			{Label: "approve-app-withheld", Method: "POST", Path: apps + "approve-app", Auth: "owner", Setup: SeedNotifyingApp,
 				Body: alerts(asked)},
 			{Label: "get-app-list-withheld", Method: "GET", Path: apps + "get-app-list", Auth: "owner"},
-			{Label: "approve-app-granted", Method: "POST", Path: apps + "approve-app", Auth: "owner", Body: alerts(asked, "notifications")},
+			{Label: "approve-app-granted", Method: "POST", Path: apps + "approve-app", Auth: "owner",
+				Body: withNotify(alerts(asked, "notifications"), true, false)},
 			{Label: "get-app-list-granted", Method: "GET", Path: apps + "get-app-list", Auth: "owner"},
 			{Label: "err:approve-app-mismatch", Method: "POST", Path: apps + "approve-app", Auth: "guest", Body: alerts([]string{"read"})},
 			{Label: "err:approve-app-grant-not-optional", Method: "POST", Path: apps + "approve-app", Auth: "guest", Body: alerts(asked, "read")},
+			{Label: "err:approve-app-notify-both-off", Method: "POST", Path: apps + "approve-app", Auth: "guest",
+				Body: withNotify(alerts(asked, "notifications"), false, false)},
 		}
 	}})
 
-	// The two switches: dot off hides the dot, both off deletes the stored
-	// notice, and turning them on again brings nothing back.
+	// The two switches: dot off hides the dot, both off withdraws the
+	// permission and deletes the stored notice, and a grant with a choice of
+	// switches stores them with it.
 	register(Scenario{Name: "apps_notification_switches", Calls: func() []Call {
 		set := func(send, dot bool) map[string]any {
 			return map[string]any{"id": AppAlertsClientID, "send": send, "dot": dot}
@@ -159,8 +164,14 @@ func init() {
 			{Label: "set-app-notifications-dot-off", Method: "POST", Path: apps + "set-app-notifications", Auth: "owner", Body: set(true, false)},
 			{Label: "get-app-list-dot-off", Method: "GET", Path: apps + "get-app-list", Auth: "owner"},
 			{Label: "set-app-notifications-both-off", Method: "POST", Path: apps + "set-app-notifications", Auth: "owner", Body: set(false, false)},
-			{Label: "set-app-notifications-on", Method: "POST", Path: apps + "set-app-notifications", Auth: "owner", Body: set(true, true)},
+			{Label: "err:set-app-notifications-after-both-off", Method: "POST", Path: apps + "set-app-notifications", Auth: "owner", Body: set(true, true)},
 			{Label: "get-app-list-after-both-off", Method: "GET", Path: apps + "get-app-list", Auth: "owner"},
+			{Label: "set-app-permissions-grant-dot-only", Method: "POST", Path: apps + "set-app-permissions", Auth: "owner",
+				Body: map[string]any{"id": AppAlertsClientID, "permissions": []string{"read", "notifications"}, "permission": "notifications", "on": true,
+					"notify": map[string]any{"send": false, "dot": true}}},
+			{Label: "err:set-app-permissions-notify-both-off", Method: "POST", Path: apps + "set-app-permissions", Auth: "owner",
+				Body: map[string]any{"id": AppAlertsClientID, "permissions": []string{"read", "notifications"}, "permission": "notifications", "on": true,
+					"notify": map[string]any{"send": false, "dot": false}}},
 			{Label: "set-app-notifications-readonly", Method: "POST", Path: apps + "set-app-notifications", Auth: "readonly", Body: set(true, true),
 				ExpectStatus: 400},
 			{Label: "err:set-app-notifications-app-token", Method: "POST", Path: apps + "set-app-notifications", Auth: "appnotify", Body: set(true, true)},
@@ -261,4 +272,9 @@ func init() {
 			{Label: "set-app-launcher", Method: "POST", Path: apps + "set-app-launcher", Auth: "appusers", Body: map[string]any{"text": "2 left"}},
 		}
 	}})
+}
+
+func withNotify(body map[string]any, send, dot bool) map[string]any {
+	body["notify"] = map[string]any{"send": send, "dot": dot}
+	return body
 }

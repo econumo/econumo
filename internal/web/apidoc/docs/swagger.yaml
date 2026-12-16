@@ -340,6 +340,13 @@ definitions:
       send:
         type: boolean
     type: object
+  model.AppNotifyChoice:
+    properties:
+      dot:
+        type: boolean
+      send:
+        type: boolean
+    type: object
   model.AppPreviewResult:
     properties:
       description:
@@ -449,6 +456,8 @@ definitions:
         type: array
       id:
         type: string
+      notify:
+        $ref: '#/definitions/model.AppNotifyChoice'
       origin:
         type: string
       permissions:
@@ -2807,6 +2816,10 @@ definitions:
         type: array
       id:
         type: string
+      notify:
+        allOf:
+        - $ref: '#/definitions/model.AppNotifyChoice'
+        description: 'Notify: the two notification switches, when grant holds notifications.'
       permissions:
         description: Permissions is the list the screen showed; it must still be the
           manifest's.
@@ -4251,6 +4264,11 @@ definitions:
     properties:
       id:
         type: string
+      notify:
+        allOf:
+        - $ref: '#/definitions/model.AppNotifyChoice'
+        description: 'Notify: the two switches, when the call switches notifications
+          on.'
       "on":
         type: boolean
       permission:

@@ -92,10 +92,10 @@ func TestSetAppPermissions_KeepsTheApproval(t *testing.T) {
 func TestSetAppPermissions_GrantAgainTurnsTheSwitchesOn(t *testing.T) {
 	n := newNotifyFixture(t)
 	clock := n.s.clock.(*fixedClock)
-	n.setSwitches(t, false, false)
+	n.setSwitches(t, false, true)
 	first := mustInstall(t, n.s, n.user, n.alerts).NotifySendSince
 	n.setNotifications(t, false)
-	if in := mustInstall(t, n.s, n.user, n.alerts); in.NotifySend || in.NotifyDot || !sameSecond(in.NotifySendSince, first) {
+	if in := mustInstall(t, n.s, n.user, n.alerts); in.NotifySend || !in.NotifyDot || !sameSecond(in.NotifySendSince, first) {
 		t.Fatalf("withdrawing changed the switches: %+v", in)
 	}
 	clock.t = time.Date(2026, 10, 3, 15, 0, 0, 700_000_000, time.UTC)
@@ -252,8 +252,8 @@ func TestSetAppPermissions_AIDoesNotTouchNotifications(t *testing.T) {
 	assistant := n.globalAssistant(t)
 	p := &switchesPort{}
 	n.s.SetAppNotifications(p)
-	on := false
-	if _, err := n.s.SetAppNotifySwitches(ctx, n.user, session, model.SetAppNotificationsRequest{ID: assistant.String(), Send: &on, Dot: &on}); err != nil {
+	off, on := false, true
+	if _, err := n.s.SetAppNotifySwitches(ctx, n.user, session, model.SetAppNotificationsRequest{ID: assistant.String(), Send: &off, Dot: &on}); err != nil {
 		t.Fatal(err)
 	}
 	p.ops = nil
@@ -265,7 +265,7 @@ func TestSetAppPermissions_AIDoesNotTouchNotifications(t *testing.T) {
 		}
 		in := mustInstall(t, n.s, n.user, assistant)
 		if in.Granted.Has(model.PermissionAI) != state || !in.Granted.Has(model.PermissionNotifications) ||
-			in.NotifySend || in.NotifyDot || !sameSecond(in.NotifySendSince, before.NotifySendSince) || len(p.ops) != 0 {
+			in.NotifySend || !in.NotifyDot || !sameSecond(in.NotifySendSince, before.NotifySendSince) || len(p.ops) != 0 {
 			t.Fatalf("ai %v: %+v, port %v", state, in, p.ops)
 		}
 	}

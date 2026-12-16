@@ -119,6 +119,25 @@ type InstallAppRequest struct {
 	Permissions []string `json:"permissions"`
 	// Grant is the optional permissions the user switched on.
 	Grant []string `json:"grant"`
+	// Notify: the two notification switches, when grant holds notifications.
+	Notify *AppNotifyChoice `json:"notify"`
+}
+
+// AppNotifyChoice is the user's two notification switches, stored with the
+// grant of notifications in the same write: Send left off never delivers.
+// Both off is no grant at all, so it is refused.
+type AppNotifyChoice struct {
+	Send bool `json:"send"`
+	Dot  bool `json:"dot"`
+}
+
+// AppNotifyFieldError is checked by the services too, which a direct call
+// reaches without Validate.
+func AppNotifyFieldError(n *AppNotifyChoice) error {
+	if n != nil && !n.Send && !n.Dot {
+		return appValidation(invalidChoiceField("notify"))
+	}
+	return nil
 }
 
 func (r InstallAppRequest) Validate() error {
@@ -131,6 +150,9 @@ func (r InstallAppRequest) Validate() error {
 	}
 	httpOnly, err := appURLCheck("url", r.URL)
 	if err != nil || httpOnly {
+		return err
+	}
+	if err := AppNotifyFieldError(r.Notify); err != nil {
 		return err
 	}
 	return AppGrantFieldError(r.Permissions, r.Grant)
@@ -146,8 +168,9 @@ type ApproveAppRequest struct {
 	ID     string `json:"id"`
 	Origin string `json:"origin"`
 	// Permissions and Grant: as in InstallAppRequest.
-	Permissions []string `json:"permissions"`
-	Grant       []string `json:"grant"`
+	Permissions []string         `json:"permissions"`
+	Grant       []string         `json:"grant"`
+	Notify      *AppNotifyChoice `json:"notify"`
 }
 
 func (r ApproveAppRequest) Validate() error {
@@ -156,6 +179,9 @@ func (r ApproveAppRequest) Validate() error {
 	}
 	httpOnly, err := appURLCheck("origin", r.Origin)
 	if err != nil || httpOnly {
+		return err
+	}
+	if err := AppNotifyFieldError(r.Notify); err != nil {
 		return err
 	}
 	return AppGrantFieldError(r.Permissions, r.Grant)
@@ -213,6 +239,8 @@ type SetAppPermissionsRequest struct {
 	Permissions []string `json:"permissions"`
 	Permission  string   `json:"permission"`
 	On          *bool    `json:"on"`
+	// Notify: the two switches, when the call switches notifications on.
+	Notify *AppNotifyChoice `json:"notify"`
 }
 
 func (r SetAppPermissionsRequest) Validate() error {
@@ -231,7 +259,7 @@ func (r SetAppPermissionsRequest) SwitchFieldError() error {
 	if r.On == nil {
 		return appValidation(blankField("on"))
 	}
-	return nil
+	return AppNotifyFieldError(r.Notify)
 }
 
 type IssueAppCodeRequest struct {
