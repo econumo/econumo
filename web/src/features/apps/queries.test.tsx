@@ -12,6 +12,7 @@ import { SessionChangedError } from './errors'
 import { setLauncherOverride, useLauncherOverrides } from './launcherStore'
 import {
   APPS_REFETCH_MS,
+  appOffline,
   endAppsSession,
   isUsableNow,
   useApp,
@@ -36,7 +37,7 @@ const app: AppDto = {
   id: '0193a1b2-0000-7000-8000-000000000001', name: 'Notes', description: '', logo: '', icon: 'note',
   origin: 'https://notes.example.test', page: '/', website: '', permissions: ['read', 'write', 'import'], granted: ['read', 'write', 'import'],
   launcherText: '', isGlobal: true, isInstalled: true, isApproved: true,
-  approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true }, hasNotifications: false,
+  approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true }, hasNotifications: false, offline: false,
 }
 
 const ok = (data: unknown) => HttpResponse.json({ success: true, message: '', data })
@@ -70,6 +71,13 @@ beforeEach(() => {
   setToken('tok', 'u1')
   vi.mocked(trackEvent).mockClear()
   useLauncherOverrides.setState({ texts: {} })
+})
+
+test('appOffline reads the flag and a restored list without it as false', () => {
+  expect(appOffline({ ...app, offline: true })).toBe(true)
+  expect(appOffline(app)).toBe(false)
+  const { offline: _omitted, ...restored } = app
+  expect(appOffline(restored as AppDto)).toBe(false)
 })
 
 test('useAppList does not fetch while apps are unavailable', async () => {

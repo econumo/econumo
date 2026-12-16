@@ -253,7 +253,9 @@ migration `20261218000000`; guide `docs/apps.md` Notifications):
   apps shows). The
   `['apps']` query is persisted with logos trimmed (`trimPersistedApps`); a frame mounts only
   from a list fetched after mount (`useAppView`). `frameController.ts` binds each handshake to
-  a generation (a repeated `ready` or a later frame `load` starts one; one authorize in flight;
+  a generation (a repeated `ready` or a later frame `load` starts one, with 10 s for its `ready`;
+  the first `ready` is due 20 s after the controller is created however often the frame loads;
+  `failed` stops it for good; one authorize in flight;
   session, user, app and origin re-checked around `issue-app-code`, sent without an
   `Idempotency-Key`). `protocol.ts` holds the validator, path rules and `navigate` allowlist;
   refusals map by `appRefusalOf`, never by message. Every session end runs `endAppsSession` (and `endAuditSession` for the audit page);

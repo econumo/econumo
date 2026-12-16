@@ -73,8 +73,8 @@ Serve a JSON document at `<origin>/.well-known/econumo.json`:
 - Every path (`page`, `logo`, and the paths in `route` messages) starts with `/`,
   does not start with `//`, has no backslash, no control or format character and no `..`
   segment (also checked after percent-decoding, once and twice), and is at most 200 bytes.
-  A path the frame opens (`page`, `route`, a notification's path) may not lie under
-  `/.well-known/`, also once or twice percent-decoded; `logo` may.
+  A path the frame opens (`page`, `route`, a notification's path) may not be `/.well-known`
+  or lie under it, also once or twice percent-decoded; `logo` may.
 - Econumo fetches the manifest with a 10-second limit and follows at most 3 redirects on
   the same origin. The answer must be HTTP 200 exactly (any other status is an unavailable
   app); its `Content-Type` is not checked. An address a user installs must resolve to a

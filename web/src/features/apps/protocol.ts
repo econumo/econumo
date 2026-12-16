@@ -7,6 +7,8 @@ export const LAUNCHER_TEXT_MAX = 40
 export const APP_FALLBACK_ICON = 'extension'
 export const LAUNCHER_RAW_MAX = 1000
 export const FRAME_READY_TIMEOUT_MS = 10_000
+// However often the frame reloads itself, its first ready is due this long after it was created.
+export const FRAME_FIRST_READY_LIMIT_MS = 20_000
 export const USER_WAIT_MS = 5_000
 export const FRAME_SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-popups allow-downloads'
 
@@ -38,6 +40,7 @@ export type ShellMessage =
 
 export type AppMessage =
   | { type: 'ready' }
+  | { type: 'failed' }
   | { type: 'route'; path: string; replace: boolean }
   | { type: 'navigate'; to: string }
   | { type: 'launcher'; text: string }
@@ -84,6 +87,13 @@ function hasDotDotSegment(p: string): boolean {
   return p.split('/').includes('..')
 }
 
+// model.underWellKnown: path.Clean, which, with no ".." segment left, only
+// drops empty and "." segments. /.well-known/ holds the manifest and the reset
+// page, which a frame must never open.
+function underWellKnown(p: string): boolean {
+  return p.split('/').filter((seg) => seg !== '' && seg !== '.')[0] === '.well-known'
+}
+
 export function isValidAppPath(path: string): boolean {
   if (encoder.encode(path).length > APP_PATH_MAX || !path.startsWith('/') || path.startsWith('//')) {
     return false
@@ -98,11 +108,14 @@ export function isValidAppPath(path: string): boolean {
     return false
   }
   // A server or proxy that decodes once more would turn %252e%252e into "..".
+  // Invalid UTF-8 here is no failed decoding, as in Go: it reads as U+FFFD and
+  // the path is still checked.
   const twice = pathUnescape(unescaped)
-  if (twice !== null && hasDotDotSegment(twice)) {
+  if (twice !== null && (hasDotDotSegment(twice) || underWellKnown(twice))) {
     return false
   }
   return !hasDotDotSegment(pathPart) && !hasDotDotSegment(unescaped) && !unescaped.includes('\\')
+    && !underWellKnown(unescaped)
 }
 
 export function readAppPath(search: URLSearchParams): string | null {
@@ -175,6 +188,8 @@ export function parseAppMessage(data: unknown): AppMessage | null {
   switch (data.type) {
     case 'ready':
       return { type: 'ready' }
+    case 'failed':
+      return { type: 'failed' }
     case 'route': {
       const { path, replace } = data
       if (typeof path !== 'string' || !isValidAppPath(path)) {

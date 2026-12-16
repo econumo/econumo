@@ -19,7 +19,7 @@ function makeApp(over: Partial<AppDto>): AppDto {
   return {
     id: 'a1', name: 'Splitter', description: '', logo: PNG, icon: 'note', origin: 'https://app.test', page: '/',
     website: '', permissions: ['read'], granted: ['read'], launcherText: '', isGlobal: false,
-    isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true }, hasNotifications: false, ...over,
+    isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true }, hasNotifications: false, offline: false, ...over,
   }
 }
 

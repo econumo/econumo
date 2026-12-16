@@ -2,7 +2,7 @@ import { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios'
 import type { IssueAppCodeDto, IssueAppCodeResultDto } from '@/api/dto/apps'
 import type { AppRefusal } from './errors'
 import { createFrameController, sameBinding, type FrameBinding, type FrameControllerDeps } from './frameController'
-import { FRAME_READY_TIMEOUT_MS, type InitPayload, type ShellMessage } from './protocol'
+import { FRAME_FIRST_READY_LIMIT_MS, FRAME_READY_TIMEOUT_MS, type InitPayload, type ShellMessage } from './protocol'
 
 const binding: FrameBinding = { token: 't1', userId: 'u1', backend: 'https://e.test', appId: 'a1', origin: 'https://app.test' }
 const frame = {} as MessageEventSource
@@ -51,6 +51,7 @@ function setup(over: Partial<FrameControllerDeps> = {}) {
     onFirstReady: vi.fn(),
     onRefusal: vi.fn<(r: AppRefusal) => void>(),
     onTimeout: vi.fn(),
+    onFailed: vi.fn(),
     ...over,
   }
   const controller = createFrameController(binding, deps)
@@ -344,6 +345,96 @@ test('ready stops the never-ready timer and dispose drops it', () => {
   b.controller.dispose()
   vi.advanceTimersByTime(FRAME_READY_TIMEOUT_MS * 2)
   expect(b.deps.onTimeout).not.toHaveBeenCalled()
+})
+
+test('a frame that reloads every 9 seconds without ready times out 20 seconds after it was created', async () => {
+  vi.useFakeTimers()
+  const { controller, deps } = setup()
+  controller.frameLoaded()
+  for (let t = 9_000; t < FRAME_FIRST_READY_LIMIT_MS; t += 9_000) {
+    await vi.advanceTimersByTimeAsync(9_000)
+    controller.frameLoaded()
+  }
+  expect(deps.onTimeout).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(FRAME_FIRST_READY_LIMIT_MS - 18_000 - 1)
+  expect(deps.onTimeout).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(1)
+  expect(deps.onTimeout).toHaveBeenCalledTimes(1)
+  await vi.advanceTimersByTimeAsync(FRAME_READY_TIMEOUT_MS * 3)
+  expect(deps.onTimeout).toHaveBeenCalledTimes(1)
+})
+
+test('after the first ready the 20-second limit is gone and later loads keep 10 seconds', async () => {
+  vi.useFakeTimers()
+  const { controller, deps } = setup()
+  controller.frameLoaded()
+  controller.handleMessage(msg({ type: 'ready' }))
+  for (let i = 0; i < 4; i++) {
+    await vi.advanceTimersByTimeAsync(9_000)
+    controller.frameLoaded()
+    controller.handleMessage(msg({ type: 'ready' }))
+  }
+  expect(deps.onTimeout).not.toHaveBeenCalled()
+  controller.frameLoaded()
+  await vi.advanceTimersByTimeAsync(FRAME_READY_TIMEOUT_MS - 1)
+  expect(deps.onTimeout).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(1)
+  expect(deps.onTimeout).toHaveBeenCalledTimes(1)
+})
+
+test.each([['before ready', false], ['after ready', true]])('failed %s calls onFailed once and stops the ready timers', async (_name, readyFirst) => {
+  vi.useFakeTimers()
+  const { controller, deps } = setup()
+  if (readyFirst) {
+    controller.handleMessage(msg({ type: 'ready' }))
+    controller.frameLoaded()
+  }
+  controller.handleMessage(msg({ type: 'failed' }))
+  controller.handleMessage(msg({ type: 'failed' }))
+  expect(deps.onFailed).toHaveBeenCalledTimes(1)
+  await vi.advanceTimersByTimeAsync(FRAME_FIRST_READY_LIMIT_MS * 2)
+  expect(deps.onTimeout).not.toHaveBeenCalled()
+})
+
+test('after failed the controller answers nothing more', async () => {
+  const { controller, deps, pending, codes } = setup()
+  controller.handleMessage(msg({ type: 'ready' }))
+  controller.handleMessage(msg({ type: 'authorize', codeChallenge: C1 }))
+  controller.handleMessage(msg({ type: 'failed' }))
+  pending[0].resolve({ code: 'k' })
+  await flush()
+  vi.mocked(deps.post).mockClear()
+  controller.handleMessage(msg({ type: 'ready' }))
+  controller.handleMessage(msg({ type: 'authorize', codeChallenge: C2 }))
+  controller.handleMessage(msg({ type: 'route', path: '/x' }))
+  controller.handleMessage(msg({ type: 'navigate', to: '/budget' }))
+  controller.handleMessage(msg({ type: 'launcher', text: 'x' }))
+  controller.frameLoaded()
+  controller.sendTheme('dark')
+  controller.sendLanguage('de')
+  controller.sendRoute('/y')
+  expect(codes()).toEqual([])
+  expect(deps.post).not.toHaveBeenCalled()
+  expect(deps.issueCode).toHaveBeenCalledTimes(1)
+  expect(deps.onRoute).not.toHaveBeenCalled()
+  expect(deps.onNavigate).not.toHaveBeenCalled()
+  expect(deps.onLauncher).not.toHaveBeenCalled()
+})
+
+test('failed from another window, another origin or without a live binding does nothing', async () => {
+  vi.useFakeTimers()
+  const { controller, deps, setLive } = setup()
+  controller.handleMessage(msg({ type: 'failed' }, { source: {} as MessageEventSource }))
+  controller.handleMessage(msg({ type: 'failed' }, { source: null }))
+  controller.handleMessage(msg({ type: 'failed' }, { origin: 'https://evil.test' }))
+  setLive({ ...binding, token: 't2' })
+  controller.handleMessage(msg({ type: 'failed' }))
+  setLive(null)
+  controller.handleMessage(msg({ type: 'failed' }))
+  expect(deps.onFailed).not.toHaveBeenCalled()
+  setLive(binding)
+  await vi.advanceTimersByTimeAsync(FRAME_READY_TIMEOUT_MS)
+  expect(deps.onTimeout).toHaveBeenCalledTimes(1)
 })
 
 test('an uncoded 400 (invalid) on the code request is reported as invalid with no code message', async () => {

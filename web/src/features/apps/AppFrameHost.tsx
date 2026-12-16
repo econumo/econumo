@@ -82,6 +82,10 @@ function FrameInstance({ src, title, visible, deps, liveBinding, onUnbound, cont
         controller.dispose()
         d().onTimeout()
       },
+      onFailed: () => {
+        controller.dispose()
+        d().onFailed()
+      },
     })
     controllerRef.current = controller
     const onMessage = (event: MessageEvent) => controller.handleMessage(event)
@@ -297,6 +301,7 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
       setState('failed')
     },
     onTimeout: () => setState('timeout'),
+    onFailed: () => setState('failed'),
   }
 
   const retry = () => {

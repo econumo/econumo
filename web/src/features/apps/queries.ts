@@ -94,6 +94,10 @@ export function appHasNotifications(app: AppDto): boolean {
   return (app as Partial<AppDto>).hasNotifications === true
 }
 
+export function appOffline(app: AppDto): boolean {
+  return (app as Partial<AppDto>).offline === true
+}
+
 export const NO_APP_NOTIFICATIONS: AppNotificationListDto = { items: [], apps: {} }
 
 // A 404 is a server without the route: it has no notices to list.

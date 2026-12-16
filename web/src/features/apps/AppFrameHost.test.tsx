@@ -28,7 +28,7 @@ vi.mock('next-themes', () => ({ useTheme: () => ({ resolvedTheme: theme.resolved
 const C1 = 'a'.repeat(43)
 const app: AppDto = {
   id: 'a1', name: 'Splitter', description: '', logo: '', icon: 'apps', origin: 'https://app.test', page: '/embed', 
-  website: '', permissions: ['read'], granted: ['read'], launcherText: '', isGlobal: true, isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true }, hasNotifications: false,
+  website: '', permissions: ['read'], granted: ['read'], launcherText: '', isGlobal: true, isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true }, hasNotifications: false, offline: false,
 }
 
 interface Deferred {
@@ -428,6 +428,18 @@ test.each([
   expect(document.querySelector('iframe')).toBeNull()
   expect(screen.getByText("The app couldn't be opened.")).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+  expect(onRefusal).not.toHaveBeenCalled()
+})
+
+test('failed removes the frame and shows the failed notice with Try again', () => {
+  const { onRefusal } = renderHost()
+  spyPost()
+  fromFrame({ type: 'ready' })
+  fromFrame({ type: 'failed' })
+  expect(document.querySelector('iframe')).toBeNull()
+  expect(screen.getByText("The app couldn't be opened.")).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  expect(frameEl()).toBeInTheDocument()
   expect(onRefusal).not.toHaveBeenCalled()
 })
 

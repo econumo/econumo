@@ -43,6 +43,8 @@ export interface AppDto {
   notForServer: boolean
   notificationSettings: AppNotificationSettingsDto
   hasNotifications: boolean
+  // The manifest says the app keeps its code in the browser and serves the reset page.
+  offline: boolean
 }
 
 export interface AppNotificationSettingsDto {
