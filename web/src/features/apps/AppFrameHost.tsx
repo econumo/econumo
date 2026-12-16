@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom'
 import { useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { useTheme } from 'next-themes'
-import { onlineManager, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { issueAppCode } from '@/api/apps'
 import type { AppDto } from '@/api/dto/apps'
 import type { CurrentUserDto } from '@/api/dto/user'
@@ -16,12 +16,13 @@ import { appsIssuer, backendHost, isAiDecisionsEnabled, isAiEnabled } from '@/li
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { getSessionUserId, getToken } from '@/lib/storage'
 import { cn } from '@/lib/utils'
-import { isResetOwed, oweReset, runOwedReset, type ResetResult } from './codeReset'
+import type { ResetResult } from './codeReset'
 import type { AppRefusal } from './errors'
 import { createFrameController, type FrameBinding, type FrameController, type FrameControllerDeps } from './frameController'
 import { setLauncherOverride } from './launcherStore'
 import { appGranted, appOffline, appPermissions } from './queries'
-import { appFrameSrc, FRAME_SANDBOX, isShellOrigin, shellOrigins, USER_WAIT_MS, type AppTheme, type InitPayload } from './protocol'
+import { useFrameAttempts } from './useFrameAttempts'
+import { FRAME_SANDBOX, isShellOrigin, shellOrigins, USER_WAIT_MS, type AppTheme, type InitPayload } from './protocol'
 import { endAppsSession } from './session'
 import { useSessionSnapshot } from '@/lib/sessionSnapshot'
 
@@ -43,11 +44,6 @@ export interface AppFrameHostProps {
   holdFrame?: boolean
 }
 
-// 'failed' and 'timeout' are the app's own breaks; 'refused' is a frame Econumo
-// would not start or keep (a refused code, an invalid address, no live binding).
-type HostState = 'starting' | 'ready' | 'timeout' | 'failed' | 'refused' | 'resetting' | 'reset_failed'
-  | 'session_changed' | 'reloading' | 'gone'
-type ResetReason = 'owed' | 'auto' | 'retry' | 'settings'
 
 const PAGE_REFUSALS: readonly AppRefusal[] = ['not_approved', 'manifest_changed', 'not_found', 'not_installed', 'not_for_server']
 const APP_ROUTES_KEPT = 20
@@ -148,27 +144,11 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
     token: getToken(),
     sameOrigin: isShellOrigin(app.origin, shellOrigins()),
   }))
-  const [start] = useState((): 'owed' | 'held' | 'open' => {
-    if (appOffline(app) && onlineManager.isOnline() && isResetOwed(app.origin)) {
-      return 'owed'
-    }
-    return holdFrame ? 'held' : 'open'
-  })
-  const [frame, setFrame] = useState<FrameAttempt | null>(() => {
-    const src = start === 'open' ? appFrameSrc(app.origin, path) : null
-    return src === null ? null : { key: 0, src }
-  })
   const userCandidate = getSessionUserId() ?? user.data?.id ?? null
   const [mountUserId, setMountUserId] = useState<string | null>(userCandidate)
   if (mountUserId === null && userCandidate !== null) {
     setMountUserId(userCandidate)
   }
-  const [state, setState] = useState<HostState>(() => {
-    if (start === 'owed') {
-      return 'resetting'
-    }
-    return start === 'open' && frame === null ? 'refused' : 'starting'
-  })
   // init.ai is sent once per frame: after a cold start the user may load after
   // the frame would start, so an app that may get AI waits for it. A failed or
   // paused (offline) load, or one still retrying after USER_WAIT_MS, starts the
@@ -189,141 +169,10 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
   const controllerRef = useRef<FrameController | null>(null)
   const appRoutesRef = useRef<string[]>([])
   const openTrackedRef = useRef(false)
-  const now = { app, path, theme, language: i18n.language, mountUserId, onAppRoute, onRefusal, user: user.data, online, holdFrame, frame, state, startReset }
-  const latest = useRef(now)
-  latest.current = now
-
-  // A result counts only while its attempt is the current one: every reset,
-  // a session change and a page refusal start a new one.
-  const attemptRef = useRef(0)
-  const aliveRef = useRef(false)
-  const frameKeyRef = useRef(0)
-  // The path the frame was opened at, then wherever the address moves it.
-  const framePathRef = useRef(path)
-  const heldRef = useRef<{ anyway: boolean } | null>(start === 'held' ? { anyway: false } : null)
-  // Only online breaks of an app with offline: true count: a break offline
-  // says nothing about the cached code.
-  const breaksRef = useRef(0)
-  const openedAnywayRef = useRef(false)
-  const retryResetsRef = useRef(false)
-
-  function openFrame(anyway = false): void {
-    const current = latest.current.app
-    if (!anyway && appOffline(current) && latest.current.online && isResetOwed(current.origin)) {
-      void startReset('owed')
-      return
-    }
-    openedAnywayRef.current = anyway
-    setState('starting')
-    if (latest.current.holdFrame) {
-      heldRef.current = { anyway }
-      setFrame(null)
-      return
-    }
-    heldRef.current = null
-    let framePath = latest.current.path
-    appRoutesRef.current = []
-    if (appOffline(current) && breaksRef.current >= 2 && framePath !== current.page) {
-      framePath = current.page
-      appRoutesRef.current = [framePath]
-      latest.current.onAppRoute?.(framePath, true)
-    }
-    framePathRef.current = framePath
-    const src = appFrameSrc(mount.app.origin, framePath)
-    if (src === null) {
-      setFrame(null)
-      setState('refused')
-      return
-    }
-    frameKeyRef.current += 1
-    setFrame({ key: frameKeyRef.current, src })
-  }
-
-  function startReset(reason: ResetReason): Promise<ResetResult> {
-    controllerRef.current?.dispose()
-    heldRef.current = null
-    const takeAway = () => {
-      setFrame(null)
-      setState('resetting')
-    }
-    // The frame must be gone before the reset page clears its worker.
-    if (latest.current.frame !== null) {
-      flushSync(takeAway)
-    } else {
-      takeAway()
-    }
-    const attempt = ++attemptRef.current
-    if (latest.current.holdFrame && appRoutesRef.current.length > 0) {
-      // The routes the old frame reported under the popup would outlive it:
-      // reporting the address's own path as the app's makes the page drop them.
-      latest.current.onAppRoute?.(latest.current.path, true)
-    }
-    appRoutesRef.current = []
-    const origin = mount.app.origin
-    if (reason !== 'owed') {
-      oweReset(origin)
-    }
-    const run = runOwedReset(origin)
-    void run.then((result) => {
-      if (!aliveRef.current || attemptRef.current !== attempt) {
-        return
-      }
-      if (result === 'done') {
-        if (reason === 'auto') {
-          trackEvent(METRICS.APP_RESET, { source: 'auto' })
-        }
-        openFrame()
-      } else if (!appOffline(latest.current.app)) {
-        openFrame()
-      } else {
-        setState('reset_failed')
-      }
-    })
-    return run
-  }
-
-  function onBroken(kind: 'timeout' | 'failed'): void {
-    const current = latest.current.app
-    const repairable = appOffline(current) && latest.current.online
-    if (kind === 'failed' && appOffline(current) && !latest.current.online) {
-      oweReset(current.origin)
-    }
-    if (repairable) {
-      breaksRef.current += 1
-      if (breaksRef.current === 1 && !openedAnywayRef.current) {
-        void startReset('auto')
-        return
-      }
-    }
-    retryResetsRef.current = repairable && breaksRef.current >= 2
-    setState(kind)
-  }
-
-  useEffect(() => {
-    aliveRef.current = true
-    if (start === 'owed' && attemptRef.current === 0) {
-      void latest.current.startReset('owed')
-    }
-    return () => {
-      aliveRef.current = false
-    }
-    // Mount only; StrictMode's second run finds the reset already started.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  useEffect(() => {
-    if (!holdFrame && heldRef.current !== null) {
-      openFrame(heldRef.current.anyway)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [holdFrame])
-
-  useEffect(() => onlineManager.subscribe((isOnline) => {
-    if (!isOnline && latest.current.state === 'resetting') {
-      attemptRef.current += 1
-      setState('reset_failed')
-    }
-  }), [])
+  const attempts = useFrameAttempts({ app, path, online, holdFrame, onAppRoute, controllerRef, appRoutesRef })
+  const { frame, state } = attempts
+  const latest = useRef({ app, path, theme, language: i18n.language, mountUserId, onAppRoute, onRefusal, user: user.data, attempts })
+  latest.current = { app, path, theme, language: i18n.language, mountUserId, onAppRoute, onRefusal, user: user.data, attempts }
 
   const resetOffered = appOffline(app) && online && !mount.sameOrigin
     && state !== 'gone' && state !== 'session_changed' && state !== 'reloading'
@@ -331,7 +180,7 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
     if (!resetRef || !resetOffered) {
       return
     }
-    const reset = () => latest.current.startReset('settings')
+    const reset = () => latest.current.attempts.startReset('settings')
     resetRef.current = reset
     return () => {
       if (resetRef.current === reset) {
@@ -380,17 +229,15 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
       }
       endAppsSession(queryClient)
       controllerRef.current?.dispose()
-      attemptRef.current += 1
-      setState(reloadingRef.current ? 'reloading' : 'session_changed')
+      latest.current.attempts.endAttempt(reloadingRef.current ? 'reloading' : 'session_changed')
     }
     const removeReloadListener = onBeforeAppLockReload(() => {
       if (sessionChangedSinceMount()) {
         endAppsSession(queryClient)
       }
       controllerRef.current?.dispose()
-      attemptRef.current += 1
       reloadingRef.current = true
-      flushSync(() => setState('reloading'))
+      flushSync(() => latest.current.attempts.endAttempt('reloading'))
     })
     const unsubscribeLock = useLockStore.subscribe((s) => {
       if (s.locked) {
@@ -421,9 +268,6 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
     // is its own, and what it reported before the one rendered is stale.
     const moved = renderedPathRef.current !== path
     renderedPathRef.current = path
-    if (moved) {
-      framePathRef.current = path
-    }
     const reported = appRoutesRef.current.lastIndexOf(path)
     if (reported >= 0) {
       appRoutesRef.current = appRoutesRef.current.slice(reported + 1)
@@ -441,7 +285,7 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
       issuer: appsIssuer(),
       clientId: latest.current.app.id,
       userId: effectiveUserId() ?? '',
-      path: framePathRef.current,
+      path: latest.current.attempts.framePath(),
       language: latest.current.language,
       theme: latest.current.theme,
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -466,27 +310,18 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
         openTrackedRef.current = true
         trackEvent(METRICS.APP_OPEN, { permissions: appPermissions(latest.current.app).join(' '), global: latest.current.app.isGlobal })
       }
-      setState('ready')
+      latest.current.attempts.show('ready')
     },
     onRefusal: (refusal) => {
       if ((PAGE_REFUSALS as readonly string[]).includes(refusal)) {
-        attemptRef.current += 1
-        setState('gone')
+        latest.current.attempts.endAttempt('gone')
         latest.current.onRefusal(refusal as PageRefusal)
         return
       }
-      setState('refused')
+      latest.current.attempts.show('refused')
     },
-    onTimeout: () => onBroken('timeout'),
-    onFailed: () => onBroken('failed'),
-  }
-
-  const retry = () => {
-    if (state !== 'refused' && retryResetsRef.current) {
-      void startReset('retry')
-    } else {
-      openFrame()
-    }
+    onTimeout: () => latest.current.attempts.onBroken('timeout'),
+    onFailed: () => latest.current.attempts.onBroken('failed'),
   }
 
   if (mount.sameOrigin) {
@@ -511,8 +346,8 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
     return (
       <Notice className={className} text={t('apps.frame.resetFailed')}>
         <div className="flex flex-wrap justify-center gap-2">
-          <Button variant="outline" disabled={!online} onClick={() => void startReset('retry')}>{t('apps.frame.retry')}</Button>
-          <Button variant="outline" disabled={!online} onClick={() => openFrame(true)}>{t('apps.frame.openAnyway')}</Button>
+          <Button variant="outline" disabled={!online} onClick={attempts.retry}>{t('apps.frame.retry')}</Button>
+          <Button variant="outline" disabled={!online} onClick={() => attempts.openFrame(true)}>{t('apps.frame.openAnyway')}</Button>
         </div>
       </Notice>
     )
@@ -520,7 +355,7 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
   if (state === 'failed' || state === 'timeout' || state === 'refused') {
     return (
       <Notice className={className} text={t(state === 'timeout' ? 'apps.frame.timeout' : 'apps.frame.failed')}>
-        <Button variant="outline" disabled={!online} onClick={retry}>{t('apps.frame.retry')}</Button>
+        <Button variant="outline" disabled={!online} onClick={attempts.retry}>{t('apps.frame.retry')}</Button>
       </Notice>
     )
   }
@@ -540,7 +375,7 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
         visible={state === 'ready'}
         deps={deps}
         liveBinding={liveBinding}
-        onUnbound={() => setState('refused')}
+        onUnbound={() => attempts.show('refused')}
         controllerRef={controllerRef}
       />
       {state === 'starting' && (
@@ -550,11 +385,6 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
       )}
     </div>
   )
-}
-
-interface FrameAttempt {
-  key: number
-  src: string
 }
 
 function samePermissions(a: readonly string[], b: readonly string[]): boolean {
