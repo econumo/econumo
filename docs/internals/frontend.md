@@ -21,7 +21,9 @@ components with `pnpm dlx shadcn add`. Lint is oxlint, tests are vitest.
 - **The localStorage query cache** (`econumo.query-cache`, `web/src/lib/queryPersist.ts`) is
   written without any query's error or failure reason (they carry the request headers,
   the token among them). A snapshot over the browser's quota (about 5 MB on Safari) is
-  written without its largest queries, one at a time, until it fits. The Vue app's
+  written without its largest queries until it fits, the lists the shell waits for
+  (`useIsFullyLoaded`) and the app list last, and is marked `truncated`; a restore then
+  prefers the complete IndexedDB copy of the same write. The Vue app's
   `store/*` keys are removed at start (`legacyStorage.ts`): its transaction copy alone
   filled Safari's quota.
 - **Transactions live in IndexedDB**, not the localStorage query cache: database `econumo`

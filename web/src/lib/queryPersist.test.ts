@@ -106,7 +106,7 @@ describe('restoring the stored transactions', () => {
   const bucket = (accountId: string, ids: string[]): Bucket =>
     ({ accountId, revision: 1, items: ids.map((id) => row(id, accountId)), authors: [fixtureOwner] }) as Bucket
 
-  function snapshot(data: { user?: unknown; accounts?: unknown }, timestamp = Date.now()) {
+  function snapshot(data: Record<string, unknown>, timestamp = Date.now()) {
     const queries = Object.entries(data).map(([key, value]) => ({
       queryKey: [key],
       queryHash: hashKey([key]),
@@ -207,6 +207,30 @@ describe('restoring the stored transactions', () => {
     expect(restored!.clientState.queries.map((q) => q.queryKey)).toEqual([['user'], ['accounts'], ['transactions']])
     // filtered by the copy's accounts, like a localStorage snapshot
     expect((await restoredTransactions())?.data.map((t) => t.id)).toEqual(['t1'])
+  })
+
+  it('passes over a snapshot cut down to fit for the complete IndexedDB copy of the same write', async () => {
+    await putBuckets(fixtureUser.id, [bucket('a1', ['t1'])])
+    snapshot({ user: fixtureUser, accounts: fixtureAccounts, payees: [{ id: 'p1', name: 'Corner Coffee' }] }, 1_000_000)
+    const full = JSON.parse(localStorage.getItem(QUERY_CACHE_KEY)!) as { clientState: { queries: { queryKey: unknown[] }[] } }
+    await putSnapshot(fixtureUser.id, full)
+    localStorage.setItem(QUERY_CACHE_KEY, JSON.stringify({
+      ...full, truncated: true, clientState: { ...full.clientState, queries: full.clientState.queries.filter((q) => q.queryKey[0] !== 'payees') },
+    }))
+    const restored = await createPersistOptions().persister.restoreClient()
+    expect(restored!.clientState.queries.map((q) => q.queryKey[0])).toContain('payees')
+  })
+
+  it('keeps a cut-down snapshot newer than the IndexedDB copy', async () => {
+    await putBuckets(fixtureUser.id, [bucket('a1', ['t1'])])
+    snapshot({ user: fixtureUser, accounts: fixtureAccounts, payees: [{ id: 'p1', name: 'Corner Coffee' }] }, 1_000_000)
+    const full = JSON.parse(localStorage.getItem(QUERY_CACHE_KEY)!) as { timestamp: number; clientState: { queries: { queryKey: unknown[] }[] } }
+    await putSnapshot(fixtureUser.id, full)
+    localStorage.setItem(QUERY_CACHE_KEY, JSON.stringify({
+      ...full, timestamp: 2_000_000, truncated: true, clientState: { ...full.clientState, queries: full.clientState.queries.filter((q) => q.queryKey[0] !== 'payees') },
+    }))
+    const restored = await createPersistOptions().persister.restoreClient()
+    expect(restored!.clientState.queries.map((q) => q.queryKey[0])).not.toContain('payees')
   })
 
   it('ignores an IndexedDB copy of another release', async () => {
@@ -639,6 +663,24 @@ describe('a snapshot larger than the storage allows', () => {
     await persist(client)
     await waitFor(() => expect(stored()).not.toBeNull())
     expect(roots()).toEqual(['apps'])
+  })
+
+  it('leaves out other queries before the lists the shell waits for, even larger ones', async () => {
+    const client = new QueryClient()
+    client.setQueryData(['payees'], Array.from({ length: 600 }, (_, i) => ({ id: 'p' + i, name: 'Corner Coffee and Bakery' })))
+    client.setQueryData(['budget', '2026-12'], Array.from({ length: 700 }, (_, i) => ({ id: 'e' + i, name: 'Groceries and household' })))
+    await persist(client)
+    await waitFor(() => expect(stored()).not.toBeNull())
+    expect(roots()).toEqual(['payees'])
+  })
+
+  it('marks a snapshot it cut down', async () => {
+    const client = new QueryClient()
+    client.setQueryData(['user'], fixtureUser)
+    client.setQueryData(['payees'], Array.from({ length: 2_000 }, (_, i) => ({ id: 'p' + i, name: 'Corner Coffee and Bakery' })))
+    await persist(client)
+    await waitFor(() => expect(stored()).not.toBeNull())
+    expect((stored() as unknown as { truncated?: boolean }).truncated).toBe(true)
   })
 
   it('any other storage error writes nothing and is not retried', async () => {

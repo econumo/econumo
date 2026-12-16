@@ -161,8 +161,11 @@ function withTransactionRestore(inner: Persister, maxAge: number, buster: string
       // a snapshot of another release must contribute nothing: response shapes may differ
       const ofThisRelease = (c: PersistedClient | undefined) => (c?.timestamp && c.buster === buster ? c : undefined)
       // the copy beside the buckets stands in when localStorage lost its own
-      const usable = ofThisRelease(snapshot)
-        ?? (stored?.userId === owner ? ofThisRelease(stored.snapshot as PersistedClient | undefined) : undefined)
+      const local = ofThisRelease(snapshot) as TruncatedClient | undefined
+      const copy = stored?.userId === owner ? ofThisRelease(stored.snapshot as PersistedClient | undefined) : undefined
+      // A snapshot cut down to fit localStorage may lack a list the shell waits
+      // for; the IndexedDB copy of the same write holds all of it.
+      const usable = local?.truncated && copy && copy.timestamp >= local.timestamp ? copy : (local ?? copy)
       const seed = loadSeed(usable, owner, stored)
       if (!seed) {
         return snapshot
@@ -234,27 +237,64 @@ function isQuotaError(error: unknown): boolean {
     && (error.name === 'QuotaExceededError' || error.name === 'NS_ERROR_DOM_QUOTA_REACHED')
 }
 
+// What the shell waits for before it shows anything (useIsFullyLoaded in
+// ApplicationLayout), and the launcher's list: left out only when nothing else is.
+const KEPT_LAST: ReadonlySet<unknown> = new Set([
+  queryKeys.accounts, queryKeys.folders, queryKeys.categories, queryKeys.payees, queryKeys.tags,
+  queryKeys.currencies, queryKeys.currencyRates, queryKeys.user, queryKeys.budgets, queryKeys.apps,
+].map((key) => key[0]))
+const MAX_SHRINKS = 8
+
+type TruncatedClient = PersistedClient & { truncated?: true }
+
+// The order in which a snapshot's queries are left out, measured once on what
+// is actually written (fencedForWrite trims the apps list).
+const shrinkOrders = new WeakMap<PersistedClient, { order: string[]; sizes: Map<string, number> }>()
+
+function shrinkOrderOf(client: PersistedClient): { order: string[]; sizes: Map<string, number> } {
+  const known = shrinkOrders.get(client)
+  if (known) {
+    return known
+  }
+  const written = new Map(fencedForWrite(client).clientState.queries.map((q) => [q.queryHash, JSON.stringify(q).length]))
+  const keptLast = new Set(client.clientState.queries.filter((q) => KEPT_LAST.has(q.queryKey[0])).map((q) => q.queryHash))
+  const sizes = new Map(client.clientState.queries.map((q) => [q.queryHash, written.get(q.queryHash) ?? 0]))
+  const order = [...sizes.keys()].sort((a, b) =>
+    Number(keptLast.has(a)) - Number(keptLast.has(b)) || (sizes.get(b) ?? 0) - (sizes.get(a) ?? 0))
+  return { order, sizes }
+}
+
 // Safari keeps about 5 MB of localStorage per site. A snapshot that does not
-// fit is written without its largest queries rather than not at all.
+// fit is written without its largest queries rather than not at all; each pass
+// leaves out at least a quarter of what remains, so it takes a few passes.
 function shrinkOnQuota({ persistedClient, error, errorCount }: { persistedClient: PersistedClient; error: Error; errorCount: number }): PersistedClient | undefined {
   const queries = persistedClient.clientState.queries
-  if (!isQuotaError(error) || queries.length === 0) {
+  if (!isQuotaError(error) || errorCount > MAX_SHRINKS || queries.length === 0) {
     console.warn('The query cache could not be stored', error)
     return undefined
   }
   if (errorCount === 1) {
     console.warn('The query cache does not fit in storage; its largest queries are left out', error)
   }
-  let largest = 0
-  let largestSize = -1
-  queries.forEach((q, i) => {
-    const size = JSON.stringify(q.state.data ?? null).length
-    if (size > largestSize) {
-      largest = i
-      largestSize = size
+  const plan = shrinkOrderOf(persistedClient)
+  const present = new Set(queries.map((q) => q.queryHash))
+  const remaining = plan.order.filter((hash) => present.has(hash))
+  const total = remaining.reduce((sum, hash) => sum + (plan.sizes.get(hash) ?? 0), 0)
+  const dropped = new Set<string>()
+  let freed = 0
+  for (const hash of remaining) {
+    if (dropped.size > 0 && freed * 4 >= total) {
+      break
     }
-  })
-  const next = { ...persistedClient, clientState: { ...persistedClient.clientState, queries: queries.filter((_, i) => i !== largest) } }
+    dropped.add(hash)
+    freed += plan.sizes.get(hash) ?? 0
+  }
+  const next: TruncatedClient = {
+    ...persistedClient,
+    truncated: true,
+    clientState: { ...persistedClient.clientState, queries: queries.filter((q) => !dropped.has(q.queryHash)) },
+  }
+  shrinkOrders.set(next, plan)
   const queued = queuedSessions.get(persistedClient)
   if (queued) {
     queuedSessions.set(next, queued)
