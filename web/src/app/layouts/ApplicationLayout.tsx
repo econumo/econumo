@@ -235,8 +235,12 @@ export function ApplicationLayout() {
     // cross-site POST callback gets one 130px short for the window's whole
     // lifetime (a reload and a rotation both keep it; only a relaunch clears
     // it). dvh tracked the real viewport in both states.
+    // `relative` here and on both scrollers: an absolute descendant with no
+    // positioned ancestor (an sr-only text far down the account list) escapes
+    // overflow-hidden, and iOS WebKit lets it stretch the document, which then
+    // scrolls below the footer.
     <div
-      className={`flex h-dvh flex-col overflow-hidden pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] ${showWorkspace ? '' : 'bg-sidebar'}`}
+      className={`relative flex h-dvh flex-col overflow-hidden pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] ${showWorkspace ? '' : 'bg-sidebar'}`}
       data-surface={showWorkspace ? undefined : 'sidebar'}
     >
       <TopBanner installHidden={!onboarded} />
@@ -250,7 +254,7 @@ export function ApplicationLayout() {
             {user && !isCompact ? topRow : null}
 
             {isFullyLoaded || hasLoadedOnce.current ? (
-              <div ref={sidebarScrollRef} className="flex-1 overflow-y-auto scrollbar-none">
+              <div ref={sidebarScrollRef} className="relative flex-1 overflow-y-auto scrollbar-none">
                 {user && isCompact ? topRow : null}
                 {rail ? (
                   <div className="flex flex-col items-center gap-1 py-1">
@@ -391,7 +395,7 @@ export function ApplicationLayout() {
         ) : null}
 
         {showWorkspace ? (
-          <main className="min-w-0 flex-1 overflow-y-auto" data-testid="workspace">
+          <main className="relative min-w-0 flex-1 overflow-y-auto" data-testid="workspace">
             <Outlet />
           </main>
         ) : null}
