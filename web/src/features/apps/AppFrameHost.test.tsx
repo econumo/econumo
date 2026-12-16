@@ -14,7 +14,7 @@ import { METRICS, trackEvent } from '@/lib/metrics'
 import { setToken } from '@/lib/storage'
 import { AppFrameHost, type AppFrameHostProps } from './AppFrameHost'
 import { useLauncherOverrides } from './launcherStore'
-import { isResetOwed, oweReset, resetCodeResetForTests, RESET_TIMEOUT_MS, type ResetResult } from './codeReset'
+import { isResetOwed, oweReset, resetCodeResetForTests, RESET_OPEN_ATTEMPTS, RESET_TIMEOUT_MS, type ResetResult } from './codeReset'
 import { FRAME_READY_TIMEOUT_MS, FRAME_SANDBOX, USER_WAIT_MS } from './protocol'
 
 vi.mock('@/api/apps', () => ({ issueAppCode: vi.fn() }))
@@ -103,6 +103,8 @@ function renderHost(props: Partial<AppFrameHostProps> = {}, opts: { strict?: boo
 }
 
 const RESET_SRC = 'https://app.test/.well-known/econumo-reset.html'
+const REQUESTED = 'econumo-app-reset:https://app.test'
+const FAILURES = 'econumo-app-reset-failures:https://app.test'
 
 function frameEl(): HTMLIFrameElement {
   return document.querySelector<HTMLIFrameElement>(`iframe:not([src="${RESET_SRC}"])`)!
@@ -1046,6 +1048,56 @@ describe('code reset', () => {
       expect(screen.queryByText(RESET_FAILED)).toBeNull()
       expect(appFrame()).not.toBeNull()
     })
+
+    test('Try again after a failed reset runs the same owed request again', async () => {
+      vi.useFakeTimers()
+      renderHost({ app: cached })
+      fromFrame({ type: 'failed' })
+      const owed = localStorage.getItem(REQUESTED)
+      expect(owed).toBeTruthy()
+      await failReset()
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+      expect(localStorage.getItem(REQUESTED)).toBe(owed)
+      await failReset()
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+      expect(localStorage.getItem(REQUESTED)).toBe(owed)
+      expect(localStorage.getItem(FAILURES)).toBe(`${owed} 2`)
+    })
+  })
+
+  describe('a reset that failed RESET_OPEN_ATTEMPTS times', () => {
+    function failedOften(): void {
+      oweReset('https://app.test')
+      localStorage.setItem(FAILURES, `${localStorage.getItem(REQUESTED)} ${RESET_OPEN_ATTEMPTS}`)
+    }
+
+    test('the app\'s frame mounts at once, without a reset frame or a notice, and the reset stays owed', () => {
+      failedOften()
+      renderHost({ app: cached, path: '/x' })
+      expect(appFrame()!.getAttribute('src')).toBe('https://app.test/x')
+      expect(resetFrames()).toHaveLength(0)
+      expect(screen.queryByText(RESET_FAILED)).toBeNull()
+      expect(isResetOwed('https://app.test')).toBe(true)
+    })
+
+    test('its break still starts the automatic reset', async () => {
+      failedOften()
+      renderHost({ app: cached, path: '/x' })
+      fromFrame({ type: 'failed' })
+      expect(appFrame()).toBeNull()
+      await answerReset()
+      expect(isResetOwed('https://app.test')).toBe(false)
+      expect(appFrame()!.getAttribute('src')).toBe('https://app.test/x')
+      expect(resets()).toBe(1)
+    })
+
+    test('a request after the count was reached waits for its reset again', () => {
+      failedOften()
+      oweReset('https://app.test')
+      renderHost({ app: cached })
+      expect(appFrame()).toBeNull()
+      expect(resetFrames()).toHaveLength(1)
+    })
   })
 
   test('unmounting during a reset changes no state', async () => {
@@ -1168,6 +1220,25 @@ describe('code reset', () => {
       expect(appFrame()!.getAttribute('src')).toBe('https://app.test/c')
       expect(initOf(readyNow())).toMatchObject({ path: '/c' })
       expect(resets()).toBe(0)
+    })
+
+    test('after two breaks it reopens at the address\'s path, and the next break shows the notice', async () => {
+      vi.useFakeTimers()
+      const ref = newRef()
+      const { rerender } = renderHost({ app: cached, resetRef: ref, path: '/x' })
+      fromFrame({ type: 'failed' })
+      await answerReset()
+      fromFrame({ type: 'failed' })
+      expect(screen.getByText("The app couldn't be opened.")).toBeInTheDocument()
+      rerender({ path: '/y' })
+      act(() => {
+        void ref.current!()
+      })
+      await answerReset()
+      expect(appFrame()!.getAttribute('src')).toBe('https://app.test/y')
+      fromFrame({ type: 'failed' })
+      expect(resetFrames()).toHaveLength(0)
+      expect(screen.getByText("The app couldn't be opened.")).toBeInTheDocument()
     })
 
     test('a call resolves with its own result after the host was unmounted', async () => {

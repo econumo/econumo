@@ -3,6 +3,8 @@ import { FRAME_SANDBOX, isCanonicalAppOrigin, isShellOrigin, shellOrigins } from
 
 export const RESET_TIMEOUT_MS = 10_000
 export const RESET_LOCK_TIMEOUT_MS = 15_000
+// A reset page that never answers in the browser must not delay every open for good.
+export const RESET_OPEN_ATTEMPTS = 3
 // A worker may have been registering while the page cleared; one more pass catches it.
 const RETRY_DELAY_MS = 500
 
@@ -10,7 +12,8 @@ export type ResetResult = 'done' | 'failed'
 
 const requestedKey = (origin: string) => `econumo-app-reset:${origin}`
 const completedKey = (origin: string) => `econumo-app-reset-done:${origin}`
-const lockName = (origin: string) => `econumo-app-reset:${origin}`
+const failuresKey = (origin: string) => `econumo-app-reset-failures:${origin}`
+const lockName =(origin: string) => `econumo-app-reset:${origin}`
 
 // Stands in for localStorage when it cannot be written: a reset is then
 // neither kept past this page nor seen by other tabs.
@@ -50,6 +53,17 @@ export function oweReset(origin: string): void {
 
 export function isResetOwed(origin: string): boolean {
   return owedId(origin) !== null
+}
+
+/** Whether an open waits for the owed reset first: not once the owed id has failed RESET_OPEN_ATTEMPTS times. */
+export function resetBeforeOpen(origin: string): boolean {
+  const id = owedId(origin)
+  return id !== null && failures(origin, id) < RESET_OPEN_ATTEMPTS
+}
+
+function failures(origin: string, id: string): number {
+  const parts = (read(failuresKey(origin)) ?? '').split(' ')
+  return parts.length === 2 && parts[0] === id && /^\d+$/.test(parts[1]) ? Number(parts[1]) : 0
 }
 
 /** Clears what is owed, in one tab at a time; 'done' at once when nothing is. Never rejects. */
@@ -107,6 +121,10 @@ async function clearOwed(origin: string): Promise<ResetResult> {
       return 'done'
     }
     if (!(await resetOnce(origin, id))) {
+      // Without a connection the page could not load: that says nothing about the page.
+      if (typeof navigator === 'undefined' || navigator.onLine !== false) {
+        write(failuresKey(origin), `${id} ${failures(origin, id) + 1}`)
+      }
       return 'failed'
     }
     // Only the id this frame cleared: a newer request stays owed.

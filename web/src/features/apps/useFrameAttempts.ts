@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom'
 import { onlineManager } from '@tanstack/react-query'
 import type { AppDto } from '@/api/dto/apps'
 import { METRICS, trackEvent } from '@/lib/metrics'
-import { isResetOwed, oweReset, runOwedReset, type ResetResult } from './codeReset'
+import { isResetOwed, oweReset, resetBeforeOpen, runOwedReset, type ResetResult } from './codeReset'
 import type { FrameController } from './frameController'
 import { appOffline } from './queries'
 import { appFrameSrc } from './protocol'
@@ -50,7 +50,7 @@ export function useFrameAttempts(input: FrameAttemptsInput): FrameAttempts {
   const { app, path, holdFrame, controllerRef, appRoutesRef } = input
   const [origin] = useState(app.origin)
   const [start] = useState((): 'owed' | 'held' | 'open' => {
-    if (appOffline(app) && onlineManager.isOnline() && isResetOwed(app.origin)) {
+    if (appOffline(app) && onlineManager.isOnline() && resetBeforeOpen(app.origin)) {
       return 'owed'
     }
     return holdFrame ? 'held' : 'open'
@@ -86,7 +86,7 @@ export function useFrameAttempts(input: FrameAttemptsInput): FrameAttempts {
 
   function openFrame(anyway = false): void {
     const current = latest.current.app
-    if (!anyway && appOffline(current) && latest.current.online && isResetOwed(current.origin)) {
+    if (!anyway && appOffline(current) && latest.current.online && resetBeforeOpen(current.origin)) {
       void startReset('owed')
       return
     }
@@ -137,7 +137,12 @@ export function useFrameAttempts(input: FrameAttemptsInput): FrameAttempts {
       latest.current.onAppRoute?.(latest.current.path, true)
     }
     appRoutesRef.current = []
-    if (reason !== 'owed') {
+    if (reason === 'settings') {
+      // Reset app reopens at the address's path; a break after it is broken again.
+      breaksRef.current = Math.min(breaksRef.current, 1)
+    }
+    // A new id for every Try again would start the count of failed runs over.
+    if (reason !== 'owed' && !(reason === 'retry' && isResetOwed(origin))) {
       oweReset(origin)
     }
     const run = runOwedReset(origin)

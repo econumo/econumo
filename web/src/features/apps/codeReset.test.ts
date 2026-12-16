@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { isResetOwed, oweReset, resetCodeResetForTests, RESET_LOCK_TIMEOUT_MS, RESET_TIMEOUT_MS, runOwedReset, type ResetResult } from './codeReset'
+import { isResetOwed, oweReset, resetBeforeOpen, resetCodeResetForTests, RESET_LOCK_TIMEOUT_MS, RESET_OPEN_ATTEMPTS, RESET_TIMEOUT_MS, runOwedReset, type ResetResult } from './codeReset'
 import { backendHost, clearBackendHost, selfHosted } from '@/lib/config'
 import { FRAME_SANDBOX } from './protocol'
 
 const ORIGIN = 'https://app.test'
 const REQUESTED = `econumo-app-reset:${ORIGIN}`
 const COMPLETED = `econumo-app-reset-done:${ORIGIN}`
+const FAILURES = `econumo-app-reset-failures:${ORIGIN}`
 
 type LockMode = 'grant' | 'never' | 'reject'
 
@@ -543,5 +544,95 @@ describe('storage that cannot be written', () => {
     await settle()
     expect(state.result).toBe('done')
     expect(isResetOwed(ORIGIN)).toBe(false)
+  })
+})
+
+describe('failed runs of one request', () => {
+  async function failOnce(): Promise<void> {
+    const state = track(runOwedReset(ORIGIN))
+    await settle()
+    await vi.advanceTimersByTimeAsync(RESET_TIMEOUT_MS)
+    expect(state.result).toBe('failed')
+  }
+
+  test('three failed runs stop the reset before an open, and the reset stays owed', async () => {
+    expect(RESET_OPEN_ATTEMPTS).toBe(3)
+    expect(resetBeforeOpen(ORIGIN)).toBe(false)
+    oweReset(ORIGIN)
+    expect(resetBeforeOpen(ORIGIN)).toBe(true)
+    await failOnce()
+    await failOnce()
+    expect(resetBeforeOpen(ORIGIN)).toBe(true)
+    await failOnce()
+    expect(localStorage.getItem(FAILURES)).toBe(`${localStorage.getItem(REQUESTED)} 3`)
+    expect(resetBeforeOpen(ORIGIN)).toBe(false)
+    expect(isResetOwed(ORIGIN)).toBe(true)
+  })
+
+  test('a new request counts from nothing again', async () => {
+    oweReset(ORIGIN)
+    await failOnce()
+    await failOnce()
+    await failOnce()
+    expect(resetBeforeOpen(ORIGIN)).toBe(false)
+    oweReset(ORIGIN)
+    expect(resetBeforeOpen(ORIGIN)).toBe(true)
+  })
+
+  test('a failure without a connection does not count', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    oweReset(ORIGIN)
+    await failOnce()
+    await failOnce()
+    await failOnce()
+    expect(localStorage.getItem(FAILURES)).toBeNull()
+    expect(resetBeforeOpen(ORIGIN)).toBe(true)
+  })
+
+  test('a lock wait given up does not count', async () => {
+    define(navigator, 'locks', fakeLocks('never'))
+    oweReset(ORIGIN)
+    for (let i = 0; i < 3; i++) {
+      const state = track(runOwedReset(ORIGIN))
+      await vi.advanceTimersByTimeAsync(RESET_LOCK_TIMEOUT_MS)
+      expect(state.result).toBe('failed')
+    }
+    expect(localStorage.getItem(FAILURES)).toBeNull()
+    expect(resetBeforeOpen(ORIGIN)).toBe(true)
+  })
+
+  test.each([
+    ['garbage', 'garbage'],
+    ['no count', 'ID'],
+    ['a count that is no number', 'ID x'],
+    ['a negative count', 'ID -5'],
+    ['another id', 'other-id 9'],
+  ])('%s reads as no failure', (_, value) => {
+    oweReset(ORIGIN)
+    localStorage.setItem(FAILURES, value.replace('ID', localStorage.getItem(REQUESTED)!))
+    expect(resetBeforeOpen(ORIGIN)).toBe(true)
+  })
+
+  test('a malformed value is replaced by a count of one', async () => {
+    oweReset(ORIGIN)
+    localStorage.setItem(FAILURES, 'garbage')
+    await failOnce()
+    expect(localStorage.getItem(FAILURES)).toBe(`${localStorage.getItem(REQUESTED)} 1`)
+  })
+
+  test('the count holds in memory when localStorage throws', async () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('denied', 'SecurityError')
+    })
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('denied', 'SecurityError')
+    })
+    oweReset(ORIGIN)
+    await failOnce()
+    await failOnce()
+    expect(resetBeforeOpen(ORIGIN)).toBe(true)
+    await failOnce()
+    expect(resetBeforeOpen(ORIGIN)).toBe(false)
+    expect(isResetOwed(ORIGIN)).toBe(true)
   })
 })
