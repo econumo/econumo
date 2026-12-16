@@ -6291,12 +6291,51 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       shows the app's "open this inside Econumo" state (the reference client's
       `init` rejects with `not_in_econumo`).
 - [ ] An app page that never answers shows "The app didn't respond." with Try
-      again after about 10 seconds; Try again starts it over. The same happens
+      again after about 10 seconds (for an app with `offline: true` online, only after
+      the reset below); Try again starts it over. The same happens
       about 10 seconds after an open app's frame goes to a page that never
       answers (for example a server error page after the app reloaded itself).
 - [ ] An open app stays open when a later refresh of the apps list fails (for
       example a short network drop); an app page whose list never loaded shows
       "Your apps couldn't be loaded." with Try again.
+
+The next items need an app with `"offline": true` in its manifest that keeps its code with a
+service worker and serves the reset page (`docs/apps.md`, "Keeping the app's code in the
+browser"), for example Checklists from `econumo-apps` as a production build. Open it twice
+first, so its code comes from the worker. DevTools > Application shows the app origin's
+service workers and Cache Storage.
+
+- [ ] 📱 Reset app: the app's settings popup has a "Reset app" button with the hint
+      "Downloads the app again. Changes you have not saved in the app are lost. Nothing in
+      your account is deleted." under it, only for an allowed app with `offline: true`
+      (not for an app without it, not for an app not allowed yet). It is greyed out
+      offline. Pressed over the app, the app goes away at once, "The app was reset." shows,
+      and once the popup is closed the app loads again at the page it was on and works.
+      With a permission switched in the same popup, the app starts once, after the popup
+      closes, with the new permission. From Settings > Apps the same button shows the same
+      message and opens nothing. Afterwards the app origin has its worker and cache again.
+- [ ] 📱 An app that never starts repairs itself: put a build into the app's cache that
+      never says `ready` (or posts `failed`); opening the app shows the loader for about
+      10 seconds, then the app opens from the network, working, with no notice. When it
+      breaks a second time in the same visit the notice shows ("The app didn't respond." or
+      "The app couldn't be opened."), and Try again resets once more and opens the app's
+      first page.
+- [ ] 📱 Reset failure: with the app's server stopped, Reset app over the app shows "Could
+      not reset the app. Check your connection and try again." after about 10 seconds: in
+      the popup as text alone, and after the popup is closed in the app's place with Try
+      again and Open anyway (both greyed out offline). Open anyway opens the app with the
+      code the browser holds; the reset is still owed. With the server started again, the
+      next open (or Try again) runs the reset first, then the app opens working. A tab
+      closed during a reset finishes it on the app's next open.
+- [ ] An app open in a second tab keeps working while Reset app runs in the first: it stays
+      on its page, nothing reloads, and it can still save. The first tab's app loads again
+      as above.
+- [ ] 📱 Clear the cache and reload (Settings) with the app closed: the next open of the app
+      runs the reset first (a short loader), then the app opens working, and its worker is
+      registered again. An app already open in another tab is left alone.
+- [ ] Uninstall an app with `offline: true` (Settings > Apps or Connected apps): the app
+      origin's service worker and Cache Storage are gone (best effort; nothing shows to
+      the user).
 
 ## 12e. App activity
 

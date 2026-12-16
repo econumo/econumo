@@ -42,7 +42,8 @@ components with `pnpm dlx shadcn add`. Lint is oxlint, tests are vitest.
   PIN or pattern, frontend only, never sent to the server, no biometrics. The gate is in
   `RequireAuth`, which renders `LockScreen` instead of its outlet. Hidden in desktop mode:
   no Settings row, its route goes home, and a stored lock is ignored.
-- **Embedded apps** (`web/src/features/apps`): see `embedded-apps.md`, section SPA.
+- **Embedded apps** (`web/src/features/apps`): see `embedded-apps.md`, sections SPA and Code
+  reset (the apps' own code caches, owed resets in `localStorage`, Reset app).
 - **Onboarding / Getting started** (`web/src/features/onboarding`, `internal/onboarding`, specs
   `2026-11-01-onboarding-day-0-design.md`, `2026-12-09-onboarding-notifications-design.md`): steps
   `categories`, `accounts`, `plan`, then client-side `notifications` (phone only) and `connect` (the server still accepts

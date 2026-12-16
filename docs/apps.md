@@ -170,7 +170,8 @@ The frame is sandboxed:
   sees it. After a permission change a new frame loads at the current
   `?p=` path: what your page held in memory is gone, it gets a new `init` with the new
   `permissions`, and it calls `authorize()` again. The frame survives changes of `?p=` and
-  the settings popup otherwise.
+  the settings popup otherwise; Reset app in the popup replaces it (see
+  [Keeping the app's code in the browser](#keeping-the-apps-code-in-the-browser)).
 
 ## Messages
 
@@ -858,8 +859,9 @@ Serve [`docs/apps/econumo-reset.html`](apps/econumo-reset.html) at
 - Its title stays `Econumo app reset`. Econumo looks for it, because many single-page apps
   answer every address with their own page.
 - No service worker's scope may include `/.well-known/`: a page that a broken worker controls
-  could not be trusted to remove that worker. Econumo refuses `/.well-known/` as an app path
-  for the same reason (see [The manifest](#the-manifest)).
+  could not be trusted to remove that worker. For the same reason no path the frame opens
+  (`page`, `route`, a notification's path) may be `/.well-known` or lie under it; `logo` may
+  (see [The manifest](#the-manifest)).
 
 The page does nothing until its parent posts `{econumo: 1, type: "reset", id}`. Then it
 unregisters every service worker of the origin, deletes every Cache Storage cache, checks that
@@ -922,23 +924,28 @@ manifest applies either way.
 |---|---|---|
 | 1. New build | every open | nothing on Econumo's side: the worker's `update()` finds the new build and installs it whole |
 | 2. Self-repair | online, the app says no `ready` in time, or posts `failed` | Econumo removes the frame, runs the reset page and opens the app once more at the same path, once each time the app is opened. A second failure shows the error notice; its Try again resets again and opens the manifest's `page` |
-| 3. Reset app | the user presses Reset app in the app's settings popup (online only) | Econumo runs the reset page and opens the app again in that tab |
+| 3. Reset app | the user presses Reset app in the app's settings popup, over the app or from Settings > Apps (online only) | Econumo runs the reset page and says when it is done. Over the app it takes the frame away at once and opens the app again in that tab once the popup is closed |
 | 4. Clear the cache and reload | the user runs it from Settings | Econumo marks every listed app with `offline: true`; each is reset on its next online open |
 | 5. Kill switch | the app's operator | the app's server serves a worker that removes the caches and itself (below) |
 
 - A reset never runs the app's code and never waits for it: that code may be what is broken.
 - A reset that could not finish (the tab was closed, the reset page did not answer) runs
   before the app next opens in that browser, also after the user signed out and in again.
-- When the reset page gives no `ok: true` within 10 seconds, the user sees "Could not reset
-  the app" with Try again and Open anyway. Open anyway opens the app with whatever code the
-  browser holds (after a second failure, at the manifest's `page`); the reset is still done
-  before the next open.
+  So does a `failed` posted while the browser is offline: the reset runs the next time the
+  app is opened online.
+- One reset of an origin runs at a time in a browser: a reset first waits up to 15 seconds
+  for one another tab is running. When the reset page then gives no `ok: true` within 10
+  seconds, the frame's place shows "Could not reset the app" with Try again and Open anyway.
+  Open anyway opens the app with whatever code the browser holds (after a second failure, at
+  the manifest's `page`); the reset is still done before the next open. In the settings
+  popup a failure shows the text alone.
 - A frame already running is left alone, in other tabs too; only Reset app replaces the frame
   in its own tab. Its worker, without a cache, answers from the network, so it cannot bring
   the broken build back. A frame left open over a deploy and a reset can miss a lazy chunk it
   had not loaded yet, as after any deploy without a code cache: post `failed` then.
 - Uninstalling an app with `offline: true` also resets it, best effort.
 - Without `offline: true`, a missing `ready` and `failed` show the error notice only.
+- An app at Econumo's own origin has no reset.
 
 ### The kill switch
 

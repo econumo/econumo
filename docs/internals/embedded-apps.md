@@ -261,3 +261,73 @@ migration `20261218000000`; guide `docs/apps.md` Notifications):
   refusals map by `appRefusalOf`, never by message. Every session end runs `endAppsSession` (and `endAuditSession` for the audit page);
   a session change in another tab is final for an open app view (notice with Reload, or the
   app lock's reload).
+
+## Code reset
+
+An app that keeps its code in the browser (a service worker and Cache Storage on its origin)
+declares `offline: true`, and Econumo can clear that code through the app's reset page
+without running any of it (spec `2026-12-15-embedded-apps-offline-design.md`, plan
+`2026-12-15-app-reset.md`; guide `docs/apps.md` "Keeping the app's code in the browser").
+
+- Server (`internal/authserver/manifest_fetch.go`, `model/app.go`): a manifest saying
+  `offline: true` makes the fetcher also GET `<origin>/.well-known/econumo-reset.html`
+  (`model.AppResetPath`) next to the logo, with the policy's own client but no redirect
+  followed. A definite miss (any status but 200, 408, 429 and 5xx, every 3xx included; a media
+  type other than `text/html`; over 64 KB; no `Econumo app reset` title) stores the manifest
+  with `offline` false. No answer, 408, 429 or 5xx sets `FetchedApp.OfflineUnknown`, which
+  `storedApp` resolves in one place: the value held for the same origin, else false. `offline`
+  is not a permission: a change of it alone keeps approvals and tokens. Served as
+  `AppView.offline`. Frame paths (`page`, a notification's path) go through
+  `ValidAppFramePath`, which also refuses `/.well-known` and anything under it once or twice
+  percent-decoded; `logo` does not.
+- `codeReset.ts`: a reset is owed while two `localStorage` keys per origin differ,
+  `econumo-app-reset:<origin>` (the id last requested, a UUID) and
+  `econumo-app-reset-done:<origin>` (the id last completed). `oweReset` writes a new request;
+  a run writes only the id its frame cleared, so a request made meanwhile is never lost.
+  `runOwedReset` joins a run in progress in this tab, takes the Web Lock
+  `econumo-app-reset:<origin>` (given up after 15 s, `RESET_LOCK_TIMEOUT_MS`), re-reads the
+  ids before every frame and before `done`, and inserts a hidden frame of the reset page with
+  the app sandbox; the answer counts only from that frame's window, origin and id, within
+  10 s (`RESET_TIMEOUT_MS`); one `ok: false` gets one retry after 500 ms. It refuses a
+  non-canonical or shell origin. The keys name an origin, never a user: they survive sign-out
+  and Clear the cache and reload. Without writable storage the ids live in memory for the page.
+- A reset leaves working frames alone, in every tab: only Reset app replaces the frame in its
+  own tab. The worker of a frame that survives answers from the network without its cache,
+  and the app's page asks it to refill its own build on every open.
+- The host (`AppFrameHost.tsx`, attempts in `useFrameAttempts.ts`): every reset goes through
+  `startReset(reason)`, which disposes the controller, takes the frame away (`flushSync`, so
+  the iframe is gone before the reset page runs), raises the attempt number, owes a reset
+  (every reason but `owed`) and runs it; a result counts only for the current attempt of a
+  mounted host. Session changes, the app lock's reload, a page refusal and a connection drop
+  during a reset end the attempt too. A break is no `ready` in time or `failed`; only online
+  breaks of an app with `offline: true` count.
+
+  | Event | App with `offline: true`, online | App without it, or offline |
+  |---|---|---|
+  | A new frame (mount, Try again, reconnect) while a reset is owed, except Open anyway | `startReset('owed')`, then the frame | the frame |
+  | First counted break in this host | `startReset('auto')`, reopen at the same path; `appAppReset` `auto` | today's notice; `failed` from an app with `offline: true` while offline owes a reset |
+  | Broken again | the `timeout` or `failed` notice; Try again is `startReset('retry')`, and every attempt from here opens `app.page` (also reported through `onAppRoute`) | today's Try again |
+  | `resetRef` called (Reset app over the app) | `startReset('settings')`, reopen at the address's path; routes the old frame reported under the popup are dropped | not offered |
+  | Reset failed, or the connection dropped during it | `reset_failed`: "Could not reset the app" with Try again (`startReset('retry')`) and Open anyway, both disabled offline | |
+  | Open anyway | the frame for one attempt, the reset still owed; its break shows the notice, no automatic reset | |
+  | A refusal the page handles | `gone` and the page's state | same |
+  | Another refusal, an invalid address, no live binding | `refused` (the `failed` text); Try again asks for no new reset | same |
+  | `offline` turns false during a reset | a failure opens the frame instead of the notice | |
+
+  `holdFrame` (AppPage, while its popup is open, also at mount under `?settings=1`) makes no
+  new frame and runs no timers; a frame that exists stays. The frame comes on release.
+- Reset app (`AppSettingsDialog`, `useResetApp` in `queries.ts`): shown for an installed,
+  approved app for this server with `appCodeResettable` (`offline: true` and not a shell
+  origin), disabled offline, before a fresh list, while it runs and while a permission save
+  runs. Over the app it calls the host's `resetRef`; with no host mounted, and in Settings >
+  Apps, it runs `resetAppCode` itself. `done` toasts and fires `appAppReset` `settings` once
+  per click, also after the popup closed; a failure shows the text as an alert in the popup,
+  as an error toast when the popup of Settings > Apps closed meanwhile, and over the app as
+  the host's notice. Nothing is reported after a session change.
+- Uninstall reads the app's origin from the cached list before the request and, on success,
+  runs `resetAppCode` without awaiting it. Clear the cache and reload (`useFullReload`) owes,
+  online only, a reset for every listed `appCodeResettable` app, installed or not, before it
+  reloads; each runs on that app's next open. An app at Econumo's own origin is never offered
+  or owed a reset.
+- Owed and retry resets fire no event; an `auto` reset finished by a new host (the popup
+  closed with a switched permission) is not tracked.
