@@ -3599,7 +3599,9 @@
       "retry": "Riprova",
       "sessionChanged": "Hai effettuato l'accesso o sei uscito in un'altra scheda.",
       "reload": "Ricarica",
-      "sameOrigin": "Questa app non può essere aperta: usa l'indirizzo stesso di Econumo."
+      "sameOrigin": "Questa app non può essere aperta: usa l'indirizzo stesso di Econumo.",
+      "resetFailed": "Non è stato possibile reimpostare l'app. Controlla la connessione e riprova.",
+      "openAnyway": "Apri comunque"
     },
     "approval": {
       "title": "Apri un'app in Econumo",

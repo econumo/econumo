@@ -3599,7 +3599,9 @@
       "retry": "Erneut versuchen",
       "sessionChanged": "Sie haben sich in einem anderen Tab an- oder abgemeldet.",
       "reload": "Neu laden",
-      "sameOrigin": "Diese App kann nicht geöffnet werden: Sie verwendet die Adresse von Econumo selbst."
+      "sameOrigin": "Diese App kann nicht geöffnet werden: Sie verwendet die Adresse von Econumo selbst.",
+      "resetFailed": "Die App konnte nicht zurückgesetzt werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
+      "openAnyway": "Trotzdem öffnen"
     },
     "approval": {
       "title": "Eine App in Econumo öffnen",

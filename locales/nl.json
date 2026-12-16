@@ -3599,7 +3599,9 @@
       "retry": "Opnieuw proberen",
       "sessionChanged": "U bent in een ander tabblad in- of uitgelogd.",
       "reload": "Opnieuw laden",
-      "sameOrigin": "Deze app kan niet worden geopend: hij gebruikt het adres van Econumo zelf."
+      "sameOrigin": "Deze app kan niet worden geopend: hij gebruikt het adres van Econumo zelf.",
+      "resetFailed": "De app kon niet worden gereset. Controleer uw verbinding en probeer het opnieuw.",
+      "openAnyway": "Toch openen"
     },
     "approval": {
       "title": "Een app openen in Econumo",

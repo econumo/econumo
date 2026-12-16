@@ -3599,7 +3599,9 @@
       "retry": "Spróbuj ponownie",
       "sessionChanged": "Zalogowano się lub wylogowano w innej karcie.",
       "reload": "Odśwież",
-      "sameOrigin": "Tej aplikacji nie można otworzyć: używa adresu samego Econumo."
+      "sameOrigin": "Tej aplikacji nie można otworzyć: używa adresu samego Econumo.",
+      "resetFailed": "Nie udało się zresetować aplikacji. Sprawdź połączenie i spróbuj ponownie.",
+      "openAnyway": "Otwórz mimo to"
     },
     "approval": {
       "title": "Otwórz aplikację w Econumo",

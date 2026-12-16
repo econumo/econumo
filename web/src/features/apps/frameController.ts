@@ -164,7 +164,6 @@ export function createFrameController(binding: FrameBinding, deps: FrameControll
     deps.post(message)
   }
 
-  // A frame that keeps reloading itself would restart the per-load timer forever.
   firstReadyTimer = setTimeout(timedOut, FRAME_FIRST_READY_LIMIT_MS)
   startGeneration(false)
 

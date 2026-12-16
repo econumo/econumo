@@ -3599,7 +3599,9 @@
       "retry": "重试",
       "sessionChanged": "您在另一个标签页中登录或退出了。",
       "reload": "重新加载",
-      "sameOrigin": "无法打开此应用：它使用的是 Econumo 自己的地址。"
+      "sameOrigin": "无法打开此应用：它使用的是 Econumo 自己的地址。",
+      "resetFailed": "无法重置该应用。请检查网络连接后重试。",
+      "openAnyway": "仍然打开"
     },
     "approval": {
       "title": "在 Econumo 中打开应用",

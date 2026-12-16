@@ -105,6 +105,7 @@ function AppPageView({ appId }: { appId: string }): JSX.Element {
           onNotNow={onNotNow}
           offline={<OfflineNotice className="m-4" />}
           frozenGranted={frozenGranted}
+          holdFrame={settingsOpen}
         />
       </div>
       {settingsOpen && (

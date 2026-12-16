@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { useAccessState } from '@/features/user/queries'
 import { useOnline } from '@/hooks/useOnline'
 import { apiErrorMessage } from '@/lib/apiError'
-import { AppFrameHost } from './AppFrameHost'
+import { AppFrameHost, type AppFrameHostProps } from './AppFrameHost'
 import { ApproveAppPanel } from './ApproveAppPanel'
 import { isShellOrigin, shellOrigins } from './protocol'
 import { useAppInstall } from './queries'
@@ -26,9 +26,11 @@ interface AppViewBodyProps {
   // Set while the app's settings popup is open: the grant the frame runs with,
   // so a permission switched there restarts it only once the popup closes.
   frozenGranted?: AppPermission[] | null
+  holdFrame?: boolean
+  resetRef?: AppFrameHostProps['resetRef']
 }
 
-export function AppViewBody({ view, path, onAppRoute, routeSync, onNotNow, offline, frameClassName, withFrame = true, frozenGranted = null }: AppViewBodyProps): ReactNode {
+export function AppViewBody({ view, path, onAppRoute, routeSync, onNotNow, offline, frameClassName, withFrame = true, frozenGranted = null, holdFrame, resetRef }: AppViewBodyProps): ReactNode {
   const { t } = useTranslation()
   const online = useOnline()
   const readonly = useAccessState().state === 'readonly'
@@ -131,6 +133,8 @@ export function AppViewBody({ view, path, onAppRoute, routeSync, onNotNow, offli
         routeSync={routeSync}
         onRefusal={view.onRefusal}
         className={frameClassName}
+        holdFrame={holdFrame}
+        resetRef={resetRef}
       />
     </>
   )

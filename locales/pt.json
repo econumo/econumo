@@ -3599,7 +3599,9 @@
       "retry": "Tentar novamente",
       "sessionChanged": "Iniciou ou terminou sessão noutro separador.",
       "reload": "Recarregar",
-      "sameOrigin": "Esta aplicação não pode ser aberta: usa o próprio endereço do Econumo."
+      "sameOrigin": "Esta aplicação não pode ser aberta: usa o próprio endereço do Econumo.",
+      "resetFailed": "Não foi possível repor a aplicação. Verifique a sua ligação e tente novamente.",
+      "openAnyway": "Abrir mesmo assim"
     },
     "approval": {
       "title": "Abrir uma aplicação no Econumo",

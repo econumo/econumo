@@ -13,6 +13,7 @@ import { testConfig } from '@/features/appLock/testUtils'
 import { recordPathname, resetNavTracking } from '@/lib/navigation'
 import { removeToken, setToken } from '@/lib/storage'
 import { AppPage } from './AppPage'
+import { resetCodeResetForTests } from './codeReset'
 import { APPS_REFETCH_MS } from './queries'
 import { installAppsSessionListener, uninstallAppsSessionListenerForTests } from './session'
 
@@ -76,8 +77,43 @@ function renderPage(url: string | string[] = `/apps/${ID}`, client = makeClient(
   return { router, client }
 }
 
+const RESET_SRC = 'https://app.test/.well-known/econumo-reset.html'
+
 function frameEl(): HTMLIFrameElement | null {
-  return document.querySelector('iframe')
+  return document.querySelector<HTMLIFrameElement>(`iframe:not([src="${RESET_SRC}"])`)
+}
+
+function resetFrames(): HTMLIFrameElement[] {
+  return [...document.querySelectorAll<HTMLIFrameElement>(`iframe[src="${RESET_SRC}"]`)]
+}
+
+async function answerReset(): Promise<void> {
+  await waitFor(() => expect(resetFrames()).toHaveLength(1))
+  const frame = resetFrames()[0]
+  const post = vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => {})
+  act(() => {
+    frame.dispatchEvent(new Event('load'))
+  })
+  const id = (post.mock.calls[0][0] as { id: string }).id
+  await act(async () => {
+    window.dispatchEvent(new MessageEvent('message', { data: { econumo: 1, type: 'reset', id, ok: true }, origin: 'https://app.test', source: frame.contentWindow }))
+  })
+  await waitFor(() => expect(resetFrames()).toHaveLength(0))
+}
+
+// Every app frame inserted while it runs, reset frames left out.
+function watchAppFrames(): { frames: HTMLIFrameElement[]; stop(): void } {
+  const frames: HTMLIFrameElement[] = []
+  const observer = new MutationObserver((records) => {
+    for (const r of records) {
+      r.addedNodes.forEach((n) => {
+        const found = n instanceof HTMLIFrameElement ? [n] : n instanceof HTMLElement ? [...n.querySelectorAll('iframe')] : []
+        frames.push(...found.filter((f) => f.getAttribute('src') !== RESET_SRC))
+      })
+    }
+  })
+  observer.observe(document.body, { childList: true, subtree: true })
+  return { frames, stop: () => observer.disconnect() }
 }
 
 async function findFrame(): Promise<HTMLIFrameElement> {
@@ -139,6 +175,8 @@ beforeEach(() => {
 
 afterEach(() => {
   onlineManager.setOnline(true)
+  resetFrames().forEach((f) => f.remove())
+  resetCodeResetForTests()
   removeToken()
   vi.restoreAllMocks()
 })
@@ -795,6 +833,37 @@ describe('the settings popup inside the app', () => {
       expect(nextPost.mock.calls[0][0]).toMatchObject({ type: 'init', permissions: ['read', 'notifications'] })
     })
 
+    test.each([
+      ['done before the popup closes', true],
+      ['still running when it closes', false],
+    ])('with a reset under the popup (%s), the app starts once after it closes, with the new grant', async (_when, answerFirst) => {
+      stored = { ...stored, offline: true }
+      const { router } = renderPage()
+      const { iframe } = await readyFrame()
+      await userEvent.click(screen.getByRole('button', { name: 'App settings' }))
+      const dialog = await screen.findByRole('dialog')
+      await toggle(dialog)
+      const watch = watchAppFrames()
+      fromFrame({ type: 'failed' }, iframe)
+      expect(iframe).not.toBeInTheDocument()
+      if (answerFirst) {
+        await answerReset()
+        expect(frameEl()).toBeNull()
+      }
+      await act(() => router.navigate(-1))
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      if (!answerFirst) {
+        expect(frameEl()).toBeNull()
+        await answerReset()
+      }
+      const next = await findFrame()
+      const nextPost = vi.spyOn(next.contentWindow!, 'postMessage').mockImplementation(() => {})
+      fromFrame({ type: 'ready' }, next)
+      expect(nextPost.mock.calls[0][0]).toMatchObject({ type: 'init', permissions: ['read', 'notifications'] })
+      watch.stop()
+      expect(watch.frames).toEqual([next])
+    })
+
     test('switched off and on again before closing, the frame stays and an authorization in flight completes', async () => {
       const { router } = renderPage()
       const { iframe, post } = await readyFrame()
@@ -813,6 +882,47 @@ describe('the settings popup inside the app', () => {
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
       expect(frameEl()).toBe(iframe)
     })
+  })
+
+  test('a reset while the popup is open makes no frame until it closes', async () => {
+    vi.mocked(getAppList).mockResolvedValue([{ ...app, offline: true }])
+    const { router } = renderPage()
+    const { iframe } = await readyFrame()
+    await userEvent.click(screen.getByRole('button', { name: 'App settings' }))
+    await screen.findByRole('dialog')
+    fromFrame({ type: 'failed' }, iframe)
+    await answerReset()
+    expect(frameEl()).toBeNull()
+    await act(() => router.navigate(-1))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect((await findFrame()).getAttribute('src')).toBe('https://app.test/embed')
+  })
+
+  test('a route the old frame reported under the popup is dropped: the history stays, and the new frame, its init and the address agree', async () => {
+    vi.mocked(getAppList).mockResolvedValue([{ ...app, offline: true }])
+    const { router } = renderPage(['/budget', `/apps/${ID}`])
+    const { iframe } = await readyFrame()
+    fromFrame({ type: 'route', path: '/a' }, iframe)
+    await userEvent.click(screen.getByRole('button', { name: 'App settings' }))
+    await screen.findByRole('dialog')
+    fromFrame({ type: 'route', path: '/b' }, iframe)
+    fromFrame({ type: 'failed' }, iframe)
+    await answerReset()
+    await act(() => router.navigate(-1))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(router.state.historyAction).toBe('POP')
+    expect(router.state.location.search).toBe('?p=%2Fa')
+    const next = await findFrame()
+    expect(next.getAttribute('src')).toBe('https://app.test/a')
+    const post = vi.spyOn(next.contentWindow!, 'postMessage').mockImplementation(() => {})
+    fromFrame({ type: 'ready' }, next)
+    expect(post.mock.calls[0][0]).toMatchObject({ type: 'init', path: '/a' })
+    expect(router.state.location.search).toBe('?p=%2Fa')
+    await act(() => router.navigate(-1))
+    expect(router.state.location.pathname).toBe(`/apps/${ID}`)
+    expect(router.state.location.search).toBe('')
+    await act(() => router.navigate(-1))
+    expect(router.state.location.pathname).toBe('/budget')
   })
 
   test('a link with settings=1 opens the popup; closing it replaces the entry', async () => {
