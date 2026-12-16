@@ -1,6 +1,8 @@
 package authserver
 
 import (
+	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/econumo/econumo/internal/model"
@@ -108,10 +110,34 @@ func TestSetAppPermissions_GrantStoresTheNotifyChoice(t *testing.T) {
 	}
 	wantSwitches(t, n.s, n.user, n.alerts, false, true)
 
-	// Already granted: the call changes nothing, so the switches stay.
+	// Already granted (a retry, another device): the choice is applied all the same.
+	p := &switchesPort{}
+	n.s.SetAppNotifications(p)
 	req.Notify = &model.AppNotifyChoice{Send: true, Dot: false}
 	if _, err := n.s.SetAppPermissions(ctx, n.user, session, req); err != nil {
 		t.Fatal(err)
 	}
+	wantSwitches(t, n.s, n.user, n.alerts, true, false)
+	req.Notify = &model.AppNotifyChoice{Send: false, Dot: true}
+	if _, err := n.s.SetAppPermissions(ctx, n.user, session, req); err != nil {
+		t.Fatal(err)
+	}
 	wantSwitches(t, n.s, n.user, n.alerts, false, true)
+	if want := []string{fmt.Sprintf("skip %s %s", n.alerts, n.user)}; !slices.Equal(p.ops, want) {
+		t.Fatalf("port %v, want %v", p.ops, want)
+	}
+}
+
+func TestApproveApp_RepeatAppliesTheNotifyChoice(t *testing.T) {
+	n := newNotifyFixture(t)
+	approval := mustInstall(t, n.s, n.user, n.alerts).ApprovalID
+	req := alertsApproval(n.alerts, true)
+	req.Notify = &model.AppNotifyChoice{Send: false, Dot: true}
+	if _, err := n.s.ApproveApp(ctx, n.user, session, req); err != nil {
+		t.Fatal(err)
+	}
+	wantSwitches(t, n.s, n.user, n.alerts, false, true)
+	if in := mustInstall(t, n.s, n.user, n.alerts); !in.ApprovalID.Equal(*approval) {
+		t.Fatal("a repeated consent minted a new approval")
+	}
 }

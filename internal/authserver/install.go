@@ -577,7 +577,7 @@ func (s *Service) ApproveApp(ctx context.Context, userID, tokenID vo.Id, req mod
 		}
 		// The same consent again mints no new approval, one click or many.
 		if in.Covers(asks) && in.Granted == granted {
-			return nil
+			return s.restoreNotifyChoice(ctx, userID, id, req.Notify, in)
 		}
 		if err := s.dropAppNotifications(ctx, id, &userID); err != nil {
 			return err
