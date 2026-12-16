@@ -1,6 +1,8 @@
-import { useCallback } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient, type MutateOptions, type QueryClient, type UseMutationResult } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
+import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
 import * as appsApi from '@/api/apps'
 import * as notificationApi from '@/api/notification'
 import type { AppDto, AppNotificationSettingsDto, AppPermission, AppPreviewDto, ApproveAppDto, InstallAppDto, SetAppNotificationsDto, SetAppPermissionsDto } from '@/api/dto/apps'
@@ -15,8 +17,10 @@ import { appsAvailable } from '@/lib/config'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { getToken, hasToken } from '@/lib/storage'
 import { useAnsweredQuery, type AnsweredQueryResult } from './answers'
+import { oweReset, runOwedReset, type ResetResult } from './codeReset'
 import { SessionChangedError } from './errors'
 import { clearLauncherOverride } from './launcherStore'
+import { isShellOrigin, shellOrigins } from './protocol'
 import { currentSession, isSameSession, type AppSession } from './session'
 
 export { currentSession, endAppsSession, isSameSession, type AppSession } from './session'
@@ -92,6 +96,90 @@ export function appGranted(app: AppDto): AppPermission[] {
 
 export function appHasNotifications(app: AppDto): boolean {
   return (app as Partial<AppDto>).hasNotifications === true
+}
+
+export function appOffline(app: AppDto): boolean {
+  return (app as Partial<AppDto>).offline === true
+}
+
+// An app at Econumo's own origin has no code of its own to reset, and the
+// reset would be refused there: nothing is offered or owed for it.
+export function appCodeResettable(app: AppDto): boolean {
+  return appOffline(app) && !isShellOrigin(app.origin, shellOrigins())
+}
+
+/** Owes a reset of the origin's cached code and runs it at once. */
+export function resetAppCode(origin: string): Promise<ResetResult> {
+  oweReset(origin)
+  return runOwedReset(origin)
+}
+
+/** Owes a reset for each listed app that keeps its code in the browser; each runs on that app's next open. */
+export function oweResetOfListedApps(queryClient: QueryClient): void {
+  for (const app of queryClient.getQueryData<AppDto[]>(queryKeys.apps) ?? []) {
+    if (appCodeResettable(app)) {
+      oweReset(app.origin)
+    }
+  }
+}
+
+export interface ResetApp {
+  reset(app: AppDto): void
+  pending: boolean
+  failed: boolean
+}
+
+// Reset app in the settings popup. `run` is the app page's reset, which takes
+// the running frame away first; without it (Settings > Apps) the reset runs
+// here. The result is reported once per accepted click, also after the popup
+// closed. A failure then is toasted only here: over the app the host's notice
+// shows it, or the reset stays owed for the app's next open.
+export function useResetApp(run?: () => Promise<ResetResult>): ResetApp {
+  const { t } = useTranslation()
+  const [pending, setPending] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const running = useRef(false)
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+
+  const reset = (app: AppDto) => {
+    if (running.current) {
+      return
+    }
+    running.current = true
+    setPending(true)
+    setFailed(false)
+    const started = currentSession()
+    let result: Promise<ResetResult>
+    try {
+      result = (run ? run() : resetAppCode(app.origin)).catch((): ResetResult => 'failed')
+    } catch {
+      result = Promise.resolve('failed')
+    }
+    void result.then((outcome) => {
+      running.current = false
+      if (mounted.current) {
+        setPending(false)
+        setFailed(outcome === 'failed')
+      }
+      if (!isSameSession(started)) {
+        return
+      }
+      if (outcome === 'done') {
+        trackEvent(METRICS.APP_RESET, { source: 'settings' })
+        toast.success(t('apps.app.resetDone'))
+      } else if (!mounted.current && !run) {
+        toast.error(t('apps.frame.resetFailed'))
+      }
+    })
+  }
+
+  return { reset, pending, failed }
 }
 
 export const NO_APP_NOTIFICATIONS: AppNotificationListDto = { items: [], apps: {} }
@@ -281,15 +369,30 @@ export interface UninstallTarget {
   permissions?: AppPermission[]
 }
 
+// The cached list may lose the app (a poll, another device) before the answer lands.
+const codeCachedOrigin = new WeakMap<UninstallTarget, string | null>()
+
 export function useAppUninstall(): AppMutationResult<void, UninstallTarget> {
   const queryClient = useQueryClient()
   return useAppMutation({
     meta: { skipInvalidate: true },
-    mutationFn: (target: UninstallTarget) => appsApi.uninstallApp(target.id),
+    mutationFn: (target: UninstallTarget) => {
+      if (!codeCachedOrigin.has(target)) {
+        const cached = queryClient.getQueryData<AppDto[]>(queryKeys.apps)?.find((a) => a.id === target.id)
+        codeCachedOrigin.set(target, cached !== undefined && appCodeResettable(cached) ? cached.origin : null)
+      }
+      return appsApi.uninstallApp(target.id)
+    },
     onSuccess: (_data, target) => {
       trackEvent(METRICS.APP_UNINSTALL, target.permissions ? { global: target.isGlobal, permissions: permissionsProp(target.permissions) } : { global: target.isGlobal })
       clearLauncherOverride(target.id)
       updateCachedApps(queryClient, (apps) => withoutInstalled(apps, target))
+      // Best effort and not awaited: a reset that does not finish stays owed
+      // and runs if the app is opened again.
+      const origin = codeCachedOrigin.get(target)
+      if (origin) {
+        void resetAppCode(origin)
+      }
       return Promise.all([
         invalidateAppsAndNotices(queryClient),
         queryClient.invalidateQueries({ queryKey: connectedAppsKey }),

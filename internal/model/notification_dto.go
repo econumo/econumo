@@ -486,11 +486,11 @@ func appTextBlank(s string) bool {
 	}, s)) == ""
 }
 
-// validAppNotificationPath is ValidAppPath plus a check of the whole path,
+// validAppNotificationPath is ValidAppFramePath plus a check of the whole path,
 // query and fragment included, after percent-decoding: it must decode, and
 // what it decodes to holds no invisible character or blank filler.
 func validAppNotificationPath(p string) bool {
-	if !ValidAppPath(p) || strings.ContainsFunc(p, IsBlankFiller) {
+	if !ValidAppFramePath(p) || strings.ContainsFunc(p, IsBlankFiller) {
 		return false
 	}
 	unescaped, err := url.PathUnescape(p)

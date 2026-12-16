@@ -14,6 +14,7 @@ import { METRICS, trackEvent } from '@/lib/metrics'
 import { setToken } from '@/lib/storage'
 import { AppFrameHost, type AppFrameHostProps } from './AppFrameHost'
 import { useLauncherOverrides } from './launcherStore'
+import { isResetOwed, oweReset, resetCodeResetForTests, RESET_OPEN_ATTEMPTS, RESET_TIMEOUT_MS, runOwedReset, type ResetResult } from './codeReset'
 import { FRAME_READY_TIMEOUT_MS, FRAME_SANDBOX, USER_WAIT_MS } from './protocol'
 
 vi.mock('@/api/apps', () => ({ issueAppCode: vi.fn() }))
@@ -28,7 +29,7 @@ vi.mock('next-themes', () => ({ useTheme: () => ({ resolvedTheme: theme.resolved
 const C1 = 'a'.repeat(43)
 const app: AppDto = {
   id: 'a1', name: 'Splitter', description: '', logo: '', icon: 'apps', origin: 'https://app.test', page: '/embed', 
-  website: '', permissions: ['read'], granted: ['read'], launcherText: '', isGlobal: true, isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true }, hasNotifications: false,
+  website: '', permissions: ['read'], granted: ['read'], launcherText: '', isGlobal: true, isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true }, hasNotifications: false, offline: false,
 }
 
 interface Deferred {
@@ -58,11 +59,15 @@ beforeEach(() => {
   vi.mocked(issueAppCode).mockReset()
   vi.mocked(issueAppCode).mockImplementation(() => new Promise((resolve, reject) => { pending.push({ resolve, reject }) }))
   setToken('t1', 'u1')
+  onlineManager.setOnline(true)
 })
 
 afterEach(() => {
   resetAppLockForTests()
   vi.useRealTimers()
+  document.querySelectorAll(`iframe[src="${RESET_SRC}"]`).forEach((f) => f.remove())
+  resetCodeResetForTests()
+  onlineManager.setOnline(true)
 })
 
 function makeClient(seedUser = true): QueryClient {
@@ -97,8 +102,12 @@ function renderHost(props: Partial<AppFrameHostProps> = {}, opts: { strict?: boo
   return { ...view, onRefusal, onAppRoute, router, client, rerender }
 }
 
+const RESET_SRC = 'https://app.test/.well-known/econumo-reset.html'
+const REQUESTED = 'econumo-app-reset:https://app.test'
+const FAILURES = 'econumo-app-reset-failures:https://app.test'
+
 function frameEl(): HTMLIFrameElement {
-  return document.querySelector('iframe')!
+  return document.querySelector<HTMLIFrameElement>(`iframe:not([src="${RESET_SRC}"])`)!
 }
 
 function spyPost(iframe = frameEl()) {
@@ -431,6 +440,18 @@ test.each([
   expect(onRefusal).not.toHaveBeenCalled()
 })
 
+test('failed removes the frame and shows the failed notice with Try again', () => {
+  const { onRefusal } = renderHost()
+  spyPost()
+  fromFrame({ type: 'ready' })
+  fromFrame({ type: 'failed' })
+  expect(document.querySelector('iframe')).toBeNull()
+  expect(screen.getByText("The app couldn't be opened.")).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  expect(frameEl()).toBeInTheDocument()
+  expect(onRefusal).not.toHaveBeenCalled()
+})
+
 test('not_approved reaches the page and removes the frame', async () => {
   const { onRefusal } = renderHost()
   const post = spyPost()
@@ -689,4 +710,678 @@ test('unmounting while issue-app-code is pending and then refused reports nothin
   await flush()
   expect(post).not.toHaveBeenCalled()
   expect(onRefusal).not.toHaveBeenCalled()
+})
+
+test('failed before ready shows the failed notice for an app without offline', () => {
+  renderHost()
+  fromFrame({ type: 'failed' })
+  expect(document.querySelector('iframe')).toBeNull()
+  expect(screen.getByText("The app couldn't be opened.")).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+})
+
+describe('code reset', () => {
+  const cached: AppDto = { ...app, offline: true }
+  const RESET_FAILED = 'Could not reset the app. Check your connection and try again.'
+
+  function resetFrames(): HTMLIFrameElement[] {
+    return [...document.querySelectorAll<HTMLIFrameElement>(`iframe[src="${RESET_SRC}"]`)]
+  }
+
+  function appFrame(): HTMLIFrameElement | null {
+    return document.querySelector<HTMLIFrameElement>(`iframe:not([src="${RESET_SRC}"])`)
+  }
+
+  // The promise chain from the reset frame's answer to the host's state.
+  const settle = () => act(async () => {
+    for (let i = 0; i < 10; i++) {
+      await Promise.resolve()
+    }
+  })
+
+  async function answerReset(ok = true): Promise<void> {
+    const frames = resetFrames()
+    expect(frames).toHaveLength(1)
+    const frame = frames[0]
+    const post = vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => {})
+    act(() => {
+      frame.dispatchEvent(new Event('load'))
+    })
+    const id = (post.mock.calls[0][0] as { id: string }).id
+    act(() => {
+      window.dispatchEvent(new MessageEvent('message', { data: { econumo: 1, type: 'reset', id, ok }, origin: 'https://app.test', source: frame.contentWindow }))
+    })
+    await settle()
+  }
+
+  async function failReset(): Promise<void> {
+    expect(resetFrames()).toHaveLength(1)
+    act(() => { vi.advanceTimersByTime(RESET_TIMEOUT_MS) })
+    await settle()
+  }
+
+  function initOf(post: ReturnType<typeof spyPost>) {
+    return post.mock.calls.map((c) => c[0] as { type: string; path?: string }).find((m) => m.type === 'init')
+  }
+
+  function readyNow(): ReturnType<typeof spyPost> {
+    const post = spyPost()
+    fromFrame({ type: 'ready' })
+    return post
+  }
+
+  function newRef(): { current: (() => Promise<ResetResult>) | null } {
+    return { current: null }
+  }
+
+  function resets(): number {
+    return vi.mocked(trackEvent).mock.calls.filter((c) => c[0] === METRICS.APP_RESET).length
+  }
+
+  describe('a new frame while a reset is owed', () => {
+    test('an app with offline: true runs the owed reset before its frame', async () => {
+      oweReset('https://app.test')
+      renderHost({ app: cached, path: '/x' })
+      expect(appFrame()).toBeNull()
+      expect(screen.getByRole('status')).toBeInTheDocument()
+      await answerReset()
+      expect(isResetOwed('https://app.test')).toBe(false)
+      expect(appFrame()!.getAttribute('src')).toBe('https://app.test/x')
+      expect(resetFrames()).toHaveLength(0)
+      expect(resets()).toBe(0)
+    })
+
+    test('an app without offline gets its frame at once', () => {
+      oweReset('https://app.test')
+      renderHost()
+      expect(appFrame()).not.toBeNull()
+      expect(resetFrames()).toHaveLength(0)
+    })
+
+    test('an app with offline: true opened offline gets its frame at once', () => {
+      oweReset('https://app.test')
+      onlineManager.setOnline(false)
+      renderHost({ app: cached })
+      expect(appFrame()).not.toBeNull()
+      expect(resetFrames()).toHaveLength(0)
+      expect(isResetOwed('https://app.test')).toBe(true)
+    })
+
+    test('a working frame stays when another tab owes a reset', () => {
+      renderHost({ app: cached })
+      readyNow()
+      const frame = appFrame()
+      localStorage.setItem('econumo-app-reset:https://app.test', 'other-tab')
+      storageEvent('econumo-app-reset:https://app.test', null, 'other-tab')
+      expect(appFrame()).toBe(frame)
+      expect(resetFrames()).toHaveLength(0)
+    })
+  })
+
+  describe('broken the first time', () => {
+    test.each([
+      ['failed', () => fromFrame({ type: 'failed' })],
+      ['no ready in time', () => act(() => { vi.advanceTimersByTime(FRAME_READY_TIMEOUT_MS) })],
+    ])('an app with offline: true online (%s) is reset and reopened at the same path, tracked as auto', async (_how, breakIt) => {
+      vi.useFakeTimers()
+      const { onAppRoute } = renderHost({ app: cached, path: '/x' })
+      const first = appFrame()
+      breakIt()
+      expect(appFrame()).toBeNull()
+      expect(first).not.toBeInTheDocument()
+      expect(screen.getByRole('status')).toBeInTheDocument()
+      await answerReset()
+      const next = appFrame()!
+      expect(next).not.toBe(first)
+      expect(next.getAttribute('src')).toBe('https://app.test/x')
+      expect(initOf(readyNow())).toMatchObject({ path: '/x' })
+      expect(onAppRoute).not.toHaveBeenCalled()
+      expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_RESET, { source: 'auto' })
+      expect(resets()).toBe(1)
+    })
+
+    test('an app without offline shows today\'s notice and owes nothing', () => {
+      renderHost()
+      fromFrame({ type: 'failed' })
+      expect(screen.getByText("The app couldn't be opened.")).toBeInTheDocument()
+      expect(resetFrames()).toHaveLength(0)
+      expect(isResetOwed('https://app.test')).toBe(false)
+    })
+
+    test('offline, failed from an app with offline: true shows the notice and owes a reset', () => {
+      onlineManager.setOnline(false)
+      renderHost({ app: cached })
+      fromFrame({ type: 'failed' })
+      expect(screen.getByText("The app couldn't be opened.")).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Try again' })).toBeDisabled()
+      expect(resetFrames()).toHaveLength(0)
+      expect(isResetOwed('https://app.test')).toBe(true)
+    })
+
+    test('offline, no ready in time from an app with offline: true shows the notice and owes nothing', () => {
+      vi.useFakeTimers()
+      onlineManager.setOnline(false)
+      renderHost({ app: cached })
+      act(() => { vi.advanceTimersByTime(FRAME_READY_TIMEOUT_MS) })
+      expect(screen.getByText("The app didn't respond.")).toBeInTheDocument()
+      expect(isResetOwed('https://app.test')).toBe(false)
+    })
+
+    test('an app that failed offline is reset by Try again after the reconnect, and its next online break is still the first', async () => {
+      onlineManager.setOnline(false)
+      renderHost({ app: cached, path: '/x' })
+      fromFrame({ type: 'failed' })
+      act(() => onlineManager.setOnline(true))
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+      expect(appFrame()).toBeNull()
+      await answerReset()
+      expect(appFrame()!.getAttribute('src')).toBe('https://app.test/x')
+      expect(resets()).toBe(0)
+      fromFrame({ type: 'failed' })
+      expect(resetFrames()).toHaveLength(1)
+      await answerReset()
+      expect(appFrame()!.getAttribute('src')).toBe('https://app.test/x')
+      expect(resets()).toBe(1)
+    })
+  })
+
+  describe('broken again', () => {
+    test('an app with offline: true shows the notice; Try again resets and opens the manifest\'s page', async () => {
+      vi.useFakeTimers()
+      const { onAppRoute } = renderHost({ app: cached, path: '/x' })
+      fromFrame({ type: 'failed' })
+      await answerReset()
+      act(() => { vi.advanceTimersByTime(FRAME_READY_TIMEOUT_MS) })
+      expect(screen.getByText("The app didn't respond.")).toBeInTheDocument()
+      expect(resetFrames()).toHaveLength(0)
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+      expect(isResetOwed('https://app.test')).toBe(true)
+      await answerReset()
+      expect(appFrame()!.getAttribute('src')).toBe('https://app.test/embed')
+      expect(onAppRoute).toHaveBeenCalledWith('/embed', true)
+      expect(initOf(readyNow())).toMatchObject({ path: '/embed' })
+      expect(resets()).toBe(1)
+    })
+
+    test('an app without offline keeps today\'s Try again at the latest path', () => {
+      const { rerender } = renderHost({ path: '/x' })
+      fromFrame({ type: 'failed' })
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+      fromFrame({ type: 'failed' })
+      rerender({ path: '/y' })
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+      expect(resetFrames()).toHaveLength(0)
+      expect(appFrame()!.getAttribute('src')).toBe('https://app.test/y')
+    })
+  })
+
+  describe('a reset that fails', () => {
+    test('shows the notice with Try again and Open anyway; Try again resets again', async () => {
+      vi.useFakeTimers()
+      renderHost({ app: cached })
+      fromFrame({ type: 'failed' })
+      await failReset()
+      expect(screen.getByText(RESET_FAILED)).toBeInTheDocument()
+      expect(appFrame()).toBeNull()
+      expect(resets()).toBe(0)
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+      expect(screen.getByRole('status')).toBeInTheDocument()
+      await answerReset()
+      expect(appFrame()).not.toBeNull()
+      expect(resets()).toBe(0)
+    })
+
+    test('Open anyway opens the frame for one attempt with the reset still owed; its break shows the notice, no reset', async () => {
+      vi.useFakeTimers()
+      renderHost({ app: cached, path: '/x' })
+      fromFrame({ type: 'failed' })
+      await failReset()
+      fireEvent.click(screen.getByRole('button', { name: 'Open anyway' }))
+      expect(resetFrames()).toHaveLength(0)
+      expect(appFrame()!.getAttribute('src')).toBe('https://app.test/x')
+      expect(isResetOwed('https://app.test')).toBe(true)
+      fromFrame({ type: 'failed' })
+      expect(screen.getByText("The app couldn't be opened.")).toBeInTheDocument()
+      expect(resetFrames()).toHaveLength(0)
+    })
+
+    test('a reset owed at mount that fails, then Open anyway: its break gets no automatic reset, the next one is broken again', async () => {
+      vi.useFakeTimers()
+      oweReset('https://app.test')
+      renderHost({ app: cached, path: '/x' })
+      await failReset()
+      fireEvent.click(screen.getByRole('button', { name: 'Open anyway' }))
+      expect(appFrame()!.getAttribute('src')).toBe('https://app.test/x')
+      fromFrame({ type: 'failed' })
+      expect(resetFrames()).toHaveLength(0)
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+      await answerReset()
+      expect(appFrame()!.getAttribute('src')).toBe('https://app.test/x')
+      fromFrame({ type: 'failed' })
+      expect(resetFrames()).toHaveLength(0)
+      expect(screen.getByText("The app couldn't be opened.")).toBeInTheDocument()
+      expect(resets()).toBe(0)
+    })
+
+    test('broken path, reset page unreachable, Open anyway: the second failure leads to the manifest\'s page', async () => {
+      vi.useFakeTimers()
+      const { onAppRoute } = renderHost({ app: cached, path: '/x' })
+      fromFrame({ type: 'failed' })
+      await failReset()
+      fireEvent.click(screen.getByRole('button', { name: 'Open anyway' }))
+      expect(appFrame()!.getAttribute('src')).toBe('https://app.test/x')
+      fromFrame({ type: 'failed' })
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+      await failReset()
+      fireEvent.click(screen.getByRole('button', { name: 'Open anyway' }))
+      expect(appFrame()!.getAttribute('src')).toBe('https://app.test/embed')
+      expect(onAppRoute).toHaveBeenCalledWith('/embed', true)
+      expect(initOf(readyNow())).toMatchObject({ path: '/embed' })
+    })
+
+    test('the connection dropping during a reset shows the notice at once, both buttons disabled', () => {
+      renderHost({ app: cached })
+      fromFrame({ type: 'failed' })
+      expect(resetFrames()).toHaveLength(1)
+      act(() => onlineManager.setOnline(false))
+      expect(screen.getByText(RESET_FAILED)).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Try again' })).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Open anyway' })).toBeDisabled()
+    })
+
+    test('the run a drop ended leaves nothing behind: after the reconnect the notice stays', async () => {
+      renderHost({ app: cached })
+      fromFrame({ type: 'failed' })
+      act(() => onlineManager.setOnline(false))
+      act(() => onlineManager.setOnline(true))
+      await settle()
+      expect(resetFrames()).toHaveLength(0)
+      expect(screen.getByText(RESET_FAILED)).toBeInTheDocument()
+      expect(appFrame()).toBeNull()
+      expect(resets()).toBe(0)
+    })
+
+    test('offline turned false while the notice shows: its Try again opens the frame and owes no reset', async () => {
+      vi.useFakeTimers()
+      const { rerender } = renderHost({ app: cached })
+      fromFrame({ type: 'failed' })
+      await failReset()
+      rerender({ app: { ...cached, offline: false } })
+      const owed = localStorage.getItem('econumo-app-reset:https://app.test')
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+      expect(resetFrames()).toHaveLength(0)
+      expect(appFrame()).not.toBeNull()
+      expect(localStorage.getItem('econumo-app-reset:https://app.test')).toBe(owed)
+    })
+
+    test('offline turned false while the broken-again notice shows: its Try again opens the frame and owes no reset', async () => {
+      vi.useFakeTimers()
+      const { rerender } = renderHost({ app: cached })
+      fromFrame({ type: 'failed' })
+      await answerReset()
+      fromFrame({ type: 'failed' })
+      expect(screen.getByText("The app couldn't be opened.")).toBeInTheDocument()
+      rerender({ app: { ...cached, offline: false } })
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+      expect(resetFrames()).toHaveLength(0)
+      expect(appFrame()).not.toBeNull()
+      expect(isResetOwed('https://app.test')).toBe(false)
+    })
+
+    test('the connection dropping right after a reset starts, before the next render, is noticed', async () => {
+      vi.useFakeTimers()
+      renderHost({ app: cached })
+      fromFrame({ type: 'failed' })
+      await failReset()
+      act(() => {
+        screen.getByRole('button', { name: 'Try again' }).click()
+        onlineManager.setOnline(false)
+      })
+      expect(screen.getByText(RESET_FAILED)).toBeInTheDocument()
+    })
+
+    test('offline turned false in a list answer during the reset: its failure opens the frame', async () => {
+      vi.useFakeTimers()
+      const { rerender } = renderHost({ app: cached })
+      fromFrame({ type: 'failed' })
+      rerender({ app: { ...cached, offline: false } })
+      await failReset()
+      expect(screen.queryByText(RESET_FAILED)).toBeNull()
+      expect(appFrame()).not.toBeNull()
+    })
+
+    test('offline turned false, then the connection drops during the reset: the frame opens, no reset notice', async () => {
+      const { rerender } = renderHost({ app: cached })
+      fromFrame({ type: 'failed' })
+      expect(resetFrames()).toHaveLength(1)
+      rerender({ app: { ...cached, offline: false } })
+      act(() => onlineManager.setOnline(false))
+      await settle()
+      expect(screen.queryByText(RESET_FAILED)).toBeNull()
+      expect(resetFrames()).toHaveLength(0)
+      expect(appFrame()).not.toBeNull()
+    })
+
+    test('Reset app over the app ended by a dropped connection (host listener first) resolves failed, never done after the notice', async () => {
+      const ref = newRef()
+      renderHost({ app: cached, resetRef: ref })
+      readyNow()
+      let result: ResetResult | undefined
+      act(() => {
+        void ref.current!().then((r) => { result = r })
+      })
+      const frame = resetFrames()[0]
+      const post = vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => {})
+      act(() => {
+        frame.dispatchEvent(new Event('load'))
+      })
+      const id = (post.mock.calls[0][0] as { id: string }).id
+      act(() => onlineManager.setOnline(false))
+      expect(screen.getByText(RESET_FAILED)).toBeInTheDocument()
+      expect(resetFrames()).toHaveLength(0)
+      act(() => {
+        window.dispatchEvent(new MessageEvent('message', { data: { econumo: 1, type: 'reset', id, ok: true }, origin: 'https://app.test', source: frame.contentWindow }))
+      })
+      await settle()
+      expect(result).toBe('failed')
+      expect(isResetOwed('https://app.test')).toBe(true)
+      expect(localStorage.getItem(FAILURES)).toBeNull()
+      expect(screen.getByText(RESET_FAILED)).toBeInTheDocument()
+      expect(resets()).toBe(0)
+    })
+
+    test('a dropped connection heard by the reset run before the host also ends in the notice, with failed', async () => {
+      oweReset('https://app.test')
+      // A run started before the host mounted subscribed first; the host's
+      // owed reset and its Reset app join it.
+      const direct = runOwedReset('https://app.test')
+      expect(resetFrames()).toHaveLength(1)
+      const ref = newRef()
+      renderHost({ app: cached, resetRef: ref })
+      let result: ResetResult | undefined
+      act(() => {
+        void ref.current!().then((r) => { result = r })
+      })
+      const frame = resetFrames()[0]
+      const post = vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => {})
+      act(() => {
+        frame.dispatchEvent(new Event('load'))
+      })
+      const id = (post.mock.calls[0][0] as { id: string }).id
+      act(() => onlineManager.setOnline(false))
+      expect(resetFrames()).toHaveLength(0)
+      expect(screen.getByText(RESET_FAILED)).toBeInTheDocument()
+      act(() => {
+        window.dispatchEvent(new MessageEvent('message', { data: { econumo: 1, type: 'reset', id, ok: true }, origin: 'https://app.test', source: frame.contentWindow }))
+      })
+      await settle()
+      await expect(direct).resolves.toBe('failed')
+      expect(result).toBe('failed')
+      expect(screen.getByText(RESET_FAILED)).toBeInTheDocument()
+      expect(appFrame()).toBeNull()
+      expect(resets()).toBe(0)
+    })
+
+    test('Try again after a failed reset runs the same owed request again', async () => {
+      vi.useFakeTimers()
+      renderHost({ app: cached })
+      fromFrame({ type: 'failed' })
+      const owed = localStorage.getItem(REQUESTED)
+      expect(owed).toBeTruthy()
+      await failReset()
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+      expect(localStorage.getItem(REQUESTED)).toBe(owed)
+      await failReset()
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+      expect(localStorage.getItem(REQUESTED)).toBe(owed)
+      expect(localStorage.getItem(FAILURES)).toBe(`${owed} 2`)
+    })
+  })
+
+  describe('a reset that failed RESET_OPEN_ATTEMPTS times', () => {
+    function failedOften(): void {
+      oweReset('https://app.test')
+      localStorage.setItem(FAILURES, `${localStorage.getItem(REQUESTED)} ${RESET_OPEN_ATTEMPTS}`)
+    }
+
+    test('the app\'s frame mounts at once, without a reset frame or a notice, and the reset stays owed', () => {
+      failedOften()
+      renderHost({ app: cached, path: '/x' })
+      expect(appFrame()!.getAttribute('src')).toBe('https://app.test/x')
+      expect(resetFrames()).toHaveLength(0)
+      expect(screen.queryByText(RESET_FAILED)).toBeNull()
+      expect(isResetOwed('https://app.test')).toBe(true)
+    })
+
+    test('its break still starts the automatic reset', async () => {
+      failedOften()
+      renderHost({ app: cached, path: '/x' })
+      fromFrame({ type: 'failed' })
+      expect(appFrame()).toBeNull()
+      await answerReset()
+      expect(isResetOwed('https://app.test')).toBe(false)
+      expect(appFrame()!.getAttribute('src')).toBe('https://app.test/x')
+      expect(resets()).toBe(1)
+    })
+
+    test('a request after the count was reached waits for its reset again', () => {
+      failedOften()
+      oweReset('https://app.test')
+      renderHost({ app: cached })
+      expect(appFrame()).toBeNull()
+      expect(resetFrames()).toHaveLength(1)
+    })
+  })
+
+  test('unmounting during a reset changes no state', async () => {
+    const error = vi.spyOn(console, 'error')
+    const { unmount } = renderHost({ app: cached })
+    fromFrame({ type: 'failed' })
+    unmount()
+    await answerReset()
+    expect(appFrame()).toBeNull()
+    expect(resets()).toBe(0)
+    expect(error).not.toHaveBeenCalled()
+    error.mockRestore()
+  })
+
+  test('a reset that ends after a session change shows the session notice, not the app', async () => {
+    renderHost({ app: cached })
+    fromFrame({ type: 'failed' })
+    switchSession()
+    await answerReset()
+    expect(screen.getByText('You signed in or out in another tab.')).toBeInTheDocument()
+    expect(appFrame()).toBeNull()
+  })
+
+  test('a refusal other than the page\'s shows the failed notice; Try again makes a new frame and owes no reset', async () => {
+    renderHost({ app: cached })
+    spyPost()
+    fromFrame({ type: 'ready' })
+    fromFrame({ type: 'authorize', codeChallenge: C1 })
+    pending[0].reject(new Error('network'))
+    await flush()
+    expect(screen.getByText("The app couldn't be opened.")).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(resetFrames()).toHaveLength(0)
+    expect(appFrame()).not.toBeNull()
+    expect(isResetOwed('https://app.test')).toBe(false)
+  })
+
+  test('a refusal\'s Try again runs a reset another tab owes', async () => {
+    renderHost({ app: cached })
+    spyPost()
+    fromFrame({ type: 'ready' })
+    fromFrame({ type: 'authorize', codeChallenge: C1 })
+    pending[0].reject(new Error('network'))
+    await flush()
+    oweReset('https://app.test')
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(appFrame()).toBeNull()
+    await answerReset()
+    expect(appFrame()).not.toBeNull()
+  })
+
+  test('in StrictMode an app that breaks is reset once, mounted once and tracked once', async () => {
+    const inserted: HTMLIFrameElement[] = []
+    const observer = new MutationObserver((records) => {
+      for (const r of records) {
+        r.addedNodes.forEach((n) => {
+          if (n instanceof HTMLIFrameElement) {
+            inserted.push(n)
+          } else if (n instanceof HTMLElement) {
+            inserted.push(...n.querySelectorAll('iframe'))
+          }
+        })
+      }
+    })
+    renderHost({ app: cached }, { strict: true })
+    readyNow()
+    observer.observe(document.body, { childList: true, subtree: true })
+    fromFrame({ type: 'failed' })
+    await answerReset()
+    await act(async () => {})
+    observer.disconnect()
+    expect(inserted.filter((f) => f.getAttribute('src') === RESET_SRC)).toHaveLength(1)
+    expect(inserted.filter((f) => f.getAttribute('src') !== RESET_SRC)).toHaveLength(1)
+    expect(resets()).toBe(1)
+  })
+
+  test('in StrictMode a reset owed at mount runs once', async () => {
+    oweReset('https://app.test')
+    renderHost({ app: cached }, { strict: true })
+    await answerReset()
+    expect(isResetOwed('https://app.test')).toBe(false)
+    expect(document.querySelectorAll('iframe')).toHaveLength(1)
+    expect(appFrame()).not.toBeNull()
+  })
+
+  describe('resetRef', () => {
+    test('not offered for an app without offline', () => {
+      const ref = newRef()
+      renderHost({ resetRef: ref })
+      expect(ref.current).toBeNull()
+    })
+
+    test('offered for an app with offline: true while online, and cleared on unmount', () => {
+      const ref = newRef()
+      const { unmount } = renderHost({ app: cached, resetRef: ref })
+      expect(ref.current).toBeTypeOf('function')
+      act(() => onlineManager.setOnline(false))
+      expect(ref.current).toBeNull()
+      act(() => onlineManager.setOnline(true))
+      expect(ref.current).toBeTypeOf('function')
+      unmount()
+      expect(ref.current).toBeNull()
+    })
+
+    test('replaces the running frame through a reset at the address\'s path and resolves with the result', async () => {
+      const ref = newRef()
+      const { rerender } = renderHost({ app: cached, resetRef: ref, path: '/a' })
+      readyNow()
+      const first = appFrame()
+      fromFrame({ type: 'route', path: '/b' })
+      rerender({ path: '/c' })
+      let result: ResetResult | undefined
+      act(() => {
+        void ref.current!().then((r) => { result = r })
+      })
+      expect(first).not.toBeInTheDocument()
+      expect(appFrame()).toBeNull()
+      await answerReset()
+      expect(result).toBe('done')
+      expect(appFrame()!.getAttribute('src')).toBe('https://app.test/c')
+      expect(initOf(readyNow())).toMatchObject({ path: '/c' })
+      expect(resets()).toBe(0)
+    })
+
+    test('after two breaks it reopens at the address\'s path, and the next break shows the notice', async () => {
+      vi.useFakeTimers()
+      const ref = newRef()
+      const { rerender } = renderHost({ app: cached, resetRef: ref, path: '/x' })
+      fromFrame({ type: 'failed' })
+      await answerReset()
+      fromFrame({ type: 'failed' })
+      expect(screen.getByText("The app couldn't be opened.")).toBeInTheDocument()
+      rerender({ path: '/y' })
+      act(() => {
+        void ref.current!()
+      })
+      await answerReset()
+      expect(appFrame()!.getAttribute('src')).toBe('https://app.test/y')
+      fromFrame({ type: 'failed' })
+      expect(resetFrames()).toHaveLength(0)
+      expect(screen.getByText("The app couldn't be opened.")).toBeInTheDocument()
+    })
+
+    test('a call resolves with its own result after the host was unmounted', async () => {
+      const ref = newRef()
+      const { unmount } = renderHost({ app: cached, resetRef: ref })
+      readyNow()
+      let result: ResetResult | undefined
+      act(() => {
+        void ref.current!().then((r) => { result = r })
+      })
+      unmount()
+      await answerReset()
+      expect(result).toBe('done')
+    })
+  })
+
+  describe('holdFrame', () => {
+    test('no frame is created while held, also at mount; one comes when released', () => {
+      const { rerender } = renderHost({ holdFrame: true })
+      expect(appFrame()).toBeNull()
+      expect(screen.getByRole('status')).toBeInTheDocument()
+      rerender({ holdFrame: false })
+      expect(appFrame()!.getAttribute('src')).toBe('https://app.test/embed')
+    })
+
+    test('no ready timer runs while held', () => {
+      vi.useFakeTimers()
+      const { rerender } = renderHost({ holdFrame: true })
+      act(() => { vi.advanceTimersByTime(FRAME_READY_TIMEOUT_MS * 3) })
+      rerender({ holdFrame: false })
+      expect(appFrame()).not.toBeNull()
+      expect(screen.queryByText("The app didn't respond.")).toBeNull()
+    })
+
+    test('a frame that exists stays when the hold begins', () => {
+      const { rerender } = renderHost()
+      readyNow()
+      const frame = appFrame()
+      rerender({ holdFrame: true })
+      expect(appFrame()).toBe(frame)
+    })
+
+    test('a reset under the hold runs, the frame waits for the release, and the address\'s path is reported as the app\'s', async () => {
+      const ref = newRef()
+      const { rerender, onAppRoute } = renderHost({ app: cached, resetRef: ref, path: '/a' })
+      readyNow()
+      rerender({ holdFrame: true })
+      fromFrame({ type: 'route', path: '/b' })
+      onAppRoute.mockClear()
+      act(() => {
+        void ref.current!()
+      })
+      expect(onAppRoute).toHaveBeenCalledWith('/a', true)
+      await answerReset()
+      expect(isResetOwed('https://app.test')).toBe(false)
+      expect(appFrame()).toBeNull()
+      rerender({ holdFrame: false })
+      expect(appFrame()!.getAttribute('src')).toBe('https://app.test/a')
+    })
+
+    test('a reset under the hold with no route reported reports nothing', async () => {
+      const ref = newRef()
+      const { rerender, onAppRoute } = renderHost({ app: cached, resetRef: ref, path: '/a' })
+      readyNow()
+      rerender({ holdFrame: true })
+      act(() => {
+        void ref.current!()
+      })
+      await answerReset()
+      expect(onAppRoute).not.toHaveBeenCalled()
+    })
+  })
 })

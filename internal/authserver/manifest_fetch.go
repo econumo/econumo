@@ -7,6 +7,7 @@ import (
 	"mime"
 	"net/http"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/econumo/econumo/icons"
@@ -89,10 +90,45 @@ func (f *httpManifestFetcher) FetchManifest(ctx context.Context, origin string, 
 		m.Icon = ""
 	}
 	app := model.FetchedApp{Origin: origin, Manifest: m}
+	// Side by side, so a slow reset page adds nothing to the install dialog's
+	// wait for the logo.
+	var wg sync.WaitGroup
+	if m.Offline {
+		wg.Go(func() {
+			app.Manifest.Offline, app.OfflineUnknown = checkResetPage(ctx, c, origin)
+		})
+	}
 	if m.Logo != "" {
 		app.Logo = fetchLogo(ctx, c, origin+m.Logo)
 	}
+	wg.Wait()
 	return app, nil
+}
+
+// resetClient is c, guard and timeout included, that never follows a
+// redirect: one could lead into the scope of the worker the page must remove.
+func resetClient(c *http.Client) *http.Client {
+	r := *c
+	r.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return &r
+}
+
+// checkResetPage reports whether origin serves the reset page, or that it gave
+// no answer to judge by (unknown): no response, or a status a retry may change.
+func checkResetPage(ctx context.Context, c *http.Client, origin string) (ok, unknown bool) {
+	body, contentType, err := safefetch.Get(ctx, resetClient(c), origin+model.AppResetPath, "text/html", model.AppResetMaxBytes)
+	var status *safefetch.StatusError
+	switch {
+	case errors.As(err, &status):
+		code := status.Code
+		return false, code == http.StatusRequestTimeout || code == http.StatusTooManyRequests || code/100 == 5
+	case errors.Is(err, safefetch.ErrTooLarge):
+		return false, false
+	case err != nil:
+		return false, true
+	}
+	mediaType, _, err := mime.ParseMediaType(contentType)
+	return err == nil && mediaType == "text/html" && bytes.Contains(body, []byte(model.AppResetMarker)), false
 }
 
 func fetchLogo(ctx context.Context, c *http.Client, url string) *model.AppLogo {

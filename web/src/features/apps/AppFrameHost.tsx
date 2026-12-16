@@ -16,11 +16,13 @@ import { appsIssuer, backendHost, isAiDecisionsEnabled, isAiEnabled } from '@/li
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { getSessionUserId, getToken } from '@/lib/storage'
 import { cn } from '@/lib/utils'
+import type { ResetResult } from './codeReset'
 import type { AppRefusal } from './errors'
 import { createFrameController, type FrameBinding, type FrameController, type FrameControllerDeps } from './frameController'
 import { setLauncherOverride } from './launcherStore'
-import { appGranted, appPermissions } from './queries'
-import { appFrameSrc, FRAME_SANDBOX, isShellOrigin, shellOrigins, USER_WAIT_MS, type AppTheme, type InitPayload } from './protocol'
+import { appGranted, appOffline, appPermissions } from './queries'
+import { useFrameAttempts } from './useFrameAttempts'
+import { FRAME_SANDBOX, isShellOrigin, shellOrigins, USER_WAIT_MS, type AppTheme, type InitPayload } from './protocol'
 import { endAppsSession } from './session'
 import { useSessionSnapshot } from '@/lib/sessionSnapshot'
 
@@ -35,9 +37,13 @@ export interface AppFrameHostProps {
   routeSync?: number
   onRefusal: (refusal: PageRefusal) => void
   className?: string
+  // While the host is mounted and may reset the app: replaces the running
+  // frame through a reset and resolves with the reset's own result.
+  resetRef?: { current: (() => Promise<ResetResult>) | null }
+  // No new frame is created while true; a frame that exists stays.
+  holdFrame?: boolean
 }
 
-type HostState = 'starting' | 'ready' | 'timeout' | 'failed' | 'session_changed' | 'reloading' | 'gone'
 
 const PAGE_REFUSALS: readonly AppRefusal[] = ['not_approved', 'manifest_changed', 'not_found', 'not_installed', 'not_for_server']
 const APP_ROUTES_KEPT = 20
@@ -82,6 +88,10 @@ function FrameInstance({ src, title, visible, deps, liveBinding, onUnbound, cont
         controller.dispose()
         d().onTimeout()
       },
+      onFailed: () => {
+        controller.dispose()
+        d().onFailed()
+      },
     })
     controllerRef.current = controller
     const onMessage = (event: MessageEvent) => controller.handleMessage(event)
@@ -120,7 +130,7 @@ function initAi(app: AppDto, user: CurrentUserDto | undefined): InitPayload['ai'
   return { ask: allowed && isAiEnabled(), decisions: allowed && isAiDecisionsEnabled() }
 }
 
-export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, className }: AppFrameHostProps): JSX.Element {
+export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, className, resetRef, holdFrame = false }: AppFrameHostProps): JSX.Element {
   const { t, i18n } = useTranslation()
   const { resolvedTheme } = useTheme()
   const navigate = useNavigate()
@@ -134,13 +144,11 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
     token: getToken(),
     sameOrigin: isShellOrigin(app.origin, shellOrigins()),
   }))
-  const [src, setSrc] = useState(() => appFrameSrc(app.origin, path))
   const userCandidate = getSessionUserId() ?? user.data?.id ?? null
   const [mountUserId, setMountUserId] = useState<string | null>(userCandidate)
   if (mountUserId === null && userCandidate !== null) {
     setMountUserId(userCandidate)
   }
-  const [state, setState] = useState<HostState>('starting')
   // init.ai is sent once per frame: after a cold start the user may load after
   // the frame would start, so an app that may get AI waits for it. A failed or
   // paused (offline) load, or one still retrying after USER_WAIT_MS, starts the
@@ -156,14 +164,30 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
     const timer = setTimeout(() => setUserWaitOver(true), USER_WAIT_MS)
     return () => clearTimeout(timer)
   }, [waitsForUser])
-  const [attempt, setAttempt] = useState(0)
 
   const theme: AppTheme = resolvedTheme === 'dark' ? 'dark' : 'light'
   const controllerRef = useRef<FrameController | null>(null)
   const appRoutesRef = useRef<string[]>([])
   const openTrackedRef = useRef(false)
-  const latest = useRef({ app, path, theme, language: i18n.language, mountUserId, onAppRoute, onRefusal, user: user.data })
-  latest.current = { app, path, theme, language: i18n.language, mountUserId, onAppRoute, onRefusal, user: user.data }
+  const attempts = useFrameAttempts({ app, path, online, holdFrame, onAppRoute, controllerRef, appRoutesRef })
+  const { frame, state } = attempts
+  const latest = useRef({ app, path, theme, language: i18n.language, mountUserId, onAppRoute, onRefusal, user: user.data, attempts })
+  latest.current = { app, path, theme, language: i18n.language, mountUserId, onAppRoute, onRefusal, user: user.data, attempts }
+
+  const resetOffered = appOffline(app) && online && !mount.sameOrigin
+    && state !== 'gone' && state !== 'session_changed' && state !== 'reloading'
+  useEffect(() => {
+    if (!resetRef || !resetOffered) {
+      return
+    }
+    const reset = () => latest.current.attempts.startReset('settings')
+    resetRef.current = reset
+    return () => {
+      if (resetRef.current === reset) {
+        resetRef.current = null
+      }
+    }
+  }, [resetRef, resetOffered])
 
   function effectiveUserId(): string | null {
     return getSessionUserId() ?? latest.current.mountUserId
@@ -205,7 +229,7 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
       }
       endAppsSession(queryClient)
       controllerRef.current?.dispose()
-      setState(reloadingRef.current ? 'reloading' : 'session_changed')
+      latest.current.attempts.endAttempt(reloadingRef.current ? 'reloading' : 'session_changed')
     }
     const removeReloadListener = onBeforeAppLockReload(() => {
       if (sessionChangedSinceMount()) {
@@ -213,7 +237,7 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
       }
       controllerRef.current?.dispose()
       reloadingRef.current = true
-      flushSync(() => setState('reloading'))
+      flushSync(() => latest.current.attempts.endAttempt('reloading'))
     })
     const unsubscribeLock = useLockStore.subscribe((s) => {
       if (s.locked) {
@@ -261,7 +285,7 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
       issuer: appsIssuer(),
       clientId: latest.current.app.id,
       userId: effectiveUserId() ?? '',
-      path: latest.current.path,
+      path: latest.current.attempts.framePath(),
       language: latest.current.language,
       theme: latest.current.theme,
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -286,23 +310,18 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
         openTrackedRef.current = true
         trackEvent(METRICS.APP_OPEN, { permissions: appPermissions(latest.current.app).join(' '), global: latest.current.app.isGlobal })
       }
-      setState('ready')
+      latest.current.attempts.show('ready')
     },
     onRefusal: (refusal) => {
       if ((PAGE_REFUSALS as readonly string[]).includes(refusal)) {
-        setState('gone')
+        latest.current.attempts.endAttempt('gone')
         latest.current.onRefusal(refusal as PageRefusal)
         return
       }
-      setState('failed')
+      latest.current.attempts.show('refused')
     },
-    onTimeout: () => setState('timeout'),
-  }
-
-  const retry = () => {
-    setSrc(appFrameSrc(mount.app.origin, latest.current.path))
-    setAttempt((n) => n + 1)
-    setState('starting')
+    onTimeout: () => latest.current.attempts.onBroken('timeout'),
+    onFailed: () => latest.current.attempts.onBroken('failed'),
   }
 
   if (mount.sameOrigin) {
@@ -323,14 +342,24 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
   if (state === 'gone') {
     return <div className={className} />
   }
-  if (src === null || state === 'failed' || state === 'timeout') {
+  if (state === 'reset_failed') {
     return (
-      <Notice className={className} text={t(state === 'timeout' ? 'apps.frame.timeout' : 'apps.frame.failed')}>
-        <Button variant="outline" disabled={!online} onClick={retry}>{t('apps.frame.retry')}</Button>
+      <Notice className={className} text={t('apps.frame.resetFailed')}>
+        <div className="flex flex-wrap justify-center gap-2">
+          <Button variant="outline" disabled={!online} onClick={attempts.retry}>{t('apps.frame.retry')}</Button>
+          <Button variant="outline" disabled={!online} onClick={() => attempts.openFrame(true)}>{t('apps.frame.openAnyway')}</Button>
+        </div>
       </Notice>
     )
   }
-  if (mountUserId === null || mount.token === null || waitsForUser) {
+  if (state === 'failed' || state === 'timeout' || state === 'refused') {
+    return (
+      <Notice className={className} text={t(state === 'timeout' ? 'apps.frame.timeout' : 'apps.frame.failed')}>
+        <Button variant="outline" disabled={!online} onClick={attempts.retry}>{t('apps.frame.retry')}</Button>
+      </Notice>
+    )
+  }
+  if (frame === null || state === 'resetting' || mountUserId === null || mount.token === null || waitsForUser) {
     return (
       <div className={cn('flex h-full w-full items-center justify-center', className)}>
         <CoinLoader />
@@ -340,13 +369,13 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
   return (
     <div className={cn('relative h-full w-full', className)}>
       <FrameInstance
-        key={attempt}
-        src={src}
+        key={frame.key}
+        src={frame.src}
         title={app.name}
         visible={state === 'ready'}
         deps={deps}
         liveBinding={liveBinding}
-        onUnbound={() => setState('failed')}
+        onUnbound={() => attempts.show('refused')}
         controllerRef={controllerRef}
       />
       {state === 'starting' && (

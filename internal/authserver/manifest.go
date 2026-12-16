@@ -34,8 +34,15 @@ func isNotFound(err error) bool {
 	return ok
 }
 
-func storedApp(origin string, f model.FetchedApp, now time.Time) model.OAuthClientApp {
-	return model.OAuthClientApp{Origin: origin, Manifest: f.Manifest, HasLogo: f.Logo != nil, FetchedAt: now, CheckedAt: &now}
+// storedApp is the copy to store over held, the copy read under the client
+// lock (nil for a new app). A reset page that gave no answer keeps held's
+// offline, but only on the same origin: another one has yet to prove it.
+func storedApp(origin string, f model.FetchedApp, now time.Time, held *model.OAuthClientApp) model.OAuthClientApp {
+	m := f.Manifest
+	if f.OfflineUnknown {
+		m.Offline = held != nil && held.Origin == origin && held.Manifest.Offline
+	}
+	return model.OAuthClientApp{Origin: origin, Manifest: m, HasLogo: f.Logo != nil, FetchedAt: now, CheckedAt: &now}
 }
 
 // keepLogo: a logo that failed to download keeps the previous copy, but a
@@ -86,7 +93,7 @@ func (s *Service) RegisterEmbeddableApp(ctx context.Context, name, appURL string
 		return model.OAuthClient{}, "", ErrAppNotForServer
 	}
 	now := s.clock.Now().UTC()
-	app := storedApp(origin, fetched, now)
+	app := storedApp(origin, fetched, now, nil)
 	c := model.OAuthClient{ID: vo.NewId(), Name: name, RedirectURIs: uris, CreatedAt: now, IsGlobal: true}
 	var raw string
 	if confidential {
@@ -163,7 +170,7 @@ func (s *Service) SetAppURL(ctx context.Context, id vo.Id, appURL string) (bool,
 			return err
 		}
 		keep := current.App != nil && current.App.Origin == origin && keepLogo(fetched)
-		_, err := s.repo.SetClientApp(ctx, id, storedApp(origin, fetched, now), fetched.Logo, keep)
+		_, err := s.repo.SetClientApp(ctx, id, storedApp(origin, fetched, now, current.App), fetched.Logo, keep)
 		return err
 	}
 	// A concurrent change can flip the verdict between the two transactions;
@@ -300,8 +307,11 @@ func (s *Service) RefreshApp(ctx context.Context, id vo.Id) (bool, error) {
 		slog.WarnContext(ctx, "app manifest refresh failed", "client_id", id.String(), "err_type", "ai_not_allowed")
 		return false, err
 	}
+	// held is the copy stale last read under the client lock; store runs
+	// only after it, in the same transaction.
+	var held *model.OAuthClientApp
 	store := func(ctx context.Context) error {
-		_, err := s.repo.SetClientApp(ctx, id, storedApp(origin, fetched, now), fetched.Logo, keepLogo(fetched))
+		_, err := s.repo.SetClientApp(ctx, id, storedApp(origin, fetched, now, held), fetched.Logo, keepLogo(fetched))
 		return err
 	}
 	// Compared against the copy re-read under the client lock, not against c:
@@ -311,6 +321,7 @@ func (s *Service) RefreshApp(ctx context.Context, id vo.Id) (bool, error) {
 		if err != nil {
 			return false, false, err
 		}
+		held = cur.App
 		if cur.App == nil || cur.App.Origin != origin {
 			return true, false, nil
 		}

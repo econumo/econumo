@@ -131,6 +131,7 @@ func (s *Service) appView(c model.OAuthClient, logo *model.AppLogo, in *model.OA
 		Origin: c.App.Origin, Page: m.Page, Website: m.Website, Permissions: perms.Requested.Names(),
 		Granted: []string{}, IsGlobal: c.IsGlobal, IsInstalled: true,
 		IsApproved:           in.Covers(perms),
+		Offline:              m.Offline,
 		NotificationSettings: model.AppNotificationSettings{Send: true, Dot: true},
 		NotForServer:         s.excluded(&c),
 	}
@@ -373,7 +374,7 @@ func (s *Service) insertUserApp(ctx context.Context, userID vo.Id, origin string
 	if err := s.repo.ShareLockClient(ctx, c.ID); err != nil {
 		return vo.Id{}, err
 	}
-	if _, err := s.repo.SetClientApp(ctx, c.ID, storedApp(origin, fetched, now), fetched.Logo, false); err != nil {
+	if _, err := s.repo.SetClientApp(ctx, c.ID, storedApp(origin, fetched, now, nil), fetched.Logo, false); err != nil {
 		return vo.Id{}, err
 	}
 	return c.ID, s.repo.UpsertApprovedInstall(ctx, newApproval(userID, c.ID, perms, granted, now))

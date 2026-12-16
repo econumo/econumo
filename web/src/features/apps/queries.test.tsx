@@ -12,6 +12,7 @@ import { SessionChangedError } from './errors'
 import { setLauncherOverride, useLauncherOverrides } from './launcherStore'
 import {
   APPS_REFETCH_MS,
+  appOffline,
   endAppsSession,
   isUsableNow,
   useApp,
@@ -24,8 +25,11 @@ import {
   useAppUpdate,
   useDismissAppNotification,
   useSetAppNotifications,
+  oweResetOfListedApps,
   useSetAppPermissions,
+  useResetApp,
 } from './queries'
+import { isResetOwed, resetCodeResetForTests } from './codeReset'
 
 vi.mock('@/lib/metrics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/metrics')>()),
@@ -36,7 +40,7 @@ const app: AppDto = {
   id: '0193a1b2-0000-7000-8000-000000000001', name: 'Notes', description: '', logo: '', icon: 'note',
   origin: 'https://notes.example.test', page: '/', website: '', permissions: ['read', 'write', 'import'], granted: ['read', 'write', 'import'],
   launcherText: '', isGlobal: true, isInstalled: true, isApproved: true,
-  approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true }, hasNotifications: false,
+  approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true }, hasNotifications: false, offline: false,
 }
 
 const ok = (data: unknown) => HttpResponse.json({ success: true, message: '', data })
@@ -70,6 +74,13 @@ beforeEach(() => {
   setToken('tok', 'u1')
   vi.mocked(trackEvent).mockClear()
   useLauncherOverrides.setState({ texts: {} })
+})
+
+test('appOffline reads the flag and a restored list without it as false', () => {
+  expect(appOffline({ ...app, offline: true })).toBe(true)
+  expect(appOffline(app)).toBe(false)
+  const { offline: _omitted, ...restored } = app
+  expect(appOffline(restored as AppDto)).toBe(false)
 })
 
 test('useAppList does not fetch while apps are unavailable', async () => {
@@ -1141,4 +1152,100 @@ test('approve, install, uninstall and update invalidate the notification list', 
     await waitFor(() => expect(done(), name).toBe(true))
     expect(invalidate, name).toHaveBeenCalledWith({ queryKey: ['appNotifications'] })
   }
+})
+
+describe('uninstalling an app that keeps its code in the browser', () => {
+  const REQUESTED = `econumo-app-reset:${app.origin}`
+  const resetFrames = () => [...document.querySelectorAll('iframe')].filter((f) => f.getAttribute('src') === `${app.origin}/.well-known/econumo-reset.html`)
+
+  afterEach(() => {
+    resetFrames().forEach((f) => f.remove())
+    resetCodeResetForTests()
+  })
+
+  test('owes and starts a reset, without waiting for it, from the list as it was before the uninstall', async () => {
+    server.use(http.post('*/api/v1/apps/uninstall-app', () => ok({})))
+    const { queryClient, wrapper } = makeWrapper()
+    const byAddress = { ...app, isGlobal: false, offline: true }
+    queryClient.setQueryData(['apps'], [byAddress])
+    const { result } = renderHook(() => useAppUninstall(), { wrapper })
+    result.current.mutate({ id: byAddress.id, isGlobal: false })
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(queryClient.getQueryData(['apps'])).toEqual([])
+    expect(localStorage.getItem(REQUESTED)).not.toBeNull()
+    expect(isResetOwed(app.origin)).toBe(true)
+    expect(resetFrames()).toHaveLength(1)
+  })
+
+  test('with offline: false nothing is owed or started', async () => {
+    server.use(http.post('*/api/v1/apps/uninstall-app', () => ok({})))
+    const { queryClient, wrapper } = makeWrapper()
+    queryClient.setQueryData(['apps'], [app])
+    const { result } = renderHook(() => useAppUninstall(), { wrapper })
+    result.current.mutate(app)
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(localStorage.getItem(REQUESTED)).toBeNull()
+    expect(resetFrames()).toHaveLength(0)
+  })
+
+  test("an app at Econumo's own origin owes nothing", async () => {
+    server.use(http.post('*/api/v1/apps/uninstall-app', () => ok({})))
+    const { queryClient, wrapper } = makeWrapper()
+    const shell = { ...app, offline: true, origin: window.location.origin }
+    queryClient.setQueryData(['apps'], [shell])
+    const { result } = renderHook(() => useAppUninstall(), { wrapper })
+    result.current.mutate(shell)
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(Object.keys(localStorage).filter((k) => k.startsWith('econumo-app-reset'))).toEqual([])
+    expect(document.querySelector('iframe')).toBeNull()
+  })
+
+  test('a failed uninstall clears nothing', async () => {
+    server.use(http.post('*/api/v1/apps/uninstall-app', () => HttpResponse.json({ success: false, message: 'x', code: 500, exceptionType: 'x' }, { status: 500 })))
+    const toastError = vi.spyOn(toast, 'error').mockImplementation(() => '')
+    onTestFinished(() => toastError.mockRestore())
+    const { queryClient, wrapper } = makeWrapper()
+    queryClient.setQueryData(['apps'], [{ ...app, offline: true }])
+    const { result } = renderHook(() => useAppUninstall(), { wrapper })
+    result.current.mutate(app)
+    await waitFor(() => expect(result.current.isError).toBe(true))
+    expect(localStorage.getItem(REQUESTED)).toBeNull()
+    expect(resetFrames()).toHaveLength(0)
+  })
+})
+
+describe('oweResetOfListedApps', () => {
+  test('owes a reset for every listed app with offline: true and starts none', () => {
+    const { queryClient } = makeWrapper()
+    const second = { ...app, id: 'b', origin: 'https://second.example.test', offline: true, isInstalled: false }
+    queryClient.setQueryData(['apps'], [{ ...app, offline: true }, { ...app, id: 'c', origin: 'https://plain.example.test' }, second])
+    oweResetOfListedApps(queryClient)
+    expect(isResetOwed(app.origin)).toBe(true)
+    expect(isResetOwed(second.origin)).toBe(true)
+    expect(isResetOwed('https://plain.example.test')).toBe(false)
+    expect(document.querySelector('iframe')).toBeNull()
+  })
+
+  test('without a list it does nothing', () => {
+    const { queryClient } = makeWrapper()
+    oweResetOfListedApps(queryClient)
+    expect(Object.keys(localStorage).filter((k) => k.startsWith('econumo-app-reset'))).toEqual([])
+  })
+})
+
+describe('useResetApp', () => {
+  test.each([
+    ['throws', () => { throw new Error('boom') }],
+    ['rejects', () => Promise.reject(new Error('boom'))],
+  ])('a run that %s counts as failed and leaves the button free', async (_, run) => {
+    const { wrapper } = makeWrapper()
+    const fn = vi.fn(run)
+    const { result } = renderHook(() => useResetApp(fn), { wrapper })
+    act(() => result.current.reset({ ...app, offline: true }))
+    await waitFor(() => expect(result.current.failed).toBe(true))
+    expect(result.current.pending).toBe(false)
+    expect(trackEvent).not.toHaveBeenCalled()
+    act(() => result.current.reset({ ...app, offline: true }))
+    expect(fn).toHaveBeenCalledTimes(2)
+  })
 })

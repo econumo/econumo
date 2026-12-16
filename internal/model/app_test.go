@@ -460,3 +460,35 @@ func TestAppManifest_AllowsIssuer(t *testing.T) {
 		t.Fatalf("CanonicalIssuer = %q %v", key, ok)
 	}
 }
+
+func TestParseAppManifest_Offline(t *testing.T) {
+	for value, want := range map[string]bool{"": false, "null": false, "false": false, "true": true} {
+		m, err := ParseAppManifest([]byte(manifestWith("offline", value)))
+		if err != nil || m.Offline != want {
+			t.Errorf("offline %q: Offline %v err %v, want %v", value, m.Offline, err, want)
+		}
+	}
+	for _, value := range []string{`"yes"`, `1`, `"true"`} {
+		if _, err := ParseAppManifest([]byte(manifestWith("offline", value))); !errors.Is(err, ErrAppManifestInvalid) {
+			t.Errorf("offline %s: err = %v, want ErrAppManifestInvalid", value, err)
+		}
+	}
+}
+
+func TestParseAppManifest_PageNotUnderWellKnown(t *testing.T) {
+	for _, page := range []string{"/.well-known", "/.well-known/", "/.well-known/x", "/./.well-known/x", "/%2ewell-known/x",
+		"/%2e/.well-known/x", "/%252ewell-known/x", "/.well-known%2fx", "/.well-known?x", "//.well-known/x",
+		"/%2f.well-known/x", "/%252ewell-known/%25FF"} {
+		if _, err := ParseAppManifest([]byte(manifestWith("page", strconv.Quote(page)))); !errors.Is(err, ErrAppManifestInvalid) {
+			t.Errorf("page %q: err = %v, want ErrAppManifestInvalid", page, err)
+		}
+	}
+	for _, page := range []string{"/well-known", "/a/.well-known", "/a/.well-known/x", "/.well-knownx", "/x?p=/.well-known/x", "/100%25"} {
+		if _, err := ParseAppManifest([]byte(manifestWith("page", strconv.Quote(page)))); err != nil {
+			t.Errorf("page %q: %v", page, err)
+		}
+	}
+	if _, err := ParseAppManifest([]byte(manifestWith("logo", `"/.well-known/logo.svg"`))); err != nil {
+		t.Errorf("a logo under /.well-known/ is refused: %v", err)
+	}
+}

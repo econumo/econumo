@@ -3599,7 +3599,9 @@
       "retry": "Riprova",
       "sessionChanged": "Hai effettuato l'accesso o sei uscito in un'altra scheda.",
       "reload": "Ricarica",
-      "sameOrigin": "Questa app non può essere aperta: usa l'indirizzo stesso di Econumo."
+      "sameOrigin": "Questa app non può essere aperta: usa l'indirizzo stesso di Econumo.",
+      "resetFailed": "Non è stato possibile reimpostare l'app. Controlla la connessione e riprova.",
+      "openAnyway": "Apri comunque"
     },
     "approval": {
       "title": "Apri un'app in Econumo",
@@ -3650,7 +3652,10 @@
       "notifySendHint": "Le notifiche di questa app ti arrivano allo stesso modo di quelle di Econumo.",
       "notifyDot": "Mostra un punto sull'icona",
       "notifyDotHint": "Il punto resta finché l'app ha notifiche in attesa.",
-      "notifyFailed": "Impossibile salvare. Riprova."
+      "notifyFailed": "Impossibile salvare. Riprova.",
+      "reset": "Reimposta app",
+      "resetHint": "Scarica di nuovo l'app. Le modifiche che non hai salvato nell'app vanno perse. Non viene eliminato nulla dal tuo account.",
+      "resetDone": "L'app è stata reimpostata."
     },
     "permission": {
       "read": "Leggere i tuoi dati",

@@ -3,6 +3,7 @@ import { onlineManager, useQueryClient, type QueryClient } from '@tanstack/react
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { queryKeys } from '@/app/queryKeys'
+import { oweResetOfListedApps } from '@/features/apps/queries'
 import { markForReload } from '@/lib/transactionStore'
 import { refreshServiceWorkerCache } from '@/lib/serviceWorker'
 import { METRICS, trackEvent } from '@/lib/metrics'
@@ -70,6 +71,9 @@ export function useFullReload(): (source: FullReloadSource) => Promise<void> {
     setPending(queryClient, true)
     try {
       trackEvent(METRICS.DATA_FULL_RELOAD, { source })
+      // Read from the list before the invalidation below can change it. Each
+      // app is reset on its next open: a frame running now is left alone.
+      oweResetOfListedApps(queryClient)
       toast(t('settings.sync.full_reload'), { id: 'full-reload' })
       // The stored rows stay until their replacement arrives: the server can be
       // unreachable while the browser reports online, and a failed reload must

@@ -35,6 +35,20 @@ test('isValidAppPath decodes to bytes like Go and refuses what the server refuse
   expect(isValidAppPath('/x?%zz')).toBe(true)
 })
 
+// The frame paths of TestValidAppFramePath in internal/model/app_test.go.
+const reservedPaths = ['/.well-known', '/.well-known/', '/.well-known/x', '/./.well-known/x', '/%2ewell-known/x',
+  '/%2e/.well-known/x', '/%252ewell-known/x', '/.well-known%2fx', '/.well-known?x', '//.well-known/x',
+  '/%2f.well-known/x', '/%252ewell-known/%25FF', '/.well-known/econumo-reset.html']
+const notReservedPaths = ['/well-known', '/a/.well-known', '/a/.well-known/x', '/.well-knownx', '/x?p=/.well-known/x',
+  '/100%25', '/.Well-Known/x']
+
+test.each(reservedPaths)('a frame path under /.well-known is refused: %s', (p) => {
+  expect(isValidAppPath(p)).toBe(false)
+  expect(appFrameSrc('https://app.test', p)).toBeNull()
+  expect(parseAppMessage({ econumo: 1, type: 'route', path: p })).toBeNull()
+})
+test.each(notReservedPaths)('a path beside /.well-known is accepted: %s', (p) => expect(isValidAppPath(p)).toBe(true))
+
 test('readAppPath takes exactly one valid p', () => {
   expect(readAppPath(new URLSearchParams('?p=%2Fx'))).toBe('/x')
   expect(readAppPath(new URLSearchParams('?p=%2F%2Fevil.test'))).toBeNull()
@@ -98,9 +112,10 @@ test('isShellOrigin matches only a listed origin exactly', () => {
   expect(isShellOrigin('https://econumo.test', [])).toBe(false)
 })
 
-test('accepts the five app types with valid payloads', () => {
+test('accepts the six app types with valid payloads', () => {
   const challenge = 'a'.repeat(43)
   expect(parseAppMessage({ econumo: 1, type: 'ready' })).toEqual({ type: 'ready' })
+  expect(parseAppMessage({ econumo: 1, type: 'failed' })).toEqual({ type: 'failed' })
   expect(parseAppMessage({ econumo: 1, type: 'route', path: '/x' })).toEqual({ type: 'route', path: '/x', replace: false })
   expect(parseAppMessage({ econumo: 1, type: 'route', path: '/x', replace: true })).toEqual({ type: 'route', path: '/x', replace: true })
   expect(parseAppMessage({ econumo: 1, type: 'navigate', to: '/budget' })).toEqual({ type: 'navigate', to: '/budget' })

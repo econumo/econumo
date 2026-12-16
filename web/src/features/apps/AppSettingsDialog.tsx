@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { orderedPermissions, type AppDto, type AppNotificationSettingsDto, type AppPermission } from '@/api/dto/apps'
+import { orderedPermissions, type AppDto, type AppNotificationSettingsDto, type AppPermission, type SetAppPermissionsDto } from '@/api/dto/apps'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
@@ -12,17 +12,23 @@ import { METRICS, trackEvent } from '@/lib/metrics'
 import { AppAccessList } from './AppAccessList'
 import { AppAddress, AppIdentity } from './AppIdentity'
 import { AppViewBody } from './AppViewBody'
+import type { ResetResult } from './codeReset'
 import { awaitsApproval, useAppView } from './useAppView'
-import { appGranted, appNotificationSettings, appPermissions, isUsableNow, useSetAppNotifications, useSetAppPermissions } from './queries'
+import {
+  appCodeResettable, appGranted, appNotificationSettings, appPermissions, isUsableNow, useResetApp, useSetAppNotifications, useSetAppPermissions,
+  type AppMutationResult,
+} from './queries'
 
 interface AppSettingsDialogProps {
   appId: string
   onClose: () => void
   // Opened from the app's own header.
   inApp?: boolean
+  // The frame host's reset, which takes the running app away first.
+  onReset?: () => Promise<ResetResult>
 }
 
-export function AppSettingsDialog({ appId, onClose, inApp = false }: AppSettingsDialogProps): JSX.Element {
+export function AppSettingsDialog({ appId, onClose, inApp = false, onReset }: AppSettingsDialogProps): JSX.Element {
   const { t } = useTranslation()
   const online = useOnline()
   const view = useAppView(appId)
@@ -63,6 +69,9 @@ export function AppSettingsDialog({ appId, onClose, inApp = false }: AppSettings
   const listUsable = isUsableNow(view.query, online)
   const editsNotifications = app !== undefined && approved && appGranted(app).includes('notifications')
   const switches = app === undefined ? null : { ...appNotificationSettings(app), ...draft }
+  const permissionSave = useSetAppPermissions()
+  const reset = useResetApp(onReset)
+  const resettable = app !== undefined && approved && appCodeResettable(app) && !app.notForServer && !view.notForServer
 
   const onSave = () => {
     if (app === undefined || switches === null) {
@@ -114,7 +123,7 @@ export function AppSettingsDialog({ appId, onClose, inApp = false }: AppSettings
         <OfflineNotice />
         {app && <AppIdentity app={app} />}
         {app && !app.isGlobal && <AppAddress origin={app.origin} />}
-        {app && showSettings && <AppSettingsBody app={app} approved={approved} usable={listUsable} />}
+        {app && showSettings && <AppSettingsBody app={app} approved={approved} usable={listUsable} save={permissionSave} />}
         {editsNotifications && switches !== null && (
           <AppNotificationSwitches
             values={switches}
@@ -123,16 +132,36 @@ export function AppSettingsDialog({ appId, onClose, inApp = false }: AppSettings
             onChange={(change) => setDraft((prev) => ({ ...prev, ...change }))}
           />
         )}
+        {resettable && (
+          <div className="flex flex-col gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11 w-full"
+              aria-describedby="app-reset-hint"
+              disabled={!online || !listUsable || reset.pending || permissionSave.isPending}
+              onClick={() => reset.reset(app)}
+            >
+              {t('apps.app.reset')}
+            </Button>
+            <span id="app-reset-hint" className="px-1 text-xs text-muted-foreground">{t('apps.app.resetHint')}</span>
+            {reset.failed && <p role="alert" className="px-1 text-xs text-destructive">{t('apps.frame.resetFailed')}</p>}
+          </div>
+        )}
         <AppViewBody view={view} onNotNow={close} offline={null} withFrame={false} />
       </div>
     </ResponsiveDialog>
   )
 }
 
-function AppSettingsBody({ app, approved, usable }: { app: AppDto; approved: boolean; usable: boolean }) {
+function AppSettingsBody({ app, approved, usable, save }: {
+  app: AppDto
+  approved: boolean
+  usable: boolean
+  save: AppMutationResult<AppDto, SetAppPermissionsDto>
+}) {
   const { t } = useTranslation()
   const online = useOnline()
-  const save = useSetAppPermissions()
   // The list as rendered: a name this build does not know is neither shown nor sent.
   const permissions = orderedPermissions(appPermissions(app))
   // While a change is on its way its switch shows it; a failure turns it back.

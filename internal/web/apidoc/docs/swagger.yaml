@@ -403,6 +403,10 @@ definitions:
         - $ref: '#/definitions/model.AppNotificationSettings'
         description: NotificationSettings are the install's switches, both on when
           there is no install.
+      offline:
+        description: 'Offline: the app keeps its code in the browser and Econumo can
+          reset it.'
+        type: boolean
       origin:
         type: string
       page:

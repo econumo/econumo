@@ -10,15 +10,23 @@ import { queryKeys, TEN_MINUTES } from '@/app/queryKeys'
 import { writeConfig } from '@/features/appLock/config'
 import { initAppLock, resetAppLockForTests, unlock } from '@/features/appLock/lockStore'
 import { testConfig } from '@/features/appLock/testUtils'
+import { toast } from 'sonner'
+import { Toaster } from '@/components/ui/sonner'
+import { METRICS, trackEvent } from '@/lib/metrics'
 import { recordPathname, resetNavTracking } from '@/lib/navigation'
 import { removeToken, setToken } from '@/lib/storage'
 import { AppPage } from './AppPage'
-import { APPS_REFETCH_MS } from './queries'
+import { isResetOwed, resetCodeResetForTests } from './codeReset'
+import { APPS_REFETCH_MS, oweResetOfListedApps } from './queries'
 import { installAppsSessionListener, uninstallAppsSessionListenerForTests } from './session'
 
 vi.mock('@/api/apps')
 vi.mock('@/api/user', () => ({ getUserData: () => new Promise(() => {}), getBillingAccess: () => new Promise(() => {}) }))
 vi.mock('next-themes', () => ({ useTheme: () => ({ resolvedTheme: 'light' }) }))
+vi.mock('@/lib/metrics', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/metrics')>()),
+  trackEvent: vi.fn(),
+}))
 
 const ID = '0190c4c2-7a3b-7c8d-9e0f-123456789abc'
 const OTHER = '0190c4c2-7a3b-7c8d-9e0f-123456789abd'
@@ -27,7 +35,7 @@ const C1 = 'a'.repeat(43)
 const app: AppDto = {
   id: ID, name: 'Splitter', description: 'Split bills.', logo: '', icon: 'apps', origin: 'https://app.test', page: '/embed',
   website: '', permissions: ['read'], granted: ['read'], launcherText: '', isGlobal: true,
-  isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true }, hasNotifications: false,
+  isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true }, hasNotifications: false, offline: false,
 }
 
 let compact = false
@@ -71,13 +79,49 @@ function renderPage(url: string | string[] = `/apps/${ID}`, client = makeClient(
   render(
     <QueryClientProvider client={client}>
       <RouterProvider router={router} />
+      <Toaster />
     </QueryClientProvider>,
   )
   return { router, client }
 }
 
+const RESET_SRC = 'https://app.test/.well-known/econumo-reset.html'
+
 function frameEl(): HTMLIFrameElement | null {
-  return document.querySelector('iframe')
+  return document.querySelector<HTMLIFrameElement>(`iframe:not([src="${RESET_SRC}"])`)
+}
+
+function resetFrames(): HTMLIFrameElement[] {
+  return [...document.querySelectorAll<HTMLIFrameElement>(`iframe[src="${RESET_SRC}"]`)]
+}
+
+async function answerReset(): Promise<void> {
+  await waitFor(() => expect(resetFrames()).toHaveLength(1))
+  const frame = resetFrames()[0]
+  const post = vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => {})
+  act(() => {
+    frame.dispatchEvent(new Event('load'))
+  })
+  const id = (post.mock.calls[0][0] as { id: string }).id
+  await act(async () => {
+    window.dispatchEvent(new MessageEvent('message', { data: { econumo: 1, type: 'reset', id, ok: true }, origin: 'https://app.test', source: frame.contentWindow }))
+  })
+  await waitFor(() => expect(resetFrames()).toHaveLength(0))
+}
+
+// Every app frame inserted while it runs, reset frames left out.
+function watchAppFrames(): { frames: HTMLIFrameElement[]; stop(): void } {
+  const frames: HTMLIFrameElement[] = []
+  const observer = new MutationObserver((records) => {
+    for (const r of records) {
+      r.addedNodes.forEach((n) => {
+        const found = n instanceof HTMLIFrameElement ? [n] : n instanceof HTMLElement ? [...n.querySelectorAll('iframe')] : []
+        frames.push(...found.filter((f) => f.getAttribute('src') !== RESET_SRC))
+      })
+    }
+  })
+  observer.observe(document.body, { childList: true, subtree: true })
+  return { frames, stop: () => observer.disconnect() }
 }
 
 async function findFrame(): Promise<HTMLIFrameElement> {
@@ -139,6 +183,8 @@ beforeEach(() => {
 
 afterEach(() => {
   onlineManager.setOnline(true)
+  resetFrames().forEach((f) => f.remove())
+  resetCodeResetForTests()
   removeToken()
   vi.restoreAllMocks()
 })
@@ -795,6 +841,55 @@ describe('the settings popup inside the app', () => {
       expect(nextPost.mock.calls[0][0]).toMatchObject({ type: 'init', permissions: ['read', 'notifications'] })
     })
 
+    test.each([
+      ['done before the popup closes', true, 'failed'],
+      ['still running when it closes', false, 'failed'],
+      ['done before the popup closes', true, 'Reset app'],
+      ['still running when it closes', false, 'Reset app'],
+    ] as const)('with a reset under the popup (%s; answered first: %s; by %s), the app starts once after it closes, with the new grant', async (_when, answerFirst, by) => {
+      toast.dismiss()
+      vi.mocked(trackEvent).mockClear()
+      stored = { ...stored, offline: true }
+      const { router } = renderPage()
+      const { iframe } = await readyFrame()
+      await userEvent.click(screen.getByRole('button', { name: 'App settings' }))
+      const dialog = await screen.findByRole('dialog')
+      await toggle(dialog)
+      const watch = watchAppFrames()
+      if (by === 'failed') {
+        fromFrame({ type: 'failed' }, iframe)
+      } else {
+        const button = within(dialog).getByRole('button', { name: 'Reset app' })
+        await waitFor(() => expect(button).toBeEnabled())
+        await userEvent.click(button)
+      }
+      expect(iframe).not.toBeInTheDocument()
+      if (answerFirst) {
+        await answerReset()
+        expect(frameEl()).toBeNull()
+      }
+      await act(() => router.navigate(-1))
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      if (!answerFirst) {
+        expect(frameEl()).toBeNull()
+        await answerReset()
+      }
+      const next = await findFrame()
+      const nextPost = vi.spyOn(next.contentWindow!, 'postMessage').mockImplementation(() => {})
+      fromFrame({ type: 'ready' }, next)
+      expect(nextPost.mock.calls[0][0]).toMatchObject({ type: 'init', permissions: ['read', 'notifications'] })
+      watch.stop()
+      expect(watch.frames).toEqual([next])
+      const resets = vi.mocked(trackEvent).mock.calls.filter((c) => c[0] === METRICS.APP_RESET)
+      if (by === 'Reset app') {
+        expect(screen.getAllByText('The app was reset.')).toHaveLength(1)
+        expect(resets).toEqual([[METRICS.APP_RESET, { source: 'settings' }]])
+      } else {
+        // A host remounted for the new grant finishes the reset as owed: the auto event is lost (accepted).
+        expect(resets).toEqual(answerFirst ? [[METRICS.APP_RESET, { source: 'auto' }]] : [])
+      }
+    })
+
     test('switched off and on again before closing, the frame stays and an authorization in flight completes', async () => {
       const { router } = renderPage()
       const { iframe, post } = await readyFrame()
@@ -813,6 +908,82 @@ describe('the settings popup inside the app', () => {
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
       expect(frameEl()).toBe(iframe)
     })
+  })
+
+  test('a reset while the popup is open makes no frame until it closes', async () => {
+    vi.mocked(getAppList).mockResolvedValue([{ ...app, offline: true }])
+    const { router } = renderPage()
+    const { iframe } = await readyFrame()
+    await userEvent.click(screen.getByRole('button', { name: 'App settings' }))
+    await screen.findByRole('dialog')
+    fromFrame({ type: 'failed' }, iframe)
+    await answerReset()
+    expect(frameEl()).toBeNull()
+    await act(() => router.navigate(-1))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect((await findFrame()).getAttribute('src')).toBe('https://app.test/embed')
+    expect(router.state.location.search).toBe('')
+  })
+
+  test('without p, a route the old frame pushed under the popup is dropped and the history stays', async () => {
+    vi.mocked(getAppList).mockResolvedValue([{ ...app, offline: true }])
+    const { router } = renderPage(['/budget', `/apps/${ID}`])
+    const { iframe } = await readyFrame()
+    await userEvent.click(screen.getByRole('button', { name: 'App settings' }))
+    await screen.findByRole('dialog')
+    fromFrame({ type: 'route', path: '/b' }, iframe)
+    fromFrame({ type: 'failed' }, iframe)
+    await answerReset()
+    await act(() => router.navigate(-1))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    const next = await findFrame()
+    expect(next.getAttribute('src')).toBe('https://app.test/embed')
+    expect(router.state.location.search).toBe('')
+    await act(() => router.navigate(-1))
+    expect(router.state.location.pathname).toBe('/budget')
+  })
+
+  test('a reset owed at mount under a settings=1 link leaves the address alone', async () => {
+    vi.mocked(getAppList).mockResolvedValue([{ ...app, offline: true }])
+    localStorage.setItem('econumo-app-reset:https://app.test', 'owed')
+    const { router } = renderPage(['/budget', `/apps/${ID}?settings=1`])
+    await screen.findByRole('dialog')
+    await answerReset()
+    expect(frameEl()).toBeNull()
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect((await findFrame()).getAttribute('src')).toBe('https://app.test/embed')
+    expect(router.state.location.search).toBe('')
+    expect(router.state.location.pathname).toBe(`/apps/${ID}`)
+    await act(() => router.navigate(-1))
+    expect(router.state.location.pathname).toBe('/budget')
+  })
+
+  test('a route the old frame reported under the popup is dropped: the history stays, and the new frame, its init and the address agree', async () => {
+    vi.mocked(getAppList).mockResolvedValue([{ ...app, offline: true }])
+    const { router } = renderPage(['/budget', `/apps/${ID}`])
+    const { iframe } = await readyFrame()
+    fromFrame({ type: 'route', path: '/a' }, iframe)
+    await userEvent.click(screen.getByRole('button', { name: 'App settings' }))
+    await screen.findByRole('dialog')
+    fromFrame({ type: 'route', path: '/b' }, iframe)
+    fromFrame({ type: 'failed' }, iframe)
+    await answerReset()
+    await act(() => router.navigate(-1))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(router.state.historyAction).toBe('POP')
+    expect(router.state.location.search).toBe('?p=%2Fa')
+    const next = await findFrame()
+    expect(next.getAttribute('src')).toBe('https://app.test/a')
+    const post = vi.spyOn(next.contentWindow!, 'postMessage').mockImplementation(() => {})
+    fromFrame({ type: 'ready' }, next)
+    expect(post.mock.calls[0][0]).toMatchObject({ type: 'init', path: '/a' })
+    expect(router.state.location.search).toBe('?p=%2Fa')
+    await act(() => router.navigate(-1))
+    expect(router.state.location.pathname).toBe(`/apps/${ID}`)
+    expect(router.state.location.search).toBe('')
+    await act(() => router.navigate(-1))
+    expect(router.state.location.pathname).toBe('/budget')
   })
 
   test('a link with settings=1 opens the popup; closing it replaces the entry', async () => {
@@ -961,5 +1132,118 @@ describe('the settings popup inside the app', () => {
     await userEvent.keyboard('{Escape}')
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(screen.getByRole('button', { name: 'Allow' })).toBeInTheDocument()
+  })
+})
+
+describe('Reset app in the popup over the app', () => {
+  const DONE = 'The app was reset.'
+  const resetEvents = (source: string) => vi.mocked(trackEvent).mock.calls.filter((c) => c[0] === METRICS.APP_RESET && (c[1] as { source: string }).source === source)
+
+  // A reset asked for while another runs gets a frame of its own after it.
+  async function answerAll(): Promise<void> {
+    await waitFor(() => expect(resetFrames()).toHaveLength(1))
+    for (let frame: HTMLIFrameElement | undefined = resetFrames()[0]; frame !== undefined; frame = resetFrames()[0]) {
+      const post = vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => {})
+      act(() => {
+        frame!.dispatchEvent(new Event('load'))
+      })
+      const id = (post.mock.calls[0][0] as { id: string }).id
+      const answered = frame
+      await act(async () => {
+        window.dispatchEvent(new MessageEvent('message', { data: { econumo: 1, type: 'reset', id, ok: true }, origin: 'https://app.test', source: answered.contentWindow }))
+      })
+      await waitFor(() => expect(answered).not.toBeInTheDocument())
+      await act(async () => {})
+    }
+  }
+
+  beforeEach(() => {
+    toast.dismiss()
+    vi.mocked(trackEvent).mockClear()
+    vi.mocked(getAppList).mockResolvedValue([{ ...app, offline: true }])
+  })
+
+  async function openPopupOverReadyApp() {
+    const rendered = renderPage()
+    const { iframe } = await readyFrame()
+    await userEvent.click(screen.getByRole('button', { name: 'App settings' }))
+    const dialog = await screen.findByRole('dialog')
+    const button = await within(dialog).findByRole('button', { name: 'Reset app' })
+    await waitFor(() => expect(button).toBeEnabled())
+    return { ...rendered, iframe, dialog, button }
+  }
+
+  test('takes the frame away, toasts when the reset is done, and opens the app once after the popup closes', async () => {
+    const { router, iframe, button } = await openPopupOverReadyApp()
+    const watch = watchAppFrames()
+    await userEvent.click(button)
+    expect(iframe).not.toBeInTheDocument()
+    await answerReset()
+    expect(await screen.findByText(DONE)).toBeInTheDocument()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(frameEl()).toBeNull()
+    expect(resetEvents('settings')).toHaveLength(1)
+    await act(() => router.navigate(-1))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    const next = await findFrame()
+    watch.stop()
+    expect(watch.frames).toEqual([next])
+    expect(resetEvents('auto')).toHaveLength(0)
+  })
+
+  test('pressed while the host resets the app on its own, it gives one toast and one settings event', async () => {
+    const { iframe, button } = await openPopupOverReadyApp()
+    fromFrame({ type: 'failed' }, iframe)
+    await waitFor(() => expect(resetFrames()).toHaveLength(1))
+    await userEvent.click(button)
+    await answerAll()
+    await waitFor(() => expect(screen.getAllByText(DONE)).toHaveLength(1))
+    await act(async () => {})
+    expect(screen.getAllByText(DONE)).toHaveLength(1)
+    expect(resetEvents('settings')).toHaveLength(1)
+  })
+
+  test('with no host mounted (a notice instead), the popup runs the reset itself', async () => {
+    renderPage()
+    const { iframe } = await readyFrame()
+    await refuseCode(iframe, refusal({ messageCode: 'authserver.app_not_installed' }))
+    expect(await screen.findByText("The app couldn't be opened.")).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'App settings' }))
+    const dialog = await screen.findByRole('dialog')
+    const button = await within(dialog).findByRole('button', { name: 'Reset app' })
+    await waitFor(() => expect(button).toBeEnabled())
+    await userEvent.click(button)
+    expect(isResetOwed('https://app.test')).toBe(true)
+    await answerReset()
+    expect(await screen.findByText(DONE)).toBeInTheDocument()
+    expect(resetEvents('settings')).toHaveLength(1)
+    expect(isResetOwed('https://app.test')).toBe(false)
+  })
+
+  test('Clear the cache and reload leaves a running app alone and only owes its reset', async () => {
+    const { client } = renderPage()
+    const { iframe } = await readyFrame()
+    oweResetOfListedApps(client)
+    await act(async () => {})
+    expect(frameEl()).toBe(iframe)
+    expect(resetFrames()).toHaveLength(0)
+    expect(isResetOwed('https://app.test')).toBe(true)
+  })
+
+  test('a failure shows the alert in the popup and the host notice once the popup closes', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    const { router, button, dialog } = await openPopupOverReadyApp()
+    await userEvent.click(button)
+    await waitFor(() => expect(resetFrames()).toHaveLength(1))
+    await act(() => vi.advanceTimersByTimeAsync(10_000))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Could not reset the app.')
+    expect(resetEvents('settings')).toHaveLength(0)
+    await act(() => router.navigate(-1))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(await screen.findByText(/Could not reset the app/)).toBeInTheDocument()
+    expect(frameEl()).toBeNull()
   })
 })

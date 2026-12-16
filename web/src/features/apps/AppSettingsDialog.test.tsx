@@ -6,11 +6,13 @@ import { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios'
 import { approveApp, getAppList, installApp, setAppNotifications, setAppPermissions } from '@/api/apps'
 import type { AppDto } from '@/api/dto/apps'
 import { queryKeys, TEN_MINUTES } from '@/app/queryKeys'
+import { toast } from 'sonner'
 import { Toaster } from '@/components/ui/sonner'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { resetNavTracking } from '@/lib/navigation'
 import { removeToken, setToken } from '@/lib/storage'
 import { AppSettingsDialog } from './AppSettingsDialog'
+import { resetCodeResetForTests, type ResetResult } from './codeReset'
 import { APPS_REFETCH_MS } from './queries'
 import { installAppsSessionListener, uninstallAppsSessionListenerForTests } from './session'
 
@@ -27,7 +29,7 @@ const ID = '0190c4c2-7a3b-7c8d-9e0f-123456789abc'
 const app: AppDto = {
   id: ID, name: 'Splitter', description: 'Split bills.', logo: '', icon: 'apps', origin: 'https://app.test', page: '/embed',
   website: '', permissions: ['read'], granted: ['read'], launcherText: '', isGlobal: true,
-  isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true }, hasNotifications: false,
+  isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true }, hasNotifications: false, offline: false,
 }
 const byAddress: AppDto = { ...app, isGlobal: false, permissions: ['read', 'write'], granted: ['read', 'write'] }
 const NOTIFY: AppDto['permissions'] = ['read', 'notifications']
@@ -39,16 +41,17 @@ function makeClient(staleTime?: number): QueryClient {
   return client
 }
 
-function Popup({ inApp }: { inApp?: boolean }) {
+function Popup({ inApp, onReset }: { inApp?: boolean; onReset?: () => Promise<ResetResult> }) {
   const { appId = '' } = useParams()
   const navigate = useNavigate()
-  return <AppSettingsDialog key={appId} appId={appId} inApp={inApp} onClose={() => void navigate('/settings/apps')} />
+  return <AppSettingsDialog key={appId} appId={appId} inApp={inApp} onReset={onReset} onClose={() => void navigate('/settings/apps')} />
 }
 
-function renderPage(client = makeClient(), opts: { inApp?: boolean } = {}) {
+// The toaster sits outside the routes, so a toast after the popup closed shows too.
+function renderPage(client = makeClient(), opts: { inApp?: boolean; onReset?: () => Promise<ResetResult> } = {}) {
   const router = createMemoryRouter(
     [
-      { path: '/settings/apps/:appId', element: <><Popup inApp={opts.inApp} /><Toaster /></> },
+      { path: '/settings/apps/:appId', element: <Popup inApp={opts.inApp} onReset={opts.onReset} /> },
       { path: '/settings/apps', element: <div>APPS SETTINGS</div> },
       { path: '/apps/:appId', element: <div>APP PAGE</div> },
     ],
@@ -57,6 +60,7 @@ function renderPage(client = makeClient(), opts: { inApp?: boolean } = {}) {
   render(
     <QueryClientProvider client={client}>
       <RouterProvider router={router} />
+      <Toaster />
     </QueryClientProvider>,
   )
   return { router, client }
@@ -776,5 +780,214 @@ describe('a session change in another tab', () => {
     expect(screen.queryByText('Split bills.')).toBeNull()
     expect(screen.getAllByRole('button', CLOSE)).toHaveLength(1)
     expect(screen.getByText(NOTICE)).toBeInTheDocument()
+  })
+})
+
+describe('Reset app', () => {
+  const offlineApp: AppDto = { ...app, offline: true }
+  const RESET_SRC = 'https://app.test/.well-known/econumo-reset.html'
+  const REQUESTED = 'econumo-app-reset:https://app.test'
+  const HINT = 'Downloads the app again. Changes you have not saved in the app are lost. Nothing in your account is deleted.'
+  const DONE = 'The app was reset.'
+  const FAILED = 'Could not reset the app. Check your connection and try again.'
+
+  const resetFrames = () => [...document.querySelectorAll<HTMLIFrameElement>(`iframe[src="${RESET_SRC}"]`)]
+  const resetEvents = () => vi.mocked(trackEvent).mock.calls.filter((c) => c[0] === METRICS.APP_RESET)
+  const resetButton = () => screen.findByRole('button', { name: 'Reset app' })
+
+  // ok: false is answered twice: once, and once more to the retry.
+  async function answerReset(ok: boolean): Promise<void> {
+    await waitFor(() => expect(resetFrames()).toHaveLength(1))
+    const frame = resetFrames()[0]
+    const post = vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => {})
+    act(() => {
+      frame.dispatchEvent(new Event('load'))
+    })
+    const id = (post.mock.calls[0][0] as { id: string }).id
+    const answer = () => act(async () => {
+      window.dispatchEvent(new MessageEvent('message', { data: { econumo: 1, type: 'reset', id, ok }, origin: 'https://app.test', source: frame.contentWindow }))
+    })
+    await answer()
+    if (!ok) {
+      await waitFor(() => expect(post).toHaveBeenCalledTimes(2))
+      await answer()
+    }
+    await waitFor(() => expect(resetFrames()).toHaveLength(0))
+  }
+
+  function deferred(): { promise: Promise<ResetResult>; resolve: (r: ResetResult) => void } {
+    let resolve: (r: ResetResult) => void = () => {}
+    const promise = new Promise<ResetResult>((r) => { resolve = r })
+    return { promise, resolve }
+  }
+
+  beforeEach(() => {
+    toast.dismiss()
+    vi.mocked(getAppList).mockResolvedValue([offlineApp])
+  })
+
+  afterEach(() => {
+    resetFrames().forEach((f) => f.remove())
+    resetCodeResetForTests()
+  })
+
+  test('shows with its hint for an installed, approved app with offline: true', async () => {
+    renderPage()
+    const button = await resetButton()
+    await waitFor(() => expect(button).toBeEnabled())
+    expect(screen.getByText(HINT)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
+  })
+
+  test.each([
+    ['offline: false', { offline: false }],
+    ['not for this server', { notForServer: true }],
+    ['not installed', { isInstalled: false, isApproved: false }],
+    ['not approved', { isApproved: false }],
+    ["at Econumo's own origin", { origin: window.location.origin }],
+  ] as [string, Partial<AppDto>][])('does not show for an app %s', async (_name, change) => {
+    vi.mocked(getAppList).mockResolvedValue([{ ...offlineApp, ...change }])
+    renderPage()
+    await screen.findByText('Splitter')
+    await waitFor(() => expect(getAppList).toHaveBeenCalled())
+    await act(async () => {})
+    expect(screen.queryByRole('button', { name: 'Reset app' })).toBeNull()
+    expect(screen.queryByText(HINT)).toBeNull()
+  })
+
+  test('is disabled until this view has a fresh list', async () => {
+    const client = makeClient(TEN_MINUTES)
+    client.setQueryData(queryKeys.apps, [offlineApp])
+    vi.mocked(getAppList).mockReturnValue(new Promise(() => {}))
+    renderPage(client)
+    expect(await resetButton()).toBeDisabled()
+  })
+
+  test('is disabled offline', async () => {
+    renderPage()
+    const button = await resetButton()
+    await waitFor(() => expect(button).toBeEnabled())
+    act(() => onlineManager.setOnline(false))
+    expect(button).toBeDisabled()
+  })
+
+  test('is disabled while a permission switch is being saved', async () => {
+    vi.mocked(getAppList).mockResolvedValue([{ ...offlineApp, permissions: NOTIFY, granted: ['read'] }])
+    vi.mocked(setAppPermissions).mockReturnValue(new Promise(() => {}))
+    renderPage()
+    const button = await resetButton()
+    const sw = await screen.findByRole('switch', { name: 'Send you notifications' })
+    await waitFor(() => expect(sw).toBeEnabled())
+    expect(button).toBeEnabled()
+    await userEvent.click(sw)
+    await waitFor(() => expect(button).toBeDisabled())
+  })
+
+  test('opened from Settings, a click owes and runs the reset: one frame, the toast, one settings event, and the button works again', async () => {
+    renderPage()
+    const button = await resetButton()
+    await waitFor(() => expect(button).toBeEnabled())
+    await userEvent.click(button)
+    expect(localStorage.getItem(REQUESTED)).not.toBeNull()
+    expect(button).toBeDisabled()
+    await answerReset(true)
+    expect(await screen.findByText(DONE)).toBeInTheDocument()
+    expect(resetEvents()).toEqual([[METRICS.APP_RESET, { source: 'settings' }]])
+    await waitFor(() => expect(button).toBeEnabled())
+    expect(screen.queryByRole('dialog')).toBeInTheDocument()
+  })
+
+  test('a failure shows the message as an alert, without a toast or an event, and the button works again', async () => {
+    renderPage()
+    const button = await resetButton()
+    await waitFor(() => expect(button).toBeEnabled())
+    await userEvent.click(button)
+    await answerReset(false)
+    const dialog = screen.getByRole('dialog')
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(FAILED)
+    expect(screen.getAllByText(FAILED)).toHaveLength(1)
+    expect(resetEvents()).toEqual([])
+    await waitFor(() => expect(button).toBeEnabled())
+    await userEvent.click(button)
+    await waitFor(() => expect(resetFrames()).toHaveLength(1))
+    await waitFor(() => expect(within(dialog).queryByRole('alert')).toBeNull())
+  })
+
+  test('two quick clicks run one reset', async () => {
+    const run = deferred()
+    const onReset = vi.fn(() => run.promise)
+    renderPage(makeClient(), { onReset })
+    const button = await resetButton()
+    await waitFor(() => expect(button).toBeEnabled())
+    await userEvent.dblClick(button)
+    expect(onReset).toHaveBeenCalledTimes(1)
+    await act(async () => run.resolve('done'))
+    expect(await screen.findByText(DONE)).toBeInTheDocument()
+    expect(resetEvents()).toHaveLength(1)
+  })
+
+  test('with onReset the popup runs nothing itself and reports the promise it is given', async () => {
+    const run = deferred()
+    const onReset = vi.fn(() => run.promise)
+    renderPage(makeClient(), { onReset, inApp: true })
+    const button = await resetButton()
+    await waitFor(() => expect(button).toBeEnabled())
+    await userEvent.click(button)
+    expect(onReset).toHaveBeenCalledTimes(1)
+    expect(localStorage.getItem(REQUESTED)).toBeNull()
+    expect(resetFrames()).toHaveLength(0)
+    await act(async () => run.resolve('failed'))
+    expect(await screen.findByRole('alert')).toHaveTextContent(FAILED)
+    expect(resetEvents()).toEqual([])
+  })
+
+  test('closed while its own reset runs, the toast and the event still come once', async () => {
+    const { router } = renderPage()
+    const button = await resetButton()
+    await waitFor(() => expect(button).toBeEnabled())
+    await userEvent.click(button)
+    await userEvent.click(footerClose())
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/apps'))
+    await answerReset(true)
+    expect(await screen.findByText(DONE)).toBeInTheDocument()
+    expect(resetEvents()).toEqual([[METRICS.APP_RESET, { source: 'settings' }]])
+  })
+
+  test('closed while its own reset runs, a failure shows as an error toast', async () => {
+    const { router } = renderPage()
+    const button = await resetButton()
+    await waitFor(() => expect(button).toBeEnabled())
+    await userEvent.click(button)
+    await userEvent.click(footerClose())
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/apps'))
+    await answerReset(false)
+    expect(await screen.findByText(FAILED)).toBeInTheDocument()
+    expect(resetEvents()).toEqual([])
+  })
+
+  test("closed while the host's reset runs, a failure is left to the host's notice", async () => {
+    const run = deferred()
+    const { router } = renderPage(makeClient(), { onReset: () => run.promise, inApp: true })
+    const button = await resetButton()
+    await waitFor(() => expect(button).toBeEnabled())
+    await userEvent.click(button)
+    await userEvent.click(footerClose())
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/apps'))
+    await act(async () => run.resolve('failed'))
+    await act(async () => {})
+    expect(screen.queryByText(FAILED)).toBeNull()
+  })
+
+  test('a reset that ends after the session changed says nothing', async () => {
+    const run = deferred()
+    renderPage(makeClient(), { onReset: () => run.promise })
+    const button = await resetButton()
+    await waitFor(() => expect(button).toBeEnabled())
+    await userEvent.click(button)
+    setToken('t2', 'u2')
+    await act(async () => run.resolve('done'))
+    await act(async () => {})
+    expect(screen.queryByText(DONE)).toBeNull()
+    expect(resetEvents()).toEqual([])
   })
 })

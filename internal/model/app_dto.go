@@ -295,6 +295,8 @@ type AppView struct {
 	ApprovedByOperator bool `json:"approvedByOperator"`
 	// NotForServer: the manifest's issuers leave this server out, so the app cannot be opened or allowed here.
 	NotForServer bool `json:"notForServer"`
+	// Offline: the app keeps its code in the browser and Econumo can reset it.
+	Offline bool `json:"offline"`
 }
 
 type AppPreviewResult struct {

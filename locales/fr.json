@@ -3599,7 +3599,9 @@
       "retry": "Réessayer",
       "sessionChanged": "Vous vous êtes connecté ou déconnecté dans un autre onglet.",
       "reload": "Recharger",
-      "sameOrigin": "Cette application ne peut pas être ouverte : elle utilise l'adresse d'Econumo elle-même."
+      "sameOrigin": "Cette application ne peut pas être ouverte : elle utilise l'adresse d'Econumo elle-même.",
+      "resetFailed": "Impossible de réinitialiser l'application. Vérifiez votre connexion et réessayez.",
+      "openAnyway": "Ouvrir quand même"
     },
     "approval": {
       "title": "Ouvrir une application dans Econumo",
@@ -3650,7 +3652,10 @@
       "notifySendHint": "Les notifications de cette application vous parviennent de la même façon que celles d'Econumo.",
       "notifyDot": "Afficher un point sur l'icône",
       "notifyDotHint": "Le point reste affiché tant que l'application a des notifications en attente.",
-      "notifyFailed": "Enregistrement impossible. Réessayez."
+      "notifyFailed": "Enregistrement impossible. Réessayez.",
+      "reset": "Réinitialiser l'application",
+      "resetHint": "Télécharge de nouveau l'application. Les modifications que vous n'avez pas enregistrées dans l'application sont perdues. Rien n'est supprimé de votre compte.",
+      "resetDone": "L'application a été réinitialisée."
     },
     "permission": {
       "read": "Lire vos données",

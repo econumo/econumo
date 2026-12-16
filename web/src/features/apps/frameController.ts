@@ -1,7 +1,7 @@
 import type { IssueAppCodeDto, IssueAppCodeResultDto } from '@/api/dto/apps'
 import type { Id } from '@/api/types'
 import { appRefusalOf, type AppRefusal } from './errors'
-import { acceptAppMessage, FRAME_READY_TIMEOUT_MS, type AppTheme, type InitPayload, type ShellMessage } from './protocol'
+import { acceptAppMessage, FRAME_FIRST_READY_LIMIT_MS, FRAME_READY_TIMEOUT_MS, type AppTheme, type InitPayload, type ShellMessage } from './protocol'
 
 export interface FrameBinding {
   token: string
@@ -23,6 +23,8 @@ export interface FrameControllerDeps {
   onFirstReady(): void
   onRefusal(refusal: AppRefusal): void
   onTimeout(): void
+  // The app says it cannot run; the controller has stopped answering it.
+  onFailed(): void
 }
 
 export interface FrameController {
@@ -57,12 +59,34 @@ export function createFrameController(binding: FrameBinding, deps: FrameControll
   let firstReadyFired = false
   let timer: ReturnType<typeof setTimeout> | null = null
   let anyMessageStopsTimer = false
+  let firstReadyTimer: ReturnType<typeof setTimeout> | null = null
 
   function stopTimer(): void {
     if (timer !== null) {
       clearTimeout(timer)
       timer = null
     }
+  }
+
+  function stopFirstReadyTimer(): void {
+    if (firstReadyTimer !== null) {
+      clearTimeout(firstReadyTimer)
+      firstReadyTimer = null
+    }
+  }
+
+  function stop(): void {
+    disposed = true
+    stopTimer()
+    stopFirstReadyTimer()
+  }
+
+  function timedOut(): void {
+    if (disposed) {
+      return
+    }
+    stop()
+    deps.onTimeout()
   }
 
   function startGeneration(readySeen: boolean): void {
@@ -75,12 +99,7 @@ export function createFrameController(binding: FrameBinding, deps: FrameControll
     // replaced; only a message after the load shows the new one is alive.
     anyMessageStopsTimer = readySeen
     stopTimer()
-    timer = setTimeout(() => {
-      timer = null
-      if (!disposed) {
-        deps.onTimeout()
-      }
-    }, FRAME_READY_TIMEOUT_MS)
+    timer = setTimeout(timedOut, FRAME_READY_TIMEOUT_MS)
   }
 
   function stillBound(gen: number, win: MessageEventSource | null): boolean {
@@ -97,6 +116,7 @@ export function createFrameController(binding: FrameBinding, deps: FrameControll
     ready = true
     readyHere = true
     stopTimer()
+    stopFirstReadyTimer()
     deps.post({ econumo: 1, type: 'init', ...deps.initPayload() })
     if (!firstReadyFired) {
       firstReadyFired = true
@@ -144,6 +164,7 @@ export function createFrameController(binding: FrameBinding, deps: FrameControll
     deps.post(message)
   }
 
+  firstReadyTimer = setTimeout(timedOut, FRAME_FIRST_READY_LIMIT_MS)
   startGeneration(false)
 
   return {
@@ -165,6 +186,10 @@ export function createFrameController(binding: FrameBinding, deps: FrameControll
       switch (message.type) {
         case 'ready':
           onReady()
+          return
+        case 'failed':
+          stop()
+          deps.onFailed()
           return
         case 'authorize':
           onAuthorize(message.codeChallenge, win)
@@ -206,8 +231,7 @@ export function createFrameController(binding: FrameBinding, deps: FrameControll
       postAfterInit({ econumo: 1, type: 'route', path })
     },
     dispose() {
-      disposed = true
-      stopTimer()
+      stop()
     },
   }
 }

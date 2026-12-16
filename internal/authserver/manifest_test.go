@@ -42,6 +42,15 @@ func (f *fakeFetcher) serve(origin string, m model.AppManifest, logo *model.AppL
 	f.apps[origin] = model.FetchedApp{Origin: origin, Manifest: m, Logo: logo}
 }
 
+// serveUnknownOffline answers m with offline: true and a reset page that gave
+// no answer.
+func (f *fakeFetcher) serveUnknownOffline(origin string, m model.AppManifest) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	m.Offline = false
+	f.apps[origin] = model.FetchedApp{Origin: origin, Manifest: m, OfflineUnknown: true}
+}
+
 func (f *fakeFetcher) FetchManifest(_ context.Context, origin string, policy FetchPolicy) (model.FetchedApp, error) {
 	f.mu.Lock()
 	f.calls = append(f.calls, fetchCall{origin, policy})
@@ -571,5 +580,115 @@ func TestRefreshDueApps_TwoProcessesFetchOnce(t *testing.T) {
 	wg.Wait()
 	if got := f.callCount() - calls; got != 1 {
 		t.Fatalf("fetched %d times", got)
+	}
+}
+
+func offlineNotes(name string) model.AppManifest {
+	m := notesManifest(name, false, false)
+	m.Offline = true
+	return m
+}
+
+func TestRefreshApp_UnknownOfflineKeepsTheStoredValue(t *testing.T) {
+	for _, stored := range []bool{true, false} {
+		n := newNotesFixture(t)
+		m := notesManifest("Notes", false, false)
+		m.Offline = stored
+		n.f.serve(notesOrigin, m, nil)
+		if _, err := n.s.RefreshApp(ctx, n.client); err != nil {
+			t.Fatal(err)
+		}
+		n.f.serveUnknownOffline(notesOrigin, offlineNotes("Notes 2"))
+		n.clock.Advance(time.Hour)
+		if changed, err := n.s.RefreshApp(ctx, n.client); err != nil || changed {
+			t.Fatalf("changed %v err %v", changed, err)
+		}
+		if c := n.stored(t); c.App.Manifest.Offline != stored || c.App.Manifest.Name != "Notes 2" {
+			t.Fatalf("stored %v: stored app %+v", stored, c.App.Manifest)
+		}
+	}
+}
+
+func TestSetAppURL_UnknownOffline(t *testing.T) {
+	n := newNotesFixture(t)
+	n.f.serve(notesOrigin, offlineNotes("Notes"), nil)
+	if _, err := n.s.RefreshApp(ctx, n.client); err != nil {
+		t.Fatal(err)
+	}
+	n.f.serveUnknownOffline(notesOrigin, offlineNotes("Notes"))
+	if _, err := n.s.SetAppURL(ctx, n.client, notesOrigin); err != nil {
+		t.Fatal(err)
+	}
+	if c := n.stored(t); !c.App.Manifest.Offline {
+		t.Fatal("the same address lost the stored offline")
+	}
+	const moved = "https://moved.example.test"
+	n.f.serveUnknownOffline(moved, offlineNotes("Moved"))
+	if _, err := n.s.SetAppURL(ctx, n.client, moved); err != nil {
+		t.Fatal(err)
+	}
+	if c := n.stored(t); c.App.Origin != moved || c.App.Manifest.Offline || c.App.Manifest.Name != "Moved" {
+		t.Fatalf("stored app %+v", c.App)
+	}
+}
+
+func TestRegisterEmbeddableApp_UnknownOfflineIsFalse(t *testing.T) {
+	s, _, _, _ := newTestServiceDB(t)
+	f := newFakeFetcher()
+	s.SetManifestFetcher(f)
+	f.serveUnknownOffline(notesOrigin, offlineNotes("Notes"))
+	c, _, err := s.RegisterEmbeddableApp(ctx, "Notes", notesOrigin, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, err := s.repo.GetClient(ctx, c.ID)
+	if err != nil || stored.App.Manifest.Offline {
+		t.Fatalf("stored %+v err %v", stored.App, err)
+	}
+}
+
+func TestInstallApp_UnknownOfflineIsFalse(t *testing.T) {
+	a := newAppsFixture(t)
+	const origin = "https://offline.example.test"
+	a.f.serveUnknownOffline(origin, offlineNotes("Offline"))
+	v, err := a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{URL: origin, Permissions: []string{"read"}})
+	if err != nil || v.Offline {
+		t.Fatalf("view %+v err %v", v, err)
+	}
+	stored, err := a.s.repo.GetClient(ctx, vo.MustParseId(v.ID))
+	if err != nil || stored.App.Manifest.Offline {
+		t.Fatalf("stored %+v err %v", stored.App, err)
+	}
+}
+
+func TestRefreshApp_OfflineChangeKeepsApprovals(t *testing.T) {
+	n := newNotesFixture(t)
+	before := *mustInstall(t, n.s, n.user, n.client).ApprovalID
+	for _, offline := range []bool{true, false} {
+		m := notesManifest("Notes", false, false)
+		m.Offline = offline
+		n.f.serve(notesOrigin, m, nil)
+		n.clock.Advance(time.Hour)
+		if changed, err := n.s.RefreshApp(ctx, n.client); err != nil || changed {
+			t.Fatalf("changed %v err %v", changed, err)
+		}
+		if c := n.stored(t); c.App.Manifest.Offline != offline {
+			t.Fatalf("stored offline %v, want %v", c.App.Manifest.Offline, offline)
+		}
+		in := mustInstall(t, n.s, n.user, n.client)
+		if !isApproved(t, n.s, n.user, n.client) || in.ApprovalID == nil || !in.ApprovalID.Equal(before) ||
+			isRevoked(t, n.s, n.grant) || !n.hasCode() {
+			t.Fatal("a change of offline alone dropped an approval, a code or a grant")
+		}
+	}
+}
+
+func TestAppView_Offline(t *testing.T) {
+	a := newAppsFixture(t)
+	const origin = "https://offline.example.test"
+	a.f.serve(origin, offlineNotes("Offline"), nil)
+	v, err := a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{URL: origin, Permissions: []string{"read"}})
+	if err != nil || !v.Offline {
+		t.Fatalf("view %+v err %v", v, err)
 	}
 }

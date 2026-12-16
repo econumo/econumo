@@ -96,6 +96,13 @@ export interface EconumoFrame {
   navigate(to: string): void
   launcher(text: string): void
   /**
+   * Tells the shell the app cannot run: its code could not load or start, or its server says
+   * this build is too old. Econumo replaces the frame. A call before init is dropped (the
+   * shell's origin is not known yet): load the app's code after `await frame.init`, or call
+   * failed() once init has resolved.
+   */
+  failed(): void
+  /**
    * Waits for init, stores the text with set-app-launcher using the app's own access
    * token (every device, on the shell's next list refresh) and, once it is stored, posts
    * the launcher message (this tab, at once). Rejects with Error('issuer_mismatch'), sending nothing, when the
