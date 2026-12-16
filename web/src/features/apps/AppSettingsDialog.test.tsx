@@ -4,7 +4,7 @@ import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react
 import { createMemoryRouter, RouterProvider, useNavigate, useParams } from 'react-router'
 import { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios'
 import { approveApp, getAppList, installApp, setAppNotifications, setAppPermissions } from '@/api/apps'
-import type { AppDto } from '@/api/dto/apps'
+import type { AppDto, SetAppPermissionsDto } from '@/api/dto/apps'
 import { queryKeys, TEN_MINUTES } from '@/app/queryKeys'
 import { toast } from 'sonner'
 import { Toaster } from '@/components/ui/sonner'
@@ -33,6 +33,20 @@ const app: AppDto = {
 }
 const byAddress: AppDto = { ...app, isGlobal: false, permissions: ['read', 'write'], granted: ['read', 'write'] }
 const NOTIFY: AppDto['permissions'] = ['read', 'notifications']
+
+// set-app-permissions as the server answers it: notify sets the switches whether
+// the grant is new or already there; a new grant without it turns both on.
+function answerPermissions(stored: AppDto, { permission, on, notify }: SetAppPermissionsDto): AppDto {
+  if (!on) {
+    return { ...stored, granted: stored.granted.filter((p) => p !== permission) }
+  }
+  const fresh = !stored.granted.includes(permission)
+  const granted = fresh ? [...stored.granted, permission] : stored.granted
+  if (permission !== 'notifications') {
+    return { ...stored, granted }
+  }
+  return { ...stored, granted, notificationSettings: notify ?? (fresh ? { send: true, dot: true } : stored.notificationSettings) }
+}
 
 function makeClient(staleTime?: number): QueryClient {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime }, mutations: { retry: false } } })
@@ -165,14 +179,8 @@ describe('the optional permission switch', () => {
   beforeEach(() => {
     stored = { ...app, permissions: NOTIFY, granted: ['read'] }
     vi.mocked(getAppList).mockImplementation(() => Promise.resolve([stored]))
-    vi.mocked(setAppPermissions).mockImplementation(({ permission, on, notify }) => {
-      const rest = stored.granted.filter((p) => p !== permission)
-      // A grant stores the switches it carries, as the server does.
-      stored = { ...stored, granted: on ? [...rest, permission] : rest, notificationSettings: on ? notify ?? { send: true, dot: true } : stored.notificationSettings }
-      return Promise.resolve(stored)
-    })
-    vi.mocked(setAppNotifications).mockImplementation(({ send, dot }) => {
-      stored = { ...stored, notificationSettings: { send, dot } }
+    vi.mocked(setAppPermissions).mockImplementation((req) => {
+      stored = answerPermissions(stored, req)
       return Promise.resolve(stored)
     })
   })
@@ -194,11 +202,10 @@ describe('the optional permission switch', () => {
     await waitFor(() => expect(screen.getByRole('switch', NOTIFY_SWITCH)).toBeEnabled())
     expect(screen.getByRole('switch', NOTIFY_SWITCH)).toBeChecked()
     expect(screen.getByRole('switch', DOT_SWITCH)).not.toBeChecked()
-    expect(setAppNotifications).not.toHaveBeenCalled()
     expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_PERMISSIONS_SET, { permission: 'notifications', on: true, global: true })
   })
 
-  test('turning the last switch on off posts set-app-permissions notifications off, and nothing to set-app-notifications', async () => {
+  test('turning the last switch on off posts set-app-permissions notifications off, without notify', async () => {
     stored = { ...stored, granted: NOTIFY, notificationSettings: { send: true, dot: false } }
     renderPage()
     await userEvent.click(await permissionSwitch())
@@ -206,7 +213,6 @@ describe('the optional permission switch', () => {
     await waitFor(() => expect(screen.getByRole('switch', NOTIFY_SWITCH)).toBeEnabled())
     expect(screen.getByRole('switch', NOTIFY_SWITCH)).not.toBeChecked()
     expect(screen.getByRole('switch', DOT_SWITCH)).not.toBeChecked()
-    expect(setAppNotifications).not.toHaveBeenCalled()
     expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_PERMISSIONS_SET, { permission: 'notifications', on: false, global: true })
   })
 
@@ -296,27 +302,30 @@ describe('the ai permission switch', () => {
     expect(screen.getByRole('switch', AI_SWITCH)).not.toBeChecked()
   })
 
-  test('a failed save leaves no message once a later save succeeds: the message is the latest attempt', async () => {
-    vi.mocked(setAppPermissions).mockRejectedValue(new Error('down'))
-    vi.mocked(setAppNotifications).mockImplementation(({ send, dot }) => {
-      stored = { ...stored, notificationSettings: { send, dot } }
+  // Fails the named permission's saves and answers the others as the server does.
+  function failing(permission: AppDto['permissions'][number]) {
+    vi.mocked(setAppPermissions).mockImplementation((req) => {
+      if (req.permission === permission) {
+        return Promise.reject(new Error('down'))
+      }
+      stored = answerPermissions(stored, req)
       return Promise.resolve(stored)
     })
+  }
+
+  test('a failed save leaves no message once a later save succeeds: the message is the latest attempt', async () => {
+    failing('ai')
     renderPage()
     await userEvent.click(await enabledSwitch(AI_SWITCH))
     expect(await screen.findByText("Couldn't save. Try again.")).toBeInTheDocument()
     await userEvent.click(await enabledSwitch(NOTIFY_SWITCH))
-    await waitFor(() => expect(setAppNotifications).toHaveBeenCalledWith({ id: ID, send: false, dot: true }))
+    await waitFor(() => expect(setAppPermissions).toHaveBeenLastCalledWith({ id: ID, permissions: ASKS, permission: 'notifications', on: true, notify: { send: false, dot: true } }))
     await waitFor(() => expect(screen.getByRole('switch', NOTIFY_SWITCH)).toBeEnabled())
     expect(screen.queryByText("Couldn't save. Try again.")).not.toBeInTheDocument()
   })
 
   test('a failed notification save leaves no message once a later permission save succeeds', async () => {
-    vi.mocked(setAppNotifications).mockRejectedValue(new Error('down'))
-    vi.mocked(setAppPermissions).mockImplementation(() => {
-      stored = { ...stored, granted: ['read', 'notifications', 'ai'] }
-      return Promise.resolve(stored)
-    })
+    failing('notifications')
     renderPage()
     await userEvent.click(await enabledSwitch(NOTIFY_SWITCH))
     expect(await screen.findByText("Couldn't save. Try again.")).toBeInTheDocument()
@@ -550,16 +559,13 @@ describe('the notification switches', () => {
   beforeEach(() => {
     stored = notifier
     vi.mocked(getAppList).mockImplementation(() => Promise.resolve([stored]))
-    vi.mocked(setAppNotifications).mockImplementation(({ send, dot }) => {
-      stored = { ...stored, notificationSettings: { send, dot } }
-      return Promise.resolve(stored)
-    })
-    vi.mocked(setAppPermissions).mockImplementation(({ permission, on }) => {
-      const rest = stored.granted.filter((p) => p !== permission)
-      stored = { ...stored, granted: on ? [...rest, permission] : rest }
+    vi.mocked(setAppPermissions).mockImplementation((req) => {
+      stored = answerPermissions(stored, req)
       return Promise.resolve(stored)
     })
   })
+
+  const grant = (send: boolean, dot: boolean) => ({ id: ID, permissions: NOTIFY, permission: 'notifications', on: true, notify: { send, dot } })
 
   async function ready() {
     const send = await screen.findByRole('switch', SEND)
@@ -594,13 +600,13 @@ describe('the notification switches', () => {
     expect(screen.queryByText('Send you notifications')).not.toBeInTheDocument()
   })
 
-  test('granted, turning Dot off saves at once: only set-app-notifications, the popup stays, the cache and the event follow', async () => {
+  test('granted, turning Dot off saves at once: one set-app-permissions carrying the switches, the popup stays, the cache and the event follow', async () => {
     const { router, client } = renderPage()
     await ready()
     await userEvent.click(screen.getByRole('switch', DOT))
-    await waitFor(() => expect(setAppNotifications).toHaveBeenCalled())
-    expect(vi.mocked(setAppNotifications).mock.calls).toEqual([[{ id: ID, send: true, dot: false }]])
-    expect(setAppPermissions).not.toHaveBeenCalled()
+    await waitFor(() => expect(setAppPermissions).toHaveBeenCalled())
+    expect(vi.mocked(setAppPermissions).mock.calls).toEqual([[grant(true, false)]])
+    expect(setAppNotifications).not.toHaveBeenCalled()
     await waitFor(() => expect(client.getQueryData<AppDto[]>(queryKeys.apps)?.[0].notificationSettings).toEqual({ send: true, dot: false }))
     await waitFor(() => expect(screen.getByRole('switch', DOT)).toBeEnabled())
     expect(screen.getByRole('switch', DOT)).not.toBeChecked()
@@ -615,7 +621,7 @@ describe('the notification switches', () => {
     renderPage()
     await ready()
     await userEvent.click(screen.getByRole('switch', SEND))
-    await waitFor(() => expect(setAppNotifications).toHaveBeenCalledWith({ id: ID, send: true, dot: true }))
+    await waitFor(() => expect(setAppPermissions).toHaveBeenCalledWith(grant(true, true)))
     await waitFor(() => expect(screen.getByRole('switch', SEND)).toBeEnabled())
     expect(switchEvents()).toEqual([[METRICS.APP_NOTIFICATION_SEND_CHANGE, { enabled: true }]])
   })
@@ -637,9 +643,9 @@ describe('the notification switches', () => {
 
   test('while a save is pending the switches show the target and are disabled, so it is sent once', async () => {
     let answer: () => void = () => {}
-    vi.mocked(setAppNotifications).mockImplementation(({ send, dot }) => new Promise((resolve) => {
+    vi.mocked(setAppPermissions).mockImplementation((req) => new Promise((resolve) => {
       answer = () => {
-        stored = { ...stored, notificationSettings: { send, dot } }
+        stored = answerPermissions(stored, req)
         resolve(stored)
       }
     }))
@@ -650,7 +656,7 @@ describe('the notification switches', () => {
     expect(screen.getByRole('switch', SEND)).not.toBeChecked()
     await userEvent.click(screen.getByRole('switch', SEND))
     await userEvent.click(screen.getByRole('switch', DOT))
-    expect(setAppNotifications).toHaveBeenCalledTimes(1)
+    expect(setAppPermissions).toHaveBeenCalledTimes(1)
     await act(async () => {
       answer()
     })
@@ -660,7 +666,7 @@ describe('the notification switches', () => {
   })
 
   test('a failed save shows the message under Access, keeps the popup, turns the switch back and changes nothing cached', async () => {
-    vi.mocked(setAppNotifications).mockRejectedValue(new Error('down'))
+    vi.mocked(setAppPermissions).mockRejectedValue(new Error('down'))
     const { router, client } = renderPage()
     await userEvent.click(await ready())
     expect(await screen.findByText(SAVE_FAILED)).toBeInTheDocument()
@@ -677,10 +683,10 @@ describe('the notification switches', () => {
       status, statusText: '', headers: {}, config: { headers: new AxiosHeaders() },
       data: { success: false, message: 'x', code: status, errors: {} },
     } as AxiosResponse
-    vi.mocked(setAppNotifications).mockRejectedValue(new AxiosError('refused', 'ERR_BAD_REQUEST', undefined, undefined, response))
+    vi.mocked(setAppPermissions).mockRejectedValue(new AxiosError('refused', 'ERR_BAD_REQUEST', undefined, undefined, response))
     renderPage()
     await userEvent.click(await ready())
-    await waitFor(() => expect(setAppNotifications).toHaveBeenCalled())
+    await waitFor(() => expect(setAppPermissions).toHaveBeenCalled())
     await waitFor(() => expect(screen.getByRole('switch', SEND)).toBeEnabled())
     expect(screen.queryByText(SAVE_FAILED)).not.toBeInTheDocument()
   })
@@ -696,14 +702,14 @@ describe('the notification switches', () => {
     expect(send).toBeDisabled()
     expect(screen.getByRole('switch', DOT)).toBeDisabled()
     await userEvent.click(screen.getByRole('switch', DOT))
-    expect(setAppNotifications).not.toHaveBeenCalled()
+    expect(setAppPermissions).not.toHaveBeenCalled()
     await act(async () => {
       answer()
     })
     await waitFor(() => expect(screen.getByRole('switch', DOT)).toBeEnabled())
     expect(screen.getByRole('switch', DOT)).not.toBeChecked()
     await userEvent.click(screen.getByRole('switch', DOT))
-    await waitFor(() => expect(setAppNotifications).toHaveBeenCalledWith({ id: ID, send: true, dot: true }))
+    await waitFor(() => expect(setAppPermissions).toHaveBeenCalledWith(grant(true, true)))
   })
 
   test("a refetch that brings another device's change shows, and the next switch posts from it", async () => {
@@ -714,7 +720,24 @@ describe('the notification switches', () => {
     expect(screen.getByRole('switch', DOT)).toBeChecked()
     stored = { ...notifier, notificationSettings: { send: false, dot: true } }
     await userEvent.click(screen.getByRole('switch', SEND))
-    await waitFor(() => expect(setAppNotifications).toHaveBeenCalledWith({ id: ID, send: true, dot: true }))
+    await waitFor(() => expect(setAppPermissions).toHaveBeenCalledWith(grant(true, true)))
+  })
+
+  test('withdrawn on another device after the list loaded, a switch still posts one grant with the switches, and it sticks', async () => {
+    const { client } = renderPage()
+    await ready()
+    stored = { ...notifier, granted: ['read'], notificationSettings: { send: false, dot: false } }
+    await userEvent.click(screen.getByRole('switch', DOT))
+    await waitFor(() => expect(setAppPermissions).toHaveBeenCalled())
+    expect(vi.mocked(setAppPermissions).mock.calls).toEqual([[grant(true, false)]])
+    expect(setAppNotifications).not.toHaveBeenCalled()
+    await waitFor(() => expect(screen.getByRole('switch', DOT)).toBeEnabled())
+    expect(screen.getByRole('switch', SEND)).toBeChecked()
+    expect(screen.getByRole('switch', DOT)).not.toBeChecked()
+    const cached = client.getQueryData<AppDto[]>(queryKeys.apps)?.[0]
+    expect(cached?.granted).toEqual(NOTIFY)
+    expect(cached?.notificationSettings).toEqual({ send: true, dot: false })
+    expect(screen.queryByText(SAVE_FAILED)).not.toBeInTheDocument()
   })
 
   test('an app restored from a snapshot of an earlier build, without notificationSettings, shows both switches on and disabled', async () => {
@@ -741,7 +764,7 @@ describe('the notification switches', () => {
     })
 
     test('a failed save on one app shows nothing on the next', async () => {
-      vi.mocked(setAppNotifications).mockRejectedValue(new Error('down'))
+      vi.mocked(setAppPermissions).mockRejectedValue(new Error('down'))
       const { router } = renderPage()
       await userEvent.click(await ready())
       expect(await screen.findByText(SAVE_FAILED)).toBeInTheDocument()
@@ -751,7 +774,7 @@ describe('the notification switches', () => {
     })
 
     test("a pending save on one app does not disable the next one's switches", async () => {
-      vi.mocked(setAppNotifications).mockImplementation(() => new Promise(() => {}))
+      vi.mocked(setAppPermissions).mockImplementation(() => new Promise(() => {}))
       const { router } = renderPage()
       await userEvent.click(await ready())
       await waitFor(() => expect(screen.getByRole('switch', DOT)).toBeDisabled())

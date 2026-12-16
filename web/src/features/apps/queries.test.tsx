@@ -1263,12 +1263,12 @@ describe('useSetAppNotify', () => {
     ])
   })
 
-  test('a granted app only sets the switches, and fires the event of the one that changed', async () => {
+  test('a granted app posts one set-app-permissions carrying the switches, and fires only the event of the one that changed', async () => {
     const calls = serverWith(granted)
     const { queryClient, result } = setup(granted)
     result.current.mutate({ id: app.id, permissions: asks, send: true, dot: false })
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
-    expect(calls).toEqual([{ url: 'set-app-notifications', body: { id: app.id, send: true, dot: false } }])
+    expect(calls).toEqual([{ url: 'set-app-permissions', body: { id: app.id, permissions: asks, permission: 'notifications', on: true, notify: { send: true, dot: false } } }])
     expect(queryClient.getQueryData<AppDto[]>(['apps'])?.[0].notificationSettings).toEqual({ send: true, dot: false })
     expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_NOTIFICATION_DOT_CHANGE, { enabled: false }]])
   })
@@ -1287,6 +1287,17 @@ describe('useSetAppNotify', () => {
     } finally {
       toastError.mockRestore()
     }
+  })
+
+  test('cached as granted but withdrawn on another device, a switch is still one grant with the switches, and they stick', async () => {
+    const calls = serverWith(notGranted)
+    const { queryClient, result } = setup(granted)
+    result.current.mutate({ id: app.id, permissions: asks, send: false, dot: true })
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(calls).toEqual([{ url: 'set-app-permissions', body: { id: app.id, permissions: asks, permission: 'notifications', on: true, notify: { send: false, dot: true } } }])
+    const cached = queryClient.getQueryData<AppDto[]>(['apps'])?.[0]
+    expect(cached?.granted).toEqual(asks)
+    expect(cached?.notificationSettings).toEqual({ send: false, dot: true })
   })
 
   test('an app missing from the cached list is an error, with nothing posted', async () => {

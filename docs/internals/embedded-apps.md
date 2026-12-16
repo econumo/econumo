@@ -239,7 +239,9 @@ migration `20261218000000`; guide `docs/apps.md` Notifications):
   notifications on) take an optional `notify` `{send, dot}`, stored in the grant's
   transaction (`applyNotifyChoice`), so a Send meant to stay off is never on; both off is
   refused (`notify` invalid choice). `set-app-notifications` with both off withdraws the
-  permission (`dropAppNotifications`, then the grant without it). Migration
+  permission (`dropAppNotifications`, then the grant without it). The SPA sends every
+  switch-on as `set-app-permissions` with `notify`: a grant the install already holds
+  applies the choice (`restoreNotifyChoice`), so a stale list never refuses it. Migration
   `20261224000000` withdrew it from installs saved with both off before.
 - Cleanup of the app's rows (deliveries first) runs before every statement that removes or
   changes an approval, in the same transaction. Cap: 20 active rows per user and app,

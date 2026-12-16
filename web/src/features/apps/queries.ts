@@ -448,7 +448,7 @@ export function useAppOrder(): AppMutationResult<void, Id[]> {
 }
 
 // The notifications permission as two switches: granted while either is on.
-// Each change is one call: a grant carries the switches, both off withdraws.
+// Each change is one set-app-permissions call: on carries the switches, both off withdraws.
 export interface SetAppNotifyDto {
   id: Id
   // As for set-app-permissions: the list the screen showed.
@@ -481,10 +481,9 @@ export function useSetAppNotify(): AppMutationResult<AppDto, SetAppNotifyDto> {
       const before = notifyBefore.get(req) ?? notifyState(cached)
       notifyBefore.set(req, before)
       const on = req.send || req.dot
-      if (on && before.granted) {
-        return appsApi.setAppNotifications({ id: req.id, send: req.send, dot: req.dot })
-      }
-      if (on === before.granted) {
+      // A switch on always goes as a grant with the choice: the server applies
+      // it whether or not another device withdrew or granted meanwhile.
+      if (!on && !before.granted) {
         return cached
       }
       return appsApi.setAppPermissions({
