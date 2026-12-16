@@ -221,6 +221,17 @@ describe('restoring the stored transactions', () => {
     expect(restored!.clientState.queries.map((q) => q.queryKey[0])).toContain('payees')
   })
 
+  it('restores the complete IndexedDB copy over a cut-down snapshot also with no transactions stored', async () => {
+    snapshot({ user: fixtureUser, accounts: fixtureAccounts, payees: [{ id: 'p1', name: 'Corner Coffee' }] }, 1_000_000)
+    const full = JSON.parse(localStorage.getItem(QUERY_CACHE_KEY)!) as { clientState: { queries: { queryKey: unknown[] }[] } }
+    await putSnapshot(fixtureUser.id, full)
+    localStorage.setItem(QUERY_CACHE_KEY, JSON.stringify({
+      ...full, truncated: true, clientState: { ...full.clientState, queries: full.clientState.queries.filter((q) => q.queryKey[0] !== 'payees') },
+    }))
+    const restored = await createPersistOptions().persister.restoreClient()
+    expect(restored!.clientState.queries.map((q) => q.queryKey[0])).toContain('payees')
+  })
+
   it('keeps a cut-down snapshot newer than the IndexedDB copy', async () => {
     await putBuckets(fixtureUser.id, [bucket('a1', ['t1'])])
     snapshot({ user: fixtureUser, accounts: fixtureAccounts, payees: [{ id: 'p1', name: 'Corner Coffee' }] }, 1_000_000)
@@ -669,6 +680,15 @@ describe('a snapshot larger than the storage allows', () => {
     const client = new QueryClient()
     client.setQueryData(['payees'], Array.from({ length: 600 }, (_, i) => ({ id: 'p' + i, name: 'Corner Coffee and Bakery' })))
     client.setQueryData(['budget', '2026-12'], Array.from({ length: 700 }, (_, i) => ({ id: 'e' + i, name: 'Groceries and household' })))
+    await persist(client)
+    await waitFor(() => expect(stored()).not.toBeNull())
+    expect(roots()).toEqual(['payees'])
+  })
+
+  it('tries without the other queries before leaving out a list the shell waits for', async () => {
+    const client = new QueryClient()
+    client.setQueryData(['payees'], Array.from({ length: 900 }, (_, i) => ({ id: 'p' + i, name: 'Corner Coffee and Bakery' })))
+    client.setQueryData(['budget', '2026-12'], Array.from({ length: 150 }, (_, i) => ({ id: 'e' + i, name: 'Groceries and household' })))
     await persist(client)
     await waitFor(() => expect(stored()).not.toBeNull())
     expect(roots()).toEqual(['payees'])

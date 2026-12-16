@@ -165,10 +165,11 @@ function withTransactionRestore(inner: Persister, maxAge: number, buster: string
       const copy = stored?.userId === owner ? ofThisRelease(stored.snapshot as PersistedClient | undefined) : undefined
       // A snapshot cut down to fit localStorage may lack a list the shell waits
       // for; the IndexedDB copy of the same write holds all of it.
-      const usable = local?.truncated && copy && copy.timestamp >= local.timestamp ? copy : (local ?? copy)
+      const preferCopy = local?.truncated === true && copy !== undefined && copy.timestamp >= local.timestamp
+      const usable = preferCopy ? copy : (local ?? copy)
       const seed = loadSeed(usable, owner, stored)
       if (!seed) {
-        return snapshot
+        return preferCopy ? copy : snapshot
       }
       if (usable && Date.now() - usable.timestamp <= maxAge) {
         return withTransactions(usable, seed.rows, usable.timestamp)
@@ -249,9 +250,15 @@ type TruncatedClient = PersistedClient & { truncated?: true }
 
 // The order in which a snapshot's queries are left out, measured once on what
 // is actually written (fencedForWrite trims the apps list).
-const shrinkOrders = new WeakMap<PersistedClient, { order: string[]; sizes: Map<string, number> }>()
+const shrinkOrders = new WeakMap<PersistedClient, ShrinkOrder>()
 
-function shrinkOrderOf(client: PersistedClient): { order: string[]; sizes: Map<string, number> } {
+interface ShrinkOrder {
+  order: string[]
+  sizes: Map<string, number>
+  keptLast: Set<string>
+}
+
+function shrinkOrderOf(client: PersistedClient): ShrinkOrder {
   const known = shrinkOrders.get(client)
   if (known) {
     return known
@@ -261,7 +268,7 @@ function shrinkOrderOf(client: PersistedClient): { order: string[]; sizes: Map<s
   const sizes = new Map(client.clientState.queries.map((q) => [q.queryHash, written.get(q.queryHash) ?? 0]))
   const order = [...sizes.keys()].sort((a, b) =>
     Number(keptLast.has(a)) - Number(keptLast.has(b)) || (sizes.get(b) ?? 0) - (sizes.get(a) ?? 0))
-  return { order, sizes }
+  return { order, sizes, keptLast }
 }
 
 // Safari keeps about 5 MB of localStorage per site. A snapshot that does not
@@ -283,7 +290,8 @@ function shrinkOnQuota({ persistedClient, error, errorCount }: { persistedClient
   const dropped = new Set<string>()
   let freed = 0
   for (const hash of remaining) {
-    if (dropped.size > 0 && freed * 4 >= total) {
+    // A pass that left something out tries again before the first list the shell waits for.
+    if (dropped.size > 0 && (freed * 4 >= total || plan.keptLast.has(hash))) {
       break
     }
     dropped.add(hash)
