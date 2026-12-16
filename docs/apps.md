@@ -157,7 +157,8 @@ The frame is sandboxed:
   every later `load` of the frame (your document navigated or reloaded), but the first
   `ready` is due within 20 seconds of the frame being created however often it reloads.
   The reference client sends `ready` after your document's `load` event, so keep the
-  initial load small. Online, an app with `offline: true` is repaired first (see
+  initial load small. Online, an app with `offline: true` is reset and opened once more
+  before the error shows (see
   [Keeping the app's code in the browser](#keeping-the-apps-code-in-the-browser)).
 - The frame is torn down, and a code in flight dropped, on sign-out, a sign-in change in
   another tab, the app lock, navigating away from the app, a change of the approval, a
@@ -198,7 +199,7 @@ From the app to the shell:
 | `route` | `path`, optional `replace` (boolean) | Econumo records the app's path in its URL; a new history entry, or a replacement with `replace: true`. The path follows the manifest's path rules. |
 | `navigate` | `to` | Econumo goes to one of exactly `/`, `/budget`, `/plan`, `/reports`, `/inbox`, `/account/<uuid>` (no query, no fragment, no trailing slash). Anything else is ignored. |
 | `launcher` | `text` | the text under the app's entry in the sidebar, for this tab only, until it reloads. Control and format characters are removed and the text cut to 40 characters; text longer than 1000 characters is ignored; empty text shows none. |
-| `failed` | none | the app cannot run: its code could not load or start, or its server answered that this build is too old. The shell removes the frame. An app with `offline: true` is repaired (see [Keeping the app's code in the browser](#keeping-the-apps-code-in-the-browser)); any other app gets the error notice with Try again. Accepted before or after `ready`; the reference client's `frame.failed()` sends it only once `init` has arrived. |
+| `failed` | none | the app cannot run: its code could not load or start, or its server answered that this build is too old. The shell removes the frame. An app with `offline: true` is repaired (see [Keeping the app's code in the browser](#keeping-the-apps-code-in-the-browser)); any other app gets the error notice with Try again. Send it only once the app has its `init`: before it the app does not know the shell's origin and may not post it. The reference client's `frame.failed()` drops a call made before `init`, so load the app's code after `await frame.init`, or call `failed()` after it. |
 
 ### The handshake
 
@@ -869,11 +870,18 @@ are not touched.
 
 Econumo fetches the reset page whenever it fetches a manifest that says `offline: true`: on
 install, on the daily refresh and on `app:update --refresh`. A definite miss stores the
-manifest as if `offline` were `false`, so Econumo never offers a reset that cannot work: a
-status other than 200 (except 408, 429 and 5xx), a redirect, a type other than HTML, a page
-without the title or over 64 KB. No answer, or one of those three statuses, keeps the value
-Econumo already holds for that one field (`false` for a new app). The rest of the manifest
-applies either way.
+manifest as if `offline` were `false`, so Econumo never offers a reset that cannot work. A
+definite miss is any of:
+
+- a status other than 200, except 408, 429 or a 5xx;
+- a redirect;
+- a type other than HTML;
+- a page without the title;
+- a page over 64 KB.
+
+No answer at all, or a 408, 429 or 5xx, keeps the value Econumo already holds for that one
+field. For a new app, or an app whose address changed, it counts as `false`. The rest of the
+manifest applies either way.
 
 ### Rules for the worker
 
@@ -882,22 +890,30 @@ applies either way.
   and the previous build's cache, so a frame still open can load its lazy chunks, and delete
   older ones. Take the page from the current build's cache by name, never from a search over
   all caches. Every navigation in the worker's scope gets the cached page, whatever its path.
+  Fonts may be cached on first use instead, into the current build's cache and only if that
+  cache exists.
 - Register with `updateViaCache: 'none'` and call `update()` on every online open. Serve the
   worker script with `Cache-Control: no-cache`.
 - A worker whose cache is gone answers from the network. Read a cache by name
   (`caches.match(request, { cacheName })`), never through `caches.open()`, which creates the
   cache again, empty, right after a reset.
-- On every open, the page asks its worker to check itself, and a worker whose current build
-  is missing from its cache, or incomplete there, downloads it again. After a reset, Chromium
-  hands a reopened app its old worker back while another tab still uses it; with the same
-  script nothing is installed again, so without this check the app would stay uncached.
+- On every open, the page asks its worker to check itself: after `register()` resolves, it
+  posts a message of its own to the registration's active worker, if there is one. This
+  message is between your page and your worker; it is not part of Econumo's protocol. A
+  worker whose current build is missing from its cache, or incomplete there, downloads that
+  build again. It refills only its own build and never stores another build's page under its
+  name: check the build the server answers with, since the server may have moved on. After a
+  reset, Chromium hands a reopened app its old worker back while another tab still uses it;
+  with the same script nothing is installed again, so without this check the app would stay
+  uncached.
 - The page is served from the cache first, so an app can run one build behind its server:
   your API must accept the previous build. A device back after months runs a much older one,
   so the app sends an API version number when it starts its session; a server that no longer
   accepts it refuses, and the app posts `failed`.
 - Post `failed` (`frame.failed()`) when the app's code does not load or its first render
   throws. An app that says `ready` before it loads its interface is otherwise broken without
-  Econumo knowing.
+  Econumo knowing. A call before `init` is dropped, so load the code after `await frame.init`,
+  or report the failure once `init` has arrived.
 - Nothing about the user goes into a cache: never store an API answer.
 
 ### When Econumo clears the code
@@ -905,9 +921,9 @@ applies either way.
 | Level | When | What happens |
 |---|---|---|
 | 1. New build | every open | nothing on Econumo's side: the worker's `update()` finds the new build and installs it whole |
-| 2. Self-repair | online, the app says no `ready` in time, or posts `failed` | Econumo removes the frame, runs the reset page and opens the app once more at the same path, once per visit to the app. A second failure shows the error notice; its Try again resets again and opens the manifest's `page` |
+| 2. Self-repair | online, the app says no `ready` in time, or posts `failed` | Econumo removes the frame, runs the reset page and opens the app once more at the same path, once each time the app is opened. A second failure shows the error notice; its Try again resets again and opens the manifest's `page` |
 | 3. Reset app | the user presses Reset app in the app's settings popup (online only) | Econumo runs the reset page and opens the app again in that tab |
-| 4. Clear the cache and reload | the user runs it from Settings | Econumo marks every listed app with `offline: true`; each is reset when it next opens |
+| 4. Clear the cache and reload | the user runs it from Settings | Econumo marks every listed app with `offline: true`; each is reset on its next online open |
 | 5. Kill switch | the app's operator | the app's server serves a worker that removes the caches and itself (below) |
 
 - A reset never runs the app's code and never waits for it: that code may be what is broken.

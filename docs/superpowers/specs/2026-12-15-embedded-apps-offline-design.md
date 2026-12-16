@@ -305,7 +305,7 @@ yet, as it would after any deploy without the code cache.
   keeps the stored value of that one field when the origin is unchanged; a new app or a new origin
   gets `false`. The rest of the manifest, permissions and issuers above all, applies either way.
   Opened anyway, a broken build still leaves by level 1 or 5, which need no reset page.
-- Level 2 runs only for an app with `offline: true`, at most once per mounted frame host. "No
+- Level 2 runs only for an app with `offline: true`, at most once each time the app is opened (per mounted frame host). "No
   `ready` in time" is the existing 10 seconds after each load of the frame, and 20 seconds from its
   creation for the first `ready`, however often the frame reloads itself. A second failure shows
   today's notice, whose Try again also resets first. The record is marked suspect and not handed out
@@ -361,7 +361,7 @@ cache holds nothing about the user, so it stays after sign-out; uninstalling res
 | Reset page limit | 10 s from inserting its frame | shell constant |
 | Wait for another tab's reset | 15 s | shell constant |
 | Reset page size | 64 KB | server constant |
-| Automatic resets per app view | 1 | shell constant |
+| Automatic resets each time the app is opened | 1 | shell constant |
 | Oldest API version an app's server accepts | per app | app server |
 | Builds kept in the code cache | 2 | worker |
 | Worker on or off for an Econumo app | `<APP>_OFFLINE`, on by default | app environment |

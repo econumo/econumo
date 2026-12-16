@@ -97,7 +97,9 @@ export interface EconumoFrame {
   launcher(text: string): void
   /**
    * Tells the shell the app cannot run: its code could not load or start, or its server says
-   * this build is too old. Econumo replaces the frame. Posts nothing before init.
+   * this build is too old. Econumo replaces the frame. A call before init is dropped (the
+   * shell's origin is not known yet): load the app's code after `await frame.init`, or call
+   * failed() once init has resolved.
    */
   failed(): void
   /**

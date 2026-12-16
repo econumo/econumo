@@ -13,7 +13,7 @@ function pageScript(): string {
 
 type Handler = (event: unknown) => Promise<void>
 
-function loadPage(opts: { workers?: number; caches?: string[]; stuckCache?: string; apis?: boolean } = {}) {
+function loadPage(opts: { workers?: number; caches?: string[]; stuckCache?: string; apis?: boolean; topLevel?: boolean } = {}) {
   const apis = opts.apis ?? true
   const registrations: { unregister: () => Promise<boolean> }[] = []
   for (let i = 0; i < (opts.workers ?? 0); i++) {
@@ -35,8 +35,8 @@ function loadPage(opts: { workers?: number; caches?: string[]; stuckCache?: stri
       return names.delete(name)
     }),
   }
-  const parent = { postMessage: vi.fn() }
   const win: Record<string, unknown> = apis ? { caches: cacheStorage } : {}
+  const parent = opts.topLevel ? Object.assign(win, { postMessage: vi.fn() }) : { postMessage: vi.fn() }
   const nav = apis ? { serviceWorker: { getRegistrations: vi.fn(async () => [...registrations]) } } : {}
   let handler: Handler | null = null
   const addEventListener = (type: string, fn: Handler) => {
@@ -84,6 +84,14 @@ describe('the reset page', () => {
     const p = loadPage({ apis: false })
     await p.send({ econumo: 1, type: 'reset', id: 'a' })
     expect(p.parent.postMessage.mock.calls).toEqual([[{ econumo: 1, type: 'reset', id: 'a', ok: true }, SHELL]])
+  })
+
+  test('opened at the top level, it answers nothing and removes nothing', async () => {
+    const p = loadPage({ workers: 1, caches: ['build-1'], topLevel: true })
+    await p.send({ econumo: 1, type: 'reset', id: 'a' })
+    expect(p.parent.postMessage).not.toHaveBeenCalled()
+    expect(p.registrations).toHaveLength(1)
+    expect(p.names.size).toBe(1)
   })
 
   test.each([
