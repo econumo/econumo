@@ -21,7 +21,8 @@ signal.
   an operator switch.
 - Saved data leaves the device with the session, the approval or the app.
 
-**Non-goals**: writing offline (including ticking a checklist item in an app opened offline);
+**Non-goals**: writing offline in this round (ticking and adding items in Checklists is a later step
+of its own, see Later: writing offline);
 opening an app never opened on this device; background sync; hiding saved data from someone with
 access to the unlocked device (Econumo's own transactions have the same exposure); keeping an app's
 frame alive in the background (a possible follow-up).
@@ -319,7 +320,7 @@ cache holds nothing about the user, so it stays after sign-out; uninstalling res
 | Automatic resets per app view | 1 | shell constant |
 | Oldest API version an app's server accepts | per app | app server |
 | Builds kept in the code cache | 2 | worker |
-| Worker on or off for an Econumo app | `<APP>_OFFLINE`, off until step 2, then on | app environment |
+| Worker on or off for an Econumo app | `<APP>_OFFLINE`, on by default | app environment |
 
 Those an author meets are listed in `docs/apps.md` and in the skill. None is an Econumo setting:
 nobody has asked to tune them.
@@ -384,12 +385,33 @@ nobody has asked to tune them.
 ## Order of work
 
 0. `econumo-apps`: the permission list (a prerequisite, its own change; merged in econumo-apps#12).
-1. `econumo-apps`: worker, reset page, kill switch, shipped with `<APP>_OFFLINE` off by default:
-   until step 2 the user has no reset of their own, so the worker is only switched on for testing.
-2. Econumo: the standard, saved data, offline opening, reset levels 2 to 4. Once it is released,
-   `<APP>_OFFLINE` becomes on by default.
+1. `econumo-apps`: worker, reset page, kill switch. `<APP>_OFFLINE` is on by default (the owner's
+   decision): until step 2 a bad cached build leaves by a fixed build or the kill switch, not by a
+   button of the user's.
+2. Econumo, in two changes: first the manifest's `offline`, the reset page and reset levels 2 to 4;
+   then saved data and opening offline.
 3. `econumo/skills`: in step with 2.
 4. `econumo-apps`: Checklists saved data and offline view, then Share's list.
+5. Writing offline in Checklists: ticking and adding items. A design of its own.
+
+## Later: writing offline
+
+Asked for by the owner on 2026-12-15, after reading works. Checklists already has half of it: its
+write queue (`features/checklist/queue.ts`) sends in order and every write is safe to repeat, but
+it lives in memory and goes with the frame. What its design has to settle:
+
+- **Storage.** The waiting writes must outlive the frame, so they go to Econumo like saved data, as
+  a second opaque string with its own message. Not in `save`: that string is a copy which may be
+  dropped at any time, and an app opened offline may not replace it.
+- **Deletion.** Waiting writes are the only copy of the user's work. Sign-out warns before deleting
+  them, as it does for Econumo's own offline writes; the size and age limits of saved data must not
+  drop them silently; Reset app says what would be lost.
+- **Conflicts.** An item or checklist deleted meanwhile, or access withdrawn: the write is dropped
+  and the user is told.
+- **Sending.** Only after a fresh sign-in under the same approval, one tab at a time.
+
+What this round must leave open: messages an older shell or app ignores, and a store whose records
+can gain a field without a new database.
 
 ## Calls made here, not by the owner
 
