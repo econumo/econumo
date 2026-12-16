@@ -3652,7 +3652,10 @@
       "notifySendHint": "此应用的通知会以与 Econumo 自身通知相同的方式送达。",
       "notifyDot": "在图标上显示圆点",
       "notifyDotHint": "只要该应用有待处理的通知，圆点就会一直显示。",
-      "notifyFailed": "无法保存，请重试。"
+      "notifyFailed": "无法保存，请重试。",
+      "reset": "重置应用",
+      "resetHint": "重新下载该应用。在应用中未保存的更改将会丢失。您账户中的任何内容都不会被删除。",
+      "resetDone": "应用已重置。"
     },
     "permission": {
       "read": "读取您的数据",

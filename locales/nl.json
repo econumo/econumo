@@ -3652,7 +3652,10 @@
       "notifySendHint": "Meldingen van deze app bereiken u op dezelfde manier als die van Econumo.",
       "notifyDot": "Stip op het pictogram tonen",
       "notifyDotHint": "De stip blijft staan zolang de app meldingen voor u heeft.",
-      "notifyFailed": "Opslaan is mislukt. Probeer het opnieuw."
+      "notifyFailed": "Opslaan is mislukt. Probeer het opnieuw.",
+      "reset": "App resetten",
+      "resetHint": "Downloadt de app opnieuw. Wijzigingen die u niet in de app hebt opgeslagen, gaan verloren. Er wordt niets uit uw account verwijderd.",
+      "resetDone": "De app is gereset."
     },
     "permission": {
       "read": "Uw gegevens lezen",

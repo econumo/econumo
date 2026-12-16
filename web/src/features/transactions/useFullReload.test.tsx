@@ -2,6 +2,9 @@ import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react
 import { renderHook } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { toast } from 'sonner'
+import type { AppDto } from '@/api/dto/apps'
+import { queryKeys } from '@/app/queryKeys'
+import { isResetOwed, resetCodeResetForTests } from '@/features/apps/codeReset'
 import { markForReload } from '@/lib/transactionStore'
 import { useFullReload } from './useFullReload'
 
@@ -35,4 +38,69 @@ it('reloads while the query client is online even if the browser reports offline
   const { result } = renderHook(() => useFullReload(), { wrapper })
   await result.current('settings')
   expect(markForReload).toHaveBeenCalled()
+})
+
+describe('apps that keep their code in the browser', () => {
+  const app: AppDto = {
+    id: 'a', name: 'Splitter', description: '', logo: '', icon: 'apps', origin: 'https://app.test', page: '/',
+    website: '', permissions: ['read'], granted: ['read'], launcherText: '', isGlobal: true,
+    isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true }, hasNotifications: false, offline: true,
+  }
+  const plain: AppDto = { ...app, id: 'b', origin: 'https://plain.test', offline: false }
+
+  function renderWith(client: QueryClient) {
+    return renderHook(() => useFullReload(), {
+      wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+    })
+  }
+
+  beforeEach(() => {
+    localStorage.clear()
+  })
+
+  afterEach(() => {
+    resetCodeResetForTests()
+  })
+
+  test('online, a reset is owed for every listed app with offline: true before the list is invalidated, and none is started', async () => {
+    const client = new QueryClient()
+    client.setQueryData(queryKeys.apps, [app, plain])
+    const owedAtInvalidate: boolean[] = []
+    vi.spyOn(client, 'invalidateQueries').mockImplementation(async () => {
+      owedAtInvalidate.push(isResetOwed(app.origin))
+    })
+    const { result } = renderWith(client)
+    await result.current('settings')
+    expect(owedAtInvalidate).toEqual([true])
+    expect(isResetOwed(app.origin)).toBe(true)
+    expect(isResetOwed(plain.origin)).toBe(false)
+    expect(document.querySelector('iframe')).toBeNull()
+  })
+
+  test('the owed and completed ids survive the reload', async () => {
+    localStorage.setItem('econumo-app-reset:https://other.test', 'r1')
+    localStorage.setItem('econumo-app-reset-done:https://other.test', 'r0')
+    const client = new QueryClient()
+    client.setQueryData(queryKeys.apps, [app])
+    const { result } = renderWith(client)
+    await result.current('settings')
+    expect(localStorage.getItem('econumo-app-reset:https://other.test')).toBe('r1')
+    expect(localStorage.getItem('econumo-app-reset-done:https://other.test')).toBe('r0')
+    expect(localStorage.getItem('econumo-app-reset:https://app.test')).not.toBeNull()
+  })
+
+  test('offline nothing is owed', async () => {
+    onlineManager.setOnline(false)
+    const client = new QueryClient()
+    client.setQueryData(queryKeys.apps, [app])
+    const { result } = renderWith(client)
+    await result.current('settings')
+    expect(isResetOwed(app.origin)).toBe(false)
+  })
+
+  test('without a list nothing is owed', async () => {
+    const { result } = renderWith(new QueryClient())
+    await result.current('settings')
+    expect(Object.keys(localStorage).filter((k) => k.startsWith('econumo-app-reset'))).toEqual([])
+  })
 })

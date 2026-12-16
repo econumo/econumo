@@ -12,7 +12,8 @@ import { APP_SETTINGS_PUSHED, useCloseAppSettings } from './settingsHistory'
 import { AppViewBody } from './AppViewBody'
 import { useAppView } from './useAppView'
 import { appSearchParams, readAppPath } from './protocol'
-import { appGranted, useLauncherListPath } from './queries'
+import type { ResetResult } from './codeReset'
+import { appGranted, resetAppCode, useLauncherListPath } from './queries'
 
 export function AppPage(): JSX.Element {
   const { appId = '' } = useParams()
@@ -86,6 +87,17 @@ function AppPageView({ appId }: { appId: string }): JSX.Element {
     setSearchParams((prev) => withSettings(appSearchParams(path), prev), { replace })
   }
 
+  // Set by the frame host while it can take the app away for a reset; read at
+  // the click, since the host comes and goes. Without it the popup resets alone.
+  const resetRef = useRef<(() => Promise<ResetResult>) | null>(null)
+  const onReset = (): Promise<ResetResult> => {
+    const host = resetRef.current
+    if (host !== null) {
+      return host()
+    }
+    return app === undefined ? Promise.resolve('failed') : resetAppCode(app.origin)
+  }
+
   // Not navigate(-1): the app's own route reports push entries for this page.
   const onNotNow = () => {
     const previous = previousPathname()
@@ -106,6 +118,7 @@ function AppPageView({ appId }: { appId: string }): JSX.Element {
           offline={<OfflineNotice className="m-4" />}
           frozenGranted={frozenGranted}
           holdFrame={settingsOpen}
+          resetRef={resetRef}
         />
       </div>
       {settingsOpen && (
@@ -113,6 +126,7 @@ function AppPageView({ appId }: { appId: string }): JSX.Element {
           appId={appId}
           onClose={closeSettings}
           inApp
+          onReset={onReset}
         />
       )}
     </div>

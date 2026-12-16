@@ -25,8 +25,10 @@ import {
   useAppUpdate,
   useDismissAppNotification,
   useSetAppNotifications,
+  oweResetOfListedApps,
   useSetAppPermissions,
 } from './queries'
+import { isResetOwed, resetCodeResetForTests } from './codeReset'
 
 vi.mock('@/lib/metrics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/metrics')>()),
@@ -1149,4 +1151,71 @@ test('approve, install, uninstall and update invalidate the notification list', 
     await waitFor(() => expect(done(), name).toBe(true))
     expect(invalidate, name).toHaveBeenCalledWith({ queryKey: ['appNotifications'] })
   }
+})
+
+describe('uninstalling an app that keeps its code in the browser', () => {
+  const REQUESTED = `econumo-app-reset:${app.origin}`
+  const resetFrames = () => [...document.querySelectorAll('iframe')].filter((f) => f.getAttribute('src') === `${app.origin}/.well-known/econumo-reset.html`)
+
+  afterEach(() => {
+    resetFrames().forEach((f) => f.remove())
+    resetCodeResetForTests()
+  })
+
+  test('owes and starts a reset, without waiting for it, from the list as it was before the uninstall', async () => {
+    server.use(http.post('*/api/v1/apps/uninstall-app', () => ok({})))
+    const { queryClient, wrapper } = makeWrapper()
+    const byAddress = { ...app, isGlobal: false, offline: true }
+    queryClient.setQueryData(['apps'], [byAddress])
+    const { result } = renderHook(() => useAppUninstall(), { wrapper })
+    result.current.mutate({ id: byAddress.id, isGlobal: false })
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(queryClient.getQueryData(['apps'])).toEqual([])
+    expect(localStorage.getItem(REQUESTED)).not.toBeNull()
+    expect(isResetOwed(app.origin)).toBe(true)
+    expect(resetFrames()).toHaveLength(1)
+  })
+
+  test('with offline: false nothing is owed or started', async () => {
+    server.use(http.post('*/api/v1/apps/uninstall-app', () => ok({})))
+    const { queryClient, wrapper } = makeWrapper()
+    queryClient.setQueryData(['apps'], [app])
+    const { result } = renderHook(() => useAppUninstall(), { wrapper })
+    result.current.mutate(app)
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(localStorage.getItem(REQUESTED)).toBeNull()
+    expect(resetFrames()).toHaveLength(0)
+  })
+
+  test('a failed uninstall clears nothing', async () => {
+    server.use(http.post('*/api/v1/apps/uninstall-app', () => HttpResponse.json({ success: false, message: 'x', code: 500, exceptionType: 'x' }, { status: 500 })))
+    const toastError = vi.spyOn(toast, 'error').mockImplementation(() => '')
+    onTestFinished(() => toastError.mockRestore())
+    const { queryClient, wrapper } = makeWrapper()
+    queryClient.setQueryData(['apps'], [{ ...app, offline: true }])
+    const { result } = renderHook(() => useAppUninstall(), { wrapper })
+    result.current.mutate(app)
+    await waitFor(() => expect(result.current.isError).toBe(true))
+    expect(localStorage.getItem(REQUESTED)).toBeNull()
+    expect(resetFrames()).toHaveLength(0)
+  })
+})
+
+describe('oweResetOfListedApps', () => {
+  test('owes a reset for every listed app with offline: true and starts none', () => {
+    const { queryClient } = makeWrapper()
+    const second = { ...app, id: 'b', origin: 'https://second.example.test', offline: true, isInstalled: false }
+    queryClient.setQueryData(['apps'], [{ ...app, offline: true }, { ...app, id: 'c', origin: 'https://plain.example.test' }, second])
+    oweResetOfListedApps(queryClient)
+    expect(isResetOwed(app.origin)).toBe(true)
+    expect(isResetOwed(second.origin)).toBe(true)
+    expect(isResetOwed('https://plain.example.test')).toBe(false)
+    expect(document.querySelector('iframe')).toBeNull()
+  })
+
+  test('without a list it does nothing', () => {
+    const { queryClient } = makeWrapper()
+    oweResetOfListedApps(queryClient)
+    expect(Object.keys(localStorage).filter((k) => k.startsWith('econumo-app-reset'))).toEqual([])
+  })
 })

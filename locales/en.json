@@ -3652,7 +3652,10 @@
       "notifySendHint": "Notifications from this app reach you the same way as Econumo's own.",
       "notifyDot": "Show a dot on the icon",
       "notifyDotHint": "The dot stays while the app has notifications waiting.",
-      "notifyFailed": "Couldn't save. Try again."
+      "notifyFailed": "Couldn't save. Try again.",
+      "reset": "Reset app",
+      "resetHint": "Downloads the app again. Changes you have not saved in the app are lost. Nothing in your account is deleted.",
+      "resetDone": "The app was reset."
     },
     "permission": {
       "read": "Read your data",

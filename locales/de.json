@@ -3652,7 +3652,10 @@
       "notifySendHint": "Benachrichtigungen dieser App erreichen Sie auf demselben Weg wie die von Econumo.",
       "notifyDot": "Punkt am Symbol anzeigen",
       "notifyDotHint": "Der Punkt bleibt, solange die App wartende Benachrichtigungen hat.",
-      "notifyFailed": "Speichern fehlgeschlagen. Versuchen Sie es erneut."
+      "notifyFailed": "Speichern fehlgeschlagen. Versuchen Sie es erneut.",
+      "reset": "App zurücksetzen",
+      "resetHint": "Lädt die App erneut herunter. Änderungen, die Sie in der App nicht gespeichert haben, gehen verloren. In Ihrem Konto wird nichts gelöscht.",
+      "resetDone": "Die App wurde zurückgesetzt."
     },
     "permission": {
       "read": "Ihre Daten lesen",

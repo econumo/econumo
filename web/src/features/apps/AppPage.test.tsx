@@ -10,6 +10,9 @@ import { queryKeys, TEN_MINUTES } from '@/app/queryKeys'
 import { writeConfig } from '@/features/appLock/config'
 import { initAppLock, resetAppLockForTests, unlock } from '@/features/appLock/lockStore'
 import { testConfig } from '@/features/appLock/testUtils'
+import { toast } from 'sonner'
+import { Toaster } from '@/components/ui/sonner'
+import { METRICS, trackEvent } from '@/lib/metrics'
 import { recordPathname, resetNavTracking } from '@/lib/navigation'
 import { removeToken, setToken } from '@/lib/storage'
 import { AppPage } from './AppPage'
@@ -20,6 +23,10 @@ import { installAppsSessionListener, uninstallAppsSessionListenerForTests } from
 vi.mock('@/api/apps')
 vi.mock('@/api/user', () => ({ getUserData: () => new Promise(() => {}), getBillingAccess: () => new Promise(() => {}) }))
 vi.mock('next-themes', () => ({ useTheme: () => ({ resolvedTheme: 'light' }) }))
+vi.mock('@/lib/metrics', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/metrics')>()),
+  trackEvent: vi.fn(),
+}))
 
 const ID = '0190c4c2-7a3b-7c8d-9e0f-123456789abc'
 const OTHER = '0190c4c2-7a3b-7c8d-9e0f-123456789abd'
@@ -72,6 +79,7 @@ function renderPage(url: string | string[] = `/apps/${ID}`, client = makeClient(
   render(
     <QueryClientProvider client={client}>
       <RouterProvider router={router} />
+      <Toaster />
     </QueryClientProvider>,
   )
   return { router, client }
@@ -1106,5 +1114,91 @@ describe('the settings popup inside the app', () => {
     await userEvent.keyboard('{Escape}')
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(screen.getByRole('button', { name: 'Allow' })).toBeInTheDocument()
+  })
+})
+
+describe('Reset app in the popup over the app', () => {
+  const DONE = 'The app was reset.'
+  const resetEvents = (source: string) => vi.mocked(trackEvent).mock.calls.filter((c) => c[0] === METRICS.APP_RESET && (c[1] as { source: string }).source === source)
+
+  // A reset asked for while another runs gets a frame of its own after it.
+  async function answerAll(): Promise<void> {
+    await waitFor(() => expect(resetFrames()).toHaveLength(1))
+    for (let frame: HTMLIFrameElement | undefined = resetFrames()[0]; frame !== undefined; frame = resetFrames()[0]) {
+      const post = vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => {})
+      act(() => {
+        frame!.dispatchEvent(new Event('load'))
+      })
+      const id = (post.mock.calls[0][0] as { id: string }).id
+      const answered = frame
+      await act(async () => {
+        window.dispatchEvent(new MessageEvent('message', { data: { econumo: 1, type: 'reset', id, ok: true }, origin: 'https://app.test', source: answered.contentWindow }))
+      })
+      await waitFor(() => expect(answered).not.toBeInTheDocument())
+      await act(async () => {})
+    }
+  }
+
+  beforeEach(() => {
+    toast.dismiss()
+    vi.mocked(trackEvent).mockClear()
+    vi.mocked(getAppList).mockResolvedValue([{ ...app, offline: true }])
+  })
+
+  async function openPopupOverReadyApp() {
+    const rendered = renderPage()
+    const { iframe } = await readyFrame()
+    await userEvent.click(screen.getByRole('button', { name: 'App settings' }))
+    const dialog = await screen.findByRole('dialog')
+    const button = await within(dialog).findByRole('button', { name: 'Reset app' })
+    await waitFor(() => expect(button).toBeEnabled())
+    return { ...rendered, iframe, dialog, button }
+  }
+
+  test('takes the frame away, toasts when the reset is done, and opens the app once after the popup closes', async () => {
+    const { router, iframe, button } = await openPopupOverReadyApp()
+    const watch = watchAppFrames()
+    await userEvent.click(button)
+    expect(iframe).not.toBeInTheDocument()
+    await answerReset()
+    expect(await screen.findByText(DONE)).toBeInTheDocument()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(frameEl()).toBeNull()
+    expect(resetEvents('settings')).toHaveLength(1)
+    await act(() => router.navigate(-1))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    const next = await findFrame()
+    watch.stop()
+    expect(watch.frames).toEqual([next])
+    expect(resetEvents('auto')).toHaveLength(0)
+  })
+
+  test('pressed while the host resets the app on its own, it gives one toast and one settings event', async () => {
+    const { iframe, button } = await openPopupOverReadyApp()
+    fromFrame({ type: 'failed' }, iframe)
+    await waitFor(() => expect(resetFrames()).toHaveLength(1))
+    await userEvent.click(button)
+    await answerAll()
+    await waitFor(() => expect(screen.getAllByText(DONE)).toHaveLength(1))
+    await act(async () => {})
+    expect(screen.getAllByText(DONE)).toHaveLength(1)
+    expect(resetEvents('settings')).toHaveLength(1)
+  })
+
+  test('a failure shows the alert in the popup and the host notice once the popup closes', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    const { router, button, dialog } = await openPopupOverReadyApp()
+    await userEvent.click(button)
+    await waitFor(() => expect(resetFrames()).toHaveLength(1))
+    await act(() => vi.advanceTimersByTimeAsync(10_000))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Could not reset the app.')
+    expect(resetEvents('settings')).toHaveLength(0)
+    await act(() => router.navigate(-1))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(await screen.findByText(/Could not reset the app/)).toBeInTheDocument()
+    expect(frameEl()).toBeNull()
   })
 })

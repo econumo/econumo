@@ -3652,7 +3652,10 @@
       "notifySendHint": "As notificações desta aplicação chegam-lhe da mesma forma que as do Econumo.",
       "notifyDot": "Mostrar um ponto no ícone",
       "notifyDotHint": "O ponto mantém-se enquanto a aplicação tiver notificações por ver.",
-      "notifyFailed": "Não foi possível guardar. Tente novamente."
+      "notifyFailed": "Não foi possível guardar. Tente novamente.",
+      "reset": "Repor aplicação",
+      "resetHint": "Transfere a aplicação novamente. As alterações que não guardou na aplicação perdem-se. Nada é eliminado da sua conta.",
+      "resetDone": "A aplicação foi reposta."
     },
     "permission": {
       "read": "Ler os seus dados",
