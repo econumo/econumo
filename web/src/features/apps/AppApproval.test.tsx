@@ -185,13 +185,14 @@ test('a name this build does not know is neither shown nor passed to onAllow', a
   expect(onAllow).toHaveBeenLastCalledWith(shown, { permissions: ['read', 'notifications'], grant: ['notifications'] })
 })
 
-test('a changed manifest turns a switched-off optional row on again', async () => {
+test('a changed manifest keeps a switched-off optional row off and a newly asked one on', async () => {
   const shown = { ...facts, permissions: ['read', 'notifications'] as AppApprovalFacts['permissions'] }
   const { rerender } = render(<AppApproval {...props({ facts: shown })} />)
   await userEvent.click(screen.getByRole('switch', { name: 'Send you notifications' }))
   expect(screen.getByRole('switch', { name: 'Send you notifications' })).not.toBeChecked()
-  rerender(<AppApproval {...props({ facts: { ...shown, permissions: ['read', 'write', 'notifications'] } })} />)
-  expect(screen.getByRole('switch', { name: 'Send you notifications' })).toBeChecked()
+  rerender(<AppApproval {...props({ facts: { ...shown, description: 'New text', permissions: ['read', 'write', 'notifications', 'ai'] } })} />)
+  expect(screen.getByRole('switch', { name: 'Send you notifications' })).not.toBeChecked()
+  expect(screen.getByRole('switch', { name: 'Use AI with your data' })).toBeChecked()
 })
 
 test('shows the changed, readonly and error lines when asked', () => {

@@ -62,14 +62,13 @@ export function AppApproval({
   const shown = orderedPermissions(facts.permissions)
   const identity = approvalIdentity(facts, i18n.language)
   const armed = useInteractionArmed(identity)
-  // On until the user turns them off, and on again for facts other than those
-  // they were turned off for.
-  const [switched, setSwitched] = useState<{ identity: string; off: AppPermission[] }>({ identity, off: [] })
-  const off = switched.identity === identity ? switched.off : []
+  // On until the user turns them off. A switch turned off stays off when the
+  // facts change, so a refetch never re-grants what the user declined.
+  const [off, setOff] = useState<AppPermission[]>([])
   const grant = shown.filter((p) => isOptionalPermission(p) && !off.includes(p))
   const onToggle = (permission: AppPermission, on: boolean) => {
     const rest = off.filter((p) => p !== permission)
-    setSwitched({ identity, off: on ? rest : [...rest, permission] })
+    setOff(on ? rest : [...rest, permission])
   }
 
   const source = facts.isGlobal ? t('apps.approval.official') : t('apps.approval.from', { host: originHost(facts.origin) })
