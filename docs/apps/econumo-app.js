@@ -316,6 +316,9 @@ export function connectEconumoFrame(opts = {}) {
     launcher(text) {
       send({ type: 'launcher', text })
     },
+    failed() {
+      send({ type: 'failed' })
+    },
     async setLauncherText(tokens, text) {
       await appCall(tokens, 'set-app-launcher', { text })
       send({ type: 'launcher', text })

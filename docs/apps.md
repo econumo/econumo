@@ -66,12 +66,15 @@ Serve a JSON document at `<origin>/.well-known/econumo.json`:
 | `icon` | no | a name from Econumo's icon catalogue (`icons/icons.json`), shown when there is no logo; an unknown name is dropped |
 | `website` | no | an `https://` URL (plain `http://` only on loopback), at most 2048 bytes |
 | `issuers` | no | the Econumo origins the app works with: 1 to 10 canonical origins (`https://`, plain `http://` only on loopback; no path, wildcard, user info, query or default port; no duplicates), at most 200 bytes each. Leave it out to work with any Econumo. See [Limiting an app to your own Econumo](#limiting-an-app-to-your-own-econumo) |
+| `offline` | no | `true` or `false` (default `false`; `null` reads as left out, any other value makes the manifest invalid). `true` says the app keeps its code in the browser with a service worker and serves the reset page, so Econumo can clear that code. It is not a permission: changing it needs no new approval. See [Keeping the app's code in the browser](#keeping-the-apps-code-in-the-browser) |
 
 - The document is at most 64 KB. Unknown fields are ignored. Control and format characters
   (bidi overrides, zero-width characters) are removed from names and descriptions.
 - Every path (`page`, `logo`, and the paths in `route` messages) starts with `/`,
   does not start with `//`, has no backslash, no control or format character and no `..`
   segment (also checked after percent-decoding, once and twice), and is at most 200 bytes.
+  A path the frame opens (`page`, `route`, a notification's path) may not lie under
+  `/.well-known/`, also once or twice percent-decoded; `logo` may.
 - Econumo fetches the manifest with a 10-second limit and follows at most 3 redirects on
   the same origin. The answer must be HTTP 200 exactly (any other status is an unavailable
   app); its `Content-Type` is not checked. An address a user installs must resolve to a
@@ -151,8 +154,11 @@ The frame is sandboxed:
 - An app on Econumo's own origin is refused.
 - The app must say `ready` within 10 seconds of the frame being created, or the shell
   replaces it with an error and a Try again button. The same 10 seconds start again on
-  every later `load` of the frame (your document navigated or reloaded). The reference
-  client sends `ready` after your document's `load` event, so keep the initial load small.
+  every later `load` of the frame (your document navigated or reloaded), but the first
+  `ready` is due within 20 seconds of the frame being created however often it reloads.
+  The reference client sends `ready` after your document's `load` event, so keep the
+  initial load small. Online, an app with `offline: true` is repaired first (see
+  [Keeping the app's code in the browser](#keeping-the-apps-code-in-the-browser)).
 - The frame is torn down, and a code in flight dropped, on sign-out, a sign-in change in
   another tab, the app lock, navigating away from the app, a change of the approval, a
   change of the app's origin or `page` path, or a change of the set of granted
@@ -192,6 +198,7 @@ From the app to the shell:
 | `route` | `path`, optional `replace` (boolean) | Econumo records the app's path in its URL; a new history entry, or a replacement with `replace: true`. The path follows the manifest's path rules. |
 | `navigate` | `to` | Econumo goes to one of exactly `/`, `/budget`, `/plan`, `/reports`, `/inbox`, `/account/<uuid>` (no query, no fragment, no trailing slash). Anything else is ignored. |
 | `launcher` | `text` | the text under the app's entry in the sidebar, for this tab only, until it reloads. Control and format characters are removed and the text cut to 40 characters; text longer than 1000 characters is ignored; empty text shows none. |
+| `failed` | none | the app cannot run: its code could not load or start, or its server answered that this build is too old. The shell removes the frame. An app with `offline: true` is repaired (see [Keeping the app's code in the browser](#keeping-the-apps-code-in-the-browser)); any other app gets the error notice with Try again. Accepted before or after `ready`; the reference client's `frame.failed()` sends it only once `init` has arrived. |
 
 ### The handshake
 
@@ -827,6 +834,106 @@ the frame has no delegated permission. An app served from a public address works
 instances on public addresses. For an instance on a LAN, on Tailscale or on localhost, serve
 the app from the same kind of network.
 
+## Keeping the app's code in the browser
+
+An app may keep its page, scripts, styles and fonts in the browser with a service worker, so
+it opens faster. A cached build can also break: a bad deploy, a file gone missing, a build
+too old for the app's server. Econumo can then clear that code without running any of it,
+through a small page the app serves. An app that keeps its code in the browser says
+`"offline": true` in its manifest and follows this section; an app without a service worker
+leaves the field out and needs none of it.
+
+### The reset page
+
+Serve [`docs/apps/econumo-reset.html`](apps/econumo-reset.html) at
+`<origin>/.well-known/econumo-reset.html`:
+
+- Static and as is: byte for byte, no build step, nothing injected. If your
+  `Content-Security-Policy` allows scripts by hash, allow its one inline script by the hash of
+  the text between `<script>` and `</script>`.
+- Answered with HTTP 200 directly (no redirect), `Content-Type: text/html` and
+  `Cache-Control: no-store`.
+- Framable by the Econumo origins that frame the app: the same `frame-ancestors` as your page.
+- Its title stays `Econumo app reset`. Econumo looks for it, because many single-page apps
+  answer every address with their own page.
+- No service worker's scope may include `/.well-known/`: a page that a broken worker controls
+  could not be trusted to remove that worker. Econumo refuses `/.well-known/` as an app path
+  for the same reason (see [The manifest](#the-manifest)).
+
+The page does nothing until its parent posts `{econumo: 1, type: "reset", id}`. Then it
+unregisters every service worker of the origin, deletes every Cache Storage cache, checks that
+none is left and answers `{econumo: 1, type: "reset", id, ok}` to the sender; an API the
+browser does not offer there counts as empty. A reset removes every worker and every cache of
+the origin, so keep nothing there that must survive one. Cookies, `localStorage` and IndexedDB
+are not touched.
+
+Econumo fetches the reset page whenever it fetches a manifest that says `offline: true`: on
+install, on the daily refresh and on `app:update --refresh`. A definite miss stores the
+manifest as if `offline` were `false`, so Econumo never offers a reset that cannot work: a
+status other than 200 (except 408, 429 and 5xx), a redirect, a type other than HTML, a page
+without the title or over 64 KB. No answer, or one of those three statuses, keeps the value
+Econumo already holds for that one field (`false` for a new app). The rest of the manifest
+applies either way.
+
+### Rules for the worker
+
+- Cache complete builds: precache every file of a build, downloaded past the browser's HTTP
+  cache (`cache: 'reload'`), then switch. Call `skipWaiting()` on install. Keep the current
+  and the previous build's cache, so a frame still open can load its lazy chunks, and delete
+  older ones. Take the page from the current build's cache by name, never from a search over
+  all caches. Every navigation in the worker's scope gets the cached page, whatever its path.
+- Register with `updateViaCache: 'none'` and call `update()` on every online open. Serve the
+  worker script with `Cache-Control: no-cache`.
+- A worker whose cache is gone answers from the network. Read a cache by name
+  (`caches.match(request, { cacheName })`), never through `caches.open()`, which creates the
+  cache again, empty, right after a reset.
+- On every open, the page asks its worker to check itself, and a worker whose current build
+  is missing from its cache, or incomplete there, downloads it again. After a reset, Chromium
+  hands a reopened app its old worker back while another tab still uses it; with the same
+  script nothing is installed again, so without this check the app would stay uncached.
+- The page is served from the cache first, so an app can run one build behind its server:
+  your API must accept the previous build. A device back after months runs a much older one,
+  so the app sends an API version number when it starts its session; a server that no longer
+  accepts it refuses, and the app posts `failed`.
+- Post `failed` (`frame.failed()`) when the app's code does not load or its first render
+  throws. An app that says `ready` before it loads its interface is otherwise broken without
+  Econumo knowing.
+- Nothing about the user goes into a cache: never store an API answer.
+
+### When Econumo clears the code
+
+| Level | When | What happens |
+|---|---|---|
+| 1. New build | every open | nothing on Econumo's side: the worker's `update()` finds the new build and installs it whole |
+| 2. Self-repair | online, the app says no `ready` in time, or posts `failed` | Econumo removes the frame, runs the reset page and opens the app once more at the same path, once per visit to the app. A second failure shows the error notice; its Try again resets again and opens the manifest's `page` |
+| 3. Reset app | the user presses Reset app in the app's settings popup (online only) | Econumo runs the reset page and opens the app again in that tab |
+| 4. Clear the cache and reload | the user runs it from Settings | Econumo marks every listed app with `offline: true`; each is reset when it next opens |
+| 5. Kill switch | the app's operator | the app's server serves a worker that removes the caches and itself (below) |
+
+- A reset never runs the app's code and never waits for it: that code may be what is broken.
+- A reset that could not finish (the tab was closed, the reset page did not answer) runs
+  before the app next opens in that browser, also after the user signed out and in again.
+- When the reset page gives no `ok: true` within 10 seconds, the user sees "Could not reset
+  the app" with Try again and Open anyway. Open anyway opens the app with whatever code the
+  browser holds (after a second failure, at the manifest's `page`); the reset is still done
+  before the next open.
+- A frame already running is left alone, in other tabs too; only Reset app replaces the frame
+  in its own tab. Its worker, without a cache, answers from the network, so it cannot bring
+  the broken build back. A frame left open over a deploy and a reset can miss a lazy chunk it
+  had not loaded yet, as after any deploy without a code cache: post `failed` then.
+- Uninstalling an app with `offline: true` also resets it, best effort.
+- Without `offline: true`, a missing `ready` and `failed` show the error notice only.
+
+### The kill switch
+
+Give the app a switch that makes its server answer, at the worker script's address, a worker
+that activates at once (`skipWaiting()`), deletes every cache and unregisters itself; asked to
+check itself, it does the same. Pages that still register it do no harm: it removes itself
+again. Keep `offline: true` in the manifest while the switch is on, so every reset keeps
+working. Never remove the worker's address, also when the app gives up its code cache for
+good: browsers keep a worker whose script answers 404, so a device that cached the app once
+would keep its old code.
+
 ## Limits
 
 | What | Limit |
@@ -836,7 +943,8 @@ the app from the same kind of network.
 | Name / description | 60 / 200 characters |
 | Paths | 200 bytes |
 | Launcher text | 40 characters (`launcher` messages over 1000 characters are ignored) |
-| `ready` after the frame is created or reloaded | 10 s |
+| `ready` after the frame is created or reloaded | 10 s; the first `ready` 20 s after the frame is created, however often it reloads |
+| Reset page | 64 KB; answers within 10 s |
 | Codes (each `authorize` that reaches the server) | 120 per user per rate-limit window |
 | `set-app-launcher` | 120 per user and app per window |
 | `send-app-notification` / `clear-app-notification` | 20 / 120 per user and app per minute (not the window below) |
@@ -902,6 +1010,9 @@ its in-memory queue, can lose entries.
 - [ ] Keep tokens in memory or on your server; rotate refresh tokens and never replay one.
 - [ ] Store tokens keyed by their issuer and send them to no other origin, whatever a later
       `init` names.
+- [ ] Nothing about the user in a cache: the service worker never stores an API answer or
+      anything else that depends on who is signed in.
+- [ ] No service worker's scope includes `/.well-known/`, and the reset page is served as is.
 
 One limit the shell cannot close: if the app navigates its frame to a new document after it
 asked for a code and before the code arrives, the code may be delivered to the new

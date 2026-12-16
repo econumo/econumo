@@ -1,0 +1,28 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Econumo app reset</title>
+<script>
+addEventListener('message', async (e) => {
+  const m = e.data
+  if (e.source !== parent || parent === window) return
+  if (!m || m.econumo !== 1 || m.type !== 'reset' || typeof m.id !== 'string') return
+  let ok = false
+  try {
+    if (navigator.serviceWorker) {
+      for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister()
+    }
+    if (window.caches) {
+      for (const name of await caches.keys()) await caches.delete(name)
+    }
+    // Checked after both: a worker registered meanwhile by another tab must not count as clean.
+    const workers = navigator.serviceWorker ? await navigator.serviceWorker.getRegistrations() : []
+    const names = window.caches ? await caches.keys() : []
+    ok = workers.length === 0 && names.length === 0
+  } catch {}
+  parent.postMessage({ econumo: 1, type: 'reset', id: m.id, ok }, e.origin)
+})
+</script>
+</head>
+</html>

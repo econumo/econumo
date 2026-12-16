@@ -607,6 +607,23 @@ describe('connectEconumoFrame', () => {
       { message: { econumo: 1, type: 'route', path: '/x', replace: true }, target: ISSUER },
     ])
   })
+
+  test('failed posts once the shell is known', async () => {
+    const f = fakeFrame()
+    const frame = connectEconumoFrame({ window: f.window })
+    f.send(INIT)
+    await frame.init
+    frame.failed()
+    expect(f.posted().at(-1)).toEqual({ message: { econumo: 1, type: 'failed' }, target: ISSUER })
+  })
+
+  test('failed before init reaches nobody', async () => {
+    const f = fakeFrame()
+    const frame = connectEconumoFrame({ window: f.window })
+    frame.failed()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(f.postedOfType('failed')).toHaveLength(0)
+  })
 })
 
 function fakeFetch(body: unknown, status = 200) {
