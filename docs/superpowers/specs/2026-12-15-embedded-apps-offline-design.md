@@ -1,10 +1,10 @@
 # Embedded apps: offline reading, faster opening, cache reset
 
 Status: approved by the owner on 2026-12-15 (with 7 days as the offline limit). Builds on #629, #631
-and #632 (permission list, approval-bound tokens, `init.permissions`); Econumo's part starts after
-they merge and after the `econumo-apps` manifests and token check move from `access` to the
-permission list, without which no Econumo app works with those builds. Step 1, the apps' code cache,
-waits for neither. Extends `2026-11-29-embedded-apps-design.md` and, where the two disagree, replaces it.
+and #632 (permission list, approval-bound tokens, `init.permissions`) and on econumo-apps#12 (the
+apps' side of the permission list), all merged on 2026-12-15, so Econumo's part waits for nothing.
+Step 1, the apps' code cache, is built in econumo-apps#13. Extends
+`2026-11-29-embedded-apps-design.md` and, where the two disagree, replaces it.
 
 ## Intent
 
@@ -383,7 +383,7 @@ nobody has asked to tune them.
 
 ## Order of work
 
-0. `econumo-apps`: the permission list (a prerequisite, its own change).
+0. `econumo-apps`: the permission list (a prerequisite, its own change; merged in econumo-apps#12).
 1. `econumo-apps`: worker, reset page, kill switch, shipped with `<APP>_OFFLINE` off by default:
    until step 2 the user has no reset of their own, so the worker is only switched on for testing.
 2. Econumo: the standard, saved data, offline opening, reset levels 2 to 4. Once it is released,
