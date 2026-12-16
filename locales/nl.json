@@ -3662,7 +3662,6 @@
       "readHint": "De app ziet uw rekeningen, transacties, budgetten, plannen, rapporten, categorieën, tags, begunstigden, labels, schulden, terugkerende transacties, importgeschiedenis, uw profiel en instellingen en met wie u rekeningen deelt.",
       "users": "Uw profiel en verbonden personen zien",
       "usersHint": "De app ziet uw naam, e-mailadres en instellingen en de mensen met wie u in Econumo verbonden bent.",
-      "readOnly": "Er kan niets worden gewijzigd.",
       "write": "Transacties toevoegen en wijzigen",
       "writeHint": "De app kan transacties toevoegen, wijzigen en verwijderen en opmerkingen bij budgetten plaatsen. Uw rekeningen, categorieën en budgetten kan de app niet bewerken, en uw instellingen kan de app niet wijzigen.",
       "import": "Gegevens importeren",

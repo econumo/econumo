@@ -1,7 +1,7 @@
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
-import { changesNothing, isOptionalPermission, orderedPermissions, type AppPermission } from '@/api/dto/apps'
+import { isOptionalPermission, orderedPermissions, type AppPermission } from '@/api/dto/apps'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 
@@ -77,7 +77,6 @@ export function AppAccessList({ permissions, granted = [], onToggle, switchesDis
           )
         })}
       </ul>
-      {changesNothing(rows) && <p className="px-1 text-xs text-muted-foreground">{t('apps.permission.readOnly')}</p>}
     </div>
   )
 }

@@ -3662,7 +3662,6 @@
       "readHint": "Będzie widzieć Twoje konta, transakcje, budżety, plany, raporty, kategorie, tagi, odbiorców, etykiety, długi, transakcje cykliczne, historię importów, Twój profil i ustawienia oraz to, komu udostępniasz konta.",
       "users": "Wyświetlanie Twojego profilu i połączonych osób",
       "usersHint": "Będzie widzieć Twoje imię, adres e-mail i ustawienia oraz osoby, z którymi masz połączenie w Econumo.",
-      "readOnly": "Niczego nie zmieni.",
       "write": "Dodawanie i zmienianie transakcji",
       "writeHint": "Będzie mogła dodawać, zmieniać i usuwać transakcje oraz komentować budżety. Nie będzie mogła edytować Twoich kont, kategorii ani budżetów, ani zmieniać Twoich ustawień.",
       "import": "Importowanie danych",
