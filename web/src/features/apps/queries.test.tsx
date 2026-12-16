@@ -27,6 +27,7 @@ import {
   useSetAppNotifications,
   oweResetOfListedApps,
   useSetAppPermissions,
+  useResetApp,
 } from './queries'
 import { isResetOwed, resetCodeResetForTests } from './codeReset'
 
@@ -1229,5 +1230,22 @@ describe('oweResetOfListedApps', () => {
     const { queryClient } = makeWrapper()
     oweResetOfListedApps(queryClient)
     expect(Object.keys(localStorage).filter((k) => k.startsWith('econumo-app-reset'))).toEqual([])
+  })
+})
+
+describe('useResetApp', () => {
+  test.each([
+    ['throws', () => { throw new Error('boom') }],
+    ['rejects', () => Promise.reject(new Error('boom'))],
+  ])('a run that %s counts as failed and leaves the button free', async (_, run) => {
+    const { wrapper } = makeWrapper()
+    const fn = vi.fn(run)
+    const { result } = renderHook(() => useResetApp(fn), { wrapper })
+    act(() => result.current.reset({ ...app, offline: true }))
+    await waitFor(() => expect(result.current.failed).toBe(true))
+    expect(result.current.pending).toBe(false)
+    expect(trackEvent).not.toHaveBeenCalled()
+    act(() => result.current.reset({ ...app, offline: true }))
+    expect(fn).toHaveBeenCalledTimes(2)
   })
 })

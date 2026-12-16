@@ -155,7 +155,12 @@ export function useResetApp(run?: () => Promise<ResetResult>): ResetApp {
     setPending(true)
     setFailed(false)
     const started = currentSession()
-    const result = run ? run() : resetAppCode(app.origin)
+    let result: Promise<ResetResult>
+    try {
+      result = (run ? run() : resetAppCode(app.origin)).catch((): ResetResult => 'failed')
+    } catch {
+      result = Promise.resolve('failed')
+    }
     void result.then((outcome) => {
       running.current = false
       if (mounted.current) {
