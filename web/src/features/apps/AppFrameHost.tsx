@@ -253,7 +253,7 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
       takeAway()
     }
     const attempt = ++attemptRef.current
-    if (latest.current.holdFrame) {
+    if (latest.current.holdFrame && appRoutesRef.current.length > 0) {
       // The routes the old frame reported under the popup would outlive it:
       // reporting the address's own path as the app's makes the page drop them.
       latest.current.onAppRoute?.(latest.current.path, true)

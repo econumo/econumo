@@ -1186,5 +1186,17 @@ describe('code reset', () => {
       rerender({ holdFrame: false })
       expect(appFrame()!.getAttribute('src')).toBe('https://app.test/a')
     })
+
+    test('a reset under the hold with no route reported reports nothing', async () => {
+      const ref = newRef()
+      const { rerender, onAppRoute } = renderHost({ app: cached, resetRef: ref, path: '/a' })
+      readyNow()
+      rerender({ holdFrame: true })
+      act(() => {
+        void ref.current!()
+      })
+      await answerReset()
+      expect(onAppRoute).not.toHaveBeenCalled()
+    })
   })
 })

@@ -71,12 +71,12 @@ function AppPageView({ appId }: { appId: string }): JSX.Element {
       return
     }
     pendingRoute.current = null
-    if (pending.path !== p) {
+    if (pending.path !== (p ?? app?.page)) {
       setSearchParams(appSearchParams(pending.path), { replace: pending.replace })
     } else {
       setRouteSync((n) => n + 1)
     }
-  }, [settingsOpen, p, setSearchParams])
+  }, [settingsOpen, p, app?.page, setSearchParams])
   const onAppRoute = (path: string, replace: boolean) => {
     if (settingsOpen) {
       const prior = pendingRoute.current
