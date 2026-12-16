@@ -40,7 +40,8 @@ func init() {
 	}})
 
 	// The user's list and dismissal: only a live session reads and dismisses
-	// an app's row; a dismissed id stays dismissed until both switches go off.
+	// an app's row; a dismissed id stays dismissed until both switches go off,
+	// which withdraws the permission.
 	register(Scenario{Name: "app_notifications_list", Calls: func() []Call {
 		var rowID string
 		apps := "/api/v1/apps/"
@@ -65,7 +66,8 @@ func init() {
 			{Label: "get-app-notification-list-still-empty", Method: "GET", Path: apps + "get-app-notification-list", Auth: "owner"},
 			{Label: "get-app-list-no-dot", Method: "GET", Path: apps + "get-app-list", Auth: "owner"},
 			{Label: "set-app-notifications-both-off", Method: "POST", Path: apps + "set-app-notifications", Auth: "owner", Body: set(false, false)},
-			{Label: "set-app-notifications-on", Method: "POST", Path: apps + "set-app-notifications", Auth: "owner", Body: set(true, true)},
+			{Label: "set-app-permissions-grant-again", Method: "POST", Path: apps + "set-app-permissions", Auth: "owner",
+				Body: map[string]any{"id": AppAlertsClientID, "permissions": []string{"read", "notifications"}, "permission": "notifications", "on": true}},
 			{Label: "send-dismissed-id-after-both-off", Method: "POST", Path: apps + "send-app-notification", Auth: "appnotify",
 				Body: send("rent-2026-12", "Rent is due today")},
 			{Label: "get-app-notification-list-lists-it-again", Method: "GET", Path: apps + "get-app-notification-list", Auth: "owner"},

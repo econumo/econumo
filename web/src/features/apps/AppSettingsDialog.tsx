@@ -137,6 +137,8 @@ function AppSettingsBody({ app, approved, usable, save, notifySave }: {
     if (!online || busy) {
       return
     }
+    // One message under the list: the latest attempt's.
+    notifySave.reset()
     save.mutate({ id: app.id, permissions, permission, on })
   }
   // The switch not touched keeps what the screen shows.
@@ -144,6 +146,7 @@ function AppSettingsBody({ app, approved, usable, save, notifySave }: {
     if (!online || busy) {
       return
     }
+    save.reset()
     notifySave.mutate({ id: app.id, permissions, ...notify, ...change })
   }
   const failed = (save.isError && !isAnsweredByApiClient(save.error)) || (notifySave.isError && !isAnsweredByApiClient(notifySave.error))

@@ -811,9 +811,9 @@ describe('the settings popup inside the app', () => {
     beforeEach(() => {
       stored = { ...app, permissions: NOTIFY, granted: ['read'] }
       vi.mocked(getAppList).mockImplementation(() => Promise.resolve([stored]))
-      vi.mocked(setAppPermissions).mockReset().mockImplementation(async ({ permission, on }) => {
+      vi.mocked(setAppPermissions).mockReset().mockImplementation(async ({ permission, on, notify }) => {
         const rest = stored.granted.filter((p) => p !== permission)
-        stored = { ...stored, granted: on ? [...rest, permission] : rest, notificationSettings: { send: true, dot: true } }
+        stored = { ...stored, granted: on ? [...rest, permission] : rest, notificationSettings: on ? notify ?? { send: true, dot: true } : stored.notificationSettings }
         return stored
       })
       vi.mocked(setAppNotifications).mockReset().mockImplementation(async ({ send, dot }) => {

@@ -72,8 +72,7 @@ func TestSetAppNotifySwitches(t *testing.T) {
 		{true, true, nil},
 		{false, true, []string{skip}},
 		{true, false, nil},
-		{false, false, []string{skip, del}},
-		{true, true, nil},
+		{false, false, []string{del}},
 	}
 	for _, st := range steps {
 		p.ops = nil
@@ -88,7 +87,15 @@ func TestSetAppNotifySwitches(t *testing.T) {
 		if !slices.Equal(p.ops, st.ops) {
 			t.Fatalf("send %v dot %v: port %v, want %v", st.send, st.dot, p.ops, st.ops)
 		}
+		if in.Granted.Has(model.PermissionNotifications) != (st.send || st.dot) {
+			t.Fatalf("send %v dot %v: granted %q", st.send, st.dot, in.Granted)
+		}
 	}
+	// Both off withdrew the permission: the switches answer as for an approval without it.
+	if _, err := n.s.SetAppNotifySwitches(ctx, n.user, session, switches(n.alerts, true, true)); !hasCode(err, errs.CodeAuthServerAppNotificationsNotApproved) {
+		t.Fatalf("after both off: %v", err)
+	}
+	n.setNotifications(t, true)
 
 	p.ops = nil
 	for name, token := range map[string]vo.Id{"personal token": vo.NewId(), "app token": n.token} {
@@ -149,10 +156,10 @@ func TestSetAppNotifySwitches_SendSince(t *testing.T) {
 		want      time.Time
 	}{
 		{"on to on, dot changed", true, false, *t0},
-		{"on to off", false, false, *t0},
-		{"off to on", true, false, next},
-		{"on to off again", false, false, next},
-		{"off to off, dot changed", false, true, next},
+		{"on to off", false, true, *t0},
+		{"off to on", true, true, next},
+		{"on to off again", false, true, next},
+		{"off to off", false, true, next},
 	}
 	for i, st := range steps {
 		if i == 4 {

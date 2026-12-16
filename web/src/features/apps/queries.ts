@@ -335,26 +335,6 @@ function invalidateAppsAndNotices(queryClient: QueryClient): Promise<unknown> {
   ])
 }
 
-// The consent's two notification switches, when it asks to notify. An approval
-// turns both on, so one left off is a second call after it.
-export type WithNotify<T> = T & { notify?: AppNotificationSettingsDto }
-
-// The approval stands whatever the second call answers: a failure leaves both
-// switches on, which the list then shows.
-async function applyConsentNotify(app: AppDto, notify: AppNotificationSettingsDto | undefined): Promise<AppDto> {
-  const now = appNotificationSettings(app)
-  if (notify === undefined || !appGranted(app).includes('notifications') || (now.send === notify.send && now.dot === notify.dot)) {
-    return app
-  }
-  try {
-    const next = await appsApi.setAppNotifications({ id: app.id, send: notify.send, dot: notify.dot })
-    trackNotifyChange(now, appNotificationSettings(next))
-    return next
-  } catch {
-    return app
-  }
-}
-
 function trackNotifyChange(before: AppNotificationSettingsDto, after: AppNotificationSettingsDto) {
   if (before.send !== after.send) {
     trackEvent(METRICS.APP_NOTIFICATION_SEND_CHANGE, { enabled: after.send })
@@ -364,28 +344,37 @@ function trackNotifyChange(before: AppNotificationSettingsDto, after: AppNotific
   }
 }
 
-export function useAppInstall(): AppMutationResult<AppDto, WithNotify<InstallAppDto>> {
+// A consent that left one notification switch off.
+function trackConsentNotify(app: AppDto, notify: AppNotificationSettingsDto | undefined) {
+  if (notify !== undefined && appGranted(app).includes('notifications')) {
+    trackNotifyChange({ send: true, dot: true }, appNotificationSettings(app))
+  }
+}
+
+export function useAppInstall(): AppMutationResult<AppDto, InstallAppDto> {
   const queryClient = useQueryClient()
   return useAppMutation({
     meta: { handlesOwnErrors: true, skipInvalidate: true },
-    mutationFn: async ({ notify, ...req }: WithNotify<InstallAppDto>) => applyConsentNotify(await appsApi.installApp(req), notify),
+    mutationFn: (req: InstallAppDto) => appsApi.installApp(req),
     onSuccess: (app, req) => {
       trackEvent(METRICS.APP_INSTALL, appProps(app))
       trackAiAllowed(app, 'grant' in req && req.grant.includes('ai'))
+      trackConsentNotify(app, 'notify' in req ? req.notify : undefined)
       updateCachedApps(queryClient, (apps) => withApp(apps, app))
       return invalidateAppsAndNotices(queryClient)
     },
   })
 }
 
-export function useAppApprove(): AppMutationResult<AppDto, WithNotify<ApproveAppDto>> {
+export function useAppApprove(): AppMutationResult<AppDto, ApproveAppDto> {
   const queryClient = useQueryClient()
   return useAppMutation({
     meta: { handlesOwnErrors: true, skipInvalidate: true },
-    mutationFn: async ({ notify, ...req }: WithNotify<ApproveAppDto>) => applyConsentNotify(await appsApi.approveApp(req), notify),
+    mutationFn: (req: ApproveAppDto) => appsApi.approveApp(req),
     onSuccess: (app, req) => {
       trackEvent(METRICS.APP_APPROVE, appProps(app))
       trackAiAllowed(app, req.grant.includes('ai'))
+      trackConsentNotify(app, req.notify)
       updateCachedApps(queryClient, (apps) => withApp(apps, app))
       return invalidateAppsAndNotices(queryClient)
     },
@@ -459,7 +448,7 @@ export function useAppOrder(): AppMutationResult<void, Id[]> {
 }
 
 // The notifications permission as two switches: granted while either is on.
-// Granting turns both on, so a single switch on is a grant then a second call.
+// Each change is one call: a grant carries the switches, both off withdraws.
 export interface SetAppNotifyDto {
   id: Id
   // As for set-app-permissions: the list the screen showed.
@@ -491,16 +480,17 @@ export function useSetAppNotify(): AppMutationResult<AppDto, SetAppNotifyDto> {
       }
       const before = notifyBefore.get(req) ?? notifyState(cached)
       notifyBefore.set(req, before)
-      const permission = (on: boolean) => appsApi.setAppPermissions({ id: req.id, permissions: req.permissions, permission: 'notifications', on })
-      if (!req.send && !req.dot) {
-        return before.granted ? permission(false) : cached
+      const on = req.send || req.dot
+      if (on && before.granted) {
+        return appsApi.setAppNotifications({ id: req.id, send: req.send, dot: req.dot })
       }
-      let app = before.granted ? cached : await permission(true)
-      const now = appNotificationSettings(app)
-      if (now.send !== req.send || now.dot !== req.dot) {
-        app = await appsApi.setAppNotifications({ id: req.id, send: req.send, dot: req.dot })
+      if (on === before.granted) {
+        return cached
       }
-      return app
+      return appsApi.setAppPermissions({
+        id: req.id, permissions: req.permissions, permission: 'notifications', on,
+        ...(on ? { notify: { send: req.send, dot: req.dot } } : {}),
+      })
     },
     onSuccess: (app, req) => {
       const before = notifyBefore.get(req)
@@ -515,7 +505,7 @@ export function useSetAppNotify(): AppMutationResult<AppDto, SetAppNotifyDto> {
       // Withdrawing the permission or turning both switches off deletes the app's notices.
       void invalidateAppsAndNotices(queryClient)
     },
-    // A lost answer, or a grant whose second call failed, may hide a committed change.
+    // A lost answer may hide a committed change.
     onError: () => {
       void invalidateAppsAndNotices(queryClient)
     },

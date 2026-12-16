@@ -153,7 +153,7 @@ test('Install sends the preview origin and permissions, not the typed address', 
   await screen.findByRole('button', { name: 'Install' })
   pointerMove()
   await userEvent.click(screen.getByRole('button', { name: 'Install' }))
-  expect(installApp).toHaveBeenCalledWith({ url: 'https://notes.test', permissions: ['read', 'write', 'import', 'notifications'], grant: ['notifications'] })
+  expect(installApp).toHaveBeenCalledWith({ url: 'https://notes.test', permissions: ['read', 'write', 'import', 'notifications'], grant: ['notifications'], notify: { send: true, dot: true } })
 })
 
 test('Install grants no notifications when both its switches are turned off', async () => {
@@ -167,16 +167,16 @@ test('Install grants no notifications when both its switches are turned off', as
   expect(vi.mocked(installApp).mock.calls[0][0]).toEqual({ url: 'https://notes.test', permissions: ['read', 'write', 'import', 'notifications'], grant: [] })
 })
 
-test('Install with Send switched off grants notifications, then turns Send off, and opens the app', async () => {
-  vi.mocked(setAppNotifications).mockResolvedValue({ ...installed, notificationSettings: { send: false, dot: true } })
+test('Install with Send switched off grants notifications with the switches in the same call, and opens the app', async () => {
+  vi.mocked(installApp).mockResolvedValue({ ...installed, notificationSettings: { send: false, dot: true } })
   const router = renderIt()
   await previewAddress()
   await userEvent.click(await screen.findByRole('switch', { name: 'Send you notifications' }))
   pointerMove()
   await userEvent.click(screen.getByRole('button', { name: 'Install' }))
   await waitFor(() => expect(router.state.location.pathname).toBe(`/apps/${ID}`))
-  expect(vi.mocked(installApp).mock.calls[0][0]).toEqual({ url: 'https://notes.test', permissions: ['read', 'write', 'import', 'notifications'], grant: ['notifications'] })
-  expect(setAppNotifications).toHaveBeenCalledExactlyOnceWith({ id: ID, send: false, dot: true })
+  expect(vi.mocked(installApp).mock.calls[0][0]).toEqual({ url: 'https://notes.test', permissions: ['read', 'write', 'import', 'notifications'], grant: ['notifications'], notify: { send: false, dot: true } })
+  expect(setAppNotifications).not.toHaveBeenCalled()
 })
 
 test('Install sends the list as shown: a name this build does not know is left out', async () => {
@@ -240,7 +240,7 @@ test('manifest_changed re-previews and shows the new facts with the changed line
   expect(screen.getByRole('button', { name: 'Install' })).toBeDisabled()
   pointerMove()
   await userEvent.click(screen.getByRole('button', { name: 'Install' }))
-  expect(installApp).toHaveBeenLastCalledWith({ url: 'https://notes.test', permissions: ['read', 'notifications'], grant: ['notifications'] })
+  expect(installApp).toHaveBeenLastCalledWith({ url: 'https://notes.test', permissions: ['read', 'notifications'], grant: ['notifications'], notify: { send: true, dot: true } })
 })
 
 test('a manifest_invalid refusal shows the server message under the field', async () => {
@@ -304,5 +304,5 @@ test('with http apps allowed, a local http address is previewed and installed as
   await screen.findByRole('button', { name: 'Install' })
   pointerMove()
   await userEvent.click(screen.getByRole('button', { name: 'Install' }))
-  expect(installApp).toHaveBeenCalledWith({ url: 'http://nas.local:8080', permissions: ['read', 'write', 'import', 'notifications'], grant: ['notifications'] })
+  expect(installApp).toHaveBeenCalledWith({ url: 'http://nas.local:8080', permissions: ['read', 'write', 'import', 'notifications'], grant: ['notifications'], notify: { send: true, dot: true } })
 })

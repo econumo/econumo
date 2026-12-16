@@ -32,9 +32,9 @@ export interface AppApprovalProps {
   // The popup's footer: an embedded consent renders Not now and Allow there.
   actionsTarget?: HTMLElement | null
   // The permissions as the screen listed them (names this build does not know
-  // are not shown, so never sent) and the optional ones the user switched on;
-  // notify, the two notification switches when the app asks to notify.
-  onAllow: (facts: AppApprovalFacts, choice: AppPermissionChoice, notify?: AppNotificationSettingsDto) => void
+  // are not shown, so never sent), the optional ones the user switched on and,
+  // with notifications among them, the two notification switches.
+  onAllow: (facts: AppApprovalFacts, choice: AppPermissionChoice) => void
   onNotNow: () => void
 }
 
@@ -67,13 +67,12 @@ export function AppApproval({
   // facts change, so a refetch never re-grants what the user declined.
   const [off, setOff] = useState<AppPermission[]>([])
   const [notify, setNotify] = useState<AppNotificationSettingsDto>({ send: true, dot: true })
-  const asksNotify = shown.includes('notifications')
   const grant = shown.filter((p) => isOptionalPermission(p) && (p === 'notifications' ? notify.send || notify.dot : !off.includes(p)))
   const onToggle = (permission: AppPermission, on: boolean) => {
     const rest = off.filter((p) => p !== permission)
     setOff(on ? rest : [...rest, permission])
   }
-  const allow = () => onAllow(facts, { permissions: shown, grant }, asksNotify ? notify : undefined)
+  const allow = () => onAllow(facts, grant.includes('notifications') ? { permissions: shown, grant, notify } : { permissions: shown, grant })
 
   const source = facts.isGlobal ? t('apps.approval.official') : t('apps.approval.from', { host: originHost(facts.origin) })
   const allowDisabled = pending || !!awaitingFacts || !online || !armed

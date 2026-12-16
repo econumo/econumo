@@ -14,6 +14,9 @@ import (
 // reads the new set on their next call. The new set is the stored one with
 // that name changed, so two popups switching different names both stick.
 func (s *Service) SetAppPermissions(ctx context.Context, userID, tokenID vo.Id, req model.SetAppPermissionsRequest) (model.AppView, error) {
+	if err := model.AppNotifyFieldError(req.Notify); err != nil {
+		return model.AppView{}, err
+	}
 	if err := s.appRoute(ctx, userID, tokenID); err != nil {
 		return model.AppView{}, err
 	}
@@ -90,10 +93,25 @@ func (s *Service) SetAppPermissions(ctx context.Context, userID, tokenID vo.Id, 
 		if n == 0 {
 			return appNotApproved()
 		}
+		if has && !had {
+			return s.applyNotifyChoice(ctx, userID, id, req.Notify, granted)
+		}
 		return nil
 	})
 	if err != nil {
 		return model.AppView{}, err
 	}
 	return s.viewApp(ctx, userID, id)
+}
+
+// applyNotifyChoice stores the switches chosen with a grant of notifications,
+// in the grant's transaction: the grant turns both on, and a Send meant to stay
+// off must never be on in between.
+func (s *Service) applyNotifyChoice(ctx context.Context, userID, clientID vo.Id, n *model.AppNotifyChoice, granted model.PermissionSet) error {
+	if n == nil || !granted.Has(model.PermissionNotifications) || (n.Send && n.Dot) {
+		return nil
+	}
+	now := s.clock.Now().UTC().Truncate(time.Second)
+	_, err := s.repo.SetNotifySwitches(ctx, userID, clientID, n.Send, n.Dot, now.Add(time.Second), now)
+	return err
 }

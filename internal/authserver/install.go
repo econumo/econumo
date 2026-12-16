@@ -291,6 +291,9 @@ func (s *Service) PreviewApp(ctx context.Context, userID, tokenID vo.Id, req mod
 // approves the app at an address (by url). The approval is of the snapshot the
 // user was shown, compared against what is fetched now.
 func (s *Service) InstallApp(ctx context.Context, userID, tokenID vo.Id, req model.InstallAppRequest) (model.AppView, error) {
+	if err := model.AppNotifyFieldError(req.Notify); err != nil {
+		return model.AppView{}, err
+	}
 	if strings.TrimSpace(req.ID) == "" {
 		if err := s.userURLFieldError("url", req.URL, true, req.Permissions, req.Grant); err != nil {
 			return model.AppView{}, err
@@ -339,7 +342,7 @@ func (s *Service) InstallApp(ctx context.Context, userID, tokenID vo.Id, req mod
 			if n >= model.AppOrderMax {
 				return coded("You have reached the limit of installed apps. Uninstall one to add another.", errs.CodeAuthServerTooManyApps)
 			}
-			if id, err = s.insertUserApp(ctx, userID, origin, fetched, perms, granted); err != nil {
+			if id, err = s.insertUserApp(ctx, userID, origin, fetched, perms, granted, req.Notify); err != nil {
 				return err
 			}
 			s.appOriginsChanged(ctx)
@@ -361,7 +364,7 @@ func (s *Service) InstallApp(ctx context.Context, userID, tokenID vo.Id, req mod
 	return s.viewApp(ctx, userID, id)
 }
 
-func (s *Service) insertUserApp(ctx context.Context, userID vo.Id, origin string, fetched model.FetchedApp, perms model.AppPermissions, granted model.PermissionSet) (vo.Id, error) {
+func (s *Service) insertUserApp(ctx context.Context, userID vo.Id, origin string, fetched model.FetchedApp, perms model.AppPermissions, granted model.PermissionSet, notify *model.AppNotifyChoice) (vo.Id, error) {
 	if err := aiNeedsGlobal(perms.Requested, nil); err != nil {
 		return vo.Id{}, err
 	}
@@ -377,7 +380,10 @@ func (s *Service) insertUserApp(ctx context.Context, userID vo.Id, origin string
 	if _, err := s.repo.SetClientApp(ctx, c.ID, storedApp(origin, fetched, now, nil), fetched.Logo, false); err != nil {
 		return vo.Id{}, err
 	}
-	return c.ID, s.repo.UpsertApprovedInstall(ctx, newApproval(userID, c.ID, perms, granted, now))
+	if err := s.repo.UpsertApprovedInstall(ctx, newApproval(userID, c.ID, perms, granted, now)); err != nil {
+		return vo.Id{}, err
+	}
+	return c.ID, s.applyNotifyChoice(ctx, userID, c.ID, notify, granted)
 }
 
 // approvalFor checks a consent against what the manifest asks now: the list the
@@ -519,6 +525,9 @@ func (s *Service) UninstallApp(ctx context.Context, userID, tokenID vo.Id, req m
 // snapshot no longer matches, or runs after and drops this approval too. A
 // readonly user may approve any permissions: approving changes no data.
 func (s *Service) ApproveApp(ctx context.Context, userID, tokenID vo.Id, req model.ApproveAppRequest) (model.AppView, error) {
+	if err := model.AppNotifyFieldError(req.Notify); err != nil {
+		return model.AppView{}, err
+	}
 	if err := s.userURLFieldError("origin", req.Origin, true, req.Permissions, req.Grant); err != nil {
 		return model.AppView{}, err
 	}
@@ -578,7 +587,10 @@ func (s *Service) ApproveApp(ctx context.Context, userID, tokenID vo.Id, req mod
 				return err
 			}
 		}
-		return s.repo.UpsertApprovedInstall(ctx, newApproval(userID, id, asks, granted, s.clock.Now().UTC()))
+		if err := s.repo.UpsertApprovedInstall(ctx, newApproval(userID, id, asks, granted, s.clock.Now().UTC())); err != nil {
+			return err
+		}
+		return s.applyNotifyChoice(ctx, userID, id, req.Notify, granted)
 	})
 	if err != nil {
 		return model.AppView{}, err

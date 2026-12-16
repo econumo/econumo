@@ -103,7 +103,7 @@ test('Allow grants the optional permissions by default', async () => {
   pointerMove(4)
   await userEvent.click(allowButton())
   await waitFor(() => expect(onApproved).toHaveBeenCalledTimes(1))
-  expect(vi.mocked(approveApp).mock.calls[0][0]).toEqual({ id: app.id, origin: app.origin, permissions: ['read', 'notifications'], grant: ['notifications'] })
+  expect(vi.mocked(approveApp).mock.calls[0][0]).toEqual({ id: app.id, origin: app.origin, permissions: ['read', 'notifications'], grant: ['notifications'], notify: { send: true, dot: true } })
 })
 
 test('Allow sends the list as shown: a name this build does not know is left out', async () => {
@@ -133,21 +133,19 @@ test('Allow grants no notifications after both its switches are turned off', asy
   expect(setAppNotifications).not.toHaveBeenCalled()
 })
 
-test('Allow with the dot switched off grants notifications, then turns the dot off', async () => {
+test('Allow with the dot switched off grants notifications with the switches in the same call', async () => {
   vi.mocked(getAppList).mockResolvedValue([{ ...app, permissions: ['read', 'notifications'] }])
-  const granted: AppDto = { ...app, permissions: ['read', 'notifications'], granted: ['read', 'notifications'], isApproved: true }
-  vi.mocked(approveApp).mockResolvedValue(granted)
-  const dotOff: AppDto = { ...granted, notificationSettings: { send: true, dot: false } }
-  vi.mocked(setAppNotifications).mockResolvedValue(dotOff)
+  const dotOff: AppDto = { ...app, permissions: ['read', 'notifications'], granted: ['read', 'notifications'], isApproved: true, notificationSettings: { send: true, dot: false } }
+  vi.mocked(approveApp).mockResolvedValue(dotOff)
   const { onApproved } = renderPanel()
   await userEvent.click(await screen.findByRole('switch', { name: 'Show a dot on the icon' }))
   pointerMove(4)
   await userEvent.click(allowButton())
   await waitFor(() => expect(onApproved).toHaveBeenCalledTimes(1))
   expect(vi.mocked(approveApp).mock.calls[0][0]).toEqual({
-    id: app.id, origin: app.origin, permissions: ['read', 'notifications'], grant: ['notifications'],
+    id: app.id, origin: app.origin, permissions: ['read', 'notifications'], grant: ['notifications'], notify: { send: true, dot: false },
   })
-  expect(setAppNotifications).toHaveBeenCalledExactlyOnceWith({ id: app.id, send: true, dot: false })
+  expect(setAppNotifications).not.toHaveBeenCalled()
   expect(onApproved).toHaveBeenCalledWith(dotOff)
 })
 
@@ -167,7 +165,7 @@ test('when the list refetches with notifications asked, the row appears before A
   pointerMove(4)
   await userEvent.click(allowButton())
   await waitFor(() => expect(approveApp).toHaveBeenCalledTimes(1))
-  expect(vi.mocked(approveApp).mock.calls[0][0]).toEqual({ id: app.id, origin: app.origin, permissions: ['read', 'notifications'], grant: ['notifications'] })
+  expect(vi.mocked(approveApp).mock.calls[0][0]).toEqual({ id: app.id, origin: app.origin, permissions: ['read', 'notifications'], grant: ['notifications'], notify: { send: true, dot: true } })
 })
 
 test('manifest_changed refetches the list, shows the changed line and the new facts, and re-arms', async () => {
@@ -189,7 +187,7 @@ test('manifest_changed refetches the list, shows the changed line and the new fa
   expect(allowButton()).toBeEnabled()
   await userEvent.click(allowButton())
   await waitFor(() => expect(approveApp).toHaveBeenCalledTimes(2))
-  expect(approveApp).toHaveBeenLastCalledWith({ id: app.id, origin: app.origin, permissions: ['read', 'write', 'notifications'], grant: ['notifications'] })
+  expect(approveApp).toHaveBeenLastCalledWith({ id: app.id, origin: app.origin, permissions: ['read', 'write', 'notifications'], grant: ['notifications'], notify: { send: true, dot: true } })
 })
 
 test('after manifest_changed Allow stays disabled until the refreshed facts arrived and were re-armed', async () => {

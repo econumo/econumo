@@ -156,12 +156,13 @@ test('Allow grants notifications with both switches by default, and none once bo
   render(<AppApproval {...props({ facts: shown, onAllow })} />)
   pointerMove(4)
   await userEvent.click(allowButton())
-  expect(onAllow).toHaveBeenLastCalledWith(shown, { permissions: ['read', 'notifications'], grant: ['notifications'] }, { send: true, dot: true })
+  expect(onAllow).toHaveBeenLastCalledWith(shown, { permissions: ['read', 'notifications'], grant: ['notifications'], notify: { send: true, dot: true } })
   await userEvent.click(screen.getByRole('switch', { name: 'Send you notifications' }))
   await userEvent.click(screen.getByRole('switch', { name: 'Show a dot on the icon' }))
   expect(allowButton()).toBeEnabled()
   await userEvent.click(allowButton())
-  expect(onAllow).toHaveBeenLastCalledWith(shown, { permissions: ['read', 'notifications'], grant: [] }, { send: false, dot: false })
+  expect(onAllow).toHaveBeenLastCalledWith(shown, { permissions: ['read', 'notifications'], grant: [] })
+  expect(onAllow.mock.lastCall![1]).not.toHaveProperty('notify')
 })
 
 test('Allow with only the dot switched off grants notifications and passes Send on, Dot off', async () => {
@@ -171,7 +172,7 @@ test('Allow with only the dot switched off grants notifications and passes Send 
   pointerMove(4)
   await userEvent.click(screen.getByRole('switch', { name: 'Show a dot on the icon' }))
   await userEvent.click(allowButton())
-  expect(onAllow).toHaveBeenLastCalledWith(shown, { permissions: ['read', 'notifications'], grant: ['notifications'] }, { send: true, dot: false })
+  expect(onAllow).toHaveBeenLastCalledWith(shown, { permissions: ['read', 'notifications'], grant: ['notifications'], notify: { send: true, dot: false } })
 })
 
 test('Allow with only Send switched off still grants notifications, for the dot', async () => {
@@ -181,7 +182,7 @@ test('Allow with only Send switched off still grants notifications, for the dot'
   pointerMove(4)
   await userEvent.click(screen.getByRole('switch', { name: 'Send you notifications' }))
   await userEvent.click(allowButton())
-  expect(onAllow).toHaveBeenLastCalledWith(shown, { permissions: ['read', 'notifications'], grant: ['notifications'] }, { send: false, dot: true })
+  expect(onAllow).toHaveBeenLastCalledWith(shown, { permissions: ['read', 'notifications'], grant: ['notifications'], notify: { send: false, dot: true } })
 })
 
 test('the ai permission is an optional row, on until switched off', async () => {
@@ -196,10 +197,10 @@ test('the ai permission is an optional row, on until switched off', async () => 
   expect(toggle).toBeChecked()
   pointerMove(4)
   await userEvent.click(allowButton())
-  expect(onAllow).toHaveBeenLastCalledWith(shown, { permissions: ['read', 'ai'], grant: ['ai'] }, undefined)
+  expect(onAllow).toHaveBeenLastCalledWith(shown, { permissions: ['read', 'ai'], grant: ['ai'] })
   await userEvent.click(toggle)
   await userEvent.click(allowButton())
-  expect(onAllow).toHaveBeenLastCalledWith(shown, { permissions: ['read', 'ai'], grant: [] }, undefined)
+  expect(onAllow).toHaveBeenLastCalledWith(shown, { permissions: ['read', 'ai'], grant: [] })
 })
 
 test('a name this build does not know is neither shown nor passed to onAllow', async () => {
@@ -209,7 +210,7 @@ test('a name this build does not know is neither shown nor passed to onAllow', a
   expect(permissionRows().map((row) => row.dataset.testid)).toEqual(['app-permission-read', 'app-permission-notifications', 'app-permission-notifications-dot'])
   pointerMove(4)
   await userEvent.click(allowButton())
-  expect(onAllow).toHaveBeenLastCalledWith(shown, { permissions: ['read', 'notifications'], grant: ['notifications'] }, { send: true, dot: true })
+  expect(onAllow).toHaveBeenLastCalledWith(shown, { permissions: ['read', 'notifications'], grant: ['notifications'], notify: { send: true, dot: true } })
 })
 
 test('a changed manifest keeps a switched-off optional row off and a newly asked one on', async () => {
@@ -237,7 +238,7 @@ test('Allow is disabled until armed and passes exactly the rendered facts', asyn
   expect(allowButton()).toBeEnabled()
   await userEvent.click(allowButton())
   expect(onAllow).toHaveBeenCalledTimes(1)
-  expect(onAllow.mock.calls[0]).toEqual([facts, { permissions: ['read'], grant: [] }, undefined])
+  expect(onAllow.mock.calls[0]).toEqual([facts, { permissions: ['read'], grant: [] }])
 })
 
 test('Allow stays disabled while pending, awaiting facts or offline', () => {
@@ -296,7 +297,7 @@ test.each<[string, Partial<AppApprovalFacts> | string]>([
   act(() => {
     go().click()
   })
-  expect(onAllow).toHaveBeenCalledWith(next, { permissions: next.permissions, grant: [] }, undefined)
+  expect(onAllow).toHaveBeenCalledWith(next, { permissions: next.permissions, grant: [] })
 })
 
 test('name/description pairs that collide under a | join get different identities', () => {

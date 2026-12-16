@@ -19072,6 +19072,17 @@ const docTemplate = `{
                 }
             }
         },
+        "model.AppNotifyChoice": {
+            "type": "object",
+            "properties": {
+                "dot": {
+                    "type": "boolean"
+                },
+                "send": {
+                    "type": "boolean"
+                }
+            }
+        },
         "model.AppPreviewResult": {
             "type": "object",
             "properties": {
@@ -19225,6 +19236,9 @@ const docTemplate = `{
                 },
                 "id": {
                     "type": "string"
+                },
+                "notify": {
+                    "$ref": "#/definitions/model.AppNotifyChoice"
                 },
                 "origin": {
                     "type": "string"
@@ -22753,6 +22767,14 @@ const docTemplate = `{
                 "id": {
                     "type": "string"
                 },
+                "notify": {
+                    "description": "Notify: the two notification switches, when grant holds notifications.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.AppNotifyChoice"
+                        }
+                    ]
+                },
                 "permissions": {
                     "description": "Permissions is the list the screen showed; it must still be the manifest's.",
                     "type": "array",
@@ -24936,6 +24958,14 @@ const docTemplate = `{
             "properties": {
                 "id": {
                     "type": "string"
+                },
+                "notify": {
+                    "description": "Notify: the two switches, when the call switches notifications on.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.AppNotifyChoice"
+                        }
+                    ]
                 },
                 "on": {
                     "type": "boolean"

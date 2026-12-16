@@ -11,8 +11,9 @@ import (
 
 // SetAppNotifySwitches sets the user's two switches of an app approved to
 // notify; an approval without the notifications permission is refused. Send
-// off skips what is still pending; both off deletes every stored notification
-// of the app for the user, dismissed ones included, so their ids are free.
+// off skips what is still pending. Both off withdraws the permission, as the
+// SPA shows it as the two switches: every stored notification of the app for
+// the user goes, dismissed ones included, so their ids are free.
 func (s *Service) SetAppNotifySwitches(ctx context.Context, userID, tokenID vo.Id, req model.SetAppNotificationsRequest) (model.AppView, error) {
 	if err := s.appRoute(ctx, userID, tokenID); err != nil {
 		return model.AppView{}, err
@@ -61,13 +62,21 @@ func (s *Service) SetAppNotifySwitches(ctx context.Context, userID, tokenID vo.I
 		if n == 0 {
 			return appNotApproved()
 		}
-		if !send && s.notifications != nil {
-			if err := s.notifications.SkipPending(ctx, id, userID); err != nil {
+		if !send && !dot {
+			if err := s.dropAppNotifications(ctx, id, &userID); err != nil {
 				return err
 			}
+			granted := in.Granted.Without(model.PermissionNotifications)
+			if n, err = s.repo.SetGrantedPermissions(ctx, userID, id, *in.ApprovalID, granted, nil, now); err != nil {
+				return err
+			}
+			if n == 0 {
+				return appNotApproved()
+			}
+			return nil
 		}
-		if !send && !dot {
-			return s.dropAppNotifications(ctx, id, &userID)
+		if !send && s.notifications != nil {
+			return s.notifications.SkipPending(ctx, id, userID)
 		}
 		return nil
 	})

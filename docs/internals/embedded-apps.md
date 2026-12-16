@@ -228,14 +228,19 @@ migration `20261218000000`; guide `docs/apps.md` Notifications):
   of an app row need a live session; `get-notification-list` never returns app rows.
 - Consent: only an approval whose `granted_permissions` has `notifications` grants them
   (switched off at approval, or with `set-app-permissions`: the coded refusal);
-  checks read the install, per user and app, not per grant. Switches `notify_send`/`notify_dot` (both on at each approval); Send off
+  checks read the install, per user and app, not per grant. Switches `notify_send`/`notify_dot` (both on at each approval unless `notify` says otherwise); Send off
   skips pending deliveries (`error_kind` `off`); `notify_send_since` (a whole second set in
   Go) means no backlog: a row activated before it never goes out externally. Both off
-  deletes every row of the app for the user, dismissed ones included.
+  withdraws the permission and deletes every row of the app for the user, dismissed ones
+  included.
 - The SPA shows `notifications` as the two switches (consent and settings popup, saved at
-  once): granted while either is on, the last one off withdraws the permission. An approval
-  turns both on, so one switch on is two calls (`applyConsentNotify` after approve/install,
-  `useSetAppNotify` after a grant); a failed second call leaves both on.
+  once): granted while either is on, the last one off withdraws the permission. Each change
+  is one call: `approve-app`, `install-app` and `set-app-permissions` (switching
+  notifications on) take an optional `notify` `{send, dot}`, stored in the grant's
+  transaction (`applyNotifyChoice`), so a Send meant to stay off is never on; both off is
+  refused (`notify` invalid choice). `set-app-notifications` with both off withdraws the
+  permission (`dropAppNotifications`, then the grant without it). Migration
+  `20261224000000` withdrew it from installs saved with both off before.
 - Cleanup of the app's rows (deliveries first) runs before every statement that removes or
   changes an approval, in the same transaction. Cap: 20 active rows per user and app,
   oldest evicted; expired rows deleted by the leased worker.
