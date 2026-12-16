@@ -852,6 +852,7 @@ describe('Reset app', () => {
     ['not for this server', { notForServer: true }],
     ['not installed', { isInstalled: false, isApproved: false }],
     ['not approved', { isApproved: false }],
+    ["at Econumo's own origin", { origin: window.location.origin }],
   ] as [string, Partial<AppDto>][])('does not show for an app %s', async (_name, change) => {
     vi.mocked(getAppList).mockResolvedValue([{ ...offlineApp, ...change }])
     renderPage()

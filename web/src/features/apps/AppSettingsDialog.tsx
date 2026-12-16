@@ -15,7 +15,7 @@ import { AppViewBody } from './AppViewBody'
 import type { ResetResult } from './codeReset'
 import { awaitsApproval, useAppView } from './useAppView'
 import {
-  appGranted, appNotificationSettings, appOffline, appPermissions, isUsableNow, useResetApp, useSetAppNotifications, useSetAppPermissions,
+  appCodeResettable, appGranted, appNotificationSettings, appPermissions, isUsableNow, useResetApp, useSetAppNotifications, useSetAppPermissions,
   type AppMutationResult,
 } from './queries'
 
@@ -71,7 +71,7 @@ export function AppSettingsDialog({ appId, onClose, inApp = false, onReset }: Ap
   const switches = app === undefined ? null : { ...appNotificationSettings(app), ...draft }
   const permissionSave = useSetAppPermissions()
   const reset = useResetApp(onReset)
-  const resettable = app !== undefined && approved && appOffline(app) && !app.notForServer && !view.notForServer
+  const resettable = app !== undefined && approved && appCodeResettable(app) && !app.notForServer && !view.notForServer
 
   const onSave = () => {
     if (app === undefined || switches === null) {

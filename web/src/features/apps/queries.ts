@@ -20,6 +20,7 @@ import { useAnsweredQuery, type AnsweredQueryResult } from './answers'
 import { oweReset, runOwedReset, type ResetResult } from './codeReset'
 import { SessionChangedError } from './errors'
 import { clearLauncherOverride } from './launcherStore'
+import { isShellOrigin, shellOrigins } from './protocol'
 import { currentSession, isSameSession, type AppSession } from './session'
 
 export { currentSession, endAppsSession, isSameSession, type AppSession } from './session'
@@ -101,6 +102,12 @@ export function appOffline(app: AppDto): boolean {
   return (app as Partial<AppDto>).offline === true
 }
 
+// An app at Econumo's own origin has no code of its own to reset, and the
+// reset would be refused there: nothing is offered or owed for it.
+export function appCodeResettable(app: AppDto): boolean {
+  return appOffline(app) && !isShellOrigin(app.origin, shellOrigins())
+}
+
 /** Owes a reset of the origin's cached code and runs it at once. */
 export function resetAppCode(origin: string): Promise<ResetResult> {
   oweReset(origin)
@@ -110,7 +117,7 @@ export function resetAppCode(origin: string): Promise<ResetResult> {
 /** Owes a reset for each listed app that keeps its code in the browser; each runs on that app's next open. */
 export function oweResetOfListedApps(queryClient: QueryClient): void {
   for (const app of queryClient.getQueryData<AppDto[]>(queryKeys.apps) ?? []) {
-    if (appOffline(app)) {
+    if (appCodeResettable(app)) {
       oweReset(app.origin)
     }
   }
@@ -367,7 +374,7 @@ export function useAppUninstall(): AppMutationResult<void, UninstallTarget> {
     mutationFn: (target: UninstallTarget) => {
       if (!codeCachedOrigin.has(target)) {
         const cached = queryClient.getQueryData<AppDto[]>(queryKeys.apps)?.find((a) => a.id === target.id)
-        codeCachedOrigin.set(target, cached !== undefined && appOffline(cached) ? cached.origin : null)
+        codeCachedOrigin.set(target, cached !== undefined && appCodeResettable(cached) ? cached.origin : null)
       }
       return appsApi.uninstallApp(target.id)
     },

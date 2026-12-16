@@ -77,6 +77,14 @@ describe('apps that keep their code in the browser', () => {
     expect(document.querySelector('iframe')).toBeNull()
   })
 
+  test("an app at Econumo's own origin is owed nothing", async () => {
+    const client = new QueryClient()
+    client.setQueryData(queryKeys.apps, [{ ...app, origin: window.location.origin }])
+    const { result } = renderWith(client)
+    await result.current('settings')
+    expect(Object.keys(localStorage).filter((k) => k.startsWith('econumo-app-reset'))).toEqual([])
+  })
+
   test('the owed and completed ids survive the reload', async () => {
     localStorage.setItem('econumo-app-reset:https://other.test', 'r1')
     localStorage.setItem('econumo-app-reset-done:https://other.test', 'r0')

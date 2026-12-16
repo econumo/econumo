@@ -1187,6 +1187,18 @@ describe('uninstalling an app that keeps its code in the browser', () => {
     expect(resetFrames()).toHaveLength(0)
   })
 
+  test("an app at Econumo's own origin owes nothing", async () => {
+    server.use(http.post('*/api/v1/apps/uninstall-app', () => ok({})))
+    const { queryClient, wrapper } = makeWrapper()
+    const shell = { ...app, offline: true, origin: window.location.origin }
+    queryClient.setQueryData(['apps'], [shell])
+    const { result } = renderHook(() => useAppUninstall(), { wrapper })
+    result.current.mutate(shell)
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(Object.keys(localStorage).filter((k) => k.startsWith('econumo-app-reset'))).toEqual([])
+    expect(document.querySelector('iframe')).toBeNull()
+  })
+
   test('a failed uninstall clears nothing', async () => {
     server.use(http.post('*/api/v1/apps/uninstall-app', () => HttpResponse.json({ success: false, message: 'x', code: 500, exceptionType: 'x' }, { status: 500 })))
     const toastError = vi.spyOn(toast, 'error').mockImplementation(() => '')
