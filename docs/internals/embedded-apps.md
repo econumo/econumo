@@ -290,17 +290,19 @@ without running any of it (spec `2026-12-15-embedded-apps-offline-design.md`, pl
   the app sandbox; the answer counts only from that frame's window, origin and id, within
   10 s (`RESET_TIMEOUT_MS`); one `ok: false` gets one retry after 500 ms. A failed frame
   whose id is no longer the owed one (a reset asked for during the run) is followed by a frame
-  for the newer id; `failed` comes only while the failed id is still owed. Without a
-  connection (`navigator.onLine` false) a run fails at once without a frame, and the window's
-  `offline` event ends a running frame or lock wait at once as `failed`, so no stale run is
-  left for a Try again to join or to answer `done` after the host showed the notice. A lock
-  granted after that is released without a frame. It refuses a non-canonical or shell
-  origin. The keys name an origin, never a user: they survive sign-out
-  and Clear the cache and reload. Without writable storage the ids live in memory for the page.
+  for the newer id; `failed` comes only while the failed id is still owed. The connection is
+  TanStack's `onlineManager`, as for the host (on desktop it stays online whatever the WebView
+  reports, `lib/appQueryClient.ts`). A run started offline answers `failed` before it asks for
+  the lock, and going offline ends a running frame or lock wait at once as `failed`, so no
+  stale run is left for a Try again to join or to answer `done` after the host showed the
+  notice; the host's listener and this one may fire in either order. A lock granted after
+  that is released without a frame. It refuses a non-canonical or shell origin. The keys
+  name an origin, never a user: they survive sign-out and Clear the cache and reload. Without
+  writable storage the ids live in memory for the page.
 - A third key, `econumo-app-reset-failures:<origin>` (`<id> <count>`), counts the failed runs
   of one requested id: `clearOwed` adds one when the frame gets no `ok: true` with the
-  connection up. A lock wait given up and a failure without a connection (or ended by the
-  `offline` event) do not count; a malformed value or another id's reads as 0; it falls back to
+  connection up. A lock wait given up and a failure without a connection (or ended by going
+  offline) do not count; a malformed value or another id's reads as 0; it falls back to
   memory like the other keys, and nothing is cleaned on success (a new id starts from 0).
   `resetBeforeOpen(origin)` is owed and fewer than `RESET_OPEN_ATTEMPTS` (3) failures of the
   owed id: after three, a new frame no longer waits for a reset page that cannot answer in the

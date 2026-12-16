@@ -14,7 +14,7 @@ import { METRICS, trackEvent } from '@/lib/metrics'
 import { setToken } from '@/lib/storage'
 import { AppFrameHost, type AppFrameHostProps } from './AppFrameHost'
 import { useLauncherOverrides } from './launcherStore'
-import { isResetOwed, oweReset, resetCodeResetForTests, RESET_OPEN_ATTEMPTS, RESET_TIMEOUT_MS, type ResetResult } from './codeReset'
+import { isResetOwed, oweReset, resetCodeResetForTests, RESET_OPEN_ATTEMPTS, RESET_TIMEOUT_MS, runOwedReset, type ResetResult } from './codeReset'
 import { FRAME_READY_TIMEOUT_MS, FRAME_SANDBOX, USER_WAIT_MS } from './protocol'
 
 vi.mock('@/api/apps', () => ({ issueAppCode: vi.fn() }))
@@ -989,12 +989,13 @@ describe('code reset', () => {
       expect(screen.getByRole('button', { name: 'Open anyway' })).toBeDisabled()
     })
 
-    test('a result from an older attempt changes nothing', async () => {
+    test('the run a drop ended leaves nothing behind: after the reconnect the notice stays', async () => {
       renderHost({ app: cached })
       fromFrame({ type: 'failed' })
       act(() => onlineManager.setOnline(false))
       act(() => onlineManager.setOnline(true))
-      await answerReset()
+      await settle()
+      expect(resetFrames()).toHaveLength(0)
       expect(screen.getByText(RESET_FAILED)).toBeInTheDocument()
       expect(appFrame()).toBeNull()
       expect(resets()).toBe(0)
@@ -1054,17 +1055,14 @@ describe('code reset', () => {
       fromFrame({ type: 'failed' })
       expect(resetFrames()).toHaveLength(1)
       rerender({ app: { ...cached, offline: false } })
-      act(() => {
-        window.dispatchEvent(new Event('offline'))
-        onlineManager.setOnline(false)
-      })
+      act(() => onlineManager.setOnline(false))
       await settle()
       expect(screen.queryByText(RESET_FAILED)).toBeNull()
       expect(resetFrames()).toHaveLength(0)
       expect(appFrame()).not.toBeNull()
     })
 
-    test('Reset app over the app ended by a dropped connection resolves failed, never done after the notice', async () => {
+    test('Reset app over the app ended by a dropped connection (host listener first) resolves failed, never done after the notice', async () => {
       const ref = newRef()
       renderHost({ app: cached, resetRef: ref })
       readyNow()
@@ -1078,10 +1076,7 @@ describe('code reset', () => {
         frame.dispatchEvent(new Event('load'))
       })
       const id = (post.mock.calls[0][0] as { id: string }).id
-      act(() => {
-        window.dispatchEvent(new Event('offline'))
-        onlineManager.setOnline(false)
-      })
+      act(() => onlineManager.setOnline(false))
       expect(screen.getByText(RESET_FAILED)).toBeInTheDocument()
       expect(resetFrames()).toHaveLength(0)
       act(() => {
@@ -1092,6 +1087,39 @@ describe('code reset', () => {
       expect(isResetOwed('https://app.test')).toBe(true)
       expect(localStorage.getItem(FAILURES)).toBeNull()
       expect(screen.getByText(RESET_FAILED)).toBeInTheDocument()
+      expect(resets()).toBe(0)
+    })
+
+    test('a dropped connection heard by the reset run before the host also ends in the notice, with failed', async () => {
+      oweReset('https://app.test')
+      // A run started before the host mounted subscribed first; the host's
+      // owed reset and its Reset app join it.
+      const direct = runOwedReset('https://app.test')
+      expect(resetFrames()).toHaveLength(1)
+      const ref = newRef()
+      renderHost({ app: cached, resetRef: ref })
+      let result: ResetResult | undefined
+      act(() => {
+        void ref.current!().then((r) => { result = r })
+      })
+      const frame = resetFrames()[0]
+      const post = vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => {})
+      act(() => {
+        frame.dispatchEvent(new Event('load'))
+      })
+      const id = (post.mock.calls[0][0] as { id: string }).id
+      act(() => onlineManager.setOnline(false))
+      expect(resetFrames()).toHaveLength(0)
+      expect(screen.getByText(RESET_FAILED)).toBeInTheDocument()
+      act(() => {
+        window.dispatchEvent(new MessageEvent('message', { data: { econumo: 1, type: 'reset', id, ok: true }, origin: 'https://app.test', source: frame.contentWindow }))
+      })
+      await settle()
+      await expect(direct).resolves.toBe('failed')
+      expect(result).toBe('failed')
+      expect(screen.getByText(RESET_FAILED)).toBeInTheDocument()
+      expect(appFrame()).toBeNull()
+      expect(resets()).toBe(0)
     })
 
     test('Try again after a failed reset runs the same owed request again', async () => {

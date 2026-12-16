@@ -1,3 +1,4 @@
+import { onlineManager } from '@tanstack/react-query'
 import { v4 as uuidv4 } from 'uuid'
 import { FRAME_SANDBOX, isCanonicalAppOrigin, isShellOrigin, shellOrigins } from './protocol'
 
@@ -76,6 +77,9 @@ export function runOwedReset(origin: string): Promise<ResetResult> {
     if (!isResetOwed(origin)) {
       return Promise.resolve('done')
     }
+    if (isOffline()) {
+      return Promise.resolve('failed')
+    }
     run = withLock(origin, () => clearOwed(origin))
       .catch((): ResetResult => 'failed')
       .finally(() => running.delete(origin))
@@ -105,10 +109,14 @@ function withLock(origin: string, fn: () => Promise<ResetResult>): Promise<Reset
     // result to a Try again that joins it.
     const ended = () => {
       clearTimeout(timer)
-      window.removeEventListener('offline', giveUp)
+      stopWatching()
     }
     const timer = setTimeout(giveUp, RESET_LOCK_TIMEOUT_MS)
-    window.addEventListener('offline', giveUp)
+    const stopWatching = onlineManager.subscribe((online) => {
+      if (!online) {
+        giveUp()
+      }
+    })
     locks.request(lockName(origin), { signal: waiting.signal }, async () => {
       ended()
       if (!gaveUp) {
@@ -168,11 +176,10 @@ function resetOnce(origin: string, id: string): Promise<'ok' | 'failed' | 'offli
         clearTimeout(retryTimer)
       }
       window.removeEventListener('message', onMessage)
-      window.removeEventListener('offline', onOffline)
+      stopWatching()
       frame.remove()
       resolve(outcome === 'failed' && isOffline() ? 'offline' : outcome)
     }
-    const onOffline = () => finish('offline')
     const onMessage = (event: MessageEvent) => {
       if (event.source === null || event.source !== frame.contentWindow || event.origin !== origin) {
         return
@@ -199,7 +206,11 @@ function resetOnce(origin: string, id: string): Promise<'ok' | 'failed' | 'offli
     }
 
     window.addEventListener('message', onMessage)
-    window.addEventListener('offline', onOffline)
+    const stopWatching = onlineManager.subscribe((online) => {
+      if (!online) {
+        finish('offline')
+      }
+    })
     frame.addEventListener('load', post)
     frame.setAttribute('src', `${origin}/.well-known/econumo-reset.html`)
     frame.setAttribute('sandbox', FRAME_SANDBOX)
@@ -212,8 +223,10 @@ function resetOnce(origin: string, id: string): Promise<'ok' | 'failed' | 'offli
   })
 }
 
+// The connection as the rest of the shell sees it: on desktop the manager
+// stays online whatever the WebView reports, as the local server is reachable.
 function isOffline(): boolean {
-  return typeof navigator !== 'undefined' && navigator.onLine === false
+  return !onlineManager.isOnline()
 }
 
 export function resetCodeResetForTests(): void {

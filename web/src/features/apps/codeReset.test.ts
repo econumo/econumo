@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { onlineManager } from '@tanstack/react-query'
 import { isResetOwed, oweReset, resetBeforeOpen, resetCodeResetForTests, RESET_LOCK_TIMEOUT_MS, RESET_OPEN_ATTEMPTS, RESET_TIMEOUT_MS, runOwedReset, type ResetResult } from './codeReset'
 import { backendHost, clearBackendHost, selfHosted } from '@/lib/config'
 import { FRAME_SANDBOX } from './protocol'
@@ -89,7 +90,24 @@ afterEach(() => {
   vi.useRealTimers()
   frames().forEach((f) => f.remove())
   delete (navigator as unknown as Record<string, unknown>).locks
+  onlineManager.setOnline(true)
 })
+
+function goOffline(): void {
+  onlineManager.setOnline(false)
+}
+
+// The manager's own browser listener, as tests start with it.
+function browserListener(setOnline: (online: boolean) => void): () => void {
+  const on = () => setOnline(true)
+  const off = () => setOnline(false)
+  window.addEventListener('online', on)
+  window.addEventListener('offline', off)
+  return () => {
+    window.removeEventListener('online', on)
+    window.removeEventListener('offline', off)
+  }
+}
 
 describe('owed resets', () => {
   test('each request writes a new id and is owed until that id is completed', () => {
@@ -379,7 +397,7 @@ describe('a reset asked for during a run', () => {
     await settle()
     loadFrame()
     oweReset(ORIGIN)
-    window.dispatchEvent(new Event('offline'))
+    goOffline()
     await settle()
     expect(state.result).toBe('failed')
     expect(frames()).toHaveLength(0)
@@ -387,18 +405,19 @@ describe('a reset asked for during a run', () => {
 })
 
 describe('a lost connection', () => {
-  test('the offline event ends the running frame at once as failed, uncounted, and leaves no run to join', async () => {
+  test('going offline ends the running frame at once as failed, uncounted, and leaves no run to join', async () => {
     oweReset(ORIGIN)
     const state = track(runOwedReset(ORIGIN))
     await settle()
     const frame = onlyFrame()
     loadFrame(frame)
-    window.dispatchEvent(new Event('offline'))
+    goOffline()
     await settle()
     expect(state.result).toBe('failed')
     expect(frame.isConnected).toBe(false)
     expect(localStorage.getItem(FAILURES)).toBeNull()
     expect(isResetOwed(ORIGIN)).toBe(true)
+    onlineManager.setOnline(true)
     const next = track(runOwedReset(ORIGIN))
     await settle()
     const again = onlyFrame()
@@ -408,25 +427,49 @@ describe('a lost connection', () => {
     expect(next.result).toBe('done')
   })
 
-  test('without a connection a run fails at once, without a frame, uncounted', async () => {
-    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  test('a run started offline fails at once, before the lock, without a frame, uncounted', async () => {
+    const locks = fakeLocks()
+    define(navigator, 'locks', locks)
+    goOffline()
     oweReset(ORIGIN)
-    const state = track(runOwedReset(ORIGIN))
-    await settle()
-    expect(state.result).toBe('failed')
+    await expect(runOwedReset(ORIGIN)).resolves.toBe('failed')
+    expect(locks.requested).toHaveLength(0)
     expect(frames()).toHaveLength(0)
     expect(localStorage.getItem(FAILURES)).toBeNull()
   })
 
-  test('the offline event ends a lock wait at once', async () => {
-    define(navigator, 'locks', fakeLocks('never'))
+  test('going offline ends a lock wait at once', async () => {
+    const locks = fakeLocks('never')
+    define(navigator, 'locks', locks)
     oweReset(ORIGIN)
     const state = track(runOwedReset(ORIGIN))
     await settle()
-    window.dispatchEvent(new Event('offline'))
+    goOffline()
     await settle()
     expect(state.result).toBe('failed')
+    expect(locks.requested[0].signal!.aborted).toBe(true)
     expect(isResetOwed(ORIGIN)).toBe(true)
+  })
+
+  test('on desktop a browser offline event changes nothing: the reset runs on and a missing answer counts', async () => {
+    onlineManager.setEventListener(() => () => {})
+    try {
+      oweReset(ORIGIN)
+      const state = track(runOwedReset(ORIGIN))
+      await settle()
+      const frame = onlyFrame()
+      loadFrame(frame)
+      window.dispatchEvent(new Event('offline'))
+      await settle()
+      expect(onlineManager.isOnline()).toBe(true)
+      expect(frame.isConnected).toBe(true)
+      expect(state.result).toBeUndefined()
+      await vi.advanceTimersByTimeAsync(RESET_TIMEOUT_MS)
+      expect(state.result).toBe('failed')
+      expect(localStorage.getItem(FAILURES)).toBe(`${localStorage.getItem(REQUESTED)} 1`)
+    } finally {
+      onlineManager.setEventListener(browserListener)
+    }
   })
 })
 
@@ -655,7 +698,7 @@ describe('failed runs of one request', () => {
   })
 
   test('a failure without a connection does not count', async () => {
-    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    goOffline()
     oweReset(ORIGIN)
     await failOnce()
     await failOnce()
