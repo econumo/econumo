@@ -3657,7 +3657,6 @@
       "readHint": "It will see your accounts, transactions, budgets, plans, reports, categories, tags, payees, labels, debts, recurring payments, import history, your profile and settings, and who you share accounts with.",
       "users": "See your profile and connected people",
       "usersHint": "It will see your name, email and settings, and the people you're connected with in Econumo.",
-      "readOnly": "It can't change anything.",
       "write": "Add and change transactions",
       "writeHint": "It will be able to add, change and delete transactions and comment on budgets. It can't edit your accounts, categories or budgets, or change your settings.",
       "import": "Import data",

@@ -119,8 +119,8 @@ them in one step.
   takes the new list and every user approves it again, as for any permission change.
 - A required permission is all or nothing: the user approves every required one the
   manifest lists, or the app does not open.
-- An optional permission is off on the approval screen until the user switches it on. The
-  user can switch it on or off later in the app's settings popup, without a new approval:
+- An optional permission starts switched on on the approval screen; the user may switch it
+  off before allowing. The user can switch it on or off later in the app's settings popup, without a new approval:
   the app's tokens keep working and the change applies to their next request. The shell
   restarts the frame whenever the set of granted permissions changes, so a new `init`
   carries the new list (see [The frame](#the-frame)).
@@ -466,8 +466,7 @@ An app whose manifest lists the `notifications` permission, and whose user grant
 show the user short notices: in the Inbox's Apps section, as a dot on its launcher, and in
 the user's external channels (Telegram, web push), always attributed to the app.
 
-`notifications` is optional: it is off on the approval screen until the user switches it
-on, and the user can switch it on or off at any time in the app's settings popup. Check
+`notifications` is optional: it starts switched on on the approval screen, and the user can switch it on or off at any time in the app's settings popup. Check
 `init.permissions` before offering anything that depends on it.
 
 ### Sending and clearing
@@ -581,7 +580,7 @@ the operator configured for Econumo (`ECONUMO_AI_DSN`): a free-form request (`as
 the decision model's yes/no and pick-one answers (`make-ai-decision`). Econumo chooses the
 model; the request has no model field. The app needs no AI account of its own.
 
-`ai` is optional: it is off on the approval screen until the user switches it on, under the
+`ai` is optional: it starts switched on on the approval screen, under the
 row "Use AI with your data" and its hint "It will be able to send your data, including
 amounts and transaction descriptions, to the AI provider.", and the user can switch it on or
 off at any time in the app's settings popup. The operator can grant it for everyone with
@@ -698,7 +697,7 @@ instead):
 |---|---|---|
 | 401 `"Invalid access token"` | not a live token of this app (a session, a personal or MCP token, another `Origin`, an approval gone or replaced) | call `authorize()` again |
 | 402 | the user's account is read-only | hide AI until the next start |
-| `authserver.app_ai_not_approved` | the user has not granted `ai` (left off or switched off), or the app is not official | offer the feature only when `init.permissions` has `ai`; tell the user they can switch AI on in the app's settings in Econumo |
+| `authserver.app_ai_not_approved` | the user has not granted `ai` (switched off at approval or later), or the app is not official | offer the feature only when `init.permissions` has `ai`; tell the user they can switch AI on in the app's settings in Econumo |
 | 429 `"Too many attempts. Try again later."` | over 20 calls a minute or 300 a day for this user and app, both routes together | wait for `Retry-After`; do not retry in a loop |
 | `authserver.app_ai_unavailable` | the server has no model for this kind of call or cannot enforce reply schemas, or the provider refused this request with a schema | hide the feature only when `init.ai` says false or a request without a schema gets it too; a request with a schema may get it for that request alone (see Asking) |
 | validation error | the body breaks a rule above (`errors` names the field) | fix the request |

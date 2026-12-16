@@ -3657,7 +3657,6 @@
       "readHint": "Sie sieht Ihre Konten, Transaktionen, Budgets, Pläne, Berichte, Kategorien, Tags, Zahlungsempfänger, Labels, Schulden, wiederkehrenden Transaktionen, Ihren Importverlauf, Ihr Profil und Ihre Einstellungen und mit wem Sie Konten teilen.",
       "users": "Ihr Profil und verbundene Personen sehen",
       "usersHint": "Sie sieht Ihren Namen, Ihre E-Mail-Adresse und Ihre Einstellungen sowie die Personen, mit denen Sie in Econumo verbunden sind.",
-      "readOnly": "Ändern kann sie nichts.",
       "write": "Transaktionen hinzufügen und ändern",
       "writeHint": "Sie kann Transaktionen hinzufügen, ändern und löschen und Budgets kommentieren. Ihre Konten, Kategorien und Budgets kann sie nicht bearbeiten, und Ihre Einstellungen kann sie nicht ändern.",
       "import": "Daten importieren",

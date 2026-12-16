@@ -152,17 +152,17 @@ test('Install sends the preview origin and permissions, not the typed address', 
   await screen.findByRole('button', { name: 'Install' })
   pointerMove()
   await userEvent.click(screen.getByRole('button', { name: 'Install' }))
-  expect(installApp).toHaveBeenCalledWith({ url: 'https://notes.test', permissions: ['read', 'write', 'import', 'notifications'], grant: [] })
+  expect(installApp).toHaveBeenCalledWith({ url: 'https://notes.test', permissions: ['read', 'write', 'import', 'notifications'], grant: ['notifications'] })
 })
 
-test('Install grants notifications when its switch is turned on', async () => {
+test('Install grants no notifications when its switch is turned off', async () => {
   renderIt()
   await previewAddress()
   expect(await screen.findByTestId('app-permission-notifications')).toBeInTheDocument()
   await userEvent.click(screen.getByRole('switch', { name: 'Send you notifications' }))
   pointerMove()
   await userEvent.click(screen.getByRole('button', { name: 'Install' }))
-  expect(vi.mocked(installApp).mock.calls[0][0]).toEqual({ url: 'https://notes.test', permissions: ['read', 'write', 'import', 'notifications'], grant: ['notifications'] })
+  expect(vi.mocked(installApp).mock.calls[0][0]).toEqual({ url: 'https://notes.test', permissions: ['read', 'write', 'import', 'notifications'], grant: [] })
 })
 
 test('Install sends the list as shown: a name this build does not know is left out', async () => {
@@ -226,7 +226,7 @@ test('manifest_changed re-previews and shows the new facts with the changed line
   expect(screen.getByRole('button', { name: 'Install' })).toBeDisabled()
   pointerMove()
   await userEvent.click(screen.getByRole('button', { name: 'Install' }))
-  expect(installApp).toHaveBeenLastCalledWith({ url: 'https://notes.test', permissions: ['read', 'notifications'], grant: [] })
+  expect(installApp).toHaveBeenLastCalledWith({ url: 'https://notes.test', permissions: ['read', 'notifications'], grant: ['notifications'] })
 })
 
 test('a manifest_invalid refusal shows the server message under the field', async () => {
@@ -290,5 +290,5 @@ test('with http apps allowed, a local http address is previewed and installed as
   await screen.findByRole('button', { name: 'Install' })
   pointerMove()
   await userEvent.click(screen.getByRole('button', { name: 'Install' }))
-  expect(installApp).toHaveBeenCalledWith({ url: 'http://nas.local:8080', permissions: ['read', 'write', 'import', 'notifications'], grant: [] })
+  expect(installApp).toHaveBeenCalledWith({ url: 'http://nas.local:8080', permissions: ['read', 'write', 'import', 'notifications'], grant: ['notifications'] })
 })

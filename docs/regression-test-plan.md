@@ -5967,14 +5967,14 @@ the `/oauth/token` exchange. The app UI is checked in 12d.
       request with an app token and an `X-Timezone` header, admitted or refused, leaves
       the user's stored timezone unchanged.
 - [ ] A read-only app (`"permissions": ["read"]`): the approval screen lists only "Read
-      your data" and "It can't change anything."; its token gets 200 on
+      your data", with no "It can't change anything." line; its token gets 200 on
       `budget/get-budget-list`, `budget/get-budget`, `budget/get-budget-plan`,
       `report/get-flow-report`, `report/get-net-worth-report`,
       `connection/get-connection-list` and `set-app-launcher`, and 401 "Invalid access
       token" on `transaction/create-transaction`, `budget/create-comment`,
       `transaction/import-transaction-list` and `import/import-queued-event`.
 - [ ] 📱 A people-only app (`"permissions": ["users"]`): the approval screen lists only "See
-      your profile and connected people" and "It can't change anything."; its token gets 200
+      your profile and connected people", with no "It can't change anything." line; its token gets 200
       on `user/get-user-data`, `connection/get-connection-list` (the connected people, each
       with an empty `sharedAccounts` even when an account is shared) and `set-app-launcher`,
       and 401 "Invalid access token" on `account/get-account-list`, `budget/get-budget-list`,
@@ -6094,10 +6094,10 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       budgets, or change your settings."; for `import`, "Import data" with the hint "It will
       be able to import files and bank transactions. An import can add accounts,
       categories, payees, tags and labels."; for `notifications`, "Send you notifications"
-      with "Optional" under it and a switch, off; for `ai` (official apps only), "Use AI with
+      with "Optional" under it and a switch, on; for `ai` (official apps only), "Use AI with
       your data" with the hint "It will be able to send your data, including amounts and
-      transaction descriptions, to the AI provider.", "Optional" and a switch, off. An app that lists neither `write` nor
-      `import` shows "It can't change anything." under the list.
+      transaction descriptions, to the AI provider.", "Optional" and a switch, on. No
+      "It can't change anything." line appears under the list, whatever it lists.
       An app installed by address shows "From
       <host>" and "Installed by its address. Econumo doesn't check what this app
       does." instead of "Official".
@@ -6231,8 +6231,8 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       while it saves it is greyed out; offline and until the apps list has been refreshed it
       is greyed out too; a failed save shows "Couldn't save. Try again." and the switch
       turns back.
-- [ ] 📱 An optional permission left off at approval, switched on later: approve an app
-      listing `notifications` with the switch left off; it opens, and its
+- [ ] 📱 An optional permission switched off at approval, switched on later: approve an app
+      listing `notifications` after switching it off; it opens, and its
       `send-app-notification` answers 400 "This app isn't approved to send notifications.".
       Open the gear, switch "Send you notifications" on: the Notifications card appears
       with both switches on. Close the popup: the app reloads in its frame (a loader, then
@@ -6407,10 +6407,10 @@ its own token (guide `docs/apps.md`, section Notifications). External channels a
 "Switches" are Send notifications and Show a dot on the icon in the app's settings popup.
 
 - [ ] 📱 The approval screen of an app that asks shows an "Access" row "Send you
-      notifications" with "Optional" and a switch, off; an app that does not ask shows no
-      such row. Allow with the switch left off opens the app without notifications (its
-      sends answer 400 "This app isn't approved to send notifications."); Allow with it on
-      grants them.
+      notifications" with "Optional" and a switch, on; an app that does not ask shows no
+      such row. Allow with the switch left on grants them; Allow after switching it off opens
+      the app without notifications (its sends answer 400 "This app isn't approved to send
+      notifications.").
 - [ ] An approval sent with a permission list other than the manifest's (`approve-app`
       with `permissions` from before a manifest change, or without `permissions`) answers
       "The app changed since you looked at it. Review it again." and approves nothing.
@@ -6473,7 +6473,7 @@ its own token (guide `docs/apps.md`, section Notifications). External channels a
       "Notification: removed", without the notice's id or text.
 - [ ] 21 sends of one app within a minute: the 21st answers 429 "Too many attempts. Try
       again later.", refused and malformed sends included in the count.
-- [ ] A send from an app whose notifications are off (left off at approval or switched off
+- [ ] A send from an app whose notifications are off (switched off at approval or
       in the popup) answers 400 with
       `"messageCode":"authserver.app_notifications_not_approved"`; `set-app-notifications`
       for such an app answers the same code and changes nothing.
@@ -6497,7 +6497,7 @@ flag) and a decision model (`decision_model=`), and an official app whose manife
 switch (Settings > Profile) is on unless an item says otherwise.
 
 - [ ] 📱 The approval screen shows "Use AI with your data" with its hint, "Optional" and a
-      switch, off. Allow with it off: the app opens, `init.permissions` has no `ai`,
+      switch, on. Switch it off and Allow: the app opens, `init.permissions` has no `ai`,
       `init.ai` is `{ask: false, decisions: false}`, and an ask answers 400
       `authserver.app_ai_not_approved` ("This app isn't approved to use AI.").
 - [ ] 📱 Switching "Use AI with your data" on in the app's settings popup saves at once (greyed

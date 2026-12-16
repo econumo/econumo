@@ -29,7 +29,7 @@ unless `ECONUMO_APPS=true` (see Configuration switches below).
   `write`, `import`, `notifications`, `ai`, with at least `read` or `users`; an unknown name, a
   repeat, neither of the two, or `write`/`import` without `read` (their answers carry account
   data) makes the manifest invalid. `read`, `users`, `write`, `import` are required (all or nothing at
-  approval), `notifications` and `ai` are optional (off by default on the consent, switchable
+  approval), `notifications` and `ai` are optional (on by default on the consent, switchable
   later). `ai` is for global apps only (`aiNeedsGlobal`, `authserver.app_ai_not_allowed`): the
   calls run on the operator's provider. It is checked at preview, install, approve,
   `set-app-permissions` and refresh (a refresh to such a manifest is refused like an invalid
@@ -227,7 +227,7 @@ migration `20261218000000`; guide `docs/apps.md` Notifications):
   decoded. `apps/get-app-notification-list`, `apps/set-app-notifications` and dismissal
   of an app row need a live session; `get-notification-list` never returns app rows.
 - Consent: only an approval whose `granted_permissions` has `notifications` grants them
-  (left off at approval, or switched off with `set-app-permissions`: the coded refusal);
+  (switched off at approval, or with `set-app-permissions`: the coded refusal);
   checks read the install, per user and app, not per grant. Switches `notify_send`/`notify_dot` (both on at each approval); Send off
   skips pending deliveries (`error_kind` `off`); `notify_send_since` (a whole second set in
   Go) means no backlog: a row activated before it never goes out externally. Both off

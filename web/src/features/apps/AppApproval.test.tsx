@@ -117,20 +117,19 @@ test('one row per permission, in the order read, write, import, notifications', 
   expect(screen.getByTestId('app-permission-notifications')).toHaveTextContent('Send you notifications')
 })
 
-test('an app that asks for users alone shows its people row and that it changes nothing, not the read row', () => {
+test('an app that asks for users alone shows its people row, not the read row', () => {
   render(<AppApproval {...props({ facts: { ...facts, permissions: ['users'] } })} />)
   expect(permissionRows().map((row) => row.dataset.testid)).toEqual(['app-permission-users'])
   expect(screen.getByTestId('app-permission-users')).toHaveTextContent('See your profile and connected people')
   expect(screen.getByTestId('app-permission-users')).toHaveTextContent(/your name, email and settings, and the people you're connected with/)
   expect(within(screen.getByTestId('app-permission-users')).queryByRole('switch')).not.toBeInTheDocument()
-  expect(screen.getByText("It can't change anything.")).toBeInTheDocument()
 })
 
-test('the optional notifications row carries a switch, off by default; required rows have none', () => {
+test('the optional notifications row carries a switch, on by default; required rows have none', () => {
   render(<AppApproval {...props({ facts: { ...facts, permissions: ['read', 'notifications'] } })} />)
   const row = screen.getByTestId('app-permission-notifications')
   expect(row).toHaveTextContent('Optional')
-  expect(within(row).getByRole('switch', { name: 'Send you notifications' })).not.toBeChecked()
+  expect(within(row).getByRole('switch', { name: 'Send you notifications' })).toBeChecked()
   expect(within(screen.getByTestId('app-permission-read')).queryByRole('switch')).not.toBeInTheDocument()
 })
 
@@ -140,29 +139,25 @@ test('an app that does not ask shows no notifications row', () => {
   expect(screen.queryByText(/send you notifications/i)).not.toBeInTheDocument()
 })
 
-test("the can't-change sentence shows for read alone, not with write or import", () => {
-  const { rerender } = render(<AppApproval {...props()} />)
-  expect(screen.getByText("It can't change anything.")).toBeInTheDocument()
-  rerender(<AppApproval {...props({ facts: { ...facts, permissions: ['read', 'write'] } })} />)
-  expect(screen.queryByText("It can't change anything.")).not.toBeInTheDocument()
-  rerender(<AppApproval {...props({ facts: { ...facts, permissions: ['read', 'import'] } })} />)
+test("no can't-change sentence under a read-only list", () => {
+  render(<AppApproval {...props()} />)
   expect(screen.queryByText("It can't change anything.")).not.toBeInTheDocument()
 })
 
-test('Allow passes no grant by default and the switched-on optional permission after the switch', async () => {
+test('Allow grants the optional permission by default and none after it is switched off', async () => {
   const onAllow = vi.fn()
   const shown = { ...facts, permissions: ['read', 'notifications'] as AppApprovalFacts['permissions'] }
   render(<AppApproval {...props({ facts: shown, onAllow })} />)
   pointerMove(4)
   await userEvent.click(allowButton())
-  expect(onAllow).toHaveBeenLastCalledWith(shown, { permissions: ['read', 'notifications'], grant: [] })
+  expect(onAllow).toHaveBeenLastCalledWith(shown, { permissions: ['read', 'notifications'], grant: ['notifications'] })
   await userEvent.click(screen.getByRole('switch', { name: 'Send you notifications' }))
   expect(allowButton()).toBeEnabled()
   await userEvent.click(allowButton())
-  expect(onAllow).toHaveBeenLastCalledWith(shown, { permissions: ['read', 'notifications'], grant: ['notifications'] })
+  expect(onAllow).toHaveBeenLastCalledWith(shown, { permissions: ['read', 'notifications'], grant: [] })
 })
 
-test('the ai permission is an optional row, off until switched on', async () => {
+test('the ai permission is an optional row, on until switched off', async () => {
   const onAllow = vi.fn()
   const shown = { ...facts, permissions: ['read', 'ai'] as AppApprovalFacts['permissions'] }
   render(<AppApproval {...props({ facts: shown, onAllow })} />)
@@ -171,13 +166,13 @@ test('the ai permission is an optional row, off until switched on', async () => 
   expect(within(row).getByText('Use AI with your data')).toBeInTheDocument()
   expect(within(row).getByText('It will be able to send your data, including amounts and transaction descriptions, to the AI provider.')).toBeInTheDocument()
   const toggle = screen.getByRole('switch', { name: 'Use AI with your data' })
-  expect(toggle).not.toBeChecked()
+  expect(toggle).toBeChecked()
   pointerMove(4)
   await userEvent.click(allowButton())
-  expect(onAllow).toHaveBeenLastCalledWith(shown, { permissions: ['read', 'ai'], grant: [] })
+  expect(onAllow).toHaveBeenLastCalledWith(shown, { permissions: ['read', 'ai'], grant: ['ai'] })
   await userEvent.click(toggle)
   await userEvent.click(allowButton())
-  expect(onAllow).toHaveBeenLastCalledWith(shown, { permissions: ['read', 'ai'], grant: ['ai'] })
+  expect(onAllow).toHaveBeenLastCalledWith(shown, { permissions: ['read', 'ai'], grant: [] })
 })
 
 test('a name this build does not know is neither shown nor passed to onAllow', async () => {
@@ -185,19 +180,19 @@ test('a name this build does not know is neither shown nor passed to onAllow', a
   const shown = { ...facts, permissions: ['read', 'admin', 'notifications'] as AppApprovalFacts['permissions'] }
   render(<AppApproval {...props({ facts: shown, onAllow })} />)
   expect(permissionRows().map((row) => row.dataset.testid)).toEqual(['app-permission-read', 'app-permission-notifications'])
-  await userEvent.click(screen.getByRole('switch', { name: 'Send you notifications' }))
   pointerMove(4)
   await userEvent.click(allowButton())
   expect(onAllow).toHaveBeenLastCalledWith(shown, { permissions: ['read', 'notifications'], grant: ['notifications'] })
 })
 
-test('a changed manifest turns a switched-on optional row off again', async () => {
+test('a changed manifest keeps a switched-off optional row off and a newly asked one on', async () => {
   const shown = { ...facts, permissions: ['read', 'notifications'] as AppApprovalFacts['permissions'] }
   const { rerender } = render(<AppApproval {...props({ facts: shown })} />)
   await userEvent.click(screen.getByRole('switch', { name: 'Send you notifications' }))
-  expect(screen.getByRole('switch', { name: 'Send you notifications' })).toBeChecked()
-  rerender(<AppApproval {...props({ facts: { ...shown, permissions: ['read', 'write', 'notifications'] } })} />)
   expect(screen.getByRole('switch', { name: 'Send you notifications' })).not.toBeChecked()
+  rerender(<AppApproval {...props({ facts: { ...shown, description: 'New text', permissions: ['read', 'write', 'notifications', 'ai'] } })} />)
+  expect(screen.getByRole('switch', { name: 'Send you notifications' })).not.toBeChecked()
+  expect(screen.getByRole('switch', { name: 'Use AI with your data' })).toBeChecked()
 })
 
 test('shows the changed, readonly and error lines when asked', () => {
