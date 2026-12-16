@@ -62,6 +62,132 @@ Not tested: Safari, iOS, Firefox. WebKit documents service workers in third-part
 partitioned and does not say whether their caches persist. If one is dropped, the user gets the
 offline notice (see Offline opening), never a blank page.
 
+## Amendment 2026-12-16: one source of truth per app
+
+Written after two Codex reviews of the implementation plan (27 and 22 findings) and an on-device
+check. Where this section and the rest of the document disagree, this section wins.
+
+**Checked on the owner's iPhone (installed app, airplane mode, relaunched):** a Checklists frame
+inserted by hand loaded its cached build and said `ready`. WebKit keeps the third-party worker and
+its cache there, so approach 2 stands. Found on the same phone: the Vue app's `store/*` keys
+(2.09 M characters of transactions) filled localStorage, so the query cache was never written;
+fixed separately (#641).
+
+### The record is the offline truth; no restored list
+
+The offline gate no longer reads the restored app list. Every applied list answer already deletes
+or confirms each record (When saved data is deleted), so a record that still exists says that its
+approval stood at `confirmedAt`; an older list adds nothing. The query cache is also keyed by build,
+so after any deploy the restored list is gone, and a phone that updates online and launches in a
+shop could never open offline.
+
+- A record also keeps the app's launcher entry: name, icon, origin, page, and the logo when under
+  16 KB (as the persisted list does).
+- An app opens offline when: a usable record (identity, generations, session, ages below); not
+  suspect; `confirmedAt` at most 7 days old; lock open. The launcher shows, beside the list it has,
+  any app with such a record that the list lacks.
+- "Keeping the last good list" (Offline opening) stays for the launcher, but no longer gates
+  opening.
+
+### Generations in localStorage (cross-tab invalidation)
+
+Replaces the epochs of Saved data store. `localStorage` holds, per app and for all apps:
+
+| Key | Value | Moved by |
+|---|---|---|
+| `econumo-apps-owner` | hash of the session token that owns saved data, or `-` | sign-in (claims), sign-out (`-`) |
+| `econumo-apps-gen` / `econumo-apps-gen:<appId>` | `{teardown, write}`, two random ids | teardown moves both; reset moves `write` |
+| `econumo-apps-identity:<appId>` | hash of the identity an applied answer last allowed, or `-` | each applied list answer, each permission or approval mutation answer |
+
+- A record stores the owner, the generations and the identity hash it was written under. It is
+  usable only while all equal the current keys. A missing key matches nothing.
+- **Writes** re-read the keys synchronously inside the IndexedDB read-write transaction, just before
+  `put`, and compare them with the frame's (noted when that iframe was created). **Erases** delete
+  only rows whose stored generations, owner or identity differ from the current keys, never by
+  identity alone, so an erase that runs late cannot remove a newer save.
+- **Reconciling an applied list answer** is synchronous first: for each app whose allowed identity
+  hash differs from `econumo-apps-identity:<appId>`, write the new hash and move its teardown
+  generation, whether or not a row exists (another tab's first save may be pending). Only then the
+  IndexedDB sweep. A permission or approval mutation's answer does the same at once, without moving
+  `confirmedAt`.
+- **Teardown vs reset**: tabs watch `storage` events on the generation keys. A moved `teardown`
+  removes that app's frames (sign-out, approval gone, uninstall, revoke, refusal); a moved `write`
+  only stops their saves (Reset app in another tab, Clear the cache and reload), so a working
+  frame and its unsaved work stay. A tab that resumes (visibility, `pageshow`) compares first. The
+  `BroadcastChannel` is only a faster path.
+- If a key cannot be written, the shell removes the old key instead (missing matches nothing) and
+  turns the store off for the tab.
+
+### The sign-out fence
+
+- Sign-out's first synchronous step, before any request, writes `econumo-apps-owner` = `-`.
+  Nothing reads, writes or delivers while the owner is not the hash of the current token.
+- Only a sign-in claims the owner (writes the hash of its new token). A tab that starts never
+  claims: a tab opened during a sign-out cannot re-arm saved data. Exception: when the key is
+  absent (first run of this build, or a failed write removed it), start erases every row and then
+  claims for the current token, since nothing can be resurrected from an empty store.
+- Start with owner `-` erases every row. A delayed session event in a stale tab only clears its
+  own state; it moves a global generation only when the owner still names the outgoing token.
+
+### The frame is bound to its identity
+
+- An iframe notes the identity it was created for: app, origin, approval, permissions, granted,
+  `offline: true`, `notForServer: false`, issuer, user. Delivery of `saved` and acceptance of `save`
+  read the current list entry synchronously and compare; any difference ends the operation.
+- A code answer names an approval. It must equal the iframe's, except that an iframe created with
+  `""` for an operator-approved app (`approvedByOperator`) accepts the first one and adopts it.
+  Otherwise the code is not posted, the frame is torn down and the list fetched again.
+- `save(null)` needs the same checks as a string. An old frame left after a reset cannot delete its
+  replacement's data (its `write` generation is old).
+- Suspect marking names the generations and the record version it saw; it cancels that app's
+  pending writes; only a later valid save clears it.
+
+### Connectivity, one table
+
+The frame host has one effective state, read by `authorize`, `save`, resets, failure handling and
+the gate:
+
+| State | When | `authorize` | `save` | Resets, self-repair |
+|---|---|---|---|---|
+| online | an applied list answer since the last drop, and the browser online | as today | accepted | as today |
+| reconnecting | browser online, no applied answer since the drop yet | `error: "offline"` | ignored | none |
+| offline | browser offline, or the list has had no HTTP answer for 4 s | `error: "offline"` | ignored | none; `failed` owes one |
+
+- A drop is the browser going offline, or a list attempt that ends with no HTTP response. An HTTP
+  error, even a failed poll, is not a drop: a confirmed frame stays online through it.
+- A list attempt with no answer is aborted (an `AbortSignal` the query function passes on) after
+  4 s and retried with back-off (5, 10, 20, then every 60 s) while not online, also when the browser
+  never reports a connectivity change.
+- A frame mounted online stays where it is in every state; it is told `online: false` and back.
+
+### Several frames of one app: compare-and-swap
+
+Two tabs of Checklists each save the whole string; the older could undo the newer (a checklist
+left in one tab coming back from the other).
+
+- `init.saved` gains `version` (the record's save counter). `save` gains `base`: the version the
+  app last received. The shell accepts a save only when `base` equals the current version, and
+  answers `{type: "saved", ok, saved}`: on `ok: false`, `saved` is the current one, which the app
+  merges into and saves again.
+- Apps merge part by part, the newer `at` winning; a removal is kept as a tombstone with its `at`
+  for 30 days, so it wins over an older copy.
+- Reference client: `frame.save(data)` resolves `true | false | 'conflict'` with the current saved
+  data on a conflict; the old `boolean` return becomes a promise.
+
+### Checklists, in addition
+
+- A checklist part is fetched in full (no `since`) when it is missing from the saved string or
+  carries another revision; `unchanged` only renews a part of the same revision.
+- Only a checklist-level absence (the list omits it, a 404 on the checklist itself, a confirmed
+  leave or delete) removes its part; an item-level 404 fetches it again.
+- Worker registration, its check and `update()` wait for online mode.
+
+### Testing, in addition
+
+Browser tests with saved data run in `econumo-apps` CI (the repo already runs Chromium and holds
+Checklists), against Econumo built from a given ref, with a persistent profile; not in Econumo's
+CI, which has no browser setup.
+
 ## Approaches
 
 | | Code | Data | Verdict |
