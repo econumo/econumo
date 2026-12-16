@@ -71,6 +71,9 @@ export function useFrameAttempts(input: FrameAttemptsInput): FrameAttempts {
   latest.current = now
 
   const attemptRef = useRef(0)
+  // The attempt whose reset is running, read by the connection listener
+  // before the state it set has rendered.
+  const resettingRef = useRef<number | null>(null)
   const aliveRef = useRef(false)
   const frameKeyRef = useRef(0)
   const framePathRef = useRef(path)
@@ -127,6 +130,7 @@ export function useFrameAttempts(input: FrameAttemptsInput): FrameAttempts {
       takeAway()
     }
     const attempt = ++attemptRef.current
+    resettingRef.current = attempt
     if (latest.current.holdFrame && appRoutesRef.current.length > 0) {
       // The routes the old frame reported under the popup would outlive it:
       // reporting the address's own path as the app's makes the page drop them.
@@ -141,6 +145,7 @@ export function useFrameAttempts(input: FrameAttemptsInput): FrameAttempts {
       if (!aliveRef.current || attemptRef.current !== attempt) {
         return
       }
+      resettingRef.current = null
       if (result === 'done') {
         if (reason === 'auto') {
           trackEvent(METRICS.APP_RESET, { source: 'auto' })
@@ -174,7 +179,9 @@ export function useFrameAttempts(input: FrameAttemptsInput): FrameAttempts {
 
   function retry(): void {
     const current = latest.current.state
-    if (current === 'reset_failed' || (current !== 'refused' && retryResetsRef.current)) {
+    const resets = current === 'reset_failed' || (current !== 'refused' && retryResetsRef.current)
+    // An app whose offline turned false meanwhile has no reset to run.
+    if (resets && appOffline(latest.current.app)) {
       void startReset('retry')
     } else {
       openFrame()
@@ -188,13 +195,14 @@ export function useFrameAttempts(input: FrameAttemptsInput): FrameAttempts {
 
   useEffect(() => {
     aliveRef.current = true
-    if (start === 'owed' && attemptRef.current === 0) {
+    // StrictMode's second run joins the same run in runOwedReset, and only
+    // its own, newer attempt applies the result.
+    if (start === 'owed') {
       void latest.current.startReset('owed')
     }
     return () => {
       aliveRef.current = false
     }
-    // Mount only; StrictMode's second run finds the reset already started.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -214,7 +222,7 @@ export function useFrameAttempts(input: FrameAttemptsInput): FrameAttempts {
   }, [path])
 
   useEffect(() => onlineManager.subscribe((isOnline) => {
-    if (!isOnline && latest.current.state === 'resetting') {
+    if (!isOnline && resettingRef.current !== null && resettingRef.current === attemptRef.current) {
       endAttempt('reset_failed')
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

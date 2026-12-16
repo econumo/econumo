@@ -998,6 +998,45 @@ describe('code reset', () => {
       expect(resets()).toBe(0)
     })
 
+    test('offline turned false while the notice shows: its Try again opens the frame and owes no reset', async () => {
+      vi.useFakeTimers()
+      const { rerender } = renderHost({ app: cached })
+      fromFrame({ type: 'failed' })
+      await failReset()
+      rerender({ app: { ...cached, offline: false } })
+      const owed = localStorage.getItem('econumo-app-reset:https://app.test')
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+      expect(resetFrames()).toHaveLength(0)
+      expect(appFrame()).not.toBeNull()
+      expect(localStorage.getItem('econumo-app-reset:https://app.test')).toBe(owed)
+    })
+
+    test('offline turned false while the broken-again notice shows: its Try again opens the frame and owes no reset', async () => {
+      vi.useFakeTimers()
+      const { rerender } = renderHost({ app: cached })
+      fromFrame({ type: 'failed' })
+      await answerReset()
+      fromFrame({ type: 'failed' })
+      expect(screen.getByText("The app couldn't be opened.")).toBeInTheDocument()
+      rerender({ app: { ...cached, offline: false } })
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+      expect(resetFrames()).toHaveLength(0)
+      expect(appFrame()).not.toBeNull()
+      expect(isResetOwed('https://app.test')).toBe(false)
+    })
+
+    test('the connection dropping right after a reset starts, before the next render, is noticed', async () => {
+      vi.useFakeTimers()
+      renderHost({ app: cached })
+      fromFrame({ type: 'failed' })
+      await failReset()
+      act(() => {
+        screen.getByRole('button', { name: 'Try again' }).click()
+        onlineManager.setOnline(false)
+      })
+      expect(screen.getByText(RESET_FAILED)).toBeInTheDocument()
+    })
+
     test('offline turned false in a list answer during the reset: its failure opens the frame', async () => {
       vi.useFakeTimers()
       const { rerender } = renderHost({ app: cached })
@@ -1087,6 +1126,8 @@ describe('code reset', () => {
     oweReset('https://app.test')
     renderHost({ app: cached }, { strict: true })
     await answerReset()
+    expect(isResetOwed('https://app.test')).toBe(false)
+    expect(document.querySelectorAll('iframe')).toHaveLength(1)
     expect(appFrame()).not.toBeNull()
   })
 
