@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type JSX } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type JSX } from 'react'
 import { flushSync } from 'react-dom'
 import { useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
@@ -105,6 +105,19 @@ function FrameInstance({ src, title, visible, deps, liveBinding, onUnbound, cont
     }
     // One controller per mount: later values reach it through refs and live reads.
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // A layout cleanup runs while the iframe is still in the document. Removing
+  // it with a field inside focused leaves iOS without a blur, so the keyboard's
+  // pan of the shell can stay after the keyboard is gone.
+  useLayoutEffect(() => {
+    const iframe = iframeRef.current
+    return () => {
+      if (iframe !== null && document.activeElement === iframe) {
+        iframe.blur()
+        window.focus()
+      }
+    }
   }, [])
 
   return (

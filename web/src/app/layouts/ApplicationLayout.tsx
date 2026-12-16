@@ -24,6 +24,7 @@ import { useLogoutEscape } from '@/hooks/useLogoutEscape'
 import { useLongPress } from '@/hooks/useLongPress'
 import { useOnline } from '@/hooks/useOnline'
 import { useScrollMemory } from '@/hooks/useScrollMemory'
+import { useWindowScrollGuard } from '@/hooks/useWindowScrollGuard'
 import { useSidebarStore, useUiStore } from '@/app/uiStore'
 import { RouterPage } from '@/app/router-pages'
 import { LogoutEscapeButton } from '@/features/auth/LogoutEscapeButton'
@@ -106,6 +107,7 @@ export function ApplicationLayout() {
   // Recorded during render (idempotent per pathname) so children mounting in
   // this same pass can already read their origin via previousPathname().
   recordPathname(location.pathname)
+  useWindowScrollGuard(location.pathname)
   const queryClient = useQueryClient()
   const isCompact = useIsCompact()
   const isFullyLoaded = useIsFullyLoaded()

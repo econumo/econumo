@@ -613,6 +613,29 @@ test('unmounting while issue-app-code is pending posts nothing afterwards', asyn
   expect(post).not.toHaveBeenCalled()
 })
 
+test('a focused frame is blurred while still in the document when the host unmounts', () => {
+  const { unmount } = renderHost()
+  const iframe = frameEl()
+  iframe.focus()
+  expect(document.activeElement).toBe(iframe)
+  // jsdom cannot blur an iframe, so the call itself is what is checked.
+  let blurredInDocument: boolean | null = null
+  iframe.blur = () => {
+    blurredInDocument = iframe.isConnected
+  }
+  unmount()
+  expect(blurredInDocument).toBe(true)
+})
+
+test('an unfocused frame is not blurred when the host unmounts', () => {
+  const { unmount } = renderHost()
+  const iframe = frameEl()
+  const blur = vi.fn()
+  iframe.blur = blur
+  unmount()
+  expect(blur).not.toHaveBeenCalled()
+})
+
 test('a path appFrameSrc refuses shows the failed state and no iframe', () => {
   renderHost({ path: '/%252e%252e/x' })
   expect(document.querySelector('iframe')).toBeNull()
