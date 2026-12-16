@@ -6322,8 +6322,8 @@ service workers and Cache Storage.
       first page.
 - [ ] 📱 Reset failure: with the app's server stopped, Reset app over the app shows "Could
       not reset the app. Check your connection and try again." after about 10 seconds: in
-      the popup as text alone, and after the popup is closed in the app's place with Try
-      again and Open anyway (both greyed out offline). Open anyway opens the app with the
+      the popup as text alone, and in the app's place (behind the popup, then once it is
+      closed) with Try again and Open anyway (both greyed out offline). Open anyway opens the app with the
       code the browser holds; the reset is still owed. With the server started again, the
       next open (or Try again) runs the reset first, then the app opens working. A tab
       closed during a reset finishes it on the app's next open.
