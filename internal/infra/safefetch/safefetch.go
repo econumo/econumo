@@ -27,6 +27,13 @@ var (
 	ErrRedirect       = errors.New("redirect to another origin refused")
 )
 
+// StatusError is ErrStatus with the status that caused it.
+type StatusError struct{ Code int }
+
+func (e *StatusError) Error() string { return ErrStatus.Error() }
+
+func (e *StatusError) Is(target error) bool { return target == ErrStatus }
+
 var (
 	lookupIPAddr = net.DefaultResolver.LookupIPAddr
 	dialContext  = (&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}).DialContext
@@ -96,7 +103,7 @@ func Get(ctx context.Context, c *http.Client, rawURL, accept string, maxBytes in
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4<<10))
-		return nil, "", ErrStatus
+		return nil, "", &StatusError{Code: resp.StatusCode}
 	}
 	body, err = io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
 	if err != nil {

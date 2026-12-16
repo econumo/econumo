@@ -19161,6 +19161,10 @@ const docTemplate = `{
                         }
                     ]
                 },
+                "offline": {
+                    "description": "Offline: the app keeps its code in the browser and Econumo can reset it.",
+                    "type": "boolean"
+                },
                 "origin": {
                     "type": "string"
                 },

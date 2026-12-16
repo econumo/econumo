@@ -387,3 +387,12 @@ func TestNewClient_NoProxyOnUnguardedClient(t *testing.T) {
 		t.Fatalf("transport %T keeps a proxy", c.Transport)
 	}
 }
+
+func TestGet_Non200CarriesTheStatus(t *testing.T) {
+	srv, _ := countingServer(t, http.NotFound)
+	_, _, err := Get(context.Background(), trusted(), srv.URL, "", 1024)
+	var se *StatusError
+	if !errors.Is(err, ErrStatus) || !errors.As(err, &se) || se.Code != http.StatusNotFound {
+		t.Fatalf("err = %v, want a StatusError with code 404", err)
+	}
+}

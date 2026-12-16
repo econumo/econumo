@@ -128,7 +128,7 @@ func (a appsFixture) seedAIUserApp(t *testing.T, granted model.PermissionSet) vo
 	t.Helper()
 	calendar := a.installCalendar(t, a.user)
 	now := a.s.clock.Now().UTC()
-	if _, err := a.s.repo.SetClientApp(ctx, calendar, storedApp(calendarOrigin, model.FetchedApp{Manifest: aiManifest("Calendar")}, now), nil, false); err != nil {
+	if _, err := a.s.repo.SetClientApp(ctx, calendar, storedApp(calendarOrigin, model.FetchedApp{Manifest: aiManifest("Calendar")}, now, nil), nil, false); err != nil {
 		t.Fatal(err)
 	}
 	asks := model.AppPermissions{Origin: calendarOrigin, Requested: "ai read"}

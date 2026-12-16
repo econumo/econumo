@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -191,5 +192,152 @@ func TestHTTPFetcher_UserAppsBypassTheProxy(t *testing.T) {
 	}
 	if transport(globalFetchPolicy).Proxy == nil {
 		t.Error("a global app lost the environment's proxy")
+	}
+}
+
+func referenceResetPage(t *testing.T) []byte {
+	t.Helper()
+	page, err := os.ReadFile("../../docs/apps/econumo-reset.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return page
+}
+
+type resetApp struct {
+	*httptest.Server
+	resetHits, otherHits atomic.Int32
+}
+
+// serveResetApp serves an offline manifest with a logo, and reset at the
+// reset page's address.
+func serveResetApp(t *testing.T, manifest string, reset http.HandlerFunc) *resetApp {
+	t.Helper()
+	a := &resetApp{}
+	a.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case model.AppManifestPath:
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(manifest))
+		case "/logo":
+			w.Header().Set("Content-Type", "image/png")
+			_, _ = w.Write(pngLogo)
+		case model.AppResetPath:
+			a.resetHits.Add(1)
+			reset(w, r)
+		default:
+			a.otherHits.Add(1)
+			w.Header().Set("Content-Type", "text/html")
+			_, _ = w.Write(referenceResetPage(t))
+		}
+	}))
+	t.Cleanup(a.Close)
+	return a
+}
+
+func htmlPage(page []byte) http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write(page)
+	}
+}
+
+func TestHTTPFetcher_ResetPage(t *testing.T) {
+	reference := referenceResetPage(t)
+	var otherHits atomic.Int32
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		otherHits.Add(1)
+		htmlPage(reference)(w, r)
+	}))
+	t.Cleanup(other.Close)
+	status := func(code int) http.HandlerFunc {
+		return func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "text/html")
+			w.WriteHeader(code)
+			_, _ = w.Write(reference)
+		}
+	}
+	for _, tc := range []struct {
+		name             string
+		reset            http.HandlerFunc
+		offline, unknown bool
+	}{
+		{name: "the reference page", reset: htmlPage(reference), offline: true},
+		{name: "404", reset: status(http.StatusNotFound)},
+		{name: "204", reset: func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }},
+		{name: "403", reset: status(http.StatusForbidden)},
+		{name: "JSON", reset: func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write(reference)
+		}},
+		{name: "no media type", reset: func(w http.ResponseWriter, _ *http.Request) {
+			w.Header()["Content-Type"] = nil
+			_, _ = w.Write(reference)
+		}},
+		{name: "a page without the marker", reset: htmlPage([]byte("<!doctype html><title>Notes</title><div id=root></div>"))},
+		{name: "a page over 64 KB", reset: htmlPage(append(bytes.Clone(reference), bytes.Repeat([]byte(" "), model.AppResetMaxBytes)...))},
+		{name: "a redirect to another origin", reset: func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, other.URL+model.AppResetPath, http.StatusFound)
+		}},
+		{name: "a redirect on the same origin", reset: func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, "/app/reset", http.StatusMovedPermanently)
+		}},
+		{name: "503", reset: status(http.StatusServiceUnavailable), unknown: true},
+		{name: "500", reset: status(http.StatusInternalServerError), unknown: true},
+		{name: "429", reset: status(http.StatusTooManyRequests), unknown: true},
+		{name: "408", reset: status(http.StatusRequestTimeout), unknown: true},
+		{name: "a closed connection", reset: func(w http.ResponseWriter, _ *http.Request) {
+			conn, _, err := w.(http.Hijacker).Hijack()
+			if err == nil {
+				_ = conn.Close()
+			}
+		}, unknown: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			before := otherHits.Load()
+			a := serveResetApp(t, manifestDoc(`,"logo":"/logo","offline":true`), tc.reset)
+			got, err := NewHTTPManifestFetcher(nil).FetchManifest(ctx, a.URL, globalFetchPolicy)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.Manifest.Offline != tc.offline || got.OfflineUnknown != tc.unknown {
+				t.Fatalf("Offline %v OfflineUnknown %v, want %v %v", got.Manifest.Offline, got.OfflineUnknown, tc.offline, tc.unknown)
+			}
+			if got.Manifest.Name != "Notes" || got.Manifest.Page != "/app" || got.Logo == nil {
+				t.Fatalf("the rest of the manifest was lost: %+v logo %v", got.Manifest, got.Logo)
+			}
+			if a.resetHits.Load() == 0 {
+				t.Fatal("the reset page was not requested")
+			}
+			if n := a.otherHits.Load(); n != 0 {
+				t.Fatalf("a redirect was followed on the same origin %d times", n)
+			}
+			if n := otherHits.Load() - before; n != 0 {
+				t.Fatalf("another origin was reached %d times", n)
+			}
+		})
+	}
+}
+
+func TestHTTPFetcher_ResetPageOnlyForOfflineApps(t *testing.T) {
+	a := serveResetApp(t, manifestDoc(`,"logo":"/logo"`), htmlPage(referenceResetPage(t)))
+	got, err := NewHTTPManifestFetcher(nil).FetchManifest(ctx, a.URL, globalFetchPolicy)
+	if err != nil || got.Manifest.Offline || got.OfflineUnknown || got.Logo == nil {
+		t.Fatalf("fetched %+v err %v", got, err)
+	}
+	if n := a.resetHits.Load(); n != 0 {
+		t.Fatalf("the reset page was requested %d times", n)
+	}
+}
+
+// The reset page goes through the policy's own client: a user's address keeps
+// the guard, the timeout and the proxy setting; only redirects change.
+func TestHTTPFetcher_ResetPageClientKeepsThePolicy(t *testing.T) {
+	f := NewHTTPManifestFetcher(nil).(*httpManifestFetcher)
+	for _, c := range []*http.Client{f.guarded, f.trusted, f.private} {
+		r := resetClient(c)
+		if r.Transport != c.Transport || r.Timeout != c.Timeout || r.CheckRedirect == nil {
+			t.Fatalf("reset client %+v of %+v", r, c)
+		}
 	}
 }

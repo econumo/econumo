@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/netip"
 	"net/url"
+	"path"
 	"regexp"
 	"slices"
 	"strconv"
@@ -42,6 +43,12 @@ const (
 	AppInstallConsentRequired = "consent_required"
 
 	AppManifestPath = "/.well-known/econumo.json"
+
+	AppResetPath     = "/.well-known/econumo-reset.html"
+	AppResetMaxBytes = 64 << 10
+	// AppResetMarker tells the reset page from a single-page app that answers
+	// every address with its own page.
+	AppResetMarker = "<title>Econumo app reset</title>"
 )
 
 // AppManifestLanguages mirrors i18n.Supported (model may not import infra);
@@ -68,6 +75,9 @@ type AppManifest struct {
 	Page         string            `json:"page"`
 	// Issuers lists the Econumo servers the app works with; nil means any.
 	Issuers []string `json:"issuers,omitempty"`
+	// Offline: the app keeps its code in the browser and serves the reset
+	// page. Not a permission, so no approval covers it.
+	Offline bool `json:"offline,omitempty"`
 }
 
 const (
@@ -174,7 +184,7 @@ func (m AppManifest) validate(allowHTTP bool) error {
 	if _, err := ParseRequestedPermissions(m.Permissions); err != nil {
 		return invalid("permissions")
 	}
-	if !ValidAppPath(m.Page) {
+	if !ValidAppFramePath(m.Page) {
 		return invalid("page")
 	}
 	if m.Logo != "" && !ValidAppPath(m.Logo) {
@@ -268,6 +278,31 @@ func ValidAppPath(p string) bool {
 		return false
 	}
 	return !hasDotDotSegment(path) && !hasDotDotSegment(unescaped) && !strings.Contains(unescaped, `\`)
+}
+
+// ValidAppFramePath is ValidAppPath for a path the frame opens (the page, a
+// notification's path): none may lie under /.well-known/, where the reset page
+// is, so that no service worker ever needs a scope that holds it.
+func ValidAppFramePath(p string) bool {
+	return ValidAppPath(p) && !underWellKnown(p)
+}
+
+// underWellKnown reads the path decoded once and, if that decodes again,
+// twice, each cleaned by path.Clean.
+func underWellKnown(p string) bool {
+	if i := strings.IndexAny(p, "?#"); i >= 0 {
+		p = p[:i]
+	}
+	reserved := func(s string) bool {
+		c := path.Clean(s)
+		return c == "/.well-known" || strings.HasPrefix(c, "/.well-known/")
+	}
+	once, err := url.PathUnescape(p)
+	if err != nil || reserved(once) {
+		return true
+	}
+	twice, err := url.PathUnescape(once)
+	return err == nil && reserved(twice)
 }
 
 func hasDotDotSegment(p string) bool {
@@ -469,6 +504,9 @@ type FetchedApp struct {
 	Origin   string
 	Manifest AppManifest
 	Logo     *AppLogo
+	// OfflineUnknown: the manifest says offline, but the reset page gave no
+	// answer; Manifest.Offline is false until the stored value decides.
+	OfflineUnknown bool
 }
 
 type OAuthAppInstall struct {
