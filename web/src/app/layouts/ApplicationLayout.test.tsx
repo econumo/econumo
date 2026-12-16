@@ -222,6 +222,21 @@ it('sizes the shell with dvh, never svh', async () => {
   expect(shell.className).not.toContain('h-svh')
 })
 
+it('positions the shell and both scrollers, so no absolute descendant can stretch the document', async () => {
+  mockViewport(false)
+  const { container } = renderShell('/')
+  expect(await screen.findByText('Cash')).toBeInTheDocument()
+  // An sr-only text with no positioned ancestor escapes overflow-hidden, and
+  // iOS WebKit made the document scroll below the footer (measured: html 1284
+  // tall on an 812 screen, body 812).
+  const shell = container.firstElementChild as HTMLElement
+  expect(shell.classList).toContain('relative')
+  expect(shell.classList).toContain('overflow-hidden')
+  const scroller = screen.getByTestId('sidebar').querySelector('.overflow-y-auto') as HTMLElement
+  expect(scroller.classList).toContain('relative')
+  expect(screen.getByTestId('workspace').classList).toContain('relative')
+})
+
 it('shows the loading gate, then the sidebar tree with folder totals', async () => {
   mockViewport(false)
   renderShell('/')

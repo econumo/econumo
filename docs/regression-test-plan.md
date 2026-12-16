@@ -6128,6 +6128,10 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       (Settings, reports, sync) sits at the bottom edge with no empty band
       below it. Repeat after Back with the keyboard closed, and after switching
       away from Econumo and back.
+- [ ] 📱 iPhone home-screen app, with an account list longer than the screen and
+      an app whose tile shows the notification dot: open the app, go Back, and
+      scroll the home list to the end. The list stops with the footer at the
+      bottom edge; the window never scrolls past the footer into an empty band.
 - [ ] 📱 The gear opens the app's settings popup over the app, without leaving it
       (the address gains `settings=1`; on a phone the popup is a full-screen
       page). Move inside the app first (so `?p=` changes), then close the popup
