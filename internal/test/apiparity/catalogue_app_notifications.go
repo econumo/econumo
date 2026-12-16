@@ -45,8 +45,9 @@ func init() {
 	register(Scenario{Name: "app_notifications_list", Calls: func() []Call {
 		var rowID string
 		apps := "/api/v1/apps/"
+		// Status text goes off only with both others.
 		set := func(send, dot bool) map[string]any {
-			return map[string]any{"id": AppAlertsClientID, "send": send, "dot": dot}
+			return map[string]any{"id": AppAlertsClientID, "send": send, "dot": dot, "status": send || dot}
 		}
 		dismiss := map[string]any{"id": &rowID}
 		return []Call{

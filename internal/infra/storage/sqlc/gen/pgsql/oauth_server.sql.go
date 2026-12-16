@@ -267,7 +267,7 @@ func (q *Queries) FindUserOAuthAppByOrigin(ctx context.Context, arg FindUserOAut
 
 const getOAuthAppInstall = `-- name: GetOAuthAppInstall :one
 SELECT user_id, client_id, state, approved_origin, approval_id, approved_at, launcher_text, created_at, updated_at, notify_send, notify_dot, notify_send_since,
-       approved_by_operator, requested_permissions, granted_permissions
+       approved_by_operator, requested_permissions, granted_permissions, notify_status
 FROM oauth_app_installs WHERE user_id = $1 AND client_id = $2
 `
 
@@ -295,6 +295,7 @@ func (q *Queries) GetOAuthAppInstall(ctx context.Context, arg GetOAuthAppInstall
 		&i.ApprovedByOperator,
 		&i.RequestedPermissions,
 		&i.GrantedPermissions,
+		&i.NotifyStatus,
 	)
 	return i, err
 }
@@ -512,7 +513,7 @@ SELECT c.id, c.name, c.redirect_uris, c.secret_hash, c.created_at, c.last_used_a
        i.granted_permissions AS install_granted_permissions, i.approval_id AS install_approval_id,
        i.approved_at AS install_approved_at, i.launcher_text AS install_launcher_text,
        i.created_at AS install_created_at, i.updated_at AS install_updated_at,
-       i.notify_send AS install_notify_send, i.notify_dot AS install_notify_dot, i.notify_send_since AS install_notify_send_since,
+       i.notify_send AS install_notify_send, i.notify_dot AS install_notify_dot, i.notify_status AS install_notify_status, i.notify_send_since AS install_notify_send_since,
        i.approved_by_operator AS install_approved_by_operator
 FROM oauth_clients c
 LEFT JOIN oauth_apps a ON a.client_id = c.id
@@ -556,6 +557,7 @@ type GetVisibleOAuthAppRow struct {
 	InstallUpdatedAt            *time.Time
 	InstallNotifySend           sql.NullBool
 	InstallNotifyDot            sql.NullBool
+	InstallNotifyStatus         sql.NullBool
 	InstallNotifySendSince      *time.Time
 	InstallApprovedByOperator   sql.NullBool
 }
@@ -593,6 +595,7 @@ func (q *Queries) GetVisibleOAuthApp(ctx context.Context, arg GetVisibleOAuthApp
 		&i.InstallUpdatedAt,
 		&i.InstallNotifySend,
 		&i.InstallNotifyDot,
+		&i.InstallNotifyStatus,
 		&i.InstallNotifySendSince,
 		&i.InstallApprovedByOperator,
 	)
@@ -1180,7 +1183,7 @@ SELECT c.id, c.name, c.redirect_uris, c.secret_hash, c.created_at, c.last_used_a
        i.granted_permissions AS install_granted_permissions, i.approval_id AS install_approval_id,
        i.approved_at AS install_approved_at, i.launcher_text AS install_launcher_text,
        i.created_at AS install_created_at, i.updated_at AS install_updated_at,
-       i.notify_send AS install_notify_send, i.notify_dot AS install_notify_dot, i.notify_send_since AS install_notify_send_since,
+       i.notify_send AS install_notify_send, i.notify_dot AS install_notify_dot, i.notify_status AS install_notify_status, i.notify_send_since AS install_notify_send_since,
        i.approved_by_operator AS install_approved_by_operator
 FROM oauth_clients c
 LEFT JOIN oauth_apps a ON a.client_id = c.id
@@ -1224,6 +1227,7 @@ type ListVisibleOAuthAppsRow struct {
 	InstallUpdatedAt            *time.Time
 	InstallNotifySend           sql.NullBool
 	InstallNotifyDot            sql.NullBool
+	InstallNotifyStatus         sql.NullBool
 	InstallNotifySendSince      *time.Time
 	InstallApprovedByOperator   sql.NullBool
 }
@@ -1267,6 +1271,7 @@ func (q *Queries) ListVisibleOAuthApps(ctx context.Context, arg ListVisibleOAuth
 			&i.InstallUpdatedAt,
 			&i.InstallNotifySend,
 			&i.InstallNotifyDot,
+			&i.InstallNotifyStatus,
 			&i.InstallNotifySendSince,
 			&i.InstallApprovedByOperator,
 		); err != nil {
@@ -1411,6 +1416,7 @@ UPDATE oauth_app_installs SET state = 'consent_required',
     launcher_text = '',
     notify_send = true,
     notify_dot = true,
+    notify_status = true,
     notify_send_since = NULL,
     approved_by_operator = false,
     updated_at = $1
@@ -1441,6 +1447,7 @@ UPDATE oauth_app_installs SET state = 'consent_required',
     launcher_text = '',
     notify_send = true,
     notify_dot = true,
+    notify_status = true,
     notify_send_since = NULL,
     approved_by_operator = false,
     updated_at = $1
@@ -1608,6 +1615,7 @@ UPDATE oauth_app_installs
 SET granted_permissions = $1::text,
     notify_send = CASE WHEN $2::boolean THEN true ELSE notify_send END,
     notify_dot = CASE WHEN $2::boolean THEN true ELSE notify_dot END,
+    notify_status = CASE WHEN $2::boolean THEN true ELSE notify_status END,
     notify_send_since = CASE WHEN $2::boolean THEN $3::timestamp ELSE notify_send_since END,
     updated_at = $4
 WHERE user_id = $5 AND client_id = $6 AND state = 'approved'
@@ -1625,7 +1633,7 @@ type SetOAuthAppGrantedPermissionsParams struct {
 }
 
 // Changes what an approval grants without a new approval. A since is given
-// only when notifications are added: both switches go on, Send bounded by it.
+// only when notifications are added: every switch goes on, Send bounded by it.
 func (q *Queries) SetOAuthAppGrantedPermissions(ctx context.Context, arg SetOAuthAppGrantedPermissionsParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, setOAuthAppGrantedPermissions,
 		arg.Granted,
@@ -1655,6 +1663,7 @@ ON CONFLICT (user_id, client_id) DO UPDATE SET
     launcher_text = '',
     notify_send = true,
     notify_dot = true,
+    notify_status = true,
     notify_send_since = NULL,
     approved_by_operator = false,
     updated_at = excluded.updated_at
@@ -1705,14 +1714,15 @@ func (q *Queries) SetOAuthAppLauncherText(ctx context.Context, arg SetOAuthAppLa
 const setOAuthAppNotifySwitches = `-- name: SetOAuthAppNotifySwitches :execrows
 UPDATE oauth_app_installs
 SET notify_send_since = CASE WHEN notify_send = false AND $1::boolean = true THEN $2::timestamp ELSE notify_send_since END,
-    notify_send = $1::boolean, notify_dot = $3, updated_at = $4
-WHERE user_id = $5 AND client_id = $6 AND state = 'approved'
+    notify_send = $1::boolean, notify_dot = $3, notify_status = $4, updated_at = $5
+WHERE user_id = $6 AND client_id = $7 AND state = 'approved'
 `
 
 type SetOAuthAppNotifySwitchesParams struct {
 	Send     bool
 	Since    time.Time
 	Dot      bool
+	Status   bool
 	Now      time.Time
 	UserID   string
 	ClientID string
@@ -1724,6 +1734,7 @@ func (q *Queries) SetOAuthAppNotifySwitches(ctx context.Context, arg SetOAuthApp
 		arg.Send,
 		arg.Since,
 		arg.Dot,
+		arg.Status,
 		arg.Now,
 		arg.UserID,
 		arg.ClientID,
@@ -1837,6 +1848,7 @@ ON CONFLICT (user_id, client_id) DO UPDATE SET
     launcher_text = CASE WHEN oauth_app_installs.approval_id = excluded.approval_id THEN oauth_app_installs.launcher_text ELSE '' END,
     notify_send = CASE WHEN oauth_app_installs.approval_id = excluded.approval_id THEN oauth_app_installs.notify_send ELSE true END,
     notify_dot = CASE WHEN oauth_app_installs.approval_id = excluded.approval_id THEN oauth_app_installs.notify_dot ELSE true END,
+    notify_status = CASE WHEN oauth_app_installs.approval_id = excluded.approval_id THEN oauth_app_installs.notify_status ELSE true END,
     notify_send_since = CASE WHEN oauth_app_installs.approval_id = excluded.approval_id THEN oauth_app_installs.notify_send_since ELSE excluded.notify_send_since END,
     approval_id = excluded.approval_id,
     approved_at = excluded.approved_at,
@@ -1860,7 +1872,7 @@ type UpsertApprovedOAuthAppInstallParams struct {
 
 // Re-approving under the same approval id keeps the app's launcher text and
 // notification switches; a new approval starts without a launcher text, with
-// both switches on and Send bounded by the given time.
+// every switch on and Send bounded by the given time.
 func (q *Queries) UpsertApprovedOAuthAppInstall(ctx context.Context, arg UpsertApprovedOAuthAppInstallParams) error {
 	_, err := q.db.ExecContext(ctx, upsertApprovedOAuthAppInstall,
 		arg.UserID,

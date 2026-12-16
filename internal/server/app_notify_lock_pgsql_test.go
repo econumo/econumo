@@ -495,10 +495,12 @@ func (r *notifyRaceRig) reclaim(s *raceSide) func() error {
 	return func() error { return s.users.AdminChangePassword(context.Background(), r.email, "notify-password-2") }
 }
 
+// Status text goes off only with both others.
 func (r *notifyRaceRig) setSwitches(s *raceSide, send, dot bool) func() error {
 	return func() error {
+		status := send || dot
 		_, err := s.auth.SetAppNotifySwitches(context.Background(), r.user, r.sessID,
-			model.SetAppNotificationsRequest{ID: r.notes.String(), Send: &send, Dot: &dot})
+			model.SetAppNotificationsRequest{ID: r.notes.String(), Send: &send, Dot: &dot, Status: &status})
 		return err
 	}
 }

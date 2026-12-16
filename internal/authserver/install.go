@@ -132,7 +132,7 @@ func (s *Service) appView(c model.OAuthClient, logo *model.AppLogo, in *model.OA
 		Granted: []string{}, IsGlobal: c.IsGlobal, IsInstalled: true,
 		IsApproved:           in.Covers(perms),
 		Offline:              m.Offline,
-		NotificationSettings: model.AppNotificationSettings{Send: true, Dot: true},
+		NotificationSettings: model.AppNotificationSettings{Send: true, Dot: true, Status: true},
 		NotForServer:         s.excluded(&c),
 	}
 	if v.IsApproved {
@@ -146,8 +146,12 @@ func (s *Service) appView(c model.OAuthClient, logo *model.AppLogo, in *model.OA
 		v.Logo = logo.DataURL()
 	}
 	if in != nil {
-		v.LauncherText = in.LauncherText
-		v.NotificationSettings = model.AppNotificationSettings{Send: in.NotifySend, Dot: in.NotifyDot}
+		// The launcher text shows only under Allow notifications with Status
+		// text on; the app may still set it, and never learns it is hidden.
+		if v.IsApproved && notifyApproved(in) && in.NotifyStatus {
+			v.LauncherText = in.LauncherText
+		}
+		v.NotificationSettings = in.NotifySwitches()
 		v.IsInstalled = in.State != model.AppInstallUninstalled
 	}
 	return v

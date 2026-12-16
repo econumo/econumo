@@ -109,14 +109,19 @@ func (s *Service) SetAppPermissions(ctx context.Context, userID, tokenID vo.Id, 
 }
 
 // applyNotifyChoice stores the switches chosen with a grant of notifications,
-// in the grant's transaction: the grant turns both on, and a Send meant to stay
-// off must never be on in between.
+// in the grant's transaction: the grant turns every switch on, and a Send
+// meant to stay off must never be on in between.
 func (s *Service) applyNotifyChoice(ctx context.Context, userID, clientID vo.Id, n *model.AppNotifyChoice, granted model.PermissionSet) error {
-	if n == nil || !granted.Has(model.PermissionNotifications) || (n.Send && n.Dot) {
+	allOn := model.AppNotificationSettings{Send: true, Dot: true, Status: true}
+	if n == nil || !granted.Has(model.PermissionNotifications) {
+		return nil
+	}
+	sw := n.Over(allOn)
+	if sw == allOn {
 		return nil
 	}
 	now := s.clock.Now().UTC().Truncate(time.Second)
-	_, err := s.repo.SetNotifySwitches(ctx, userID, clientID, n.Send, n.Dot, now.Add(time.Second), now)
+	_, err := s.repo.SetNotifySwitches(ctx, userID, clientID, sw, now.Add(time.Second), now)
 	return err
 }
 
@@ -124,11 +129,15 @@ func (s *Service) applyNotifyChoice(ctx context.Context, userID, clientID vo.Id,
 // holds. Unlike a fresh grant the switches may be anything, so Send going off
 // also skips what is still pending, as set-app-notifications does.
 func (s *Service) restoreNotifyChoice(ctx context.Context, userID, clientID vo.Id, n *model.AppNotifyChoice, in *model.OAuthAppInstall) error {
-	if n == nil || !notifyApproved(in) || (in.NotifySend == n.Send && in.NotifyDot == n.Dot) {
+	if n == nil || !notifyApproved(in) {
+		return nil
+	}
+	sw := n.Over(in.NotifySwitches())
+	if sw == in.NotifySwitches() {
 		return nil
 	}
 	now := s.clock.Now().UTC().Truncate(time.Second)
-	if _, err := s.repo.SetNotifySwitches(ctx, userID, clientID, n.Send, n.Dot, now.Add(time.Second), now); err != nil {
+	if _, err := s.repo.SetNotifySwitches(ctx, userID, clientID, sw, now.Add(time.Second), now); err != nil {
 		return err
 	}
 	if !n.Send && in.NotifySend && s.notifications != nil {

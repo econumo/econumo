@@ -164,10 +164,11 @@ func (r *notifyRig) clear(t *testing.T, token, id string) (int, string) {
 	return r.raw(t, middleware.AppNotifyClearPath, token, `{"id":"`+id+`"}`, nil)
 }
 
+// Status text goes off only with both others.
 func (r *notifyRig) switches(t *testing.T, session string, send, dot bool) {
 	t.Helper()
 	if status, out := r.json(t, "POST", "/api/v1/apps/set-app-notifications", session,
-		map[string]any{"id": r.notes.String(), "send": send, "dot": dot}); status != 200 {
+		map[string]any{"id": r.notes.String(), "send": send, "dot": dot, "status": send || dot}); status != 200 {
 		t.Fatalf("set-app-notifications %v %v: %d %v", send, dot, status, out)
 	}
 }

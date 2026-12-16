@@ -100,7 +100,7 @@ func TestSetAppPermissions_GrantAgainTurnsTheSwitchesOn(t *testing.T) {
 	}
 	clock.t = time.Date(2026, 10, 3, 15, 0, 0, 700_000_000, time.UTC)
 	v := n.setNotifications(t, true)
-	if v.NotificationSettings != (model.AppNotificationSettings{Send: true, Dot: true}) {
+	if v.NotificationSettings != (model.AppNotificationSettings{Send: true, Dot: true, Status: true}) {
 		t.Fatalf("view %+v", v)
 	}
 	in := mustInstall(t, n.s, n.user, n.alerts)

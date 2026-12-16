@@ -779,6 +779,9 @@ func hydrateVisibleApp(uid string, row visibleAppRow) (model.VisibleApp, error) 
 		if row.InstallNotifyDot != nil {
 			in.NotifyDot = *row.InstallNotifyDot
 		}
+		if row.InstallNotifyStatus != nil {
+			in.NotifyStatus = *row.InstallNotifyStatus
+		}
 		in.NotifySendSince = row.InstallNotifySendSince
 		in.ApprovedByOperator = derefBool(row.InstallApprovedByOperator)
 		if v.Install, err = hydrateInstall(in); err != nil {
@@ -943,9 +946,9 @@ func (r *Repo) SetLauncherText(ctx context.Context, userID, clientID vo.Id, text
 	})
 }
 
-func (r *Repo) SetNotifySwitches(ctx context.Context, userID, clientID vo.Id, send, dot bool, since, now time.Time) (int64, error) {
+func (r *Repo) SetNotifySwitches(ctx context.Context, userID, clientID vo.Id, sw model.AppNotificationSettings, since, now time.Time) (int64, error) {
 	return r.q.SetOAuthAppNotifySwitches(ctx, r.db(ctx), notifySwitchesParams{
-		Send: send, Since: &since, Dot: dot, Now: now, UserID: userID.String(), ClientID: clientID.String(),
+		Send: sw.Send, Since: &since, Dot: sw.Dot, Status: sw.Status, Now: now, UserID: userID.String(), ClientID: clientID.String(),
 	})
 }
 
@@ -972,7 +975,7 @@ func hydrateInstall(row installRow) (*model.OAuthAppInstall, error) {
 	}
 	in := &model.OAuthAppInstall{UserID: userID, ClientID: clientID, State: row.State, ApprovalID: approvalID,
 		ApprovedAt: row.ApprovedAt, LauncherText: row.LauncherText, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
-		NotifySend: row.NotifySend, NotifyDot: row.NotifyDot, NotifySendSince: row.NotifySendSince,
+		NotifySend: row.NotifySend, NotifyDot: row.NotifyDot, NotifyStatus: row.NotifyStatus, NotifySendSince: row.NotifySendSince,
 		ApprovedByOperator: row.ApprovedByOperator}
 	requested, err := parsePermissionSet(row.RequestedPermissions)
 	if err != nil {

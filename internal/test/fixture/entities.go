@@ -817,9 +817,10 @@ type OAuthAppInstall struct {
 	Granted      string
 	ApprovalID   string
 	LauncherText string
-	// Inverted so the zero value is the column default (both switches on).
-	NotifySendOff bool
-	NotifyDotOff  bool
+	// Inverted so the zero value is the column default (every switch on).
+	NotifySendOff   bool
+	NotifyDotOff    bool
+	NotifyStatusOff bool
 	// Zero: NULL, or on a notifying approval (where the schema requires a
 	// bound) 2000-01-01, which bounds nothing a test sends.
 	NotifySendSince time.Time
@@ -851,10 +852,10 @@ func (b *Builder) OAuthAppInstall(in OAuthAppInstall) {
 		since = time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
 	}
 	b.insert(`INSERT INTO oauth_app_installs (user_id, client_id, state, approved_origin, requested_permissions, granted_permissions,
-		approval_id, approved_at, launcher_text, created_at, updated_at, notify_send, notify_dot, notify_send_since)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		approval_id, approved_at, launcher_text, created_at, updated_at, notify_send, notify_dot, notify_status, notify_send_since)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		in.UserID, in.ClientID, state, nullable(in.Origin), requested, granted,
-		nullable(in.ApprovalID), approvedAt, in.LauncherText, now, now, !in.NotifySendOff, !in.NotifyDotOff, since)
+		nullable(in.ApprovalID), approvedAt, in.LauncherText, now, now, !in.NotifySendOff, !in.NotifyDotOff, !in.NotifyStatusOff, since)
 }
 
 // OAuthGrant seeds one live grant (expires in 2099, clear of any test clock).

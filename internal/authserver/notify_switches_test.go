@@ -45,13 +45,24 @@ func (p *switchesPort) Waiting(context.Context, vo.Id, time.Time) ([]model.AppNo
 	return p.waiting, nil
 }
 
+// switches turns Status text off only with both others, so false, false is
+// every switch off.
 func switches(id vo.Id, send, dot bool) model.SetAppNotificationsRequest {
-	return model.SetAppNotificationsRequest{ID: id.String(), Send: &send, Dot: &dot}
+	return switches3(id, send, dot, send || dot)
+}
+
+func switches3(id vo.Id, send, dot, status bool) model.SetAppNotificationsRequest {
+	return model.SetAppNotificationsRequest{ID: id.String(), Send: &send, Dot: &dot, Status: &status}
 }
 
 func (n notifyFixture) setSwitches(t *testing.T, send, dot bool) model.AppView {
 	t.Helper()
-	v, err := n.s.SetAppNotifySwitches(ctx, n.user, session, switches(n.alerts, send, dot))
+	return n.setSwitches3(t, send, dot, send || dot)
+}
+
+func (n notifyFixture) setSwitches3(t *testing.T, send, dot, status bool) model.AppView {
+	t.Helper()
+	v, err := n.s.SetAppNotifySwitches(ctx, n.user, session, switches3(n.alerts, send, dot, status))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,34 +77,36 @@ func TestSetAppNotifySwitches(t *testing.T) {
 	del := fmt.Sprintf("delete %s %s", n.alerts, n.user)
 
 	steps := []struct {
-		send, dot bool
-		ops       []string
+		send, dot, status bool
+		ops               []string
 	}{
-		{true, true, nil},
-		{false, true, []string{skip}},
-		{true, false, nil},
-		{false, false, []string{del}},
+		{true, true, true, nil},
+		{false, true, true, []string{skip}},
+		{true, false, false, nil},
+		{false, false, true, []string{skip}},
+		{false, false, false, []string{del}},
 	}
 	for _, st := range steps {
 		p.ops = nil
-		v := n.setSwitches(t, st.send, st.dot)
-		if v.NotificationSettings != (model.AppNotificationSettings{Send: st.send, Dot: st.dot}) || v.ID != n.alerts.String() {
-			t.Fatalf("send %v dot %v: view %+v", st.send, st.dot, v)
+		want := model.AppNotificationSettings{Send: st.send, Dot: st.dot, Status: st.status}
+		v := n.setSwitches3(t, st.send, st.dot, st.status)
+		if v.NotificationSettings != want || v.ID != n.alerts.String() {
+			t.Fatalf("%+v: view %+v", want, v)
 		}
 		in := mustInstall(t, n.s, n.user, n.alerts)
-		if in.NotifySend != st.send || in.NotifyDot != st.dot {
-			t.Fatalf("send %v dot %v: stored %v %v", st.send, st.dot, in.NotifySend, in.NotifyDot)
+		if in.NotifySwitches() != want {
+			t.Fatalf("%+v: stored %+v", want, in.NotifySwitches())
 		}
 		if !slices.Equal(p.ops, st.ops) {
-			t.Fatalf("send %v dot %v: port %v, want %v", st.send, st.dot, p.ops, st.ops)
+			t.Fatalf("%+v: port %v, want %v", want, p.ops, st.ops)
 		}
-		if in.Granted.Has(model.PermissionNotifications) != (st.send || st.dot) {
-			t.Fatalf("send %v dot %v: granted %q", st.send, st.dot, in.Granted)
+		if in.Granted.Has(model.PermissionNotifications) != !want.AllOff() {
+			t.Fatalf("%+v: granted %q", want, in.Granted)
 		}
 	}
-	// Both off withdrew the permission: the switches answer as for an approval without it.
+	// Every switch off withdrew the permission: the switches answer as for an approval without it.
 	if _, err := n.s.SetAppNotifySwitches(ctx, n.user, session, switches(n.alerts, true, true)); !hasCode(err, errs.CodeAuthServerAppNotificationsNotApproved) {
-		t.Fatalf("after both off: %v", err)
+		t.Fatalf("after every switch off: %v", err)
 	}
 	n.setNotifications(t, true)
 
@@ -210,10 +223,10 @@ func TestNewApprovalStartsWithBothSwitchesOn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v.NotificationSettings != (model.AppNotificationSettings{Send: true, Dot: true}) || !v.IsApproved {
+	if v.NotificationSettings != (model.AppNotificationSettings{Send: true, Dot: true, Status: true}) || !v.IsApproved {
 		t.Fatalf("view %+v", v)
 	}
-	if in := mustInstall(t, n.s, n.user, n.alerts); !in.NotifySend || !in.NotifyDot {
+	if in := mustInstall(t, n.s, n.user, n.alerts); !in.NotifySend || !in.NotifyDot || !in.NotifyStatus {
 		t.Fatalf("stored %+v", in)
 	}
 }
@@ -343,7 +356,7 @@ func TestHasNotifications(t *testing.T) {
 			t.Fatal(err)
 		}
 		if v := viewByID(views, notes); v == nil || v.HasNotifications ||
-			v.NotificationSettings != (model.AppNotificationSettings{Send: true, Dot: true}) {
+			v.NotificationSettings != (model.AppNotificationSettings{Send: true, Dot: true, Status: true}) {
 			t.Fatalf("view %+v", v)
 		}
 		if p.waitingCalls != 0 {

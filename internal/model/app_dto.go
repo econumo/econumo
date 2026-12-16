@@ -119,22 +119,34 @@ type InstallAppRequest struct {
 	Permissions []string `json:"permissions"`
 	// Grant is the optional permissions the user switched on.
 	Grant []string `json:"grant"`
-	// Notify: the two notification switches, when grant holds notifications.
+	// Notify: the notification switches, when grant holds notifications.
 	Notify *AppNotifyChoice `json:"notify"`
 }
 
-// AppNotifyChoice is the user's two notification switches, stored with the
-// grant of notifications in the same write: Send left off never delivers.
-// Both off is no grant at all, so it is refused.
+// AppNotifyChoice is the user's notification switches, stored with the grant
+// of notifications in the same write: Send left off never delivers. Status
+// absent keeps the stored one (on for a new grant), so a client that knows
+// only Send and Dot never turns it off. Every switch off is no grant at all,
+// so it is refused.
 type AppNotifyChoice struct {
-	Send bool `json:"send"`
-	Dot  bool `json:"dot"`
+	Send   bool  `json:"send"`
+	Dot    bool  `json:"dot"`
+	Status *bool `json:"status"`
+}
+
+// Over is the choice applied to the switches stored now.
+func (n AppNotifyChoice) Over(cur AppNotificationSettings) AppNotificationSettings {
+	sw := AppNotificationSettings{Send: n.Send, Dot: n.Dot, Status: cur.Status}
+	if n.Status != nil {
+		sw.Status = *n.Status
+	}
+	return sw
 }
 
 // AppNotifyFieldError is checked by the services too, which a direct call
 // reaches without Validate.
 func AppNotifyFieldError(n *AppNotifyChoice) error {
-	if n != nil && !n.Send && !n.Dot {
+	if n != nil && !n.Send && !n.Dot && (n.Status == nil || !*n.Status) {
 		return appValidation(invalidChoiceField("notify"))
 	}
 	return nil
@@ -209,16 +221,22 @@ func (r SetAppOrderRequest) Validate() error {
 	return nil
 }
 
+// AppNotificationSettings: Status shows the app's launcher text.
 type AppNotificationSettings struct {
-	Send bool `json:"send"`
-	Dot  bool `json:"dot"`
+	Send   bool `json:"send"`
+	Dot    bool `json:"dot"`
+	Status bool `json:"status"`
 }
 
-// SetAppNotificationsRequest sets both switches absolutely, so both are required.
+func (a AppNotificationSettings) AllOff() bool { return !a.Send && !a.Dot && !a.Status }
+
+// SetAppNotificationsRequest sets Send and Dot absolutely, so both are
+// required; Status absent keeps the stored one.
 type SetAppNotificationsRequest struct {
-	ID   string `json:"id"`
-	Send *bool  `json:"send"`
-	Dot  *bool  `json:"dot"`
+	ID     string `json:"id"`
+	Send   *bool  `json:"send"`
+	Dot    *bool  `json:"dot"`
+	Status *bool  `json:"status"`
 }
 
 func (r SetAppNotificationsRequest) Validate() error {
@@ -239,7 +257,7 @@ type SetAppPermissionsRequest struct {
 	Permissions []string `json:"permissions"`
 	Permission  string   `json:"permission"`
 	On          *bool    `json:"on"`
-	// Notify: the two switches, when the call switches notifications on.
+	// Notify: the switches, when the call switches notifications on.
 	Notify *AppNotifyChoice `json:"notify"`
 }
 
@@ -312,7 +330,7 @@ type AppView struct {
 	Permissions  []string `json:"permissions"`
 	Granted      []string `json:"granted"`
 	LauncherText string   `json:"launcherText"`
-	// NotificationSettings are the install's switches, both on when there is no install.
+	// NotificationSettings are the install's switches, all on when there is no install.
 	NotificationSettings AppNotificationSettings `json:"notificationSettings"`
 	// HasNotifications is the launcher dot: the current approval has notifications waiting.
 	HasNotifications bool `json:"hasNotifications"`

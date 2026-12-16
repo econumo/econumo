@@ -519,11 +519,16 @@ type OAuthAppInstall struct {
 	CreatedAt, UpdatedAt time.Time
 	NotifySend           bool
 	NotifyDot            bool
+	NotifyStatus         bool
 	NotifySendSince      *time.Time // nil: no bound
 	// Granted is what the approval grants of Approved.Requested.
 	Granted PermissionSet
 	// ApprovedByOperator: made from the operator's approval (app:preinstall).
 	ApprovedByOperator bool
+}
+
+func (in *OAuthAppInstall) NotifySwitches() AppNotificationSettings {
+	return AppNotificationSettings{Send: in.NotifySend, Dot: in.NotifyDot, Status: in.NotifyStatus}
 }
 
 // Covers reports whether the approval lets the app open under the manifest's
