@@ -287,24 +287,28 @@ is loaded from an origin that is not a canonical app origin, or from Econumo's o
 running frame, in its own tab; Clear the cache and reload waits for each app's next open. Taking a
 working app away in another tab would throw away an unsaved Share draft. A worker without its cache
 answers from the network, so a surviving frame cannot bring a broken build back. `ok: true`
-describes one moment: a surviving worker may write a font or its build list afterwards, which is no
-complete build and is swept by the next install. Chromium gives a reopened app the old worker back
-while another tab still uses it, and with the same script nothing is installed again; so on every
-open the page asks its worker to check itself, and the worker refills a missing cache (Rules for
-authors). Accepted: a frame left open over a deploy and a reset can miss a chunk it had not loaded
-yet, as it would after any deploy without the code cache.
+describes one moment: a surviving worker may write a font or its build list afterwards, swept by the
+next install, and a worker asked to check itself can refill a complete copy of its own current
+build. Chromium gives a reopened app the old worker back while another tab still uses it, and with
+the same script nothing is installed again; so on every open the page asks its worker to check
+itself, and the worker refills a missing cache (Rules for authors). Accepted: a frame left open over
+a deploy and a reset can miss a chunk it had not loaded yet, as it would after any deploy without
+the code cache.
 
 - An owed reset is finished before the next online mount of that app, so a closed tab or a lost
   connection only delays it. It names an origin, not a user, so it **survives sign-out**: otherwise
   signing out would leave the broken code with nothing owed.
 - If it fails: "Could not reset the app. Check your connection and try again." with **Try again**
-  and **Open anyway**; the reset stays owed. To keep this rare, Econumo's server fetches the reset
-  page whenever it fetches a manifest with `offline: true`, without following redirects. A definite
-  miss (any status but 200, 408, 429 and 5xx; a redirect; not HTML; no title; over 64 KB) stores the
-  manifest with `offline: false`, so Econumo never offers a reset that can never succeed. No answer
-  keeps the stored value of that one field when the origin is unchanged; a new app or a new origin
-  gets `false`. The rest of the manifest, permissions and issuers above all, applies either way.
-  Opened anyway, a broken build still leaves by level 1 or 5, which need no reset page.
+  and **Open anyway**; the reset stays owed. After three failed runs of the same request, a new
+  frame no longer waits for it (a reset page the browser cannot load would otherwise delay every
+  open), while Reset app, uninstall, the automatic repair and Try again still run it. To keep this
+  rare, Econumo's server fetches the reset page whenever it fetches a manifest with `offline: true`,
+  without following redirects. A definite miss (any status but 200, 408, 429 and 5xx; a redirect;
+  not HTML; no title; over 64 KB) stores the manifest with `offline: false`, so Econumo never offers
+  a reset that can never succeed. No answer keeps the stored value of that one field when the origin
+  is unchanged; a new app or a new origin gets `false`. The rest of the manifest, permissions and
+  issuers above all, applies either way. Opened anyway, a broken build still leaves by level 1 or 5,
+  which need no reset page.
 - Level 2 runs only for an app with `offline: true`, at most once each time the app is opened (per mounted frame host). "No
   `ready` in time" is the existing 10 seconds after each load of the frame, and 20 seconds from its
   creation for the first `ready`, however often the frame reloads itself. A second failure shows

@@ -6332,6 +6332,14 @@ service workers and Cache Storage.
       code the browser holds; the reset is still owed. With the server started again, the
       next open (or Try again) runs the reset first, then the app opens working. A tab
       closed during a reset finishes it on the app's next open.
+- [ ] A reset page that loads but never answers stops delaying the app: serve the reset
+      page with `Content-Security-Policy: frame-ancestors 'none'` (the app itself unchanged)
+      and press Reset app: "Could not reset the app" shows after about 10 seconds. The next
+      two opens of the app (online) each show the loader for about 10 seconds, then the same
+      notice; the third open and every one after it shows the app at once, without the
+      loader or the notice. Reset app still tries the reset (a new request, so the next two
+      opens wait again). With the header removed, Reset app succeeds and the app opens at
+      once from then on.
 - [ ] An app open in a second tab keeps working while Reset app runs in the first: it stays
       on its page, nothing reloads, and it can still save. The first tab's app loads again
       as above.

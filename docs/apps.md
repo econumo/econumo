@@ -870,10 +870,11 @@ browser does not offer there counts as empty. A reset removes every worker and e
 the origin, so keep nothing there that must survive one. Cookies, `localStorage` and IndexedDB
 are not touched.
 
-Econumo fetches the reset page whenever it fetches a manifest that says `offline: true`: on
-install, on the daily refresh and on `app:update --refresh`. A definite miss stores the
-manifest as if `offline` were `false`, so Econumo never offers a reset that cannot work. A
-definite miss is any of:
+Econumo fetches the reset page whenever it fetches a manifest that says `offline: true`: for
+the install dialog's preview, on install, on Check for updates, on the daily refresh, on
+`app:register --app-url`, on `app:update --app-url` (a new address for the app) and on
+`app:update --refresh`. A definite miss stores the manifest as if `offline` were `false`, so
+Econumo never offers a reset that cannot work. A definite miss is any of:
 
 - a status other than 200, except 408, 429 or a 5xx;
 - a redirect;
@@ -913,8 +914,8 @@ manifest applies either way.
   so the app sends an API version number when it starts its session; a server that no longer
   accepts it refuses, and the app posts `failed`.
 - Post `failed` (`frame.failed()`) when the app's code does not load or its first render
-  throws: only while the build starts, never from an app already running. An app that says `ready` before it loads its interface is otherwise broken without
-  Econumo knowing. A call before `init` is dropped, so load the code after `await frame.init`,
+  throws: only while the build starts, never from an app already running. An app that says
+  `ready` before it loads its interface is otherwise broken without Econumo knowing. A call before `init` is dropped, so load the code after `await frame.init`,
   or report the failure once `init` has arrived.
 - Nothing about the user goes into a cache: never store an API answer.
 
@@ -934,11 +935,13 @@ manifest applies either way.
   So does a `failed` posted while the browser is offline: the reset runs the next time the
   app is opened online.
 - One reset of an origin runs at a time in a browser: when another tab is running one, a
-  reset first waits up to 15 seconds for it to end. When the reset page then gives no `ok: true` within 10
-  seconds, the frame's place shows "Could not reset the app" with Try again and Open anyway.
-  Open anyway opens the app with whatever code the browser holds (after a second failure, at
-  the manifest's `page`); the reset is still done before the next open. In the settings
-  popup a failure shows the text alone.
+  reset first waits up to 15 seconds for it to end. When the reset page then gives no
+  `ok: true` within 10 seconds, the frame's place shows "Could not reset the app" with Try
+  again and Open anyway. Open anyway opens the app with whatever code the browser holds
+  (after a second failure, at the manifest's `page`); the reset is still done before the next
+  open. In the settings popup a failure shows the text alone.
+- After three failed resets of the same request, Econumo stops waiting for the reset page
+  before it opens the app, so a reset page that cannot answer in the browser must be fixed.
 - A frame already running is left alone, in other tabs too; only Reset app replaces the frame
   in its own tab. Its worker, without a cache, answers from the network, so it cannot bring
   the broken build back. A frame left open over a deploy and a reset can miss a lazy chunk it
