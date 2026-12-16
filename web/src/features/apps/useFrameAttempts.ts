@@ -227,7 +227,10 @@ export function useFrameAttempts(input: FrameAttemptsInput): FrameAttempts {
   }, [path])
 
   useEffect(() => onlineManager.subscribe((isOnline) => {
-    if (!isOnline && resettingRef.current !== null && resettingRef.current === attemptRef.current) {
+    // An app whose offline turned false meanwhile is left to its run: the
+    // failure then opens the frame.
+    if (!isOnline && resettingRef.current !== null && resettingRef.current === attemptRef.current
+      && appOffline(latest.current.app)) {
       endAttempt('reset_failed')
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

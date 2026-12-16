@@ -13,7 +13,7 @@ export type ResetResult = 'done' | 'failed'
 const requestedKey = (origin: string) => `econumo-app-reset:${origin}`
 const completedKey = (origin: string) => `econumo-app-reset-done:${origin}`
 const failuresKey = (origin: string) => `econumo-app-reset-failures:${origin}`
-const lockName =(origin: string) => `econumo-app-reset:${origin}`
+const lockName = (origin: string) => `econumo-app-reset:${origin}`
 
 // Stands in for localStorage when it cannot be written: a reset is then
 // neither kept past this page nor seen by other tabs.
@@ -95,18 +95,27 @@ function withLock(origin: string, fn: () => Promise<ResetResult>): Promise<Reset
     // The signal only ends the wait: once granted, the reset runs to its own limit.
     const waiting = new AbortController()
     let gaveUp = false
-    const timer = setTimeout(() => {
+    const giveUp = () => {
+      ended()
       gaveUp = true
       waiting.abort()
       resolve('failed')
-    }, RESET_LOCK_TIMEOUT_MS)
-    locks.request(lockName(origin), { signal: waiting.signal }, async () => {
+    }
+    // A wait left running after the connection dropped would hand its late
+    // result to a Try again that joins it.
+    const ended = () => {
       clearTimeout(timer)
+      window.removeEventListener('offline', giveUp)
+    }
+    const timer = setTimeout(giveUp, RESET_LOCK_TIMEOUT_MS)
+    window.addEventListener('offline', giveUp)
+    locks.request(lockName(origin), { signal: waiting.signal }, async () => {
+      ended()
       if (!gaveUp) {
         resolve(await fn())
       }
     }).catch(() => {
-      clearTimeout(timer)
+      ended()
       resolve('failed')
     })
   })
@@ -120,19 +129,29 @@ async function clearOwed(origin: string): Promise<ResetResult> {
     if (id === null) {
       return 'done'
     }
-    if (!(await resetOnce(origin, id))) {
-      // Without a connection the page could not load: that says nothing about the page.
-      if (typeof navigator === 'undefined' || navigator.onLine !== false) {
-        write(failuresKey(origin), `${id} ${failures(origin, id) + 1}`)
-      }
+    const outcome = await resetOnce(origin, id)
+    if (outcome === 'offline') {
       return 'failed'
+    }
+    if (outcome === 'failed') {
+      write(failuresKey(origin), `${id} ${failures(origin, id) + 1}`)
+      // A reset asked for during the run is a new request: it gets its own frame.
+      if (owedId(origin) === id) {
+        return 'failed'
+      }
+      continue
     }
     // Only the id this frame cleared: a newer request stays owed.
     write(completedKey(origin), id)
   }
 }
 
-function resetOnce(origin: string, id: string): Promise<boolean> {
+// 'offline': the connection was missing or dropped, which says nothing about
+// the page, so it is no failure of the request.
+function resetOnce(origin: string, id: string): Promise<'ok' | 'failed' | 'offline'> {
+  if (isOffline()) {
+    return Promise.resolve('offline')
+  }
   return new Promise((resolve) => {
     const frame = document.createElement('iframe')
     // A frame that loads twice is sent the command twice; a second ok: false
@@ -143,15 +162,17 @@ function resetOnce(origin: string, id: string): Promise<boolean> {
     const post = () => {
       frame.contentWindow?.postMessage({ econumo: 1, type: 'reset', id }, origin)
     }
-    const finish = (ok: boolean) => {
+    const finish = (outcome: 'ok' | 'failed' | 'offline') => {
       clearTimeout(limit)
       if (retryTimer !== null) {
         clearTimeout(retryTimer)
       }
       window.removeEventListener('message', onMessage)
+      window.removeEventListener('offline', onOffline)
       frame.remove()
-      resolve(ok)
+      resolve(outcome === 'failed' && isOffline() ? 'offline' : outcome)
     }
+    const onOffline = () => finish('offline')
     const onMessage = (event: MessageEvent) => {
       if (event.source === null || event.source !== frame.contentWindow || event.origin !== origin) {
         return
@@ -165,7 +186,7 @@ function resetOnce(origin: string, id: string): Promise<boolean> {
         return
       }
       if (answer.ok) {
-        finish(true)
+        finish('ok')
       } else if (retry === 'none') {
         retry = 'waiting'
         retryTimer = setTimeout(() => {
@@ -173,11 +194,12 @@ function resetOnce(origin: string, id: string): Promise<boolean> {
           post()
         }, RETRY_DELAY_MS)
       } else if (retry === 'sent') {
-        finish(false)
+        finish('failed')
       }
     }
 
     window.addEventListener('message', onMessage)
+    window.addEventListener('offline', onOffline)
     frame.addEventListener('load', post)
     frame.setAttribute('src', `${origin}/.well-known/econumo-reset.html`)
     frame.setAttribute('sandbox', FRAME_SANDBOX)
@@ -185,9 +207,13 @@ function resetOnce(origin: string, id: string): Promise<boolean> {
     frame.setAttribute('aria-hidden', 'true')
     frame.setAttribute('tabindex', '-1')
     frame.style.display = 'none'
-    const limit = setTimeout(() => finish(false), RESET_TIMEOUT_MS)
+    const limit = setTimeout(() => finish('failed'), RESET_TIMEOUT_MS)
     document.body.appendChild(frame)
   })
+}
+
+function isOffline(): boolean {
+  return typeof navigator !== 'undefined' && navigator.onLine === false
 }
 
 export function resetCodeResetForTests(): void {

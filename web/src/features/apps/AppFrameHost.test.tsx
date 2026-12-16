@@ -1049,6 +1049,51 @@ describe('code reset', () => {
       expect(appFrame()).not.toBeNull()
     })
 
+    test('offline turned false, then the connection drops during the reset: the frame opens, no reset notice', async () => {
+      const { rerender } = renderHost({ app: cached })
+      fromFrame({ type: 'failed' })
+      expect(resetFrames()).toHaveLength(1)
+      rerender({ app: { ...cached, offline: false } })
+      act(() => {
+        window.dispatchEvent(new Event('offline'))
+        onlineManager.setOnline(false)
+      })
+      await settle()
+      expect(screen.queryByText(RESET_FAILED)).toBeNull()
+      expect(resetFrames()).toHaveLength(0)
+      expect(appFrame()).not.toBeNull()
+    })
+
+    test('Reset app over the app ended by a dropped connection resolves failed, never done after the notice', async () => {
+      const ref = newRef()
+      renderHost({ app: cached, resetRef: ref })
+      readyNow()
+      let result: ResetResult | undefined
+      act(() => {
+        void ref.current!().then((r) => { result = r })
+      })
+      const frame = resetFrames()[0]
+      const post = vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => {})
+      act(() => {
+        frame.dispatchEvent(new Event('load'))
+      })
+      const id = (post.mock.calls[0][0] as { id: string }).id
+      act(() => {
+        window.dispatchEvent(new Event('offline'))
+        onlineManager.setOnline(false)
+      })
+      expect(screen.getByText(RESET_FAILED)).toBeInTheDocument()
+      expect(resetFrames()).toHaveLength(0)
+      act(() => {
+        window.dispatchEvent(new MessageEvent('message', { data: { econumo: 1, type: 'reset', id, ok: true }, origin: 'https://app.test', source: frame.contentWindow }))
+      })
+      await settle()
+      expect(result).toBe('failed')
+      expect(isResetOwed('https://app.test')).toBe(true)
+      expect(localStorage.getItem(FAILURES)).toBeNull()
+      expect(screen.getByText(RESET_FAILED)).toBeInTheDocument()
+    })
+
     test('Try again after a failed reset runs the same owed request again', async () => {
       vi.useFakeTimers()
       renderHost({ app: cached })
