@@ -165,7 +165,10 @@ function withTransactionRestore(inner: Persister, maxAge: number, buster: string
       const copy = stored?.userId === owner ? ofThisRelease(stored.snapshot as PersistedClient | undefined) : undefined
       // A snapshot cut down to fit localStorage may lack a list the shell waits
       // for; the IndexedDB copy of the same write holds all of it.
+      // A copy written while another tab switched users may hold the previous user's lists.
+      const copyUser = copy && snapshotData<CurrentUserDto>(copy, queryKeys.user)
       const preferCopy = local?.truncated === true && copy !== undefined && copy.timestamp >= local.timestamp
+        && copyUser !== undefined && copyUser.id === owner
       const usable = preferCopy ? copy : (local ?? copy)
       const seed = loadSeed(usable, owner, stored)
       if (!seed) {
@@ -289,7 +292,15 @@ function shrinkOnQuota({ persistedClient, error, errorCount }: { persistedClient
   const total = remaining.reduce((sum, hash) => sum + (plan.sizes.get(hash) ?? 0), 0)
   const dropped = new Set<string>()
   let freed = 0
+  // The last pass keeps only the lists the shell waits for, when any other query is left.
+  const last = errorCount === MAX_SHRINKS && remaining.some((hash) => !plan.keptLast.has(hash))
   for (const hash of remaining) {
+    if (last) {
+      if (!plan.keptLast.has(hash)) {
+        dropped.add(hash)
+      }
+      continue
+    }
     // A pass that left something out tries again before the first list the shell waits for.
     if (dropped.size > 0 && (freed * 4 >= total || plan.keptLast.has(hash))) {
       break

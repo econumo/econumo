@@ -232,6 +232,23 @@ describe('restoring the stored transactions', () => {
     expect(restored!.clientState.queries.map((q) => q.queryKey[0])).toContain('payees')
   })
 
+  it('never restores an IndexedDB copy that names another user over a cut-down snapshot', async () => {
+    snapshot({ user: fixtureUser, accounts: fixtureAccounts }, 1_000_000)
+    const full = JSON.parse(localStorage.getItem(QUERY_CACHE_KEY)!) as { clientState: { queries: { queryKey: unknown[]; state: { data: unknown } }[] } }
+    const otherUsers = {
+      ...full,
+      clientState: { ...full.clientState, queries: full.clientState.queries.map((q) => (q.queryKey[0] === 'user' ? { ...q, state: { ...q.state, data: { ...fixtureUser, id: 'someone-else' } } } : q)) },
+    }
+    await putSnapshot(fixtureUser.id, otherUsers)
+    localStorage.setItem(QUERY_CACHE_KEY, JSON.stringify({
+      ...full, truncated: true, clientState: { ...full.clientState, queries: full.clientState.queries.filter((q) => q.queryKey[0] !== 'accounts') },
+    }))
+    const restored = await createPersistOptions().persister.restoreClient()
+    const user = restored?.clientState.queries.find((q) => q.queryKey[0] === 'user')?.state.data as { id: string } | undefined
+    expect(user?.id).toBe(fixtureUser.id)
+    expect(restored!.clientState.queries.map((q) => q.queryKey[0])).not.toContain('accounts')
+  })
+
   it('keeps a cut-down snapshot newer than the IndexedDB copy', async () => {
     await putBuckets(fixtureUser.id, [bucket('a1', ['t1'])])
     snapshot({ user: fixtureUser, accounts: fixtureAccounts, payees: [{ id: 'p1', name: 'Corner Coffee' }] }, 1_000_000)
@@ -692,6 +709,17 @@ describe('a snapshot larger than the storage allows', () => {
     await persist(client)
     await waitFor(() => expect(stored()).not.toBeNull())
     expect(roots()).toEqual(['payees'])
+  })
+
+  it('when many other queries are over the quota, a last pass keeps only the lists the shell waits for', async () => {
+    const client = new QueryClient()
+    client.setQueryData(['user'], fixtureUser)
+    for (let n = 0; n < 30; n++) {
+      client.setQueryData(['budget', 'm' + n], 'x'.repeat(60_000))
+    }
+    await persist(client)
+    await waitFor(() => expect(stored()).not.toBeNull())
+    expect(roots()).toEqual(['user'])
   })
 
   it('marks a snapshot it cut down', async () => {
