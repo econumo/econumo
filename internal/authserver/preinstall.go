@@ -3,23 +3,36 @@ package authserver
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
 var (
-	ErrPreinstallNotificationsNotRequested = errors.New("the app's manifest does not ask for notifications")
-	ErrAppNotFetched                       = errors.New("the app's manifest has not been fetched")
-	ErrAppNotForServer                     = errors.New("the app's manifest does not list this server among its issuers")
+	ErrPreinstallPermissionNotRequested = errors.New("the permission is not an optional one the app's manifest asks for")
+	ErrAppNotFetched                    = errors.New("the app's manifest has not been fetched")
+	ErrAppNotForServer                  = errors.New("the app's manifest does not list this server among its issuers")
 )
+
+// PreinstallNotRequestedError names the permission app:preinstall was asked
+// to grant that is not an optional one of the manifest.
+type PreinstallNotRequestedError struct{ Permission model.Permission }
+
+func (e PreinstallNotRequestedError) Error() string {
+	return fmt.Sprintf("%v: %q", ErrPreinstallPermissionNotRequested, e.Permission)
+}
+
+func (e PreinstallNotRequestedError) Is(target error) bool {
+	return target == ErrPreinstallPermissionNotRequested
+}
 
 // operatorApproval is the operator's approval that applies to a user with no
 // install row (in == nil): only for a global app, and only while it covers
 // exactly the permissions the stored manifest asks for, so a change the
 // clearing paths missed still fails closed.
 func operatorApproval(c *model.OAuthClient, in *model.OAuthAppInstall) *model.AppPreinstall {
-	if in != nil || !c.IsGlobal || c.App == nil || !c.App.Preinstall.Covers(c.App.Manifest.Permissions(c.App.Origin)) {
+	if in != nil || !c.IsGlobal || c.App == nil || !c.App.Preinstall.Covers(c.App.Manifest.Asks(c.App.Origin)) {
 		return nil
 	}
 	return c.App.Preinstall
@@ -34,8 +47,8 @@ func (s *Service) materializeOperatorApproval(ctx context.Context, userID vo.Id,
 	if p == nil {
 		return nil, nil
 	}
-	approved := newApproval(userID, c.ID, p.Granted(), s.clock.Now().UTC())
-	approved.ApprovedByOperator, approved.OperatorNotificationsRequested = true, p.NotificationsRequested
+	approved := newApproval(userID, c.ID, model.AppPermissions{Origin: p.Origin, Requested: p.Requested}, p.Granted, s.clock.Now().UTC())
+	approved.ApprovedByOperator = true
 	if _, err := s.repo.InsertOperatorInstall(ctx, approved); err != nil {
 		return nil, err
 	}
@@ -47,12 +60,12 @@ func (s *Service) materializeOperatorApproval(ctx context.Context, userID vo.Id,
 	return got, err
 }
 
-// PreinstallApp approves a global app for every user (app:preinstall), with
-// the notifications its manifest asks for only when notifications is set. It
-// covers the manifest as stored now: a change to its permissions clears it.
+// PreinstallApp approves a global app for every user (app:preinstall): every
+// required permission its manifest asks for, and the optional ones in grant.
+// It covers the manifest as stored now: a change to its permissions clears it.
 // Users who already have an install row (approved, uninstalled or needing
 // consent) keep it.
-func (s *Service) PreinstallApp(ctx context.Context, id vo.Id, notifications bool) (model.AppPreinstall, error) {
+func (s *Service) PreinstallApp(ctx context.Context, id vo.Id, grant []model.Permission) (model.AppPreinstall, error) {
 	var out model.AppPreinstall
 	err := s.tx.WithTx(ctx, func(ctx context.Context) error {
 		if err := s.repo.LockClient(ctx, id); err != nil {
@@ -74,12 +87,18 @@ func (s *Service) PreinstallApp(ctx context.Context, id vo.Id, notifications boo
 		if s.excluded(c) {
 			return ErrAppNotForServer
 		}
-		perms := c.App.Manifest.Permissions(c.App.Origin)
-		if notifications && !perms.Notifications {
-			return ErrPreinstallNotificationsNotRequested
+		perms := c.App.Manifest.Asks(c.App.Origin)
+		if perms.Requested == "" {
+			return ErrManifestInvalid
 		}
-		out = model.AppPreinstall{Origin: perms.Origin, Access: perms.Access, NotificationsRequested: perms.Notifications,
-			NotificationsGranted: notifications, At: s.clock.Now().UTC()}
+		granted := perms.Requested.Required()
+		for _, p := range grant {
+			if !p.Optional() || !perms.Requested.Has(p) {
+				return PreinstallNotRequestedError{Permission: p}
+			}
+			granted = granted.With(p)
+		}
+		out = model.AppPreinstall{Origin: perms.Origin, Requested: perms.Requested, Granted: granted, At: s.clock.Now().UTC()}
 		n, err := s.repo.SetAppPreinstall(ctx, id, out)
 		if err != nil {
 			return err

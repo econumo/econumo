@@ -415,3 +415,24 @@ func TestDecideAllParts_StateForPanicIsAnError(t *testing.T) {
 		t.Fatalf("err = %v, sent %d", err, len(f.sizes))
 	}
 }
+
+func TestAnswer_HasNoul(t *testing.T) {
+	for _, tc := range []struct {
+		raw  string
+		has  bool
+		noul float64
+	}{
+		{`{"type":"noul","noul":0}`, true, 0},
+		{`{"type":"noul","noul":0.7}`, true, 0.7},
+		{`{"type":"noul"}`, false, 0},
+		{`{"type":"noul","noul":null}`, false, 0},
+	} {
+		var a Answer
+		if err := json.Unmarshal([]byte(tc.raw), &a); err != nil {
+			t.Fatalf("%s: %v", tc.raw, err)
+		}
+		if a.HasNoul != tc.has || a.Noul != tc.noul || a.Type != "noul" {
+			t.Fatalf("%s: %+v", tc.raw, a)
+		}
+	}
+}

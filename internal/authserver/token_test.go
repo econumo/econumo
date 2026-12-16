@@ -483,7 +483,7 @@ func TestRefresh_HousekeepingPurgesDeadRows(t *testing.T) {
 	clientID := vo.MustParseId(cid)
 	old := clock.Now().Add(-60 * 24 * time.Hour)
 	dead := &model.OAuthGrant{ID: vo.NewId(), UserID: user, ClientID: clientID, RefreshTokenHash: "dead-hash",
-		CreatedAt: old, LastUsedAt: old, ExpiresAt: old, RevokedAt: &old}
+		CreatedAt: old, LastUsedAt: old, ExpiresAt: old, RevokedAt: &old, Scope: model.TokenScopeMCP}
 	if err := s.repo.InsertGrant(ctx, dead); err != nil {
 		t.Fatal(err)
 	}
@@ -611,7 +611,7 @@ func TestRefresh_NonOwnerGrantFromBeforeTheMigration(t *testing.T) {
 	}
 	now := clock.Now()
 	if err := s.repo.InsertGrant(ctx, &model.OAuthGrant{ID: vo.NewId(), UserID: b, ClientID: vo.MustParseId(cid),
-		RefreshTokenHash: hash, CreatedAt: now, LastUsedAt: now, ExpiresAt: now.Add(24 * time.Hour)}); err != nil {
+		RefreshTokenHash: hash, CreatedAt: now, LastUsedAt: now, ExpiresAt: now.Add(24 * time.Hour), Scope: model.TokenScopeMCP}); err != nil {
 		t.Fatal(err)
 	}
 	tr, err := refreshWith(s, cid, raw)
@@ -735,6 +735,50 @@ func TestExchange_DisconnectAfterTheCodeIsRead(t *testing.T) {
 			wantOAuth(t, err, "invalid_grant")
 			if grants, err := s.liveGrants(ctx, id); err != nil || len(grants) != 0 {
 				t.Fatalf("the app must stay disconnected: %v %v", grants, err)
+			}
+		})
+	}
+}
+
+// An app grant refreshes only while its approval is the install's current one;
+// a refused refresh rotates nothing and revokes nothing.
+func TestRefresh_RefusesReplacedApproval(t *testing.T) {
+	for name, replace := range map[string]func(t *testing.T, a appsFixture, notes vo.Id){
+		"a new approval id": func(t *testing.T, a appsFixture, notes vo.Id) {
+			if _, err := a.db.Raw.ExecContext(ctx, a.db.Rebind(`UPDATE oauth_app_installs SET approval_id = ? WHERE user_id = ? AND client_id = ?`),
+				vo.NewId().String(), a.user.String(), notes.String()); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"consent required": func(t *testing.T, a appsFixture, notes vo.Id) {
+			if _, err := a.db.Raw.ExecContext(ctx, a.db.Rebind(`UPDATE oauth_app_installs SET state = 'consent_required', approved_origin = NULL,
+				requested_permissions = NULL, granted_permissions = NULL, approval_id = NULL, approved_at = NULL, launcher_text = ''
+				WHERE user_id = ? AND client_id = ?`), a.user.String(), notes.String()); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := newAppsFixture(t)
+			notes := a.approvedNotes(t)
+			tr, err := exchangeApp(a.s, notes, notesOrigin, a.issue(t, notes, notesOrigin))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tr, err = refreshWith(a.s, notes.String(), tr.RefreshToken); err != nil || tr.Scope != "app" {
+				t.Fatalf("refresh under the current approval = %+v %v", tr, err)
+			}
+			before, err := a.s.repo.GetGrantByRefreshHash(ctx, hashSecret(tr.RefreshToken))
+			if err != nil {
+				t.Fatal(err)
+			}
+			replace(t, a, notes)
+			issued := a.creds.issued
+			_, err = refreshWith(a.s, notes.String(), tr.RefreshToken)
+			wantOAuth(t, err, "invalid_grant")
+			after, err := a.s.repo.GetGrant(ctx, before.ID)
+			if err != nil || after.RefreshTokenHash != before.RefreshTokenHash || after.RevokedAt != nil || a.creds.issued != issued {
+				t.Fatalf("a refused refresh changed the grant or minted a token: %+v %v", after, err)
 			}
 		})
 	}

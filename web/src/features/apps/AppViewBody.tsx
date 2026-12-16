@@ -1,5 +1,6 @@
 import { useState, type JSX, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { AppPermission } from '@/api/dto/apps'
 import { CoinLoader } from '@/components/CoinLoader'
 import { Button } from '@/components/ui/button'
 import { useAccessState } from '@/features/user/queries'
@@ -22,14 +23,18 @@ interface AppViewBodyProps {
   frameClassName?: string
   // The settings popup shows every state but the app itself and its consent.
   withFrame?: boolean
+  // Set while the app's settings popup is open: the grant the frame runs with,
+  // so a permission switched there restarts it only once the popup closes.
+  frozenGranted?: AppPermission[] | null
 }
 
-export function AppViewBody({ view, path, onAppRoute, routeSync, onNotNow, offline, frameClassName, withFrame = true }: AppViewBodyProps): ReactNode {
+export function AppViewBody({ view, path, onAppRoute, routeSync, onNotNow, offline, frameClassName, withFrame = true, frozenGranted = null }: AppViewBodyProps): ReactNode {
   const { t } = useTranslation()
   const online = useOnline()
   const readonly = useAccessState().state === 'readonly'
   const install = useAppInstall()
-  const { query, app, available, fresh, listError, listFetching, forcedApproval, notForServer, gone, counts } = view
+  const { query, available, fresh, listError, listFetching, forcedApproval, notForServer, gone, counts } = view
+  const app = view.app && frozenGranted !== null ? { ...view.app, granted: frozenGranted } : view.app
   // A frame mounted online stays through a connectivity blip, under the
   // notice: unmounting it would lose the app's state.
   const frameKey = withFrame && available && !view.sessionChanged && fresh && app && app.isInstalled && app.isApproved

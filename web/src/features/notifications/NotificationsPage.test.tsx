@@ -982,8 +982,8 @@ describe('the apps that may notify', () => {
   const ID2 = '0190c4c2-7a3b-7c8d-9e0f-000000000002'
   const base: AppDto = {
     id: ID1, name: 'Bills', description: '', logo: '', icon: 'apps', origin: 'https://app.test', page: '/embed',
-    website: '', access: 'read', notifications: true, launcherText: '', isGlobal: true,
-    isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationsGranted: true, notificationSettings: { send: true, dot: true }, hasNotifications: false,
+    website: '', permissions: ['read', 'notifications'], granted: ['read', 'notifications'], launcherText: '', isGlobal: true,
+    isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true }, hasNotifications: false,
   }
   let apps: AppDto[]
 
@@ -1006,8 +1006,8 @@ describe('the apps that may notify', () => {
     apps = [
       base,
       { ...base, id: ID2, name: 'Notes', notificationSettings: { send: false, dot: false } },
-      { ...base, id: '0190c4c2-7a3b-7c8d-9e0f-000000000003', name: 'Silent', notifications: false, notificationsGranted: false },
-      { ...base, id: '0190c4c2-7a3b-7c8d-9e0f-000000000005', name: 'Withheld', approvedByOperator: true, notificationsGranted: false },
+      { ...base, id: '0190c4c2-7a3b-7c8d-9e0f-000000000003', name: 'Silent', permissions: ['read'], granted: ['read'] },
+      { ...base, id: '0190c4c2-7a3b-7c8d-9e0f-000000000005', name: 'Withheld', approvedByOperator: true, granted: ['read'] },
       { ...base, id: '0190c4c2-7a3b-7c8d-9e0f-000000000004', name: 'Pending', isApproved: false },
     ]
     renderPage()
@@ -1025,7 +1025,7 @@ describe('the apps that may notify', () => {
   })
 
   it('no apps block when no app may notify', async () => {
-    apps = [{ ...base, notifications: false, notificationsGranted: false }, { ...base, id: ID2, isApproved: false }]
+    apps = [{ ...base, permissions: ['read'], granted: ['read'] }, { ...base, id: ID2, isApproved: false }]
     const queryClient = renderPage()
     expect(await screen.findByText('Channels')).toBeInTheDocument()
     await waitFor(() => expect(queryClient.getQueryState(queryKeys.apps)?.status).toBe('success'))

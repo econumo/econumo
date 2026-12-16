@@ -68,11 +68,11 @@ func dumpRows(t *testing.T, db *dbtest.DB, query string) string {
 }
 
 // update-budget's accountIds and clone-budget both share data with other
-// budget members, so an app's write token reaches neither and changes nothing.
+// budget members, so an app's token reaches neither and changes nothing.
 func TestAppWriteTokenCannotShareBudgets(t *testing.T) {
 	db := dbtest.New(t)
 	h := NewHarness(t, db)
-	SeedAppWriteTokens(t, h)
+	SeedAppTokens(t, h)
 	queries := []string{
 		"SELECT * FROM budgets ORDER BY id",
 		"SELECT * FROM budgets_accounts ORDER BY budget_id, account_id",
@@ -95,7 +95,7 @@ func TestAppWriteTokenCannotShareBudgets(t *testing.T) {
 		{"/api/v1/budget/clone-budget", map[string]any{"id": Budget, "newId": "b0000000-0000-0000-0000-0000000000fe",
 			"name": "Copy", "startDate": "2024-04-01"}},
 	} {
-		status, body := appPost(t, h, AppWriteToken, c.path, c.body)
+		status, body := appPost(t, h, AppToken, c.path, c.body)
 		if status != http.StatusUnauthorized || !strings.Contains(body, `"Invalid access token"`) {
 			t.Errorf("%s = %d %s", c.path, status, body)
 		}
@@ -113,9 +113,9 @@ func TestAppWriteTokenCannotShareBudgets(t *testing.T) {
 func TestReadonlyUsersAppTokenSetsLauncher(t *testing.T) {
 	db := dbtest.New(t)
 	h := NewHarness(t, db)
-	SeedAppWriteTokens(t, h)
+	SeedAppTokens(t, h)
 
-	if status, body := appPost(t, h, AppReadonlyWriteToken, "/api/v1/apps/set-app-launcher",
+	if status, body := appPost(t, h, AppReadonlyToken, "/api/v1/apps/set-app-launcher",
 		map[string]any{"text": "3 due"}); status != http.StatusOK {
 		t.Fatalf("set-app-launcher = %d %s", status, body)
 	}
@@ -123,7 +123,7 @@ func TestReadonlyUsersAppTokenSetsLauncher(t *testing.T) {
 	if got != "launcher_text=3 due \n" {
 		t.Fatalf("stored %q", got)
 	}
-	if status, body := appPost(t, h, AppReadonlyWriteToken, "/api/v1/budget/create-comment",
+	if status, body := appPost(t, h, AppReadonlyToken, "/api/v1/budget/create-comment",
 		map[string]any{"budgetId": Budget, "elementId": CatFood, "period": "2024-05-01", "comment": "Blocked"}); status != http.StatusPaymentRequired {
 		t.Fatalf("create-comment = %d %s", status, body)
 	}

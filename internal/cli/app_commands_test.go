@@ -581,7 +581,7 @@ func serveManifest(t *testing.T, name string) (origin string, setName func(strin
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"version":1,"name":"` + current.Load().(string) + `","access":"write","page":"/"}`))
+		_, _ = w.Write([]byte(`{"version":1,"name":"` + current.Load().(string) + `","permissions":["read","write","import"],"page":"/"}`))
 	}))
 	t.Cleanup(srv.Close)
 	return srv.URL, func(n string) { current.Store(n) }
@@ -600,7 +600,7 @@ func TestAppRegisterWithAppURL(t *testing.T) {
 		t.Fatalf("redirect_uris %s %v", uris, err)
 	}
 	code, stdout, _ = runApp(t, "app:show", id)
-	for _, want := range []string{"Embeddable: yes", "Origin: " + origin, "Access: write", "Manifest fetched: "} {
+	for _, want := range []string{"Embeddable: yes", "Origin: " + origin, "Permissions: read write import", "Manifest fetched: "} {
 		if code != 0 || !strings.Contains(stdout, want) {
 			t.Errorf("app:show lacks %q:\n%s", want, stdout)
 		}
@@ -690,11 +690,17 @@ func TestAppPreinstall(t *testing.T) {
 	if code, _, stderr := runApp(t, "app:preinstall", plain); code == 0 || !strings.Contains(stderr, "no app URL") {
 		t.Fatalf("a plain client = %d %q", code, stderr)
 	}
+	if code, _, stderr := runApp(t, "app:preinstall", id, "--ai"); code == 0 || !strings.Contains(stderr, "--ai: the app's manifest does not ask to use AI") {
+		t.Fatalf("--ai for a manifest that does not ask = %d %q", code, stderr)
+	}
 	if code, _, stderr := runApp(t, "app:preinstall", id, "--off", "--notifications"); code != 1 || !strings.Contains(stderr, "app:preinstall") {
 		t.Fatalf("--off with --notifications = %d %q", code, stderr)
 	}
+	if code, _, stderr := runApp(t, "app:preinstall", id, "--ai", "--off"); code != 1 || !strings.Contains(stderr, "[--ai]") {
+		t.Fatalf("--ai with --off = %d %q", code, stderr)
+	}
 	code, stdout, stderr := runApp(t, "app:preinstall", id)
-	if code != 0 || !strings.Contains(stdout, "Installed for everyone: "+origin+", access write, notifications not asked.") ||
+	if code != 0 || !strings.Contains(stdout, "Installed for everyone: "+origin+", permissions read write import, granted read write import.") ||
 		strings.Contains(stderr, "embedded apps are off") {
 		t.Fatalf("app:preinstall = %d %q %q", code, stdout, stderr)
 	}
@@ -703,7 +709,8 @@ func TestAppPreinstall(t *testing.T) {
 		t.Fatalf("preinstalled_at %v %v", at, err)
 	}
 	_, stdout, _ = runApp(t, "app:show", id)
-	if !strings.Contains(stdout, "Installed for everyone: yes (notifications not asked)") {
+	if !strings.Contains(stdout, "Installed for everyone: yes (notifications not asked, AI not asked)") ||
+		!strings.Contains(stdout, "Permissions: read write import\n") {
 		t.Fatalf("app:show:\n%s", stdout)
 	}
 	_, stdout, _ = runApp(t, "app:list")
@@ -713,7 +720,7 @@ func TestAppPreinstall(t *testing.T) {
 	}
 	for _, l := range lines[1:] {
 		f := strings.Fields(l)
-		if f[0] == id && !strings.Contains(l, "yes (notifications not asked)") || f[0] == plain && !strings.Contains(l, " no ") {
+		if f[0] == id && !strings.Contains(l, "yes (notifications not asked, AI not asked)") || f[0] == plain && !strings.Contains(l, " no ") {
 			t.Fatalf("row: %q", l)
 		}
 	}
@@ -744,7 +751,7 @@ func TestAppIssuers(t *testing.T) {
 	issuers.Store(`["https://other.example.test"]`)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"version":1,"name":"Notes","access":"read","page":"/","issuers":` + issuers.Load().(string) + `}`))
+		_, _ = w.Write([]byte(`{"version":1,"name":"Notes","permissions":["read"],"page":"/","issuers":` + issuers.Load().(string) + `}`))
 	}))
 	t.Cleanup(srv.Close)
 
@@ -808,12 +815,12 @@ func TestAppListShowsOriginColumns(t *testing.T) {
 	}
 	lines := strings.Split(strings.TrimSpace(stdout), "\n")
 	header := strings.Fields(lines[0])
-	if !slices.Contains(header, "ORIGIN") || !slices.Contains(header, "ACCESS") || !slices.Contains(header, "FETCHED") || header[len(header)-1] != "CONNECTIONS" {
+	if !slices.Contains(header, "ORIGIN") || !slices.Contains(header, "PERMISSIONS") || !slices.Contains(header, "FETCHED") || header[len(header)-1] != "CONNECTIONS" {
 		t.Fatalf("header: %q", lines[0])
 	}
 	for _, l := range lines[1:] {
 		f := strings.Fields(l)
-		if f[0] == id && (!strings.Contains(l, origin) || !strings.Contains(l, " write ") || f[len(f)-1] != "0") {
+		if f[0] == id && (!strings.Contains(l, origin) || !strings.Contains(l, " read write import ") || f[len(f)-1] != "0") {
 			t.Fatalf("embeddable row: %q", l)
 		}
 	}
@@ -869,9 +876,9 @@ func seedAppNotification(t *testing.T, db *sql.DB, user, client, origin string) 
 		sql  string
 		args []any
 	}{
-		{`INSERT INTO oauth_app_installs (user_id, client_id, state, approved_origin, approved_access, approved_notifications,
+		{`INSERT INTO oauth_app_installs (user_id, client_id, state, approved_origin, requested_permissions, granted_permissions,
 			approval_id, approved_at, created_at, updated_at, notify_send_since)
-			VALUES (?, ?, 'approved', ?, 'write', 1, ?, '2026-12-01 10:00:00', '2026-12-01 10:00:00', '2026-12-01 10:00:00', '2026-12-01 10:00:00')`,
+			VALUES (?, ?, 'approved', ?, 'import notifications read write', 'import notifications read write', ?, '2026-12-01 10:00:00', '2026-12-01 10:00:00', '2026-12-01 10:00:00', '2026-12-01 10:00:00')`,
 			[]any{user, client, origin, approval}},
 		{`INSERT INTO notifications (id, user_id, kind, state, client_id, approval_id, app_notification_id, app_text, expires_at,
 			first_seen_at, activated_at, updated_at) VALUES (?, ?, 'app', 'active', ?, ?, 'k1', 'Hello', '2099-01-01 00:00:00',
@@ -901,7 +908,8 @@ func appRowsLeft(t *testing.T, db *sql.DB, user, client string) int {
 	return rows + deliveries
 }
 
-// serveAccess serves an app manifest whose access can be changed between requests.
+// serveAccess serves an app manifest whose access (read, or read write
+// import for write) can be changed between requests.
 func serveAccess(t *testing.T) (origin string, setAccess func(string)) {
 	t.Helper()
 	var access atomic.Value
@@ -912,7 +920,11 @@ func serveAccess(t *testing.T) (origin string, setAccess func(string)) {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"version":1,"name":"Alerts","access":"` + access.Load().(string) + `","page":"/","notifications":true}`))
+		perms := `"read"`
+		if access.Load().(string) == "write" {
+			perms = `"read","write","import"`
+		}
+		_, _ = w.Write([]byte(`{"version":1,"name":"Alerts","permissions":[` + perms + `,"notifications"],"page":"/"}`))
 	}))
 	t.Cleanup(srv.Close)
 	return srv.URL, func(a string) { access.Store(a) }
@@ -956,5 +968,100 @@ func TestAppCommands_RemoveNotifications(t *testing.T) {
 				t.Fatalf("%d app notifications or orphan deliveries left", n)
 			}
 		})
+	}
+}
+
+func TestAppPreinstall_InvalidStoredManifestAsksForARefresh(t *testing.T) {
+	db := appDB(t, cliEnvDB(t))
+	t.Setenv("ECONUMO_APPS", "true")
+	origin, _ := serveManifest(t, "Notes")
+	_, stdout, _ := runApp(t, "app:register", "Notes", "--app-url", origin)
+	id := clientID(t, stdout)
+	if _, err := db.Exec(`UPDATE oauth_apps SET manifest = '{"version":1,"name":"Notes","page":"/","permissions":["teleport"]}' WHERE client_id = ?`, id); err != nil {
+		t.Fatal(err)
+	}
+	code, _, stderr := runApp(t, "app:preinstall", id)
+	if code == 0 || !strings.Contains(stderr, "app:update "+id+" --refresh") {
+		t.Fatalf("app:preinstall of an invalid stored manifest = %d %q", code, stderr)
+	}
+}
+
+func TestAppPreinstall_Notifications(t *testing.T) {
+	appDB(t, cliEnvDB(t))
+	t.Setenv("ECONUMO_APPS", "true")
+	origin, _ := serveAccess(t)
+	_, stdout, _ := runApp(t, "app:register", "Alerts", "--app-url", origin)
+	id := clientID(t, stdout)
+
+	code, stdout, stderr := runApp(t, "app:preinstall", id)
+	if code != 0 || !strings.Contains(stdout, "Installed for everyone: "+origin+", permissions read write import notifications, granted read write import.") ||
+		!strings.Contains(stdout, "without --notifications it may not") {
+		t.Fatalf("app:preinstall = %d %q %q", code, stdout, stderr)
+	}
+	if _, stdout, _ = runApp(t, "app:show", id); !strings.Contains(stdout, "Installed for everyone: yes (notifications withheld, AI not asked)") {
+		t.Fatalf("app:show:\n%s", stdout)
+	}
+	code, stdout, stderr = runApp(t, "app:preinstall", id, "--notifications")
+	if code != 0 || !strings.Contains(stdout, "permissions read write import notifications, granted read write import notifications.") ||
+		strings.Contains(stdout, "without --notifications") {
+		t.Fatalf("app:preinstall --notifications = %d %q %q", code, stdout, stderr)
+	}
+	if _, stdout, _ = runApp(t, "app:show", id); !strings.Contains(stdout, "Installed for everyone: yes (notifications allowed, AI not asked)") {
+		t.Fatalf("app:show:\n%s", stdout)
+	}
+	if code, _, stderr := runApp(t, "app:preinstall", id, "--notifications", "--ai"); code == 0 || !strings.Contains(stderr, "--ai: the app's manifest does not ask to use AI") {
+		t.Fatalf("--ai without ai in the manifest = %d %q", code, stderr)
+	}
+}
+
+func serveAIManifest(t *testing.T) string {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != model.AppManifestPath {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"version":1,"name":"Assistant","permissions":["read","ai"],"page":"/"}`))
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL
+}
+
+func TestAppPreinstall_AI(t *testing.T) {
+	appDB(t, cliEnvDB(t))
+	t.Setenv("ECONUMO_APPS", "true")
+	origin := serveAIManifest(t)
+	_, stdout, _ := runApp(t, "app:register", "Assistant", "--app-url", origin)
+	id := clientID(t, stdout)
+
+	if code, _, stderr := runApp(t, "app:preinstall", id, "--notifications", "--ai"); code == 0 || !strings.Contains(stderr, "--notifications: the app's manifest does not ask to send notifications") {
+		t.Fatalf("--notifications without notifications in the manifest = %d %q", code, stderr)
+	}
+	code, stdout, stderr := runApp(t, "app:preinstall", id)
+	if code != 0 || !strings.Contains(stdout, "permissions read ai, granted read.") || !strings.Contains(stdout, "The app asks to use AI; without --ai it may not.") {
+		t.Fatalf("app:preinstall = %d %q %q", code, stdout, stderr)
+	}
+	if _, stdout, _ = runApp(t, "app:show", id); !strings.Contains(stdout, "Installed for everyone: yes (notifications not asked, AI withheld)") {
+		t.Fatalf("app:show:\n%s", stdout)
+	}
+	code, stdout, stderr = runApp(t, "app:preinstall", id, "--ai")
+	if code != 0 || !strings.Contains(stdout, "permissions read ai, granted read ai.") || strings.Contains(stdout, "without --ai") {
+		t.Fatalf("app:preinstall --ai = %d %q %q", code, stdout, stderr)
+	}
+	if _, stdout, _ = runApp(t, "app:show", id); !strings.Contains(stdout, "Installed for everyone: yes (notifications not asked, AI allowed)") {
+		t.Fatalf("app:show:\n%s", stdout)
+	}
+}
+
+func TestPreinstallNotRequested_NamesTheFlag(t *testing.T) {
+	for p, want := range map[model.Permission]string{
+		model.PermissionAI:            "--ai: ",
+		model.PermissionNotifications: "--notifications: ",
+		model.Permission("future"):    "--future: ",
+	} {
+		if got := preinstallNotRequested(p).Error(); !strings.HasPrefix(got, want) {
+			t.Fatalf("%s: %q", p, got)
+		}
 	}
 }

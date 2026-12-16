@@ -1,6 +1,7 @@
 package model
 
 import (
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -39,7 +40,7 @@ func AppURLFieldError(key, raw string) error {
 // ECONUMO_APPS_ALLOW_HTTP. Validate cannot read the switch, so it leaves the
 // rest of such a request to the service: AppURLFieldError while the switch is
 // off (the answer from before the switch existed), the remaining field checks
-// (AppAccessFieldError) while it is on.
+// (AppGrantFieldError) while it is on.
 func appURLCheck(key, raw string) (httpOnly bool, err error) {
 	switch {
 	case strings.TrimSpace(raw) == "":
@@ -56,15 +57,48 @@ func appURLCheck(key, raw string) (httpOnly bool, err error) {
 	return false, appValidation(invalidFormatField(key))
 }
 
-// AppAccessFieldError is the access check Validate skips for an address that
-// needs ECONUMO_APPS_ALLOW_HTTP.
-func AppAccessFieldError(raw string) error { return appAccessFieldError(raw) }
-
-func appAccessFieldError(raw string) error {
-	if TokenScope(raw) != TokenScopeRead && TokenScope(raw) != TokenScopeWrite {
-		return appValidation(invalidChoiceField("access"))
+// AppGrantFieldError is the grant check Validate skips for an address that
+// needs ECONUMO_APPS_ALLOW_HTTP: grant may hold only optional names the
+// request's permissions list.
+func AppGrantFieldError(permissions, grant []string) error {
+	for _, name := range grant {
+		if _, err := ParseOptionalPermission("grant", name); err != nil || !slices.Contains(permissions, name) {
+			return appValidation(invalidChoiceField("grant"))
+		}
 	}
 	return nil
+}
+
+// ParseOptionalPermission reads a name the user may switch: a known optional
+// permission, or the invalid-choice field error on key.
+func ParseOptionalPermission(key, name string) (Permission, error) {
+	p := Permission(name)
+	if !p.known() || !p.Optional() {
+		return "", appValidation(invalidChoiceField(key))
+	}
+	return p, nil
+}
+
+// SwitchableIn is ParseOptionalPermission limited to the names s holds.
+func (s PermissionSet) SwitchableIn(key, name string) (Permission, error) {
+	p, err := ParseOptionalPermission(key, name)
+	if err != nil || !s.Has(p) {
+		return "", appValidation(invalidChoiceField(key))
+	}
+	return p, nil
+}
+
+// AppGrant is what an approval of requested stores when the user switched on
+// the optional names in grant: every required name, and those.
+func AppGrant(requested PermissionSet, grant []string) (PermissionSet, error) {
+	if err := AppGrantFieldError(requested.Names(), grant); err != nil {
+		return "", err
+	}
+	granted := requested.Required()
+	for _, name := range grant {
+		granted = granted.With(Permission(name))
+	}
+	return granted, nil
 }
 
 type PreviewAppRequest struct {
@@ -79,13 +113,12 @@ func (r PreviewAppRequest) Validate() error {
 // InstallAppRequest installs a global app by id or a user app by address,
 // never both.
 type InstallAppRequest struct {
-	ID            string `json:"id"`
-	URL           string `json:"url"`
-	Access        string `json:"access"`
-	Notifications bool   `json:"notifications"`
-	// True when the screen showed the user that the app may send notifications;
-	// without it an approval never grants them.
-	NotificationsAcknowledged bool `json:"notificationsAcknowledged"`
+	ID  string `json:"id"`
+	URL string `json:"url"`
+	// Permissions is the list the screen showed; it must still be the manifest's.
+	Permissions []string `json:"permissions"`
+	// Grant is the optional permissions the user switched on.
+	Grant []string `json:"grant"`
 }
 
 func (r InstallAppRequest) Validate() error {
@@ -100,7 +133,7 @@ func (r InstallAppRequest) Validate() error {
 	if err != nil || httpOnly {
 		return err
 	}
-	return appAccessFieldError(r.Access)
+	return AppGrantFieldError(r.Permissions, r.Grant)
 }
 
 type AppIDRequest struct {
@@ -110,12 +143,11 @@ type AppIDRequest struct {
 func (r AppIDRequest) Validate() error { return appIDFieldError("id", r.ID) }
 
 type ApproveAppRequest struct {
-	ID            string `json:"id"`
-	Origin        string `json:"origin"`
-	Access        string `json:"access"`
-	Notifications bool   `json:"notifications"`
-	// As in InstallAppRequest.
-	NotificationsAcknowledged bool `json:"notificationsAcknowledged"`
+	ID     string `json:"id"`
+	Origin string `json:"origin"`
+	// Permissions and Grant: as in InstallAppRequest.
+	Permissions []string `json:"permissions"`
+	Grant       []string `json:"grant"`
 }
 
 func (r ApproveAppRequest) Validate() error {
@@ -126,7 +158,7 @@ func (r ApproveAppRequest) Validate() error {
 	if err != nil || httpOnly {
 		return err
 	}
-	return appAccessFieldError(r.Access)
+	return AppGrantFieldError(r.Permissions, r.Grant)
 }
 
 type SetAppOrderRequest struct {
@@ -173,6 +205,35 @@ func (r SetAppNotificationsRequest) Validate() error {
 	return nil
 }
 
+// SetAppPermissionsRequest switches one optional permission of an approved
+// app: Permissions is the list the screen showed, Permission the name, On its
+// new state.
+type SetAppPermissionsRequest struct {
+	ID          string   `json:"id"`
+	Permissions []string `json:"permissions"`
+	Permission  string   `json:"permission"`
+	On          *bool    `json:"on"`
+}
+
+func (r SetAppPermissionsRequest) Validate() error {
+	if err := appIDFieldError("id", r.ID); err != nil {
+		return err
+	}
+	return r.SwitchFieldError()
+}
+
+// SwitchFieldError is Validate without the id, for the service, which a
+// direct call reaches without Validate.
+func (r SetAppPermissionsRequest) SwitchFieldError() error {
+	if _, err := ParseOptionalPermission("permission", r.Permission); err != nil {
+		return err
+	}
+	if r.On == nil {
+		return appValidation(blankField("on"))
+	}
+	return nil
+}
+
 type IssueAppCodeRequest struct {
 	ID            string `json:"id"`
 	CodeChallenge string `json:"codeChallenge"`
@@ -210,17 +271,19 @@ func (r SetAppLauncherRequest) Validate() error {
 type AppEmptyResult struct{}
 
 type AppView struct {
-	ID            string `json:"id"`
-	Name          string `json:"name"`
-	Description   string `json:"description"`
-	Logo          string `json:"logo"`
-	Icon          string `json:"icon"`
-	Origin        string `json:"origin"`
-	Page          string `json:"page"`
-	Website       string `json:"website"`
-	Access        string `json:"access"`
-	Notifications bool   `json:"notifications"`
-	LauncherText  string `json:"launcherText"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Logo        string `json:"logo"`
+	Icon        string `json:"icon"`
+	Origin      string `json:"origin"`
+	Page        string `json:"page"`
+	Website     string `json:"website"`
+	// Permissions is what the manifest asks; Granted what the approval grants
+	// of it (empty while the app is not approved).
+	Permissions  []string `json:"permissions"`
+	Granted      []string `json:"granted"`
+	LauncherText string   `json:"launcherText"`
 	// NotificationSettings are the install's switches, both on when there is no install.
 	NotificationSettings AppNotificationSettings `json:"notificationSettings"`
 	// HasNotifications is the launcher dot: the current approval has notifications waiting.
@@ -230,20 +293,17 @@ type AppView struct {
 	IsApproved       bool `json:"isApproved"`
 	// ApprovedByOperator: the approval is the operator's (app:preinstall), not the user's.
 	ApprovedByOperator bool `json:"approvedByOperator"`
-	// NotificationsGranted: the approval lets the app notify; Notifications is what the manifest asks.
-	NotificationsGranted bool `json:"notificationsGranted"`
 	// NotForServer: the manifest's issuers leave this server out, so the app cannot be opened or allowed here.
 	NotForServer bool `json:"notForServer"`
 }
 
 type AppPreviewResult struct {
-	Origin        string `json:"origin"`
-	Name          string `json:"name"`
-	Description   string `json:"description"`
-	Logo          string `json:"logo"`
-	Icon          string `json:"icon"`
-	Website       string `json:"website"`
-	Access        string `json:"access"`
-	Notifications bool   `json:"notifications"`
-	ExistingID    string `json:"existingId"` // "" when the caller has no app at this origin
+	Origin      string   `json:"origin"`
+	Name        string   `json:"name"`
+	Description string   `json:"description"`
+	Logo        string   `json:"logo"`
+	Icon        string   `json:"icon"`
+	Website     string   `json:"website"`
+	Permissions []string `json:"permissions"`
+	ExistingID  string   `json:"existingId"` // "" when the caller has no app at this origin
 }

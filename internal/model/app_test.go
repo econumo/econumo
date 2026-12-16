@@ -17,16 +17,16 @@ const validManifestJSON = `{
   "logo": "/static/logo.svg",
   "icon": "share",
   "website": "https://share.econumo.com",
-  "access": "read",
+  "permissions": ["read"],
   "page": "/embed"
 }`
 
 func manifestWith(field, value string) string {
 	m := map[string]string{
-		"version": `1`,
-		"name":    `"Share"`,
-		"access":  `"read"`,
-		"page":    `"/embed"`,
+		"version":     `1`,
+		"name":        `"Share"`,
+		"permissions": `["read"]`,
+		"page":        `"/embed"`,
 	}
 	if value == "" {
 		delete(m, field)
@@ -45,18 +45,22 @@ func TestParseAppManifest_Valid(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseAppManifest: %v", err)
 	}
-	if m.Version != 1 || m.Name != "Share" || m.Access != TokenScopeRead || m.Page != "/embed" ||
+	if m.Version != 1 || m.Name != "Share" || !slices.Equal(m.Permissions, []string{"read"}) || m.Page != "/embed" ||
 		m.Logo != "/static/logo.svg" || m.Icon != "share" ||
-		m.Website != "https://share.econumo.com" || m.Notifications {
+		m.Website != "https://share.econumo.com" {
 		t.Fatalf("unexpected manifest: %+v", m)
 	}
 	if m.Names["ru"] != "Поделиться" || m.Descriptions["ru"] != "Опубликуйте страницу." {
 		t.Fatalf("translations lost: %+v", m)
 	}
 
-	w, err := ParseAppManifest([]byte(manifestWith("access", `"write"`)))
-	if err != nil || w.Access != TokenScopeWrite {
-		t.Fatalf("write access: %+v, %v", w, err)
+	// The list is stored in display order, whatever order the app wrote.
+	w, err := ParseAppManifest([]byte(manifestWith("permissions", `["notifications","import","write","read"]`)))
+	if err != nil || !slices.Equal(w.Permissions, []string{"read", "write", "import", "notifications"}) {
+		t.Fatalf("every permission: %+v, %v", w, err)
+	}
+	if got := w.Asks("https://a.test"); got != (AppPermissions{Origin: "https://a.test", Requested: "import notifications read write"}) {
+		t.Fatalf("Asks = %+v", got)
 	}
 }
 
@@ -64,8 +68,16 @@ func TestParseAppManifest_Refusals(t *testing.T) {
 	cases := map[string]string{
 		"version 2":            manifestWith("version", `2`),
 		"version missing":      manifestWith("version", ""),
-		"access admin":         manifestWith("access", `"admin"`),
-		"access full":          manifestWith("access", `"full"`),
+		"permissions missing":  manifestWith("permissions", ""),
+		"permissions empty":    manifestWith("permissions", `[]`),
+		"permissions null":     manifestWith("permissions", `null`),
+		"permissions a string": manifestWith("permissions", `"read"`),
+		"permission unknown":   manifestWith("permissions", `["read","admin"]`),
+		"permission repeated":  manifestWith("permissions", `["read","write","read"]`),
+		"permission upper":     manifestWith("permissions", `["read","Write"]`),
+		"write without read":   manifestWith("permissions", `["users", "write"]`),
+		"permission no read":   manifestWith("permissions", `["write"]`),
+		"only the old access":  `{"version":1,"name":"Share","access":"write","page":"/embed"}`,
 		"page missing":         manifestWith("page", ""),
 		"page relative":        manifestWith("page", `"embed"`),
 		"page host":            manifestWith("page", `"//evil.test/x"`),
@@ -102,7 +114,7 @@ func TestParseAppManifest_Refusals(t *testing.T) {
 	for i := range big {
 		big[i] = ' '
 	}
-	copy(big, manifestWith("access", `"read"`))
+	copy(big, manifestWith("page", `"/embed"`))
 	if _, err := ParseAppManifest(big); !errors.Is(err, ErrAppManifestInvalid) {
 		t.Fatalf("64 KB + 1 document: err = %v", err)
 	}
@@ -218,7 +230,7 @@ func TestParseAppManifest_DropsUnknownLanguagesAndBadIcon(t *testing.T) {
 }
 
 func TestParseAppManifest_IgnoresUnknownFields(t *testing.T) {
-	doc := strings.Replace(manifestWith("access", `"read"`), "{", `{"launcher":{},"extra":[1,2],`, 1)
+	doc := strings.Replace(manifestWith("page", `"/embed"`), "{", `{"launcher":{},"extra":[1,2],`, 1)
 	if _, err := ParseAppManifest([]byte(doc)); err != nil {
 		t.Fatalf("unknown fields must be ignored: %v", err)
 	}
@@ -301,38 +313,76 @@ func TestAppLogo_DataURL(t *testing.T) {
 	}
 }
 
-func TestOAuthAppInstall_IsApprovedFor(t *testing.T) {
-	p := AppPermissions{Origin: "https://a.test", Access: TokenScopeRead, Notifications: true}
-	var none *OAuthAppInstall
-	if none.IsApprovedFor(p) {
-		t.Error("nil install must not be approved")
+func TestInstallCovers(t *testing.T) {
+	asks := AppPermissions{Origin: "https://a.test", Requested: "notifications read write"}
+	approved := func(requested, granted PermissionSet) *OAuthAppInstall {
+		return &OAuthAppInstall{State: AppInstallApproved,
+			Approved: &AppPermissions{Origin: "https://a.test", Requested: requested}, Granted: granted}
 	}
-	uninstalled := &OAuthAppInstall{State: AppInstallUninstalled}
-	if uninstalled.IsApprovedFor(p) {
-		t.Error("uninstalled must not be approved")
+	for name, c := range map[string]struct {
+		in   *OAuthAppInstall
+		want bool
+	}{
+		"granted read write":               {approved("notifications read write", "read write"), true},
+		"granted notifications read write": {approved("notifications read write", "notifications read write"), true},
+		"granted read":                     {approved("notifications read write", "read"), false},
+		"a different requested set":        {approved("read write", "read write"), false},
+		"granted an unrequested name":      {approved("notifications read write", "import read write"), false},
+		"granted an unknown name":          {approved("notifications read write", "ai read write"), false},
+		"another origin": {&OAuthAppInstall{State: AppInstallApproved, Granted: "read write",
+			Approved: &AppPermissions{Origin: "https://b.test", Requested: "notifications read write"}}, false},
+		"no install":            {nil, false},
+		"uninstalled":           {&OAuthAppInstall{State: AppInstallUninstalled}, false},
+		"approved, no snapshot": {&OAuthAppInstall{State: AppInstallApproved, Granted: "read write"}, false},
+	} {
+		if got := c.in.Covers(asks); got != c.want {
+			t.Errorf("%s: Covers = %v, want %v", name, got, c.want)
+		}
 	}
-	other := p
-	other.Access = TokenScopeWrite
-	differ := &OAuthAppInstall{State: AppInstallApproved, Approved: &other}
-	if differ.IsApprovedFor(p) {
-		t.Error("an approval of different access must not match")
-	}
-	noSnapshot := &OAuthAppInstall{State: AppInstallApproved}
-	if noSnapshot.IsApprovedFor(p) {
-		t.Error("approved state without a snapshot must not match")
-	}
-	same := p
-	equal := &OAuthAppInstall{State: AppInstallApproved, Approved: &same}
-	if !equal.IsApprovedFor(p) {
-		t.Error("an equal approval must match")
+	// A stored manifest whose list does not parse asks for nothing; no approval covers it.
+	empty := AppManifest{Permissions: []string{"read", "admin"}}.Asks("https://a.test")
+	if empty.Requested != "" || approved("", "").Covers(empty) {
+		t.Fatalf("an unparsable list: %+v", empty)
 	}
 }
 
-func TestAppManifest_Permissions(t *testing.T) {
-	m := AppManifest{Access: TokenScopeWrite, Notifications: true}
-	want := AppPermissions{Origin: "https://a.test", Access: TokenScopeWrite, Notifications: true}
-	if got := m.Permissions("https://a.test"); got != want {
-		t.Fatalf("Permissions = %+v, want %+v", got, want)
+func TestPreinstallCovers(t *testing.T) {
+	asks := AppPermissions{Origin: "https://a.test", Requested: "notifications read write"}
+	p := func(requested, granted PermissionSet) *AppPreinstall {
+		return &AppPreinstall{Origin: "https://a.test", Requested: requested, Granted: granted}
+	}
+	for name, c := range map[string]struct {
+		p    *AppPreinstall
+		want bool
+	}{
+		"notifications withheld":      {p("notifications read write", "read write"), true},
+		"notifications granted":       {p("notifications read write", "notifications read write"), true},
+		"a required name not granted": {p("notifications read write", "notifications read"), false},
+		"an unrequested name granted": {p("notifications read write", "import read write"), false},
+		"a different requested set":   {p("read write", "read write"), false},
+		"no operator approval":        {nil, false},
+	} {
+		if got := c.p.Covers(asks); got != c.want {
+			t.Errorf("%s: Covers = %v, want %v", name, got, c.want)
+		}
+	}
+}
+
+func TestAppGrant(t *testing.T) {
+	requested := NewPermissionSet(PermissionRead, PermissionWrite, PermissionNotifications)
+	if got, err := AppGrant(requested, nil); err != nil || got != "read write" {
+		t.Fatalf("no grant: %q, %v", got, err)
+	}
+	if got, err := AppGrant(requested, []string{"notifications"}); err != nil || got != "notifications read write" {
+		t.Fatalf("notifications: %q, %v", got, err)
+	}
+	for _, grant := range [][]string{{"write"}, {"import"}, {"admin"}, {""}} {
+		if _, err := AppGrant(requested, grant); err == nil {
+			t.Errorf("grant %q was accepted", grant)
+		}
+	}
+	if _, err := AppGrant(NewPermissionSet(PermissionRead), []string{"notifications"}); err == nil {
+		t.Error("an unrequested optional name was granted")
 	}
 }
 

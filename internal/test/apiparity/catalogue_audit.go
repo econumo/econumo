@@ -13,7 +13,7 @@ func init() {
 			{Label: "get-audit-event-list-guest", Method: "GET", Path: base + "get-audit-event-list", Auth: "guest"},
 			{Label: "err:get-audit-event-list-cursor", Method: "GET", Path: base + "get-audit-event-list?cursor=garbage", Auth: "owner"},
 			{Label: "err:get-audit-event-list-read-token", Method: "GET", Path: base + "get-audit-event-list", Auth: "read"},
-			{Label: "err:get-audit-event-list-app-token", Method: "GET", Path: base + "get-audit-event-list", Auth: "appwrite"},
+			{Label: "err:get-audit-event-list-app-token", Method: "GET", Path: base + "get-audit-event-list", Auth: "app"},
 			{Label: "err:get-audit-event-list-full-pat", Method: "GET", Path: base + "get-audit-event-list", Auth: "fullpat", Setup: SeedFullPAT},
 			{Label: "err:get-audit-event-list-pat", Method: "GET", Path: base + "get-audit-event-list", Auth: "ingest"},
 		}

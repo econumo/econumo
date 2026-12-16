@@ -1,6 +1,7 @@
 package model
 
 import (
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -73,16 +74,23 @@ func TestInstallAppRequest_Validate(t *testing.T) {
 		want *appFieldWant
 	}{
 		{"by id", InstallAppRequest{ID: id}, nil},
-		{"by url read", InstallAppRequest{URL: "x.test", Access: "read"}, nil},
-		{"by url write", InstallAppRequest{URL: "x.test", Access: "write", Notifications: true}, nil},
+		{"by url read", InstallAppRequest{URL: "x.test", Permissions: []string{"read"}}, nil},
+		{"by url granting notifications", InstallAppRequest{URL: "x.test", Permissions: []string{"read", "write", "notifications"},
+			Grant: []string{"notifications"}}, nil},
 		{"empty", InstallAppRequest{}, &appFieldWant{"url", errs.CodeIsBlank, msgBlank}},
 		{"both", InstallAppRequest{ID: id, URL: "x.test"}, &appFieldWant{"id", errs.CodeInvalidFormat, msgFormat}},
 		{"bad id", InstallAppRequest{ID: "nope"}, &appFieldWant{"id", errs.CodeInvalidUUID, msgUUID}},
-		{"bad url", InstallAppRequest{URL: "ftp://x.test", Access: "read"}, &appFieldWant{"url", errs.CodeInvalidFormat, msgFormat}},
-		{"admin", InstallAppRequest{URL: "x.test", Access: "admin"}, &appFieldWant{"access", errs.CodeInvalidChoice, msgChoice}},
-		{"no access", InstallAppRequest{URL: "x.test"}, &appFieldWant{"access", errs.CodeInvalidChoice, msgChoice}},
-		{"http url is the service's call", InstallAppRequest{URL: "http://x.test", Access: "read"}, nil},
-		{"http url leaves access to the service", InstallAppRequest{URL: "http://x.test"}, nil},
+		{"bad url", InstallAppRequest{URL: "ftp://x.test", Permissions: []string{"read"}}, &appFieldWant{"url", errs.CodeInvalidFormat, msgFormat}},
+		// A list that does not parse is the service's manifest_changed, not a field error.
+		{"no permissions", InstallAppRequest{URL: "x.test"}, nil},
+		{"granting a required permission", InstallAppRequest{URL: "x.test", Permissions: []string{"read", "write"}, Grant: []string{"write"}},
+			&appFieldWant{"grant", errs.CodeInvalidChoice, msgChoice}},
+		{"granting an unlisted permission", InstallAppRequest{URL: "x.test", Permissions: []string{"read"}, Grant: []string{"notifications"}},
+			&appFieldWant{"grant", errs.CodeInvalidChoice, msgChoice}},
+		{"granting an unknown name", InstallAppRequest{URL: "x.test", Permissions: []string{"read", "admin"}, Grant: []string{"admin"}},
+			&appFieldWant{"grant", errs.CodeInvalidChoice, msgChoice}},
+		{"http url is the service's call", InstallAppRequest{URL: "http://x.test", Permissions: []string{"read"}}, nil},
+		{"http url leaves grant to the service", InstallAppRequest{URL: "http://x.test", Grant: []string{"write"}}, nil},
 	}
 	for _, c := range cases {
 		assertAppValidation(t, c.name, c.req, c.want)
@@ -115,14 +123,16 @@ func TestApproveAppRequest_Validate(t *testing.T) {
 		req  ApproveAppRequest
 		want *appFieldWant
 	}{
-		{"valid", ApproveAppRequest{ID: id, Origin: "https://a.test", Access: "read"}, nil},
-		{"bad id", ApproveAppRequest{ID: "nope", Origin: "https://a.test", Access: "read"}, &appFieldWant{"id", errs.CodeInvalidUUID, msgUUID}},
-		{"no origin", ApproveAppRequest{ID: id, Origin: "", Access: "read"}, &appFieldWant{"origin", errs.CodeIsBlank, msgBlank}},
-		{"bad origin", ApproveAppRequest{ID: id, Origin: "ftp://a.test", Access: "read"}, &appFieldWant{"origin", errs.CodeInvalidFormat, msgFormat}},
-		{"http origin is the service's call", ApproveAppRequest{ID: id, Origin: "http://a.test", Access: "read"}, nil},
-		{"http origin leaves access to the service", ApproveAppRequest{ID: id, Origin: "http://a.test", Access: "full"}, nil},
-		{"http origin with a bad id", ApproveAppRequest{ID: "nope", Origin: "http://a.test", Access: "read"}, &appFieldWant{"id", errs.CodeInvalidUUID, msgUUID}},
-		{"bad access", ApproveAppRequest{ID: id, Origin: "https://a.test", Access: "full"}, &appFieldWant{"access", errs.CodeInvalidChoice, msgChoice}},
+		{"valid", ApproveAppRequest{ID: id, Origin: "https://a.test", Permissions: []string{"read"}}, nil},
+		{"withholding notifications", ApproveAppRequest{ID: id, Origin: "https://a.test", Permissions: []string{"read", "notifications"}, Grant: []string{}}, nil},
+		{"bad id", ApproveAppRequest{ID: "nope", Origin: "https://a.test"}, &appFieldWant{"id", errs.CodeInvalidUUID, msgUUID}},
+		{"no origin", ApproveAppRequest{ID: id, Origin: ""}, &appFieldWant{"origin", errs.CodeIsBlank, msgBlank}},
+		{"bad origin", ApproveAppRequest{ID: id, Origin: "ftp://a.test"}, &appFieldWant{"origin", errs.CodeInvalidFormat, msgFormat}},
+		{"http origin is the service's call", ApproveAppRequest{ID: id, Origin: "http://a.test", Permissions: []string{"read"}}, nil},
+		{"http origin leaves grant to the service", ApproveAppRequest{ID: id, Origin: "http://a.test", Grant: []string{"read"}}, nil},
+		{"http origin with a bad id", ApproveAppRequest{ID: "nope", Origin: "http://a.test"}, &appFieldWant{"id", errs.CodeInvalidUUID, msgUUID}},
+		{"bad grant", ApproveAppRequest{ID: id, Origin: "https://a.test", Permissions: []string{"read"}, Grant: []string{"read"}},
+			&appFieldWant{"grant", errs.CodeInvalidChoice, msgChoice}},
 	}
 	for _, c := range cases {
 		assertAppValidation(t, c.name, c.req, c.want)
@@ -180,4 +190,37 @@ func TestSetAppLauncherRequest_Validate(t *testing.T) {
 	assertAppValidation(t, "forty", SetAppLauncherRequest{Text: forty}, nil)
 	assertAppValidation(t, "forty plus invisibles", SetAppLauncherRequest{Text: forty + "\n‮"}, nil)
 	assertAppValidation(t, "forty one", SetAppLauncherRequest{Text: forty + "я"}, &appFieldWant{"text", errs.CodeTooLong, msgTooLong})
+}
+
+func TestSetAppPermissionsRequest_Validate(t *testing.T) {
+	id := vo.NewId().String()
+	on, off := true, false
+	cases := []struct {
+		name string
+		req  SetAppPermissionsRequest
+		want *appFieldWant
+	}{
+		{"blank id", SetAppPermissionsRequest{Permission: "ai", On: &on}, &appFieldWant{"id", errs.CodeIsBlank, msgBlank}},
+		{"bad id", SetAppPermissionsRequest{ID: "nope", Permission: "ai", On: &on}, &appFieldWant{"id", errs.CodeInvalidUUID, msgUUID}},
+		{"notifications on", SetAppPermissionsRequest{ID: id, Permission: "notifications", On: &on}, nil},
+		{"ai off", SetAppPermissionsRequest{ID: id, Permission: "ai", On: &off}, nil},
+		{"on missing", SetAppPermissionsRequest{ID: id, Permission: "ai"}, &appFieldWant{"on", errs.CodeIsBlank, msgBlank}},
+		{"no permission", SetAppPermissionsRequest{ID: id, On: &on}, &appFieldWant{"permission", errs.CodeInvalidChoice, msgChoice}},
+		{"a required permission", SetAppPermissionsRequest{ID: id, Permission: "read", On: &off}, &appFieldWant{"permission", errs.CodeInvalidChoice, msgChoice}},
+		{"an unknown name", SetAppPermissionsRequest{ID: id, Permission: "admin", On: &on}, &appFieldWant{"permission", errs.CodeInvalidChoice, msgChoice}},
+	}
+	for _, c := range cases {
+		assertAppValidation(t, c.name, c.req, c.want)
+	}
+	for body, want := range map[string]*appFieldWant{
+		`{"id":"` + id + `","permission":"ai"}`:            {"on", errs.CodeIsBlank, msgBlank},
+		`{"id":"` + id + `","permission":"ai","on":null}`:  {"on", errs.CodeIsBlank, msgBlank},
+		`{"id":"` + id + `","permission":"ai","on":false}`: nil,
+	} {
+		var req SetAppPermissionsRequest
+		if err := json.Unmarshal([]byte(body), &req); err != nil {
+			t.Fatal(err)
+		}
+		assertAppValidation(t, body, req, want)
+	}
 }

@@ -61,7 +61,7 @@ func TestMigration20261216Pgsql_KeepsExistingOAuthRows(t *testing.T) {
 		return b.String()
 	}
 	checkEmbeddedAppsSchema(t, db, rebind, func() {
-		if err := migrate.Run(ctx, db, upTo(""), migrate.WithCommandRunner(migrate.NoCommands)); err != nil {
+		if err := migrate.Run(ctx, db, upTo("20261217000000"), migrate.WithCommandRunner(migrate.NoCommands)); err != nil {
 			t.Fatalf("target migration: %v", err)
 		}
 	})

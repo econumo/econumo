@@ -63,7 +63,6 @@ func TestActivity_PersonalTokenOnRoutesNoAppMayCall(t *testing.T) {
 		{http.MethodPost, "/api/v1/authserver/approve-authorization", activity.Unclassified(activity.KindWrite)},
 		{http.MethodPost, "/api/v1/apps/install-app", activity.Unclassified(activity.KindWrite)},
 		{http.MethodGet, "/api/v1/audit/get-audit-event-list", activity.Unclassified(activity.KindRead)},
-		{http.MethodPost, middleware.AppLauncherPath, activity.Unclassified(activity.KindWrite)},
 		{http.MethodPost, "/api/v1/import/ingest-apple-wallet-event", activity.Action{Subject: activity.SubjectImportEvent, Verb: activity.VerbReceived, Kind: activity.KindWrite}},
 	} {
 		authn := personalToken(model.TokenScopeFull, "Script")
@@ -74,6 +73,18 @@ func TestActivity_PersonalTokenOnRoutesNoAppMayCall(t *testing.T) {
 		if ev.ResourceType != "" || ev.ResourceID != "" {
 			t.Fatalf("%s %s: no resource, got %q %q", c.method, c.path, ev.ResourceType, ev.ResourceID)
 		}
+	}
+}
+
+// The app-only routes answer every credential but an app token with the 401.
+func TestActivity_PersonalTokenOnAppOnlyRoutesIsRefused(t *testing.T) {
+	for _, path := range []string{middleware.AppLauncherPath, middleware.AppNotifySendPath, middleware.AppNotifyClearPath} {
+		authn := personalToken(model.TokenScopeFull, "Script")
+		rec, events := serveActivity(t, authn, activityCall{method: http.MethodPost, path: path}, nil)
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("%s: status %d", path, rec.Code)
+		}
+		requireEvent(t, oneEvent(t, events), activity.Generic(activity.KindWrite), activity.OutcomeRefused)
 	}
 }
 

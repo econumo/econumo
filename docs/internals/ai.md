@@ -58,6 +58,22 @@ and `internal/transaction/suggest_columns.go`.
   and 255 options per request, so an icon request carries at most 25 questions, a review at
   most 100 items, each request only its own items. The SPA flag `AI_DECISIONS_ENABLED`
   gates icon suggestion and the review refresh.
+- **Embedded apps** (`apps/ask-ai`, `apps/make-ai-decision`; `embedded-apps.md` App AI):
+  an official app with the `ai` permission sends its own prompt, schema, state and questions.
+  These calls are OUTSIDE the data allowlist, by decision: the app already reads the user's
+  data with its token and has its own backend, so the allowlist protects nothing against it;
+  the consent row says amounts and descriptions may go to the provider. The allowlist keeps
+  binding every prompt Econumo builds. App calls run on a separate `ai.Client` with
+  `Config.NoRedirect` (no redirect followed, so a request never reaches another host) and
+  use `AskStrict`: exactly one request, a schema sent as given or the call refused
+  (`ErrSchemaUnsupported` with the DSN's `json` flag off, `ErrSchemaRejected` on any 400 to a
+  schema-carrying request), never the shared client's sticky `noSchema` switch, a reply cut
+  by the token cap or empty refused (`ErrIncompleteResponse`, `ErrEmptyResponse`). Unlike
+  Econumo's own AI, a failure is answered to the app (`authserver.app_ai_failed`), not
+  swallowed. The cap (4096) goes out as `max_tokens` on the OpenAI dialect: OpenRouter and
+  the econumo gateway accept it, but reasoning models on api.openai.com reject it, so on an
+  `openai://` DSN with such a model every app ask fails cleanly with `app_ai_failed`
+  (Econumo's own features are unaffected).
 - A user with the `ai` option off sends nothing; the option is re-read right before each
   provider call.
 - AI never fails a request: a failure, timeout or unusable reply changes nothing and logs a

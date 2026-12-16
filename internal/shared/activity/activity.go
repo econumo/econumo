@@ -41,6 +41,7 @@ const (
 
 const (
 	SubjectAccount          Subject = "account"
+	SubjectAI               Subject = "ai"
 	SubjectBudget           Subject = "budget"
 	SubjectBudgetAccount    Subject = "budget_account"
 	SubjectBudgetElement    Subject = "budget_element"
@@ -104,10 +105,12 @@ const (
 	VerbDenied     Verb = "denied"
 	VerbSent       Verb = "sent"
 	VerbReceived   Verb = "received"
+	VerbAsked      Verb = "asked"
+	VerbDecided    Verb = "decided"
 )
 
 var subjects = sortedSet([]Subject{
-	SubjectAccount, SubjectBudget, SubjectBudgetAccount, SubjectBudgetElement, SubjectBudgetFolder,
+	SubjectAccount, SubjectAI, SubjectBudget, SubjectBudgetAccount, SubjectBudgetElement, SubjectBudgetFolder,
 	SubjectCategory, SubjectComment, SubjectConnection, SubjectCurrency, SubjectCurrencyRate, SubjectDebt,
 	SubjectDebtRateChange, SubjectDebtStatement, SubjectEnvelope, SubjectFolder, SubjectImportEvent,
 	SubjectImportRule, SubjectImportRun, SubjectImportSuggestion, SubjectLabel, SubjectNotification,
@@ -120,7 +123,7 @@ var verbs = sortedSet([]Verb{
 	VerbHidden, VerbShown, VerbReordered, VerbImported, VerbExported, VerbPreviewed, VerbSkipped,
 	VerbRestored, VerbRetried, VerbDiscarded, VerbApplied, VerbAccepted, VerbDismissed, VerbPosted,
 	VerbCompleted, VerbReopened, VerbReset, VerbPaidOff, VerbCopied, VerbRemoved, VerbDenied, VerbSent,
-	VerbReceived,
+	VerbReceived, VerbAsked, VerbDecided,
 })
 
 func sortedSet[T ~string](s []T) []T {

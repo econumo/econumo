@@ -9,7 +9,7 @@ import { getSessionUserId, getToken } from '@/lib/storage'
 import type { AnsweredQueryResult } from './answers'
 import type { AppFrameHostProps } from './AppFrameHost'
 import { isShellOrigin, shellOrigins } from './protocol'
-import { useApp } from './queries'
+import { appGranted, appPermissions, useApp } from './queries'
 import { useSessionSnapshot } from '@/lib/sessionSnapshot'
 
 type PageRefusal = Parameters<AppFrameHostProps['onRefusal']>[0]
@@ -117,7 +117,7 @@ export function useAppView(appId: string): AppView {
 }
 
 export function appFrameKey(app: AppDto): string {
-  return JSON.stringify([app.id, app.origin, app.access, app.notifications, app.page, getToken()])
+  return JSON.stringify([app.id, app.origin, appPermissions(app), appGranted(app), app.page, getToken()])
 }
 
 // Whether the app's page shows the consent: the settings popup then has no

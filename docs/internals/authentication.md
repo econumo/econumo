@@ -8,8 +8,9 @@ is a different thing: `mcp-oauth-server.md`.
 - Opaque bearer tokens, stored as `hex(sha256(token))` in `access_tokens`. Kinds: `session`
   (sliding 30 days, touched at most every 5 minutes), `personal` (PAT, fixed optional expiry,
   shown once), `oauth` (MCP OAuth server). Scopes: `full`, `ingest` (PAT that may only call
-  `/api/v1/import/ingest-*`), `mcp`, `read`, `write` (OAuth only, embedded apps, never a
-  personal token). There is no token refresh for sessions.
+  `/api/v1/import/ingest-*`), `mcp`, `read` (OAuth redirect flow), `app` (OAuth, embedded
+  apps; what it reaches is the approval's granted permissions, see `embedded-apps.md`); the
+  OAuth ones are never a personal token's. There is no token refresh for sessions.
 - The `user` feature owns authentication; the middleware seam is
   `middleware.TokenAuthenticator`.
 - **Revocation**: `update-password` rotates the credential and revokes the OTHER sessions,

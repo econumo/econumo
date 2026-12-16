@@ -213,6 +213,9 @@ func NewHarness(t *testing.T, db *dbtest.DB, opts ...HarnessOption) *Harness {
 		seams.WebPushKey = key
 		SeedWebPushTokens(t, db)
 	}
+	if hc.appAI {
+		seams.AppAsker, seams.AppDecider = stubAI{}, stubAI{}
+	}
 	var handler http.Handler
 	var recorder *appaudit.Recorder
 	if hc.audit {
@@ -245,9 +248,9 @@ var ParityBot = telegram.Bot{ID: 4242, Username: "econumo_parity_bot"}
 const ParityVAPIDKey = "-Q_7RehgXVaHR-WozSYI6QeALGdTDSqIBFqodhHUuug"
 
 type harnessConfig struct {
-	telegram, appsUserInstallOff, appsOff, audit, oauthServerOff, webPush, pendingShares, noPull bool
-	appCeiling                                                                                   int
-	clock                                                                                        time.Time
+	telegram, appsUserInstallOff, appsOff, audit, oauthServerOff, webPush, pendingShares, noPull, appAI bool
+	appCeiling                                                                                          int
+	clock                                                                                               time.Time
 }
 
 // HarnessOption adjusts what NewHarness builds for one scenario.
@@ -300,6 +303,10 @@ func WithPendingShares() HarnessOption { return func(c *harnessConfig) { c.pendi
 // sessions still derive from ClockTime, so t must stay within the sessions'
 // lifetime.
 func WithClock(t time.Time) HarnessOption { return func(c *harnessConfig) { c.clock = t } }
+
+// WithAppAI gives the app AI routes stubAI as their provider, with reply
+// schemas on.
+func WithAppAI() HarnessOption { return func(c *harnessConfig) { c.appAI = true } }
 
 // WithoutPullProviders switches SimpleFIN and every bridge off.
 func WithoutPullProviders() HarnessOption { return func(c *harnessConfig) { c.noPull = true } }
@@ -477,12 +484,22 @@ func (h *Harness) Replay(t *testing.T, calls []Call) ([]int, [][]byte) {
 			tok = IngestToken
 		case "read":
 			tok = ReadToken
-		case "appwrite":
-			tok = AppWriteToken
+		case "app":
+			tok = AppToken
+		case "appread":
+			tok = AppReadToken
+		case "appusers":
+			tok = AppUsersToken
+		case "appredirectread":
+			tok = AppRedirectReadToken
 		case "fullpat":
 			tok = FullPATToken
 		case "appnotify":
 			tok = AppNotifyToken
+		case "appai":
+			tok = AppAIToken
+		case "appreadonly":
+			tok = AppReadonlyToken
 		case "owner2":
 			tok = OwnerToken2
 		case "pat":

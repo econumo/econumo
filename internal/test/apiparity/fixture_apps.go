@@ -30,22 +30,23 @@ const (
 	AppOwnerApprovalID    = "e3000000-0000-0000-0000-000000000001"
 	AppReadonlyApprovalID = "e3000000-0000-0000-0000-000000000002"
 
-	// The owner's write grant on the approved Notes app and its access token.
-	AppWriteGrantID = "e2000000-0000-0000-0000-000000000002"
-	AppWriteToken   = "eco_oat_owner-app-write-token-000000000000000000000"
-	AppWriteTokenID = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
+	// The owner's app grant on the approved Notes app (read write import) and
+	// its access token.
+	AppGrantID = "e2000000-0000-0000-0000-000000000002"
+	AppToken   = "eco_oat_owner-app-write-token-000000000000000000000"
+	AppTokenID = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
 
 	// The same for the readonly user, whose writes still get the 402.
-	AppReadonlyWriteGrantID = "e2000000-0000-0000-0000-000000000003"
-	AppReadonlyWriteToken   = "eco_oat_readonly-app-write-token-000000000000000000"
-	AppReadonlyWriteTokenID = "cccccccc-cccc-cccc-cccc-cccccccccccc"
+	AppReadonlyGrantID = "e2000000-0000-0000-0000-000000000003"
+	AppReadonlyToken   = "eco_oat_readonly-app-write-token-000000000000000000"
+	AppReadonlyTokenID = "cccccccc-cccc-cccc-cccc-cccccccccccc"
 
 	// An mcp-scope OAuth access token of the owner on the base seed's grant
 	// (client "Claude"), for the scenarios that record MCP tool calls.
 	MCPToken   = "eco_oat_owner-mcp-token-000000000000000000000000000"
 	MCPTokenID = "dddddddd-dddd-dddd-dddd-dddddddddddd"
 
-	// The owner's acknowledged approval of Alerts, its read grant and access token.
+	// The owner's approval of Alerts granting notifications, its app grant and access token.
 	AppAlertsOwnerApprovalID = "e3000000-0000-0000-0000-000000000003"
 	AppNotifyGrantID         = "e2000000-0000-0000-0000-000000000004"
 	AppNotifyToken           = "eco_oat_owner-app-notify-token-00000000000000000000"
@@ -53,6 +54,39 @@ const (
 
 	// An owner account in no budget: the account an app would add to share it.
 	AppOwnerPrivateAccount = "a0000000-0000-0000-0000-000000000003"
+
+	// The operator's Reader app, whose manifest asks for read only: the owner's
+	// approval, app grant and access token.
+	AppReaderClientID   = "e1000000-0000-0000-0000-000000000005"
+	AppReaderOrigin     = "https://reader.example.test"
+	AppReaderApprovalID = "e3000000-0000-0000-0000-000000000004"
+	AppReadGrantID      = "e2000000-0000-0000-0000-000000000005"
+	AppReadToken        = "eco_oat_owner-app-read-token-0000000000000000000000"
+	AppReadTokenID      = "e5000000-0000-0000-0000-000000000001"
+
+	// The operator's Lists app, whose manifest asks for users alone: the
+	// owner's approval, its app grant and access token.
+	AppUsersClientID   = "e1000000-0000-0000-0000-000000000007"
+	AppUsersOrigin     = "https://lists.example.test"
+	AppUsersApprovalID = "e3000000-0000-0000-0000-000000000006"
+	AppUsersGrantID    = "e2000000-0000-0000-0000-000000000008"
+	AppUsersToken      = "eco_oat_owner-app-users-token-000000000000000000000"
+	AppUsersTokenID    = "e5000000-0000-0000-0000-000000000004"
+
+	// The operator's Assistant app, whose manifest asks for read and ai: the
+	// owner's approval granting both, its app grant and access token.
+	AppAIClientID   = "e1000000-0000-0000-0000-000000000006"
+	AppAIOrigin     = "https://assistant.example.test"
+	AppAIApprovalID = "e3000000-0000-0000-0000-000000000005"
+	AppAIGrantID    = "e2000000-0000-0000-0000-000000000007"
+	AppAIToken      = "eco_oat_owner-app-ai-token-000000000000000000000000"
+	AppAITokenID    = "e5000000-0000-0000-0000-000000000003"
+
+	// A redirect-flow read grant of the owner on the embeddable Notes client
+	// (no approval) and its access token.
+	AppRedirectReadGrantID = "e2000000-0000-0000-0000-000000000006"
+	AppRedirectReadToken   = "eco_oat_owner-notes-redirect-read-token-00000000000"
+	AppRedirectReadTokenID = "e5000000-0000-0000-0000-000000000002"
 )
 
 var appNotesLogo = &model.AppLogo{Type: model.AppLogoPNG, Data: append([]byte("\x89PNG\r\n\x1a\n"), bytes.Repeat([]byte{0}, 59)...)}
@@ -65,12 +99,12 @@ func (stubManifestFetcher) FetchManifest(_ context.Context, origin string, _ app
 	switch origin {
 	case AppCalendarOrigin:
 		return model.FetchedApp{Origin: origin, Manifest: model.AppManifest{Version: 1, Name: "Calendar",
-			Description: "Bills by date", Access: model.TokenScopeRead, Page: "/"}}, nil
+			Description: "Bills by date", Permissions: []string{"read"}, Page: "/"}}, nil
 	case AppBrokenOrigin:
 		return model.FetchedApp{}, appauthserver.ErrManifestInvalid
 	case AppForeignOrigin:
 		return model.FetchedApp{Origin: origin, Manifest: model.AppManifest{Version: 1, Name: "Foreign",
-			Access: model.TokenScopeRead, Page: "/", Issuers: []string{AppOtherIssuer}}}, nil
+			Permissions: []string{"read"}, Page: "/", Issuers: []string{AppOtherIssuer}}}, nil
 	}
 	return model.FetchedApp{}, appauthserver.ErrManifestUnavailable
 }
@@ -89,7 +123,7 @@ func SeedEmbeddedApp(t *testing.T, h *Harness) {
 	checked := ClockTime
 	app := model.OAuthClientApp{Origin: AppNotesOrigin, HasLogo: true, FetchedAt: ClockTime, CheckedAt: &checked,
 		Manifest: model.AppManifest{Version: 1, Name: "Notes", Names: map[string]string{"ru": "Заметки"},
-			Description: "Shared notes", Access: model.TokenScopeWrite, Page: "/"}}
+			Description: "Shared notes", Permissions: []string{"read", "write", "import"}, Page: "/"}}
 	if _, err := repo.SetClientApp(ctx, id, app, appNotesLogo, false); err != nil {
 		t.Fatal(err)
 	}
@@ -108,26 +142,27 @@ func SeedNotifyingApp(t *testing.T, h *Harness) {
 	}
 	checked := ClockTime
 	app := model.OAuthClientApp{Origin: AppAlertsOrigin, FetchedAt: ClockTime, CheckedAt: &checked,
-		Manifest: model.AppManifest{Version: 1, Name: "Alerts", Description: "Bill reminders", Access: model.TokenScopeRead,
-			Page: "/", Notifications: true}}
+		Manifest: model.AppManifest{Version: 1, Name: "Alerts", Description: "Bill reminders", Permissions: []string{"read", "notifications"},
+			Page: "/"}}
 	if _, err := repo.SetClientApp(ctx, id, app, nil, false); err != nil {
 		t.Fatal(err)
 	}
 }
 
-// SeedApprovedNotifyingApp adds the Alerts app approved by the owner with the
-// acknowledgement, an unrevoked read grant of it and AppNotifyToken.
+// SeedApprovedNotifyingApp adds the Alerts app approved by the owner with
+// notifications granted, an unrevoked app grant of that approval and
+// AppNotifyToken.
 func SeedApprovedNotifyingApp(t *testing.T, h *Harness) {
 	t.Helper()
 	SeedNotifyingApp(t, h)
 	f := fixture.New(t, h.db)
 	f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: OwnerID, ClientID: AppAlertsClientID, Origin: AppAlertsOrigin,
-		Access: string(model.TokenScopeRead), Notifications: true, ApprovalID: AppAlertsOwnerApprovalID})
+		Requested: "notifications read", ApprovalID: AppAlertsOwnerApprovalID})
 	f.OAuthGrant(fixture.OAuthGrant{ID: AppNotifyGrantID, UserID: OwnerID, ClientID: AppAlertsClientID,
-		RefreshHash: "seeded-refresh-" + AppNotifyGrantID, Scope: string(model.TokenScopeRead)})
+		RefreshHash: "seeded-refresh-" + AppNotifyGrantID, Scope: string(model.TokenScopeApp), ApprovalID: AppAlertsOwnerApprovalID})
 	exp := ClockTime.AddDate(1, 0, 0)
 	f.AccessToken(fixture.AccessToken{ID: AppNotifyTokenID, UserID: OwnerID, Kind: model.TokenKindOAuth,
-		TokenHash: appuser.HashAccessToken(AppNotifyToken), Name: "Alerts", Scope: string(model.TokenScopeRead),
+		TokenHash: appuser.HashAccessToken(AppNotifyToken), Name: "Alerts", Scope: string(model.TokenScopeApp),
 		ExpiresAt: &exp, GrantID: AppNotifyGrantID})
 }
 
@@ -140,14 +175,14 @@ func seedAlertsNotice(t *testing.T, h *Harness) {
 		ApprovalID: AppAlertsOwnerApprovalID, FirstSeenAt: ClockTime, ExpiresAt: ClockTime.AddDate(0, 0, 7)})
 }
 
-// SeedExcludedAppWriteTokens is SeedAppWriteTokens after a refresh made the
+// SeedExcludedAppTokens is SeedAppTokens after a refresh made the
 // Notes manifest list only another Econumo server.
-func SeedExcludedAppWriteTokens(t *testing.T, h *Harness) {
+func SeedExcludedAppTokens(t *testing.T, h *Harness) {
 	t.Helper()
-	SeedAppWriteTokens(t, h)
+	SeedAppTokens(t, h)
 	checked := ClockTime
 	app := model.OAuthClientApp{Origin: AppNotesOrigin, HasLogo: true, FetchedAt: ClockTime, CheckedAt: &checked,
-		Manifest: model.AppManifest{Version: 1, Name: "Notes", Description: "Shared notes", Access: model.TokenScopeWrite,
+		Manifest: model.AppManifest{Version: 1, Name: "Notes", Description: "Shared notes", Permissions: []string{"read", "write", "import"},
 			Page: "/", Issuers: []string{AppOtherIssuer}}}
 	repo := authserverrepo.NewRepo(h.db.Engine, h.db.TX)
 	if _, err := repo.SetClientApp(context.Background(), vo.MustParseId(AppGlobalClientID), app, nil, true); err != nil {
@@ -163,25 +198,26 @@ func SeedApprovedEmbeddedApp(t *testing.T, h *Harness) {
 	f := fixture.New(t, h.db)
 	for _, in := range [][2]string{{OwnerID, AppOwnerApprovalID}, {ReadonlyID, AppReadonlyApprovalID}} {
 		f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: in[0], ClientID: AppGlobalClientID, Origin: AppNotesOrigin,
-			Access: string(model.TokenScopeWrite), ApprovalID: in[1]})
+			Requested: "import read write", ApprovalID: in[1]})
 	}
 }
 
-// SeedAppWriteTokens adds the approved Notes app, a write grant and token on it
-// for the owner and for the readonly user, and an owner account in no budget.
-func SeedAppWriteTokens(t *testing.T, h *Harness) {
+// SeedAppTokens adds the approved Notes app, an app grant of each approval and
+// its token for the owner and for the readonly user, and an owner account in no
+// budget.
+func SeedAppTokens(t *testing.T, h *Harness) {
 	t.Helper()
 	SeedApprovedEmbeddedApp(t, h)
 	f := fixture.New(t, h.db)
 	exp := ClockTime.AddDate(1, 0, 0)
-	for _, g := range []struct{ user, grant, token, tokenID string }{
-		{OwnerID, AppWriteGrantID, AppWriteToken, AppWriteTokenID},
-		{ReadonlyID, AppReadonlyWriteGrantID, AppReadonlyWriteToken, AppReadonlyWriteTokenID},
+	for _, g := range []struct{ user, approval, grant, token, tokenID string }{
+		{OwnerID, AppOwnerApprovalID, AppGrantID, AppToken, AppTokenID},
+		{ReadonlyID, AppReadonlyApprovalID, AppReadonlyGrantID, AppReadonlyToken, AppReadonlyTokenID},
 	} {
 		f.OAuthGrant(fixture.OAuthGrant{ID: g.grant, UserID: g.user, ClientID: AppGlobalClientID,
-			RefreshHash: "seeded-refresh-" + g.grant, Scope: string(model.TokenScopeWrite)})
+			RefreshHash: "seeded-refresh-" + g.grant, Scope: string(model.TokenScopeApp), ApprovalID: g.approval})
 		f.AccessToken(fixture.AccessToken{ID: g.tokenID, UserID: g.user, Kind: model.TokenKindOAuth,
-			TokenHash: appuser.HashAccessToken(g.token), Name: "Notes", Scope: string(model.TokenScopeWrite),
+			TokenHash: appuser.HashAccessToken(g.token), Name: "Notes", Scope: string(model.TokenScopeApp),
 			ExpiresAt: &exp, GrantID: g.grant})
 	}
 	f.Account(fixture.Account{ID: AppOwnerPrivateAccount, UserID: OwnerID, CurrencyID: USD, Name: "Private"})
@@ -197,4 +233,103 @@ func SeedMCPToken(t *testing.T, h *Harness) {
 	fixture.New(t, h.db).AccessToken(fixture.AccessToken{ID: MCPTokenID, UserID: OwnerID, Kind: model.TokenKindOAuth,
 		TokenHash: appuser.HashAccessToken(MCPToken), Name: "Claude", Scope: string(model.TokenScopeMCP),
 		ExpiresAt: &exp, GrantID: OAuthGrantID})
+}
+
+// SeedAppReadToken adds the operator's Reader app (read only), approved by the
+// owner, with AppReadToken on an app grant of that approval.
+func SeedAppReadToken(t *testing.T, h *Harness) {
+	t.Helper()
+	ctx := context.Background()
+	repo := authserverrepo.NewRepo(h.db.Engine, h.db.TX)
+	id := vo.MustParseId(AppReaderClientID)
+	if err := repo.InsertClient(ctx, &model.OAuthClient{ID: id, Name: "Reader", RedirectURIs: []string{AppReaderOrigin},
+		CreatedAt: ClockTime, IsGlobal: true}); err != nil {
+		t.Fatal(err)
+	}
+	checked := ClockTime
+	app := model.OAuthClientApp{Origin: AppReaderOrigin, FetchedAt: ClockTime, CheckedAt: &checked,
+		Manifest: model.AppManifest{Version: 1, Name: "Reader", Description: "Monthly digest", Permissions: []string{"read"}, Page: "/"}}
+	if _, err := repo.SetClientApp(ctx, id, app, nil, false); err != nil {
+		t.Fatal(err)
+	}
+	f := fixture.New(t, h.db)
+	f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: OwnerID, ClientID: AppReaderClientID, Origin: AppReaderOrigin,
+		Requested: "read", ApprovalID: AppReaderApprovalID})
+	f.OAuthGrant(fixture.OAuthGrant{ID: AppReadGrantID, UserID: OwnerID, ClientID: AppReaderClientID,
+		RefreshHash: "seeded-refresh-" + AppReadGrantID, Scope: string(model.TokenScopeApp), ApprovalID: AppReaderApprovalID})
+	exp := ClockTime.AddDate(1, 0, 0)
+	f.AccessToken(fixture.AccessToken{ID: AppReadTokenID, UserID: OwnerID, Kind: model.TokenKindOAuth,
+		TokenHash: appuser.HashAccessToken(AppReadToken), Name: "Reader", Scope: string(model.TokenScopeApp),
+		ExpiresAt: &exp, GrantID: AppReadGrantID})
+}
+
+// SeedAppUsersToken adds the operator's Lists app (users only), approved by the
+// owner, with AppUsersToken on an app grant of that approval.
+func SeedAppUsersToken(t *testing.T, h *Harness) {
+	t.Helper()
+	ctx := context.Background()
+	repo := authserverrepo.NewRepo(h.db.Engine, h.db.TX)
+	id := vo.MustParseId(AppUsersClientID)
+	if err := repo.InsertClient(ctx, &model.OAuthClient{ID: id, Name: "Lists", RedirectURIs: []string{AppUsersOrigin},
+		CreatedAt: ClockTime, IsGlobal: true}); err != nil {
+		t.Fatal(err)
+	}
+	checked := ClockTime
+	app := model.OAuthClientApp{Origin: AppUsersOrigin, FetchedAt: ClockTime, CheckedAt: &checked,
+		Manifest: model.AppManifest{Version: 1, Name: "Lists", Description: "Shared lists", Permissions: []string{"users"}, Page: "/"}}
+	if _, err := repo.SetClientApp(ctx, id, app, nil, false); err != nil {
+		t.Fatal(err)
+	}
+	f := fixture.New(t, h.db)
+	f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: OwnerID, ClientID: AppUsersClientID, Origin: AppUsersOrigin,
+		Requested: "users", ApprovalID: AppUsersApprovalID})
+	f.OAuthGrant(fixture.OAuthGrant{ID: AppUsersGrantID, UserID: OwnerID, ClientID: AppUsersClientID,
+		RefreshHash: "seeded-refresh-" + AppUsersGrantID, Scope: string(model.TokenScopeApp), ApprovalID: AppUsersApprovalID})
+	exp := ClockTime.AddDate(1, 0, 0)
+	f.AccessToken(fixture.AccessToken{ID: AppUsersTokenID, UserID: OwnerID, Kind: model.TokenKindOAuth,
+		TokenHash: appuser.HashAccessToken(AppUsersToken), Name: "Lists", Scope: string(model.TokenScopeApp),
+		ExpiresAt: &exp, GrantID: AppUsersGrantID})
+}
+
+// SeedAppRedirectReadToken is SeedAppTokens plus AppRedirectReadToken: a
+// redirect-flow read grant of the owner on the same embeddable Notes client.
+func SeedAppRedirectReadToken(t *testing.T, h *Harness) {
+	t.Helper()
+	SeedAppTokens(t, h)
+	f := fixture.New(t, h.db)
+	f.OAuthGrant(fixture.OAuthGrant{ID: AppRedirectReadGrantID, UserID: OwnerID, ClientID: AppGlobalClientID,
+		RefreshHash: "seeded-refresh-" + AppRedirectReadGrantID, Scope: string(model.TokenScopeRead)})
+	exp := ClockTime.AddDate(1, 0, 0)
+	f.AccessToken(fixture.AccessToken{ID: AppRedirectReadTokenID, UserID: OwnerID, Kind: model.TokenKindOAuth,
+		TokenHash: appuser.HashAccessToken(AppRedirectReadToken), Name: "Notes", Scope: string(model.TokenScopeRead),
+		ExpiresAt: &exp, GrantID: AppRedirectReadGrantID})
+}
+
+// SeedApprovedAIApp adds the operator's global Assistant app (read, ai),
+// approved by the owner with ai granted, with AppAIToken on an app grant of
+// that approval.
+func SeedApprovedAIApp(t *testing.T, h *Harness) {
+	t.Helper()
+	ctx := context.Background()
+	repo := authserverrepo.NewRepo(h.db.Engine, h.db.TX)
+	id := vo.MustParseId(AppAIClientID)
+	if err := repo.InsertClient(ctx, &model.OAuthClient{ID: id, Name: "Assistant", RedirectURIs: []string{AppAIOrigin},
+		CreatedAt: ClockTime, IsGlobal: true}); err != nil {
+		t.Fatal(err)
+	}
+	checked := ClockTime
+	app := model.OAuthClientApp{Origin: AppAIOrigin, FetchedAt: ClockTime, CheckedAt: &checked,
+		Manifest: model.AppManifest{Version: 1, Name: "Assistant", Description: "Answers about spending", Permissions: []string{"read", "ai"}, Page: "/"}}
+	if _, err := repo.SetClientApp(ctx, id, app, nil, false); err != nil {
+		t.Fatal(err)
+	}
+	f := fixture.New(t, h.db)
+	f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: OwnerID, ClientID: AppAIClientID, Origin: AppAIOrigin,
+		Requested: "ai read", ApprovalID: AppAIApprovalID})
+	f.OAuthGrant(fixture.OAuthGrant{ID: AppAIGrantID, UserID: OwnerID, ClientID: AppAIClientID,
+		RefreshHash: "seeded-refresh-" + AppAIGrantID, Scope: string(model.TokenScopeApp), ApprovalID: AppAIApprovalID})
+	exp := ClockTime.AddDate(1, 0, 0)
+	f.AccessToken(fixture.AccessToken{ID: AppAITokenID, UserID: OwnerID, Kind: model.TokenKindOAuth,
+		TokenHash: appuser.HashAccessToken(AppAIToken), Name: "Assistant", Scope: string(model.TokenScopeApp),
+		ExpiresAt: &exp, GrantID: AppAIGrantID})
 }

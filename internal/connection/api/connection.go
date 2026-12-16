@@ -1,11 +1,14 @@
 package api
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/vo"
 	"github.com/econumo/econumo/internal/web/apidoc"
 	"github.com/econumo/econumo/internal/web/endpoint"
+	"github.com/econumo/econumo/internal/web/middleware"
 )
 
 var _ = apidoc.JsonResponseError{}
@@ -14,7 +17,7 @@ var _ = model.GetConnectionListResult{}
 // GetConnectionList handles GET /api/v1/connection/get-connection-list (auth).
 //
 // @Summary     List connections
-// @Description Returns the user's connected users, each with the accounts shared between them.
+// @Description Returns the user's connected users, each with the accounts shared between them (none for an app granted "users" without "read").
 // @Tags        Connection
 // @Produce     json
 // @Success     200 {object} apidoc.JsonResponseOk{data=model.GetConnectionListResult}
@@ -23,7 +26,16 @@ var _ = model.GetConnectionListResult{}
 // @Security    Bearer
 // @Router      /api/v1/connection/get-connection-list [get]
 func (h *Handlers) GetConnectionList(w http.ResponseWriter, r *http.Request) {
-	endpoint.HandleNoBody(w, r, h.svc.GetConnectionList)
+	endpoint.HandleNoBody(w, r, func(ctx context.Context, userID vo.Id) (*model.GetConnectionListResult, error) {
+		res, err := h.svc.GetConnectionList(ctx, userID)
+		if err != nil || !middleware.NoFinancialReadFromCtx(ctx) {
+			return res, err
+		}
+		for i := range res.Items {
+			res.Items[i].SharedAccounts = []model.AccountAccessResult{}
+		}
+		return res, nil
+	})
 }
 
 // GenerateInvite handles POST /api/v1/connection/generate-invite (auth).

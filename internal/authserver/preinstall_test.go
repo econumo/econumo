@@ -15,12 +15,16 @@ import (
 // notifications and installs it for everyone.
 func (a appsFixture) preinstalledNotes(t *testing.T, asks, grant bool) vo.Id {
 	t.Helper()
-	a.f.serve(notesOrigin, notesManifest("Notes", model.TokenScopeWrite, asks), appLogo)
+	a.f.serve(notesOrigin, notesManifest("Notes", true, asks), appLogo)
 	c, _, err := a.s.RegisterEmbeddableApp(ctx, "Notes", notesOrigin, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.s.PreinstallApp(ctx, c.ID, grant); err != nil {
+	var perms []model.Permission
+	if grant {
+		perms = notificationsGrant
+	}
+	if _, err := a.s.PreinstallApp(ctx, c.ID, perms); err != nil {
 		t.Fatal(err)
 	}
 	return c.ID
@@ -57,7 +61,7 @@ func TestPreinstall_OpensWithoutConsentForEveryUser(t *testing.T) {
 	notes := a.preinstalledNotes(t, false, false)
 
 	v := a.viewOf(t, a.user, notes)
-	if v == nil || !v.IsInstalled || !v.IsApproved || !v.ApprovedByOperator || v.NotificationsGranted {
+	if v == nil || !v.IsInstalled || !v.IsApproved || !v.ApprovedByOperator || grantsNotifications(v) {
 		t.Fatalf("view = %+v", v)
 	}
 	if a.install(t, a.user, notes) != nil {
@@ -69,12 +73,12 @@ func TestPreinstall_OpensWithoutConsentForEveryUser(t *testing.T) {
 		t.Fatalf("first launch: %v", err)
 	}
 	in := a.install(t, a.user, notes)
-	if in == nil || in.State != model.AppInstallApproved || !in.ApprovedByOperator || in.OperatorNotificationsRequested ||
-		*in.Approved != (model.AppPermissions{Origin: notesOrigin, Access: model.TokenScopeWrite}) {
+	if in == nil || in.State != model.AppInstallApproved || !in.ApprovedByOperator || in.Granted != "import read write" ||
+		*in.Approved != (model.AppPermissions{Origin: notesOrigin, Requested: "import read write"}) {
 		t.Fatalf("materialized install = %+v", in)
 	}
 	tr, err := exchangeApp(a.s, notes, notesOrigin, code.Code)
-	if err != nil || tr.Scope != "write" {
+	if err != nil || tr.Scope != "app" {
 		t.Fatalf("exchange = %+v %v", tr, err)
 	}
 	if a.issueFor(a.user, notes) != nil || a.install(t, a.user, notes).ApprovalID.String() != in.ApprovalID.String() {
@@ -97,7 +101,7 @@ func TestPreinstall_NotificationsWithheldOrGranted(t *testing.T) {
 	switches := model.SetAppNotificationsRequest{ID: notes.String(), Send: &on, Dot: &on}
 
 	v := a.viewOf(t, a.user, notes)
-	if !v.IsApproved || !v.Notifications || v.NotificationsGranted {
+	if !v.IsApproved || !asksNotifications(v) || grantsNotifications(v) {
 		t.Fatalf("withheld view = %+v", v)
 	}
 	if _, err := a.s.SetAppNotifySwitches(ctx, a.user, session, switches); !hasCode(err, errs.CodeAuthServerAppNotificationsNotApproved) {
@@ -108,10 +112,10 @@ func TestPreinstall_NotificationsWithheldOrGranted(t *testing.T) {
 		t.Fatalf("withheld notifications must still open the app: %v", err)
 	}
 	withheld := a.install(t, a.user, notes)
-	if withheld.Approved.Notifications || !withheld.OperatorNotificationsRequested {
+	if withheld.Granted != "import read write" || withheld.Approved.Requested != "import notifications read write" {
 		t.Fatalf("withheld install = %+v", withheld)
 	}
-	if tr, err := exchangeApp(a.s, notes, notesOrigin, code.Code); err != nil || tr.Scope != "write" {
+	if tr, err := exchangeApp(a.s, notes, notesOrigin, code.Code); err != nil || tr.Scope != "app" {
 		t.Fatalf("exchange = %+v %v", tr, err)
 	}
 	grants, err := a.s.repo.ListUnrevokedGrants(ctx, a.user)
@@ -126,43 +130,43 @@ func TestPreinstall_NotificationsWithheldOrGranted(t *testing.T) {
 	}
 
 	// The user's own acknowledged consent replaces the operator's approval.
-	ack := model.ApproveAppRequest{ID: notes.String(), Origin: notesOrigin, Access: "write", Notifications: true, NotificationsAcknowledged: true}
+	ack := model.ApproveAppRequest{ID: notes.String(), Origin: notesOrigin, Permissions: []string{"read", "write", "import", "notifications"}, Grant: []string{"notifications"}}
 	if _, err := a.s.ApproveApp(ctx, a.user, session, ack); err != nil {
 		t.Fatal(err)
 	}
 	own := a.install(t, a.user, notes)
-	if own.ApprovedByOperator || own.OperatorNotificationsRequested || !own.Approved.Notifications || own.ApprovalID.Equal(*withheld.ApprovalID) {
+	if own.ApprovedByOperator || !own.Granted.Has(model.PermissionNotifications) || own.ApprovalID.Equal(*withheld.ApprovalID) {
 		t.Fatalf("the user's own approval = %+v", own)
 	}
 	if _, err := a.s.SetAppNotifySwitches(ctx, a.user, session, switches); err != nil {
 		t.Fatalf("switches after the user's own consent: %v", err)
 	}
-	if v := a.viewOf(t, a.user, notes); !v.IsApproved || v.ApprovedByOperator || !v.NotificationsGranted {
+	if v := a.viewOf(t, a.user, notes); !v.IsApproved || v.ApprovedByOperator || !grantsNotifications(v) {
 		t.Fatalf("view after the user's own consent = %+v", v)
 	}
 
-	if _, err := a.s.PreinstallApp(ctx, notes, true); err != nil {
+	if _, err := a.s.PreinstallApp(ctx, notes, notificationsGrant); err != nil {
 		t.Fatal(err)
 	}
 	other := newUser(t, a.db, fixture.User{})
-	if v := a.viewOf(t, other, notes); !v.IsApproved || !v.NotificationsGranted {
+	if v := a.viewOf(t, other, notes); !v.IsApproved || !grantsNotifications(v) {
 		t.Fatalf("granted view = %+v", v)
 	}
 	// The settings popup may be the first thing the user opens.
 	if _, err := a.s.SetAppNotifySwitches(ctx, other, session, switches); err != nil {
 		t.Fatalf("switches with the grant: %v", err)
 	}
-	if in := a.install(t, other, notes); !in.ApprovedByOperator || !in.Approved.Notifications {
+	if in := a.install(t, other, notes); !in.ApprovedByOperator || !in.Granted.Has(model.PermissionNotifications) {
 		t.Fatalf("granted install = %+v", in)
 	}
 	third := newUser(t, a.db, fixture.User{})
 	if err := a.issueFor(third, notes); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.s.PreinstallApp(ctx, notes, false); err != nil {
+	if _, err := a.s.PreinstallApp(ctx, notes, nil); err != nil {
 		t.Fatal(err)
 	}
-	if v := a.viewOf(t, third, notes); !v.NotificationsGranted {
+	if v := a.viewOf(t, third, notes); !grantsNotifications(v) {
 		t.Fatal("a re-run is prospective: a materialized user keeps what they got")
 	}
 }
@@ -170,21 +174,21 @@ func TestPreinstall_NotificationsWithheldOrGranted(t *testing.T) {
 func TestPreinstall_Refusals(t *testing.T) {
 	a := newAppsFixture(t)
 	calendar := a.installCalendar(t, a.user)
-	if _, err := a.s.PreinstallApp(ctx, calendar, false); !errors.Is(err, ErrAppNotGlobal) {
+	if _, err := a.s.PreinstallApp(ctx, calendar, nil); !errors.Is(err, ErrAppNotGlobal) {
 		t.Fatalf("an app installed by address: %v", err)
 	}
 	plain, _, err := a.s.RegisterGlobalApp(ctx, "Claude", []string{"https://claude.example.test/cb"}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.s.PreinstallApp(ctx, plain.ID, false); !errors.Is(err, ErrAppNotEmbeddable) {
+	if _, err := a.s.PreinstallApp(ctx, plain.ID, nil); !errors.Is(err, ErrAppNotEmbeddable) {
 		t.Fatalf("a plain client: %v", err)
 	}
-	if _, err := a.s.PreinstallApp(ctx, vo.NewId(), false); err == nil {
+	if _, err := a.s.PreinstallApp(ctx, vo.NewId(), nil); err == nil {
 		t.Fatal("an unknown app")
 	}
 	notes := a.globalNotes(t)
-	if _, err := a.s.PreinstallApp(ctx, notes, true); !errors.Is(err, ErrPreinstallNotificationsNotRequested) {
+	if _, err := a.s.PreinstallApp(ctx, notes, notificationsGrant); !errors.Is(err, ErrPreinstallPermissionNotRequested) {
 		t.Fatalf("--notifications for a manifest that does not ask: %v", err)
 	}
 	if c, _ := a.s.repo.GetClient(ctx, notes); c.App.Preinstall != nil {
@@ -295,7 +299,7 @@ func TestPreinstall_ManifestChangeClearsAndRerunRestores(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	cosmetic := notesManifest("Notes and more", model.TokenScopeWrite, false)
+	cosmetic := notesManifest("Notes and more", true, false)
 	a.f.serve(notesOrigin, cosmetic, appLogo)
 	if _, err := a.s.RefreshApp(ctx, notes); err != nil {
 		t.Fatal(err)
@@ -304,7 +308,7 @@ func TestPreinstall_ManifestChangeClearsAndRerunRestores(t *testing.T) {
 		t.Fatal("a cosmetic refresh must keep the snapshot and the approvals")
 	}
 
-	a.f.serve(notesOrigin, notesManifest("Notes and more", model.TokenScopeWrite, true), appLogo)
+	a.f.serve(notesOrigin, notesManifest("Notes and more", true, true), appLogo)
 	if _, err := a.s.RefreshApp(ctx, notes); err != nil {
 		t.Fatal(err)
 	}
@@ -324,7 +328,7 @@ func TestPreinstall_ManifestChangeClearsAndRerunRestores(t *testing.T) {
 		}
 	}
 
-	if _, err := a.s.PreinstallApp(ctx, notes, true); err != nil {
+	if _, err := a.s.PreinstallApp(ctx, notes, notificationsGrant); err != nil {
 		t.Fatal(err)
 	}
 	for _, u := range []vo.Id{a.user, other} {
@@ -338,7 +342,7 @@ func TestPreinstall_SetAppURLWithNewPermissionsClears(t *testing.T) {
 	a := newAppsFixture(t)
 	notes := a.preinstalledNotes(t, false, false)
 	const moved = "https://notes2.example.test"
-	a.f.serve(moved, notesManifest("Notes", model.TokenScopeWrite, false), appLogo)
+	a.f.serve(moved, notesManifest("Notes", true, false), appLogo)
 	if _, err := a.s.SetAppURL(ctx, notes, moved); err != nil {
 		t.Fatal(err)
 	}
@@ -410,7 +414,7 @@ func TestPreinstall_ConcurrentFirstLaunches(t *testing.T) {
 	for i := range users {
 		users[i] = newUser(t, a.db, fixture.User{})
 	}
-	a.f.serve(notesOrigin, notesManifest("Notes", model.TokenScopeRead, false), appLogo)
+	a.f.serve(notesOrigin, notesManifest("Notes", false, false), appLogo)
 	var wg sync.WaitGroup
 	for _, u := range users {
 		wg.Go(func() { _ = a.issueFor(u, notes) })
@@ -434,7 +438,7 @@ func TestPreinstall_ConcurrentFirstLaunches(t *testing.T) {
 	if c.App.Preinstall != nil {
 		t.Fatal("the permission change must leave no snapshot")
 	}
-	perms := c.App.Manifest.Permissions(c.App.Origin)
+	perms := c.App.Manifest.Asks(c.App.Origin)
 	for i, u := range users {
 		in := a.install(t, u, notes)
 		if i == 0 {

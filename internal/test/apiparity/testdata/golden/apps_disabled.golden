@@ -19,10 +19,10 @@
 == set-app-order POST /api/v1/apps/set-app-order [owner] -> 200
 {"success":true,"message":"","data":{}}
 
-== err:app-token-data-route GET /api/v1/account/get-account-list [appwrite] -> 401
+== err:app-token-data-route GET /api/v1/account/get-account-list [app] -> 401
 {"success":false,"message":"Invalid access token","code":0,"errors":{}}
 
-== err:set-app-launcher POST /api/v1/apps/set-app-launcher [appwrite] -> 401
+== err:set-app-launcher POST /api/v1/apps/set-app-launcher [app] -> 401
 {"success":false,"message":"Invalid access token","code":0,"errors":{}}
 
 == get-app-notification-list GET /api/v1/apps/get-app-notification-list [owner] -> 200

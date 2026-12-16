@@ -315,7 +315,7 @@ func TestAuthenticate_PrincipalCarriesGrantID(t *testing.T) {
 	grant := vo.NewId()
 	tok := &model.AccessToken{
 		ID: vo.NewId(), UserID: uid, Kind: model.TokenKindOAuth, TokenHash: appuser.HashAccessToken("eco_oat_grant"),
-		Scope: model.TokenScopeWrite, CreatedAt: authT0, LastUsedAt: authT0, ExpiresAt: &exp, GrantID: &grant,
+		Scope: model.TokenScopeApp, CreatedAt: authT0, LastUsedAt: authT0, ExpiresAt: &exp, GrantID: &grant,
 	}
 	if n, err := tokens.InsertOAuthIfGeneration(context.Background(), tok, 0); err != nil || n != 1 {
 		t.Fatalf("seed oauth token: %d %v", n, err)
@@ -324,7 +324,7 @@ func TestAuthenticate_PrincipalCarriesGrantID(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Authenticate: %v", err)
 	}
-	if p.GrantID == nil || !p.GrantID.Equal(grant) || p.ClientID != nil || p.AppOrigin != "" || p.Scope != model.TokenScopeWrite {
+	if p.GrantID == nil || !p.GrantID.Equal(grant) || p.ClientID != nil || p.AppOrigin != "" || p.Scope != model.TokenScopeApp {
 		t.Fatalf("principal = %+v", p)
 	}
 }

@@ -48,13 +48,14 @@ type DecisionRequest struct {
 // Answer is the provider's answer to one question. A refusal, a missing answer
 // or an unexpected type means "not answered", never a verdict. Probabilities
 // holds a choice answer's probability per option key, when the provider sent
-// them.
+// them. HasNoul tells a noul answer of 0 from one without a noul value.
 type Answer struct {
 	Type          string             `json:"type"`
 	Noul          float64            `json:"noul"`
 	Choice        string             `json:"choice"`
 	Confidence    float64            `json:"confidence"`
 	Probabilities map[string]float64 `json:"probabilities,omitempty"`
+	HasNoul       bool               `json:"-"`
 }
 
 // UnmarshalJSON reads probabilities on their own: an unreadable probabilities
@@ -64,12 +65,19 @@ func (a *Answer) UnmarshalJSON(raw []byte) error {
 	var v struct {
 		plain
 		Probabilities json.RawMessage `json:"probabilities"`
+		Noul          json.RawMessage `json:"noul"`
 	}
 	if err := json.Unmarshal(raw, &v); err != nil {
 		return err
 	}
 	*a = Answer(v.plain)
 	a.Probabilities = nil
+	if len(v.Noul) > 0 && string(v.Noul) != "null" {
+		if err := json.Unmarshal(v.Noul, &a.Noul); err != nil {
+			return err
+		}
+		a.HasNoul = true
+	}
 	var probs map[string]float64
 	if len(v.Probabilities) > 0 && json.Unmarshal(v.Probabilities, &probs) == nil && len(probs) > 0 {
 		a.Probabilities = probs

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/econumo/econumo/internal/infra/storage/backend"
@@ -805,16 +806,17 @@ func (b *Builder) OAuthClient(c OAuthClient) string {
 }
 
 // OAuthAppInstall seeds one oauth_app_installs row. State "" -> "approved",
-// which needs Origin, Access and ApprovalID.
+// which needs Origin and ApprovalID; Requested "" -> "read" and Granted "" ->
+// Requested on an approved row. Both are canonical sets ("import read write").
 type OAuthAppInstall struct {
-	UserID        string
-	ClientID      string
-	State         string
-	Origin        string
-	Access        string
-	Notifications bool
-	ApprovalID    string
-	LauncherText  string
+	UserID       string
+	ClientID     string
+	State        string
+	Origin       string
+	Requested    string
+	Granted      string
+	ApprovalID   string
+	LauncherText string
 	// Inverted so the zero value is the column default (both switches on).
 	NotifySendOff bool
 	NotifyDotOff  bool
@@ -830,21 +832,28 @@ func (b *Builder) OAuthAppInstall(in OAuthAppInstall) {
 	if state == "" {
 		state = "approved"
 	}
-	var approvedAt any
+	var approvedAt, requested, granted any
 	if state == "approved" {
 		approvedAt = now
+		if in.Requested == "" {
+			in.Requested = "read"
+		}
+		if in.Granted == "" {
+			in.Granted = in.Requested
+		}
+		requested, granted = in.Requested, in.Granted
 	}
 	var since any
 	switch {
 	case !in.NotifySendSince.IsZero():
 		since = in.NotifySendSince
-	case state == "approved" && in.Notifications:
+	case state == "approved" && strings.Contains(in.Granted, "notifications"):
 		since = time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
 	}
-	b.insert(`INSERT INTO oauth_app_installs (user_id, client_id, state, approved_origin, approved_access, approved_notifications,
+	b.insert(`INSERT INTO oauth_app_installs (user_id, client_id, state, approved_origin, requested_permissions, granted_permissions,
 		approval_id, approved_at, launcher_text, created_at, updated_at, notify_send, notify_dot, notify_send_since)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		in.UserID, in.ClientID, state, nullable(in.Origin), nullable(in.Access), in.Notifications,
+		in.UserID, in.ClientID, state, nullable(in.Origin), requested, granted,
 		nullable(in.ApprovalID), approvedAt, in.LauncherText, now, now, !in.NotifySendOff, !in.NotifyDotOff, since)
 }
 
@@ -856,6 +865,7 @@ type OAuthGrant struct {
 	ClientID    string
 	RefreshHash string
 	Scope       string // "" -> "mcp"
+	ApprovalID  string // "" -> NULL; set exactly when Scope is "app"
 }
 
 func (b *Builder) OAuthGrant(g OAuthGrant) string {
@@ -866,8 +876,8 @@ func (b *Builder) OAuthGrant(g OAuthGrant) string {
 	if scope == "" {
 		scope = "mcp"
 	}
-	b.insert(`INSERT INTO oauth_grants (id, user_id, client_id, refresh_token_hash, created_at, last_used_at, expires_at, scope) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		id, g.UserID, g.ClientID, g.RefreshHash, now, now, time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC), scope)
+	b.insert(`INSERT INTO oauth_grants (id, user_id, client_id, refresh_token_hash, created_at, last_used_at, expires_at, scope, approval_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		id, g.UserID, g.ClientID, g.RefreshHash, now, now, time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC), scope, nullable(g.ApprovalID))
 	return id
 }
 

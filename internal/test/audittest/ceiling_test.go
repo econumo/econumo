@@ -131,21 +131,21 @@ func requireActions(t *testing.T, label string, rs []row, action string, n int) 
 
 func TestCeiling_RESTFoldsOverflowIntoOneRow(t *testing.T) {
 	h, db := ceilingHarness(t, apiparity.WithAppCeiling(3))
-	apiparity.SeedAppWriteTokens(t, h)
+	apiparity.SeedAppTokens(t, h)
 
 	for i := range 3 {
-		if r := getAccounts(t, h, apiparity.AppWriteToken); r.status != 200 {
+		if r := getAccounts(t, h, apiparity.AppToken); r.status != 200 {
 			t.Fatalf("request %d: %d %s", i+1, r.status, r.body)
 		}
 	}
 	for i := range 5 {
-		require429(t, "over the ceiling #"+strconv.Itoa(i+1), getAccounts(t, h, apiparity.AppWriteToken))
+		require429(t, "over the ceiling #"+strconv.Itoa(i+1), getAccounts(t, h, apiparity.AppToken))
 	}
 
 	got := rows(t, h, db)
-	folded, others := splitRows(t, got, apiparity.AppWriteGrantID)
+	folded, others := splitRows(t, got, apiparity.AppGrantID)
 	requireActions(t, "admitted reads", others, "account/read/read/ok", 3)
-	requireFolded(t, folded, apiparity.AppWriteGrantID, 5)
+	requireFolded(t, folded, apiparity.AppGrantID, 5)
 	if len(got) != 2 {
 		t.Fatalf("want 2 rows, got %+v", got)
 	}
@@ -153,24 +153,24 @@ func TestCeiling_RESTFoldsOverflowIntoOneRow(t *testing.T) {
 
 func TestCeiling_SurvivesTokenRefresh(t *testing.T) {
 	h, db := ceilingHarness(t, apiparity.WithAppCeiling(3))
-	apiparity.SeedAppWriteTokens(t, h)
-	const refreshed = "eco_oat_owner-app-write-token-refreshed-00000000000"
+	apiparity.SeedAppTokens(t, h)
+	const refreshed = "eco_oat_owner-app-token-refreshed-0000000000000000"
 	exp := apiparity.ClockTime.AddDate(1, 0, 0)
 	fixture.New(t, db).AccessToken(fixture.AccessToken{UserID: apiparity.OwnerID, Kind: model.TokenKindOAuth,
-		TokenHash: appuser.HashAccessToken(refreshed), Name: "Notes", Scope: string(model.TokenScopeWrite),
-		ExpiresAt: &exp, GrantID: apiparity.AppWriteGrantID})
+		TokenHash: appuser.HashAccessToken(refreshed), Name: "Notes", Scope: string(model.TokenScopeApp),
+		ExpiresAt: &exp, GrantID: apiparity.AppGrantID})
 
-	for i, token := range []string{apiparity.AppWriteToken, apiparity.AppWriteToken, refreshed} {
+	for i, token := range []string{apiparity.AppToken, apiparity.AppToken, refreshed} {
 		if r := getAccounts(t, h, token); r.status != 200 {
 			t.Fatalf("request %d: %d %s", i+1, r.status, r.body)
 		}
 	}
 	require429(t, "refreshed token", getAccounts(t, h, refreshed))
-	require429(t, "first token", getAccounts(t, h, apiparity.AppWriteToken))
+	require429(t, "first token", getAccounts(t, h, apiparity.AppToken))
 
-	folded, others := splitRows(t, rows(t, h, db), apiparity.AppWriteGrantID)
+	folded, others := splitRows(t, rows(t, h, db), apiparity.AppGrantID)
 	requireActions(t, "admitted reads", others, "account/read/read/ok", 3)
-	requireFolded(t, folded, apiparity.AppWriteGrantID, 2)
+	requireFolded(t, folded, apiparity.AppGrantID, 2)
 }
 
 func TestCeiling_MCPProtocolCounts(t *testing.T) {
@@ -199,9 +199,9 @@ func TestCeiling_MCPProtocolCounts(t *testing.T) {
 
 func TestCeiling_OffWhenZero(t *testing.T) {
 	h, _ := ceilingHarness(t)
-	apiparity.SeedAppWriteTokens(t, h)
+	apiparity.SeedAppTokens(t, h)
 	for i := range 20 {
-		if r := getAccounts(t, h, apiparity.AppWriteToken); r.status != 200 {
+		if r := getAccounts(t, h, apiparity.AppToken); r.status != 200 {
 			t.Fatalf("request %d: %d %s", i+1, r.status, r.body)
 		}
 	}
@@ -251,12 +251,12 @@ func TestCeiling_FloodingGrantBesideOthers(t *testing.T) {
 	t.Cleanup(func() { slog.SetDefault(prev) })
 
 	h, db := ceilingHarness(t, apiparity.WithAppCeiling(3))
-	apiparity.SeedAppWriteTokens(t, h)
+	apiparity.SeedAppTokens(t, h)
 	apiparity.SeedMCPToken(t, h)
 
 	refused := 0
 	for range 200 {
-		if getAccounts(t, h, apiparity.AppWriteToken).status == http.StatusTooManyRequests {
+		if getAccounts(t, h, apiparity.AppToken).status == http.StatusTooManyRequests {
 			refused++
 		}
 	}
@@ -270,9 +270,9 @@ func TestCeiling_FloodingGrantBesideOthers(t *testing.T) {
 	}
 
 	got := rows(t, h, db)
-	folded, others := splitRows(t, got, apiparity.AppWriteGrantID)
+	folded, others := splitRows(t, got, apiparity.AppGrantID)
 	requireActions(t, "flooding grant", others, "account/read/read/ok", 3)
-	requireFolded(t, folded, apiparity.AppWriteGrantID, 197)
+	requireFolded(t, folded, apiparity.AppGrantID, 197)
 	mcpFolded, mcpRows := splitRows(t, got, apiparity.OAuthGrantID)
 	requireActions(t, "mcp grant", mcpRows, "account/read/read/ok", 3)
 	if mcpFolded != nil {

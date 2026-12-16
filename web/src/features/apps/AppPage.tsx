@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
+import type { AppPermission } from '@/api/dto/apps'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { RouterPage } from '@/app/router-pages'
 import { OfflineNotice } from '@/components/OfflineNotice'
@@ -11,7 +12,7 @@ import { APP_SETTINGS_PUSHED, useCloseAppSettings } from './settingsHistory'
 import { AppViewBody } from './AppViewBody'
 import { useAppView } from './useAppView'
 import { appSearchParams, readAppPath } from './protocol'
-import { useLauncherListPath } from './queries'
+import { appGranted, useLauncherListPath } from './queries'
 
 export function AppPage(): JSX.Element {
   const { appId = '' } = useParams()
@@ -42,6 +43,15 @@ function AppPageView({ appId }: { appId: string }): JSX.Element {
     next.set(SETTINGS_PARAM, '1')
     return next
   }, { state: APP_SETTINGS_PUSHED })
+  // One snapshot of the grant, taken from this page's fresh list once the popup
+  // is open and released when it closes, feeds the frame's key and its live
+  // checks alike: a switch turned there restarts the app only after the popup.
+  const [frozenGranted, setFrozenGranted] = useState<AppPermission[] | null>(null)
+  if (settingsOpen && frozenGranted === null && app !== undefined && app.isApproved && view.fresh) {
+    setFrozenGranted(appGranted(app))
+  } else if (!settingsOpen && frozenGranted !== null) {
+    setFrozenGranted(null)
+  }
   const closeSettings = useCloseAppSettings(() => setSearchParams((prev) => {
     const next = new URLSearchParams(prev)
     next.delete(SETTINGS_PARAM)
@@ -94,6 +104,7 @@ function AppPageView({ appId }: { appId: string }): JSX.Element {
           routeSync={routeSync}
           onNotNow={onNotNow}
           offline={<OfflineNotice className="m-4" />}
+          frozenGranted={frozenGranted}
         />
       </div>
       {settingsOpen && (

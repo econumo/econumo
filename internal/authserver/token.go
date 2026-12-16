@@ -147,7 +147,7 @@ func (s *Service) exchange(ctx context.Context, req model.TokenRequest) (model.T
 			return err
 		}
 		g := &model.OAuthGrant{ID: vo.NewId(), UserID: code.UserID, ClientID: c.ID, RefreshTokenHash: refreshHash, Scope: code.Scope,
-			CreatedAt: now, LastUsedAt: now, ExpiresAt: now.Add(GrantIdleTTL)}
+			ApprovalID: code.ApprovalID, CreatedAt: now, LastUsedAt: now, ExpiresAt: now.Add(GrantIdleTTL)}
 		if err := s.repo.InsertGrant(ctx, g); err != nil {
 			grantInsertFailed = true
 			return err
@@ -211,6 +211,29 @@ func (s *Service) approvalCurrent(ctx context.Context, code *model.OAuthAuthoriz
 		return false, err
 	}
 	return in.State == model.AppInstallApproved && in.ApprovalID != nil && in.ApprovalID.Equal(*code.ApprovalID), nil
+}
+
+// approvalStillCurrent refuses an app grant's refresh once its approval was
+// replaced or taken away. Called under the user lock; the client share lock
+// orders it against an invalidation, which holds the client exclusively.
+func (s *Service) approvalStillCurrent(ctx context.Context, g *model.OAuthGrant) error {
+	if err := s.repo.ShareLockClient(ctx, g.ClientID); err != nil {
+		if isNotFound(err) {
+			return errInvalidGrant
+		}
+		return err
+	}
+	in, err := s.repo.GetInstall(ctx, g.UserID, g.ClientID)
+	if isNotFound(err) {
+		return errInvalidGrant
+	}
+	if err != nil {
+		return err
+	}
+	if in.State != model.AppInstallApproved || in.ApprovalID == nil || !in.ApprovalID.Equal(*g.ApprovalID) {
+		return errInvalidGrant
+	}
+	return nil
 }
 
 // retireExcessGrants keeps the user's connections to a global app within
@@ -310,6 +333,11 @@ func (s *Service) refresh(ctx context.Context, req model.TokenRequest) (model.To
 		gen, err := s.creds.LockForOAuth(ctx, g.UserID)
 		if err != nil {
 			return err
+		}
+		if g.ApprovalID != nil {
+			if err := s.approvalStillCurrent(ctx, g); err != nil {
+				return err
+			}
 		}
 		rawRefresh, newHash, err := newSecret()
 		if err != nil {

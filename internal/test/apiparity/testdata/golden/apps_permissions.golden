@@ -1,0 +1,48 @@
+== set-app-permissions-withdraw POST /api/v1/apps/set-app-permissions [owner] -> 200
+{"success":true,"message":"","data":{"id":"e1000000-0000-0000-0000-000000000004","name":"Alerts","description":"Bill reminders","logo":"","icon":"","origin":"https://alerts.example.test","page":"/","website":"","permissions":["read","notifications"],"granted":["read"],"launcherText":"","notificationSettings":{"send":true,"dot":true},"hasNotifications":false,"isGlobal":true,"isInstalled":true,"isApproved":true,"approvedByOperator":false,"notForServer":false}}
+
+== get-app-notification-list-after-withdraw GET /api/v1/apps/get-app-notification-list [owner] -> 200
+{"success":true,"message":"","data":{"items":[],"apps":{}}}
+
+== app-token-still-reads GET /api/v1/account/get-account-list [appnotify] -> 200
+{"success":true,"message":"","data":{"items":[{"id":"a0000000-0000-0000-0000-000000000001","owner":{"id":"11111111-1111-1111-1111-111111111111","avatar":"diamond:sky","name":"User 1111"},"folderId":"f0000000-0000-0000-0000-000000000001","name":"Cash","position":1,"currency":{"id":"dffc2a06-6f29-4704-8575-31709adee926","code":"USD","name":"US Dollar","symbol":"$","fractionDigits":2},"balance":"987.5","type":0,"kind":"none","negativeLimit":null,"icon":"wallet","sharedAccess":[],"transactionsRevision":0,"transactionsCount":2},{"id":"a0000000-0000-0000-0000-000000000002","owner":{"id":"22222222-2222-2222-2222-222222222222","avatar":"diamond:sky","name":"User 2222"},"folderId":null,"name":"Shared","position":0,"currency":{"id":"dffc2a06-6f29-4704-8575-31709adee926","code":"USD","name":"US Dollar","symbol":"$","fractionDigits":2},"balance":"0","type":0,"kind":"none","negativeLimit":null,"icon":"wallet","sharedAccess":[{"user":{"id":"11111111-1111-1111-1111-111111111111","avatar":"diamond:sky","name":"User 1111"},"role":"user","isAccepted":1}],"transactionsRevision":0,"transactionsCount":0}]}}
+
+== err:send-app-notification-withdrawn POST /api/v1/apps/send-app-notification [appnotify] -> 400
+{"success":false,"message":"This app isn't approved to send notifications.","code":400,"errors":{},"messageCode":"authserver.app_notifications_not_approved"}
+
+== set-app-permissions-grant POST /api/v1/apps/set-app-permissions [owner] -> 200
+{"success":true,"message":"","data":{"id":"e1000000-0000-0000-0000-000000000004","name":"Alerts","description":"Bill reminders","logo":"","icon":"","origin":"https://alerts.example.test","page":"/","website":"","permissions":["read","notifications"],"granted":["read","notifications"],"launcherText":"","notificationSettings":{"send":true,"dot":true},"hasNotifications":false,"isGlobal":true,"isInstalled":true,"isApproved":true,"approvedByOperator":false,"notForServer":false}}
+
+== set-app-permissions-same POST /api/v1/apps/set-app-permissions [owner] -> 200
+{"success":true,"message":"","data":{"id":"e1000000-0000-0000-0000-000000000004","name":"Alerts","description":"Bill reminders","logo":"","icon":"","origin":"https://alerts.example.test","page":"/","website":"","permissions":["read","notifications"],"granted":["read","notifications"],"launcherText":"","notificationSettings":{"send":true,"dot":true},"hasNotifications":false,"isGlobal":true,"isInstalled":true,"isApproved":true,"approvedByOperator":false,"notForServer":false}}
+
+== send-app-notification-granted POST /api/v1/apps/send-app-notification [appnotify] -> 200
+{"success":true,"message":"","data":{}}
+
+== err:set-app-permissions-stale POST /api/v1/apps/set-app-permissions [owner] -> 400
+{"success":false,"message":"The app changed since you looked at it. Review it again.","code":400,"errors":{},"messageCode":"authserver.manifest_changed"}
+
+== err:set-app-permissions-grant-read POST /api/v1/apps/set-app-permissions [owner] -> 400
+{"success":false,"message":"Form validation error","code":400,"errors":{"permission":["The value you selected is not a valid choice."]}}
+
+== err:set-app-permissions-on-missing POST /api/v1/apps/set-app-permissions [owner] -> 400
+{"success":false,"message":"Form validation error","code":400,"errors":{"on":["This value should not be blank."]}}
+
+== err:set-app-permissions-blank-id POST /api/v1/apps/set-app-permissions [owner] -> 400
+{"success":false,"message":"Form validation error","code":400,"errors":{"id":["This value should not be blank."]}}
+
+== err:set-app-permissions-app-token POST /api/v1/apps/set-app-permissions [appnotify] -> 401
+{"success":false,"message":"Invalid access token","code":0,"errors":{}}
+
+== err:set-app-permissions-pat POST /api/v1/apps/set-app-permissions [fullpat] -> 401
+{"success":false,"message":"Invalid access token","code":0,"errors":{}}
+
+== err:set-app-permissions-not-approved POST /api/v1/apps/set-app-permissions [readonly] -> 400
+{"success":false,"message":"This app needs your approval before it can open.","code":400,"errors":{},"messageCode":"authserver.app_not_approved"}
+
+== approve-app-readonly POST /api/v1/apps/approve-app [readonly] -> 200
+{"success":true,"message":"","data":{"id":"e1000000-0000-0000-0000-000000000004","name":"Alerts","description":"Bill reminders","logo":"","icon":"","origin":"https://alerts.example.test","page":"/","website":"","permissions":["read","notifications"],"granted":["read"],"launcherText":"","notificationSettings":{"send":true,"dot":true},"hasNotifications":false,"isGlobal":true,"isInstalled":true,"isApproved":true,"approvedByOperator":false,"notForServer":false}}
+
+== set-app-permissions-readonly POST /api/v1/apps/set-app-permissions [readonly] -> 200
+{"success":true,"message":"","data":{"id":"e1000000-0000-0000-0000-000000000004","name":"Alerts","description":"Bill reminders","logo":"","icon":"","origin":"https://alerts.example.test","page":"/","website":"","permissions":["read","notifications"],"granted":["read","notifications"],"launcherText":"","notificationSettings":{"send":true,"dot":true},"hasNotifications":false,"isGlobal":true,"isInstalled":true,"isApproved":true,"approvedByOperator":false,"notForServer":false}}
+

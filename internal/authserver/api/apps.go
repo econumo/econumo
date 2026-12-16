@@ -1,15 +1,19 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"io"
 	"net/http"
+	"time"
 
 	"github.com/econumo/econumo/internal/authserver"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/vo"
 	"github.com/econumo/econumo/internal/web/endpoint"
+	"github.com/econumo/econumo/internal/web/httpx"
 	"github.com/econumo/econumo/internal/web/middleware"
 )
 
@@ -70,7 +74,7 @@ func (h *Handlers) PreviewApp(w http.ResponseWriter, r *http.Request) {
 // InstallApp handles POST /api/v1/apps/install-app.
 //
 // @Summary     Install an app
-// @Description Puts an official app back on the launcher (id), or installs and approves the app at an address (url) with the access and notifications the user was shown. A session token only.
+// @Description Puts an official app back on the launcher (id), or installs and approves the app at an address (url): permissions is the list the user was shown, grant the optional permissions they switched on. A session token only.
 // @Tags        Apps
 // @Accept      json
 // @Produce     json
@@ -92,7 +96,7 @@ func (h *Handlers) InstallApp(w http.ResponseWriter, r *http.Request) {
 // UpdateApp handles POST /api/v1/apps/update-app.
 //
 // @Summary     Update an app
-// @Description Fetches the manifest of an app the user installed by address again. A change to its access, notifications or origin clears the approval. A session token only.
+// @Description Fetches the manifest of an app the user installed by address again. A change to its permission list or origin clears the approval. A session token only.
 // @Tags        Apps
 // @Accept      json
 // @Produce     json
@@ -136,7 +140,7 @@ func (h *Handlers) UninstallApp(w http.ResponseWriter, r *http.Request) {
 // ApproveApp handles POST /api/v1/apps/approve-app.
 //
 // @Summary     Approve an app
-// @Description Records the user's approval of the origin, access and notifications they were shown; refused with authserver.manifest_changed when the app's stored ones differ. A session token only.
+// @Description Records the user's approval of the origin and permission list they were shown, granting every required permission and the optional ones in grant; refused with authserver.manifest_changed when the app's stored ones differ. The same consent again keeps the approval; any other mints a new one. A session token only.
 // @Tags        Apps
 // @Accept      json
 // @Produce     json
@@ -193,6 +197,26 @@ func (h *Handlers) SetAppNotifications(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// SetAppPermissions handles POST /api/v1/apps/set-app-permissions.
+//
+// @Summary     Switch one of an app's optional permissions
+// @Description Switches one optional permission of an approved app on or off without a new approval, and answers the app view: the app's tokens keep working and get the new set on their next call. permissions is the list the screen showed and must still be the manifest's (authserver.manifest_changed otherwise); permission names an optional permission the manifest asks for (notifications or ai), on is its new state, and the other permissions keep their stored state. Withdrawing notifications deletes the app's stored notifications for the user; granting them again turns both notification switches on. ai is refused with authserver.app_ai_not_allowed for an app that is not official. Refused with authserver.app_not_approved when the app has no current approval. Allowed while the account is read-only. A session token only.
+// @Tags        Apps
+// @Accept      json
+// @Produce     json
+// @Param       request body     model.SetAppPermissionsRequest true "App id, the permissions shown, the optional permission and its new state"
+// @Success     200     {object} apidoc.JsonResponseOk{data=model.AppView}
+// @Failure     400     {object} apidoc.JsonResponseError
+// @Failure     401     {object} apidoc.JsonResponseUnauthorized
+// @Failure     500     {object} apidoc.JsonResponseException
+// @Security    Bearer
+// @Router      /api/v1/apps/set-app-permissions [post]
+func (h *Handlers) SetAppPermissions(w http.ResponseWriter, r *http.Request) {
+	endpoint.Handle(w, r, func(ctx context.Context, userID vo.Id, req model.SetAppPermissionsRequest) (model.AppView, error) {
+		return h.svc.SetAppPermissions(ctx, userID, tokenID(ctx), req)
+	})
+}
+
 // IssueAppCode handles POST /api/v1/apps/issue-app-code.
 //
 // @Summary     Issue an app code
@@ -217,7 +241,7 @@ func (h *Handlers) IssueAppCode(w http.ResponseWriter, r *http.Request) {
 // SetAppLauncher handles POST /api/v1/apps/set-app-launcher.
 //
 // @Summary     Set an app's launcher text
-// @Description Called by an embedded app with its own read or write app token (never a session) to set the short text under its own launcher entry; an empty text clears it. Invisible and control characters are removed. Refused with authserver.app_not_approved when the app's install is not approved.
+// @Description Called by an embedded app with its own app token (never a session or any other token) to set the short text under its own launcher entry; an empty text clears it. Invisible and control characters are removed. A token whose approval is no longer current gets 401.
 // @Tags        Apps
 // @Accept      json
 // @Produce     json
@@ -235,6 +259,96 @@ func (h *Handlers) SetAppLauncher(w http.ResponseWriter, r *http.Request) {
 		if !ok {
 			return model.AppEmptyResult{}, errs.NewUnauthorized("Invalid access token")
 		}
-		return h.svc.SetAppLauncher(ctx, userID, clientID, req)
+		return h.svc.SetAppLauncher(ctx, userID, clientID, tokenID(ctx), req)
 	})
+}
+
+// AskAI handles POST /api/v1/apps/ask-ai.
+//
+// @Summary     Ask the AI as an app
+// @Description Called by an official (global) embedded app with its own app token, never a session or any other token, when the user allowed it to use AI: sends system (at most 8192 bytes) and prompt (1 to 65536 bytes) to the server's AI model as one request and answers its text. With schema (name matching ^[A-Za-z0-9_-]{1,64}$, name and json together at most 16384 bytes) the reply must follow the JSON schema, which must fit the structured-output subset (every object closed with additionalProperties false and all its properties required; no minLength, maxLength, minimum, maximum, minItems, maxItems, pattern or format): text is then the JSON document as a string. The whole body is at most 131072 bytes. The reply is capped at 4096 tokens and the call at 60 seconds. Every request that reaches the route with a live app token whose approval grants ai counts against 20 per minute and 300 per day per user and app, both AI routes together, malformed ones included. Refused with authserver.app_ai_not_approved when the app's current approval does not grant ai or the app is not official, authserver.app_ai_unavailable when this server has no AI model or cannot enforce a reply schema, authserver.app_ai_off when the user's AI is off and authserver.app_ai_failed when the provider fails, times out or answers unusably; a token whose approval is no longer current gets 401. Nothing of the request or the reply is stored or logged.
+// @Tags        Apps
+// @Accept      json
+// @Produce     json
+// @Param       request body     model.AskAIRequest true "System text, prompt and an optional reply schema"
+// @Success     200     {object} apidoc.JsonResponseOk{data=model.AskAIResult}
+// @Failure     400     {object} apidoc.JsonResponseError
+// @Failure     401     {object} apidoc.JsonResponseUnauthorized
+// @Failure     402     {object} apidoc.JsonResponseError
+// @Failure     429     {object} apidoc.JsonResponseError
+// @Failure     500     {object} apidoc.JsonResponseException
+// @Security    Bearer
+// @Router      /api/v1/apps/ask-ai [post]
+func (h *Handlers) AskAI(w http.ResponseWriter, r *http.Request) {
+	h.appAICall(w, r, false, model.AskAIBodyMax, func() {
+		endpoint.Handle(w, r, func(ctx context.Context, userID vo.Id, req model.AskAIRequest) (model.AskAIResult, error) {
+			clientID, _ := middleware.ClientIDFromCtx(ctx)
+			return h.svc.AskAI(ctx, userID, clientID, tokenID(ctx), req)
+		})
+	})
+}
+
+// MakeAIDecision handles POST /api/v1/apps/make-ai-decision.
+//
+// @Summary     Ask the AI for decisions as an app
+// @Description Called by an official (global) embedded app with its own app token, never a session or any other token, when the user allowed it to use AI: asks the server's decision model 1 to 25 questions about one state (a JSON object of at most 16384 bytes, optional). A question id and an option key match ^[a-z0-9_]{1,32}$; a question's type is yesno (criteria exactly true and false) or choice (2 to 50 options); instructions are 1 to 2048 bytes and each criterion at most 2048. The whole body is at most 262144 bytes; the call has 30 seconds. Every asked id is answered: yesno with value and confidence, choice with choice, confidence and probabilities, and none when the provider gave no usable answer. Every request that reaches the route with a live app token whose approval grants ai counts against 20 per minute and 300 per day per user and app, both AI routes together, malformed ones included. Refused with authserver.app_ai_not_approved when the app's current approval does not grant ai or the app is not official, authserver.app_ai_unavailable when this server has no decision model, authserver.app_ai_off when the user's AI is off and authserver.app_ai_failed when the provider fails or times out; a token whose approval is no longer current gets 401. Nothing of the request or the reply is stored or logged.
+// @Tags        Apps
+// @Accept      json
+// @Produce     json
+// @Param       request body     model.MakeAIDecisionRequest true "The state and the questions"
+// @Success     200     {object} apidoc.JsonResponseOk{data=model.MakeAIDecisionResult}
+// @Failure     400     {object} apidoc.JsonResponseError
+// @Failure     401     {object} apidoc.JsonResponseUnauthorized
+// @Failure     402     {object} apidoc.JsonResponseError
+// @Failure     429     {object} apidoc.JsonResponseError
+// @Failure     500     {object} apidoc.JsonResponseException
+// @Security    Bearer
+// @Router      /api/v1/apps/make-ai-decision [post]
+func (h *Handlers) MakeAIDecision(w http.ResponseWriter, r *http.Request) {
+	h.appAICall(w, r, true, model.AIDecisionBodyMax, func() {
+		endpoint.Handle(w, r, func(ctx context.Context, userID vo.Id, req model.MakeAIDecisionRequest) (model.MakeAIDecisionResult, error) {
+			clientID, _ := middleware.ClientIDFromCtx(ctx)
+			return h.svc.MakeAIDecision(ctx, userID, clientID, tokenID(ctx), req)
+		})
+	})
+}
+
+// appAIWriteSlack is how long the answer may take to write after the
+// provider's deadline.
+const appAIWriteSlack = 15 * time.Second
+
+// appAICall admits and charges the call before the body is read, then reads
+// the whole body under its cap, trailing bytes included, so the decoder sees
+// only a body that fits.
+func (h *Handlers) appAICall(w http.ResponseWriter, r *http.Request, decisions bool, maxBody int64, call func()) {
+	ctx := r.Context()
+	userID, okUser := middleware.UserIDFromCtx(ctx)
+	clientID, okClient := middleware.ClientIDFromCtx(ctx)
+	if !okUser || !okClient {
+		httpx.WriteError(ctx, w, errs.NewUnauthorized("Invalid access token"))
+		return
+	}
+	if err := h.svc.AdmitAppAI(ctx, userID, clientID, tokenID(ctx), decisions); err != nil {
+		httpx.WriteError(ctx, w, err)
+		return
+	}
+	var raw []byte
+	if r.Body != nil {
+		var err error
+		if raw, err = io.ReadAll(io.LimitReader(r.Body, maxBody+1)); err != nil {
+			// The read error names the client's address: it reaches neither the
+			// answer nor the access log.
+			httpx.WriteError(ctx, w, errs.NewValidation("Validation failed", errs.FieldError{Key: "body", Message: "The request body could not be read"}))
+			return
+		}
+	}
+	if int64(len(raw)) > maxBody {
+		httpx.WriteError(ctx, w, errs.NewValidation("Validation failed", errs.FieldError{Key: "body", Message: "The request is too large"}))
+		return
+	}
+	r.Body = io.NopCloser(bytes.NewReader(raw))
+	// Set once the body is in: the deadline counts from now, and the upload may
+	// have taken up to the server's read timeout.
+	middleware.ExtendWriteDeadline(w, h.svc.AppAIDeadline(decisions)+appAIWriteSlack)
+	call()
 }

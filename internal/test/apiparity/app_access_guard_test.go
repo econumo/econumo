@@ -1,18 +1,22 @@
 package apiparity
 
 import (
+	"encoding/json"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/activity"
+	"github.com/econumo/econumo/internal/test/dbtest"
 	"github.com/econumo/econumo/internal/web/middleware"
 )
 
-// appClassifiedRouteLines scans every route registration a write-scoped app
-// token could reach, desktop included (routeSourceLines skips it because the
-// parity harness never mounts it): only the private admin listener is left out.
+// appClassifiedRouteLines scans every route registration an app token could
+// reach, desktop included (routeSourceLines skips it because the parity
+// harness never mounts it): only the private admin listener is left out.
 func appClassifiedRouteLines(t *testing.T) map[string]string {
 	t.Helper()
 	files, err := filepath.Glob(filepath.Join(repoRoot(t), "internal", "*", "api", "routes.go"))
@@ -66,24 +70,92 @@ func TestGuard_AppAccessTableHasNoStaleRoutes(t *testing.T) {
 	}
 }
 
-// The named exceptions are the routes an app's own token calls for itself,
-// which a readonly user's apps keep reaching.
-func TestGuard_ReadonlyAllowedPathsAreAppDenied(t *testing.T) {
-	except := map[string]bool{middleware.AppLauncherPath: true, middleware.AppNotifySendPath: true, middleware.AppNotifyClearPath: true}
-	for path := range middleware.ReadonlyAllowedPaths {
-		if except[path] {
+// The redirect flow's read scope is frozen: exactly these nine GETs, each an
+// app read.
+func TestGuard_RedirectReadRoutesAreRegisteredGETs(t *testing.T) {
+	registered := registeredRoutes(t)
+	n := 0
+	for route, r := range middleware.AppAccessRoutes {
+		if !r.RedirectRead {
 			continue
 		}
-		if middleware.AppAccessRoutes["POST "+path].Access != middleware.AppDenied {
-			t.Errorf("POST %s is on ReadonlyAllowedPaths and must be app-denied", path)
+		n++
+		if !strings.HasPrefix(route, "GET ") || !registered[route] {
+			t.Errorf("%s is a redirect read but not a registered GET route; the route was likely renamed", route)
+		}
+		if r.Permission != model.PermissionRead {
+			t.Errorf("%s is a redirect read but needs %q, want %q", route, r.Permission, model.PermissionRead)
+		}
+	}
+	if n != 9 {
+		t.Fatalf("%d redirect-read routes, want the frozen 9", n)
+	}
+}
+
+// A lapsed route must stay a real POST: a rename would otherwise strand a
+// restricted user unable to log out or rotate a password. The named
+// exceptions are the routes an app's own token calls for itself, which a
+// readonly user's apps keep reaching.
+func TestGuard_LapsedOKRoutesArePOSTs(t *testing.T) {
+	lines := appClassifiedRouteLines(t)
+	except := map[string]bool{
+		"POST " + middleware.AppLauncherPath: true, "POST " + middleware.AppNotifySendPath: true, "POST " + middleware.AppNotifyClearPath: true,
+	}
+	for route, r := range middleware.AppAccessRoutes {
+		if !r.LapsedOK {
+			continue
+		}
+		if _, ok := lines[route]; !ok || !strings.HasPrefix(route, "POST ") {
+			t.Errorf("%s is lapsed-OK but not a registered POST route; the route was likely renamed", route)
+		}
+		if r.AppReachable() && !except[route] {
+			t.Errorf("%s is lapsed-OK and must be closed to apps", route)
 		}
 	}
 }
 
-func TestGuard_ReadScopePathsAreAppAllowed(t *testing.T) {
-	for path := range middleware.ReadScopePaths {
-		if middleware.AppAccessRoutes["GET "+path].Access != middleware.AppAllowed {
-			t.Errorf("GET %s is readable with a read token and must be app-allowed", path)
+func TestGuard_AppOnlyRoutes(t *testing.T) {
+	want := map[string]bool{
+		"POST " + middleware.AppLauncherPath: true, "POST " + middleware.AppNotifySendPath: true, "POST " + middleware.AppNotifyClearPath: true,
+		"POST " + middleware.AppAskAIPath: true, "POST " + middleware.AppDecideAIPath: true,
+	}
+	for route, r := range middleware.AppAccessRoutes {
+		if r.AppOnly != want[route] {
+			t.Errorf("%s: AppOnly = %v, want %v", route, r.AppOnly, want[route])
+		}
+		if r.AppOnly && r.Permission != "" {
+			t.Errorf("%s is app-only but also needs %q", route, r.Permission)
+		}
+	}
+}
+
+// "users" is the narrow read of who the user is and knows: no route with
+// account, budget or transaction data may join it.
+func TestGuard_UsersRoutes(t *testing.T) {
+	want := map[string]bool{
+		"GET /api/v1/connection/get-connection-list": true, "GET /api/v1/user/get-user-data": true,
+	}
+	for route, r := range middleware.AppAccessRoutes {
+		if r.UsersOK != want[route] {
+			t.Errorf("%s: UsersOK = %v, want %v", route, r.UsersOK, want[route])
+		}
+		if r.UsersOK && r.Permission != model.PermissionRead {
+			t.Errorf("%s: a users route must be a read route, needs %q", route, r.Permission)
+		}
+		if r.Permission == model.PermissionUsers {
+			t.Errorf("%s: mark it usersOK(reads(...)): read covers everything users does", route)
+		}
+	}
+}
+
+func TestGuard_ImportRoutes(t *testing.T) {
+	want := map[string]bool{
+		"POST /api/v1/transaction/import-transaction-list": true, "POST /api/v1/import/import-queued-event": true,
+		"POST /api/v1/import/retry-event": true, "POST /api/v1/import/reimport-link": true,
+	}
+	for route, r := range middleware.AppAccessRoutes {
+		if (r.Permission == model.PermissionImport) != want[route] {
+			t.Errorf("%s needs %q, want import: %v", route, r.Permission, want[route])
 		}
 	}
 }
@@ -93,11 +165,11 @@ func TestGuard_AppDenyCategories(t *testing.T) {
 		"/api/v1/authserver/", "/api/v1/apps/", "/api/v1/audit/", "/api/v1/oauth/", "/api/v1/connection/", "/api/v1/desktop/", "/api/v1/import/ingest-",
 	}
 	// The apps module is the SPA's app management (session only) plus the
-	// routes an app calls with its own token; of those, only these two are
-	// app-allowed (set-app-launcher is reached through its own exception).
+	// five routes an app calls with its own token.
 	// The connection list is a read; every other connection route shares.
 	appTokenRoutes := map[string]bool{
-		middleware.AppNotifySendPath: true, middleware.AppNotifyClearPath: true,
+		middleware.AppLauncherPath: true, middleware.AppNotifySendPath: true, middleware.AppNotifyClearPath: true,
+		middleware.AppAskAIPath: true, middleware.AppDecideAIPath: true,
 		"/api/v1/connection/get-connection-list": true,
 	}
 	// An app writes transactions, budget comments and import work only: every
@@ -165,8 +237,8 @@ func TestGuard_AppDenyCategories(t *testing.T) {
 		if line, ok := lines[route]; ok && !strings.Contains(line, "auth(") {
 			reason = "it is a public route"
 		}
-		if reason != "" && entry.Access != middleware.AppDenied {
-			t.Errorf("%s must be app-denied: %s", route, reason)
+		if reason != "" && entry.AppReachable() {
+			t.Errorf("%s must be closed to apps: %s", route, reason)
 		}
 	}
 	for path := range deniedPaths {
@@ -176,30 +248,32 @@ func TestGuard_AppDenyCategories(t *testing.T) {
 	}
 }
 
-func TestGuard_EveryAppAllowedRouteHasAnAction(t *testing.T) {
+// The launcher is the one app-reachable route without an action: an app's
+// launcher call is not recorded.
+func TestGuard_EveryAppReachableRouteHasAnAction(t *testing.T) {
 	for route, r := range middleware.AppAccessRoutes {
-		if r.Access != middleware.AppAllowed {
+		if !r.AppReachable() || route == "POST "+middleware.AppLauncherPath {
 			continue
 		}
 		if !r.Subject.Valid() || !r.Verb.Valid() || (r.Kind != activity.KindRead && r.Kind != activity.KindWrite) {
-			t.Errorf("%s is app-allowed but its action %+v is not a valid subject, verb and kind", route, r)
+			t.Errorf("%s is app-reachable but its action %+v is not a valid subject, verb and kind", route, r)
 		}
 		if r.Subject == activity.SubjectRequest || r.Verb == activity.VerbDenied {
-			t.Errorf("%s is app-allowed but uses the generic action's subject or verb: %+v", route, r)
+			t.Errorf("%s is app-reachable but uses the generic action's subject or verb: %+v", route, r)
 		}
 	}
 }
 
-// A denied route keeps an action only so a personal token's entries read
-// specifically; it is then a complete action on a POST route.
-func TestGuard_AppDeniedRouteActionsAreComplete(t *testing.T) {
+// A route closed to apps keeps an action only so a personal token's entries
+// read specifically; it is then a complete action on a POST route.
+func TestGuard_AppClosedRouteActionsAreComplete(t *testing.T) {
 	for route, r := range middleware.AppAccessRoutes {
-		if r.Access != middleware.AppDenied || (r.Subject == "" && r.Verb == "" && r.Kind == "") {
+		if r.AppReachable() || (r.Subject == "" && r.Verb == "" && r.Kind == "") {
 			continue
 		}
 		if !r.Subject.Valid() || !r.Verb.Valid() || (r.Kind != activity.KindRead && r.Kind != activity.KindWrite) ||
 			!strings.HasPrefix(route, "POST ") {
-			t.Errorf("%s is app-denied with an incomplete action or on a GET: %+v", route, r)
+			t.Errorf("%s is closed to apps with an incomplete action or on a GET: %+v", route, r)
 		}
 	}
 }
@@ -219,14 +293,59 @@ func TestGuard_ReadKindUsesReadVerbs(t *testing.T) {
 	}
 }
 
-func TestGuard_AppAllowedCount(t *testing.T) {
+func TestGuard_AppReachableCount(t *testing.T) {
 	n := 0
 	for _, r := range middleware.AppAccessRoutes {
-		if r.Access == middleware.AppAllowed {
+		if r.AppReachable() {
 			n++
 		}
 	}
-	if n != 46 {
-		t.Fatalf("%d app-allowed routes, want 46: opening or closing a route changes this number on purpose", n)
+	if n != 49 {
+		t.Fatalf("%d app-reachable routes, want 49: opening or closing a route changes this number on purpose", n)
+	}
+}
+
+// The app-only routes act as the calling app, so every credential that is not
+// an app token of a current approval is refused with the frozen 401: a
+// session, personal tokens, an mcp token and a redirect-flow read token, even
+// one of the same embeddable client. It covers the whole stack, middleware and
+// handlers; the middleware rule alone is pinned by TestAuth_AppPermissionAdmission.
+func TestGuard_AppOnlyRoutesRefuseOtherCredentials(t *testing.T) {
+	db := dbtest.NewSQLite(t)
+	h := NewHarness(t, db)
+	SeedFullPAT(t, h)
+	SeedMCPToken(t, h)
+	SeedAppRedirectReadToken(t, h)
+	credentials := map[string]string{
+		"session":                   h.Token(t, OwnerID, OwnerEmail),
+		"full personal token":       FullPATToken,
+		"ingest token":              IngestToken,
+		"mcp token":                 MCPToken,
+		"redirect read token":       ReadToken,
+		"redirect read token (app)": AppRedirectReadToken,
+	}
+	for route, r := range middleware.AppAccessRoutes {
+		if !r.AppOnly {
+			continue
+		}
+		method, path, _ := strings.Cut(route, " ")
+		for name, token := range credentials {
+			req, err := http.NewRequest(method, h.URL()+path, strings.NewReader(`{"text":"x","id":"k"}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.Header.Set("Authorization", "Bearer "+token)
+			req.Header.Set("Content-Type", "application/json")
+			res, err := http.DefaultClient.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var body struct{ Message string }
+			_ = json.NewDecoder(res.Body).Decode(&body)
+			res.Body.Close()
+			if res.StatusCode != http.StatusUnauthorized || body.Message != "Invalid access token" {
+				t.Errorf("%s with a %s = %d %q, want the frozen 401", route, name, res.StatusCode, body.Message)
+			}
+		}
 	}
 }

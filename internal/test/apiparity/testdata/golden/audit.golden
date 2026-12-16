@@ -19,7 +19,7 @@
 == err:get-audit-event-list-read-token GET /api/v1/audit/get-audit-event-list [read] -> 401
 {"success":false,"message":"Invalid access token","code":0,"errors":{}}
 
-== err:get-audit-event-list-app-token GET /api/v1/audit/get-audit-event-list [appwrite] -> 401
+== err:get-audit-event-list-app-token GET /api/v1/audit/get-audit-event-list [app] -> 401
 {"success":false,"message":"Invalid access token","code":0,"errors":{}}
 
 == err:get-audit-event-list-full-pat GET /api/v1/audit/get-audit-event-list [fullpat] -> 401

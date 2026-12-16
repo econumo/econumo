@@ -1170,7 +1170,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Records the user's approval of the origin, access and notifications they were shown; refused with authserver.manifest_changed when the app's stored ones differ. A session token only.",
+                "description": "Records the user's approval of the origin and permission list they were shown, granting every required permission and the optional ones in grant; refused with authserver.manifest_changed when the app's stored ones differ. The same consent again keeps the approval; any other mints a new one. A session token only.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1232,6 +1232,87 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/apps/ask-ai": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Called by an official (global) embedded app with its own app token, never a session or any other token, when the user allowed it to use AI: sends system (at most 8192 bytes) and prompt (1 to 65536 bytes) to the server's AI model as one request and answers its text. With schema (name matching ^[A-Za-z0-9_-]{1,64}$, name and json together at most 16384 bytes) the reply must follow the JSON schema, which must fit the structured-output subset (every object closed with additionalProperties false and all its properties required; no minLength, maxLength, minimum, maximum, minItems, maxItems, pattern or format): text is then the JSON document as a string. The whole body is at most 131072 bytes. The reply is capped at 4096 tokens and the call at 60 seconds. Every request that reaches the route with a live app token whose approval grants ai counts against 20 per minute and 300 per day per user and app, both AI routes together, malformed ones included. Refused with authserver.app_ai_not_approved when the app's current approval does not grant ai or the app is not official, authserver.app_ai_unavailable when this server has no AI model or cannot enforce a reply schema, authserver.app_ai_off when the user's AI is off and authserver.app_ai_failed when the provider fails, times out or answers unusably; a token whose approval is no longer current gets 401. Nothing of the request or the reply is stored or logged.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Apps"
+                ],
+                "summary": "Ask the AI as an app",
+                "parameters": [
+                    {
+                        "description": "System text, prompt and an optional reply schema",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.AskAIRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.AskAIResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "402": {
+                        "description": "Payment Required",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/apps/clear-app-notification": {
             "post": {
                 "security": [
@@ -1239,7 +1320,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Called by an embedded app with its own read or write app token to remove its notification under the id, dismissed or not; the same answer when there is none. A message already delivered is not recalled. Every request that reaches the route with a live app token counts against 120 per minute per user and app. Refused with authserver.app_notifications_not_approved when the app's install is not approved with notifications.",
+                "description": "Called by an embedded app with its own app token to remove its notification under the id, dismissed or not; the same answer when there is none. A message already delivered is not recalled. Every request that reaches the route with a live app token counts against 120 per minute per user and app. Refused with authserver.app_notifications_not_approved when the app's current approval does not grant notifications; a token whose approval is no longer current gets 401.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1421,7 +1502,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Puts an official app back on the launcher (id), or installs and approves the app at an address (url) with the access and notifications the user was shown. A session token only.",
+                "description": "Puts an official app back on the launcher (id), or installs and approves the app at an address (url): permissions is the list the user was shown, grant the optional permissions they switched on. A session token only.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1570,6 +1651,87 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/apps/make-ai-decision": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Called by an official (global) embedded app with its own app token, never a session or any other token, when the user allowed it to use AI: asks the server's decision model 1 to 25 questions about one state (a JSON object of at most 16384 bytes, optional). A question id and an option key match ^[a-z0-9_]{1,32}$; a question's type is yesno (criteria exactly true and false) or choice (2 to 50 options); instructions are 1 to 2048 bytes and each criterion at most 2048. The whole body is at most 262144 bytes; the call has 30 seconds. Every asked id is answered: yesno with value and confidence, choice with choice, confidence and probabilities, and none when the provider gave no usable answer. Every request that reaches the route with a live app token whose approval grants ai counts against 20 per minute and 300 per day per user and app, both AI routes together, malformed ones included. Refused with authserver.app_ai_not_approved when the app's current approval does not grant ai or the app is not official, authserver.app_ai_unavailable when this server has no decision model, authserver.app_ai_off when the user's AI is off and authserver.app_ai_failed when the provider fails or times out; a token whose approval is no longer current gets 401. Nothing of the request or the reply is stored or logged.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Apps"
+                ],
+                "summary": "Ask the AI for decisions as an app",
+                "parameters": [
+                    {
+                        "description": "The state and the questions",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.MakeAIDecisionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.MakeAIDecisionResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "402": {
+                        "description": "Payment Required",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/apps/preview-app": {
             "post": {
                 "security": [
@@ -1658,7 +1820,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Called by an embedded app with its own read or write app token (never a session or a personal token) to show the user a notification under the app's id for it. A repeat of an id replaces the text, path and expiry of a notification the user has not dismissed and delivers nothing again; a dismissed one stays dismissed. expiresAt (\"YYYY-MM-DD HH:MM:SS\" UTC) defaults to 7 days ahead and may be at most 30. The answer is the same whether the notification was stored, updated, kept dismissed or dropped by the user's settings. Every request that reaches the route with a live app token counts against 20 per minute per user and app, malformed ones included (one refused with 401 does not). Refused with authserver.app_notifications_not_approved when the app's install is not approved with notifications.",
+                "description": "Called by an embedded app with its own app token (never a session or any other token) to show the user a notification under the app's id for it. A repeat of an id replaces the text, path and expiry of a notification the user has not dismissed and delivers nothing again; a dismissed one stays dismissed. expiresAt (\"YYYY-MM-DD HH:MM:SS\" UTC) defaults to 7 days ahead and may be at most 30. The answer is the same whether the notification was stored, updated, kept dismissed or dropped by the user's settings. Every request that reaches the route with a live app token counts against 20 per minute per user and app, malformed ones included (one refused with 401 does not). Refused with authserver.app_notifications_not_approved when the app's current approval does not grant notifications; a token whose approval is no longer current gets 401.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1733,7 +1895,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Called by an embedded app with its own read or write app token (never a session) to set the short text under its own launcher entry; an empty text clears it. Invisible and control characters are removed. Refused with authserver.app_not_approved when the app's install is not approved.",
+                "description": "Called by an embedded app with its own app token (never a session or any other token) to set the short text under its own launcher entry; an empty text clears it. Invisible and control characters are removed. A token whose approval is no longer current gets 401.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1939,6 +2101,75 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/apps/set-app-permissions": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Switches one optional permission of an approved app on or off without a new approval, and answers the app view: the app's tokens keep working and get the new set on their next call. permissions is the list the screen showed and must still be the manifest's (authserver.manifest_changed otherwise); permission names an optional permission the manifest asks for (notifications or ai), on is its new state, and the other permissions keep their stored state. Withdrawing notifications deletes the app's stored notifications for the user; granting them again turns both notification switches on. ai is refused with authserver.app_ai_not_allowed for an app that is not official. Refused with authserver.app_not_approved when the app has no current approval. Allowed while the account is read-only. A session token only.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Apps"
+                ],
+                "summary": "Switch one of an app's optional permissions",
+                "parameters": [
+                    {
+                        "description": "App id, the permissions shown, the optional permission and its new state",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.SetAppPermissionsRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.AppView"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/apps/uninstall-app": {
             "post": {
                 "security": [
@@ -2015,7 +2246,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Fetches the manifest of an app the user installed by address again. A change to its access, notifications or origin clears the approval. A session token only.",
+                "description": "Fetches the manifest of an app the user installed by address again. A change to its permission list or origin clears the approval. A session token only.",
                 "consumes": [
                     "application/json"
                 ],
@@ -5796,7 +6027,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Returns the user's connected users, each with the accounts shared between them.",
+                "description": "Returns the user's connected users, each with the accounts shared between them (none for an app granted \"users\" without \"read\").",
                 "produces": [
                     "application/json"
                 ],
@@ -18437,6 +18668,47 @@ const docTemplate = `{
                 }
             }
         },
+        "model.AIDecisionAnswer": {
+            "type": "object",
+            "properties": {
+                "choice": {
+                    "type": "string"
+                },
+                "confidence": {
+                    "type": "number"
+                },
+                "probabilities": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "number",
+                        "format": "float64"
+                    }
+                },
+                "type": {
+                    "type": "string"
+                },
+                "value": {
+                    "type": "number"
+                }
+            }
+        },
+        "model.AIDecisionQuestion": {
+            "type": "object",
+            "properties": {
+                "criteria": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "instructions": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
         "model.AcceptAccessRequest": {
             "type": "object",
             "properties": {
@@ -18803,9 +19075,6 @@ const docTemplate = `{
         "model.AppPreviewResult": {
             "type": "object",
             "properties": {
-                "access": {
-                    "type": "string"
-                },
                 "description": {
                     "type": "string"
                 },
@@ -18822,11 +19091,14 @@ const docTemplate = `{
                 "name": {
                     "type": "string"
                 },
-                "notifications": {
-                    "type": "boolean"
-                },
                 "origin": {
                     "type": "string"
+                },
+                "permissions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "website": {
                     "type": "string"
@@ -18836,15 +19108,18 @@ const docTemplate = `{
         "model.AppView": {
             "type": "object",
             "properties": {
-                "access": {
-                    "type": "string"
-                },
                 "approvedByOperator": {
                     "description": "ApprovedByOperator: the approval is the operator's (app:preinstall), not the user's.",
                     "type": "boolean"
                 },
                 "description": {
                     "type": "string"
+                },
+                "granted": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "hasNotifications": {
                     "description": "HasNotifications is the launcher dot: the current approval has notifications waiting.",
@@ -18886,18 +19161,18 @@ const docTemplate = `{
                         }
                     ]
                 },
-                "notifications": {
-                    "type": "boolean"
-                },
-                "notificationsGranted": {
-                    "description": "NotificationsGranted: the approval lets the app notify; Notifications is what the manifest asks.",
-                    "type": "boolean"
-                },
                 "origin": {
                     "type": "string"
                 },
                 "page": {
                     "type": "string"
+                },
+                "permissions": {
+                    "description": "Permissions is what the manifest asks; Granted what the approval grants\nof it (empty while the app is not approved).",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "website": {
                     "type": "string"
@@ -18938,21 +19213,24 @@ const docTemplate = `{
         "model.ApproveAppRequest": {
             "type": "object",
             "properties": {
-                "access": {
-                    "type": "string"
+                "grant": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "id": {
                     "type": "string"
                 },
-                "notifications": {
-                    "type": "boolean"
-                },
-                "notificationsAcknowledged": {
-                    "description": "As in InstallAppRequest.",
-                    "type": "boolean"
-                },
                 "origin": {
                     "type": "string"
+                },
+                "permissions": {
+                    "description": "Permissions and Grant: as in InstallAppRequest.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },
@@ -19015,6 +19293,39 @@ const docTemplate = `{
         },
         "model.ArchiveTagResult": {
             "type": "object"
+        },
+        "model.AskAIRequest": {
+            "type": "object",
+            "properties": {
+                "prompt": {
+                    "type": "string"
+                },
+                "schema": {
+                    "$ref": "#/definitions/model.AskAISchema"
+                },
+                "system": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.AskAIResult": {
+            "type": "object",
+            "properties": {
+                "text": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.AskAISchema": {
+            "type": "object",
+            "properties": {
+                "json": {
+                    "type": "object"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
         },
         "model.AuditEventApp": {
             "type": "object",
@@ -22428,18 +22739,22 @@ const docTemplate = `{
         "model.InstallAppRequest": {
             "type": "object",
             "properties": {
-                "access": {
-                    "type": "string"
+                "grant": {
+                    "description": "Grant is the optional permissions the user switched on.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "id": {
                     "type": "string"
                 },
-                "notifications": {
-                    "type": "boolean"
-                },
-                "notificationsAcknowledged": {
-                    "description": "True when the screen showed the user that the app may send notifications;\nwithout it an approval never grants them.",
-                    "type": "boolean"
+                "permissions": {
+                    "description": "Permissions is the list the screen showed; it must still be the manifest's.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "url": {
                     "type": "string"
@@ -22601,6 +22916,31 @@ const docTemplate = `{
                 },
                 "result": {
                     "type": "string"
+                }
+            }
+        },
+        "model.MakeAIDecisionRequest": {
+            "type": "object",
+            "properties": {
+                "questions": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/model.AIDecisionQuestion"
+                    }
+                },
+                "state": {
+                    "type": "object"
+                }
+            }
+        },
+        "model.MakeAIDecisionResult": {
+            "type": "object",
+            "properties": {
+                "answers": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/model.AIDecisionAnswer"
+                    }
                 }
             }
         },
@@ -24580,6 +24920,26 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "model.SetAppPermissionsRequest": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "on": {
+                    "type": "boolean"
+                },
+                "permission": {
+                    "type": "string"
+                },
+                "permissions": {
                     "type": "array",
                     "items": {
                         "type": "string"

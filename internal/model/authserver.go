@@ -50,6 +50,10 @@ type OAuthGrant struct {
 	ExpiresAt             time.Time
 	RevokedAt             *time.Time
 	Scope                 TokenScope
+	// ApprovalID is the app approval the grant was issued under, set exactly
+	// when Scope is TokenScopeApp; its tokens reach nothing once the install's
+	// approval id differs.
+	ApprovalID *vo.Id
 }
 
 func (g *OAuthGrant) IsLive(now time.Time) bool { return g.RevokedAt == nil && g.ExpiresAt.After(now) }

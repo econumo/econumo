@@ -15,6 +15,10 @@ import (
 
 const universalNotificationsVersion = "20261218000000"
 
+// pinnedAfterUniversalNotifications stops these tests at their own migration:
+// a later one changes the tables they seed.
+const pinnedAfterUniversalNotifications = "20261219000000"
+
 // Opened like production (foreign keys ON): with them off, dropping the old
 // table could not cascade and a migration without its PRAGMA lines would pass.
 func TestMigration20261218_KeepsNotificationsAndDeliveries(t *testing.T) {
@@ -38,7 +42,7 @@ func TestMigration20261218_KeepsNotificationsAndDeliveries(t *testing.T) {
 	}
 	run(universalNotificationsVersion)
 	exact := func(col string) string { return "typeof(" + col + ") || ':' || quote(" + col + ")" }
-	checkUniversalNotifications(t, db, func(q string) string { return q }, exact, func() { run("") })
+	checkUniversalNotifications(t, db, func(q string) string { return q }, exact, func() { run(pinnedAfterUniversalNotifications) })
 
 	var fk int
 	if err := db.QueryRowContext(ctx, `PRAGMA foreign_keys`).Scan(&fk); err != nil || fk != 1 {
@@ -96,7 +100,7 @@ func TestMigration20261218_RollsBackWholeOnAForeignKeyViolation(t *testing.T) {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
-	err = migrate.Run(ctx, db, set(""), migrate.WithCommandRunner(migrate.NoCommands))
+	err = migrate.Run(ctx, db, set(pinnedAfterUniversalNotifications), migrate.WithCommandRunner(migrate.NoCommands))
 	if err == nil || !strings.Contains(err.Error(), "foreign_key_check") {
 		t.Fatalf("migration over a dangling foreign key: %v", err)
 	}

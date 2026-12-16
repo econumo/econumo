@@ -37,8 +37,8 @@ func newNotifyingRig(t *testing.T) *notifyingRig {
 	r.writeToken(t, r.session)
 	r.user = r.principal(t, r.session).UserID
 	var approval string
-	if err := r.db.Raw.QueryRow(r.db.Rebind(`SELECT approval_id FROM oauth_app_installs WHERE user_id = ? AND client_id = ? AND approved_notifications = ?`),
-		r.user.String(), r.notes.String(), true).Scan(&approval); err != nil {
+	if err := r.db.Raw.QueryRow(r.db.Rebind(`SELECT approval_id FROM oauth_app_installs WHERE user_id = ? AND client_id = ? AND granted_permissions LIKE ?`),
+		r.user.String(), r.notes.String(), "%notifications%").Scan(&approval); err != nil {
 		t.Fatalf("no approval with notifications: %v", err)
 	}
 	f := fixture.New(t, r.db)
@@ -153,8 +153,8 @@ func TestRepeatedInstallOfAnApprovedGlobalApp_KeepsItsNotifications(t *testing.T
 		ApprovalID: approval, State: "dismissed", Key: "k2"})
 	for _, body := range []map[string]any{
 		{"id": r.notes.String()}, {"id": r.notes.String()},
-		{"url": rigNotes, "access": "write", "notifications": true, "notificationsAcknowledged": true},
-		{"url": rigNotes, "access": "write", "notifications": true, "notificationsAcknowledged": true},
+		{"url": rigNotes, "permissions": []string{"read", "write", "import", "notifications"}, "grant": []string{"notifications"}},
+		{"url": rigNotes, "permissions": []string{"read", "write", "import", "notifications"}, "grant": []string{"notifications"}},
 	} {
 		if status, out := r.json(t, "POST", "/api/v1/apps/install-app", r.session, body); status != 200 {
 			t.Fatalf("install-app %v: %d %v", body, status, out)

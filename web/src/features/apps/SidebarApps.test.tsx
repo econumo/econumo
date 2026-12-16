@@ -18,8 +18,8 @@ const PNG = 'data:image/png;base64,QUJD'
 function makeApp(over: Partial<AppDto>): AppDto {
   return {
     id: 'a1', name: 'Splitter', description: '', logo: PNG, icon: 'note', origin: 'https://app.test', page: '/',
-    website: '', access: 'read', notifications: false, launcherText: '', isGlobal: false,
-    isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationsGranted: false, notificationSettings: { send: true, dot: true }, hasNotifications: false, ...over,
+    website: '', permissions: ['read'], granted: ['read'], launcherText: '', isGlobal: false,
+    isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true }, hasNotifications: false, ...over,
   }
 }
 

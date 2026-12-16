@@ -74,7 +74,7 @@ func TestIssueAppCode_IssuesBoundCodeAndExchanges(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if code.RedirectURI != notesOrigin || code.Scope != model.TokenScopeWrite || code.ApprovalID == nil ||
+	if code.RedirectURI != notesOrigin || code.Scope != model.TokenScopeApp || code.ApprovalID == nil ||
 		!code.ApprovalID.Equal(*in.ApprovalID) || code.CredentialsGeneration != 7 || code.CodeChallenge != appChallenge ||
 		code.Resource != testURL+"/mcp" || !code.UserID.Equal(a.user) || code.ExpiresAt.Sub(code.CreatedAt) != CodeTTL {
 		t.Fatalf("%+v", code)
@@ -83,11 +83,15 @@ func TestIssueAppCode_IssuesBoundCodeAndExchanges(t *testing.T) {
 		t.Fatalf("issue-app-code wrote the client row: %+v %v", c, err)
 	}
 	tr, err := exchangeApp(a.s, notes, notesOrigin, raw)
-	if err != nil || tr.Scope != "write" || tr.AccessToken == "" {
+	if err != nil || tr.Scope != "app" || tr.AccessToken == "" {
 		t.Fatalf("%+v %v", tr, err)
 	}
-	if a.creds.scopes[tr.AccessToken] != model.TokenScopeWrite {
+	if a.creds.scopes[tr.AccessToken] != model.TokenScopeApp {
 		t.Fatalf("scope %q", a.creds.scopes[tr.AccessToken])
+	}
+	g, err := a.s.repo.GetGrantByRefreshHash(ctx, hashSecret(tr.RefreshToken))
+	if err != nil || g.Scope != model.TokenScopeApp || g.ApprovalID == nil || !g.ApprovalID.Equal(*in.ApprovalID) {
+		t.Fatalf("the grant is not bound to the approval: %+v %v", g, err)
 	}
 }
 
@@ -121,7 +125,7 @@ func TestIssueAppCode_StaleApproval(t *testing.T) {
 	notes := a.globalNotes(t)
 	now, approval := a.s.clock.Now(), vo.NewId()
 	if err := a.s.repo.UpsertApprovedInstall(ctx, &model.OAuthAppInstall{UserID: a.user, ClientID: notes, State: model.AppInstallApproved,
-		Approved:   &model.AppPermissions{Origin: notesOrigin, Access: model.TokenScopeRead},
+		Approved: &model.AppPermissions{Origin: notesOrigin, Requested: "read"}, Granted: "read",
 		ApprovalID: &approval, ApprovedAt: &now, CreatedAt: now, UpdatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
@@ -315,7 +319,7 @@ func TestExchange_EmbeddableUserAppGrantsCoexist(t *testing.T) {
 
 func TestExchange_RedirectFlowCodeOfEmbeddableClientUnchanged(t *testing.T) {
 	a := newAppsFixture(t)
-	a.f.serve(notesOrigin, notesManifest("Notes", model.TokenScopeWrite, false), nil)
+	a.f.serve(notesOrigin, notesManifest("Notes", true, false), nil)
 	c, _, err := a.s.RegisterEmbeddableApp(ctx, "Notes", notesOrigin, []string{"https://claude.ai/api/mcp/auth_callback"}, false)
 	if err != nil {
 		t.Fatal(err)

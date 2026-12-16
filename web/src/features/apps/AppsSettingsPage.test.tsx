@@ -48,7 +48,7 @@ vi.mock('@/components/SortableList', async (importOriginal) => ({
 function makeApp(id: string, over: Partial<AppDto> = {}): AppDto {
   return {
     id, name: `App ${id}`, description: `About ${id}`, logo: '', icon: 'apps', origin: `https://${id}.test`, page: '/', 
-    website: '', access: 'read', notifications: false, launcherText: '', isGlobal: false, isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationsGranted: false, notificationSettings: { send: true, dot: true }, hasNotifications: false, ...over,
+    website: '', permissions: ['read'], granted: ['read'], launcherText: '', isGlobal: false, isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true }, hasNotifications: false, ...over,
   }
 }
 
@@ -188,7 +188,7 @@ test('available official apps offer Install, which sends install-app with the id
   expect(await screen.findByText('Available apps')).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Install' }))
   expect(installApp).toHaveBeenCalledWith({ id: 'offer' })
-  await waitFor(() => expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_INSTALL, { access: 'read', global: true }))
+  await waitFor(() => expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_INSTALL, { permissions: 'read', global: true }))
 })
 
 test('Install is disabled offline', async () => {
@@ -369,8 +369,8 @@ describe('the row menu', () => {
   })
 
   it.each([
-    ['an app installed by address', 'c', { global: false, access: 'read' }],
-    ['an official app', 'a', { global: true, access: 'read' }],
+    ['an app installed by address', 'c', { global: false, permissions: 'read' }],
+    ['an official app', 'a', { global: true, permissions: 'read' }],
   ])('Uninstall confirms, sends uninstall-app once, drops the row, stays on the list and fires appAppUninstall: %s', async (_name, id, props) => {
     let finish: () => void = () => {}
     vi.mocked(uninstallApp).mockImplementation(() => new Promise<void>((resolve) => { finish = resolve }))

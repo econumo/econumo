@@ -1,3 +1,4 @@
+import type { AppPermission } from '@/api/dto/apps'
 import { backendHost, isAppsAllowHttpEnabled } from '@/lib/config'
 
 export const APP_PATH_MAX = 200
@@ -6,6 +7,7 @@ export const LAUNCHER_TEXT_MAX = 40
 export const APP_FALLBACK_ICON = 'extension'
 export const LAUNCHER_RAW_MAX = 1000
 export const FRAME_READY_TIMEOUT_MS = 10_000
+export const USER_WAIT_MS = 5_000
 export const FRAME_SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-popups allow-downloads'
 
 const LOGO_MAX_CHARS = 90_000
@@ -20,6 +22,10 @@ export interface InitPayload {
   language: string
   theme: AppTheme
   timezone: string
+  // What the user granted when the frame started.
+  permissions: AppPermission[]
+  // Which AI routes the app may call now, so it can hide what would be refused.
+  ai: { ask: boolean; decisions: boolean }
 }
 
 export type ShellMessage =

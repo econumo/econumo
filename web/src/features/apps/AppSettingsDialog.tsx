@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { AppDto, AppNotificationSettingsDto } from '@/api/dto/apps'
+import { orderedPermissions, type AppDto, type AppNotificationSettingsDto, type AppPermission } from '@/api/dto/apps'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
@@ -13,7 +13,7 @@ import { AppAccessList } from './AppAccessList'
 import { AppAddress, AppIdentity } from './AppIdentity'
 import { AppViewBody } from './AppViewBody'
 import { awaitsApproval, useAppView } from './useAppView'
-import { appNotificationSettings, isUsableNow, useSetAppNotifications } from './queries'
+import { appGranted, appNotificationSettings, appPermissions, isUsableNow, useSetAppNotifications, useSetAppPermissions } from './queries'
 
 interface AppSettingsDialogProps {
   appId: string
@@ -61,7 +61,7 @@ export function AppSettingsDialog({ appId, onClose, inApp = false }: AppSettings
   const save = useSetAppNotifications()
   const [draft, setDraft] = useState<Partial<AppNotificationSettingsDto>>({})
   const listUsable = isUsableNow(view.query, online)
-  const editsNotifications = app !== undefined && approved && app.notificationsGranted
+  const editsNotifications = app !== undefined && approved && appGranted(app).includes('notifications')
   const switches = app === undefined ? null : { ...appNotificationSettings(app), ...draft }
 
   const onSave = () => {
@@ -114,7 +114,7 @@ export function AppSettingsDialog({ appId, onClose, inApp = false }: AppSettings
         <OfflineNotice />
         {app && <AppIdentity app={app} />}
         {app && !app.isGlobal && <AppAddress origin={app.origin} />}
-        {app && showSettings && <AppSettingsBody app={app} approved={approved} />}
+        {app && showSettings && <AppSettingsBody app={app} approved={approved} usable={listUsable} />}
         {editsNotifications && switches !== null && (
           <AppNotificationSwitches
             values={switches}
@@ -129,15 +129,38 @@ export function AppSettingsDialog({ appId, onClose, inApp = false }: AppSettings
   )
 }
 
-function AppSettingsBody({ app, approved }: { app: AppDto; approved: boolean }) {
+function AppSettingsBody({ app, approved, usable }: { app: AppDto; approved: boolean; usable: boolean }) {
   const { t } = useTranslation()
+  const online = useOnline()
+  const save = useSetAppPermissions()
+  // The list as rendered: a name this build does not know is neither shown nor sent.
+  const permissions = orderedPermissions(appPermissions(app))
+  // While a change is on its way its switch shows it; a failure turns it back.
+  const saved = appGranted(app)
+  const changing = save.isPending && save.variables.id === app.id ? save.variables : undefined
+  const granted = changing === undefined
+    ? saved
+    : [...saved.filter((p) => p !== changing.permission), ...(changing.on ? [changing.permission] : [])]
+  const onToggle = (permission: AppPermission, on: boolean) => {
+    if (!online || save.isPending) {
+      return
+    }
+    save.mutate({ id: app.id, permissions, permission, on })
+  }
   return (
     <>
       {app.description && <p className="px-1 text-sm [overflow-wrap:anywhere]">{app.description}</p>}
-      {/* An approved app's access and granted notifications equal its approved snapshot: the server calls it approved only then. */}
-      {approved && <AppAccessList access={app.access} notifications={app.notificationsGranted} />}
-      {approved && app.approvedByOperator && (
-        <p data-testid="app-approved-by-operator" className="px-1 text-xs text-muted-foreground">{t('apps.settings.approvedByOperator')}</p>
+      {/* An approved app's permissions equal its approved snapshot: the server calls it approved only then. */}
+      {approved && (
+        <AppAccessList
+          permissions={permissions}
+          granted={granted}
+          onToggle={onToggle}
+          switchesDisabled={!online || !usable || save.isPending}
+        />
+      )}
+      {approved && save.isError && !isAnsweredByApiClient(save.error) && (
+        <p role="alert" className="px-1 text-xs text-destructive">{t('apps.permission.saveFailed')}</p>
       )}
     </>
   )

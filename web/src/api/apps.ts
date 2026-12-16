@@ -8,6 +8,7 @@ import type {
   IssueAppCodeDto,
   IssueAppCodeResultDto,
   SetAppNotificationsDto,
+  SetAppPermissionsDto,
 } from './dto/apps'
 
 interface Envelope<T> {
@@ -47,6 +48,11 @@ export async function approveApp(req: ApproveAppDto): Promise<AppDto> {
 
 export async function setAppNotifications(body: SetAppNotificationsDto): Promise<AppDto> {
   const response = await api.post<Envelope<AppDto>>(apiUrl('/api/v1/apps/set-app-notifications'), body)
+  return response.data.data
+}
+
+export async function setAppPermissions(body: SetAppPermissionsDto): Promise<AppDto> {
+  const response = await api.post<Envelope<AppDto>>(apiUrl('/api/v1/apps/set-app-permissions'), body)
   return response.data.data
 }
 

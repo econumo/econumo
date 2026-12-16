@@ -158,10 +158,34 @@ func TestListAndGetApps(t *testing.T) {
 	}
 }
 
+// insertGrant adds a redirect-flow mcp grant.
 func insertGrant(t *testing.T, s *Service, user, client vo.Id, now time.Time, revokedAt *time.Time) vo.Id {
 	t.Helper()
-	g := &model.OAuthGrant{ID: vo.NewId(), UserID: user, ClientID: client, RefreshTokenHash: hashSecret(vo.NewId().String()),
-		CreatedAt: now, LastUsedAt: now, ExpiresAt: now.Add(GrantIdleTTL), RevokedAt: revokedAt}
+	return insertGrantOf(t, s, &model.OAuthGrant{ID: vo.NewId(), UserID: user, ClientID: client, RefreshTokenHash: hashSecret(vo.NewId().String()),
+		CreatedAt: now, LastUsedAt: now, ExpiresAt: now.Add(GrantIdleTTL), RevokedAt: revokedAt, Scope: model.TokenScopeMCP})
+}
+
+// insertAppGrant adds an app grant issued under the user's current approval
+// of the client, or under a made-up one when there is none.
+func insertAppGrant(t *testing.T, s *Service, user, client vo.Id) vo.Id {
+	t.Helper()
+	approval := vo.NewId()
+	if in, err := s.repo.GetInstall(ctx, user, client); err == nil && in.ApprovalID != nil {
+		approval = *in.ApprovalID
+	}
+	return insertAppGrantUnder(t, s, user, client, approval)
+}
+
+func insertAppGrantUnder(t *testing.T, s *Service, user, client, approval vo.Id) vo.Id {
+	t.Helper()
+	now := s.clock.Now()
+	return insertGrantOf(t, s, &model.OAuthGrant{ID: vo.NewId(), UserID: user, ClientID: client, RefreshTokenHash: hashSecret(vo.NewId().String()),
+		CreatedAt: now, LastUsedAt: now, ExpiresAt: now.Add(GrantIdleTTL), Scope: model.TokenScopeApp, ApprovalID: &approval})
+}
+
+func insertGrantOf(t *testing.T, s *Service, g *model.OAuthGrant) vo.Id {
+	t.Helper()
+	revokedAt := g.RevokedAt
 	if err := s.repo.InsertGrant(ctx, g); err != nil {
 		t.Fatal(err)
 	}
@@ -520,7 +544,7 @@ func TestDeleteApp_GivesUpWhenNewUsersKeepConnecting(t *testing.T) {
 	repo := &grantInjectingRepo{Repository: s.repo, afterFirst: func() {},
 		underLock: func(ctx context.Context) {
 			g := &model.OAuthGrant{ID: vo.NewId(), UserID: fresh[next], ClientID: c.ID, RefreshTokenHash: hashSecret(vo.NewId().String()),
-				CreatedAt: clock.Now(), LastUsedAt: clock.Now(), ExpiresAt: clock.Now().Add(GrantIdleTTL)}
+				CreatedAt: clock.Now(), LastUsedAt: clock.Now(), ExpiresAt: clock.Now().Add(GrantIdleTTL), Scope: model.TokenScopeMCP}
 			next++
 			if err := s.repo.InsertGrant(ctx, g); err != nil {
 				t.Fatal(err)

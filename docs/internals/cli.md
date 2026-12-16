@@ -19,5 +19,9 @@ icons:reassign --categories (<email>|--all) [--dry-run]   # AI re-picks category
 migration:*                 # idempotent boot steps, also runnable by hand
 ```
 
-`user:change-password` is the account reclaim (see `authentication.md`). `app:register` creates a
+`app:preinstall <id> [--notifications] [--ai]` grants each optional permission only with its
+flag and only when the manifest asks for it (else refused); `--ai` gives every user the app's
+AI without their own consent row (they can switch it off). `app:list` shows the optional
+state per permission under FOR EVERYONE (`yes (notifications allowed, AI withheld)`, or `not
+asked`). `user:change-password` is the account reclaim (see `authentication.md`). `app:register` creates a
 global app and prints its secret once. CLI-created users never get a trial.

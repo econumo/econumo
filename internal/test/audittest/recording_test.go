@@ -126,9 +126,9 @@ func wantStatus(t *testing.T, label string, got, want int, body []byte) {
 
 func TestActivityRecording_RESTWriteToken(t *testing.T) {
 	h, db := newHarness(t)
-	apiparity.SeedAppWriteTokens(t, h)
+	apiparity.SeedAppTokens(t, h)
 
-	status, body := post(t, h, apiparity.AppWriteToken, "/api/v1/transaction/create-transaction", expense(apiparity.OwnerAccount, "coffee"))
+	status, body := post(t, h, apiparity.AppToken, "/api/v1/transaction/create-transaction", expense(apiparity.OwnerAccount, "coffee"))
 	wantStatus(t, "create-transaction", status, 200, body)
 	txID := itemID(t, body)
 
@@ -137,7 +137,7 @@ func TestActivityRecording_RESTWriteToken(t *testing.T) {
 		t.Fatalf("want exactly one row, got %+v", got)
 	}
 	r := got[0]
-	if r.UserID != apiparity.OwnerID || r.ClientID != apiparity.AppGlobalClientID || r.GrantID != apiparity.AppWriteGrantID ||
+	if r.UserID != apiparity.OwnerID || r.ClientID != apiparity.AppGlobalClientID || r.GrantID != apiparity.AppGrantID ||
 		r.AppName != "Notes" || r.action() != "transaction/added/write/ok" || r.Count != 1 ||
 		r.ResourceType.String != "transaction" || r.ResourceID.String != txID || r.FoldKey.Valid {
 		t.Fatalf("unexpected row %+v (transaction %s)", r, txID)
@@ -213,10 +213,10 @@ func TestActivityRecording_MCPToolCalls(t *testing.T) {
 
 func TestActivityRecording_MCPWriteTokenRefused(t *testing.T) {
 	h, db := newHarness(t)
-	apiparity.SeedAppWriteTokens(t, h)
+	apiparity.SeedAppTokens(t, h)
 
-	if status, out := postMCP(t, h, apiparity.AppWriteToken, toolCall("list_accounts", `{}`)); status != 401 {
-		t.Fatalf("a write token on /mcp: %d %s", status, out)
+	if status, out := postMCP(t, h, apiparity.AppToken, toolCall("list_accounts", `{}`)); status != 401 {
+		t.Fatalf("an app token on /mcp: %d %s", status, out)
 	}
 	got := rows(t, h, db)
 	if len(got) != 1 || got[0].action() != "request/denied/write/refused" || got[0].ResourceType.Valid || got[0].ResourceID.Valid {
@@ -226,12 +226,12 @@ func TestActivityRecording_MCPWriteTokenRefused(t *testing.T) {
 
 func TestActivityRecording_SharedAccountIsolation(t *testing.T) {
 	h, db := newHarness(t)
-	apiparity.SeedAppWriteTokens(t, h)
+	apiparity.SeedAppTokens(t, h)
 
 	// The owner's categories are not the shared account's: no category.
 	shared := expense(apiparity.SharedAccount, "shared")
 	delete(shared, "categoryId")
-	status, body := post(t, h, apiparity.AppWriteToken, "/api/v1/transaction/create-transaction", shared)
+	status, body := post(t, h, apiparity.AppToken, "/api/v1/transaction/create-transaction", shared)
 	wantStatus(t, "create on the shared account", status, 200, body)
 
 	got := rows(t, h, db)
@@ -291,13 +291,13 @@ func TestActivityRecording_NoOpMoveReportsNothing(t *testing.T) {
 
 func TestActivityRecording_RefusedGuessedIDHasNoResource(t *testing.T) {
 	h, db := newHarness(t)
-	apiparity.SeedAppWriteTokens(t, h)
+	apiparity.SeedAppTokens(t, h)
 	apiparity.SeedFullPAT(t, h)
 	guestPrivate := fixture.New(t, db).Account(fixture.Account{UserID: apiparity.GuestID, CurrencyID: apiparity.USD, Name: "Guest only"})
 
 	update := expense(apiparity.OwnerAccount, "x")
 	update["id"] = vo.NewId().String()
-	status, body := post(t, h, apiparity.AppWriteToken, "/api/v1/transaction/update-transaction", update)
+	status, body := post(t, h, apiparity.AppToken, "/api/v1/transaction/update-transaction", update)
 	if status == 200 {
 		t.Fatalf("update of a guessed transaction id must be refused: %s", body)
 	}
@@ -305,7 +305,7 @@ func TestActivityRecording_RefusedGuessedIDHasNoResource(t *testing.T) {
 	if status == 200 {
 		t.Fatalf("delete of another user's private account must be refused: %s", body)
 	}
-	status, body = post(t, h, apiparity.AppWriteToken, "/api/v1/transaction/delete-transaction", map[string]any{"id": vo.NewId().String()})
+	status, body = post(t, h, apiparity.AppToken, "/api/v1/transaction/delete-transaction", map[string]any{"id": vo.NewId().String()})
 	if status == 200 {
 		t.Fatalf("delete of a guessed transaction id must be refused: %s", body)
 	}
@@ -323,7 +323,7 @@ func TestActivityRecording_RefusedGuessedIDHasNoResource(t *testing.T) {
 
 func TestActivityRecording_DeleteAccountVerbs(t *testing.T) {
 	h, db := newHarness(t)
-	apiparity.SeedAppWriteTokens(t, h)
+	apiparity.SeedAppTokens(t, h)
 	apiparity.SeedFullPAT(t, h)
 
 	status, body := post(t, h, apiparity.FullPATToken, "/api/v1/account/delete-account", map[string]any{"id": apiparity.SharedAccount})
@@ -345,17 +345,17 @@ func TestActivityRecording_DeleteAccountVerbs(t *testing.T) {
 
 func TestActivityRecording_NoContentReachesRows(t *testing.T) {
 	h, db := newHarness(t)
-	apiparity.SeedAppWriteTokens(t, h)
+	apiparity.SeedAppTokens(t, h)
 	apiparity.SeedMCPToken(t, h)
 	const marker = "SECRET-MARKER"
 
-	post(t, h, apiparity.AppWriteToken, "/api/v1/transaction/create-transaction", expense(apiparity.OwnerAccount, marker+" 12.34"))
-	post(t, h, apiparity.AppWriteToken, "/api/v1/category/create-category",
+	post(t, h, apiparity.AppToken, "/api/v1/transaction/create-transaction", expense(apiparity.OwnerAccount, marker+" 12.34"))
+	post(t, h, apiparity.AppToken, "/api/v1/category/create-category",
 		map[string]any{"id": vo.NewId().String(), "name": marker + " cat", "type": "expense", "icon": "bank"})
-	post(t, h, apiparity.AppWriteToken, "/api/v1/import/create-source?note="+marker, map[string]any{"name": marker})
+	post(t, h, apiparity.AppToken, "/api/v1/import/create-source?note="+marker, map[string]any{"name": marker})
 	invalid := expense(apiparity.OwnerAccount, marker)
 	invalid["type"] = marker
-	post(t, h, apiparity.AppWriteToken, "/api/v1/transaction/create-transaction", invalid)
+	post(t, h, apiparity.AppToken, "/api/v1/transaction/create-transaction", invalid)
 	postMCP(t, h, apiparity.MCPToken, toolCall("create_category", `{"name":"`+marker+` tool","type":"expense","icon":"coffee"}`))
 
 	got := rows(t, h, db)
@@ -450,7 +450,7 @@ func TestActivityRecording_NestedPostReportsAfterTheOuterCommit(t *testing.T) {
 
 func TestActivityRecording_CSVImportCreatingAnAccountNamesNothing(t *testing.T) {
 	h, db := newHarness(t)
-	apiparity.SeedAppWriteTokens(t, h)
+	apiparity.SeedAppTokens(t, h)
 
 	var buf bytes.Buffer
 	w := multipart.NewWriter(&buf)
@@ -472,7 +472,7 @@ func TestActivityRecording_CSVImportCreatingAnAccountNamesNothing(t *testing.T) 
 		t.Fatal(err)
 	}
 	req.Header.Set("Content-Type", w.FormDataContentType())
-	req.Header.Set("Authorization", "Bearer "+apiparity.AppWriteToken)
+	req.Header.Set("Authorization", "Bearer "+apiparity.AppToken)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)

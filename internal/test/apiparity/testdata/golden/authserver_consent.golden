@@ -49,6 +49,18 @@
 == approve-authorization-global-app POST /api/v1/authserver/approve-authorization [guest] -> 200
 {"success":true,"message":"","data":{"redirectUrl":"https://share.example.test/auth/callback?code=<random>&iss=https%3A%2F%2Fapp.example.test&state=s1"}}
 
+== get-authorization-request-app-scope-redirects-invalid-scope GET /api/v1/authserver/get-authorization-request?clientId=e1000000-0000-0000-0000-000000000001&redirectUri=https%3A%2F%2Fclaude.ai%2Fapi%2Fmcp%2Fauth_callback&responseType=code&codeChallenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&codeChallengeMethod=S256&state=s1&scope=app [owner] -> 200
+{"success":true,"message":"","data":{"clientName":"Claude","redirectHost":"claude.ai","isLoopback":false,"isGlobal":false,"scope":"mcp","errorRedirectUrl":"https://claude.ai/api/mcp/auth_callback?error=invalid_scope&error_description=app+permissions+are+granted+only+to+embedded+apps&iss=https%3A%2F%2Fapp.example.test&state=s1"}}
+
+== get-authorization-request-ai-scope-redirects-invalid-scope GET /api/v1/authserver/get-authorization-request?clientId=e1000000-0000-0000-0000-000000000001&redirectUri=https%3A%2F%2Fclaude.ai%2Fapi%2Fmcp%2Fauth_callback&responseType=code&codeChallenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&codeChallengeMethod=S256&state=s1&scope=ai [owner] -> 200
+{"success":true,"message":"","data":{"clientName":"Claude","redirectHost":"claude.ai","isLoopback":false,"isGlobal":false,"scope":"mcp","errorRedirectUrl":"https://claude.ai/api/mcp/auth_callback?error=invalid_scope&error_description=app+permissions+are+granted+only+to+embedded+apps&iss=https%3A%2F%2Fapp.example.test&state=s1"}}
+
+== get-authorization-request-mcp-ai-scope-redirects-invalid-scope GET /api/v1/authserver/get-authorization-request?clientId=e1000000-0000-0000-0000-000000000001&redirectUri=https%3A%2F%2Fclaude.ai%2Fapi%2Fmcp%2Fauth_callback&responseType=code&codeChallenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&codeChallengeMethod=S256&state=s1&scope=mcp%20ai [owner] -> 200
+{"success":true,"message":"","data":{"clientName":"Claude","redirectHost":"claude.ai","isLoopback":false,"isGlobal":false,"scope":"mcp","errorRedirectUrl":"https://claude.ai/api/mcp/auth_callback?error=invalid_scope&error_description=app+permissions+are+granted+only+to+embedded+apps&iss=https%3A%2F%2Fapp.example.test&state=s1"}}
+
+== approve-authorization-write-scope-redirects-invalid-scope POST /api/v1/authserver/approve-authorization [owner] -> 200
+{"success":true,"message":"","data":{"redirectUrl":"https://claude.ai/api/mcp/auth_callback?error=invalid_scope&error_description=app+permissions+are+granted+only+to+embedded+apps&iss=https%3A%2F%2Fapp.example.test&state=s1"}}
+
 == err:decline-authorization-redirect-mismatch POST /api/v1/authserver/decline-authorization [owner] -> 400
 {"success":false,"message":"This sign-in link is not valid for this app. Start the connection again from the app.","code":400,"errors":{}}
 
