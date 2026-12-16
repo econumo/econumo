@@ -292,8 +292,9 @@ without running any of it (spec `2026-12-15-embedded-apps-offline-design.md`, pl
   non-canonical or shell origin. The keys name an origin, never a user: they survive sign-out
   and Clear the cache and reload. Without writable storage the ids live in memory for the page.
 - A reset leaves working frames alone, in every tab: only Reset app replaces the frame in its
-  own tab. The worker of a frame that survives answers from the network without its cache,
-  and the app's page asks it to refill its own build on every open.
+  own tab. The worker of a frame that survives answers from the network without its cache.
+  Refilling that cache is the app's side, not Econumo's: the apps in `econumo-apps` ask
+  their worker on every open to download its own build again when it is missing.
 - The host (`AppFrameHost.tsx`, attempts in `useFrameAttempts.ts`): every reset goes through
   `startReset(reason)`, which disposes the controller, takes the frame away (`flushSync`, so
   the iframe is gone before the reset page runs), raises the attempt number, owes a reset

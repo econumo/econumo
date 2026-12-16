@@ -6313,10 +6313,15 @@ service workers and Cache Storage.
       and once the popup is closed the app loads again at the page it was on and works.
       With a permission switched in the same popup, the app starts once, after the popup
       closes, with the new permission. From Settings > Apps the same button shows the same
-      message and opens nothing. Afterwards the app origin has its worker and cache again.
-- [ ] 📱 An app that never starts repairs itself: put a build into the app's cache that
-      never says `ready` (or posts `failed`); opening the app shows the loader for about
-      10 seconds, then the app opens from the network, working, with no notice. When it
+      message and opens nothing. Over the app the worker and cache come back with the app's
+      reopen; from Settings > Apps only with the app's next open.
+- [ ] An app that never starts repairs itself: put a build into the app's cache that
+      never says `ready` (or posts `failed`): in DevTools > Application > Cache Storage
+      replace the cached app page, or run the browser check in econumo-apps'
+      `run-app-in-local-econumo` skill, which does it for you. Opening the app shows the
+      loader for about 10 seconds, then the app opens from the network, working, with no
+      notice. A cached page that reloads itself every few seconds is repaired the same way
+      after about 20 seconds. When it
       breaks a second time in the same visit the notice shows ("The app didn't respond." or
       "The app couldn't be opened."), and Try again resets once more and opens the app's
       first page.
@@ -6330,10 +6335,10 @@ service workers and Cache Storage.
 - [ ] An app open in a second tab keeps working while Reset app runs in the first: it stays
       on its page, nothing reloads, and it can still save. The first tab's app loads again
       as above.
-- [ ] 📱 Clear the cache and reload (Settings) with the app closed: the next open of the app
+- [ ] Clear the cache and reload (Settings) with the app closed: the next open of the app
       runs the reset first (a short loader), then the app opens working, and its worker is
       registered again. An app already open in another tab is left alone.
-- [ ] Uninstall an app with `offline: true` (Settings > Apps or Connected apps): the app
+- [ ] 📱 Uninstall an app with `offline: true` (Settings > Apps or Connected apps): the app
       origin's service worker and Cache Storage are gone (best effort; nothing shows to
       the user).
 

@@ -933,8 +933,8 @@ manifest applies either way.
   before the app next opens in that browser, also after the user signed out and in again.
   So does a `failed` posted while the browser is offline: the reset runs the next time the
   app is opened online.
-- One reset of an origin runs at a time in a browser: a reset first waits up to 15 seconds
-  for one another tab is running. When the reset page then gives no `ok: true` within 10
+- One reset of an origin runs at a time in a browser: when another tab is running one, a
+  reset first waits up to 15 seconds for it to end. When the reset page then gives no `ok: true` within 10
   seconds, the frame's place shows "Could not reset the app" with Try again and Open anyway.
   Open anyway opens the app with whatever code the browser holds (after a second failure, at
   the manifest's `page`); the reset is still done before the next open. In the settings
