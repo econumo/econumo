@@ -18,6 +18,12 @@ components with `pnpm dlx shadcn add`. Lint is oxlint, tests are vitest.
   caches are keyed by `getCacheBuster()` = `VERSION+VERSION_REF`. A change to the stored shape
   that could be read by a build sharing that key bumps `FORMAT_VERSION` in
   `transactionStore.ts`.
+- **The localStorage query cache** (`econumo.query-cache`, `web/src/lib/queryPersist.ts`) is
+  written without any query's error or failure reason (they carry the request headers,
+  the token among them). A snapshot over the browser's quota (about 5 MB on Safari) is
+  written without its largest queries, one at a time, until it fits. The Vue app's
+  `store/*` keys are removed at start (`legacyStorage.ts`): its transaction copy alone
+  filled Safari's quota.
 - **Transactions live in IndexedDB**, not the localStorage query cache: database `econumo`
   (`web/src/lib/db.ts`) with stores `pendingWrites`, `importKeys`, `accountTransactions`,
   `meta`. `transactionStore.ts` is the only reader/writer; errors never surface, and an epoch

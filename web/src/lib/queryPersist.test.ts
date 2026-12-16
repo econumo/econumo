@@ -561,3 +561,96 @@ describe('the pending bank rows', () => {
     expect(cold.getQueryData(['importPending'])).toBeUndefined()
   })
 })
+
+describe('a query whose refresh failed and is being retried', () => {
+  beforeEach(() => localStorage.clear())
+
+  it('is persisted without the failure, which carries the request headers', async () => {
+    const client = new QueryClient()
+    client.setQueryData(['accounts'], fixtureAccounts, { updatedAt: 1000 })
+    const failure = new AxiosError('Network Error', 'ERR_NETWORK', { headers: { Authorization: 'Bearer eco_ses_secret' } } as never)
+    let calls = 0
+    void client.fetchQuery({
+      queryKey: ['accounts'],
+      queryFn: () => (calls++ === 0 ? Promise.reject(failure) : new Promise<never>(() => undefined)),
+      retry: 1,
+      retryDelay: 0,
+    })
+    await waitFor(() => expect(client.getQueryState(['accounts'])?.fetchFailureCount).toBe(1))
+    expect(client.getQueryState(['accounts'])?.status).toBe('success')
+    const options = createPersistOptions({ throttleTime: 0 })
+    await options.persister.persistClient({ timestamp: Date.now(), buster: options.buster, clientState: dehydrate(client, options.dehydrateOptions) })
+    await waitFor(() => expect(localStorage.getItem(QUERY_CACHE_KEY)).not.toBeNull())
+    const raw = localStorage.getItem(QUERY_CACHE_KEY) ?? ''
+    expect(raw).not.toContain('eco_ses_secret')
+    const snapshot = JSON.parse(raw) as { clientState: { queries: { queryKey: unknown[]; state: Record<string, unknown> }[] } }
+    expect(snapshot.clientState.queries.find((q) => q.queryKey[0] === 'accounts')?.state).toMatchObject({
+      data: fixtureAccounts, error: null, fetchFailureCount: 0, fetchFailureReason: null,
+    })
+  })
+})
+
+describe('a snapshot larger than the storage allows', () => {
+  const LIMIT = 50_000
+  let setItem: ReturnType<typeof vi.spyOn>
+  let warn: ReturnType<typeof vi.spyOn>
+
+  beforeEach(() => {
+    localStorage.clear()
+    localStorage.setItem('token', 'eco_ses_test')
+    localStorage.setItem('sessionUserId', fixtureUser.id)
+    const original = Storage.prototype.setItem
+    setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key: string, value: string) {
+      if (key === QUERY_CACHE_KEY && value.length > LIMIT) {
+        throw new DOMException('The quota has been exceeded.', 'QuotaExceededError')
+      }
+      original.call(this, key, value)
+    })
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+  })
+
+  afterEach(() => {
+    setItem.mockRestore()
+    warn.mockRestore()
+  })
+
+  async function persist(client: QueryClient) {
+    const options = createPersistOptions({ throttleTime: 0 })
+    await options.persister.persistClient({ timestamp: Date.now(), buster: options.buster, clientState: dehydrate(client, options.dehydrateOptions) })
+  }
+  const stored = () => (JSON.parse(localStorage.getItem(QUERY_CACHE_KEY) ?? 'null') as { clientState: { queries: { queryKey: unknown[] }[] } } | null)
+  const roots = () => stored()?.clientState.queries.map((q) => q.queryKey[0]).sort() ?? []
+
+  it('is written without its largest queries, and says so', async () => {
+    const client = new QueryClient()
+    client.setQueryData(['user'], fixtureUser)
+    client.setQueryData(['accounts'], fixtureAccounts)
+    client.setQueryData(['payees'], Array.from({ length: 2_000 }, (_, i) => ({ id: 'p' + i, name: 'Corner Coffee and Bakery' })))
+    await persist(client)
+    await waitFor(() => expect(stored()).not.toBeNull())
+    expect(roots()).toEqual(['accounts', 'user'])
+    expect(warn).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the apps list of the session it was queued under', async () => {
+    const client = new QueryClient()
+    client.setQueryData(['apps'], [{ id: 'a1', name: 'Checklists', logo: '', hasNotifications: false }])
+    client.setQueryData(['payees'], Array.from({ length: 2_000 }, (_, i) => ({ id: 'p' + i, name: 'Corner Coffee and Bakery' })))
+    await persist(client)
+    await waitFor(() => expect(stored()).not.toBeNull())
+    expect(roots()).toEqual(['apps'])
+  })
+
+  it('any other storage error writes nothing and is not retried', async () => {
+    setItem.mockImplementation((key: string) => {
+      if (key === QUERY_CACHE_KEY) {
+        throw new DOMException('The operation is insecure.', 'SecurityError')
+      }
+    })
+    const client = new QueryClient()
+    client.setQueryData(['user'], fixtureUser)
+    await persist(client)
+    await waitFor(() => expect(warn).toHaveBeenCalledTimes(1))
+    expect(setItem.mock.calls.filter((call: unknown[]) => call[0] === QUERY_CACHE_KEY)).toHaveLength(1)
+  })
+})

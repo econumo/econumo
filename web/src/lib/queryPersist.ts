@@ -200,25 +200,66 @@ function isLongReport(key: readonly unknown[], data: unknown): boolean {
 
 // The bridge list names Settings' bridge rows and each bridge page's title, so a list that
 // failed to refresh is kept as the list it held: otherwise a reload during an outage would show
-// the error row alone. It is stored as a stale success, never with its error, which carries the
-// request's headers (the session token among them).
+// the error row alone. It is stored as a stale success.
 function isHeldBridgeList(query: { queryKey: readonly unknown[]; state: { status: string; data?: unknown } }): boolean {
   return query.queryKey[0] === queryKeys.importBridges('')[0] && query.state.status === 'error' && query.state.data !== undefined
 }
 
-function withHeldBridgeList(inner: Persister): Persister {
+// A failure carries the request's headers, the session token among them, and a
+// query keeps its last one while it is retried, its status still success.
+function withoutFailures(inner: Persister): Persister {
   return {
     ...inner,
     persistClient: (client) => inner.persistClient({
       ...client,
       clientState: {
         ...client.clientState,
-        queries: client.clientState.queries.map((q) => (isHeldBridgeList(q)
-          ? { ...q, state: { ...q.state, status: 'success', error: null, fetchFailureCount: 0, fetchFailureReason: null } }
-          : q)),
+        queries: client.clientState.queries.map((q) => ({
+          ...q,
+          state: {
+            ...q.state,
+            ...(isHeldBridgeList(q) ? { status: 'success' as const } : {}),
+            error: null,
+            fetchFailureCount: 0,
+            fetchFailureReason: null,
+          },
+        })),
       },
     }),
   }
+}
+
+function isQuotaError(error: unknown): boolean {
+  return error instanceof DOMException
+    && (error.name === 'QuotaExceededError' || error.name === 'NS_ERROR_DOM_QUOTA_REACHED')
+}
+
+// Safari keeps about 5 MB of localStorage per site. A snapshot that does not
+// fit is written without its largest queries rather than not at all.
+function shrinkOnQuota({ persistedClient, error, errorCount }: { persistedClient: PersistedClient; error: Error; errorCount: number }): PersistedClient | undefined {
+  const queries = persistedClient.clientState.queries
+  if (!isQuotaError(error) || queries.length === 0) {
+    console.warn('The query cache could not be stored', error)
+    return undefined
+  }
+  if (errorCount === 1) {
+    console.warn('The query cache does not fit in storage; its largest queries are left out', error)
+  }
+  let largest = 0
+  let largestSize = -1
+  queries.forEach((q, i) => {
+    const size = JSON.stringify(q.state.data ?? null).length
+    if (size > largestSize) {
+      largest = i
+      largestSize = size
+    }
+  })
+  const next = { ...persistedClient, clientState: { ...persistedClient.clientState, queries: queries.filter((_, i) => i !== largest) } }
+  const queued = queuedSessions.get(persistedClient)
+  if (queued) {
+    queuedSessions.set(next, queued)
+  }
+  return next
 }
 
 // throttleTime: tests pass 0 — the persister's 1 s default equals waitFor's
@@ -227,12 +268,13 @@ export function createPersistOptions({ throttleTime = 1000 }: { throttleTime?: n
   // a build may change response shapes; never restore across builds
   const buster = storeBuster()
   return {
-    persister: withHeldBridgeList(withTransactionRestore(
+    persister: withoutFailures(withTransactionRestore(
       createSyncStoragePersister({
         storage: window.localStorage,
         key: QUERY_CACHE_KEY,
         throttleTime,
         serialize: (client) => JSON.stringify(fencedForWrite(client)),
+        retry: shrinkOnQuota,
       }),
       CACHE_MAX_AGE_MS,
       buster,

@@ -16,8 +16,10 @@ import { installAppsSessionListener } from '@/features/apps/session'
 import { installAuditSessionListener } from '@/features/audit/session'
 import { resumeDeletionCleanup } from '@/api/client'
 import { captureDesktopKey } from '@/lib/desktopKey'
+import { removeLegacyStores } from '@/lib/legacyStorage'
 
 captureDesktopKey()
+removeLegacyStores()
 registerServiceWorker()
 listenForInstallPrompt()
 
