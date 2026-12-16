@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios'
-import { installApp, previewApp } from '@/api/apps'
+import { installApp, previewApp, setAppNotifications } from '@/api/apps'
 import type { AppDto, AppPreviewDto } from '@/api/dto/apps'
 import { removeToken, setToken } from '@/lib/storage'
 import { InstallByAddressDialog } from './InstallByAddress'
@@ -76,6 +76,7 @@ beforeEach(() => {
   onlineManager.setOnline(true)
   vi.mocked(previewApp).mockReset().mockResolvedValue(preview)
   vi.mocked(installApp).mockReset().mockResolvedValue(installed)
+  vi.mocked(setAppNotifications).mockReset()
 })
 
 afterEach(() => {
@@ -155,14 +156,27 @@ test('Install sends the preview origin and permissions, not the typed address', 
   expect(installApp).toHaveBeenCalledWith({ url: 'https://notes.test', permissions: ['read', 'write', 'import', 'notifications'], grant: ['notifications'] })
 })
 
-test('Install grants no notifications when its switch is turned off', async () => {
+test('Install grants no notifications when both its switches are turned off', async () => {
   renderIt()
   await previewAddress()
   expect(await screen.findByTestId('app-permission-notifications')).toBeInTheDocument()
   await userEvent.click(screen.getByRole('switch', { name: 'Send you notifications' }))
+  await userEvent.click(screen.getByRole('switch', { name: 'Show a dot on the icon' }))
   pointerMove()
   await userEvent.click(screen.getByRole('button', { name: 'Install' }))
   expect(vi.mocked(installApp).mock.calls[0][0]).toEqual({ url: 'https://notes.test', permissions: ['read', 'write', 'import', 'notifications'], grant: [] })
+})
+
+test('Install with Send switched off grants notifications, then turns Send off, and opens the app', async () => {
+  vi.mocked(setAppNotifications).mockResolvedValue({ ...installed, notificationSettings: { send: false, dot: true } })
+  const router = renderIt()
+  await previewAddress()
+  await userEvent.click(await screen.findByRole('switch', { name: 'Send you notifications' }))
+  pointerMove()
+  await userEvent.click(screen.getByRole('button', { name: 'Install' }))
+  await waitFor(() => expect(router.state.location.pathname).toBe(`/apps/${ID}`))
+  expect(vi.mocked(installApp).mock.calls[0][0]).toEqual({ url: 'https://notes.test', permissions: ['read', 'write', 'import', 'notifications'], grant: ['notifications'] })
+  expect(setAppNotifications).toHaveBeenCalledExactlyOnceWith({ id: ID, send: false, dot: true })
 })
 
 test('Install sends the list as shown: a name this build does not know is left out', async () => {

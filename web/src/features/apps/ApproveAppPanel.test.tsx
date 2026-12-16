@@ -2,7 +2,7 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { AxiosError } from 'axios'
-import { approveApp, getAppList } from '@/api/apps'
+import { approveApp, getAppList, setAppNotifications } from '@/api/apps'
 import type { AppDto } from '@/api/dto/apps'
 import { useAccessState } from '@/features/user/queries'
 import { removeToken, setToken } from '@/lib/storage'
@@ -73,6 +73,7 @@ beforeEach(() => {
   vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
   vi.mocked(getAppList).mockReset().mockResolvedValue([app])
   vi.mocked(approveApp).mockReset()
+  vi.mocked(setAppNotifications).mockReset()
   vi.mocked(useAccessState).mockReturnValue(accessState('full_access'))
 })
 
@@ -117,17 +118,37 @@ test('Allow sends the list as shown: a name this build does not know is left out
   expect(vi.mocked(approveApp).mock.calls[0][0]).toEqual({ id: app.id, origin: app.origin, permissions: ['read'], grant: [] })
 })
 
-test('Allow grants no notifications after its switch is turned off', async () => {
+test('Allow grants no notifications after both its switches are turned off', async () => {
   vi.mocked(getAppList).mockResolvedValue([{ ...app, permissions: ['read', 'notifications'] }])
   vi.mocked(approveApp).mockResolvedValue({ ...app, permissions: ['read', 'notifications'], granted: ['read'], isApproved: true })
   const { onApproved } = renderPanel()
   await userEvent.click(await screen.findByRole('switch', { name: 'Send you notifications' }))
+  await userEvent.click(screen.getByRole('switch', { name: 'Show a dot on the icon' }))
   pointerMove(4)
   await userEvent.click(allowButton())
   await waitFor(() => expect(onApproved).toHaveBeenCalledTimes(1))
   expect(vi.mocked(approveApp).mock.calls[0][0]).toEqual({
     id: app.id, origin: app.origin, permissions: ['read', 'notifications'], grant: [],
   })
+  expect(setAppNotifications).not.toHaveBeenCalled()
+})
+
+test('Allow with the dot switched off grants notifications, then turns the dot off', async () => {
+  vi.mocked(getAppList).mockResolvedValue([{ ...app, permissions: ['read', 'notifications'] }])
+  const granted: AppDto = { ...app, permissions: ['read', 'notifications'], granted: ['read', 'notifications'], isApproved: true }
+  vi.mocked(approveApp).mockResolvedValue(granted)
+  const dotOff: AppDto = { ...granted, notificationSettings: { send: true, dot: false } }
+  vi.mocked(setAppNotifications).mockResolvedValue(dotOff)
+  const { onApproved } = renderPanel()
+  await userEvent.click(await screen.findByRole('switch', { name: 'Show a dot on the icon' }))
+  pointerMove(4)
+  await userEvent.click(allowButton())
+  await waitFor(() => expect(onApproved).toHaveBeenCalledTimes(1))
+  expect(vi.mocked(approveApp).mock.calls[0][0]).toEqual({
+    id: app.id, origin: app.origin, permissions: ['read', 'notifications'], grant: ['notifications'],
+  })
+  expect(setAppNotifications).toHaveBeenCalledExactlyOnceWith({ id: app.id, send: true, dot: false })
+  expect(onApproved).toHaveBeenCalledWith(dotOff)
 })
 
 test('when the list refetches with notifications asked, the row appears before Allow can be pressed again', async () => {

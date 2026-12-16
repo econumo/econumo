@@ -232,6 +232,10 @@ migration `20261218000000`; guide `docs/apps.md` Notifications):
   skips pending deliveries (`error_kind` `off`); `notify_send_since` (a whole second set in
   Go) means no backlog: a row activated before it never goes out externally. Both off
   deletes every row of the app for the user, dismissed ones included.
+- The SPA shows `notifications` as the two switches (consent and settings popup, saved at
+  once): granted while either is on, the last one off withdraws the permission. An approval
+  turns both on, so one switch on is two calls (`applyConsentNotify` after approve/install,
+  `useSetAppNotify` after a grant); a failed second call leaves both on.
 - Cleanup of the app's rows (deliveries first) runs before every statement that removes or
   changes an approval, in the same transaction. Cap: 20 active rows per user and app,
   oldest evicted; expired rows deleted by the leased worker.

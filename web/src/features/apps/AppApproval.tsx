@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { isOptionalPermission, orderedPermissions, type AppPermission, type AppPermissionChoice } from '@/api/dto/apps'
+import { isOptionalPermission, orderedPermissions, type AppNotificationSettingsDto, type AppPermission, type AppPermissionChoice } from '@/api/dto/apps'
 import { Button } from '@/components/ui/button'
 import { useOnline } from '@/hooks/useOnline'
 import { useInteractionArmed } from '@/features/authserver/useInteractionArmed'
@@ -32,8 +32,9 @@ export interface AppApprovalProps {
   // The popup's footer: an embedded consent renders Not now and Allow there.
   actionsTarget?: HTMLElement | null
   // The permissions as the screen listed them (names this build does not know
-  // are not shown, so never sent) and the optional ones the user switched on.
-  onAllow: (facts: AppApprovalFacts, choice: AppPermissionChoice) => void
+  // are not shown, so never sent) and the optional ones the user switched on;
+  // notify, the two notification switches when the app asks to notify.
+  onAllow: (facts: AppApprovalFacts, choice: AppPermissionChoice, notify?: AppNotificationSettingsDto) => void
   onNotNow: () => void
 }
 
@@ -65,11 +66,14 @@ export function AppApproval({
   // On until the user turns them off. A switch turned off stays off when the
   // facts change, so a refetch never re-grants what the user declined.
   const [off, setOff] = useState<AppPermission[]>([])
-  const grant = shown.filter((p) => isOptionalPermission(p) && !off.includes(p))
+  const [notify, setNotify] = useState<AppNotificationSettingsDto>({ send: true, dot: true })
+  const asksNotify = shown.includes('notifications')
+  const grant = shown.filter((p) => isOptionalPermission(p) && (p === 'notifications' ? notify.send || notify.dot : !off.includes(p)))
   const onToggle = (permission: AppPermission, on: boolean) => {
     const rest = off.filter((p) => p !== permission)
     setOff(on ? rest : [...rest, permission])
   }
+  const allow = () => onAllow(facts, { permissions: shown, grant }, asksNotify ? notify : undefined)
 
   const source = facts.isGlobal ? t('apps.approval.official') : t('apps.approval.from', { host: originHost(facts.origin) })
   const allowDisabled = pending || !!awaitingFacts || !online || !armed
@@ -77,7 +81,14 @@ export function AppApproval({
   const details = (
     <>
       {facts.description && <p className={embedded ? 'px-1 text-sm [overflow-wrap:anywhere]' : '[overflow-wrap:anywhere]'}>{facts.description}</p>}
-      <AppAccessList permissions={shown} granted={grant} onToggle={onToggle} switchesDisabled={pending} />
+      <AppAccessList
+        permissions={shown}
+        granted={grant}
+        onToggle={onToggle}
+        notify={notify}
+        onNotifyToggle={(change) => setNotify((prev) => ({ ...prev, ...change }))}
+        switchesDisabled={pending}
+      />
       {notes && (
         <div className={embedded ? 'flex flex-col gap-1 px-1 text-xs text-muted-foreground' : 'flex flex-col gap-2 text-sm text-muted-foreground'}>
           {!facts.isGlobal && <p className="text-xs">{t('apps.approval.unverified')}</p>}
@@ -98,7 +109,7 @@ export function AppApproval({
             <Button type="button" variant="secondary" onClick={onNotNow}>
               {t('apps.approval.notNow')}
             </Button>
-            <Button type="button" disabled={allowDisabled} onClick={() => onAllow(facts, { permissions: shown, grant })}>
+            <Button type="button" disabled={allowDisabled} onClick={allow}>
               {allowLabel}
             </Button>
           </>,
@@ -121,7 +132,7 @@ export function AppApproval({
         </div>
         {details}
         <div className="flex flex-col gap-3">
-          <Button className={primaryButton} disabled={allowDisabled} onClick={() => onAllow(facts, { permissions: shown, grant })}>
+          <Button className={primaryButton} disabled={allowDisabled} onClick={allow}>
             {allowLabel}
           </Button>
           <Button variant="secondary" className={secondaryButton} onClick={onNotNow}>

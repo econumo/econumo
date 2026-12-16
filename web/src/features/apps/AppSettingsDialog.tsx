@@ -1,11 +1,9 @@
-import { useEffect, useId, useRef, useState, type JSX } from 'react'
+import { useEffect, useRef, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { orderedPermissions, type AppDto, type AppNotificationSettingsDto, type AppPermission, type SetAppPermissionsDto } from '@/api/dto/apps'
+import { orderedPermissions, type AppDto, type AppNotificationSettingsDto, type AppPermission } from '@/api/dto/apps'
 import { Button } from '@/components/ui/button'
-import { Label } from '@/components/ui/label'
-import { Switch } from '@/components/ui/switch'
 import { OfflineNotice } from '@/components/OfflineNotice'
-import { ResponsiveDialog, dialogActionsClass } from '@/components/ResponsiveDialog'
+import { ResponsiveDialog } from '@/components/ResponsiveDialog'
 import { useOnline } from '@/hooks/useOnline'
 import { isAnsweredByApiClient } from '@/lib/apiError'
 import { METRICS, trackEvent } from '@/lib/metrics'
@@ -15,8 +13,7 @@ import { AppViewBody } from './AppViewBody'
 import type { ResetResult } from './codeReset'
 import { awaitsApproval, useAppView } from './useAppView'
 import {
-  appCodeResettable, appGranted, appNotificationSettings, appPermissions, isUsableNow, useResetApp, useSetAppNotifications, useSetAppPermissions,
-  type AppMutationResult,
+  appCodeResettable, appGranted, appNotificationSettings, appPermissions, isUsableNow, useResetApp, useSetAppNotify, useSetAppPermissions,
 } from './queries'
 
 interface AppSettingsDialogProps {
@@ -33,8 +30,7 @@ export function AppSettingsDialog({ appId, onClose, inApp = false, onReset }: Ap
   const online = useOnline()
   const view = useAppView(appId)
   const app = view.available && !view.sessionChanged ? view.app : undefined
-  // A close steps back in history, so it must happen once: a Save that
-  // succeeds can land after the X, Escape or Cancel already closed.
+  // A close steps back in history, so it must happen once.
   const closed = useRef(false)
   const close = () => {
     if (!closed.current) {
@@ -62,50 +58,19 @@ export function AppSettingsDialog({ appId, onClose, inApp = false, onReset }: Ap
   // its keyboard ring; the body takes it instead, as no field is waiting.
   const body = useRef<HTMLDivElement>(null)
 
-  // The switches are a draft until Save; only the changed ones are kept, so a
-  // poll that brings another device's change shows through the rest.
-  const save = useSetAppNotifications()
-  const [draft, setDraft] = useState<Partial<AppNotificationSettingsDto>>({})
   const listUsable = isUsableNow(view.query, online)
-  const editsNotifications = app !== undefined && approved && appGranted(app).includes('notifications')
-  const switches = app === undefined ? null : { ...appNotificationSettings(app), ...draft }
   const permissionSave = useSetAppPermissions()
+  const notifySave = useSetAppNotify()
   const reset = useResetApp(onReset)
   const resettable = app !== undefined && approved && appCodeResettable(app) && !app.notForServer && !view.notForServer
 
-  const onSave = () => {
-    if (app === undefined || switches === null) {
-      return
-    }
-    const server = appNotificationSettings(app)
-    if (switches.send === server.send && switches.dot === server.dot) {
-      close()
-      return
-    }
-    // Both values are posted: the one left alone is the server's, not a copy
-    // another device has changed since.
-    save.mutate({ id: app.id, send: switches.send, dot: switches.dot }, { onSuccess: close })
-  }
-
-  let footer: JSX.Element | undefined
-  if (editsNotifications) {
-    footer = (
-      <div className={dialogActionsClass}>
-        <Button type="button" variant="secondary" onClick={close}>
-          {t('common.button.cancel.label')}
+  const footer = approved || unapproved
+    ? (
+        <Button type="button" variant="secondary" className="h-11 w-full" onClick={close}>
+          {t('common.button.close.label')}
         </Button>
-        <Button type="button" disabled={!online || !listUsable || save.isPending} onClick={onSave}>
-          {t('common.button.save.label')}
-        </Button>
-      </div>
-    )
-  } else if (approved || unapproved) {
-    footer = (
-      <Button type="button" variant="secondary" className="h-11 w-full" onClick={close}>
-        {t('common.button.close.label')}
-      </Button>
-    )
-  }
+      )
+    : undefined
 
   return (
     <ResponsiveDialog
@@ -123,15 +88,7 @@ export function AppSettingsDialog({ appId, onClose, inApp = false, onReset }: Ap
         <OfflineNotice />
         {app && <AppIdentity app={app} />}
         {app && !app.isGlobal && <AppAddress origin={app.origin} />}
-        {app && showSettings && <AppSettingsBody app={app} approved={approved} usable={listUsable} save={permissionSave} />}
-        {editsNotifications && switches !== null && (
-          <AppNotificationSwitches
-            values={switches}
-            disabled={!listUsable || save.isPending}
-            failed={save.isError && !isAnsweredByApiClient(save.error)}
-            onChange={(change) => setDraft((prev) => ({ ...prev, ...change }))}
-          />
-        )}
+        {app && showSettings && <AppSettingsBody app={app} approved={approved} usable={listUsable} save={permissionSave} notifySave={notifySave} />}
         {resettable && (
           <div className="flex flex-col gap-2">
             <Button
@@ -139,7 +96,7 @@ export function AppSettingsDialog({ appId, onClose, inApp = false, onReset }: Ap
               variant="outline"
               className="h-11 w-full"
               aria-describedby="app-reset-hint"
-              disabled={!online || !listUsable || reset.pending || permissionSave.isPending}
+              disabled={!online || !listUsable || reset.pending || permissionSave.isPending || notifySave.isPending}
               onClick={() => reset.reset(app)}
             >
               {t('apps.app.reset')}
@@ -154,11 +111,12 @@ export function AppSettingsDialog({ appId, onClose, inApp = false, onReset }: Ap
   )
 }
 
-function AppSettingsBody({ app, approved, usable, save }: {
+function AppSettingsBody({ app, approved, usable, save, notifySave }: {
   app: AppDto
   approved: boolean
   usable: boolean
-  save: AppMutationResult<AppDto, SetAppPermissionsDto>
+  save: ReturnType<typeof useSetAppPermissions>
+  notifySave: ReturnType<typeof useSetAppNotify>
 }) {
   const { t } = useTranslation()
   const online = useOnline()
@@ -170,12 +128,25 @@ function AppSettingsBody({ app, approved, usable, save }: {
   const granted = changing === undefined
     ? saved
     : [...saved.filter((p) => p !== changing.permission), ...(changing.on ? [changing.permission] : [])]
+  const notifyChanging = notifySave.isPending && notifySave.variables.id === app.id ? notifySave.variables : undefined
+  const notify: AppNotificationSettingsDto = notifyChanging !== undefined
+    ? { send: notifyChanging.send, dot: notifyChanging.dot }
+    : saved.includes('notifications') ? appNotificationSettings(app) : { send: false, dot: false }
+  const busy = save.isPending || notifySave.isPending
   const onToggle = (permission: AppPermission, on: boolean) => {
-    if (!online || save.isPending) {
+    if (!online || busy) {
       return
     }
     save.mutate({ id: app.id, permissions, permission, on })
   }
+  // The switch not touched keeps what the screen shows.
+  const onNotifyToggle = (change: Partial<AppNotificationSettingsDto>) => {
+    if (!online || busy) {
+      return
+    }
+    notifySave.mutate({ id: app.id, permissions, ...notify, ...change })
+  }
+  const failed = (save.isError && !isAnsweredByApiClient(save.error)) || (notifySave.isError && !isAnsweredByApiClient(notifySave.error))
   return (
     <>
       {app.description && <p className="px-1 text-sm [overflow-wrap:anywhere]">{app.description}</p>}
@@ -185,54 +156,14 @@ function AppSettingsBody({ app, approved, usable, save }: {
           permissions={permissions}
           granted={granted}
           onToggle={onToggle}
-          switchesDisabled={!online || !usable || save.isPending}
+          notify={notify}
+          onNotifyToggle={onNotifyToggle}
+          switchesDisabled={!online || !usable || busy}
         />
       )}
-      {approved && save.isError && !isAnsweredByApiClient(save.error) && (
+      {approved && failed && (
         <p role="alert" className="px-1 text-xs text-destructive">{t('apps.permission.saveFailed')}</p>
       )}
     </>
-  )
-}
-
-function AppNotificationSwitches({ values, disabled, failed, onChange }: {
-  values: AppNotificationSettingsDto
-  disabled: boolean
-  failed: boolean
-  onChange: (change: Partial<AppNotificationSettingsDto>) => void
-}) {
-  const { t } = useTranslation()
-  const labelId = useId()
-  const rows = [
-    { id: 'app-notify-send', label: t('apps.app.notifySend'), hint: t('apps.app.notifySendHint'), checked: values.send, change: (next: boolean) => ({ send: next }) },
-    { id: 'app-notify-dot', label: t('apps.app.notifyDot'), hint: t('apps.app.notifyDotHint'), checked: values.dot, change: (next: boolean) => ({ dot: next }) },
-  ]
-
-  return (
-    <div role="group" aria-labelledby={labelId} className="flex flex-col gap-2">
-      <Label asChild>
-        <h3 id={labelId}>{t('apps.app.notifications')}</h3>
-      </Label>
-      {rows.map((row) => (
-        <div key={row.id} className="flex items-center justify-between gap-4 rounded-lg bg-econumo-card px-4 py-3.5">
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <label htmlFor={row.id} className="text-sm">
-              {row.label}
-            </label>
-            <span id={`${row.id}-hint`} className="text-xs text-muted-foreground">
-              {row.hint}
-            </span>
-          </div>
-          <Switch
-            id={row.id}
-            aria-describedby={`${row.id}-hint`}
-            checked={row.checked}
-            disabled={disabled}
-            onCheckedChange={(next) => onChange(row.change(next))}
-          />
-        </div>
-      ))}
-      {failed && <p role="alert" className="px-1 text-xs text-destructive">{t('apps.app.notifyFailed')}</p>}
-    </div>
   )
 }

@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import * as appsApi from '@/api/apps'
 import * as notificationApi from '@/api/notification'
-import type { AppDto, AppNotificationSettingsDto, AppPermission, AppPreviewDto, ApproveAppDto, InstallAppDto, SetAppNotificationsDto, SetAppPermissionsDto } from '@/api/dto/apps'
+import type { AppDto, AppNotificationSettingsDto, AppPermission, AppPreviewDto, ApproveAppDto, InstallAppDto, SetAppPermissionsDto } from '@/api/dto/apps'
 import type { AppNotificationDto, AppNotificationListDto } from '@/api/dto/notification'
 import type { Id } from '@/api/types'
 import { queryKeys } from '@/app/queryKeys'
@@ -335,11 +335,40 @@ function invalidateAppsAndNotices(queryClient: QueryClient): Promise<unknown> {
   ])
 }
 
-export function useAppInstall(): AppMutationResult<AppDto, InstallAppDto> {
+// The consent's two notification switches, when it asks to notify. An approval
+// turns both on, so one left off is a second call after it.
+export type WithNotify<T> = T & { notify?: AppNotificationSettingsDto }
+
+// The approval stands whatever the second call answers: a failure leaves both
+// switches on, which the list then shows.
+async function applyConsentNotify(app: AppDto, notify: AppNotificationSettingsDto | undefined): Promise<AppDto> {
+  const now = appNotificationSettings(app)
+  if (notify === undefined || !appGranted(app).includes('notifications') || (now.send === notify.send && now.dot === notify.dot)) {
+    return app
+  }
+  try {
+    const next = await appsApi.setAppNotifications({ id: app.id, send: notify.send, dot: notify.dot })
+    trackNotifyChange(now, appNotificationSettings(next))
+    return next
+  } catch {
+    return app
+  }
+}
+
+function trackNotifyChange(before: AppNotificationSettingsDto, after: AppNotificationSettingsDto) {
+  if (before.send !== after.send) {
+    trackEvent(METRICS.APP_NOTIFICATION_SEND_CHANGE, { enabled: after.send })
+  }
+  if (before.dot !== after.dot) {
+    trackEvent(METRICS.APP_NOTIFICATION_DOT_CHANGE, { enabled: after.dot })
+  }
+}
+
+export function useAppInstall(): AppMutationResult<AppDto, WithNotify<InstallAppDto>> {
   const queryClient = useQueryClient()
   return useAppMutation({
     meta: { handlesOwnErrors: true, skipInvalidate: true },
-    mutationFn: (req: InstallAppDto) => appsApi.installApp(req),
+    mutationFn: async ({ notify, ...req }: WithNotify<InstallAppDto>) => applyConsentNotify(await appsApi.installApp(req), notify),
     onSuccess: (app, req) => {
       trackEvent(METRICS.APP_INSTALL, appProps(app))
       trackAiAllowed(app, 'grant' in req && req.grant.includes('ai'))
@@ -349,11 +378,11 @@ export function useAppInstall(): AppMutationResult<AppDto, InstallAppDto> {
   })
 }
 
-export function useAppApprove(): AppMutationResult<AppDto, ApproveAppDto> {
+export function useAppApprove(): AppMutationResult<AppDto, WithNotify<ApproveAppDto>> {
   const queryClient = useQueryClient()
   return useAppMutation({
     meta: { handlesOwnErrors: true, skipInvalidate: true },
-    mutationFn: (req: ApproveAppDto) => appsApi.approveApp(req),
+    mutationFn: async ({ notify, ...req }: WithNotify<ApproveAppDto>) => applyConsentNotify(await appsApi.approveApp(req), notify),
     onSuccess: (app, req) => {
       trackEvent(METRICS.APP_APPROVE, appProps(app))
       trackAiAllowed(app, req.grant.includes('ai'))
@@ -429,37 +458,64 @@ export function useAppOrder(): AppMutationResult<void, Id[]> {
   })
 }
 
-// The switches as cached when the call started: a poll landing before the
-// answer would otherwise hide the change from its event.
-const switchesBefore = new WeakMap<SetAppNotificationsDto, AppNotificationSettingsDto>()
+// The notifications permission as two switches: granted while either is on.
+// Granting turns both on, so a single switch on is a grant then a second call.
+export interface SetAppNotifyDto {
+  id: Id
+  // As for set-app-permissions: the list the screen showed.
+  permissions: AppPermission[]
+  send: boolean
+  dot: boolean
+}
 
-// Its failure is shown inline on the settings card.
-export function useSetAppNotifications(): AppMutationResult<AppDto, SetAppNotificationsDto> {
+interface NotifyState {
+  granted: boolean
+  switches: AppNotificationSettingsDto
+}
+
+function notifyState(app: AppDto): NotifyState {
+  return { granted: appGranted(app).includes('notifications'), switches: appNotificationSettings(app) }
+}
+
+const notifyBefore = new WeakMap<SetAppNotifyDto, NotifyState>()
+
+// Its failure is shown inline under the access list.
+export function useSetAppNotify(): AppMutationResult<AppDto, SetAppNotifyDto> {
   const queryClient = useQueryClient()
   return useAppMutation({
     meta: { handlesOwnErrors: true, skipInvalidate: true },
-    mutationFn: (req: SetAppNotificationsDto) => {
+    mutationFn: async (req: SetAppNotifyDto) => {
       const cached = queryClient.getQueryData<AppDto[]>(queryKeys.apps)?.find((a) => a.id === req.id)
-      if (cached !== undefined && !switchesBefore.has(req)) {
-        switchesBefore.set(req, cached.notificationSettings)
+      if (cached === undefined) {
+        throw new Error('app not in the list')
       }
-      return appsApi.setAppNotifications(req)
+      const before = notifyBefore.get(req) ?? notifyState(cached)
+      notifyBefore.set(req, before)
+      const permission = (on: boolean) => appsApi.setAppPermissions({ id: req.id, permissions: req.permissions, permission: 'notifications', on })
+      if (!req.send && !req.dot) {
+        return before.granted ? permission(false) : cached
+      }
+      let app = before.granted ? cached : await permission(true)
+      const now = appNotificationSettings(app)
+      if (now.send !== req.send || now.dot !== req.dot) {
+        app = await appsApi.setAppNotifications({ id: req.id, send: req.send, dot: req.dot })
+      }
+      return app
     },
     onSuccess: (app, req) => {
-      const before = switchesBefore.get(req)
-      const after = app.notificationSettings
-      if (before !== undefined && before.send !== after.send) {
-        trackEvent(METRICS.APP_NOTIFICATION_SEND_CHANGE, { enabled: after.send })
+      const before = notifyBefore.get(req)
+      const after = notifyState(app)
+      if (before !== undefined && before.granted !== after.granted) {
+        trackEvent(METRICS.APP_PERMISSIONS_SET, { permission: 'notifications', on: after.granted, global: app.isGlobal })
       }
-      if (before !== undefined && before.dot !== after.dot) {
-        trackEvent(METRICS.APP_NOTIFICATION_DOT_CHANGE, { enabled: after.dot })
+      if (before !== undefined && before.granted && after.granted) {
+        trackNotifyChange(before.switches, after.switches)
       }
       updateCachedApps(queryClient, (apps) => withApp(apps, app))
-      // Not awaited: the answer already holds this app's values, so the
-      // switches need not wait for the list.
+      // Withdrawing the permission or turning both switches off deletes the app's notices.
       void invalidateAppsAndNotices(queryClient)
     },
-    // A lost answer may hide a committed save: the next one must not post the old values back.
+    // A lost answer, or a grant whose second call failed, may hide a committed change.
     onError: () => {
       void invalidateAppsAndNotices(queryClient)
     },
