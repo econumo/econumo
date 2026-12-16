@@ -54,23 +54,22 @@ export function isResetOwed(origin: string): boolean {
 
 /** Clears what is owed, in one tab at a time; 'done' at once when nothing is. Never rejects. */
 export function runOwedReset(origin: string): Promise<ResetResult> {
-  const current = running.get(origin)
-  if (current !== undefined) {
-    // The run being joined may already have read the ids for the last time;
-    // a reset asked for since must not end with its 'done'.
-    return current.then((result) => (result === 'done' && isResetOwed(origin) ? runOwedReset(origin) : result))
+  let run = running.get(origin)
+  if (run === undefined) {
+    if (!isCanonicalAppOrigin(origin) || isShellOrigin(origin, shellOrigins())) {
+      return Promise.resolve('failed')
+    }
+    if (!isResetOwed(origin)) {
+      return Promise.resolve('done')
+    }
+    run = withLock(origin, () => clearOwed(origin))
+      .catch((): ResetResult => 'failed')
+      .finally(() => running.delete(origin))
+    running.set(origin, run)
   }
-  if (!isCanonicalAppOrigin(origin) || isShellOrigin(origin, shellOrigins())) {
-    return Promise.resolve('failed')
-  }
-  if (!isResetOwed(origin)) {
-    return Promise.resolve('done')
-  }
-  const run = withLock(origin, () => clearOwed(origin))
-    .catch((): ResetResult => 'failed')
-    .finally(() => running.delete(origin))
-  running.set(origin, run)
-  return run
+  // The run reads the ids for the last time a few steps before it settles;
+  // a reset asked for in between must not end with its 'done'.
+  return run.then((result) => (result === 'done' && isResetOwed(origin) ? runOwedReset(origin) : result))
 }
 
 function withLock(origin: string, fn: () => Promise<ResetResult>): Promise<ResetResult> {
@@ -118,7 +117,9 @@ async function clearOwed(origin: string): Promise<ResetResult> {
 function resetOnce(origin: string, id: string): Promise<boolean> {
   return new Promise((resolve) => {
     const frame = document.createElement('iframe')
-    let retried = false
+    // A frame that loads twice is sent the command twice; a second ok: false
+    // that comes before the retry was sent is no answer to the retry.
+    let retry: 'none' | 'waiting' | 'sent' = 'none'
     let retryTimer: ReturnType<typeof setTimeout> | null = null
 
     const post = () => {
@@ -147,10 +148,13 @@ function resetOnce(origin: string, id: string): Promise<boolean> {
       }
       if (answer.ok) {
         finish(true)
-      } else if (!retried) {
-        retried = true
-        retryTimer = setTimeout(post, RETRY_DELAY_MS)
-      } else {
+      } else if (retry === 'none') {
+        retry = 'waiting'
+        retryTimer = setTimeout(() => {
+          retry = 'sent'
+          post()
+        }, RETRY_DELAY_MS)
+      } else if (retry === 'sent') {
         finish(false)
       }
     }

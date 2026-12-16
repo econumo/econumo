@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { isResetOwed, oweReset, resetCodeResetForTests, RESET_LOCK_TIMEOUT_MS, RESET_TIMEOUT_MS, runOwedReset, type ResetResult } from './codeReset'
+import { backendHost, clearBackendHost, selfHosted } from '@/lib/config'
 import { FRAME_SANDBOX } from './protocol'
 
 const ORIGIN = 'https://app.test'
@@ -167,6 +168,28 @@ describe('the reset frame', () => {
     expect(frames()).toHaveLength(0)
   })
 
+  test('a frame that loads twice gets the command twice, and two early ok: false answers count as one', async () => {
+    oweReset(ORIGIN)
+    const state = track(runOwedReset(ORIGIN))
+    await settle()
+    const frame = onlyFrame()
+    const post = loadFrame(frame)
+    frame.dispatchEvent(new Event('load'))
+    expect(post).toHaveBeenCalledTimes(2)
+    const id = sentId(post)
+    answer(frame, { id, ok: false })
+    answer(frame, { id, ok: false })
+    await settle()
+    expect(state.result).toBeUndefined()
+    expect(frames()).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(500)
+    expect(post).toHaveBeenCalledTimes(3)
+    answer(frame, { id, ok: false })
+    await settle()
+    expect(state.result).toBe('failed')
+    expect(isResetOwed(ORIGIN)).toBe(true)
+  })
+
   test('ok: true after the retry is done', async () => {
     oweReset(ORIGIN)
     const state = track(runOwedReset(ORIGIN))
@@ -195,6 +218,25 @@ describe('the reset frame', () => {
     expect(state.result).toBe('failed')
     expect(isResetOwed(ORIGIN)).toBe(true)
     expect(frames()).toHaveLength(0)
+  })
+
+  test('an answer after the time limit changes nothing and finds no listener', async () => {
+    const added = vi.spyOn(window, 'addEventListener')
+    const removed = vi.spyOn(window, 'removeEventListener')
+    oweReset(ORIGIN)
+    const state = track(runOwedReset(ORIGIN))
+    await settle()
+    const frame = onlyFrame()
+    const listener = added.mock.calls.find(([type]) => type === 'message')![1]
+    const post = loadFrame(frame)
+    const id = sentId(post)
+    await vi.advanceTimersByTimeAsync(RESET_TIMEOUT_MS)
+    expect(state.result).toBe('failed')
+    expect(removed).toHaveBeenCalledWith('message', listener)
+    answer(frame, { id, ok: true })
+    await settle()
+    expect(localStorage.getItem(COMPLETED)).toBeNull()
+    expect(isResetOwed(ORIGIN)).toBe(true)
   })
 
   test('a frame that never loads fails after ten seconds', async () => {
@@ -262,7 +304,28 @@ describe('a reset asked for during a run', () => {
     expect(isResetOwed(ORIGIN)).toBe(false)
   })
 
-  test('a call joining a run that has already finished its last read starts a new run', async () => {
+  test('a request after the last read reaches the only caller too', async () => {
+    oweReset(ORIGIN)
+    const first = track(runOwedReset(ORIGIN))
+    await settle()
+    const frame = onlyFrame()
+    const post = loadFrame(frame)
+    answer(frame, { id: sentId(post), ok: true })
+    for (let i = 0; i < 20 && localStorage.getItem(COMPLETED) === null; i++) {
+      await Promise.resolve()
+    }
+    oweReset(ORIGIN)
+    await settle()
+    expect(first.result).toBeUndefined()
+    const next = onlyFrame()
+    const nextPost = loadFrame(next)
+    answer(next, { id: sentId(nextPost), ok: true })
+    await settle()
+    expect(first.result).toBe('done')
+    expect(isResetOwed(ORIGIN)).toBe(false)
+  })
+
+  test('a request after the run\'s last read is cleared before either caller hears done', async () => {
     oweReset(ORIGIN)
     const first = track(runOwedReset(ORIGIN))
     await settle()
@@ -279,19 +342,22 @@ describe('a reset asked for during a run', () => {
     oweReset(ORIGIN)
     const joined = track(runOwedReset(ORIGIN))
     await settle()
-    expect(first.result).toBe('done')
+    expect(first.result).toBeUndefined()
     expect(joined.result).toBeUndefined()
     const next = onlyFrame()
     const nextPost = loadFrame(next)
     answer(next, { id: sentId(nextPost), ok: true })
     await settle()
+    expect(first.result).toBe('done')
     expect(joined.result).toBe('done')
     expect(isResetOwed(ORIGIN)).toBe(false)
   })
 })
 
 describe('one tab at a time', () => {
-  test('two calls at once share one frame', async () => {
+  test('two calls at once share one frame and one lock request', async () => {
+    const locks = fakeLocks()
+    define(navigator, 'locks', locks)
     oweReset(ORIGIN)
     const a = track(runOwedReset(ORIGIN))
     const b = track(runOwedReset(ORIGIN))
@@ -303,6 +369,7 @@ describe('one tab at a time', () => {
     expect(a.result).toBe('done')
     expect(b.result).toBe('done')
     expect(post).toHaveBeenCalledTimes(1)
+    expect(locks.requested).toHaveLength(1)
   })
 
   test('two calls at once share one frame without navigator.locks', async () => {
@@ -364,6 +431,35 @@ describe('one tab at a time', () => {
     expect(frames()).toHaveLength(0)
   })
 
+  test('callers that join a run that fails all fail, with one frame', async () => {
+    oweReset(ORIGIN)
+    const a = track(runOwedReset(ORIGIN))
+    await settle()
+    const frame = onlyFrame()
+    const b = track(runOwedReset(ORIGIN))
+    await vi.advanceTimersByTimeAsync(RESET_TIMEOUT_MS)
+    expect(a.result).toBe('failed')
+    expect(b.result).toBe('failed')
+    expect(frame.isConnected).toBe(false)
+    expect(frames()).toHaveLength(0)
+    expect(isResetOwed(ORIGIN)).toBe(true)
+  })
+
+  test('a lock granted after the wait gave up runs no frame', async () => {
+    oweReset(ORIGIN)
+    let release!: () => void
+    void navigator.locks.request(REQUESTED, {}, () => new Promise<void>((r) => {
+      release = r
+    }))
+    const state = track(runOwedReset(ORIGIN))
+    await vi.advanceTimersByTimeAsync(RESET_LOCK_TIMEOUT_MS)
+    expect(state.result).toBe('failed')
+    release()
+    await settle()
+    expect(frames()).toHaveLength(0)
+    expect(isResetOwed(ORIGIN)).toBe(true)
+  })
+
   test('a lock request that rejects fails', async () => {
     define(navigator, 'locks', fakeLocks('reject'))
     oweReset(ORIGIN)
@@ -387,12 +483,57 @@ describe('origins that are never loaded', () => {
   })
 })
 
+test('the configured backend host is Econumo\'s own origin too', async () => {
+  const saved = window.econumoConfig
+  try {
+    window.econumoConfig = { ...saved, ALLOW_CUSTOM_API: true }
+    selfHosted(true)
+    backendHost('https://api.econumo.test')
+    oweReset('https://api.econumo.test')
+    await expect(runOwedReset('https://api.econumo.test')).resolves.toBe('failed')
+    expect(frames()).toHaveLength(0)
+  } finally {
+    clearBackendHost()
+    selfHosted(false)
+    window.econumoConfig = saved
+  }
+})
+
 describe('storage that cannot be written', () => {
   test('oweReset does not throw and the reset still clears in this tab', async () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new DOMException('full', 'QuotaExceededError')
     })
     expect(() => oweReset(ORIGIN)).not.toThrow()
+    expect(isResetOwed(ORIGIN)).toBe(true)
+    const state = track(runOwedReset(ORIGIN))
+    await settle()
+    const frame = onlyFrame()
+    const post = loadFrame(frame)
+    answer(frame, { id: sentId(post), ok: true })
+    await settle()
+    expect(state.result).toBe('done')
+    expect(isResetOwed(ORIGIN)).toBe(false)
+  })
+
+  test('getItem throwing reads as nothing owed and never throws', async () => {
+    oweReset(ORIGIN)
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('denied', 'SecurityError')
+    })
+    expect(isResetOwed(ORIGIN)).toBe(false)
+    await expect(runOwedReset(ORIGIN)).resolves.toBe('done')
+    expect(frames()).toHaveLength(0)
+  })
+
+  test('with neither getItem nor setItem working, a reset owed in this tab still clears', async () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('denied', 'SecurityError')
+    })
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('denied', 'SecurityError')
+    })
+    oweReset(ORIGIN)
     expect(isResetOwed(ORIGIN)).toBe(true)
     const state = track(runOwedReset(ORIGIN))
     await settle()
