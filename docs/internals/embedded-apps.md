@@ -288,31 +288,38 @@ without running any of it (spec `2026-12-15-embedded-apps-offline-design.md`, pl
   `econumo-app-reset:<origin>` (given up after 15 s, `RESET_LOCK_TIMEOUT_MS`), re-reads the
   ids before every frame and before `done`, and inserts a hidden frame of the reset page with
   the app sandbox; the answer counts only from that frame's window, origin and id, within
-  10 s (`RESET_TIMEOUT_MS`); one `ok: false` gets one retry after 500 ms. It refuses a
-  non-canonical or shell origin. The keys name an origin, never a user: they survive sign-out
+  10 s (`RESET_TIMEOUT_MS`); one `ok: false` gets one retry after 500 ms. A failed frame
+  whose id is no longer the owed one (a reset asked for during the run) is followed by a frame
+  for the newer id; `failed` comes only while the failed id is still owed. Without a
+  connection (`navigator.onLine` false) a run fails at once without a frame, and the window's
+  `offline` event ends a running frame or lock wait at once as `failed`, so no stale run is
+  left for a Try again to join or to answer `done` after the host showed the notice. A lock
+  granted after that is released without a frame. It refuses a non-canonical or shell
+  origin. The keys name an origin, never a user: they survive sign-out
   and Clear the cache and reload. Without writable storage the ids live in memory for the page.
 - A third key, `econumo-app-reset-failures:<origin>` (`<id> <count>`), counts the failed runs
-  of one requested id: `clearOwed` adds one when the frame gets no `ok: true` and
-  `navigator.onLine` is not false. A lock wait given up and a failure without a connection do
-  not count; a malformed value or another id's reads as 0; it falls back to memory like the
-  other keys, and nothing is cleaned on success (a new id starts from 0).
+  of one requested id: `clearOwed` adds one when the frame gets no `ok: true` with the
+  connection up. A lock wait given up and a failure without a connection (or ended by the
+  `offline` event) do not count; a malformed value or another id's reads as 0; it falls back to
+  memory like the other keys, and nothing is cleaned on success (a new id starts from 0).
   `resetBeforeOpen(origin)` is owed and fewer than `RESET_OPEN_ATTEMPTS` (3) failures of the
   owed id: after three, a new frame no longer waits for a reset page that cannot answer in the
   browser (a CSP or `frame-ancestors` that blocks it), which would otherwise cost 10 to 25 s
-  and the notice on every open. The reset stays owed (`isResetOwed`), and Reset app,
-  uninstall, the automatic repair and Try again still run it.
+  and the notice on every open. The reset stays owed (`isResetOwed`), and Reset app, uninstall,
+  the automatic repair and Try again still run it.
 - A reset leaves working frames alone, in every tab: only Reset app replaces the frame in its
   own tab. The worker of a frame that survives answers from the network without its cache.
   Refilling that cache is the app's side, not Econumo's: the apps in `econumo-apps` ask
   their worker on every open to download its own build again when it is missing.
 - The host (`AppFrameHost.tsx`, attempts in `useFrameAttempts.ts`): every reset goes through
   `startReset(reason)`, which disposes the controller, takes the frame away (`flushSync`, so
-  the iframe is gone before the reset page runs), raises the attempt number, owes a reset
-  (a new id for `auto` and `settings`, for `retry` only when nothing is owed, so Try again
-  keeps the failure count; none for `owed`) and runs it; a result counts only for the current
-  attempt of a mounted host. Session changes, the app lock's reload, a page refusal and a connection drop
-  during a reset end the attempt too. A break is no `ready` in time or `failed`; only online
-  breaks of an app with `offline: true` count.
+  the iframe is gone before the reset page runs), raises the attempt number, owes a reset (a
+  new id for `auto` and `settings`, for `retry` only when nothing is owed, so Try again keeps
+  the failure count; none for `owed`) and runs it; a result counts only for the current attempt
+  of a mounted host. Session changes, the app lock's reload, a page refusal and a connection
+  drop during a reset end the attempt too; the drop only while the app still has
+  `offline: true` (otherwise the run's failure opens the frame). A break is no `ready` in
+  time or `failed`; only online breaks of an app with `offline: true` count.
 
   | Event | App with `offline: true`, online | App without it, or offline |
   |---|---|---|
@@ -332,10 +339,11 @@ without running any of it (spec `2026-12-15-embedded-apps-offline-design.md`, pl
   approved app for this server with `appCodeResettable` (`offline: true` and not a shell
   origin), disabled offline, before a fresh list, while it runs and while a permission save
   runs. Over the app it calls the host's `resetRef`; with no host mounted, and in Settings >
-  Apps, it runs `resetAppCode` itself. A run that throws or rejects counts as `failed`.
-  `done` toasts and fires `appAppReset` `settings` once per click, also after the popup
-  closed; a failure shows the text as an alert in the popup, as an error toast when the popup
-  of Settings > Apps closed meanwhile, and over the app as the host's notice. Nothing is reported after a session change.
+  Apps, it runs `resetAppCode` itself. A run that throws or rejects counts as `failed`. `done`
+  toasts and fires `appAppReset` `settings` once per click, also after the popup closed; a
+  failure shows the text as an alert in the popup, as an error toast when the popup of Settings
+  > Apps closed meanwhile, and over the app as the host's notice. Nothing is reported after a
+  session change.
 - Uninstall reads the app's origin from the cached list before the request and, on success,
   runs `resetAppCode` without awaiting it. Clear the cache and reload (`useFullReload`) owes,
   online only, a reset for every listed `appCodeResettable` app, installed or not, before it

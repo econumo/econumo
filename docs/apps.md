@@ -915,8 +915,9 @@ manifest applies either way.
   accepts it refuses, and the app posts `failed`.
 - Post `failed` (`frame.failed()`) when the app's code does not load or its first render
   throws: only while the build starts, never from an app already running. An app that says
-  `ready` before it loads its interface is otherwise broken without Econumo knowing. A call before `init` is dropped, so load the code after `await frame.init`,
-  or report the failure once `init` has arrived.
+  `ready` before it loads its interface is otherwise broken without Econumo knowing. A call
+  before `init` is dropped, so load the code after `await frame.init`, or report the failure
+  once `init` has arrived.
 - Nothing about the user goes into a cache: never store an API answer.
 
 ### When Econumo clears the code
