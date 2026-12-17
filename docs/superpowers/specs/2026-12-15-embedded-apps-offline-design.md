@@ -64,8 +64,8 @@ offline notice (see Offline opening), never a blank page.
 
 ## Amendment 2026-12-16: one source of truth per app, fewer moving parts
 
-Written after two Codex reviews of the implementation plan (27 and 22 findings), six of this
-amendment (15, 13, 13, 9, 8, then 8 design findings) and an on-device check. Each plan review found new races in
+Written after two Codex reviews of the implementation plan (27 and 22 findings), seven of this
+amendment (15, 13, 13, 9, 8, 8, then 10 design findings) and an on-device check. Each plan review found new races in
 the coordination the previous fixes had added, so the owner approved four cuts that give up rare
 cases instead of coordinating them. The sections below this one have been rewritten to match; where
 a sentence below still disagrees, this section wins.
@@ -96,11 +96,11 @@ today's offline start, unchanged here.
   the app lock is open.
   The launcher shows, beside the list it has, any app with such a record that the list lacks.
 - **A frame is pinned to what it was opened from.** When the mounting list entry (online) or record
-  (offline) is accepted, the frame notes the full identity and the app's stop value (Stop keys).
+  (offline) is accepted, the frame notes the full identity and the app's stop and repair values (Stop keys).
   Delivery and every string save compare the current state with these, and a frame never adopts a
-  newer stop value or identity: a difference ends its string saving, and what else happens follows
-  the key's kind (Stop keys). Code acceptance compares `grant` (for an empty-approval frame, with the approval its first code
-  named in place of `""`), not the stop `id`; the same holds for reconnect: a frame whose stop was moved by its own `save(null)` or by a repair may sign in again under
+  newer stop value or identity: a difference ends its string saving, and what else happens depends
+  on which key moved (Stop keys). Code acceptance compares `grant` (for an empty-approval frame, against `""` for its first code and
+  with the approval that code named in place of `""` afterwards), not the stop `id`; the same holds for reconnect: a frame whose stop was moved by its own `save(null)`, or whose repair key moved, may sign in again under
   unchanged authority, but never replaces data again.
 - Delivery, online and offline, reads the row again in its own IndexedDB transaction just before the
   post, after the save lock request has settled (got it or not), and builds `init` from that row only if the row still
@@ -163,19 +163,22 @@ after one online open.
 
 A frame created while the list shows `approval: ""` (an operator-preinstalled app before its first
 code) never saves a string and gets `saved: null` (so the client knows it may withdraw), also after
-its first code names an approval, which it remembers for withdrawal only (Cut 1); the next frame,
+its first code names an approval. Its first code is accepted against the empty grant it was opened
+with; the approval that code names then stands in for `""` in its authorization, reconnect and
+withdrawal (Cut 1); the next frame,
 created from a list that has the approval, does. A code answer naming an approval other than a
 non-empty one the frame was created with is not posted: the shell moves the app's stop key (the old
 approval's record becomes unusable here at once), removes the frame and fetches the list again.
 
 ### Cut 4: a fresh code before saving, after every drop
 
-A frame may save a string (withdrawal is open, Cut 1) only when a code was delivered to it after the
-latest drop of the connection (the
+A frame may save a string (withdrawal is open, Cut 1) only while online, and only when a code was
+delivered to it after the latest drop of the connection (the
 browser going offline, or a list attempt ending with no HTTP response) and after an applied list
 answer that still shows its identity. A drop takes the right away; the app's own reconnect
 (`online: true`, then `authorize`) gives it back once the list confirms. On a drop the shell answers
-a pending `authorize` with `error: "offline"`, drops queued writes of that frame, and ignores late
+a pending `authorize` with `error: "offline"`, drops the shell's queued string save of that frame
+(the app's own write queue is the app's, and waits), and ignores late
 successful answers of requests started before it; a late authoritative refusal is still applied
 (Stop keys). The app abandons a session start still in flight when told
 `online: false`, and starts a new one on `online: true`.
@@ -193,72 +196,83 @@ fallback keeps the offline view and the record, and the list keeps being retried
 expired session (401) and an authoritative refusal win over it: the session ends, or the app's stop
 key moves and its frame goes, as in the deletion table.
 
-### Stop keys: one per app, any change moves it
+### Stop keys and repair keys: two per app
 
-`localStorage` keeps `econumo-app-stop:<appId>` = `{id, authorityId, grant, access, kind}`:
+`localStorage` keeps two keys per app, each replaced whole on every write; nothing ever writes an
+older value back, and sign-out removes both kinds for every app.
 
-- `id`, random, new on every write;
-- `authorityId`, random, new only on an authority change, kept across repairs, so a tab that missed
-  several events still sees that an authority change happened;
-- `grant`, a hash of approval, origin, permissions, granted and `offline`;
-- `access`, a hash of approval and origin alone, or `revoked` when the app is uninstalled, revoked
-  or no longer approved, so withdrawal can be checked without the grants;
-- `kind`, `authority` or `repair`, of the latest write.
+- `econumo-app-stop:<appId>` = `{id, grant, access}`, the **authority**: `id` random, new on every
+  write; `grant` a hash of approval, origin, permissions, granted, `offline` and whether the app is
+  allowed on this server; `access` a hash of approval and origin alone, or `revoked` when the app is
+  uninstalled, revoked, not approved or not allowed on this server. A `grant` of an app that is not
+  allowed here never matches a frame, so it authorizes nothing until an eligible live answer writes
+  a new one.
+- `econumo-app-repair:<appId>` = a random value, the **repair** generation. Repairs write only this
+  key, so a repair can never carry an obsolete authority back over a concurrent authority change.
 
-Every write replaces the whole value; nothing ever writes an older value back. Sign-out removes
-every stop key.
+**The stop key**
 
-- **Pinned at mounting acceptance only**: when a frame's mounting list entry or record is accepted,
-  the key is created if missing (from that entry, kind `authority`) and the frame notes it, never
-  later. An authority change also creates the key when absent, so a revocation before any mount on
-  this device is recorded too.
-- **Moved with kind `authority`**, whether or not a record exists, by: a permission, approval or
-  manifest mutation's answer; uninstall; revoke; an applied list answer in which the app is
-  missing, not approved or not allowed on this server, or whose `grant` differs from the key's
-  (so a tab with no record and no restored list still detects a changed grant); an `authorize`
-  refusal of the kinds the deletion table lists, also when it arrives after a drop while the
-  request's session, app and stop are still current; a code naming another approval, also a late
-  one (it is never delivered, but it proves the frame's approval ended); `save(null)`.
-- **Moved with kind `repair`** (new `id`, same `authorityId`) by marking a row suspect (level 2,
-  offline `failed`), written before the mark's transaction starts so a stalled mark still stops
-  saving, and by a reset whose row deletion did not commit within 1.5 seconds (the reset then
-  reports failure as in Cache reset).
+- Pinned at mounting acceptance only: the key is created if missing (from that entry) and the frame
+  notes it, never later. An authority change creates it when absent, so a revocation before any
+  mount on this device is recorded too. If it cannot be created (full storage), the frame still
+  opens and signs in online from the live list, with saving off.
+- Moved, whether or not a record exists, only when the authority actually changes, the new `grant`
+  or `access` differing from the key's (a notification switch that leaves the grant as it was moves
+  nothing): by a permission, approval or manifest mutation's answer; uninstall; revoke; an applied
+  list answer; an `authorize` refusal of the kinds the deletion table lists; a code naming another
+  approval than the frame's, while the frame's approval is still the key's `access`; `save(null)`
+  (always moves `id`).
+- Negative evidence (an applied list answer or a refusal showing the app revoked, not approved, not
+  allowed here, or under another approval) is applied whenever it concerns the still-current
+  session and the approval in the key's `access`, also when it arrives late or after a repair.
+  Positive answers keep the stricter rule: a list answer is applied to an app only if its stop and
+  repair values are unchanged since the request started, otherwise the list is fetched again.
+- A moved stop key ends string saving for that app and removes every frame of it that received
+  `saved`, online or offline (offline with the notice, online with today's reload of the view),
+  except the frame whose `save(null)` moved it, and clears the app's launcher text (frame override
+  and the live list's) until the next applicable live answer. A frame that never received saved
+  data keeps working until the next list answer decides. A key gone or unreadable counts as moved.
+
+**The repair key**
+
+- Moved by marking a row suspect (level 2, offline `failed`), before the mark's transaction starts,
+  and by a reset whose row deletion did not commit within 1.5 seconds (the reset then reports
+  failure as in Cache reset). The mark's transaction is bounded at 1.5 seconds and never awaited by
+  the automatic reopen.
+- A moved repair key ends string saving for that app and removes no frame.
 - **Resets are not authority changes**: Reset app and Clear the cache and reload delete the rows in
-  a transaction and leave the stop keys, so working frames in other tabs keep working and may save
+  a transaction and leave both keys, so working frames in other tabs keep working and may save
   their own server data again, as the reset rules want.
-- A string save is accepted only while the frame's noted value is current, read synchronously
-  inside the IndexedDB write transaction just before `put`. A record is usable only while its stored
-  value is the current one. Withdrawal follows Cut 1, not this rule.
-- A list request notes every app's stop value when it starts; an answer is applied to an app only if
-  that value is unchanged meanwhile, otherwise the list is fetched again.
+
+**Both**
+
+- A frame notes both at mounting acceptance. A string save is accepted only while both noted values
+  are current, read synchronously inside the IndexedDB write transaction just before `put`. A record
+  is usable only while its stored stop and repair values are the current ones. Withdrawal follows
+  Cut 1.
 - If a key cannot be written, the shell removes the old one (missing matches nothing) and turns the
   store off for the tab.
-- An erase deletes only rows that are already unusable (other session, stop value not current) or
+- An erase deletes only rows that are already unusable (other session, a key value not current) or
   expired or over the size limit, or rows a reset or `save(null)` names, checked again on the row
   inside its transaction; never a row by identity alone.
-- **What a moved key does.** Any change of `id` ends string saving for that app. A change of
-  `authorityId` (seen directly, or on resume after missed events, or a key gone or unreadable) also removes
-  every frame of the app that received `saved`, online or offline (offline with the notice, online
-  with today's reload of the view), except the frame whose `save(null)` moved it, and clears the
-  app's launcher text (frame override and the live list's) until the next applicable live answer.
-  A change of `id` alone (repairs) removes no working frame. A frame that never received saved data keeps working until
-  the next list answer decides. In the tab that made the change this is immediate; other tabs follow
-  on the asynchronous `storage` event, so only the eligibility checks (delivery, saving) are
-  synchronous everywhere. A tab that resumes (`visibilitychange`, `pageshow`) compares first. A
-  removed or changed token ends the session as today.
+- In the tab that made a change it takes effect at once; other tabs follow on the asynchronous
+  `storage` event, so only the eligibility checks (delivery, saving) are synchronous everywhere. A
+  tab that resumes (`visibilitychange`, `pageshow`) compares first. A removed or changed token ends
+  the session as today.
 
 ### Suspect records
 
-Level 2 and an offline `failed` mark the row they observed suspect (by its `savedAt`), in a
-transaction, and move the app's stop key with kind `repair`, so no writer in any tab can overwrite
-the mark with an earlier code. A suspect row is not delivered until a newer frame saves a new one.
+Level 2 and an offline `failed` mark the row they observed suspect (by its `savedAt`) and move the
+repair key, so no writer in any tab can overwrite the mark with an earlier code. A suspect row is
+not delivered until a newer frame saves a new one. The automatic reopen sends `saved: null`.
 
 ### IndexedDB that stalls
 
 Every read the opening waits for gives up after 1.5 seconds (as the transaction store does). Then
 online opening goes on with `saved: null` (never omitted, so the app can still withdraw), and
-offline opening shows the offline notice. A store turned off for the tab still accepts `save(null)`
-as a stop-key move.
+offline opening shows the offline notice. A frame whose read did not finish never saves a string:
+it cannot know what the record held. A store turned off for the tab still accepts `save(null)` as a
+stop-key move.
 
 ### Checklists, in addition
 
@@ -267,7 +281,9 @@ as a stop-key move.
   renews only the matching revision.
 - A checklist part is fetched in full when missing from the saved string or of another revision;
   only a checklist-level absence (the list omits it, a 404 on the checklist, a confirmed leave or
-  delete) removes its part, and the frame sends `save(null)` at once, writer or not; an answer to a request
+  delete) removes its part, and the frame drops that checklist from every copy it can render (the
+  saved string it holds, the detail and list caches, the agenda) and then sends `save(null)` at
+  once, writer or not; an answer to a request
   started before such a removal is dropped for that checklist.
 - A saved string with another schema number is not used: offline the app shows "Open this app
   online once to update its saved data" and leaves `ready` sent.
@@ -456,7 +472,7 @@ approved with the same approval, permissions, granted and `offline`, and allowed
 HTTP error is not such an answer: the offline view stays (Cut 4). On a matching successful answer
 the shell sends `online: true` in the same frame, removes the line, and answers `authorize` again;
 saving needs that new code (Cut 4). On a successful answer that does not match, it removes the
-frame, moves the stop key (kind `authority`) and shows the state the list gives. `issue-app-code` still checks the approval on the server.
+frame, moves the stop key and shows the state the list gives. `issue-app-code` still checks the approval on the server.
 
 An app already open online when the connection drops keeps working as today; it also gets `online:
 false`.
@@ -478,7 +494,7 @@ Each row works without the ones above it.
 | Level | Trigger | Clears | Works when |
 |---|---|---|---|
 | 1. New build | every online open checks for one | replaces the code cache whole | the cached code runs |
-| 2. Self-repair | on an online open, no `ready` in time, or `failed` | the app's code cache, then one automatic reopen at the same path, without `saved` | the cached code is broken, or the saved data crashes it |
+| 2. Self-repair | on an online open, no `ready` in time, or `failed` | the app's code cache, then one automatic reopen at the same path, with `saved: null` | the cached code is broken, or the saved data crashes it |
 | 3. Reset app | button in the app's settings popup | the app's code cache and saved data; replaces the frame in this tab only | the app looks wrong but runs |
 | 4. Clear the cache and reload | the existing action in Settings and on the sync button | every app's saved data now, each app's code cache on its next online open; open frames stay | the user does not know which app is wrong |
 | 5. Kill switch | the app's operator | the app's worker and code cache, for everyone | a bad build shipped |
