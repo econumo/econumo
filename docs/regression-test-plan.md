@@ -3993,7 +3993,9 @@ a second budget member account in USD, before running these.
       element's own in every case. In the current month the row's "N payments left" and payoff month
       are exactly the review Overview's "N payments left" and Last payment, also with an extra
       planned in a later month; a later month's row counts the payments after that month, and the
-      count matches its payoff month.
+      count matches its payoff month. On the Plan grid, while the current month's payment is
+      still unpaid, the current cell and the next one differ by two payments (that payment and the
+      next month's), not one.
 - [ ] 📱 **Past months show the debt then**: in a month the debt was in force the row shows it, in
       a month before the debt started or after it was paid off the row shows none (a newer debt
       on the same element shows in its own months).
