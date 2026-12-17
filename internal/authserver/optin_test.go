@@ -83,3 +83,18 @@ func TestOfficialApp_InstallByAddressRefusesAStaleStoredManifest(t *testing.T) {
 		t.Fatal("a refused install put the app on the launcher")
 	}
 }
+
+func TestMakeAppGlobal_OwnerWithNoRowKeepsTheApp(t *testing.T) {
+	a := newAppsFixture(t)
+	calendar := a.installCalendar(t, a.user)
+	// Before official apps were opt-in a client-wide invalidation deleted
+	// the owner's row; a user app stayed installed without one.
+	a.db.Exec(t, a.db.Rebind(`DELETE FROM oauth_app_installs WHERE client_id = ?`), calendar.String())
+	if err := a.s.MakeAppGlobal(ctx, calendar); err != nil {
+		t.Fatal(err)
+	}
+	in := a.install(t, a.user, calendar)
+	if in == nil || in.State != model.AppInstallConsentRequired {
+		t.Fatalf("the owner's app must stay installed, to approve again: %+v", in)
+	}
+}

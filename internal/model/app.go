@@ -57,7 +57,10 @@ var AppManifestLanguages = []string{"en", "ru", "de", "fr", "it", "pt", "pl", "n
 
 var (
 	ErrAppManifestInvalid = errors.New("invalid app manifest")
-	errAppOriginInvalid   = errors.New("invalid app origin")
+	// ErrStoredClientUnreadable wraps a stored client the server cannot
+	// decode (no app row, a bad manifest or permission set).
+	ErrStoredClientUnreadable = errors.New("stored OAuth client unreadable")
+	errAppOriginInvalid       = errors.New("invalid app origin")
 )
 
 var appIconPattern = regexp.MustCompile(`^[a-z0-9_]{1,64}$`)

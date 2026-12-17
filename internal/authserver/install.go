@@ -378,20 +378,16 @@ func (s *Service) InstallApp(ctx context.Context, userID, tokenID vo.Id, req mod
 			if err != nil {
 				return model.AppView{}, err
 			}
-			// The consent was checked against the copy fetched now; the approval
-			// below checks the stored one. Refused before anything is written,
-			// so a refusal leaves the app off the launcher.
-			if !had && (existing.App == nil || existing.App.Manifest.Asks(existing.App.Origin) != perms) {
-				return model.AppView{}, manifestChanged()
+			if !had {
+				// The user consented on the address's preview: that consent
+				// installs and approves the official app in one transaction,
+				// checked against the stored manifest, so a refusal installs
+				// nothing.
+				return s.approveApp(ctx, userID, tokenID, model.ApproveAppRequest{ID: id.String(), Origin: origin,
+					Permissions: req.Permissions, Grant: req.Grant, Notify: req.Notify}, true)
 			}
 			if err := s.putBackGlobal(ctx, userID, tokenID, id); err != nil {
 				return model.AppView{}, err
-			}
-			if !had {
-				// The user consented on the address's preview: that consent
-				// approves the official app they just installed.
-				return s.ApproveApp(ctx, userID, tokenID, model.ApproveAppRequest{ID: id.String(), Origin: origin,
-					Permissions: req.Permissions, Grant: req.Grant, Notify: req.Notify})
 			}
 		}
 	}
@@ -563,6 +559,12 @@ func (s *Service) UninstallApp(ctx context.Context, userID, tokenID vo.Id, req m
 // snapshot no longer matches, or runs after and drops this approval too. A
 // readonly user may approve any permissions: approving changes no data.
 func (s *Service) ApproveApp(ctx context.Context, userID, tokenID vo.Id, req model.ApproveAppRequest) (model.AppView, error) {
+	return s.approveApp(ctx, userID, tokenID, req, false)
+}
+
+// approveApp with putBack first puts a global app the user does not have
+// back on their launcher, in the same transaction as the approval.
+func (s *Service) approveApp(ctx context.Context, userID, tokenID vo.Id, req model.ApproveAppRequest, putBack bool) (model.AppView, error) {
 	if err := model.AppNotifyFieldError(req.Notify); err != nil {
 		return model.AppView{}, err
 	}
@@ -598,6 +600,19 @@ func (s *Service) ApproveApp(ctx context.Context, userID, tokenID vo.Id, req mod
 		}
 		if s.excluded(c) {
 			return appNotForServer()
+		}
+		if putBack && c.IsGlobal && !installed(c, in) {
+			if in != nil {
+				if err := s.dropAppNotifications(ctx, id, &userID); err != nil {
+					return err
+				}
+			}
+			if _, err := s.repo.Reinstall(ctx, userID, id, s.clock.Now().UTC()); err != nil {
+				return err
+			}
+			if in, err = s.repo.GetInstall(ctx, userID, id); err != nil {
+				return err
+			}
 		}
 		if !installed(c, in) {
 			return appNotInstalled()

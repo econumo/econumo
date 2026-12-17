@@ -61,7 +61,11 @@ unless `ECONUMO_APPS=true` (see Configuration switches below).
   clears it (an unreadable app only loses its snapshot; a client-wide invalidation before the
   boot clears it too), then `20261226000001.sql` gives every user a `consent_required` row for
   each other global app. A user inactive at the upgrade gets a `consent_required` row, as
-  deactivation already takes approvals away. A change of an
+  deactivation already takes approvals away. `app:install` writes one transaction per user, in
+  the user-then-client lock order, and stops if the app changed meanwhile (the users done keep
+  it). Install by the address of an official app the user does not have puts it back and
+  approves it in one transaction. `app:make-global` gives an owner with no install row a
+  `consent_required` one, so the app stays on their launcher. A change of an
   approved snapshot (refresh, uninstall, `app:disconnect|delete`, reclaim, deactivate,
   `revoke-connected-app` on its grant) runs ONE `invalidateApp`: codes, approvals (a client-wide
   run turns them all into `consent_required`, so the app stays installed), grants and

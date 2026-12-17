@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"slices"
 	"strings"
@@ -428,6 +429,14 @@ func (r *Repo) DeleteDeadGrants(ctx context.Context, cutoff time.Time) (int64, e
 }
 
 func hydrateClient(row clientRow) (*model.OAuthClient, error) {
+	c, err := decodeClient(row)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", model.ErrStoredClientUnreadable, err)
+	}
+	return c, nil
+}
+
+func decodeClient(row clientRow) (*model.OAuthClient, error) {
 	cid, err := vo.ParseId(row.ID)
 	if err != nil {
 		return nil, err

@@ -198,17 +198,36 @@ func (s *Service) MakeAppGlobal(ctx context.Context, id vo.Id) error {
 	if c.IsGlobal {
 		return ErrAppAlreadyGlobal
 	}
-	n, err := s.repo.MakeClientGlobal(ctx, id)
-	if err != nil {
-		return err
-	}
-	if n == 0 {
-		if _, err := s.getApp(ctx, id); err != nil {
+	return s.tx.WithTx(ctx, func(ctx context.Context) error {
+		if c.OwnerUserID != nil {
+			if _, err := s.creds.LockForOAuth(ctx, *c.OwnerUserID); err != nil && !isNotFound(err) {
+				return err
+			}
+		}
+		if err := s.repo.LockClient(ctx, id); err != nil {
 			return err
 		}
-		return ErrAppAlreadyGlobal
-	}
-	return nil
+		n, err := s.repo.MakeClientGlobal(ctx, id)
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			if _, err := s.getApp(ctx, id); err != nil {
+				return err
+			}
+			return ErrAppAlreadyGlobal
+		}
+		if c.OwnerUserID == nil {
+			return nil
+		}
+		// A user app is installed for its owner with no row; an official app
+		// is not, so an owner with none keeps it, to approve again.
+		_, err = s.repo.GetInstall(ctx, *c.OwnerUserID, id)
+		if isNotFound(err) {
+			_, err = s.repo.Reinstall(ctx, *c.OwnerUserID, id, s.clock.Now().UTC())
+		}
+		return err
+	})
 }
 
 // RotateAppSecret returns the new raw secret; the old one stops working at once.
