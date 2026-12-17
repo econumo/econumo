@@ -4,13 +4,23 @@ import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
-import { clipboardData, coreHandlers } from '@/test/fixtures'
+import { clipboardData, coreHandlers, fixtureUsd } from '@/test/fixtures'
 import { useUiStore } from '@/app/uiStore'
 import { queryKeys } from '@/app/queryKeys'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import type { DebtDetailsDto } from '@/api/dto/debt'
 import { DebtReviewScreen } from './DebtReviewScreen'
 import { wireDebt, wireDebtNotSetUp } from './testDebt'
+import { DEBT_FIT_LEVELS } from './useDebtTableFit'
+
+// jsdom has no layout: the debt tables' level is set by the test
+const fit = vi.hoisted(() => ({ level: 0, spy: vi.fn() }))
+vi.mock('@/hooks/useFitLevel', () => ({
+  useFitLevel: (count: number, floor: number, contentKey: string) => {
+    fit.spy(count, floor, contentKey)
+    return [count === DEBT_FIT_LEVELS ? fit.level : 0, () => {}]
+  },
+}))
 
 vi.mock('@/lib/metrics', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/metrics')>()
@@ -105,6 +115,8 @@ beforeEach(() => {
   )
   mockMatchMedia()
   vi.mocked(trackEvent).mockClear()
+  fit.level = 0
+  fit.spy.mockClear()
   useUiStore.setState({ debtDetailsId: null, debtDetailsTab: 'overview', debtModal: null })
 })
 
@@ -498,8 +510,8 @@ it('shows interest, principal and the balance left after each payment, newest fi
   expect(screen.getByRole('columnheader', { name: 'Balance' })).toBeInTheDocument()
   const rows = screen.getAllByTestId('debt-payment')
   expect(rows).toHaveLength(2)
-  expect(within(rows[0]).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Nov 5, 2026', '$100.00', '$10.00', '$90.00', '$1,090.00'])
-  expect(within(rows[1]).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Oct 5, 2026', '$100.00', '$5.50', '$94.50', '$1,180.00'])
+  expect(within(rows[0]).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Nov 5, 2026', '100.00', '10.00', '90.00', '1,090.00'])
+  expect(within(rows[1]).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Oct 5, 2026', '100.00', '5.50', '94.50', '1,180.00'])
 })
 
 it('not-set-up debt shows Finish setup and no balance', async () => {
@@ -518,9 +530,92 @@ it('not-set-up debt shows Finish setup and no balance', async () => {
   // the payments carry no split before the terms exist
   expect(screen.queryByRole('columnheader', { name: 'Interest' })).toBeNull()
   expect(screen.queryByRole('columnheader', { name: 'Balance' })).toBeNull()
-  expect(within(screen.getAllByTestId('debt-payment')[0]).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Nov 5, 2026', '$100.00'])
+  expect(within(screen.getAllByTestId('debt-payment')[0]).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Nov 5, 2026', '100.00'])
   // no terms, no projection
   expect(screen.queryByRole('button', { name: 'Show future payments' })).toBeNull()
+})
+
+describe('the payments table fits a phone', () => {
+  const paymentsTable = () => within(screen.getByRole('region', { name: /^Payments/ })).getByRole('table')
+
+  it('names the currency once in the Payments heading', async () => {
+    renderScreen()
+    await openScreen()
+
+    expect(screen.getByRole('heading', { name: /Payments\s*·\s*\$/ })).toBeInTheDocument()
+    for (const row of screen.getAllByTestId('debt-payment')) {
+      expect(row.textContent).not.toContain('$')
+    }
+  })
+
+  it('a currency with no symbol is named by its code', async () => {
+    server.use(http.get('*/api/v1/currency/get-currency-list', () => ok({ items: [{ ...fixtureUsd, symbol: '' }] })))
+    renderScreen()
+    await openScreen()
+
+    expect(await screen.findByRole('heading', { name: /Payments\s*·\s*USD/ })).toBeInTheDocument()
+  })
+
+  it('stacks dates over amounts when the table is narrow', async () => {
+    fit.level = 2
+    renderScreen()
+    await openScreen()
+
+    const table = paymentsTable()
+    expect(table.parentElement).toHaveAttribute('data-fit', '2')
+    expect(table.parentElement?.className).toContain('overflow-x-auto')
+    expect(within(table).queryByRole('columnheader', { name: 'Date' })).toBeNull()
+    expect(within(table).getAllByRole('columnheader').map((c) => c.textContent)).toEqual(['Payment', 'Interest', 'Principal', 'Balance'])
+    const rows = screen.getAllByTestId('debt-payment')
+    expect(rows).toHaveLength(2)
+    for (const row of rows) {
+      const cells = within(row).getAllByRole('cell')
+      expect(cells).toHaveLength(1)
+      expect(cells[0]).toHaveAttribute('colSpan', '4')
+      const amounts = row.nextElementSibling as HTMLElement
+      expect(amounts).toHaveAttribute('data-testid', 'debt-payment-amounts')
+      expect(within(amounts).getAllByRole('cell')).toHaveLength(4)
+      expect(amounts.className).not.toContain('border-t')
+    }
+    expect(within(rows[0]).getByRole('cell')).toHaveTextContent(/^Nov 5, 2026$/)
+    // level 2 writes whole units: an amount under a thousand stays exact
+    expect(within(rows[0].nextElementSibling as HTMLElement).getAllByRole('cell').map((c) => c.textContent)).toEqual(['100.00', '10.00', '90.00', '1,090'])
+    expect(within(rows[0].nextElementSibling as HTMLElement).getAllByRole('cell')[3]).toHaveAttribute('title', '1,090.00')
+    expect(within(rows[0].nextElementSibling as HTMLElement).getAllByRole('cell')[0]).not.toHaveAttribute('title')
+  })
+
+  it('stacked, a debt not set up spans one column', async () => {
+    fit.level = 2
+    server.use(http.get('*/api/v1/debt/get-debt', () => ok(notSetUp)))
+    renderScreen()
+    await openScreen()
+
+    expect(within(paymentsTable()).queryByRole('columnheader', { name: 'Date' })).toBeNull()
+    for (const row of screen.getAllByTestId('debt-payment')) {
+      const cells = within(row).getAllByRole('cell')
+      expect(cells).toHaveLength(1)
+      expect(cells[0]).toHaveAttribute('colSpan', '1')
+      expect(within(row.nextElementSibling as HTMLElement).getAllByRole('cell')).toHaveLength(1)
+    }
+    expect(within(screen.getAllByTestId('debt-payment-amounts')[1]).getByRole('cell')).toHaveTextContent(/^50\.50$/)
+  })
+
+  it('level 3 shortens and keeps the exact amount in a title', async () => {
+    fit.level = 3
+    server.use(
+      http.get('*/api/v1/debt/get-debt', () =>
+        ok({ ...details, payments: [{ ...details.payments[0], balance: '4321098765.43' }, details.payments[1]] }),
+      ),
+    )
+    renderScreen()
+    await openScreen()
+
+    const cells = within(screen.getAllByTestId('debt-payment-amounts')[0]).getAllByRole('cell')
+    expect(cells[3]).toHaveTextContent(/^4\.3B$/)
+    expect(cells[3]).toHaveAttribute('title', '4,321,098,765.43')
+    expect(cells[0]).toHaveTextContent(/^100\.00$/)
+    expect(cells[0]).not.toHaveAttribute('title')
+  })
 })
 
 it('Paid so far counts only payments dated up to today; the list keeps the future one', async () => {
@@ -967,8 +1062,8 @@ describe('future payments', () => {
     // the next due, a Recorded line, then the booked payments
     expect(screen.getAllByRole('table')).toHaveLength(1)
     expect(screen.queryByRole('heading', { name: 'Future payments' })).toBeNull()
-    expect(within(rows[0]).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Jan 5, 2027', '$100.00', '$5.83', '$94.17', '$604.91'])
-    expect(within(rows[1]).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Dec 5, 2026', '$400.00', '$9.08', '$390.92', '$699.08'])
+    expect(within(rows[0]).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Jan 5, 2027', '100.00', '5.83', '94.17', '604.91'])
+    expect(within(rows[1]).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Dec 5, 2026', '400.00', '9.08', '390.92', '699.08'])
     const today = screen.getByTestId('debt-payments-recorded')
     expect(today).toHaveTextContent('Recorded')
     const booked = screen.getAllByTestId('debt-payment')
@@ -1018,6 +1113,37 @@ describe('future payments', () => {
     await user.click(more)
     expect(screen.getAllByTestId('debt-forecast-payment')).toHaveLength(30)
     expect(screen.queryByRole('button', { name: /more payments/ })).toBeNull()
+  })
+
+  it('stacked, the Recorded and Show more rows span the amount columns; unfolding changes the fit key', async () => {
+    fit.level = 2
+    const items = Array.from({ length: 30 }, (_, i) => {
+      const d = new Date(Date.UTC(2026, 11 + i, 5)).toISOString().slice(0, 10)
+      // a folded-away row with a wider amount than the rest
+      return { date: d, payment: i === 20 ? '123456.78' : '100', interest: '1', principal: '99', balance: String(3000 - 99 * (i + 1)) }
+    })
+    captureForecast({ ...forecast, items, budgetId: '', budgetName: '' })
+    const user = userEvent.setup()
+    renderScreen()
+    await openScreen()
+
+    await user.click(screen.getByRole('button', { name: 'Show future payments' }))
+    await screen.findAllByTestId('debt-forecast-payment')
+    expect(within(screen.getByTestId('debt-payments-recorded')).getByRole('cell')).toHaveAttribute('colSpan', '4')
+    const more = screen.getByRole('button', { name: 'Show 15 more payments' })
+    expect(more.closest('td')).toHaveAttribute('colSpan', '4')
+    const projected = screen.getAllByTestId('debt-forecast-payment')[0]
+    expect(projected.className).toContain('italic')
+    expect(projected.nextElementSibling?.className).toContain('italic')
+    expect(projected.nextElementSibling?.className).toContain('text-muted-foreground')
+
+    const keys = () => fit.spy.mock.calls.filter(([count, , key]) => count === DEBT_FIT_LEVELS && String(key).includes('Dec 5, 2026')).map(([, , key]) => String(key))
+    const before = keys().at(-1)
+    expect(before).not.toContain('123,456.78')
+    await user.click(more)
+    const after = keys().at(-1)
+    expect(after).not.toBe(before)
+    expect(after).toContain('123,456.78')
   })
 
   it('each opening counts once; the list shares the Overview\'s forecast, refetched when a plan changes', async () => {
