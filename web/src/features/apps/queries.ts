@@ -271,6 +271,10 @@ function useAppMutation<TData, TVariables>(options: {
       const ctx = authority === 'entry' ? takeAppContext(data as AppDto) : null
       if (ctx !== null) {
         await applyMutationAnswer(queryClient, data as AppDto, ctx, { refetch: false })
+        // The lock may be waited on for a while, and the session can change meanwhile.
+        if (!isSameSession(started)) {
+          return undefined
+        }
       }
       return onSuccess?.(data, variables)
     },

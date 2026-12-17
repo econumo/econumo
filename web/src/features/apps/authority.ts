@@ -12,6 +12,7 @@ import {
   bumpAuthorityEpoch,
   bumpIssuerEpoch,
   classify,
+  deletionPending,
   grantOf,
   invalidateWriters,
   keySnapshot,
@@ -62,11 +63,6 @@ function sameGrant(a: AuthorityFields | null, b: AuthorityFields | null): boolea
   return a === null ? b === null : b !== null && grantOf(a) === grantOf(b)
 }
 
-// An empty approval is "not yet known": naming it is no change of anything else.
-function materializes(held: AuthorityFields, next: AuthorityFields): boolean {
-  return held.approval === '' && next.approval !== '' && grantOf({ ...next, approval: '' }) === grantOf(held)
-}
-
 function lossAgainst(held: AuthorityFields, next: AuthorityFields | null): boolean {
   if (next === null) {
     return true
@@ -90,7 +86,7 @@ interface Concerns {
   writer: (f: AuthorityFields) => boolean
 }
 
-function lossOn(client: QueryClient, appId: string, token: string, c: Concerns, own?: ListAnswer): void {
+function lossOn(client: QueryClient, appId: string, token: string, c: Concerns, own?: ListAnswer, refetch = true): void {
   if (getToken() !== token) {
     return
   }
@@ -111,7 +107,7 @@ function lossOn(client: QueryClient, appId: string, token: string, c: Concerns, 
   held.set(appId, token)
   clearLauncherOverride(appId)
   const moved = bumpAuthorityEpoch(appId, (m) => own?.ownMoves.set(appId, m))
-  if (removed) {
+  if (removed && refetch) {
     requestFreshAnswer(client, moved)
   }
 }
@@ -164,12 +160,17 @@ interface Start {
 }
 
 interface Established {
-  result: Result | 'refused'
+  result: Result | 'refused' | 'deferred'
 }
 
 // The positive rule for one app: anything is established only when the start still holds under
 // the authority lock. `mine` is this call's own epoch move, which its later checks accept.
 async function establish(appId: string, next: AuthorityFields | null, s: Start, ownMoves: Map<string, number> | null, ownAbsent: boolean): Promise<Established> {
+  // Nothing is granted while this session's deletion is unanswered; the deletion asks for a
+  // fresh list itself once it is answered, so asking here would only loop.
+  if (next !== null && deletionPending(s.token)) {
+    return { result: 'deferred' }
+  }
   const epoch = authorityEpoch(appId)
   if (epoch >= s.tick && !ownAbsent) {
     return { result: 'refused' }
@@ -180,6 +181,7 @@ async function establish(appId: string, next: AuthorityFields | null, s: Start, 
   const trustedHolds = () => sameGrant(trustedAuthority(appId), s.snap.trusted) || (next === null && trustedAuthority(appId) === null)
   const holds = () =>
     getToken() === s.token &&
+    (next === null || !deletionPending(s.token)) &&
     dropSerial() === s.dropSerial &&
     s.stillSelected() &&
     authorityEpoch(appId) === (mine ?? epoch) &&
@@ -211,7 +213,6 @@ async function establish(appId: string, next: AuthorityFields | null, s: Start, 
       }
       turnSavedStoreOff()
     } else {
-      const silent = key !== null && materializes(key, next)
       const w = await writeAuthority(appId, key ?? 'absent', next, {
         token: s.token,
         epoch,
@@ -219,9 +220,7 @@ async function establish(appId: string, next: AuthorityFields | null, s: Start, 
           if (!holds()) {
             return false
           }
-          if (!silent) {
-            move()
-          }
+          move()
           return true
         },
       })
@@ -238,7 +237,7 @@ async function establish(appId: string, next: AuthorityFields | null, s: Start, 
     return { result: 'refused' }
   }
   const key = readStop(appId)
-  if (key !== null && (next === null || !(sameGrant(key, next) || materializes(key, next)))) {
+  if (key !== null && (next === null || !sameGrant(key, next))) {
     removeStop(appId)
   }
   if (next === null) {
@@ -248,9 +247,7 @@ async function establish(appId: string, next: AuthorityFields | null, s: Start, 
   const t = trustedAuthority(appId)
   if (!sameGrant(t, next)) {
     setTrustedAuthority(appId, next)
-    if (!(t !== null && materializes(t, next))) {
-      move()
-    }
+    move()
   }
   return applicable()
 }
@@ -265,9 +262,9 @@ async function applyAnswerNow(client: QueryClient, a: ListAnswer): Promise<Reado
       const ownAbsent = next === null && a.ownMoves.get(id) === authorityEpoch(id)
       const start: Start = { token: a.token, tick: a.start.tick, dropSerial: a.start.dropSerial, snap: a.start.keys.get(id) ?? NO_SNAPSHOT, stillSelected }
       const done = await establish(id, next, start, a.ownMoves, ownAbsent)
-      if (done.result === 'refused') {
+      if (done.result === 'refused' || done.result === 'deferred') {
         results.set(id, { result: 'inconclusive', since: a.start.tick })
-        if (getToken() === a.token && stillSelected() && dropSerial() === a.start.dropSerial) {
+        if (done.result === 'refused' && !deletionPending(a.token) && getToken() === a.token && stillSelected() && dropSerial() === a.start.dropSerial) {
           requestFreshAnswer(client, Math.max(authorityEpoch(id), a.start.tick))
         }
       } else {
@@ -284,7 +281,11 @@ async function applyAnswerNow(client: QueryClient, a: ListAnswer): Promise<Reado
       }
     }
     if (publishResults(client, a, results)) {
-      await renewConfirmations(a)
+      try {
+        await renewConfirmations(a)
+      } catch {
+        // a failed renewal leaves the older confirmation in the store; the results stand
+      }
     }
   }
   return results
@@ -306,7 +307,7 @@ export function appliedResults(answer: ListAnswer): Promise<ReadonlyMap<string, 
 }
 
 bindAnswerApplied((client, answer) => {
-  void applyAnswer(client, answer)
+  applyAnswer(client, answer).catch(() => {})
 })
 
 export interface AppMutationContext {
@@ -349,11 +350,15 @@ export async function applyMutationAnswer(client: QueryClient, entry: AppDto, ct
   const id = entry.id
   const next = fieldsFor(entry)
   const lost = (f: AuthorityFields) => lossAgainst(f, next)
-  if ([readStop(id), trustedAuthority(id), ...pendingAuthority(id)].filter(nonNull).some(lost)) {
-    lossOn(client, id, ctx.token, { key: lost, trusted: lost, writer: lost })
+  const snap = ctx.keys.get(id) ?? NO_SNAPSHOT
+  const now = [readStop(id), trustedAuthority(id), ...pendingAuthority(id)].filter(nonNull)
+  const then = [snap.stop, snap.trusted, ...snap.pending].filter(nonNull)
+  // A revocation or a reduction moves the epoch even with nothing held, so an older list in
+  // flight cannot establish the grant it carries.
+  if (next === null || [...now, ...then].some(lost)) {
+    lossOn(client, id, ctx.token, { key: lost, trusted: lost, writer: lost }, undefined, refetch)
     return
   }
-  const snap = ctx.keys.get(id) ?? NO_SNAPSHOT
   const base = savedStoreOff() ? snap.trusted : snap.stop
   if (next !== null && sameGrant(base, next)) {
     return

@@ -15,6 +15,7 @@ import {
   accessOf,
   authorityEpoch,
   authorityOf,
+  beginDeletionPending,
   bumpAuthorityEpoch,
   ensureAppKeys,
   exemptFrame,
@@ -55,7 +56,7 @@ import { clearLauncherOverride, resetLauncherOverrides, setLauncherOverride, use
 import { answerState, lastAppliedAnswer, subscribeAnswers, useAnswerSerial, type ListAnswer } from './listAnswer'
 import { dropSerial, mountAppView, moveDrop } from './listState'
 import { useAppInstall, useAppOrder, useAppUninstall, useAppUpdate, useAppApprove, usePreviewApp, useSetAppNotify, useSetAppPermissions, useDismissAppNotification } from './queries'
-import { putRecord, readRecord, resetSavedStoreForTests, type SavedRecord } from './savedStore'
+import { putRecord, readRecord, renewConfirmedAt, resetSavedStoreForTests, type SavedRecord } from './savedStore'
 import { entryOf } from './savedEligibility'
 import { ensureSessionHash } from './sessionHash'
 
@@ -70,6 +71,10 @@ vi.mock('@/api/apps', async (importOriginal) => ({
   setAppOrder: vi.fn(),
   previewApp: vi.fn(),
 }))
+vi.mock('./savedStore', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./savedStore')>()
+  return { ...real, renewConfirmedAt: vi.fn(real.renewConfirmedAt) }
+})
 vi.mock('@/api/authserver', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/authserver')>()),
   revokeConnectedApp: vi.fn(),
@@ -1192,11 +1197,17 @@ describe('mutations', () => {
 
   test('a permission loss invalidates and the refetch establishes the reduced grant', async () => {
     const c = makeClient()
-    await fetchList(c, [APP])
+    renderHook(() => useQuery({ ...appListOptions(c), retry: false }), { wrapper: wrapperFor(c) })
+    await waitFor(() => expect(requests()).toBe(1))
+    await transport(0).answer([APP])
+    await act(async () => {
+      await appliedResults(lastAppliedAnswer(c)!)
+    })
     vi.mocked(setAppPermissions).mockResolvedValue(REDUCED)
     const { result } = renderHook(() => useSetAppPermissions(), { wrapper: wrapperFor(c) })
-    await act(() => result.current.mutateAsync({ id: 'a1', permissions: APP.permissions, permission: 'notifications', on: false }))
-    expect(readStop('a1')).toBeNull()
+    // not awaited: the hook's invalidation waits for the refetch answered below
+    act(() => result.current.mutate({ id: 'a1', permissions: APP.permissions, permission: 'notifications', on: false }))
+    await waitFor(() => expect(readStop('a1')).toBeNull())
     const next = await trailing(1)
     await next.answer([REDUCED])
     await act(async () => {
@@ -1306,5 +1317,102 @@ describe('launcher text hold', () => {
     await fetchList(c, [APP])
     expect(launcherTextHeld('a1')).toBe(false)
     clearLauncherOverride('a1')
+  })
+})
+
+describe('fix round 1', () => {
+  test.each(['store on', 'store off'] as const)('%s: an eligible answer during a pending deletion establishes nothing and asks for no fresh list', async (mode) => {
+    if (mode === 'store off') {
+      removeLocks()
+    }
+    const c = makeClient()
+    const end = beginDeletionPending(TOKEN)
+    try {
+      const t = await begin(c)
+      await t.answer([APP])
+      const a = lastAppliedAnswer(c)!
+      await act(async () => {
+        await appliedResults(a)
+      })
+      await flushAll(20)
+      expect(requests()).toBe(1)
+      expect(readStop('a1')).toBeNull()
+      expect(trustedAuthority('a1')).toBeNull()
+      expect(stateOf(a)).toBe('inconclusive')
+    } finally {
+      end()
+    }
+  })
+
+  test('a mutation answer applied after a session change behind the lock runs none of its callbacks', async () => {
+    const c = makeClient()
+    c.setQueryData(['apps'], [APP])
+    vi.mocked(setAppPermissions).mockResolvedValue(GAIN)
+    const release = locks.hold(lockOf('a1'))
+    const { result } = renderHook(() => useSetAppPermissions(), { wrapper: wrapperFor(c) })
+    act(() => result.current.mutate({ id: 'a1', permissions: APP.permissions, permission: 'write', on: true }))
+    await waitFor(() => expect(setAppPermissions).toHaveBeenCalled())
+    await flushAll()
+    setToken('tok-2', 'u1')
+    release()
+    await flushAll(20)
+    expect(c.getQueryData<AppDto[]>(['apps'])?.[0]?.granted).not.toEqual(GAIN.granted)
+  })
+
+  test('a mutation answer revoking an app with nothing held moves the epoch: an older list in flight establishes nothing', async () => {
+    const c = makeClient()
+    const t = await begin(c)
+    const ctx = mutationContext(['a1'])!
+    const before = authorityEpoch('a1')
+    await applyMutationAnswer(c, { ...APP, isApproved: false }, ctx, { refetch: false })
+    expect(authorityEpoch('a1')).toBeGreaterThan(before)
+    await t.answer([APP])
+    await act(async () => {
+      await appliedResults(lastAppliedAnswer(c)!)
+    })
+    expect(readStop('a1')).toBeNull()
+    expect(trustedAuthority('a1')).toBeNull()
+    expect(stateOf(lastAppliedAnswer(c))).not.toBe('applicable')
+  })
+
+  test.each(['key', 'T'] as const)("a list answer naming Y over a %s of '' writes Y and moves the epoch", async (holder) => {
+    if (holder === 'T') {
+      removeLocks()
+      turnSavedStoreOff()
+      setTrustedAuthority('a1', { ...fieldsOf(APP), approval: '' })
+    } else {
+      seedKey(APP, { approval: '' })
+    }
+    const c = makeClient()
+    const before = authorityEpoch('a1')
+    const a = await fetchList(c, [APP])
+    expect(stateOf(a)).toBe('applicable')
+    expect(authorityEpoch('a1')).toBeGreaterThan(before)
+    expect((holder === 'key' ? readStop('a1') : trustedAuthority('a1'))!.approval).toBe('X')
+  })
+
+  test('a mutation loss with refetch off sends exactly one request, the hook\'s own', async () => {
+    const c = makeClient()
+    renderHook(() => useQuery({ ...appListOptions(c), retry: false }), { wrapper: wrapperFor(c) })
+    await waitFor(() => expect(requests()).toBe(1))
+    await transport(0).answer([APP])
+    await act(async () => {
+      await appliedResults(lastAppliedAnswer(c)!)
+    })
+    expect(readStop('a1')).not.toBeNull()
+    vi.mocked(setAppPermissions).mockResolvedValue(REDUCED)
+    const { result } = renderHook(() => useSetAppPermissions(), { wrapper: wrapperFor(c) })
+    act(() => result.current.mutate({ id: 'a1', permissions: APP.permissions, permission: 'notifications', on: false }))
+    await waitFor(() => expect(readStop('a1')).toBeNull())
+    await flushAll(20)
+    expect(requests()).toBe(2)
+  })
+
+  test('a failed confirmation renewal neither rejects the applied results nor escapes unhandled', async () => {
+    vi.mocked(renewConfirmedAt).mockRejectedValueOnce(new Error('renewal failed'))
+    const c = makeClient()
+    const a = await fetchList(c, [APP])
+    expect(renewConfirmedAt).toHaveBeenCalled()
+    expect(stateOf(a)).toBe('applicable')
   })
 })
