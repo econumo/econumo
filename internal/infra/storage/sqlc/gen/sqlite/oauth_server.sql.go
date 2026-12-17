@@ -714,12 +714,13 @@ func (q *Queries) InsertOAuthSpentRefreshHash(ctx context.Context, arg InsertOAu
 
 const insertOperatorOAuthAppInstall = `-- name: InsertOperatorOAuthAppInstall :execrows
 INSERT INTO oauth_app_installs (user_id, client_id, state, approved_origin, requested_permissions, granted_permissions, approval_id, approved_at, launcher_text, created_at, updated_at, notify_send_since, approved_by_operator)
-VALUES (?, ?, 'approved', ?, ?, ?, ?, ?, '', ?, ?, ?, true)
+SELECT u.id, ?, 'approved', ?, ?, ?, ?, ?, '', ?, ?, ?, true
+FROM users u
+WHERE u.id = ? AND u.is_active = true AND u.deletion_marked_at IS NULL
 ON CONFLICT (user_id, client_id) DO NOTHING
 `
 
 type InsertOperatorOAuthAppInstallParams struct {
-	UserID               string
 	ClientID             string
 	ApprovedOrigin       *string
 	RequestedPermissions *string
@@ -729,13 +730,14 @@ type InsertOperatorOAuthAppInstallParams struct {
 	CreatedAt            time.Time
 	UpdatedAt            time.Time
 	NotifySendSince      *time.Time
+	ID                   string
 }
 
-// An approval from the operator's, only for a user with no install row: one
-// the user uninstalled or must approve again is never overwritten.
+// An approval from the operator's, only for an active user not marked for
+// deletion (re-checked here: app:install holds no user lock) with no install
+// row: one the user uninstalled or must approve again is never overwritten.
 func (q *Queries) InsertOperatorOAuthAppInstall(ctx context.Context, arg InsertOperatorOAuthAppInstallParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, insertOperatorOAuthAppInstall,
-		arg.UserID,
 		arg.ClientID,
 		arg.ApprovedOrigin,
 		arg.RequestedPermissions,
@@ -745,6 +747,7 @@ func (q *Queries) InsertOperatorOAuthAppInstall(ctx context.Context, arg InsertO
 		arg.CreatedAt,
 		arg.UpdatedAt,
 		arg.NotifySendSince,
+		arg.ID,
 	)
 	if err != nil {
 		return 0, err
@@ -1050,6 +1053,33 @@ func (q *Queries) ListOAuthClients(ctx context.Context) ([]ListOAuthClientsRow, 
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPreinstalledOAuthAppClientIDs = `-- name: ListPreinstalledOAuthAppClientIDs :many
+SELECT client_id FROM oauth_apps WHERE preinstalled_at IS NOT NULL ORDER BY client_id
+`
+
+func (q *Queries) ListPreinstalledOAuthAppClientIDs(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listPreinstalledOAuthAppClientIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var client_id string
+		if err := rows.Scan(&client_id); err != nil {
+			return nil, err
+		}
+		items = append(items, client_id)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err

@@ -471,8 +471,9 @@ type Querier interface {
 	InsertOAuthHandoff(ctx context.Context, arg InsertOAuthHandoffParams) error
 	InsertOAuthSpentRefreshHash(ctx context.Context, arg InsertOAuthSpentRefreshHashParams) error
 	InsertOAuthState(ctx context.Context, arg InsertOAuthStateParams) error
-	// An approval from the operator's, only for a user with no install row: one
-	// the user uninstalled or must approve again is never overwritten.
+	// An approval from the operator's, only for an active user not marked for
+	// deletion (re-checked here: app:install holds no user lock) with no install
+	// row: one the user uninstalled or must approve again is never overwritten.
 	InsertOperatorOAuthAppInstall(ctx context.Context, arg InsertOperatorOAuthAppInstallParams) (int64, error)
 	InsertRecurringLabel(ctx context.Context, arg InsertRecurringLabelParams) error
 	InsertTransactionLabel(ctx context.Context, arg InsertTransactionLabelParams) error
@@ -648,6 +649,7 @@ type Querier interface {
 	// on accounts the owner has soft-deleted (no ghost invites). Ordered so both
 	// engines return identical row order.
 	ListPendingReceivedAccountAccess(ctx context.Context, userID string) ([]AccountsAccess, error)
+	ListPreinstalledOAuthAppClientIDs(ctx context.Context) ([]string, error)
 	// Distinct (period, code) pairs with a rate against the base in [from, to).
 	// The period is published_at formatted with the bound to_char layout
 	// ('YYYY-MM' per month, 'YYYY-MM-DD' per day).

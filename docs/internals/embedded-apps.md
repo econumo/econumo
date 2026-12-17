@@ -58,8 +58,10 @@ unless `ECONUMO_APPS=true` (see Configuration switches below).
   consent given on it approves the app. The upgrade keeps every launcher: command step `20261226000000`
   (`migration:materialize-app-preinstalls`) turns each stored `app:preinstall` approval that
   still covered the manifest into approved operator rows for the active users without one and
-  clears it, then `20261226000001.sql` gives every user a `consent_required` row for each
-  other global app. A change of an
+  clears it (an unreadable app only loses its snapshot; a client-wide invalidation before the
+  boot clears it too), then `20261226000001.sql` gives every user a `consent_required` row for
+  each other global app. A user inactive at the upgrade gets a `consent_required` row, as
+  deactivation already takes approvals away. A change of an
   approved snapshot (refresh, uninstall, `app:disconnect|delete`, reclaim, deactivate,
   `revoke-connected-app` on its grant) runs ONE `invalidateApp`: codes, approvals (a client-wide
   run turns them all into `consent_required`, so the app stays installed), grants and

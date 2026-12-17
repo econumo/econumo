@@ -378,6 +378,12 @@ func (s *Service) InstallApp(ctx context.Context, userID, tokenID vo.Id, req mod
 			if err != nil {
 				return model.AppView{}, err
 			}
+			// The consent was checked against the copy fetched now; the approval
+			// below checks the stored one. Refused before anything is written,
+			// so a refusal leaves the app off the launcher.
+			if !had && (existing.App == nil || existing.App.Manifest.Asks(existing.App.Origin) != perms) {
+				return model.AppView{}, manifestChanged()
+			}
 			if err := s.putBackGlobal(ctx, userID, tokenID, id); err != nil {
 				return model.AppView{}, err
 			}

@@ -275,3 +275,7 @@ func (sqliteQuerier) SetOAuthAppNotifySwitches(ctx context.Context, db backend.D
 func (sqliteQuerier) ListUsersWithoutOAuthAppInstall(ctx context.Context, db backend.DBTX, clientID string) ([]string, error) {
 	return sqlitegen.New(db).ListUsersWithoutOAuthAppInstall(ctx, clientID)
 }
+
+func (sqliteQuerier) ListPreinstalledOAuthAppClientIDs(ctx context.Context, db backend.DBTX) ([]string, error) {
+	return sqlitegen.New(db).ListPreinstalledOAuthAppClientIDs(ctx)
+}

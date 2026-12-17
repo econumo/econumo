@@ -277,10 +277,13 @@ ON CONFLICT (user_id, client_id) DO UPDATE SET
     updated_at = excluded.updated_at;
 
 -- name: InsertOperatorOAuthAppInstall :execrows
--- An approval from the operator's, only for a user with no install row: one
--- the user uninstalled or must approve again is never overwritten.
+-- An approval from the operator's, only for an active user not marked for
+-- deletion (re-checked here: app:install holds no user lock) with no install
+-- row: one the user uninstalled or must approve again is never overwritten.
 INSERT INTO oauth_app_installs (user_id, client_id, state, approved_origin, requested_permissions, granted_permissions, approval_id, approved_at, launcher_text, created_at, updated_at, notify_send_since, approved_by_operator)
-VALUES (?, ?, 'approved', ?, ?, ?, ?, ?, '', ?, ?, ?, true)
+SELECT u.id, ?, 'approved', ?, ?, ?, ?, ?, '', ?, ?, ?, true
+FROM users u
+WHERE u.id = ? AND u.is_active = true AND u.deletion_marked_at IS NULL
 ON CONFLICT (user_id, client_id) DO NOTHING;
 
 -- name: SetOAuthAppInstallUninstalled :exec
@@ -359,6 +362,9 @@ UPDATE oauth_app_installs SET state = 'consent_required',
     approved_by_operator = false,
     updated_at = ?
 WHERE user_id = ? AND state = 'approved';
+
+-- name: ListPreinstalledOAuthAppClientIDs :many
+SELECT client_id FROM oauth_apps WHERE preinstalled_at IS NOT NULL ORDER BY client_id;
 
 -- name: ClearOAuthAppPreinstall :execrows
 -- Only migration:materialize-app-preinstalls reads and clears the snapshot.

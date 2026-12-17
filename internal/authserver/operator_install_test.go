@@ -483,3 +483,28 @@ func TestMaterializePreinstalls_StaleSnapshotInstallsNothing(t *testing.T) {
 		t.Fatal("the snapshot must be cleared")
 	}
 }
+
+func TestMaterializePreinstalls_UnreadableAppDoesNotStopTheBoot(t *testing.T) {
+	a := newAppsFixture(t)
+	notes := a.globalNotes(t)
+	a.legacyPreinstall(t, notes, "import read write", "import read write")
+	a.db.Exec(t, a.db.Rebind(`UPDATE oauth_apps SET manifest = '{not json' WHERE client_id = ?`), notes.String())
+	if n, err := a.s.MaterializePreinstalls(ctx); err != nil || n != 0 {
+		t.Fatalf("MaterializePreinstalls = %d %v", n, err)
+	}
+	if ids, err := a.s.repo.ListPreinstalledClientIDs(ctx); err != nil || len(ids) != 0 {
+		t.Fatalf("the snapshot must be cleared: %v %v", ids, err)
+	}
+}
+
+func TestMaterializePreinstalls_FullDisconnectBeforeTheBootClearsIt(t *testing.T) {
+	a := newAppsFixture(t)
+	notes := a.globalNotes(t)
+	a.legacyPreinstall(t, notes, "import read write", "import read write")
+	if _, err := a.s.DisconnectApp(ctx, notes, nil); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := a.s.MaterializePreinstalls(ctx); err != nil || n != 0 {
+		t.Fatalf("a disconnected app was installed: %d %v", n, err)
+	}
+}

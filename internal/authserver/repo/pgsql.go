@@ -351,3 +351,7 @@ func (pgsqlQuerier) SetOAuthAppNotifySwitches(ctx context.Context, db backend.DB
 func (pgsqlQuerier) ListUsersWithoutOAuthAppInstall(ctx context.Context, db backend.DBTX, clientID string) ([]string, error) {
 	return pgsqlgen.New(db).ListUsersWithoutOAuthAppInstall(ctx, clientID)
 }
+
+func (pgsqlQuerier) ListPreinstalledOAuthAppClientIDs(ctx context.Context, db backend.DBTX) ([]string, error) {
+	return pgsqlgen.New(db).ListPreinstalledOAuthAppClientIDs(ctx)
+}

@@ -69,3 +69,17 @@ func TestOfficialApp_InstallByItsAddressApprovesIt(t *testing.T) {
 		t.Fatalf("an installed official app is the existing one: %+v %v", res, err)
 	}
 }
+
+func TestOfficialApp_InstallByAddressRefusesAStaleStoredManifest(t *testing.T) {
+	a := newAppsFixture(t)
+	notes := a.globalNotes(t)
+	a.f.serve(notesOrigin, notesManifest("Notes", true, true), appLogo)
+	_, err := a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{URL: notesOrigin,
+		Permissions: []string{"read", "write", "import", "notifications"}})
+	if !hasCode(err, errs.CodeAuthServerManifestChanged) {
+		t.Fatalf("install against a stored copy that differs: %v", err)
+	}
+	if a.install(t, a.user, notes) != nil {
+		t.Fatal("a refused install put the app on the launcher")
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/errs"
@@ -129,41 +130,39 @@ func (s *Service) insertOperatorInstalls(ctx context.Context, clientID vo.Id, pe
 // becomes approved rows for the users it covered then, and is cleared.
 // Idempotent: a cleared app is skipped.
 func (s *Service) MaterializePreinstalls(ctx context.Context) (int, error) {
-	clients, err := s.repo.ListClients(ctx)
+	ids, err := s.repo.ListPreinstalledClientIDs(ctx)
 	if err != nil {
 		return 0, err
 	}
 	total := 0
-	for _, listed := range clients {
-		if listed.App == nil || listed.App.Preinstall == nil {
-			continue
-		}
+	for _, id := range ids {
 		err := s.tx.WithTx(ctx, func(ctx context.Context) error {
-			if err := s.repo.LockClient(ctx, listed.ID); err != nil {
+			if err := s.repo.LockClient(ctx, id); err != nil {
 				return err
 			}
-			c, err := s.getApp(ctx, listed.ID)
-			if err != nil {
-				return err
-			}
-			if c.App == nil || c.App.Preinstall == nil {
+			c, err := s.getApp(ctx, id)
+			if isNotFound(err) {
 				return nil
 			}
-			p := c.App.Preinstall
-			// One that no longer covered the manifest applied to nobody.
-			if c.IsGlobal && p.Covers(c.App.Manifest.Asks(c.App.Origin)) {
+			if err != nil {
+				// A row the server cannot read (no app row, a bad manifest)
+				// must not stop the boot: its snapshot goes, unused.
+				slog.WarnContext(ctx, "materialize app preinstall: app unreadable", "client_id", id.String(), "err", err)
+				_, err = s.repo.ClearAppPreinstall(ctx, id)
+				return err
+			}
+			if c.App != nil && c.App.Preinstall != nil && c.IsGlobal && c.App.Preinstall.Covers(c.App.Manifest.Asks(c.App.Origin)) {
+				p := c.App.Preinstall
 				n, err := s.insertOperatorInstalls(ctx, c.ID, model.AppPermissions{Origin: p.Origin, Requested: p.Requested}, p.Granted)
 				if err != nil {
 					return err
 				}
 				total += n
 			}
-			_, err = s.repo.ClearAppPreinstall(ctx, c.ID)
+			// One that no longer covered the manifest applied to nobody.
+			_, err = s.repo.ClearAppPreinstall(ctx, id)
 			return err
 		})
-		if isNotFound(err) {
-			continue
-		}
 		if err != nil {
 			return total, err
 		}

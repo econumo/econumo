@@ -65,7 +65,8 @@ type Repository interface {
 	// uninstalled mark, and leaves any other row as it is.
 	Reinstall(ctx context.Context, userID, clientID vo.Id, now time.Time) (int64, error)
 	// DropClientApprovals turns the client's approvals, only userID's when it
-	// is set, into consent_required. Uninstalled marks stay.
+	// is set, into consent_required. Uninstalled marks stay. Client-wide, it
+	// also clears a legacy app:preinstall snapshot.
 	DropClientApprovals(ctx context.Context, clientID vo.Id, userID *vo.Id, now time.Time) (int64, error)
 	// RequireUserConsent turns every approved install of the user into consent_required.
 	RequireUserConsent(ctx context.Context, userID vo.Id, now time.Time) (int64, error)
@@ -74,6 +75,9 @@ type Repository interface {
 	// ListUsersWithoutInstall lists the active users, not marked for
 	// deletion, who have no install row for the client.
 	ListUsersWithoutInstall(ctx context.Context, clientID vo.Id) ([]vo.Id, error)
+	// ListPreinstalledClientIDs lists the clients holding a legacy
+	// app:preinstall snapshot, reading nothing else of them.
+	ListPreinstalledClientIDs(ctx context.Context) ([]vo.Id, error)
 	ListApprovedInstallUsers(ctx context.Context, clientID vo.Id) ([]vo.Id, error)
 	SetLauncherText(ctx context.Context, userID, clientID vo.Id, text string, now time.Time) (int64, error)
 	// SetNotifySwitches changes the switches of an approved install (0 rows
