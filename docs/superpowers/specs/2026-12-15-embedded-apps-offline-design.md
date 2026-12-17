@@ -509,7 +509,7 @@ the code cache.
 
 | Event | What goes |
 |---|---|
-| Sign-out (every stop key removed before the request; the token's removal after it), an expired session, account deletion, sign-in as another user | all records become unusable at once; bytes erased later |
+| Sign-out (stop keys and token removed before the request), an expired session, account deletion, sign-in as another user | all records become unusable at once; bytes erased later |
 | A sign-out or user change in another tab | the same, seen through the token and stop keys |
 | A real list answer where the app is missing, uninstalled, not approved, not for this server, or has another approval, origin, permission set or `offline: false` | that app's record (its stop key moves, with or without a record) |
 | `authorize` refused as not approved, changed, not found, not installed or not for this server | that app's record |
@@ -519,8 +519,8 @@ the code cache.
 | Start of the app | records of another user, or all when no one is signed in |
 
 The first row hangs on `endAppsSession`, which every session end already runs; nothing waits for
-the erase. Sign-out removes the stop keys before its request because a tab closed between the
-server's sign-out and its answer keeps the local session. The last row catches a tab killed
+the erase. Sign-out retires the local session before its request because a tab closed between the
+server's sign-out and its answer would otherwise keep it. The last row catches a tab killed
 mid-clear. One function applies this table to each real list answer. A code
 cache holds nothing about the user, so it stays after sign-out; uninstalling resets it, best effort.
 
