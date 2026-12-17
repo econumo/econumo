@@ -184,12 +184,14 @@ From the shell to the app:
 
 | Type | Fields | When |
 |---|---|---|
-| `init` | `issuer`, `clientId`, `userId`, `path`, `language`, `theme` (`light`/`dark`), `timezone` (IANA), `permissions` (the names the user granted, as when the frame started), `ai` (`{ask, decisions}`, booleans, see [AI](#ai)) | after every `ready` |
+| `init` | `issuer`, `clientId`, `userId`, `path`, `language`, `theme` (`light`/`dark`), `timezone` (IANA), `permissions` (the names the user granted, as when the frame started), `ai` (`{ask, decisions}`, booleans, see [AI](#ai)), `online` (boolean, absent reads `true`), `saved` (`{data, savedAt}` or `null`, see [Saved data](#saved-data)) | after every `ready` |
 | `theme` | `theme` | the user switched theme |
 | `language` | `language` | the user switched language |
 | `route` | `path` | the user moved through history (Back/Forward) or opened a link to the app with another path. A `route` the app sent is not echoed back. |
 | `code` | `codeChallenge`, `code` | answer to `authorize`; `codeChallenge` echoes the request |
 | `code` | `codeChallenge`, `error: "not_approved"` | the user has not approved (or must approve again); the shell then removes the frame and shows its approval screen |
+| `code` | `codeChallenge`, `error: "offline"` | `authorize` was posted while `online` is false; answered at once, no code is minted |
+| `online` | `online` (boolean) | the shell's connection to the server changed after `init`. On `true`, authorize, fetch and replace what the app shows. |
 
 From the app to the shell:
 
@@ -200,6 +202,7 @@ From the app to the shell:
 | `route` | `path`, optional `replace` (boolean) | Econumo records the app's path in its URL; a new history entry, or a replacement with `replace: true`. The path follows the manifest's path rules. |
 | `navigate` | `to` | Econumo goes to one of exactly `/`, `/budget`, `/plan`, `/reports`, `/inbox`, `/account/<uuid>` (no query, no fragment, no trailing slash). Anything else is ignored. |
 | `launcher` | `text` | the text under the app's entry in the sidebar, for this tab only, until it reloads. Control and format characters are removed and the text cut to 40 characters; text longer than 1000 characters is ignored; empty text shows none. |
+| `save` | `data`: a string of at most 1,048,576 bytes of UTF-8, or `null` | replaces the app's saved data, or deletes it with `null`; see [Saved data](#saved-data). Anything else is ignored. |
 | `failed` | none | the app cannot run: its code could not load or start, or its server answered that this build is too old. Only for a build that cannot start, never from an app already running (a lazy chunk missing after a deploy is the app's own reload offer). The shell removes the frame. An app with `offline: true` is repaired (see [Keeping the app's code in the browser](#keeping-the-apps-code-in-the-browser)); any other app gets the error notice with Try again. Send it only once the app has its `init`: before it the app does not know the shell's origin and may not post it. The reference client's `frame.failed()` drops a call made before `init`, so load the app's code after `await frame.init`, or call `failed()` after it. |
 
 ### The handshake
@@ -232,21 +235,21 @@ and `authorize` at script start loses its first answer. So the reference client:
    is already `complete`);
 2. re-sends `ready` once if no `init` arrived within 2 seconds;
 3. sends `authorize` only after it received `init`;
-4. retries `authorize` once, with a **new** verifier and challenge, if no `code` arrived
-   within 5 seconds, and keeps the first attempt open: on a slow connection the shell
-   ignores the retry while the first request is still in flight, and the first attempt's
-   code is the answer;
-5. accepts a `code` whose `codeChallenge` is one of this call's two attempts and resolves
-   with that attempt's verifier; any other code, and any code after the call settled, is
-   discarded.
+4. waits 20 seconds for the `code` and makes one attempt: the shell ignores a second
+   `authorize` while the first request is in flight, so a retry could only cost a code;
+5. accepts a `code` whose `codeChallenge` is the call's challenge and resolves with its
+   verifier; any other code, and any code after the call settled, is discarded.
 
 A client of your own that sends `ready` before its `load` must send at least one further
 message within 10 seconds after the `load`: a `ready` from before a `load` may have come
 from the document the `load` replaced, so the shell counts the new document as not
 responding until it hears from it.
 
-`authorize()` rejects with `timeout` when neither attempt got an answer within 5 seconds
-of the last one, with `not_approved` on that reply, and with `pkce_unavailable` at once
+`authorize()` rejects with `timeout` when nothing answered within 20 seconds, with
+`not_approved` on that reply, with `offline` on the shell's `offline` answer and at once when
+`online: false` arrives while it waits (the shell forgets a code request in flight when the
+connection drops, so the next call after `online: true` posts a new challenge), and with
+`pkce_unavailable` at once
 when the page cannot compute a PKCE challenge (`crypto.subtle` exists only in a secure
 context, so not when Econumo frames the app over plain http on a host other than
 `localhost`). Calling `authorize()` again is
@@ -255,6 +258,54 @@ safe; each request that reaches the server costs one code from the rate limit.
 `init` rejects with `not_in_econumo` at once when the page is not in a frame
 (`window.parent === window`) and after 10 seconds without an acceptable `init`; show
 something like "Open this app inside Econumo" then. `authorize()` rejects the same way.
+
+### Saved data
+
+An app with `"offline": true` may ask Econumo to keep one string for it, so the app opens
+without a connection with what it last showed. Econumo stores the string as it is and never
+reads inside it; it lives in the user's browser, one string per app, and Econumo alone erases
+it (sign-out, another user, uninstall, a permission or grant lost, the app turned off).
+
+- `init.saved` is `{data, savedAt}` (`savedAt` RFC 3339 UTC) when a usable string exists and
+  the app is `offline: true`, else `null`. It is absent when the shell is older and takes no
+  `save`: then `frame.save` returns `false` and posts nothing. A shell that sends `saved`
+  (also `null`) takes `save(null)`.
+- `init.online` is `false` when the shell could not reach the server before opening the app.
+  Then render `saved`, make no API request, and wait for `online: true`.
+- `frame.save(data)` posts `save`. A string is accepted only from the app's one saving frame
+  (the one that may write; another frame of the same app is ignored), only while online and
+  only with a code delivered after the latest connection drop, so an app never overwrites
+  while it cannot have fresh data; at most one string a second per app, the last wins. `null`
+  is accepted from any frame that got a code, at once and never coalesced. The return value
+  `true` means the data was validated locally and posted, never that it was stored.
+- A saved string is up to 1 MB, an app's records together up to 10 MB in all apps (the least
+  recently saved goes first).
+
+**Rules for authors**
+
+- Save only what the server confirmed, never optimistic edits. Send `save(null)` at once on
+  any confirmed loss of access to something saved (a 401 after a refresh, a 403, a deleted
+  or unshared record).
+- Never save a token, code or verifier. Put a schema number inside the string and ignore a
+  string with another number.
+- Parts fetched at different times carry their own time; drop a part older than 30 days.
+  Saving again renews the whole string.
+- With `online: false`: render `saved`, disable every control that writes, make no API
+  request and no worker maintenance (a missing asset may still be fetched); queued writes
+  wait for `online: true`. On `online: true`: authorize, fetch, replace.
+- The page is served from the worker's cache first, so the app's own API must accept the
+  previous build, and the app sends an API version when it starts its session; see
+  [Rules for the worker](#rules-for-the-worker).
+
+**Dials an author meets**
+
+| What | Value |
+|---|---|
+| A saved string | 1,048,576 bytes of UTF-8 (a larger one is refused by `save`) |
+| Strings per second per app | 1 (last wins); `null` never coalesced |
+| An offline open needs | the app confirmed by the server in the last 7 days and the data saved in the last 30 |
+| Wait for the server before opening offline | 4 s; each attempt 15 s; retries at 5, 10, 20, then every 60 s |
+| `authorize` wait for a code | 20 s, one attempt |
 
 ### Where messages come from
 
@@ -980,6 +1031,7 @@ would keep its old code.
 | Launcher text | 40 characters (`launcher` messages over 1000 characters are ignored) |
 | `ready` after the frame is created or reloaded | 10 s; the first `ready` 20 s after the frame is created, however often it reloads |
 | Reset page | 64 KB; answers within 10 s |
+| Saved data | 1 MB per app (UTF-8), 10 MB in all; one string a second per app |
 | Codes (each `authorize` that reaches the server) | 120 per user per rate-limit window |
 | `set-app-launcher` | 120 per user and app per window |
 | `send-app-notification` / `clear-app-notification` | 20 / 120 per user and app per minute (not the window below) |

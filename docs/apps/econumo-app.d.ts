@@ -19,6 +19,13 @@ export interface EconumoInit {
    * the frame, so the call's answer decides. Both false when the shell sent none.
    */
   ai: { ask: boolean; decisions: boolean }
+  /** False while the shell cannot reach the server; true when an older shell sent none. */
+  online: boolean
+  /**
+   * What the app last saved with save(): its string and when it was saved (RFC 3339 UTC), or
+   * null when nothing is usable. Absent when the shell is older and takes no save.
+   */
+  saved?: { data: string; savedAt: string } | null
 }
 
 /** A reply schema for askAI; json must fit the structured-output subset (docs/apps.md, AI). */
@@ -84,14 +91,20 @@ export interface EconumoFrame {
    */
   init: Promise<EconumoInit>
   /**
-   * Waits for init, then asks for a code; without one in timeoutMs (default 5000) it
-   * asks once more with a new verifier, keeping the first attempt open, and resolves
-   * with the verifier of whichever attempt is answered. Rejects with
-   * Error('not_approved'), Error('timeout'), Error('pkce_unavailable') (no
-   * crypto.subtle: the page is not a secure context) or init's error. Concurrent calls
-   * share one promise; calling again later is safe.
+   * Waits for init, then asks for a code once and resolves with its verifier. Rejects with
+   * Error('not_approved'), Error('offline') (the shell cannot reach the server, or lost the
+   * connection while waiting), Error('timeout') (no answer in timeoutMs, default 20000),
+   * Error('pkce_unavailable') (no crypto.subtle: the page is not a secure context) or init's
+   * error. Concurrent calls share one promise; calling again later is safe.
    */
   authorize(opts?: { timeoutMs?: number }): Promise<EconumoAuthorization>
+  /**
+   * Replaces the saved data with a string of at most 1 MB of UTF-8, or deletes it with null.
+   * Returns false, posting nothing, when the shell sent no saved in init, or data is neither a
+   * string within the limit nor null. true means it was validated and posted, never that it was
+   * stored: the shell decides (docs/apps.md, Saved data).
+   */
+  save(data: string | null): boolean
   route(path: string, opts?: { replace?: boolean }): void
   navigate(to: string): void
   launcher(text: string): void
@@ -131,6 +144,8 @@ export interface EconumoFrame {
     request: { state?: Record<string, unknown>; questions: Record<string, EconumoAIQuestion> },
   ): Promise<{ answers: Record<string, EconumoAIAnswer> }>
   on(type: 'route' | 'theme' | 'language', fn: (value: string) => void): () => void
+  /** Fires with the shell's connection state each time it changes after init. */
+  on(type: 'online', fn: (online: boolean) => void): () => void
 }
 
 export interface EconumoFrameOptions {
