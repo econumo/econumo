@@ -64,8 +64,8 @@ offline notice (see Offline opening), never a blank page.
 
 ## Amendment 2026-12-16: one source of truth per app, fewer moving parts
 
-Written after two Codex reviews of the implementation plan (27 and 22 findings), eight of this
-amendment (15, 13, 13, 9, 8, 8, 10, then 6 design findings) and an on-device check. Each plan review found new races in
+Written after two Codex reviews of the implementation plan (27 and 22 findings), nine of this
+amendment (15, 13, 13, 9, 8, 8, 10, 6, then 7 design findings) and an on-device check. Each plan review found new races in
 the coordination the previous fixes had added, so the owner approved four cuts that give up rare
 cases instead of coordinating them. The sections below this one have been rewritten to match; where
 a sentence below still disagrees, this section wins.
@@ -213,11 +213,17 @@ older value back, and sign-out removes both kinds for every app.
 - `econumo-app-repair:<appId>` = a random value, the **repair** generation. Repairs write only this
   key, so a repair can never carry an obsolete authority back over a concurrent authority change.
 
-**Every write of a stop key** is a short read, check and write under the Web Lock
-`econumo-app-authority:<appId>` (separate from the lifetime save lock), so two tabs never interleave
-them; each write states the authority it replaces and does nothing if the key no longer holds it
-(a delayed mutation answer applies only to the authority it concerns). Without Web Locks the store
-is off (as for saving, Cut 1) and only the sign-out removal, which needs no lock, runs.
+**Invalidating comes first, synchronously; writing a new value follows under a lock.** Every
+withdrawal of authority (`save(null)`, negative evidence, uninstall, revoke) first removes the stop
+key, synchronously and without a lock: a missing key matches nothing, so the record is unusable at
+once in every tab, also if this tab closes right after. Removing never carries an old authority
+back. Writing a value (creation, an approval materializing, a new grant) is a short read, check and
+write under the Web Lock `econumo-app-authority:<appId>` (separate from the lifetime save lock), so
+two tabs never interleave them; each write states the authority it replaces and does nothing if the
+key no longer holds it. The lock is waited for at most 1.5 seconds and a late callback does nothing;
+then the key stays as it is (removed, if it was being withdrawn) and the store is off for the tab.
+Without Web Locks the store is off (as for saving, Cut 1), removals still run, and apps open online
+as today.
 
 **The stop key**
 
@@ -229,11 +235,15 @@ is off (as for saving, Cut 1) and only the sign-out removal, which needs no lock
 - Moved, whether or not a record exists, only when the authority actually changes, the new `grant`
   or `access` differing from the key's (a notification switch that leaves the grant as it was moves
   nothing): by a permission, approval or manifest mutation's answer; uninstall; revoke; an applied
-  list answer; an `authorize` refusal of the kinds the deletion table lists; a code naming another
+  list answer that is applicable (Cut 4) and differs; an `authorize` refusal of the kinds the
+  deletion table lists, `disabled` (the authorization server switched off) included; a code naming another
   approval than the frame's, while the frame's approval is still the key's `access`; `save(null)`
-  (always moves `id`). An operator approval materializing (first code, or the settings popup) moves
+  (always moves `id`). Uninstall and revoke in Connected apps answer which app and approval they
+  removed, read inside the server's transaction, so a delayed answer matches the authority it
+  actually ended. An operator approval materializing (first code, or the settings popup) moves
   `access` and `grant` from `""` to that approval, under the lock and only while the key still
-  holds `""`; if another tab already wrote that approval, nothing moves.
+  holds `""`; if another tab already wrote that approval, nothing moves, and a frame opened under
+  `""` accepts a first code naming the approval now in the key (otherwise identical authority).
 - Negative evidence (an applied list answer, a mutation answer or a refusal showing the app revoked,
   not approved, not allowed here, under another approval, with `offline: false`, or with fewer
   permissions or grants) is applied whenever it concerns the still-current
@@ -241,7 +251,7 @@ is off (as for saving, Cut 1) and only the sign-out removal, which needs no lock
   Positive answers keep the stricter rule: a list answer is applied to an app only if its stop and
   repair values are unchanged since the request started, otherwise the list is fetched again.
 - A moved stop key ends string saving for that app and removes every frame of it that received
-  `saved`, online or offline (offline with the notice, online with today's reload of the view),
+  `saved` or has saved a string itself (it may hold what was just withdrawn), online or offline (offline with the notice, online with today's reload of the view),
   except the frame whose `save(null)` moved it when no other write came between (the lock tells), and clears the app's launcher text (frame override
   and the live list's) until the next applicable live answer. A frame that never received saved
   data keeps working until the next list answer decides. A key gone or unreadable counts as moved.
@@ -249,8 +259,9 @@ is off (as for saving, Cut 1) and only the sign-out removal, which needs no lock
 **The repair key**
 
 - Moved by marking a row suspect (level 2, offline `failed`, only from a frame whose session, stop
-  and repair values are still current, and only if the row is still the one it observed), before
-  the mark's transaction starts,
+  and repair values are still current): inside one IndexedDB read-write transaction the row is
+  compared with the one observed, the key moved synchronously, and the row marked; a newer row is
+  left alone,
   and by a reset whose row deletion did not commit within 1.5 seconds (the reset then reports
   failure as in Cache reset). The mark's transaction is bounded at 1.5 seconds and never awaited by
   the automatic reopen.
@@ -279,7 +290,8 @@ is off (as for saving, Cut 1) and only the sign-out removal, which needs no lock
 
 Level 2 and an offline `failed` mark the row they observed suspect (by its `savedAt`) and move the
 repair key, so no writer in any tab can overwrite the mark with an earlier code. A suspect row is
-not delivered until a newer frame saves a new one. The automatic reopen sends `saved: null`.
+not delivered until a newer frame saves a new one. The automatic reopen sends `saved: null` and,
+when a usable row was withheld from it, never replaces data (it would overwrite more than it has).
 
 ### IndexedDB that stalls
 
@@ -439,10 +451,10 @@ A separate IndexedDB database, `econumo-apps`, not a store in `econumo`: raising
 version would make a rolled-back build unable to open its transactions.
 
 Record: `{ userId, issuer, appId, origin, approval, permissions, granted, offline, session, stop,
-launcher, data, savedAt, confirmedAt, suspect }`, keyed by `[userId, issuer, appId]`. `session` is
-the hash of the token it was written under (Cut 2), `stop` the app's stop value then (Stop keys),
-`launcher` the entry the launcher shows offline. A record is usable only while `session` and `stop`
-are current; online it is delivered and saved only while every identity field equals the current
+repair, launcher, data, savedAt, confirmedAt, suspect }`, keyed by `[userId, issuer, appId]`. `session` is
+the hash of the token it was written under (Cut 2), `stop` and `repair` the app's key values then (Stop keys),
+`launcher` the entry the launcher shows offline. A record is usable only while `session`, `stop` and
+`repair` are current; online it is delivered and saved only while every identity field equals the current
 app's in the live list (not the copy the settings popup freezes while it is open). `confirmedAt` is
 the time of the last real server answer in which this approval stood; cache writes and restored
 lists never move it (the rule `answers.ts` already applies).
@@ -451,7 +463,8 @@ lists never move it (the rule `answers.ts` already applies).
   frame writes them (Cut 1). `save(null)` is never coalesced.
 - Total across apps 10 MB; the least recently saved goes first.
 - A record whose `savedAt` is over 30 days old is deleted, however often the approval was confirmed.
-- Any IndexedDB failure turns the store off for the tab; apps then behave as today.
+- Any IndexedDB failure turns the store off for the tab; apps then open online as today, still with
+  `saved: null` and still able to withdraw (a stop-key removal).
 
 **Deleting is instant; erasing follows.** Removing the token (sign-out) or moving a stop key makes
 the records concerned unusable at once in every tab, synchronously; IndexedDB only erases the bytes
@@ -482,12 +495,13 @@ offline, the same notice replaces the frame, and the saved data stays.
 The shell shows a line above the frame: "Offline. Saved 12 minutes ago. You can read but not change
 anything." Econumo draws it, so it is translated and the same for every app.
 
-**Back online**, or when a late successful list answer arrives: the app must still be installed,
+**Back online**, or when a late successful list answer arrives that is applicable (Cut 4, Stop
+keys): the app must still be installed,
 approved with the same approval, permissions, granted and `offline`, and allowed on this server. An
 HTTP error is not such an answer: the offline view stays (Cut 4). On a matching successful answer
 the shell sends `online: true` in the same frame, removes the line, and answers `authorize` again;
-saving needs that new code (Cut 4). On a successful answer that does not match, it removes the
-frame, moves the stop key and shows the state the list gives. `issue-app-code` still checks the approval on the server.
+saving needs that new code (Cut 4). On an applicable answer that does not match, it removes the
+frame, moves the stop key if the authority actually changed, and shows the state the list gives. `issue-app-code` still checks the approval on the server.
 
 An app already open online when the connection drops keeps working as today; it also gets `online:
 false`.
@@ -590,8 +604,8 @@ the code cache.
 |---|---|
 | Sign-out (stop keys and token removed before the request), an expired session, account deletion, sign-in as another user | all records become unusable at once; bytes erased later |
 | A sign-out or user change in another tab | the same, seen through the token and stop keys |
-| A real list answer where the app is missing, uninstalled, not approved, not for this server, or has another approval, origin, permission set or `offline: false` | that app's record (its stop key moves, with or without a record) |
-| `authorize` refused as not approved, changed, not found, not installed or not for this server | that app's record |
+| A real list answer where the app is missing, uninstalled, not approved, not for this server, or has another approval, origin, permission set, `granted` or `offline: false` | that app's record (its stop key moves when the authority actually changed, with or without a record) |
+| `authorize` refused as not approved, changed, not found, not installed, not for this server, or `disabled` | that app's record |
 | Uninstall, and revoke in Connected apps, on success | that app's record, without waiting for the list |
 | `save` with `null` | that app's record |
 | 7 days without a confirmation, or 30 days since the save | that record, when read and at start |
