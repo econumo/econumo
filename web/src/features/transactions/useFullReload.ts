@@ -12,7 +12,7 @@ import { getSessionUserId, getToken, hasToken } from '@/lib/storage'
 import { refreshServiceWorkerCache } from '@/lib/serviceWorker'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { requestFullReload } from './revisionTracking'
-import { listResolved, notAppsDuringRecovery, recoveryActive } from '@/features/apps/connectivity'
+import { listResolved, notAppsDuringRecovery, OFFLINE_LIST_WAIT_MS, recoveryActive } from '@/features/apps/connectivity'
 
 export type FullReloadSource = 'sync_button' | 'settings'
 
@@ -56,6 +56,16 @@ function settled(queryClient: QueryClient): Promise<void> {
   })
 }
 
+function bounded(p: Promise<void>, ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms)
+    void p.finally(() => {
+      clearTimeout(timer)
+      resolve()
+    })
+  })
+}
+
 export function useFullReloadPending(): boolean {
   const queryClient = useQueryClient()
   return useSyncExternalStore(subscribe, () => pending.has(queryClient))
@@ -70,14 +80,19 @@ export function useFullReload(): (source: FullReloadSource) => Promise<void> {
     }
     // The app list can hang with the browser online, and the saved app data deleted below may be
     // the only copy readable then: an unresolved list holds the reload until a list answer
-    // succeeds, which nothing else may be fetching now.
-    const appsUnresolved = appsAvailable() && hasToken() && !listResolved(queryClient)
-    // nothing could be downloaded; say so instead of a reload that only waits
-    if (!onlineManager.isOnline() || appsUnresolved) {
-      toast(t('settings.sync.full_reload_offline'), { id: 'full-reload' })
-      if (appsUnresolved && onlineManager.isOnline() && !recoveryActive(queryClient)) {
-        void probeAppList(queryClient)
+    // succeeds, which nothing else may be fetching now (the phone layout after a brief drop).
+    const appsUnresolved = () => appsAvailable() && hasToken() && !listResolved(queryClient)
+    if (onlineManager.isOnline() && appsUnresolved() && !recoveryActive(queryClient)) {
+      setPending(queryClient, true)
+      try {
+        await bounded(probeAppList(queryClient), OFFLINE_LIST_WAIT_MS)
+      } finally {
+        setPending(queryClient, false)
       }
+    }
+    // nothing could be downloaded; say so instead of a reload that only waits
+    if (!onlineManager.isOnline() || appsUnresolved()) {
+      toast(t('settings.sync.full_reload_offline'), { id: 'full-reload' })
       return
     }
     setPending(queryClient, true)

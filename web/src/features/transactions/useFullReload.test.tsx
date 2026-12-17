@@ -222,7 +222,7 @@ describe('saved app data', () => {
     expect(repairs()).toEqual(before)
   })
 
-  test('with the list hanging and the browser online: held, the saved rows stay', async () => {
+  test('with the list hanging and the browser online: held after a bounded wait, the saved rows stay', async () => {
     const client = listClient()
     endListAttempt(client, beginListAttempt(client), false)
     expect(onlineManager.isOnline()).toBe(true)
@@ -240,10 +240,23 @@ describe('saved app data', () => {
     expect(isResetOwed(listed.origin)).toBe(false)
     // no list observer may exist (the phone layout): the hold asks for the list itself
     expect(asked).toBe(1)
+   }, 10_000)
+
+  test('a brief drop with nothing watching the list (the phone layout): the first press asks for the list and reloads once it answers', async () => {
+    const client = listClient()
+    endListAttempt(client, beginListAttempt(client), false)
+    expect(listResolved(client)).toBe(false)
+    server.use(http.get('*/api/v1/apps/get-app-list', () => HttpResponse.json({ success: true, message: '', data: [listed] })))
+    const { result } = renderWith(client)
+    await result.current('settings')
+    expect(toast).not.toHaveBeenCalledWith("You're offline. Clear the cache and reload when you're back online.", { id: 'full-reload' })
+    expect(markForReload).toHaveBeenCalled()
+    expect(await savedRowCount()).toBe(0)
   })
 
   test('opened offline through the fallback, then a 500: still held, the rows kept', async () => {
     const client = listClient()
+    client.setQueryDefaults(queryKeys.apps, { retryDelay: 0 })
     endListAttempt(client, beginListAttempt(client), false)
     let asked = 0
     server.use(http.get('*/api/v1/apps/get-app-list', () => {
@@ -252,9 +265,10 @@ describe('saved app data', () => {
     }))
     const { result } = renderWith(client)
     await result.current('settings')
-    await vi.waitFor(() => expect(asked).toBe(1))
-    await new Promise((r) => setTimeout(r, 20))
+    // the press waited for the list it asked for
+    expect(asked).toBeGreaterThan(0)
     expect(listResolved(client)).toBe(false)
+    expect(toast).toHaveBeenCalledWith("You're offline. Clear the cache and reload when you're back online.", { id: 'full-reload' })
     await result.current('settings')
     expect(markForReload).not.toHaveBeenCalled()
     expect(await savedRowCount()).toBe(2)
