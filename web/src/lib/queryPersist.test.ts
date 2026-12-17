@@ -542,8 +542,10 @@ describe('the apps list in the persisted snapshot', () => {
       vi.advanceTimersByTime(1500)
       vi.useRealTimers()
 
-      expect(roots(fromLocalStorage())).toEqual(['user'])
-      await waitFor(async () => expect(roots((await tryLoadStored())?.snapshot as Stored | undefined)).toEqual(['user']))
+      // the event names another user: nothing of this tab is written any more
+      expect(fromLocalStorage()).toBeNull()
+      await new Promise((r) => setTimeout(r, 50))
+      expect(roots((await tryLoadStored())?.snapshot as Stored | undefined)).not.toContain('apps')
     } finally {
       uninstallAppsSessionListenerForTests()
     }
@@ -708,6 +710,36 @@ describe('another tab signing in as another user', () => {
       queryClient.setQueryData(['tags'], [])
       await new Promise((r) => setTimeout(r, 50))
       expect(localStorage.getItem(QUERY_CACHE_KEY) ?? '').not.toContain('Bob Payee')
+    } finally {
+      stop()
+    }
+  })
+
+  it('drops a write queued before a switch away and back that comes due after it', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const { queryClient, stop } = await startPersisting(1000)
+    try {
+      fillWithA(queryClient)
+      otherTabSignsInAsB()
+      localStorage.setItem('token', 'eco_ses_a2')
+      localStorage.setItem('sessionUserId', fixtureUser.id)
+      vi.advanceTimersByTime(1500)
+      vi.useRealTimers()
+      expect(localStorage.getItem(QUERY_CACHE_KEY)).toBeNull()
+    } finally {
+      stop()
+    }
+  })
+
+  it('stays fenced when the events of a switch away and back arrive after both', async () => {
+    const { queryClient, stop } = await startPersisting(0)
+    try {
+      localStorage.setItem('token', 'eco_ses_a2')
+      window.dispatchEvent(new StorageEvent('storage', { key: 'sessionUserId', oldValue: fixtureUser.id, newValue: userB.id, storageArea: localStorage }))
+      window.dispatchEvent(new StorageEvent('storage', { key: 'sessionUserId', oldValue: userB.id, newValue: fixtureUser.id, storageArea: localStorage }))
+      fillWithA(queryClient)
+      await new Promise((r) => setTimeout(r, 50))
+      expect(localStorage.getItem(QUERY_CACHE_KEY)).toBeNull()
     } finally {
       stop()
     }

@@ -151,8 +151,18 @@ const SIGNED_OUT: PersistSession = { token: null, userId: null }
 function bindSession(): SessionBinding {
   let generation = lastTabSession().generation
   let session = storedSession()
+  // The event's own value counts, not only what is stored when it is handled:
+  // a suspended tab may get a whole sign-out and sign-in back at once.
   const watch = (event: StorageEvent) => {
-    if (event.key === null || event.key === 'token' || event.key === 'sessionUserId') {
+    if (event.storageArea !== null && event.storageArea !== localStorage) {
+      return
+    }
+    const signedOut = event.key === null || (event.key === 'token' && event.newValue === null)
+    const otherUser = event.key === 'sessionUserId' && event.newValue !== null
+      && session.userId !== null && event.newValue !== session.userId
+    if (signedOut || otherUser) {
+      session = SIGNED_OUT
+    } else if (event.key === 'token' || event.key === 'sessionUserId') {
       current()
     }
   }
@@ -182,6 +192,7 @@ function bindSession(): SessionBinding {
 }
 
 interface QueuedSession {
+  binding: SessionBinding
   session: PersistSession
   // the apps list is fenced by token: another sign-in of the same user moves it
   token: string | null
@@ -193,13 +204,15 @@ interface QueuedSession {
 // switch must not land afterwards.
 const queuedSessions = new WeakMap<PersistedClient, QueuedSession>()
 
-function queueSession(client: PersistedClient, session: PersistSession): void {
-  queuedSessions.set(client, { session, token: getToken(), appsEpoch: persistedAppsEpoch() })
+function queueSession(client: PersistedClient, binding: SessionBinding, session: PersistSession): void {
+  queuedSessions.set(client, { binding, session, token: getToken(), appsEpoch: persistedAppsEpoch() })
 }
 
+// The binding replaces its session on any change, so a write queued before a
+// switch away and back is no longer its current one.
 function queuedOwner(client: PersistedClient): string | null | undefined {
-  const session = queuedSessions.get(client)?.session
-  return session && liveOwner(session)
+  const queued = queuedSessions.get(client)
+  return queued && queued.binding.current() === queued.session ? liveOwner(queued.session) : undefined
 }
 
 function fencedForWrite(client: PersistedClient): PersistedClient {
@@ -243,7 +256,7 @@ function withTransactionRestore(inner: Persister, binding: SessionBinding, maxAg
       if (liveOwner(session) === undefined) {
         return Promise.resolve()
       }
-      queueSession(client, session)
+      queueSession(client, binding, session)
       latest = client
       timer ??= setTimeout(copyToStore, throttleTime)
       return inner.persistClient(client)
@@ -255,7 +268,8 @@ function withTransactionRestore(inner: Persister, binding: SessionBinding, maxAg
       // signed out: the next sign-in clears the store anyway
       const owner = sessionOwner()
       if (!owner) {
-        return snapshot
+        // a session whose user is unknown cannot vouch for a copy stamped with one
+        return hasToken() && (snapshot as StoredClient | undefined)?.owner !== undefined ? undefined : snapshot
       }
       const stored = await tryLoadStored()
       // another tab may have signed in while the store was read
