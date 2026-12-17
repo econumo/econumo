@@ -37,6 +37,8 @@ const KEPT_PREFIXES = [
   'econumo-onboarded:',
   // Apple Wallet setup progress per source, which the server does not keep
   'appleWalletSetup',
+  // the bank-sync cooldown per source: a sign-in again must not hit the bank sooner
+  'econumo.pullSyncAt.',
   // import finalizations still owed to the server
   'econumo-import-finalize:',
   // the analytics SDK's visitor and queue: the logout event is still queued

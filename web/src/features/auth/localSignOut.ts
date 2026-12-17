@@ -25,7 +25,7 @@ export async function signOutLocally(opts?: { keepPendingWrites?: boolean; keepA
   if (!opts?.keepAppLock) {
     clearConfig()
   }
-  // before any await: a sign-in finished meanwhile in another tab writes keys this must not take
+  // before this function's awaits: a sign-in finished meanwhile in another tab writes keys this must not take
   clearSignedOutStorage()
   await Promise.all([clearPersistedQueryCache(), opts?.keepPendingWrites ? undefined : clearPendingWrites()])
 }
