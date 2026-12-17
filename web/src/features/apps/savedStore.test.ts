@@ -1,4 +1,4 @@
-import { IDBFactory } from 'fake-indexeddb'
+import { IDBFactory, IDBObjectStore as FakeObjectStore } from 'fake-indexeddb'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { removeToken, setToken } from '@/lib/storage'
 import { retireSession } from '@/lib/retiredSession'
@@ -279,6 +279,21 @@ test('with the store off for another reason, reads and saves stop but deletions 
   turnSavedStoreOff()
   expect(await readRecord(key('a'), Date.now())).toBe('unavailable')
   expect(await putRecord(rec('a'), always)).toBe('unavailable')
+  expect(await deleteAppRows('a', 'tok')).toBe(true)
+  await deleteRecordIf(key('b'), always)
+  expect(await stored()).toEqual([])
+})
+
+test('a write that fails (a full disk) turns saving off but deletions, the reset and the erase still run', async () => {
+  await seed(rec('a'), rec('b'), rec('c', { session: 'f'.repeat(64) }))
+  const put = vi.spyOn(FakeObjectStore.prototype, 'put').mockImplementation(() => {
+    throw new DOMException('full', 'QuotaExceededError')
+  })
+  expect(await putRecord(rec('a', { data: 'newer' }), always)).toBe('unavailable')
+  put.mockRestore()
+  expect(savedStoreOff()).toBe(true)
+  await eraseUnusable({ token: 'tok', userId: 'u1', sessionHash: hash, now: Date.now() })
+  expect((await stored()).map((r) => r.appId).sort()).toEqual(['a', 'b'])
   expect(await deleteAppRows('a', 'tok')).toBe(true)
   await deleteRecordIf(key('b'), always)
   expect(await stored()).toEqual([])

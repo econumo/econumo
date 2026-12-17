@@ -61,7 +61,8 @@ interface EraseCtx {
 const SUPERSEDED = new Error('a newer open replaced this one')
 
 let opening: Promise<IDBDatabase> | null = null
-// Deleting only ever removes data, so it is still tried while the store is off for another reason.
+// Deleting only ever removes data, so it is still tried while the store is off for another reason,
+// a failed write included (a full disk): only a database that cannot be opened skips it.
 let idbFailed = false
 
 function connect(): Promise<IDBDatabase> {
@@ -128,9 +129,9 @@ function run<T>(mode: IDBTransactionMode, body: (tx: Tx) => () => T): Promise<Ou
         resolve(o)
       }
     }
-    const fail = () => {
+    const fail = (unopenable = false) => {
       if (!over) {
-        idbFailed = true
+        idbFailed ||= unopenable
         turnSavedStoreOff()
         finish({ kind: 'gave-up' })
       }
@@ -153,7 +154,7 @@ function run<T>(mode: IDBTransactionMode, body: (tx: Tx) => () => T): Promise<Ou
     try {
       conn = connect()
     } catch {
-      fail()
+      fail(true)
       return
     }
     conn.then(
@@ -199,7 +200,7 @@ function run<T>(mode: IDBTransactionMode, body: (tx: Tx) => () => T): Promise<Ou
         if (e === SUPERSEDED) {
           finish({ kind: 'gave-up' })
         } else {
-          fail()
+          fail(true)
         }
       },
     )
