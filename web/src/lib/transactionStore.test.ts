@@ -14,7 +14,11 @@ const bucket = (accountId: string, revision = 1): Bucket => ({
   accountId, revision, items: [tx(`t-${accountId}`, accountId)], authors: [{ id: 'u1', name: 'Ann', avatar: 'face:fuchsia' }],
 })
 
+const signedInAs = (userId: string) => localStorage.setItem('sessionUserId', userId)
+
 beforeEach(() => {
+  localStorage.clear()
+  signedInAs('u1')
   globalThis.indexedDB = new IDBFactory()
   resetDbForTests()
   resetTransactionStoreForTests()
@@ -53,8 +57,23 @@ it('putBuckets replaces a bucket and deleteBuckets removes only the named ones',
 it('another user gets an empty store and the previous data is gone', async () => {
   await loadBuckets('u1')
   await putBuckets('u1', [bucket('a')])
+  signedInAs('u2')
   expect((await loadBuckets('u2')).size).toBe(0)
   expect((await loadBuckets('u1')).size).toBe(0)
+})
+
+it('a write or load for a user no longer signed in (another tab switched) neither wipes nor writes', async () => {
+  const snap = { buster: 'b', timestamp: 1, clientState: { queries: [], mutations: [] } }
+  signedInAs('u2')
+  await putBuckets('u2', [bucket('b')])
+  await putSnapshot('u2', snap)
+  await putBuckets('u1', [bucket('a')])
+  await putSnapshot('u1', { ...snap, timestamp: 2 })
+  expect((await loadBuckets('u1')).size).toBe(0)
+  const stored = await tryLoadStored()
+  expect(stored?.userId).toBe('u2')
+  expect([...stored!.buckets.keys()]).toEqual(['b'])
+  expect(stored?.snapshot).toEqual(snap)
 })
 
 it('a new app version wipes the buckets', async () => {
@@ -77,6 +96,7 @@ it('a new build of the same version wipes the buckets', async () => {
 it('a write before the first load by another user does not leak the previous user\'s buckets', async () => {
   await loadBuckets('u1')
   await putBuckets('u1', [bucket('a')])
+  signedInAs('u2')
   await putBuckets('u2', [bucket('b')])
   const loaded = await loadBuckets('u2')
   expect([...loaded.keys()]).toEqual(['b'])
@@ -132,6 +152,7 @@ describe('the snapshot copy', () => {
 
   it('goes with the buckets when another user writes', async () => {
     await putSnapshot('u1', snap)
+    signedInAs('u2')
     await putBuckets('u2', [bucket('a')])
     expect((await tryLoadStored())?.snapshot).toBeUndefined()
   })

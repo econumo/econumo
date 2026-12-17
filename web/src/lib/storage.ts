@@ -22,6 +22,15 @@ export const DELETION_CLEANUP_OWED_KEY = 'econumo.deletionCleanupOwed'
 // device's push state is filed under that user.
 export const DELETION_CLEANUP_OWED_USER_KEY = 'econumo.deletionCleanupOwedUser'
 
+// Moved only by this tab's own sign-in, sign-out and recording of the session
+// user. Another tab's sign-in changes the stored session but not this, so the
+// persisted cache can tell the session its memory belongs to from a foreign one.
+let tabSessionMoves = 0
+
+export function tabSessionGeneration(): number {
+  return tabSessionMoves
+}
+
 export function getToken(): string | null {
   return localStorage.getItem(TOKEN_KEY)
 }
@@ -92,6 +101,7 @@ export function setToken(token: string, userId?: string): void {
   } catch {
     // storage unavailable: a deep link left in this tab is then unbound
   }
+  tabSessionMoves++
   // After the session is stored, so the app lock sees who is signed in.
   signInListener?.()
 }
@@ -108,6 +118,7 @@ export function removeToken(): void {
   localStorage.removeItem(APP_LOCK_SEEN_KEY)
   localStorage.removeItem(TOKEN_KEY)
   localStorage.removeItem(SESSION_USER_KEY)
+  tabSessionMoves++
 }
 
 export function getSessionUserId(): string | null {
@@ -129,6 +140,7 @@ export function rememberSessionUser(userId: string): void {
     return
   }
   localStorage.setItem(SESSION_USER_KEY, userId)
+  tabSessionMoves++
 }
 
 export function getItem(key: string): unknown {

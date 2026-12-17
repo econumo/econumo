@@ -2,6 +2,7 @@ import type { UserDto } from '@/api/dto/user'
 import type { StoredTransaction } from '@/api/dto/transaction'
 import { getCacheBuster } from '@/lib/config'
 import { STORE_ACCOUNT_TRANSACTIONS, STORE_META, dbTransaction } from '@/lib/db'
+import { getSessionUserId } from '@/lib/storage'
 
 export interface Bucket {
   accountId: string
@@ -108,6 +109,11 @@ function adopt(t: IDBTransaction, userId: string, next: (store: IDBObjectStore) 
   const store = t.objectStore(STORE_ACCOUNT_TRANSACTIONS)
   const read = meta.get(META_KEY)
   read.onsuccess = () => {
+    // The database opens asynchronously, and the store is shared by every tab:
+    // by now another tab may have signed in as someone else.
+    if (getSessionUserId() !== userId) {
+      return
+    }
     if (!isOwnedBy(read.result as Meta | undefined, userId)) {
       store.clear()
       meta.delete(SNAPSHOT_KEY)

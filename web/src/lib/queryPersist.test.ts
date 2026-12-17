@@ -1,6 +1,7 @@
 import { waitFor } from '@testing-library/react'
 import { AxiosError, type AxiosResponse } from 'axios'
 import { dehydrate, hashKey, hydrate, QueryClient } from '@tanstack/react-query'
+import { persistQueryClientRestore, persistQueryClientSubscribe } from '@tanstack/react-query-persist-client'
 import { IDBFactory } from 'fake-indexeddb'
 import { fixtureAccounts, fixtureOwner, fixtureUser } from '@/test/fixtures'
 import { installTransactionTracking, resetRevisions } from '@/features/transactions/revisionTracking'
@@ -11,8 +12,9 @@ import { resetDbForTests } from './db'
 import { rememberedEmail } from './config'
 import { createKey, loadStoredKey } from './importCrypto'
 import { QUERY_CACHE_KEY, clearPersistedQueryCache, createPersistOptions } from './queryPersist'
-import { removeToken } from './storage'
+import { removeToken, setToken } from './storage'
 import { endAppsSession, installAppsSessionListener, uninstallAppsSessionListenerForTests } from '@/features/apps/session'
+import { installAuditSessionListener, uninstallAuditSessionListenerForTests } from '@/features/audit/session'
 import { STORE_TIMEOUT_MS, loadBuckets, putBuckets, putSnapshot, resetTransactionStoreForTests, storeBuster, tryLoadStored, type Bucket } from './transactionStore'
 
 function defaultRetry(): (failureCount: number, error: unknown) => boolean {
@@ -106,7 +108,7 @@ describe('restoring the stored transactions', () => {
   const bucket = (accountId: string, ids: string[]): Bucket =>
     ({ accountId, revision: 1, items: ids.map((id) => row(id, accountId)), authors: [fixtureOwner] }) as Bucket
 
-  function snapshot(data: Record<string, unknown>, timestamp = Date.now()) {
+  function snapshot(data: Record<string, unknown>, timestamp = Date.now(), owner = fixtureUser.id) {
     const queries = Object.entries(data).map(([key, value]) => ({
       queryKey: [key],
       queryHash: hashKey([key]),
@@ -115,6 +117,7 @@ describe('restoring the stored transactions', () => {
     localStorage.setItem(QUERY_CACHE_KEY, JSON.stringify({
       buster: createPersistOptions().buster,
       timestamp,
+      owner,
       clientState: { queries, mutations: [] },
     }))
   }
@@ -275,7 +278,7 @@ describe('restoring the stored transactions', () => {
     await putBuckets(fixtureUser.id, [bucket('a1', ['t1'])])
     const client = { buster: createPersistOptions().buster, timestamp: 5, clientState: { queries: [], mutations: [] } }
     await createPersistOptions({ throttleTime: 0 }).persister.persistClient(client)
-    await waitFor(async () => expect((await tryLoadStored())?.snapshot).toEqual(client))
+    await waitFor(async () => expect((await tryLoadStored())?.snapshot).toEqual({ ...client, owner: fixtureUser.id }))
   })
 
   it('a snapshot of another release is dropped, and the store still seeds', async () => {
@@ -539,7 +542,7 @@ describe('the apps list in the persisted snapshot', () => {
     }
   })
 
-  it('a persist queued under one user is not written with its apps after a switch to another', async () => {
+  it('a persist queued under one session is not written after a switch to another', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const queryClient = new QueryClient()
     queryClient.setQueryData(['apps'], apps)
@@ -551,7 +554,147 @@ describe('the apps list in the persisted snapshot', () => {
     vi.advanceTimersByTime(1500)
     vi.useRealTimers()
 
-    expect(roots(fromLocalStorage())).toEqual(['user'])
+    expect(fromLocalStorage()).toBeNull()
+  })
+})
+
+describe('another tab signing in as another user', () => {
+  const userB = { ...fixtureUser, id: 'u2', name: 'Bob', email: 'bob@example.test' }
+  const accountsB = [{ ...fixtureAccounts[0], id: 'b1', name: 'Wallet B', owner: { ...fixtureOwner, id: userB.id } }]
+
+  beforeEach(() => {
+    localStorage.clear()
+    window.econumoConfig = {}
+    globalThis.indexedDB = new IDBFactory()
+    resetDbForTests()
+    resetTransactionStoreForTests()
+    resetRevisions()
+    localStorage.setItem('token', 'eco_ses_a')
+    localStorage.setItem('sessionUserId', fixtureUser.id)
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    resetRevisions()
+  })
+
+  // What this tab sees of the other tab's sign-in: its clear of the shared
+  // snapshot and the new session, then the storage events.
+  function otherTabSignsInAsB() {
+    localStorage.removeItem(QUERY_CACHE_KEY)
+    localStorage.setItem('token', 'eco_ses_b')
+    localStorage.setItem('sessionUserId', userB.id)
+    window.dispatchEvent(new StorageEvent('storage', { key: 'token', oldValue: 'eco_ses_a', newValue: 'eco_ses_b', storageArea: localStorage }))
+    window.dispatchEvent(new StorageEvent('storage', { key: 'sessionUserId', oldValue: fixtureUser.id, newValue: userB.id, storageArea: localStorage }))
+  }
+
+  async function startPersisting(throttleTime: number) {
+    const queryClient = new QueryClient()
+    const options = createPersistOptions({ throttleTime })
+    await persistQueryClientRestore({ queryClient, ...options })
+    const unsubscribe = persistQueryClientSubscribe({ queryClient, ...options })
+    installAppsSessionListener(queryClient)
+    installAuditSessionListener(queryClient)
+    return {
+      queryClient,
+      stop: () => {
+        unsubscribe()
+        uninstallAppsSessionListenerForTests()
+        uninstallAuditSessionListenerForTests()
+      },
+    }
+  }
+
+  function fillWithA(queryClient: QueryClient) {
+    queryClient.setQueryData(['user'], fixtureUser)
+    queryClient.setQueryData(['accounts'], fixtureAccounts)
+    queryClient.setQueryData(['apps'], [{ id: 'app1', name: 'App', logo: '', hasNotifications: false }])
+    queryClient.setQueryData(['auditEvents', 'all'], { items: [] })
+  }
+
+  const holdsA = (value: unknown) => JSON.stringify(value ?? null).includes('Cash')
+
+  it('never stores the cache this tab still holds as the new user\'s', async () => {
+    const { queryClient, stop } = await startPersisting(0)
+    try {
+      fillWithA(queryClient)
+      await waitFor(async () => expect((await tryLoadStored())?.userId).toBe(fixtureUser.id))
+
+      otherTabSignsInAsB()
+      // the listeners removed the apps and audit queries, which persists the rest
+      expect(queryClient.getQueryCache().findAll({ queryKey: ['apps'] })).toEqual([])
+      // a refresh under the new token lands next to the previous user's lists
+      queryClient.setQueryData(['currencies'], [])
+      await new Promise((r) => setTimeout(r, 100))
+
+      expect(localStorage.getItem(QUERY_CACHE_KEY)).toBeNull()
+      const stored = await tryLoadStored()
+      expect(stored?.userId === userB.id && holdsA(stored.snapshot)).toBe(false)
+      expect(holdsA(await createPersistOptions().persister.restoreClient())).toBe(false)
+    } finally {
+      stop()
+    }
+  })
+
+  it('drops a write queued before the switch that comes due after it', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const { queryClient, stop } = await startPersisting(1000)
+    try {
+      fillWithA(queryClient)
+      otherTabSignsInAsB()
+      vi.advanceTimersByTime(1500)
+      vi.useRealTimers()
+      await new Promise((r) => setTimeout(r, 50))
+
+      expect(localStorage.getItem(QUERY_CACHE_KEY)).toBeNull()
+      expect(holdsA((await tryLoadStored())?.snapshot)).toBe(false)
+    } finally {
+      stop()
+    }
+  })
+
+  it('persists again once this tab signs in itself', async () => {
+    const { queryClient, stop } = await startPersisting(0)
+    try {
+      fillWithA(queryClient)
+      otherTabSignsInAsB()
+      await new Promise((r) => setTimeout(r, 50))
+
+      await clearPersistedQueryCache()
+      queryClient.clear()
+      setToken('eco_ses_b2', userB.id)
+      queryClient.setQueryData(['user'], userB)
+      queryClient.setQueryData(['accounts'], accountsB)
+      await waitFor(() => expect(localStorage.getItem(QUERY_CACHE_KEY) ?? '').toContain('Wallet B'))
+      await waitFor(async () => expect((await tryLoadStored())?.userId).toBe(userB.id))
+
+      const restored = await createPersistOptions().persister.restoreClient()
+      expect(JSON.stringify(restored)).toContain('Wallet B')
+      expect(holdsA(restored)).toBe(false)
+    } finally {
+      stop()
+    }
+  })
+
+  it('restores no snapshot written for another user, even without its user query', async () => {
+    const write = (owner: string | undefined) => localStorage.setItem(QUERY_CACHE_KEY, JSON.stringify({
+      buster: createPersistOptions().buster,
+      timestamp: Date.now(),
+      owner,
+      clientState: { queries: [{ queryKey: ['accounts'], queryHash: hashKey(['accounts']), state: { data: fixtureAccounts, dataUpdatedAt: Date.now(), status: 'success' } }], mutations: [] },
+    }))
+    localStorage.setItem('token', 'eco_ses_b')
+    localStorage.setItem('sessionUserId', userB.id)
+
+    write(fixtureUser.id)
+    expect(await createPersistOptions().persister.restoreClient()).toBeUndefined()
+    expect(localStorage.getItem(QUERY_CACHE_KEY)).toBeNull()
+
+    write(undefined)
+    expect(await createPersistOptions().persister.restoreClient()).toBeUndefined()
+
+    write(userB.id)
+    expect(holdsA(await createPersistOptions().persister.restoreClient())).toBe(true)
   })
 })
 

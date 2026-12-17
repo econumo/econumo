@@ -23,7 +23,11 @@ components with `pnpm dlx shadcn add`. Lint is oxlint, tests are vitest.
   the token among them). A snapshot over the browser's quota (about 5 MB on Safari) is
   written without its largest queries until it fits, the lists the shell waits for
   (`useIsFullyLoaded`) and the app list last, and is marked `truncated`; a restore then
-  prefers the complete IndexedDB copy of the same write. The Vue app's
+  prefers the complete IndexedDB copy of the same write. Both copies are bound to the session
+  the tab's cache belongs to (read at restore, moved only by this tab's own sign-in or
+  sign-out): once another tab signs in or out, this tab writes neither until it reloads, each
+  snapshot is stamped with its user (`owner`), a restore drops one of another user, and the
+  transaction store writes only for the stored session's user. The Vue app's
   `store/*` keys are removed at start (`legacyStorage.ts`): its transaction copy alone
   filled Safari's quota.
 - **Transactions live in IndexedDB**, not the localStorage query cache: database `econumo`

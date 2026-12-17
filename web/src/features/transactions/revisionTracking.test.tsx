@@ -26,6 +26,9 @@ const uninstalls: (() => void)[] = []
 
 beforeEach(() => {
   localStorage.clear()
+  // the transaction store writes only for the user the session belongs to
+  localStorage.setItem('token', 'eco_ses_test')
+  localStorage.setItem('sessionUserId', fixtureOwner.id)
   window.econumoConfig = {}
   calls = []
   legacyCalls = 0

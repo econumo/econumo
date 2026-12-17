@@ -112,6 +112,11 @@ navigation (single-pane vs sidebar).
       settings or drafts; an `econumo.query-cache` the login page wrote again holds no
       account, budget or user data. The login form still shows the email, in the same
       language and theme. With "Remember email" off, the email is gone too.
+- [ ] Another tab signing in as another user leaves none of the first user's data: sign in as
+      user A in tab 1 and open Accounts and Plan; in tab 2 (same browser) log out and sign in
+      as user B, then in tab 1 open the app launcher or switch pages for a few seconds. In
+      devtools, `econumo.query-cache` holds no account, budget or user data of A (only B's,
+      or none). Reload tab 2 offline: it shows only B's accounts, never A's.
 - [ ] Expired/invalid token: clear the token (or revoke the session elsewhere)
       → next API call redirects to `/login?reason=expired` with the
       session-expired notice.
