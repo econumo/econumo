@@ -30,7 +30,7 @@ it('forgets every user\'s onboarding progress on this browser', async () => {
   await signOutLocally()
   expect(localStorage.getItem('econumo-day0:u1')).toBeNull()
   expect(localStorage.getItem('econumo-day0:u2')).toBeNull()
-  expect(localStorage.getItem('econumo-other')).toBe('1')
+  expect(localStorage.getItem('econumo-other')).toBeNull()
 })
 
 it('keeps an owed app code reset: it names an origin, never a user', async () => {
@@ -40,4 +40,46 @@ it('keeps an owed app code reset: it names an origin, never a user', async () =>
   await signOutLocally()
   expect(localStorage.getItem('econumo-app-reset:https://app.test')).toBe(requested)
   expect(isResetOwed('https://app.test')).toBe(true)
+})
+
+it('keeps only the remembered email and device-level keys', async () => {
+  setToken('tok', 'u1')
+  const kept = {
+    rememberedEmail: '"me@example.test"',
+    backendHost: '"https://e.example.test"',
+    selfHosted: 'true',
+    'econumo.desktopKey': 'k',
+    locale: '"de"',
+    'econumo.theme': 'dark',
+    analyticsOptOut: 'true',
+    'econumo.install-notice-dismissed': '1',
+    'econumo.dismissed-update-version': '1.9.0',
+    'econumo.push.https://e.example.test.u1': '{}',
+    'econumo.deletionCleanupOwed': '1',
+    'econumo-import-finalize:u1': '[]',
+    'econumo.pendingCollapsed': '1',
+    subscriptionBannerDismissedDay: '2026-12-16',
+    'saleBannerDismissedDay:bf': '2026-12-16',
+    'econumo.keyboardVisible': '{}',
+    'econumo-onboarded:u1': '1',
+    'appleWalletSetupReset:s1': '3',
+    'econumo.pullSyncAt.s1': '1765900000000',
+  }
+  const dropped = ['store/transactions/transactions', 'authMethods', 'econumo.transaction-draft', 'settings.tags.activeOnly', 'econumo.reportTabs', 'econumo_visitor', 'twillingate_visitor']
+  for (const [key, value] of Object.entries(kept)) localStorage.setItem(key, value)
+  for (const key of dropped) localStorage.setItem(key, '1')
+  await signOutLocally()
+  for (const [key, value] of Object.entries(kept)) expect(localStorage.getItem(key)).toBe(value)
+  for (const key of dropped) expect(localStorage.getItem(key)).toBeNull()
+  expect(localStorage.getItem('token')).toBeNull()
+  expect(localStorage.getItem('sessionUserId')).toBeNull()
+})
+
+it('keeps the app lock only for a sign-out that asks to', async () => {
+  setToken('tok', 'u1')
+  localStorage.setItem('econumo.appLock', '{"userId":"u1"}')
+  await signOutLocally({ keepAppLock: true })
+  expect(localStorage.getItem('econumo.appLock')).toBe('{"userId":"u1"}')
+  await signOutLocally()
+  expect(localStorage.getItem('econumo.appLock')).toBeNull()
 })

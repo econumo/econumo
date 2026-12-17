@@ -103,6 +103,15 @@ navigation (single-pane vs sidebar).
       STARTTLS is refused (server log WARN/ERROR) unless `?insecure=true` is set.
 - [ ] Logout (Settings → Profile → Log out, with confirm) → back at login; the
       session disappears from the Sessions list (check from another session).
+- [ ] Logout clears this browser's storage 📱: with "Remember email" on, a non-default
+      language and theme, open a few pages (Plan, Reports, an account), then log out. In
+      the devtools localStorage only the remembered email, the server address keys,
+      `locale`, `econumo.theme`, `analyticsOptOut`, dismissed-notice keys,
+      `econumo.push.*`, `econumo.appLock*` (password-reset sign-outs only) and a few
+      device keys listed in `web/src/lib/signOutStorage.ts` remain: no `token`, no `store/…` keys, no
+      settings or drafts; an `econumo.query-cache` the login page wrote again holds no
+      account, budget or user data. The login form still shows the email, in the same
+      language and theme. With "Remember email" off, the email is gone too.
 - [ ] Expired/invalid token: clear the token (or revoke the session elsewhere)
       → next API call redirects to `/login?reason=expired` with the
       session-expired notice.
