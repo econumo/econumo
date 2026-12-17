@@ -174,7 +174,7 @@ it('a full reload that fails part-way keeps the old rows on disk and resumes fro
     return undefined
   }))
   requestFullReload()
-  await markForReload()
+  await markForReload(fixtureOwner.id)
   await act(() => queryClient.invalidateQueries({ queryKey: queryKeys.transactions }))
   await waitFor(() => expect(queryClient.getQueryState(queryKeys.transactions)?.status).toBe('error'))
   expect(calls).toEqual(['a1', 'a2', 'a3', 'a1', 'a2', 'a3'])

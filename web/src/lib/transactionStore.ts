@@ -102,14 +102,14 @@ function isOwnedBy(stored: Meta | undefined, userId: string): boolean {
   return stored?.buster === wanted.buster && stored.userId === wanted.userId
 }
 
-// Inside a readwrite transaction: runs `next` only while the store belongs to
-// the stored session's user. The database opens asynchronously and is shared by
-// every tab: by now another tab may have signed in as someone else.
-function whileSessionOwns(t: IDBTransaction, next: (store: IDBObjectStore) => void): void {
+// Inside a readwrite transaction: runs `next` only while `userId`, the caller's
+// user, is the stored session's and owns the store. The database opens
+// asynchronously and is shared by every tab: by now another tab may have
+// signed in as someone else.
+function whileSessionOwns(t: IDBTransaction, userId: string | null, next: (store: IDBObjectStore) => void): void {
   const read = t.objectStore(STORE_META).get(META_KEY)
   read.onsuccess = () => {
-    const userId = getSessionUserId()
-    if (userId !== null && isOwnedBy(read.result as Meta | undefined, userId)) {
+    if (userId !== null && getSessionUserId() === userId && isOwnedBy(read.result as Meta | undefined, userId)) {
       next(t.objectStore(STORE_ACCOUNT_TRANSACTIONS))
     }
   }
@@ -265,7 +265,7 @@ export function putSnapshot(userId: string, snapshot: unknown, at?: number): Pro
   }))
 }
 
-export function deleteBuckets(accountIds: string[], at?: number): Promise<void> {
+export function deleteBuckets(userId: string, accountIds: string[], at?: number): Promise<void> {
   if (accountIds.length === 0 || isStale(at)) {
     return Promise.resolve()
   }
@@ -273,7 +273,7 @@ export function deleteBuckets(accountIds: string[], at?: number): Promise<void> 
     if (isStale(at)) {
       return
     }
-    whileSessionOwns(t, (store) => {
+    whileSessionOwns(t, userId, (store) => {
       for (const id of accountIds) {
         store.delete(id)
       }
@@ -292,10 +292,10 @@ export const RELOAD_REVISION = -1
  * the epoch like a clear, so a sync already running cannot write a bucket over
  * a mark. Gives up waiting after the time limit, like a clear.
  */
-export async function markForReload(): Promise<void> {
+export async function markForReload(userId: string | null): Promise<void> {
   epoch++
   await within(guarded(undefined, () => dbTransaction([STORE_ACCOUNT_TRANSACTIONS, STORE_META], 'readwrite', (t) => {
-    whileSessionOwns(t, (store) => {
+    whileSessionOwns(t, userId, (store) => {
       const cursor = store.openCursor()
       cursor.onsuccess = () => {
         const at = cursor.result

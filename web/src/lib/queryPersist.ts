@@ -61,7 +61,7 @@ function loadSeed(snapshot: PersistedClient | undefined, owner: string, stored: 
     // The sync works from what is seeded here and never sees the rest of the
     // store, so a bucket of an account that is gone (a share revoked, an account
     // deleted) would stay on disk.
-    void deleteBuckets([...stored.buckets.keys()].filter((id) => !buckets.has(id)))
+    void deleteBuckets(owner, [...stored.buckets.keys()].filter((id) => !buckets.has(id)))
   }
   // without the snapshot's accounts every stored bucket is shown; the sync
   // that follows drops the accounts that are gone
@@ -139,31 +139,52 @@ interface SessionBinding {
   current: () => PersistSession
 }
 
+const SIGNED_OUT: PersistSession = { token: null, userId: null }
+
 // The session the in-memory cache belongs to. A sign-in in another tab changes
 // the stored token and user under this tab, whose cache still holds the
 // previous user's lists, so the session is read when the cache is restored and
 // moves on only with this tab's own sign-in or sign-out, as this tab stored it.
+// Once another session was seen in between, the binding stays void even if the
+// first user comes back: meanwhile this tab's queries ran under the other
+// token, and the cache may hold that user's lists too.
 function bindSession(): SessionBinding {
   let generation = lastTabSession().generation
   let session = storedSession()
+  const watch = (event: StorageEvent) => {
+    if (event.key === null || event.key === 'token' || event.key === 'sessionUserId') {
+      current()
+    }
+  }
+  const current = () => {
+    const moved = lastTabSession()
+    if (moved.generation !== generation) {
+      generation = moved.generation
+      session = { token: moved.token, userId: moved.userId }
+    }
+    // a session signed in before its user was kept learns it once recorded
+    if (session.userId === null && session.token !== null && session.token === getToken()) {
+      session = { ...session, userId: getSessionUserId() }
+    }
+    if (session !== SIGNED_OUT && liveOwner(session) === undefined) {
+      session = SIGNED_OUT
+    }
+    return session
+  }
+  window.addEventListener('storage', watch)
   return {
     rebind: () => {
       generation = lastTabSession().generation
       session = storedSession()
     },
-    current: () => {
-      const moved = lastTabSession()
-      if (moved.generation !== generation) {
-        generation = moved.generation
-        session = { token: moved.token, userId: moved.userId }
-      }
-      return session
-    },
+    current,
   }
 }
 
 interface QueuedSession {
   session: PersistSession
+  // the apps list is fenced by token: another sign-in of the same user moves it
+  token: string | null
   appsEpoch: number
 }
 
@@ -173,7 +194,7 @@ interface QueuedSession {
 const queuedSessions = new WeakMap<PersistedClient, QueuedSession>()
 
 function queueSession(client: PersistedClient, session: PersistSession): void {
-  queuedSessions.set(client, { session, appsEpoch: persistedAppsEpoch() })
+  queuedSessions.set(client, { session, token: getToken(), appsEpoch: persistedAppsEpoch() })
 }
 
 function queuedOwner(client: PersistedClient): string | null | undefined {
@@ -183,7 +204,7 @@ function queuedOwner(client: PersistedClient): string | null | undefined {
 
 function fencedForWrite(client: PersistedClient): PersistedClient {
   const queued = queuedSessions.get(client)
-  const queuedToken = queued && queued.appsEpoch === persistedAppsEpoch() ? queued.session.token : null
+  const queuedToken = queued && queued.appsEpoch === persistedAppsEpoch() ? queued.token : null
   return trimPersistedApps(client, { queuedToken, currentToken: getToken() })
 }
 
@@ -237,6 +258,10 @@ function withTransactionRestore(inner: Persister, binding: SessionBinding, maxAg
         return snapshot
       }
       const stored = await tryLoadStored()
+      // another tab may have signed in while the store was read
+      if (sessionOwner() !== owner) {
+        return undefined
+      }
       // a snapshot of another release must contribute nothing: response shapes may differ
       const ofThisRelease = (c: PersistedClient | undefined) => (c?.timestamp && c.buster === buster ? c : undefined)
       // the copy beside the buckets stands in when localStorage lost its own

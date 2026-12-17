@@ -48,7 +48,7 @@ it('round-trips buckets', async () => {
 it('putBuckets replaces a bucket and deleteBuckets removes only the named ones', async () => {
   await putBuckets('u1', [bucket('a', 1), bucket('b', 1)])
   await putBuckets('u1', [bucket('a', 2)])
-  await deleteBuckets(['b', 'missing'])
+  await deleteBuckets('u1', ['b', 'missing'])
   const loaded = await loadBuckets('u1')
   expect([...loaded.keys()]).toEqual(['a'])
   expect(loaded.get('a')?.revision).toBe(2)
@@ -76,13 +76,12 @@ it('a write or load for a user no longer signed in (another tab switched) neithe
   expect(stored?.snapshot).toEqual(snap)
 })
 
-it('a delete or reload mark from a tab whose user is no longer signed in leaves the store alone', async () => {
+it('a delete or reload mark of a user no longer signed in leaves the store alone', async () => {
   signedInAs('u2')
   await putBuckets('u2', [bucket('b', 4)])
-  signedInAs('u1')
-  await deleteBuckets(['b'])
-  await markForReload()
-  signedInAs('u2')
+  // a stale tab of u1, after u2 signed in
+  await deleteBuckets('u1', ['b'])
+  await markForReload('u1')
   expect((await loadBuckets('u2')).get('b')?.revision).toBe(4)
 })
 
@@ -127,7 +126,7 @@ it('a write before any load is kept by the next load for the same user', async (
 
 it('markForReload keeps every bucket\'s rows and marks it for download', async () => {
   await putBuckets('u1', [bucket('a', 3), bucket('b', 5)])
-  await markForReload()
+  await markForReload('u1')
   const loaded = await loadBuckets('u1')
   expect(loaded.get('a')).toEqual({ ...bucket('a'), revision: RELOAD_REVISION })
   expect(loaded.get('b')).toEqual({ ...bucket('b'), revision: RELOAD_REVISION })
@@ -136,7 +135,7 @@ it('markForReload keeps every bucket\'s rows and marks it for download', async (
 it('a write a sync started before markForReload does not replace a mark', async () => {
   await putBuckets('u1', [bucket('a', 3)])
   const at = storeEpoch()
-  await markForReload()
+  await markForReload('u1')
   await putBuckets('u1', [bucket('a', 4)], at)
   expect((await loadBuckets('u1')).get('a')?.revision).toBe(RELOAD_REVISION)
 })
@@ -196,7 +195,7 @@ it('an unusable IndexedDB makes the store a silent no-op with a single warning',
   globalThis.indexedDB.open = () => { throw new Error('x') }
   expect((await loadBuckets('u1')).size).toBe(0)
   await expect(putBuckets('u1', [bucket('a')])).resolves.toBeUndefined()
-  await expect(deleteBuckets(['a'])).resolves.toBeUndefined()
+  await expect(deleteBuckets('u1', ['a'])).resolves.toBeUndefined()
   await expect(clearTransactions()).resolves.toBeUndefined()
   expect((await loadBuckets('u1')).size).toBe(0)
   expect(warn).toHaveBeenCalledTimes(1)

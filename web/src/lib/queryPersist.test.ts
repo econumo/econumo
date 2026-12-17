@@ -695,6 +695,36 @@ describe('another tab signing in as another user', () => {
     }
   })
 
+  it('stays fenced when the first user signs in again after another one used the browser', async () => {
+    const { queryClient, stop } = await startPersisting(0)
+    try {
+      fillWithA(queryClient)
+      otherTabSignsInAsB()
+      // a refresh under B's token lands in this tab's cache
+      queryClient.setQueryData(['payees'], [{ id: 'p-b', name: 'Bob Payee' }])
+      localStorage.setItem('token', 'eco_ses_a2')
+      localStorage.setItem('sessionUserId', fixtureUser.id)
+      window.dispatchEvent(new StorageEvent('storage', { key: 'sessionUserId', oldValue: userB.id, newValue: fixtureUser.id, storageArea: localStorage }))
+      queryClient.setQueryData(['tags'], [])
+      await new Promise((r) => setTimeout(r, 50))
+      expect(localStorage.getItem(QUERY_CACHE_KEY) ?? '').not.toContain('Bob Payee')
+    } finally {
+      stop()
+    }
+  })
+
+  it('keeps the apps list fetched after the same user signed in again in another tab', async () => {
+    const { queryClient, stop } = await startPersisting(0)
+    try {
+      localStorage.setItem('token', 'eco_ses_a2')
+      window.dispatchEvent(new StorageEvent('storage', { key: 'token', oldValue: 'eco_ses_a', newValue: 'eco_ses_a2', storageArea: localStorage }))
+      fillWithA(queryClient)
+      await waitFor(() => expect(localStorage.getItem(QUERY_CACHE_KEY) ?? '').toContain('"apps"'))
+    } finally {
+      stop()
+    }
+  })
+
   it('writes nothing once this tab signed out, before the sign-out clears the cache', async () => {
     const { queryClient, stop } = await startPersisting(0)
     try {

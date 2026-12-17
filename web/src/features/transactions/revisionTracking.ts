@@ -376,7 +376,7 @@ export async function transactionsQueryFn(
   if (superseded()) {
     return []
   }
-  inBackground(deleteBuckets(out.removed, at))
+  inBackground(deleteBuckets(user.id, out.removed, at))
   if (opts.signal?.aborted) {
     return []
   }

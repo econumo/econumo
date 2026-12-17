@@ -26,10 +26,10 @@ components with `pnpm dlx shadcn add`. Lint is oxlint, tests are vitest.
   prefers the complete IndexedDB copy of the same write. Both copies are bound to the session
   the tab's cache belongs to (read at restore, moved only by this tab's own sign-in or
   sign-out, as this tab stored it): once another tab signs in as another user or signs out,
-  this tab writes neither until it reloads (a new token for the same user is no switch), and
-  nothing is written signed out. Each copy is stamped with its user (`owner`), a restore drops
-  a copy of another user, and the transaction store writes, deletes and marks only for the
-  stored session's user. The Vue app's
+  this tab writes neither until it reloads, even if the first user comes back (a new token for
+  the same user alone is no switch), and nothing is written signed out. Each copy is stamped
+  with its user (`owner`), a restore drops a copy of another user, and the transaction store
+  writes, deletes and marks only for the caller's user while it is the stored session's. The Vue app's
   `store/*` keys are removed at start (`legacyStorage.ts`): its transaction copy alone
   filled Safari's quota.
 - **Transactions live in IndexedDB**, not the localStorage query cache: database `econumo`
