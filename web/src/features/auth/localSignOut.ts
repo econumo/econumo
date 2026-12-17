@@ -4,6 +4,7 @@ import { endAuditSession } from '@/features/audit/session'
 import { clearPendingWrites } from '@/features/pendingWrites/store'
 import { resetAnalyticsIdentity } from '@/lib/analytics'
 import { clearPersistedQueryCache } from '@/lib/queryPersist'
+import { clearSignedOutStorage } from '@/lib/signOutStorage'
 import { hasToken, removeToken } from '@/lib/storage'
 import { clearConfig } from '@/features/appLock/config'
 import { clearAddTransactionLink } from '@/features/authserver/postLoginRedirect'
@@ -25,4 +26,5 @@ export async function signOutLocally(opts?: { keepPendingWrites?: boolean; keepA
     clearConfig()
   }
   await Promise.all([clearPersistedQueryCache(), opts?.keepPendingWrites ? undefined : clearPendingWrites()])
+  clearSignedOutStorage()
 }
