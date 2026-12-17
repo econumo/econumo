@@ -1,9 +1,10 @@
 import { isAxiosError, isCancel } from 'axios'
 import { onlineManager } from '@tanstack/react-query'
 import { v7 as uuidv7 } from 'uuid'
-import { addChannelDevice, getPushSettings, removeChannelDevice, type PushAuth } from '@/api/notification'
+import { addChannelDevice, getPushSettings, removeChannelDevice, removeChannelDeviceRetired, type PushAuth } from '@/api/notification'
 import type { AddChannelDeviceResult, WebPushChannelDto } from '@/api/dto/notification'
 import { getToken } from '@/lib/storage'
+import { noNewSession, type RetiredSession } from '@/lib/retiredSession'
 import { channelOf } from '../queries'
 import { deviceLabel } from './label'
 import { endpointHash, forgetPushState, readPushState, writePushState, type PushState } from './store'
@@ -118,12 +119,16 @@ async function unsubscribeHash(hash: string | undefined): Promise<void> {
   }
 }
 
-async function unsubscribeIfOwned(userId: string, extra: string[] = []): Promise<void> {
+// `stillValid` is rechecked after every await: the subscription is the browser's, shared by whoever signs in next.
+async function unsubscribeIfOwned(userId: string, extra: string[], stillValid: () => boolean): Promise<void> {
   const sub = await liveSubscription()
-  if (!sub) {
+  if (!sub || !stillValid()) {
     return
   }
   const hash = await endpointHash(sub.endpoint)
+  if (!stillValid()) {
+    return
+  }
   const s = readPushState(userId)
   const owned = [...extra, s.remembered?.endpointHash, s.pending?.endpointHash]
   if (owned.includes(hash)) {
@@ -277,7 +282,10 @@ async function enrollInner(
       return 'on'
     }
     if (answer.result === 'replacedGone') {
-      await unsubscribeIfOwned(ctx.userId)
+      await unsubscribeIfOwned(ctx.userId, [], () => current(ctx))
+      if (!current(ctx)) {
+        return 'failed'
+      }
       const { remembered: _, ...rest } = withoutPending(readPushState(ctx.userId))
       writePushState(ctx.userId, rest)
       return 'failed'
@@ -436,7 +444,7 @@ export async function turnOffPush(ctx: PushContext): Promise<void> {
       return !deviceId
     }
     writePushState(ctx.userId, { ...s, pendingRemoval: deviceId })
-    await unsubscribeIfOwned(ctx.userId)
+    await unsubscribeIfOwned(ctx.userId, [], () => current(ctx))
     if (!current(ctx)) {
       return false
     }
@@ -515,9 +523,12 @@ export async function repairPush(ctx: PushContext): Promise<void> {
   }
 }
 
-async function closeNotifications(): Promise<void> {
+async function closeNotifications(stillValid: () => boolean): Promise<void> {
   try {
     const notes = await (await registration())?.getNotifications()
+    if (!stillValid()) {
+      return
+    }
     for (const n of notes ?? []) {
       n.close()
     }
@@ -527,11 +538,13 @@ async function closeNotifications(): Promise<void> {
 }
 
 /**
- * Explicit sign-out, before the token is dropped. Never takes the push lock: an operation awaiting a
- * hung request must not hold a sign-out. Returns the hashes the second, local pass also matches.
+ * Explicit sign-out, right after the session was retired. Never takes the push lock: an operation
+ * awaiting a hung request must not hold a sign-out. Returns the hashes the second, local pass also
+ * matches. Its local steps stop once a new session is stored: the subscription is then that one's.
  */
-export async function signOutPush(ctx: PushContext, boundMs = 3000): Promise<string[]> {
-  const s = readPushState(ctx.userId)
+export async function signOutPush(retired: RetiredSession & { userId: string }, boundMs = 3000): Promise<string[]> {
+  const userId = retired.userId
+  const s = readPushState(userId)
   const hashesOf = (st: PushState) => [st.remembered?.endpointHash, st.pending?.endpointHash].filter((h): h is string => !!h)
   const hashes = [...new Set(hashesOf(s))]
   const remove = async () => {
@@ -539,14 +552,14 @@ export async function signOutPush(ctx: PushContext, boundMs = 3000): Promise<str
       return
     }
     try {
-      await removeChannelDevice({ token: ctx.token }, { provider: 'webpush', deviceId: s.remembered.deviceId })
+      await removeChannelDeviceRetired(retired, s.remembered.deviceId)
     } catch {
       // the server stops sending to it once this session ends
     }
   }
   const local = async () => {
     try {
-      await unsubscribeIfOwned(ctx.userId, hashes)
+      await unsubscribeIfOwned(userId, hashes, noNewSession)
     } catch {
       // the second pass tries again
     }
@@ -554,7 +567,7 @@ export async function signOutPush(ctx: PushContext, boundMs = 3000): Promise<str
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     await Promise.race([
-      Promise.allSettled([remove(), local(), closeNotifications()]),
+      Promise.allSettled([remove(), local(), closeNotifications(noNewSession)]),
       new Promise((resolve) => {
         timer = setTimeout(resolve, boundMs)
       }),
@@ -562,27 +575,31 @@ export async function signOutPush(ctx: PushContext, boundMs = 3000): Promise<str
   } finally {
     clearTimeout(timer)
     // an enrolment in another tab may have written its record since the first read
-    for (const h of hashesOf(readPushState(ctx.userId))) {
+    for (const h of hashesOf(readPushState(userId))) {
       if (!hashes.includes(h)) {
         hashes.push(h)
       }
     }
-    forgetPushState(ctx.userId)
+    if (noNewSession()) {
+      forgetPushState(userId)
+    }
   }
   return hashes
 }
 
 /** After the token is gone: catches an enrolment from another tab that finished during the sign-out. */
-export async function signOutPushLocal(userId: string, hashes: string[]): Promise<void> {
+export async function signOutPushLocal(userId: string, hashes: string[], stillValid: () => boolean): Promise<void> {
   try {
-    await unsubscribeIfOwned(userId, hashes)
+    await unsubscribeIfOwned(userId, hashes, stillValid)
   } catch {
     // nothing more can be done without push APIs
   }
-  forgetPushState(userId)
+  if (stillValid()) {
+    forgetPushState(userId)
+  }
 }
 
 /** A session the server already ended (the data was deleted): no request can be sent, so only this device is cleared. */
-export async function signOutPushDevice(userId: string): Promise<void> {
-  await Promise.allSettled([signOutPushLocal(userId, []), closeNotifications()])
+export async function signOutPushDevice(userId: string, stillValid: () => boolean): Promise<void> {
+  await Promise.allSettled([signOutPushLocal(userId, [], stillValid), closeNotifications(stillValid)])
 }

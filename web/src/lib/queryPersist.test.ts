@@ -13,8 +13,10 @@ import { rememberedEmail } from './config'
 import { createKey, loadStoredKey } from './importCrypto'
 import { QUERY_CACHE_KEY, clearPersistedQueryCache, createPersistOptions } from './queryPersist'
 import { removeToken, setToken } from './storage'
+import { retireSession } from './retiredSession'
+import { expireSession } from '@/api/client'
 import { endAppsSession, installAppsSessionListener, uninstallAppsSessionListenerForTests } from '@/features/apps/session'
-import { installAuditSessionListener, uninstallAuditSessionListenerForTests } from '@/features/audit/session'
+import { endAuditSession, installAuditSessionListener, uninstallAuditSessionListenerForTests } from '@/features/audit/session'
 import { STORE_TIMEOUT_MS, loadBuckets, putBuckets, putSnapshot, resetTransactionStoreForTests, storeBuster, tryLoadStored, type Bucket } from './transactionStore'
 
 // nothing is persisted signed out
@@ -815,6 +817,168 @@ describe('another tab signing in as another user', () => {
 
     write(userB.id)
     expect(holdsA(await createPersistOptions().persister.restoreClient())).toBe(true)
+  })
+
+  describe('acceptance: the session retired by this tab\'s sign-out', () => {
+    it('another tab signs in as user B; this tab\'s endAppsSession and endAuditSession removals write nothing', async () => {
+      const { queryClient, stop } = await startPersisting(0)
+      try {
+        fillWithA(queryClient)
+        await waitFor(() => expect(localStorage.getItem(QUERY_CACHE_KEY)).not.toBeNull())
+        otherTabSignsInAsB()
+        endAppsSession(queryClient)
+        endAuditSession(queryClient)
+        await new Promise((r) => setTimeout(r, 50))
+        expect(localStorage.getItem(QUERY_CACHE_KEY)).toBeNull()
+        const stored = await tryLoadStored()
+        expect(stored?.userId === userB.id && holdsA(stored.snapshot)).toBe(false)
+      } finally {
+        stop()
+      }
+    })
+
+    it('the same through this tab\'s own sign-out and expireSession', async () => {
+      for (const retire of [() => retireSession(), () => expireSession()]) {
+        localStorage.setItem('token', 'eco_ses_a')
+        localStorage.setItem('sessionUserId', fixtureUser.id)
+        const { queryClient, stop } = await startPersisting(0)
+        try {
+          fillWithA(queryClient)
+          await waitFor(() => expect(localStorage.getItem(QUERY_CACHE_KEY) ?? '').toContain('"apps"'))
+          const before = localStorage.getItem(QUERY_CACHE_KEY)
+          retire()
+          endAppsSession(queryClient)
+          endAuditSession(queryClient)
+          await new Promise((r) => setTimeout(r, 50))
+          expect(localStorage.getItem(QUERY_CACHE_KEY)).toBe(before)
+        } finally {
+          stop()
+          localStorage.clear()
+        }
+      }
+    })
+
+    it('A\'s localStorage snapshot is not restored for B, also signed out and when seeding rejects it', async () => {
+      const writeA = () => localStorage.setItem(QUERY_CACHE_KEY, JSON.stringify({
+        buster: createPersistOptions().buster,
+        timestamp: Date.now(),
+        owner: fixtureUser.id,
+        clientState: { queries: [{ queryKey: ['accounts'], queryHash: hashKey(['accounts']), state: { data: fixtureAccounts, dataUpdatedAt: Date.now(), status: 'success' } }], mutations: [] },
+      }))
+      localStorage.setItem('token', 'eco_ses_b')
+      localStorage.setItem('sessionUserId', userB.id)
+
+      // seeding accepts B's own store
+      await putBuckets(userB.id, [{ accountId: 'b1', revision: 1, items: [], authors: [] }])
+      writeA()
+      const seeded = await createPersistOptions().persister.restoreClient()
+      expect(holdsA(seeded)).toBe(false)
+      expect(localStorage.getItem(QUERY_CACHE_KEY)).not.toBeNull()
+
+      // seeding rejects the store of another user
+      localStorage.setItem('sessionUserId', fixtureUser.id)
+      await putBuckets(fixtureUser.id, [{ accountId: 'a1', revision: 1, items: [], authors: [] }])
+      localStorage.setItem('sessionUserId', userB.id)
+      writeA()
+      expect(holdsA(await createPersistOptions().persister.restoreClient())).toBe(false)
+
+      // signed out, nothing restored is ever persisted, and B's sign-in elsewhere does not change that
+      localStorage.removeItem('token')
+      localStorage.removeItem('sessionUserId')
+      writeA()
+      const { queryClient, stop } = await startPersisting(0)
+      try {
+        otherTabSignsInAsB()
+        queryClient.setQueryData(['currencies'], [])
+        await new Promise((r) => setTimeout(r, 50))
+        expect(holdsA(localStorage.getItem(QUERY_CACHE_KEY))).toBe(false)
+        expect(holdsA((await tryLoadStored())?.snapshot)).toBe(false)
+      } finally {
+        stop()
+      }
+    })
+
+    it('a sign-in during the asynchronous restore: nothing hydrated, no removeClient, no seed deletion', async () => {
+      const buster = createPersistOptions().buster
+      const snapshotOf = (release: string) => JSON.stringify({
+        buster: release,
+        timestamp: Date.now(),
+        owner: fixtureUser.id,
+        clientState: { queries: [
+          { queryKey: ['user'], queryHash: hashKey(['user']), state: { data: fixtureUser, dataUpdatedAt: Date.now(), status: 'success' } },
+          { queryKey: ['accounts'], queryHash: hashKey(['accounts']), state: { data: fixtureAccounts.map((a) => ({ ...a, transactionsRevision: 1 })), dataUpdatedAt: Date.now(), status: 'success' } },
+        ], mutations: [] },
+      })
+      for (const release of [buster, 'another-release']) {
+        globalThis.indexedDB = new IDBFactory()
+        resetDbForTests()
+        resetTransactionStoreForTests()
+        localStorage.setItem('token', 'eco_ses_a')
+        localStorage.setItem('sessionUserId', fixtureUser.id)
+        await putBuckets(fixtureUser.id, [
+          { accountId: fixtureAccounts[0].id, revision: 1, items: [], authors: [] },
+          { accountId: 'gone', revision: 1, items: [], authors: [] },
+        ])
+        const written = snapshotOf(release)
+        localStorage.setItem(QUERY_CACHE_KEY, written)
+        const restoreDelay = delayTransactionCompletion(100, (_stores, mode) => mode === 'readonly')
+        let restored: unknown
+        try {
+          const restore = createPersistOptions().persister.restoreClient()
+          await new Promise((r) => setTimeout(r, 20))
+          // B signs in while the store is read
+          localStorage.setItem('token', 'eco_ses_b')
+          localStorage.setItem('sessionUserId', userB.id)
+          restored = await restore
+        } finally {
+          restoreDelay()
+        }
+        expect(restored).toBeUndefined()
+        expect(localStorage.getItem(QUERY_CACHE_KEY)).toBe(written)
+        await new Promise((r) => setTimeout(r, 50))
+        expect([...((await tryLoadStored())?.buckets.keys() ?? [])].sort()).toEqual([fixtureAccounts[0].id, 'gone'].sort())
+      }
+    })
+
+    it('retirement, then the outgoing cache changes: nothing persisted, also after another tab\'s sign-in', async () => {
+      const { queryClient, stop } = await startPersisting(0)
+      try {
+        fillWithA(queryClient)
+        await waitFor(async () => expect((await tryLoadStored())?.userId).toBe(fixtureUser.id))
+        const before = localStorage.getItem(QUERY_CACHE_KEY)
+        retireSession()
+        queryClient.setQueryData(['payees'], [{ id: 'p-a', name: 'Late Payee' }])
+        await new Promise((r) => setTimeout(r, 50))
+        expect(localStorage.getItem(QUERY_CACHE_KEY)).toBe(before)
+        expect(JSON.stringify((await tryLoadStored())?.snapshot ?? null)).not.toContain('Late Payee')
+
+        otherTabSignsInAsB()
+        queryClient.setQueryData(['tags'], [{ id: 't-a', name: 'Late Tag' }])
+        await new Promise((r) => setTimeout(r, 50))
+        expect(localStorage.getItem(QUERY_CACHE_KEY)).toBeNull()
+        const stored = await tryLoadStored()
+        expect(JSON.stringify(stored?.snapshot ?? null)).not.toContain('Late Tag')
+        expect(stored?.userId === userB.id && holdsA(stored.snapshot)).toBe(false)
+      } finally {
+        stop()
+      }
+    })
+
+    it('the next setToken in this tab persists again', async () => {
+      const { queryClient, stop } = await startPersisting(0)
+      try {
+        fillWithA(queryClient)
+        retireSession()
+        queryClient.clear()
+        setToken('eco_ses_b', userB.id)
+        queryClient.setQueryData(['user'], userB)
+        queryClient.setQueryData(['accounts'], accountsB)
+        await waitFor(() => expect(localStorage.getItem(QUERY_CACHE_KEY) ?? '').toContain('Wallet B'))
+        await waitFor(async () => expect((await tryLoadStored())?.userId).toBe(userB.id))
+      } finally {
+        stop()
+      }
+    })
   })
 })
 

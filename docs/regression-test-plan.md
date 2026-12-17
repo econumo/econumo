@@ -112,6 +112,10 @@ navigation (single-pane vs sidebar).
       settings or drafts; an `econumo.query-cache` the login page wrote again holds no
       account, budget or user data. The login form still shows the email, in the same
       language and theme. With "Remember email" off, the email is gone too.
+- [ ] Logout with the server unreachable: in devtools block `logout-user` (request blocking), then
+      Log out: the login page appears within 10 s. While the request is pending, localStorage
+      holds no `token` and no `econumo-app-stop:` key; after it, no `econumo-app-repair:` key
+      either.
 - [ ] Another tab signing in as another user leaves none of the first user's data: sign in as
       user A in tab 1 and open Accounts and Plan; in tab 2 (same browser) log out and sign in
       as user B, then in tab 1 open the app launcher or switch pages for a few seconds. In
@@ -5294,6 +5298,12 @@ User C sees none of it.
       step with "The code is expired" and asks for the password again in an empty field (typing
       does not append to the earlier password, and no earlier password error shows); nothing is
       marked, and the new code's steps start over (the download is needed again).
+- [ ] Delete my data, the app keys around the final tap: with an embedded app opened once, reach
+      "Confirm deletion" and block `schedule-user-deletion` in devtools, then press Schedule
+      deletion: while the request is pending, localStorage holds no `econumo-app-stop:` key and
+      still holds the `token`. Unblocked and answered with a wrong code (400), the page returns
+      to the first step, still signed in; answered 429, it stays on "Confirm deletion", still
+      signed in.
 - [ ] Delete my data, session revoked meanwhile: reach "Confirm deletion", download, revoke
       this session from the Sessions list on another device, then press Schedule deletion:
       the sign-in page says the session expired (not that the data will be deleted), signing

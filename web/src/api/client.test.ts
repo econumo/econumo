@@ -1,7 +1,8 @@
 import { http, HttpResponse } from 'msw'
 import { toast } from 'sonner'
 import { server } from '@/test/msw'
-import { NO_IDEMPOTENCY_KEY_PATHS, api, apiUrl, resumeDeletionCleanup, setDeletionConfirmInFlight } from './client'
+import { isCancel } from 'axios'
+import { NO_IDEMPOTENCY_KEY_PATHS, api, apiUrl, expireSession, resumeDeletionCleanup, setDeletionConfirmInFlight } from './client'
 import { setLauncherOverride, useLauncherOverrides } from '@/features/apps/launcherStore'
 import { setToken, getToken } from '@/lib/storage'
 import { queryClient } from '@/app/queryClient'
@@ -29,9 +30,9 @@ vi.mock('@/features/notifications/push/operations', async (importOriginal) => {
   const real = await importOriginal<typeof import('@/features/notifications/push/operations')>()
   return {
     ...real,
-    signOutPushDevice: async (userId: string) => {
+    signOutPushDevice: async (userId: string, stillValid: () => boolean) => {
       pushPass.calls.push(userId)
-      return pushPass.impl ? pushPass.impl(userId) : real.signOutPushDevice(userId)
+      return pushPass.impl ? pushPass.impl(userId) : real.signOutPushDevice(userId, stillValid)
     },
   }
 })
@@ -783,5 +784,90 @@ describe('inside the desktop window', () => {
     await api.post(apiUrl('/api/v1/user/login-user'), { username: 'a@b.test', password: 'secret' })
     expect(adapterCalls).toBe(2)
     expect(fetchCalls).toEqual([])
+  })
+})
+
+describe('a retired session\'s requests', () => {
+  const ok = (seen: { auth: string | null }) => ({ request }: { request: Request }) => {
+    seen.auth = request.headers.get('Authorization')
+    return HttpResponse.json({ success: true, message: '', data: {} })
+  }
+
+  it('retired requests ignore the current token', async () => {
+    const seen = { auth: null as string | null }
+    server.use(http.post('*/api/v1/ping', ok(seen)))
+    setToken('new-tok')
+    await api.post(apiUrl('/api/v1/ping'), {}, { retired: { token: 'old-tok', base: window.location.origin, push: false } })
+    expect(seen.auth).toBe('Bearer old-tok')
+  })
+
+  it('a retired request leaves for its own base only', async () => {
+    server.use(http.post('*/api/v1/ping', ok({ auth: null })))
+    await expect(api.post('https://elsewhere.example.test/api/v1/ping', {}, { retired: { token: 'old', base: window.location.origin, push: false } }))
+      .rejects.toSatisfy(isCancel)
+    await expect(api.post(`${window.location.origin}/api/v1/ping`, {}, { retired: { token: 'old', base: window.location.origin, push: false } }))
+      .resolves.toBeTruthy()
+  })
+
+  it('retired push request to another origin is cancelled', async () => {
+    const seen = { auth: null as string | null }
+    server.use(http.post('*/api/v1/ping', ok(seen)))
+    const base = 'https://other.example.test'
+    await expect(api.post(`${base}/api/v1/ping`, {}, { retired: { token: 'old', base, push: true } })).rejects.toSatisfy(isCancel)
+    expect(seen.auth).toBeNull()
+    await expect(api.post(`${base}/api/v1/ping`, {}, { retired: { token: 'old', base, push: false } })).resolves.toBeTruthy()
+    expect(seen.auth).toBe('Bearer old')
+  })
+
+  it('a 401 on a retired request ends nothing', async () => {
+    const { setRouter } = await import('@/app/routerRef')
+    const navigate = vi.fn(async () => {})
+    setRouter({ navigate } as unknown as Parameters<typeof setRouter>[0])
+    server.use(http.post('*/api/v1/ping', () =>
+      HttpResponse.json({ success: false, message: 'Invalid access token', code: 0, errors: {} }, { status: 401 })))
+    setToken('same-tok', 'u1')
+    try {
+      await expect(api.post(apiUrl('/api/v1/ping'), {}, { retired: { token: 'same-tok', base: window.location.origin, push: false } })).rejects.toThrow()
+      expect(getToken()).toBe('same-tok')
+      expect(navigate).not.toHaveBeenCalled()
+    } finally {
+      setRouter(null)
+    }
+  })
+
+  it('expireSession removes every stop key before the token', async () => {
+    const { setRouter } = await import('@/app/routerRef')
+    setRouter({ navigate: vi.fn(async () => {}) } as unknown as Parameters<typeof setRouter>[0])
+    setToken('tok', 'u1')
+    localStorage.setItem('econumo-app-stop:a', '{}')
+    localStorage.setItem('econumo-app-stop:b', '{}')
+    const order: string[] = []
+    const real = Storage.prototype.removeItem
+    const spy = vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(function (this: Storage, key: string) {
+      order.push(key)
+      real.call(this, key)
+    })
+    try {
+      expireSession()
+    } finally {
+      spy.mockRestore()
+      setRouter(null)
+    }
+    expect(localStorage.getItem('econumo-app-stop:a')).toBeNull()
+    expect(localStorage.getItem('econumo-app-stop:b')).toBeNull()
+    expect(order.indexOf('econumo-app-stop:a')).toBeLessThan(order.indexOf('token'))
+    expect(order.indexOf('econumo-app-stop:b')).toBeLessThan(order.indexOf('token'))
+    expect(getToken()).toBeNull()
+  })
+
+  it('PushRow\'s removeChannelDevice still needs the current session', async () => {
+    const { removeChannelDevice } = await import('./notification')
+    const seen = { auth: null as string | null }
+    server.use(http.post('*/api/v1/notification/remove-channel-device', ok(seen)))
+    setToken('new-tok')
+    await expect(removeChannelDevice({ token: 'old-tok' }, { provider: 'webpush', deviceId: 'd1' })).rejects.toSatisfy(isCancel)
+    expect(seen.auth).toBeNull()
+    await removeChannelDevice({ token: 'new-tok' }, { provider: 'webpush', deviceId: 'd1' })
+    expect(seen.auth).toBe('Bearer new-tok')
   })
 })

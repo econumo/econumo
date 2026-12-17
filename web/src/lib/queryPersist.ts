@@ -424,19 +424,21 @@ export function createPersistOptions({ throttleTime = 1000 }: { throttleTime?: n
 // slow or broken IndexedDB must not hold up the sign-out.
 const FORGET_KEY_TIMEOUT_MS = 1500
 
-export async function clearPersistedQueryCache(): Promise<void> {
+// `stillRetired`: a sign-out's clear, whose database steps leave alone what a
+// session stored before the database opened owns.
+export async function clearPersistedQueryCache(opts?: { stillRetired?: () => boolean }): Promise<void> {
   localStorage.removeItem(QUERY_CACHE_KEY)
   clearTransactionDraft()
   resetRevisions()
   resetUserCacheSession()
   resetNumberFormatCapture()
-  await Promise.all([clearTransactions(), forgetImportKey()])
+  await Promise.all([clearTransactions(opts?.stillRetired), forgetImportKey(opts?.stillRetired)])
 }
 
-function forgetImportKey(): Promise<void> {
+function forgetImportKey(stillRetired?: () => boolean): Promise<void> {
   return new Promise((resolve) => {
     const timer = setTimeout(resolve, FORGET_KEY_TIMEOUT_MS)
-    forgetKey().catch(() => undefined).finally(() => {
+    forgetKey(stillRetired).catch(() => undefined).finally(() => {
       clearTimeout(timer)
       resolve()
     })

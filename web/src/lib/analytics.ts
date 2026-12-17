@@ -91,7 +91,8 @@ export function setAnalyticsGroup(id: string, name: string): void {
 // reason as setAnalyticsUser, then drop what could not go out (events held
 // for a user who never resolved) so the next person on a shared browser
 // inherits nothing; the group is the deployment, not the person, so it stays.
-export function resetAnalyticsIdentity(): void {
+// `onlyIf`: a sign-out's clean-up of a session that may meanwhile have been replaced by a new one.
+export function resetAnalyticsIdentity(opts?: { onlyIf?: () => boolean }): void {
   sdk?.flush()
   userId = null
   held = []
@@ -100,7 +101,9 @@ export function resetAnalyticsIdentity(): void {
   }
   // Describes the person whose session just ended, so it goes with it —
   // unlike the analytics opt-out, which is a device-level fail-safe and stays.
-  forgetAuthMethods()
+  if (!opts?.onlyIf || opts.onlyIf()) {
+    forgetAuthMethods()
+  }
 }
 
 export function capture(event: string, properties: Record<string, unknown> = {}): void {

@@ -3,9 +3,9 @@ import { v7 as uuidv7 } from 'uuid'
 import { toast } from 'sonner'
 import {
   DELETION_CLEANUP_KEY, DELETION_CLEANUP_OWED_KEY, DELETION_CLEANUP_OWED_USER_KEY, DELETION_CONFIRM_IN_FLIGHT_KEY,
-  DELETION_CONFIRM_IN_FLIGHT_LIVE_MS, getSessionUserId, getToken, removeToken,
+  DELETION_CONFIRM_IN_FLIGHT_LIVE_MS, getToken,
 } from '@/lib/storage'
-import type { CurrentUserDto } from '@/api/dto/user'
+import { noNewSession, retireSession } from '@/lib/retiredSession'
 import { backendHost, locale } from '@/lib/config'
 import { inDesktopShell } from '@/lib/desktopShell'
 import i18n from '@/app/i18n'
@@ -21,6 +21,8 @@ declare module 'axios' {
   interface AxiosRequestConfig {
     /** a push enrollment call: sent only as the session it was decided under, to this page's own origin */
     pushToken?: string
+    /** a request of a retired session (a sign-out's): sent as that token to the server captured with it, never as the current one */
+    retired?: { token: string; base: string; push: boolean }
   }
 }
 
@@ -71,17 +73,8 @@ function deletionConfirmInFlight(): boolean {
   return false
 }
 
-function sessionUserId(): string | null {
-  try {
-    return getSessionUserId() ?? queryClient.getQueryData<CurrentUserDto>(queryKeys.user)?.id ?? null
-  } catch {
-    return null
-  }
-}
-
-/** Returns the user whose session the owed clean-up ends, read before the sign-out removes it. */
-export function markDeletionCleanupOwed(): string | null {
-  const userId = sessionUserId()
+/** `userId`: the retired session's user. Returns the user whose push state the owed clean-up ends. */
+export function markDeletionCleanupOwed(userId: string | null): string | null {
   try {
     localStorage.setItem(DELETION_CLEANUP_OWED_KEY, String(Date.now()))
     // never cleared here: a second clean-up of the same deletion may run after the session user is gone
@@ -107,7 +100,7 @@ export function clearDeletionCleanupOwed(): void {
 // The server already revoked the session, so only this device's half of a
 // push sign-out runs. Never rejects and never outlasts its bound: the deletion
 // clean-up around it goes on whether or not push works here.
-export async function signOutDevicePush(userId: string | null): Promise<void> {
+export async function signOutDevicePush(userId: string | null, stillValid: () => boolean = noNewSession): Promise<void> {
   if (!userId) {
     return
   }
@@ -115,7 +108,7 @@ export async function signOutDevicePush(userId: string | null): Promise<void> {
   try {
     await Promise.race([
       // loaded on demand: the push module reaches modules that import this client
-      import('@/features/notifications/push/operations').then(({ signOutPushDevice }) => signOutPushDevice(userId)),
+      import('@/features/notifications/push/operations').then(({ signOutPushDevice }) => signOutPushDevice(userId, stillValid)),
       new Promise<void>((resolve) => {
         timer = setTimeout(resolve, DEVICE_PUSH_BOUND_MS)
       }),
@@ -136,9 +129,12 @@ export async function resumeDeletionCleanup(): Promise<void> {
     if (localStorage.getItem(DELETION_CLEANUP_OWED_KEY) === null) {
       return
     }
-    const push = signOutDevicePush(localStorage.getItem(DELETION_CLEANUP_OWED_USER_KEY) ?? sessionUserId())
+    // read before the retirement; a start may find no session left to retire
+    const owedUser = localStorage.getItem(DELETION_CLEANUP_OWED_USER_KEY)
+    const retired = retireSession()
+    const push = signOutDevicePush(owedUser ?? retired?.userId ?? null)
     const { signOutLocally } = await import('@/features/auth/localSignOut')
-    await signOutLocally()
+    await signOutLocally({ retired })
     await push
     localStorage.removeItem(DELETION_CLEANUP_OWED_KEY)
     localStorage.removeItem(DELETION_CLEANUP_OWED_USER_KEY)
@@ -207,11 +203,12 @@ export function deletionConfirmPending(): boolean {
 
 export function finishDeletionCleanup(): void {
   deletionCleanup ??= (async () => {
-    const push = signOutDevicePush(markDeletionCleanupOwed())
+    const retired = retireSession()
+    const push = signOutDevicePush(markDeletionCleanupOwed(retired?.userId ?? null))
     try {
       // loaded on demand: the sign-out reaches modules that import this client
       const { signOutLocally } = await import('@/features/auth/localSignOut')
-      await signOutLocally()
+      await signOutLocally({ retired })
       await push
       localStorage.removeItem(DELETION_CLEANUP_OWED_KEY)
       localStorage.removeItem(DELETION_CLEANUP_OWED_USER_KEY)
@@ -231,7 +228,7 @@ export function expireSession(): void {
   // a reminder link opened on an expired session still opens its form after
   // sign-in; the helper keeps only allowlisted links
   rememberPostLoginRedirect(window.location.pathname + window.location.search)
-  removeToken()
+  retireSession()
   endAppsSession(queryClient)
   endAuditSession(queryClient)
   // No page reload happens here (client-side navigation only), so the
@@ -265,6 +262,17 @@ function wantsIdempotencyKey(url: string | undefined): boolean {
 
 export function mintIdempotencyKey(): string {
   return uuidv7()
+}
+
+// A retired request goes only to the server captured with its session; a push
+// clean-up also only from this page's own origin, as its enrolment did.
+function retiredOriginOk(config: InternalAxiosRequestConfig, retired: { base: string; push: boolean }): boolean {
+  try {
+    const target = new URL(api.getUri(config), window.location.href).origin
+    return target === new URL(retired.base).origin && (!retired.push || target === window.location.origin)
+  } catch {
+    return false
+  }
 }
 
 function pushOriginOk(config: AxiosRequestConfig): boolean {
@@ -301,16 +309,23 @@ api.interceptors.request.use((config) => {
     config.headers.set('User-Agent', navigator.userAgent)
   }
   config.headers.Accept = 'application/json'
-  const token = getToken()
-  if (config.pushToken !== undefined) {
+  if (config.retired !== undefined) {
+    if (!config.retired.token || !retiredOriginOk(config, config.retired)) {
+      return Promise.reject(new axios.CanceledError('a retired session\'s request leaves only for its own server', undefined, config))
+    }
+    config.headers.Authorization = `Bearer ${config.retired.token}`
+  } else if (config.pushToken !== undefined) {
     // a push subscription is bound to this origin and this session, and both can change while the
     // browser's permission and subscribe steps run
-    if (!config.pushToken || token !== config.pushToken || !pushOriginOk(config)) {
+    if (!config.pushToken || getToken() !== config.pushToken || !pushOriginOk(config)) {
       return Promise.reject(new axios.CanceledError('push request no longer matches its session', undefined, config))
     }
     config.headers.Authorization = `Bearer ${config.pushToken}`
-  } else if (token) {
-    config.headers.Authorization = `Bearer ${token}`
+  } else {
+    const token = getToken()
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`
+    }
   }
   config.headers['Accept-Language'] = locale()
   config.headers['X-Timezone'] = Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -336,7 +351,8 @@ api.interceptors.response.use(
     // whether an earlier attempt of its own may have committed the mark.
     // A push call reports any failure to its operation, and the sign-out's push cleanup runs
     // before the logout it must not hijack.
-    const ownsIts401 = error.config?.pushToken !== undefined || url.includes('/api/v1/user/login-user') || url.includes('/api/v1/oauth/exchange-handoff')
+    // A retired session's request (a sign-out's) ends nothing: its session is already over here.
+    const ownsIts401 = error.config?.retired !== undefined || error.config?.pushToken !== undefined || url.includes('/api/v1/user/login-user') || url.includes('/api/v1/oauth/exchange-handoff')
       || url.includes('/api/v1/user/logout-user') || url.includes('/api/v1/oauth/get-identity-list')
       || url.includes('/api/v1/desktop/get-profile-list') || url.includes('/api/v1/desktop/open-profile')
       || url.includes('/api/v1/desktop/create-profile')

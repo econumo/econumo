@@ -380,7 +380,8 @@ export async function claimForSend(key: string): Promise<PendingOp | null> {
 }
 
 // Attempted even while the store is disabled: a sign-out must not leave data on disk.
-export async function clearPendingWrites(): Promise<void> {
+// The rows go only while `stillRetired` holds once the database is open.
+export async function clearPendingWrites(stillRetired: () => boolean = () => true): Promise<void> {
   epoch++
   generation++
   owner = null
@@ -390,6 +391,9 @@ export async function clearPendingWrites(): Promise<void> {
   storedKeys = new Set()
   notify()
   await timed(guarded(undefined, () => dbTransaction([STORE_PENDING_WRITES], 'readwrite', (t) => {
+    if (!stillRetired()) {
+      return
+    }
     t.objectStore(STORE_PENDING_WRITES).clear()
   }), true).then(announce))
 }

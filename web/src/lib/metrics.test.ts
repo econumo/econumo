@@ -99,6 +99,18 @@ it('leaves no dataLayer behind', () => {
 })
 
 describe('collector capture', () => {
+  it('a retired session passed as asSession still sends its event; consent still applies', () => {
+    localStorage.clear()
+    const retired = { token: 'old', userId: 'u1', base: window.location.origin }
+    trackEvent(METRICS.USER_LOGOUT, undefined, { asSession: retired })
+    expect(capture).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(capture).mock.calls[0][0]).toBe('user_logout')
+    vi.mocked(capture).mockClear()
+    localStorage.setItem('analyticsOptOut', 'true')
+    trackEvent(METRICS.USER_LOGOUT, undefined, { asSession: retired })
+    expect(capture).not.toHaveBeenCalled()
+  })
+
   it('sends nothing without a session token', () => {
     localStorage.clear()
     trackEvent(METRICS.PAGE_VIEW)

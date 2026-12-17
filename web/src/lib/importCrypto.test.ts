@@ -1,5 +1,6 @@
 import { IDBFactory } from 'fake-indexeddb'
 import { resetDbForTests } from './db'
+import { delayOpen } from '@/test/idbDelay'
 import {
   KDF_ITERATIONS, KeyLockedError, WrongPassphraseError,
   changePassphrase, createKey, decryptCredential, encryptCredential, forgetKey, loadStoredKey, prepareKey, unlockKey,
@@ -111,4 +112,27 @@ it('a forget the page left before IndexedDB finished is completed by the next re
   localStorage.setItem('econumo.import-key-forget-pending', '1')
   await unlockKey('correct horse', wrapped)
   expect(await loadStoredKey()).not.toBeNull()
+})
+
+describe('forgetKey for a sign-out', () => {
+  it('a stillRetired that turns false before the database opens keeps the key and leaves no forget pending', async () => {
+    const wrapped = await createKey('pw')
+    resetDbForTests()
+    let retired = true
+    const restore = delayOpen(30)
+    try {
+      const forget = forgetKey(() => retired)
+      retired = false
+      await forget
+    } finally {
+      restore()
+    }
+    expect((await loadStoredKey())?.tag).toBe(wrapped.wrappedDataKey)
+  })
+
+  it('forgets while still retired', async () => {
+    await createKey('pw')
+    await forgetKey(() => true)
+    expect(await loadStoredKey()).toBeNull()
+  })
 })

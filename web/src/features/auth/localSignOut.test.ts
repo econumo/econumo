@@ -1,6 +1,7 @@
 import { isResetOwed, oweReset } from '@/features/apps/codeReset'
 import { rememberPostLoginRedirect, takePostLoginRedirect } from '@/features/authserver/postLoginRedirect'
 import { setToken } from '@/lib/storage'
+import { retireSession } from '@/lib/retiredSession'
 import { signOutLocally } from './localSignOut'
 
 beforeEach(() => {
@@ -82,4 +83,40 @@ it('keeps the app lock only for a sign-out that asks to', async () => {
   expect(localStorage.getItem('econumo.appLock')).toBe('{"userId":"u1"}')
   await signOutLocally()
   expect(localStorage.getItem('econumo.appLock')).toBeNull()
+})
+
+it('retires when called with a token: stop keys, then the token', async () => {
+  setToken('tok', 'u1')
+  localStorage.setItem('econumo-app-stop:a', '{}')
+  const order: string[] = []
+  const real = Storage.prototype.removeItem
+  const remove = vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(function (this: Storage, key: string) {
+    order.push(key)
+    real.call(this, key)
+  })
+  try {
+    await signOutLocally()
+  } finally {
+    remove.mockRestore()
+  }
+  expect(order.indexOf('econumo-app-stop:a')).toBeGreaterThanOrEqual(0)
+  expect(order.indexOf('econumo-app-stop:a')).toBeLessThan(order.indexOf('token'))
+  expect(localStorage.getItem('token')).toBeNull()
+})
+
+it('leaves a new session alone: a token stored between retirement and the awaits', async () => {
+  setToken('tok', 'u1')
+  const retired = retireSession()
+  setToken('tok2', 'u2')
+  localStorage.setItem('econumo.appLock', '{"userId":"u2"}')
+  localStorage.setItem('econumo-day0:u2', '{}')
+  localStorage.setItem('econumo.query-cache', '{"owner":"u2"}')
+  localStorage.setItem('authMethods', '{"password":true}')
+  await signOutLocally({ retired })
+  expect(localStorage.getItem('token')).toBe('tok2')
+  expect(localStorage.getItem('sessionUserId')).toBe('u2')
+  expect(localStorage.getItem('econumo.appLock')).toBe('{"userId":"u2"}')
+  expect(localStorage.getItem('econumo-day0:u2')).toBe('{}')
+  expect(localStorage.getItem('econumo.query-cache')).toBe('{"owner":"u2"}')
+  expect(localStorage.getItem('authMethods')).toBe('{"password":true}')
 })

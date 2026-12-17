@@ -1,6 +1,6 @@
-import { STORE_PENDING_WRITES, dbRequest } from '@/lib/db'
+import { STORE_PENDING_WRITES, dbRequest, resetDbForTests } from '@/lib/db'
 import { STORE_TIMEOUT_MS } from '@/lib/transactionStore'
-import { delayTransactionCompletion } from '@/test/idbDelay'
+import { delayOpen, delayTransactionCompletion } from '@/test/idbDelay'
 import { addChange } from './queue'
 import { claimForSend, clearPendingWrites, getOps, isQueueLoaded, loadPendingWrites, mutate, resetPendingWritesForTests, subscribe, subscribeAdopted, subscribeLeftElsewhere } from './store'
 import type { PendingOp } from './types'
@@ -474,4 +474,20 @@ it('says when a change left in another tab, and not when it left here or one arr
   otherTab.close()
   expect(left).toHaveBeenCalledTimes(1)
   expect(getOps().map((o) => o.key)).toEqual(['new'])
+})
+
+it('a sign-out clear whose stillRetired turns false before the database opens leaves the rows alone', async () => {
+  await loadPendingWrites('A')
+  await mutate(() => [op('k1', 1)])
+  resetDbForTests()
+  let retired = true
+  const restore = delayOpen(30)
+  try {
+    const clear = clearPendingWrites(() => retired)
+    retired = false
+    await clear
+  } finally {
+    restore()
+  }
+  expect((await rows()).map((r) => r.key)).toEqual(['k1'])
 })

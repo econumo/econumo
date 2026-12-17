@@ -15,6 +15,7 @@ import { getOps, loadPendingWrites, mutate } from '@/features/pendingWrites/stor
 import { LoginPage } from '@/features/auth/LoginPage'
 import { backendHost, selfHosted } from '@/lib/config'
 import { METRICS, trackEvent } from '@/lib/metrics'
+import { deletionPending } from '@/features/apps/appKeys'
 import { DeleteDataPage } from './DeleteDataPage'
 
 vi.mock('@/lib/metrics', async (importOriginal) => ({
@@ -60,9 +61,9 @@ vi.mock('@/features/notifications/push/operations', async (importOriginal) => {
   const real = await importOriginal<typeof import('@/features/notifications/push/operations')>()
   return {
     ...real,
-    signOutPushDevice: async (userId: string) => {
+    signOutPushDevice: async (userId: string, stillValid: () => boolean) => {
       pushPass.calls.push(userId)
-      return pushPass.impl ? pushPass.impl(userId) : real.signOutPushDevice(userId)
+      return pushPass.impl ? pushPass.impl(userId) : real.signOutPushDevice(userId, stillValid)
     },
   }
 })
@@ -2553,4 +2554,123 @@ describe('this device\'s push state after a scheduled deletion', () => {
     expect(localStorage.getItem(OWED_USER_KEY)).toBe('u1')
     expect(assign).not.toHaveBeenCalled()
   })
+})
+
+describe('the session around the schedule request', () => {
+  const STOP_KEY = 'econumo-app-stop:a1'
+  const finishHandlers = () => [...coreHandlers(), exportHandler({ calls: [] }), ...stepHandlers()]
+
+  async function schedule(user: ReturnType<typeof userEvent.setup>) {
+    await goToFinish(user)
+    await user.click(screen.getByRole('button', { name: 'Schedule deletion' }))
+  }
+
+  const answer = (status: number) => status === 200
+    ? okEnvelope()
+    : HttpResponse.json({ success: false, message: status === 401 ? 'Invalid access token' : 'Refused', code: status, errors: {} }, { status })
+
+  it('stop keys go before the schedule request; the token stays until its answer', async () => {
+    let sent: { stop: string | null; token: string | null } | null = null
+    server.use(...finishHandlers(), http.post('*/api/v1/user/schedule-user-deletion', () => {
+      sent = { stop: localStorage.getItem(STOP_KEY), token: localStorage.getItem('token') }
+      return answer(429)
+    }))
+    setToken('tok', 'u1')
+    const user = userEvent.setup()
+    renderPage()
+    await goToFinish(user)
+    localStorage.setItem(STOP_KEY, '{}')
+    await user.click(screen.getByRole('button', { name: 'Schedule deletion' }))
+    await waitFor(() => expect(sent).not.toBeNull())
+    expect(sent).toEqual({ stop: null, token: 'tok' })
+  })
+
+  it('deletionPending(token) holds from before the schedule request until its answer', async () => {
+    const pendingWhenSent: boolean[] = []
+    server.use(...finishHandlers(), http.post('*/api/v1/user/schedule-user-deletion', () => {
+      pendingWhenSent.push(deletionPending('tok'))
+      return answer(429)
+    }))
+    setToken('tok', 'u1')
+    const user = userEvent.setup()
+    renderPage()
+    await schedule(user)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Refused')
+    expect(pendingWhenSent).toEqual([true])
+    expect(deletionPending('tok')).toBe(false)
+    expect(deletionPending('other')).toBe(false)
+  })
+
+  it('a 400 ends the pending state and restarts the steps signed in', async () => {
+    server.use(...finishHandlers(), http.post('*/api/v1/user/schedule-user-deletion', () => answer(400)))
+    setToken('tok', 'u1')
+    const user = userEvent.setup()
+    renderPage()
+    await schedule(user)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Refused')
+    expect(screen.getByRole('button', { name: 'Send confirmation code' })).toBeInTheDocument()
+    expect(deletionPending('tok')).toBe(false)
+    expect(localStorage.getItem('token')).toBe('tok')
+    expect(signOutGate.calls).toBe(0)
+  })
+
+  it('a 429 keeps the step and the session', async () => {
+    server.use(...finishHandlers(), http.post('*/api/v1/user/schedule-user-deletion', () => answer(429)))
+    setToken('tok', 'u1')
+    const user = userEvent.setup()
+    renderPage()
+    await schedule(user)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Refused')
+    expect(screen.getByRole('heading', { name: 'Confirm deletion' })).toBeInTheDocument()
+    expect(deletionPending('tok')).toBe(false)
+    expect(localStorage.getItem('token')).toBe('tok')
+    expect(signOutGate.calls).toBe(0)
+  })
+
+  it('success signs out, retiring first and passing the captured user to signOutDevicePush', async () => {
+    const tokenAtPush: (string | null)[] = []
+    pushPass.impl = async () => {
+      tokenAtPush.push(localStorage.getItem('token'))
+    }
+    server.use(...finishHandlers(), http.post('*/api/v1/user/schedule-user-deletion', () => answer(200)))
+    setToken('tok', 'u1')
+    const user = userEvent.setup()
+    renderPage()
+    await schedule(user)
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=deletion-scheduled'))
+    expect(pushPass.calls).toEqual(['u1'])
+    expect(tokenAtPush).toEqual([null])
+    expect(localStorage.getItem('token')).toBeNull()
+  })
+
+  for (const [label, status, earlier] of [
+    ['a delayed schedule success', 200, false],
+    ['an owned 401 on a first attempt', 401, false],
+    ['an owned 401 after an unanswered attempt', 401, true],
+  ] as const) {
+    it(`${label} arriving after a new sign-in retires nothing`, async () => {
+      server.use(...finishHandlers(), http.post('*/api/v1/user/schedule-user-deletion', () => {
+        localStorage.setItem('token', 'new-tok')
+        localStorage.setItem('sessionUserId', 'u2')
+        return answer(status)
+      }))
+      setToken('tok', 'u1')
+      const user = userEvent.setup()
+      renderPage()
+      await goToFinish(user)
+      if (earlier) {
+        localStorage.setItem(CLEANUP_KEY, String(Date.now()))
+      }
+      await user.click(screen.getByRole('button', { name: 'Schedule deletion' }))
+      await waitFor(() => expect(localStorage.getItem(IN_FLIGHT_KEY)).toBeNull())
+      await new Promise((r) => setTimeout(r, 50))
+      expect(localStorage.getItem('token')).toBe('new-tok')
+      expect(localStorage.getItem('sessionUserId')).toBe('u2')
+      expect(signOutGate.calls).toBe(0)
+      expect(pushPass.calls).toEqual([])
+      expect(localStorage.getItem(OWED_KEY)).toBeNull()
+      expect(assign).not.toHaveBeenCalledWith('/login?reason=expired')
+      expect(assign).not.toHaveBeenCalledWith('/login?reason=deletion-scheduled')
+    })
+  }
 })
