@@ -64,8 +64,8 @@ offline notice (see Offline opening), never a blank page.
 
 ## Amendment 2026-12-16: one source of truth per app, fewer moving parts
 
-Written after two Codex reviews of the implementation plan (27 and 22 findings), seven of this
-amendment (15, 13, 13, 9, 8, 8, then 10 design findings) and an on-device check. Each plan review found new races in
+Written after two Codex reviews of the implementation plan (27 and 22 findings), eight of this
+amendment (15, 13, 13, 9, 8, 8, 10, then 6 design findings) and an on-device check. Each plan review found new races in
 the coordination the previous fixes had added, so the owner approved four cuts that give up rare
 cases instead of coordinating them. The sections below this one have been rewritten to match; where
 a sentence below still disagrees, this section wins.
@@ -122,7 +122,8 @@ today's offline start, unchanged here.
 A frame host that may ever save (not an empty-approval frame, Cut 3) asks for the Web Lock
 `econumo-app-save:<appId>` with `ifAvailable` when its frame is created; the decision is the moment
 the request's callback runs (with the lock or with `null`), not the request's promise, which
-settles only on release. Only the frame that got it may replace the data; the lock goes with the frame (unmount, tab
+settles only on release. A request that rejects before its callback, or whose callback has not run
+after 1.5 seconds, counts as not acquired: that frame never replaces data. Only the frame that got it may replace the data; the lock goes with the frame (unmount, tab
 closed). A frame that did not get it never replaces the data, even after the holder closes: its data
 may be older than the holder's last save. Without Web Locks no frame saves, and apps open online as
 today. A holder that becomes unable to save (stop value moved, wrong approval) cancels its queued
@@ -168,7 +169,9 @@ with; the approval that code names then stands in for `""` in its authorization,
 withdrawal (Cut 1); the next frame,
 created from a list that has the approval, does. A code answer naming an approval other than a
 non-empty one the frame was created with is not posted: the shell moves the app's stop key (the old
-approval's record becomes unusable here at once), removes the frame and fetches the list again.
+approval's record becomes unusable here at once), under the stop key rules (only while that approval
+is still the key's `access`), removes the frame and fetches the list again. `offline: true` does
+not gate a withdrawal: an app that dropped it may still withdraw what it saved.
 
 ### Cut 4: a fresh code before saving, after every drop
 
@@ -210,10 +213,17 @@ older value back, and sign-out removes both kinds for every app.
 - `econumo-app-repair:<appId>` = a random value, the **repair** generation. Repairs write only this
   key, so a repair can never carry an obsolete authority back over a concurrent authority change.
 
+**Every write of a stop key** is a short read, check and write under the Web Lock
+`econumo-app-authority:<appId>` (separate from the lifetime save lock), so two tabs never interleave
+them; each write states the authority it replaces and does nothing if the key no longer holds it
+(a delayed mutation answer applies only to the authority it concerns). Without Web Locks the store
+is off (as for saving, Cut 1) and only the sign-out removal, which needs no lock, runs.
+
 **The stop key**
 
-- Pinned at mounting acceptance only: the key is created if missing (from that entry) and the frame
-  notes it, never later. An authority change creates it when absent, so a revocation before any
+- Pinned at mounting acceptance only: the stop key and the repair key are created if missing (from
+  that entry) and the frame notes both, never later; a record stores both values it was written
+  under. An authority change creates it when absent, so a revocation before any
   mount on this device is recorded too. If it cannot be created (full storage), the frame still
   opens and signs in online from the live list, with saving off.
 - Moved, whether or not a record exists, only when the authority actually changes, the new `grant`
@@ -221,21 +231,26 @@ older value back, and sign-out removes both kinds for every app.
   nothing): by a permission, approval or manifest mutation's answer; uninstall; revoke; an applied
   list answer; an `authorize` refusal of the kinds the deletion table lists; a code naming another
   approval than the frame's, while the frame's approval is still the key's `access`; `save(null)`
-  (always moves `id`).
-- Negative evidence (an applied list answer or a refusal showing the app revoked, not approved, not
-  allowed here, or under another approval) is applied whenever it concerns the still-current
+  (always moves `id`). An operator approval materializing (first code, or the settings popup) moves
+  `access` and `grant` from `""` to that approval, under the lock and only while the key still
+  holds `""`; if another tab already wrote that approval, nothing moves.
+- Negative evidence (an applied list answer, a mutation answer or a refusal showing the app revoked,
+  not approved, not allowed here, under another approval, with `offline: false`, or with fewer
+  permissions or grants) is applied whenever it concerns the still-current
   session and the approval in the key's `access`, also when it arrives late or after a repair.
   Positive answers keep the stricter rule: a list answer is applied to an app only if its stop and
   repair values are unchanged since the request started, otherwise the list is fetched again.
 - A moved stop key ends string saving for that app and removes every frame of it that received
   `saved`, online or offline (offline with the notice, online with today's reload of the view),
-  except the frame whose `save(null)` moved it, and clears the app's launcher text (frame override
+  except the frame whose `save(null)` moved it when no other write came between (the lock tells), and clears the app's launcher text (frame override
   and the live list's) until the next applicable live answer. A frame that never received saved
   data keeps working until the next list answer decides. A key gone or unreadable counts as moved.
 
 **The repair key**
 
-- Moved by marking a row suspect (level 2, offline `failed`), before the mark's transaction starts,
+- Moved by marking a row suspect (level 2, offline `failed`, only from a frame whose session, stop
+  and repair values are still current, and only if the row is still the one it observed), before
+  the mark's transaction starts,
   and by a reset whose row deletion did not commit within 1.5 seconds (the reset then reports
   failure as in Cache reset). The mark's transaction is bounded at 1.5 seconds and never awaited by
   the automatic reopen.
@@ -338,9 +353,9 @@ that sends `save` also handles `init.online === false`. It stays `true` while th
 **Shell to app**: `{type: "online", online: boolean}` when that state changes after `init`.
 
 **App to shell**: `{type: "save", data: string}` replaces the saved data; `{type: "save", data:
-null}` deletes it. Accepted only from an app with `offline: true`. A string: only from the app's
-one saving frame, with a code delivered after the latest drop (a refusal does not count), so an app
-opened offline cannot overwrite, and only up to 1 MB of UTF-8 (Cuts 1 and 4). `null`: from any frame
+null}` deletes it. A string is accepted only from an app with `offline: true`. A string: only from the app's
+one saving frame, online, with a code delivered after the latest drop (a refusal does not count),
+so no app overwrites while offline, and only up to 1 MB of UTF-8 (Cuts 1 and 4). `null`: from any frame
 that ever received a code, under the rule of Cut 1, at once and not coalesced. Anything else is ignored.
 
 **App to shell**: `{type: "failed"}`: the app's code could not load or start, or its server answered
@@ -413,7 +428,7 @@ posted (Cut 1), never whether it was stored. `frame.init` still resolves once.
 - `AppManifest.Offline`, stored in the manifest copy already kept in `oauth_apps`. No migration.
 - `AppView` (`get-app-list`) gains `offline: boolean` and `approval: string`: the install's
   `approval_id` while it is approved, else `""`. An operator-preinstalled app has no row before its
-  first code, so it is `""` until then. `issue-app-code` therefore answers `approval` beside `code`,
+  first code or a settings change, so it is `""` until the approval is materialized. `issue-app-code` therefore answers `approval` beside `code`,
   from the same transaction. A code naming another approval than a non-empty one the frame was
 created with is not posted (Cut 3).
 - No new routes.
@@ -703,7 +718,7 @@ it lives in memory and goes with the frame. What its design has to settle:
 
 - **Storage.** The waiting writes must outlive the frame, so they go to Econumo like saved data, as
   a second opaque string with its own message. Not in `save`: that string is a copy which may be
-  dropped at any time, and an app opened offline may not replace it.
+  dropped at any time, and no app may replace it while offline.
 - **Deletion.** Waiting writes are the only copy of the user's work. Sign-out warns before deleting
   them, as it does for Econumo's own offline writes; the size and age limits of saved data must not
   drop them silently; Reset app says what would be lost.
