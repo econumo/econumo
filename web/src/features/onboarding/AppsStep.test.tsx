@@ -69,11 +69,13 @@ test('Install installs the app by id and marks it installed in place', async () 
   expect(screen.getByRole('button', { name: 'Install App b' })).toBeEnabled()
 })
 
-test('Install is disabled offline', async () => {
+test('Install, Skip and Continue are disabled offline', async () => {
   renderStep()
   await screen.findByText('App a')
   act(() => onlineManager.setOnline(false))
   expect(screen.getByRole('button', { name: 'Install App a' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Skip' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled()
 })
 
 test('Continue answers the step done and Skip skips it', async () => {

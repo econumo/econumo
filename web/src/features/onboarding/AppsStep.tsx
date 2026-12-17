@@ -68,10 +68,10 @@ export function AppsStep({ onDone, onSkip }: StepBodyProps) {
       </div>
       <p className="mt-2 text-sm text-muted-foreground">{t('onboarding.apps_step.later')}</p>
       <StepFooter>
-        <Button type="button" variant="ghost" disabled={answering || installing !== null} onClick={() => answer(onSkip)}>
+        <Button type="button" variant="ghost" disabled={!online || answering || installing !== null} onClick={() => answer(onSkip)}>
           {t('onboarding.skip')}
         </Button>
-        <Button type="button" disabled={answering || installing !== null} onClick={() => answer(onDone)}>
+        <Button type="button" disabled={!online || answering || installing !== null} onClick={() => answer(onDone)}>
           {t('onboarding.apps_step.continue')}
         </Button>
       </StepFooter>

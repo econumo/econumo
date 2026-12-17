@@ -684,7 +684,7 @@ navigation (single-pane vs sidebar).
       (one `apps/install-app` with the app's `id`) turns the row's button into "✓ Installed" in place,
       the app's launcher appears in the sidebar, and the step stays even when no app is left to
       install. Continue marks the step done, Skip skips it, both move on to the next step. Offline,
-      Install is disabled; a read-only account installs the same way. The step is absent with apps
+      Install, Skip and Continue are disabled; a read-only account installs the same way. The step is absent with apps
       off (also after it was answered), with no official app, when every official app is already
       installed (by the user or by `app:install`) or may not open on this server, and when the app
       list fails to load; Getting started still opens at once then, and a list that loads later
