@@ -1,13 +1,14 @@
-import { useCallback, useState, useSyncExternalStore } from 'react'
-import { useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { changesNothing, type AppDto, type AppPermissionChoice } from '@/api/dto/apps'
-import { queryKeys } from '@/app/queryKeys'
 import { Button } from '@/components/ui/button'
 import { useAccessState } from '@/features/user/queries'
 import { useOnline } from '@/hooks/useOnline'
 import { apiErrorMessage } from '@/lib/apiError'
 import { AppApproval, approvalIdentity, type AppApprovalFacts } from './AppApproval'
+import { authorityTick } from './appKeys'
+import { requestAppsRefetch, useListSettledSince } from './connectivity'
 import { appRefusalOf } from './errors'
 import { appPermissions, useAppApprove } from './queries'
 
@@ -21,13 +22,6 @@ function factsOf(app: AppDto): AppApprovalFacts {
     permissions: appPermissions(app),
     isGlobal: app.isGlobal,
   }
-}
-
-// invalidateQueries cancels a fetch already in flight, so the next fetch to
-// settle after the refusal is one started after it.
-function settledFetches(queryClient: QueryClient): number {
-  const list = queryClient.getQueryState(queryKeys.apps)
-  return list ? list.dataUpdateCount + list.errorUpdateCount : 0
 }
 
 export function ApproveAppPanel({
@@ -47,13 +41,9 @@ export function ApproveAppPanel({
   const online = useOnline()
   const { state } = useAccessState()
   const [sentFacts, setSentFacts] = useState<string | null>(null)
-  const [listAtRefusal, setListAtRefusal] = useState<{ errors: number; settled: number } | null>(null)
-  const subscribe = useCallback((onChange: () => void) => queryClient.getQueryCache().subscribe(onChange), [queryClient])
-  const listErrors = useSyncExternalStore(subscribe, () => {
-    const list = queryClient.getQueryState(queryKeys.apps)
-    return list?.status === 'error' ? list.errorUpdateCount : -1
-  })
-  const listSettled = useSyncExternalStore(subscribe, () => settledFetches(queryClient))
+  // The tick the refreshed facts must be requested after: the refusal, then each Try again.
+  const [awaitingSince, setAwaitingSince] = useState<number | null>(null)
+  const settled = useListSettledSince(queryClient, awaitingSince)
 
   const facts = factsOf(app)
   const refusal = approve.error ? appRefusalOf(approve.error) : null
@@ -62,10 +52,15 @@ export function ApproveAppPanel({
   // for the list refetched after the refusal. Whatever it brings, even the same
   // facts, is then what Allow submits.
   const showingSentFacts = changed && sentFacts === approvalIdentity(facts, '')
-  const awaitingFacts = showingSentFacts && !(listAtRefusal !== null && listSettled > listAtRefusal.settled)
+  const awaitingFacts = showingSentFacts && settled?.result !== 'success'
   // The refreshed facts may never come: then the wait ends in Try again, not a
   // forever-disabled Allow.
-  const listFailed = showingSentFacts && listAtRefusal !== null && listErrors > listAtRefusal.errors
+  const listFailed = showingSentFacts && settled?.result === 'error'
+
+  const refetchFacts = () => {
+    setAwaitingSince(authorityTick())
+    void requestAppsRefetch(queryClient)
+  }
   const gone = refusal === 'not_found' || refusal === 'not_installed'
   const error = refusal && !changed && !gone ? apiErrorMessage(approve.error) : null
 
@@ -81,8 +76,7 @@ export function ApproveAppPanel({
         onError: (err) => {
           const r = appRefusalOf(err)
           if (r === 'manifest_changed') {
-            setListAtRefusal({ errors: queryClient.getQueryState(queryKeys.apps)?.errorUpdateCount ?? 0, settled: settledFetches(queryClient) })
-            void queryClient.invalidateQueries({ queryKey: queryKeys.apps })
+            refetchFacts()
           } else if (r === 'not_found' || r === 'not_installed') {
             onGone()
           }
@@ -95,7 +89,7 @@ export function ApproveAppPanel({
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
         <p className="text-sm text-muted-foreground">{t('apps.page.listFailed')}</p>
-        <Button variant="outline" disabled={!online} onClick={() => void queryClient.refetchQueries({ queryKey: queryKeys.apps })}>
+        <Button variant="outline" disabled={!online} onClick={refetchFacts}>
           {t('apps.frame.retry')}
         </Button>
       </div>

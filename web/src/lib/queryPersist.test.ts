@@ -16,8 +16,29 @@ import { removeToken, setToken } from './storage'
 import { retireSession } from './retiredSession'
 import { expireSession } from '@/api/client'
 import { endAppsSession, installAppsSessionListener, uninstallAppsSessionListenerForTests } from '@/features/apps/session'
+import { installAnswerWatch, lastAppliedAnswer, listSessionOf, registerRestoredStamp } from '@/features/apps/listAnswer'
+import { appListOptions } from '@/features/apps/appListQuery'
+import { useAppInstall } from '@/features/apps/queries'
+import { ensureSessionHash, hashToken } from '@/features/apps/sessionHash'
+import { getAppList, installApp } from '@/api/apps'
+import type { AppDto } from '@/api/dto/apps'
+import { act, renderHook } from '@testing-library/react'
+import { QueryClientProvider } from '@tanstack/react-query'
+import { createElement, type ReactNode } from 'react'
 import { endAuditSession, installAuditSessionListener, uninstallAuditSessionListenerForTests } from '@/features/audit/session'
-import { STORE_TIMEOUT_MS, loadBuckets, putBuckets, putSnapshot, resetTransactionStoreForTests, storeBuster, tryLoadStored, type Bucket } from './transactionStore'
+import { STORE_TIMEOUT_MS, loadBuckets, putBuckets, putSnapshot, resetTransactionStoreForTests, storeBuster, storeEpoch, tryLoadStored, type Bucket } from './transactionStore'
+
+vi.mock('@/api/apps', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/api/apps')>()),
+  getAppList: vi.fn(),
+  installApp: vi.fn(),
+}))
+
+// A list fetched in a session (or restored under one) carries its stamp; only such a list is persisted.
+function stamped<T extends object[]>(list: T, session = 'session-hash'): T {
+  registerRestoredStamp(list as never, session)
+  return list
+}
 
 // nothing is persisted signed out
 function signedIn() {
@@ -443,10 +464,10 @@ it('never persists audit event queries', () => {
 describe('the apps list in the persisted snapshot', () => {
   const bigLogo = 'data:image/png;base64,' + 'A'.repeat(87_000)
   const smallLogo = 'data:image/png;base64,AAAA'
-  const apps = [
+  const apps = stamped([
     { id: 'a1', name: 'Big', logo: bigLogo, hasNotifications: true },
     { id: 'a2', name: 'Small', logo: smallLogo, hasNotifications: true },
-  ]
+  ])
 
   beforeEach(() => {
     localStorage.clear()
@@ -619,7 +640,7 @@ describe('another tab signing in as another user', () => {
   function fillWithA(queryClient: QueryClient) {
     queryClient.setQueryData(['user'], fixtureUser)
     queryClient.setQueryData(['accounts'], fixtureAccounts)
-    queryClient.setQueryData(['apps'], [{ id: 'app1', name: 'App', logo: '', hasNotifications: false }])
+    queryClient.setQueryData(['apps'], stamped([{ id: 'app1', name: 'App', logo: '', hasNotifications: false }]))
     queryClient.setQueryData(['auditEvents', 'all'], { items: [] })
   }
 
@@ -1137,7 +1158,7 @@ describe('a snapshot larger than the storage allows', () => {
 
   it('keeps the apps list of the session it was queued under', async () => {
     const client = new QueryClient()
-    client.setQueryData(['apps'], [{ id: 'a1', name: 'Checklists', logo: '', hasNotifications: false }])
+    client.setQueryData(['apps'], stamped([{ id: 'a1', name: 'Checklists', logo: '', hasNotifications: false }]))
     client.setQueryData(['payees'], Array.from({ length: 2_000 }, (_, i) => ({ id: 'p' + i, name: 'Corner Coffee and Bakery' })))
     await persist(client)
     await waitFor(() => expect(stored()).not.toBeNull())
@@ -1193,5 +1214,188 @@ describe('a snapshot larger than the storage allows', () => {
     await persist(client)
     await waitFor(() => expect(warn).toHaveBeenCalledTimes(1))
     expect(setItem.mock.calls.filter((call: unknown[]) => call[0] === QUERY_CACHE_KEY)).toHaveLength(1)
+  })
+})
+
+describe('the kept app list', () => {
+  const TOKEN = 'eco_ses_kept'
+  const app: AppDto = {
+    id: 'a1', name: 'Checklists', description: '', logo: '', icon: 'checklist', origin: 'https://checklists.example.test', page: '/', website: '',
+    permissions: ['read'], granted: ['read'], launcherText: 'Two open', isGlobal: true, isInstalled: true, isApproved: true,
+    approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true, status: true }, hasNotifications: true,
+    offline: true, approval: 'appr-1',
+  }
+  const added: AppDto = { ...app, id: 'b2', name: 'Meals', origin: 'https://meals.example.test' }
+  type Entry = { queryKey: unknown[]; econumoSession?: string; state: { data: AppDto[]; status: string } }
+  type Stored = { clientState: { queries: Entry[] } }
+  const appsEntry = (stored: Stored | undefined | null) => stored?.clientState.queries.find((q) => q.queryKey[0] === 'apps')
+  const local = () => JSON.parse(localStorage.getItem(QUERY_CACHE_KEY) ?? 'null') as Stored | null
+  const copy = async () => (await tryLoadStored())?.snapshot as Stored | undefined
+  let session = ''
+
+  beforeEach(async () => {
+    localStorage.clear()
+    window.econumoConfig = { APPS: true, MCP_URL: `${window.location.origin}/mcp` }
+    globalThis.indexedDB = new IDBFactory()
+    resetDbForTests()
+    resetTransactionStoreForTests()
+    localStorage.setItem('token', TOKEN)
+    localStorage.setItem('sessionUserId', fixtureUser.id)
+    session = (await ensureSessionHash())!
+    expect(session).toBe(await hashToken(TOKEN))
+    vi.mocked(getAppList).mockReset().mockResolvedValue([app])
+  })
+
+  async function startClient() {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    installAnswerWatch(queryClient)
+    const options = createPersistOptions({ throttleTime: 0 })
+    await persistQueryClientRestore({ queryClient, ...options })
+    const stop = persistQueryClientSubscribe({ queryClient, ...options })
+    return { queryClient, stop }
+  }
+
+  async function fetchList(queryClient: QueryClient) {
+    await act(() => queryClient.fetchQuery({ ...appListOptions(queryClient), staleTime: 0 }))
+  }
+
+  it('the stored apps entry carries econumoSession captured at enqueue and no launcherText, in both stores, and no token', async () => {
+    const { queryClient, stop } = await startClient()
+    try {
+      queryClient.setQueryData(['user'], fixtureUser)
+      await fetchList(queryClient)
+      await waitFor(() => expect(appsEntry(local())).toBeDefined())
+      await waitFor(async () => expect(appsEntry(await copy())).toBeDefined())
+      for (const stored of [local(), await copy()]) {
+        const entry = appsEntry(stored)!
+        expect(entry.econumoSession).toBe(session)
+        expect(entry.state.data.map((a) => a.name)).toEqual(['Checklists'])
+        expect('launcherText' in entry.state.data[0]).toBe(false)
+        expect(entry.state.data[0].hasNotifications).toBe(false)
+        expect(JSON.stringify(stored)).not.toContain(TOKEN)
+      }
+    } finally {
+      stop()
+    }
+  })
+
+  it('restore drops an apps entry whose stamp is missing or another session\'s', async () => {
+    for (const stamp of [undefined, 'another-session', session]) {
+      const queries = [
+        { queryKey: ['user'], queryHash: hashKey(['user']), state: { data: fixtureUser, status: 'success', dataUpdatedAt: Date.now() } },
+        { queryKey: ['apps'], queryHash: hashKey(['apps']), econumoSession: stamp, state: { data: [app], status: 'success', dataUpdatedAt: Date.now() } },
+      ]
+      localStorage.setItem(QUERY_CACHE_KEY, JSON.stringify({ buster: createPersistOptions().buster, timestamp: Date.now(), owner: fixtureUser.id, clientState: { queries, mutations: [] } }))
+      const restored = await createPersistOptions().persister.restoreClient()
+      const apps = restored?.clientState.queries.find((q) => q.queryKey[0] === 'apps')
+      if (stamp === session) {
+        expect(listSessionOf(apps!.state.data as AppDto[])).toBe(session)
+      } else {
+        expect(apps).toBeUndefined()
+        expect(restored?.clientState.queries.map((q) => q.queryKey[0])).toEqual(['user'])
+      }
+    }
+  })
+
+  it('restore filters the apps entry after choosing the IndexedDB copy over a cut-down snapshot', async () => {
+    const entry = (stamp: string) => ({ queryKey: ['apps'], queryHash: hashKey(['apps']), econumoSession: stamp, state: { data: [app], status: 'success', dataUpdatedAt: 1 } })
+    const user = { queryKey: ['user'], queryHash: hashKey(['user']), state: { data: fixtureUser, status: 'success', dataUpdatedAt: 1 } }
+    const buster = createPersistOptions().buster
+    const now = Date.now()
+    localStorage.setItem(QUERY_CACHE_KEY, JSON.stringify({ buster, timestamp: now - 10, owner: fixtureUser.id, truncated: true, clientState: { queries: [user], mutations: [] } }))
+    await putSnapshot(fixtureUser.id, { buster, timestamp: now, owner: fixtureUser.id, clientState: { queries: [user, entry('another-session')], mutations: [] } } as never, storeEpoch())
+    let restored = await createPersistOptions().persister.restoreClient()
+    expect(restored?.clientState.queries.map((q) => q.queryKey[0])).toEqual(['user'])
+    await putSnapshot(fixtureUser.id, { buster, timestamp: now, owner: fixtureUser.id, clientState: { queries: [user, entry(session)], mutations: [] } } as never, storeEpoch())
+    restored = await createPersistOptions().persister.restoreClient()
+    expect(restored?.clientState.queries.map((q) => q.queryKey[0])).toEqual(['user', 'apps'])
+  })
+
+  it('a restored list never yields lastAppliedAnswer, and in a new client the launcher shows the app', async () => {
+    const first = await startClient()
+    first.queryClient.setQueryData(['user'], fixtureUser)
+    await fetchList(first.queryClient)
+    await waitFor(() => expect(appsEntry(local())).toBeDefined())
+    first.stop()
+
+    vi.mocked(getAppList).mockReturnValue(new Promise(() => {}))
+    const second = await startClient()
+    try {
+      const restored = second.queryClient.getQueryData<AppDto[]>(['apps'])
+      expect(restored?.map((a) => a.name)).toEqual(['Checklists'])
+      expect(restored?.[0].hasNotifications).toBe(false)
+      expect(listSessionOf(restored)).toBe(session)
+      expect(lastAppliedAnswer(second.queryClient)).toBeNull()
+    } finally {
+      second.stop()
+    }
+  })
+
+  it('restore, an unrelated cache update persists, restore again: the launcher list survives', async () => {
+    const first = await startClient()
+    first.queryClient.setQueryData(['user'], fixtureUser)
+    await fetchList(first.queryClient)
+    await waitFor(() => expect(appsEntry(local())).toBeDefined())
+    first.stop()
+
+    const second = await startClient()
+    second.queryClient.setQueryData(['accounts'], fixtureAccounts)
+    await waitFor(() => expect(local()?.clientState.queries.map((q) => q.queryKey[0])).toContain('accounts'))
+    expect(appsEntry(local())?.econumoSession).toBe(session)
+    second.stop()
+
+    const third = await startClient()
+    try {
+      expect(third.queryClient.getQueryData<AppDto[]>(['apps'])?.map((a) => a.id)).toEqual(['a1'])
+    } finally {
+      third.stop()
+    }
+  })
+
+  it('mutation, failed refetch, persist, restart: the list is restored', async () => {
+    const first = await startClient()
+    first.queryClient.setQueryData(['user'], fixtureUser)
+    await fetchList(first.queryClient)
+    vi.mocked(installApp).mockResolvedValue(added)
+    vi.mocked(getAppList).mockRejectedValue(new AxiosError('Server Error', 'ERR_BAD_RESPONSE', undefined, undefined, { status: 500 } as AxiosResponse))
+    const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client: first.queryClient }, children)
+    const { result } = renderHook(() => useAppInstall(), { wrapper })
+    await act(() => result.current.mutateAsync({ id: added.id }))
+    await act(() => first.queryClient.refetchQueries({ queryKey: ['apps'], type: 'all' }))
+    expect(first.queryClient.getQueryState(['apps'])?.status).toBe('error')
+    await waitFor(() => expect(appsEntry(local())?.state.data.map((a) => a.id)).toEqual(['a1', 'b2']))
+    first.stop()
+
+    const second = await startClient()
+    try {
+      expect(second.queryClient.getQueryData<AppDto[]>(['apps'])?.map((a) => a.id)).toEqual(['a1', 'b2'])
+    } finally {
+      second.stop()
+    }
+  })
+
+  it('a successful list, then a poll failing while retried and failing for good: both snapshots hold the list, no Authorization header, no error', async () => {
+    const { queryClient, stop } = await startClient()
+    try {
+      queryClient.setQueryData(['user'], fixtureUser)
+      await fetchList(queryClient)
+      const failure = new AxiosError('Network Error', 'ERR_NETWORK', { headers: { Authorization: `Bearer ${TOKEN}` } } as never)
+      vi.mocked(getAppList).mockRejectedValue(failure)
+      queryClient.setQueryDefaults(['apps'], { retry: 1, retryDelay: 20 })
+      void queryClient.refetchQueries({ queryKey: ['apps'] })
+      await waitFor(() => expect(queryClient.getQueryState(['apps'])?.fetchFailureCount).toBe(1))
+      await waitFor(() => expect(appsEntry(local())).toBeDefined())
+      await waitFor(() => expect(queryClient.getQueryState(['apps'])?.status).toBe('error'))
+      await new Promise((r) => setTimeout(r, 20))
+      await waitFor(async () => expect(appsEntry(await copy())?.state.status).toBe('success'))
+      for (const stored of [local(), await copy()]) {
+        expect(appsEntry(stored)?.state.status).toBe('success')
+        expect(appsEntry(stored)?.state.data.map((a) => a.id)).toEqual(['a1'])
+        expect(JSON.stringify(stored)).not.toContain(TOKEN)
+        expect(JSON.stringify(stored)).not.toContain('Authorization')
+      }
+    } finally {
+      stop()
+    }
   })
 })

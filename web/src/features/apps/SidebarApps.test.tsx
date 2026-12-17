@@ -6,6 +6,7 @@ import { getAppList } from '@/api/apps'
 import type { AppDto } from '@/api/dto/apps'
 import { useSidebarStore } from '@/app/uiStore'
 import { removeToken, setToken } from '@/lib/storage'
+import { listRecovery, recoveryActive } from './connectivity'
 import { resetLauncherOverrides, setLauncherOverride } from './launcherStore'
 import { endAppsSession } from './queries'
 import { installAppsSessionListener, uninstallAppsSessionListenerForTests } from './session'
@@ -373,6 +374,30 @@ describe('the notification dot', () => {
     expect(screen.queryByTestId('app-dot')).toBeNull()
     expect(button).not.toHaveAttribute('aria-describedby')
     expect(screen.getByRole('button', { name: 'Notes' })).toBe(button)
+  })
+
+  test('while an app view owns the list\'s recovery, the launcher\'s poll and reconnect start no request of their own', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    vi.mocked(getAppList).mockResolvedValue([notes()])
+    const { client } = renderKind('row')
+    await screen.findByRole('button', { name: 'Notes' })
+    const release = listRecovery(client).retain('a1')
+    onTestFinished(release)
+    vi.mocked(getAppList).mockClear().mockRejectedValue(new Error('down'))
+    act(() => onlineManager.setOnline(false))
+    act(() => onlineManager.setOnline(true))
+    expect(recoveryActive(client)).toBe(true)
+    await act(() => vi.advanceTimersByTimeAsync(4_900))
+    expect(getAppList).not.toHaveBeenCalled()
+    await act(() => vi.advanceTimersByTimeAsync(100))
+    expect(getAppList).toHaveBeenCalledTimes(1)
+    await act(() => vi.advanceTimersByTimeAsync(60_000))
+    // the schedule's 10 s and 20 s points, nothing from the minute poll
+    expect(getAppList).toHaveBeenCalledTimes(3)
+    expect(screen.getByRole('button', { name: 'Notes' })).toBeInTheDocument()
   })
 
   test('no dot before the list was fetched after mount', async () => {

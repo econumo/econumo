@@ -31,6 +31,8 @@ import {
   useResetApp,
 } from './queries'
 import { isResetOwed, resetCodeResetForTests } from './codeReset'
+import { useConnectedApps, useRevokeConnectedApp } from '@/features/authserver/queries'
+import { dropSerial, LIST_ATTEMPT_TIMEOUT_MS } from './connectivity'
 
 vi.mock('@/lib/metrics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/metrics')>()),
@@ -157,12 +159,12 @@ test('a failure that lands after sign-out is a SessionChangedError and is not re
   expect(calls).toBe(1)
 })
 
-test('useApp with fresh refetches on mount over a cached list and finds the app', async () => {
+test('useApp with freshAfter refetches on mount over a cached list and finds the app', async () => {
   let calls = 0
   server.use(http.get('*/api/v1/apps/get-app-list', () => { calls++; return ok([app]) }))
   const { queryClient, wrapper } = makeWrapper()
   queryClient.setQueryData(['apps'], [{ ...app, isApproved: false }])
-  const { result } = renderHook(() => useApp(app.id, { fresh: true }), { wrapper })
+  const { result } = renderHook(() => useApp(app.id, { freshAfter: 0 }), { wrapper })
   expect(result.current.app?.isApproved).toBe(false)
   expect(result.current.query.isFetchedAfterMount).toBe(false)
   await waitFor(() => expect(result.current.query.isFetchedAfterMount).toBe(true))
@@ -1327,5 +1329,85 @@ describe('useSetAppNotify', () => {
     result.current.mutate({ id: app.id, permissions: asks, send: true, dot: false, status: true })
     await waitFor(() => expect(result.current.isError).toBe(true))
     expect(calls).toEqual([])
+  })
+})
+
+describe('a server that hangs', () => {
+  // Honours the abort, as a real server connection does.
+  const hang = ({ request }: { request: Request }) => new Promise<Response>((resolve) => {
+    request.signal.addEventListener('abort', () => resolve(HttpResponse.error()))
+  })
+
+  afterEach(() => vi.useRealTimers())
+
+  test.each(['install', 'uninstall', 'revoke'] as const)('a pending %s awaiting its invalidations settles within 15 s', async (kind) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    server.use(
+      http.get('*/api/v1/apps/get-app-list', hang),
+      http.get('*/api/v1/apps/get-app-notification-list', hang),
+      http.get('*/api/v1/authserver/get-connected-app-list', hang),
+      http.post('*/api/v1/apps/install-app', () => ok(app)),
+      http.post('*/api/v1/apps/uninstall-app', () => ok({ appId: app.id, approval: 'appr-1' })),
+      http.post('*/api/v1/authserver/revoke-connected-app', () => ok({ appId: app.id, approval: 'appr-1' })),
+    )
+    const { wrapper } = makeWrapper()
+    const { result } = renderHook(() => {
+      useAppList()
+      useAppNotificationList()
+      useConnectedApps()
+      return { install: useAppInstall(), uninstall: useAppUninstall(), revoke: useRevokeConnectedApp() }
+    }, { wrapper })
+    act(() => {
+      if (kind === 'install') {
+        result.current.install.mutate({ id: app.id })
+      } else if (kind === 'uninstall') {
+        result.current.uninstall.mutate({ id: app.id, isGlobal: false })
+      } else {
+        result.current.revoke.mutate(app.id)
+      }
+    })
+    await act(() => vi.advanceTimersByTimeAsync(1_000))
+    expect(result.current[kind].isPending).toBe(true)
+    await act(() => vi.advanceTimersByTimeAsync(14_000))
+    await waitFor(() => expect(result.current[kind].isSuccess).toBe(true))
+  })
+
+  test('appsRetry stays finite: an attempt aborted at 15 s is retried twice, then the list fails', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    let calls = 0
+    server.use(http.get('*/api/v1/apps/get-app-list', (info) => {
+      calls++
+      return hang(info)
+    }))
+    const { queryClient, wrapper } = makeWrapper()
+    queryClient.setQueryDefaults(['apps'], { retryDelay: 0 })
+    renderHook(() => useAppList(), { wrapper })
+    for (let i = 0; i < 3; i++) {
+      await act(() => vi.advanceTimersByTimeAsync(LIST_ATTEMPT_TIMEOUT_MS))
+    }
+    await waitFor(() => expect(queryClient.getQueryState(['apps'])?.status).toBe('error'))
+    expect(calls).toBe(3)
+  })
+
+  test('a received answer is processed even when the query is cancelled', async () => {
+    let aborted = false
+    let release: () => void = () => {}
+    server.use(http.get('*/api/v1/apps/get-app-list', async ({ request }) => {
+      await new Promise<void>((resolve) => { release = resolve })
+      aborted = request.signal.aborted
+      return ok([app])
+    }))
+    const { queryClient, wrapper } = makeWrapper()
+    renderHook(() => useAppList(), { wrapper })
+    await waitFor(() => expect(queryClient.getQueryState(['apps'])?.fetchStatus).toBe('fetching'))
+    await new Promise((r) => setTimeout(r, 20))
+    const drops = dropSerial()
+    await act(() => queryClient.cancelQueries({ queryKey: ['apps'] }))
+    release()
+    await new Promise((r) => setTimeout(r, 50))
+    // the transport is not the query's signal: the answer arrived, and counts as a response
+    expect(aborted).toBe(false)
+    expect(dropSerial()).toBe(drops)
+    expect(queryClient.getQueryData(['apps'])).toBeUndefined()
   })
 })

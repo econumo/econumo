@@ -189,7 +189,11 @@ describe('useDay0', () => {
     await act(async () => {
       await expect(result.current.saveCategories(cats)).rejects.toBeTruthy()
     })
-    expect(invalidate).toHaveBeenCalledWith()
+    expect(invalidate).toHaveBeenCalledWith({ predicate: expect.any(Function) })
+    // every query but the app list during its recovery, which the recovery schedule alone fetches
+    const { predicate } = invalidate.mock.calls.at(-1)![0] as { predicate: (q: unknown) => boolean }
+    expect(predicate({ queryKey: ['accounts'] })).toBe(true)
+    expect(predicate({ queryKey: ['apps'] })).toBe(true)
   })
 
   it('a refused save keeps the key: the server releases a refused key', async () => {

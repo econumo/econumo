@@ -18,8 +18,8 @@ interface Envelope<T> {
   data: T
 }
 
-export async function getAppList(): Promise<AppDto[]> {
-  const response = await api.get<Envelope<AppDto[]>>(apiUrl('/api/v1/apps/get-app-list'))
+export async function getAppList(opts: { timeout: number; signal: AbortSignal }): Promise<AppDto[]> {
+  const response = await api.get<Envelope<AppDto[]>>(apiUrl('/api/v1/apps/get-app-list'), { timeout: opts.timeout, signal: opts.signal })
   return response.data.data
 }
 

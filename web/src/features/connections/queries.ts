@@ -4,6 +4,7 @@ import type { ConnectionDto } from '@/api/dto/connection'
 import type { Id } from '@/api/types'
 import { queryKeys, TEN_MINUTES } from '@/app/queryKeys'
 import { METRICS, trackEvent } from '@/lib/metrics'
+import { notAppsDuringRecovery } from '@/features/apps/connectivity'
 
 // poll matches Vue's 5s setInterval on the Connections page; other callers read the cache
 export function useConnections(options: { poll?: boolean; enabled?: boolean } = {}) {
@@ -42,7 +43,7 @@ export function useDeleteConnection() {
     onSuccess: (_data, userId) => {
       queryClient.setQueryData<ConnectionDto[]>(queryKeys.connections, (old) => old?.filter((c) => c.user.id !== userId))
       // the server revoked shared access both ways; refetch everything (Vue: syncStore.fetchAll)
-      void queryClient.invalidateQueries()
+      void queryClient.invalidateQueries({ predicate: notAppsDuringRecovery(queryClient) })
       trackEvent(METRICS.CONNECTION_DELETE)
     },
   })

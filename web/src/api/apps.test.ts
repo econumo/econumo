@@ -80,7 +80,7 @@ test('each function calls its exact method and path and unwraps data', async () 
     http.post('*/api/v1/apps/set-app-order', record(seen, {})),
     http.post('*/api/v1/apps/set-app-permissions', record(seen, app)),
   )
-  expect(await getAppList()).toEqual([app])
+  expect(await getAppList({ timeout: 15_000, signal: new AbortController().signal })).toEqual([app])
   expect(await previewApp('notes.example.test')).toEqual(preview)
   expect(await installApp({ url: app.origin, permissions: ['read', 'notifications'], grant: ['notifications'] })).toEqual(app)
   expect(await updateApp(app.id)).toEqual(app)

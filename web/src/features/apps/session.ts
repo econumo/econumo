@@ -3,6 +3,7 @@ import { queryKeys } from '@/app/queryKeys'
 import { isSessionChange } from '@/lib/sessionSnapshot'
 import { getSessionUserId, getToken } from '@/lib/storage'
 import { resetLauncherOverrides } from './launcherStore'
+import { clearAppliedAnswer } from './listAnswer'
 import { dropQueuedPersistedApps } from './persist'
 
 export interface AppSession {
@@ -24,6 +25,7 @@ export function endAppsSession(client: QueryClient): void {
   void client.cancelQueries({ queryKey: queryKeys.appNotifications })
   client.removeQueries({ queryKey: queryKeys.appNotifications })
   dropQueuedPersistedApps()
+  clearAppliedAnswer(client)
   resetLauncherOverrides()
 }
 

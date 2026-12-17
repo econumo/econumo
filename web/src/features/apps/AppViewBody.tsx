@@ -1,4 +1,5 @@
 import { useState, type JSX, type ReactNode } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import type { AppPermission } from '@/api/dto/apps'
 import { CoinLoader } from '@/components/CoinLoader'
@@ -8,6 +9,7 @@ import { useOnline } from '@/hooks/useOnline'
 import { apiErrorMessage } from '@/lib/apiError'
 import { AppFrameHost, type AppFrameHostProps } from './AppFrameHost'
 import { ApproveAppPanel } from './ApproveAppPanel'
+import { requestAppsRefetch, useListSettledSince } from './connectivity'
 import { isShellOrigin, shellOrigins } from './protocol'
 import { useAppInstall } from './queries'
 import { appFrameKey, type AppView } from './useAppView'
@@ -35,7 +37,9 @@ export function AppViewBody({ view, path, onAppRoute, routeSync, onNotNow, offli
   const online = useOnline()
   const readonly = useAccessState().state === 'readonly'
   const install = useAppInstall()
-  const { query, available, fresh, listError, listFetching, forcedApproval, notForServer, gone, counts } = view
+  const { available, fresh, listError, listFetching, forcedApproval, notForServer, gone } = view
+  const queryClient = useQueryClient()
+  const goneSettled = useListSettledSince(queryClient, gone)
   const app = view.app && frozenGranted !== null ? { ...view.app, granted: frozenGranted } : view.app
   // A frame mounted online stays through a connectivity blip, under the
   // notice: unmounting it would lose the app's state.
@@ -72,7 +76,7 @@ export function AppViewBody({ view, path, onAppRoute, routeSync, onNotNow, offli
     // last good list: a network blip must not close the app in use.
     return (
       <AppNotice text={t('apps.page.listFailed')}>
-        <Button variant="outline" disabled={listFetching} onClick={() => void query.refetch()}>{t('apps.frame.retry')}</Button>
+        <Button variant="outline" disabled={listFetching} onClick={() => void requestAppsRefetch(queryClient)}>{t('apps.frame.retry')}</Button>
       </AppNotice>
     )
   }
@@ -110,7 +114,7 @@ export function AppViewBody({ view, path, onAppRoute, routeSync, onNotNow, offli
   if (gone !== null) {
     // The server said the app is gone but the refreshed list still shows it:
     // remounting on its own would loop, so the user decides.
-    const settled = counts.data > gone.data || counts.error > gone.error
+    const settled = goneSettled !== null
     return settled ? (
       <AppNotice text={t('apps.frame.failed')}>
         <Button variant="outline" onClick={view.retryGone}>{t('apps.frame.retry')}</Button>

@@ -1,28 +1,20 @@
 import { useEffect, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { useIsRestoring, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useIsRestoring, useQueryClient } from '@tanstack/react-query'
 import type { AppDto } from '@/api/dto/apps'
-import { queryKeys } from '@/app/queryKeys'
 import { appsAvailable } from '@/lib/config'
 import { onBeforeAppLockReload } from '@/features/appLock/lockStore'
 import { getSessionUserId, getToken } from '@/lib/storage'
 import type { AnsweredQueryResult } from './answers'
 import type { AppFrameHostProps } from './AppFrameHost'
+import { authorityTick } from './appKeys'
+import { requestAppsRefetch } from './connectivity'
+import { freshSince, useAnswerSerial } from './listAnswer'
 import { isShellOrigin, shellOrigins } from './protocol'
 import { appGranted, appPermissions, useApp } from './queries'
 import { useSessionSnapshot } from '@/lib/sessionSnapshot'
 
 type PageRefusal = Parameters<AppFrameHostProps['onRefusal']>[0]
-
-interface ListCounts {
-  data: number
-  error: number
-}
-
-function listCounts(queryClient: QueryClient): ListCounts {
-  const state = queryClient.getQueryState(queryKeys.apps)
-  return { data: state?.dataUpdateCount ?? 0, error: state?.errorUpdateCount ?? 0 }
-}
 
 export interface AppView {
   query: AnsweredQueryResult<AppDto[]>
@@ -39,8 +31,8 @@ export interface AppView {
   forcedApproval: boolean
   // The server refused the app here: its manifest lists other Econumo servers.
   notForServer: boolean
-  gone: ListCounts | null
-  counts: ListCounts
+  // The tick of the server's "gone": the list fetches settled after it decide.
+  gone: number | null
   onRefusal: (refusal: PageRefusal) => void
   clearRefusals: () => void
   refetchApps: () => void
@@ -52,13 +44,13 @@ export interface AppView {
 export function useAppView(appId: string): AppView {
   const queryClient = useQueryClient()
   const restoring = useIsRestoring()
-  const { query, app } = useApp(appId, { fresh: true })
   const [mounted] = useState(() => ({
-    at: Date.now(),
-    dataCount: listCounts(queryClient).data,
+    tick: authorityTick(),
     token: getToken(),
     userId: getSessionUserId(),
   }))
+  const { query, app } = useApp(appId, { freshAfter: mounted.tick })
+  useAnswerSerial(queryClient)
   const session = useSessionSnapshot()
   const [sessionChanged, setSessionChanged] = useState(false)
   const differs = session.token !== mounted.token
@@ -69,19 +61,18 @@ export function useAppView(appId: string): AppView {
   const [reloading, setReloading] = useState(false)
   useEffect(() => onBeforeAppLockReload(() => flushSync(() => setReloading(true))), [])
   const [forcedApproval, setForcedApproval] = useState(false)
-  const [gone, setGone] = useState<ListCounts | null>(null)
+  const [gone, setGone] = useState<number | null>(null)
   const [notForServer, setNotForServer] = useState(false)
 
   // Read up front, on every render, so the query tracks them: a refetch that
-  // returns identical data, or one that fails while the list is already in
-  // error (only isFetching moves), must still re-render the page.
-  const { dataUpdatedAt, isFetchedAfterMount, isError, isFetching } = query
-  const counts = listCounts(queryClient)
+  // fails while the list is already in error (only isFetching moves) must still
+  // re-render the page.
+  const { isError, isFetching } = query
   // A cached or restored list carries isApproved from an earlier session state:
-  // only a response that landed after this mount may start a frame. A restored
-  // snapshot brings its own update counts, so its old timestamp gives it away.
-  const fresh = !restoring && isFetchedAfterMount && counts.data > mounted.dataCount && dataUpdatedAt >= mounted.at
-  const refetchApps = () => void queryClient.invalidateQueries({ queryKey: queryKeys.apps })
+  // only an answer to a request started after this mount may start a frame;
+  // setQueryData and a restored list carry none.
+  const fresh = !restoring && freshSince(queryClient, mounted.tick)
+  const refetchApps = () => void requestAppsRefetch(queryClient)
 
   return {
     query,
@@ -95,14 +86,13 @@ export function useAppView(appId: string): AppView {
     forcedApproval,
     notForServer,
     gone,
-    counts,
     onRefusal: (refusal) => {
       if (refusal === 'not_approved' || refusal === 'manifest_changed') {
         setForcedApproval(true)
       } else if (refusal === 'not_for_server') {
         setNotForServer(true)
       } else {
-        setGone(listCounts(queryClient))
+        setGone(authorityTick())
       }
       refetchApps()
     },

@@ -10,6 +10,7 @@ import { getSessionUserId } from '@/lib/storage'
 import { refreshServiceWorkerCache } from '@/lib/serviceWorker'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { requestFullReload } from './revisionTracking'
+import { notAppsDuringRecovery } from '@/features/apps/connectivity'
 
 export type FullReloadSource = 'sync_button' | 'settings'
 
@@ -83,7 +84,7 @@ export function useFullReload(): (source: FullReloadSource) => Promise<void> {
       // write-through of the rows being replaced lands after the mark.
       requestFullReload()
       await markForReload(queryClient.getQueryData<CurrentUserDto>(queryKeys.user)?.id ?? getSessionUserId())
-      void queryClient.invalidateQueries()
+      void queryClient.invalidateQueries({ predicate: notAppsDuringRecovery(queryClient) })
       // the app files the service worker keeps for offline starts go too
       await Promise.all([settled(queryClient), refreshServiceWorkerCache().catch(() => {})])
     } finally {

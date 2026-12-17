@@ -60,6 +60,7 @@ import { useAddTransactionLink } from '@/features/transactions/useAddTransaction
 import { recordPathname } from '@/lib/navigation'
 import { usePushHealth } from '@/features/notifications/push/usePushHealth'
 import { useDesktopStartEvent } from '@/features/desktop/useDesktopStartEvent'
+import { notAppsDuringRecovery } from '@/features/apps/connectivity'
 
 function useIsFullyLoaded() {
   const queries = [
@@ -166,7 +167,7 @@ export function ApplicationLayout() {
   const fullReload = useFullReload()
   const syncPress = useLongPress({
     onClick: () => {
-      void queryClient.invalidateQueries()
+      void queryClient.invalidateQueries({ predicate: notAppsDuringRecovery(queryClient) })
       void syncPullSourcesIfDue(queryClient).then((totals) => {
         const msg = totals && sidebarSyncToast(t, totals)
         if (msg) {

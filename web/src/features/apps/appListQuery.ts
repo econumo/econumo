@@ -1,0 +1,85 @@
+import { isAxiosError } from 'axios'
+import type { QueryClient } from '@tanstack/react-query'
+import * as appsApi from '@/api/apps'
+import type { AppDto } from '@/api/dto/apps'
+import { queryKeys } from '@/app/queryKeys'
+import { appsAvailable } from '@/lib/config'
+import { getToken, hasToken } from '@/lib/storage'
+import { beginListAttempt, endListAttempt, LIST_ATTEMPT_TIMEOUT_MS, listRecovery, recoveryActive, replayCacheEdits, waitForPermit } from './connectivity'
+import { SessionChangedError } from './errors'
+import { attachAnswer, installAnswerWatch, markErrorStart, startListRequest, type ListAnswer } from './listAnswer'
+import { ensureSessionHash } from './sessionHash'
+
+export const APPS_REFETCH_MS = 60_000
+
+export class ListAttemptTimeoutError extends Error {
+  constructor() {
+    super('The app list did not answer in time')
+  }
+}
+
+// The app-wide policy retries network errors forever; the list's Retry must be reachable.
+export function appsRetry(failureCount: number, err: Error): boolean {
+  return !(err instanceof SessionChangedError) && failureCount < 2
+}
+
+// The transport has its own abort for the 15 s limit, apart from the query's signal: a fetch
+// the query cancels still receives its answer (an answer carries evidence even unapplied).
+function sendWithLimit(): Promise<AppDto[]> {
+  const controller = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const limit = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      controller.abort()
+      reject(new ListAttemptTimeoutError())
+    }, LIST_ATTEMPT_TIMEOUT_MS)
+  })
+  return Promise.race([appsApi.getAppList({ timeout: LIST_ATTEMPT_TIMEOUT_MS, signal: controller.signal }), limit]).finally(() => clearTimeout(timer))
+}
+
+async function request(client: QueryClient): Promise<AppDto[]> {
+  const start = startListRequest(client)
+  const attempt = beginListAttempt(client, start.tick)
+  const session = ensureSessionHash()
+  let gotResponse = false
+  try {
+    const raw = await sendWithLimit()
+    gotResponse = true
+    const hash = await session
+    if (getToken() !== start.token) {
+      throw new SessionChangedError()
+    }
+    const entries = new Map(raw.map((app) => [app.id, Object.freeze({ ...app })]))
+    // The query function owns the array it returns: its answer is keyed by it.
+    const list = replayCacheEdits(client, start.tick, [...raw])
+    const answer: ListAnswer = { session: hash, token: start.token, receivedAt: Date.now(), start, entries, results: null, ownMoves: new Map() }
+    attachAnswer(list, answer)
+    return list
+  } catch (err) {
+    gotResponse ||= isAxiosError(err) && err.response !== undefined
+    const failure = getToken() !== start.token && !(err instanceof SessionChangedError) ? new SessionChangedError() : err
+    markErrorStart(failure, start.tick)
+    throw failure
+  } finally {
+    endListAttempt(client, attempt, gotResponse)
+  }
+}
+
+export function fetchAppsForSession(client: QueryClient, ctx?: { readonly signal: AbortSignal }): Promise<AppDto[]> {
+  const wait = waitForPermit(client, ctx)
+  return wait === null ? request(client) : wait.then(() => request(client))
+}
+
+export function appListOptions(client: QueryClient) {
+  installAnswerWatch(client)
+  listRecovery(client)
+  return {
+    queryKey: queryKeys.apps,
+    queryFn: (ctx: { readonly signal: AbortSignal }) => fetchAppsForSession(client, ctx),
+    enabled: appsAvailable() && hasToken(),
+    refetchInterval: () => (recoveryActive(client) ? false : APPS_REFETCH_MS),
+    retry: (failureCount: number, err: Error) => !recoveryActive(client) && appsRetry(failureCount, err),
+    // The cache must hold the very array the query function returned, its answer attached.
+    structuralSharing: false,
+  }
+}

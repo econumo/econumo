@@ -12,11 +12,15 @@ import { resetUserCacheSession } from '@/features/user/userCache'
 import { resetNumberFormatCapture } from '@/features/numberFormat/useCaptureNumberFormat'
 import { assemble, hasRevisions } from '@/features/transactions/sync'
 import { CACHE_MAX_AGE_MS } from './appQueryClient'
-import { persistedAppsEpoch, trimPersistedApps } from '@/features/apps/persist'
+import type { AppDto } from '@/api/dto/apps'
+import { listSessionOf } from '@/features/apps/listAnswer'
+import { persistedAppsEpoch, restorePersistedApps, trimPersistedApps } from '@/features/apps/persist'
+import { ensureSessionHash } from '@/features/apps/sessionHash'
 import { getSessionUserId, getToken, hasToken } from './storage'
 import { bindSession, liveOwner, type PersistSession, type SessionBinding } from './sessionBinding'
 import { forgetKey } from './importCrypto'
 import { clearTransactions, deleteBuckets, putSnapshot, storeBuster, storeEpoch, tryLoadStored, type StoredTransactions } from './transactionStore'
+import { notAppsDuringRecovery } from '@/features/apps/connectivity'
 
 // Vue parity: the Quasar app keeps every store in localStorage, so a page
 // reload starts from cached data and refreshes in the background instead of
@@ -115,6 +119,8 @@ interface QueuedSession {
   // the apps list is fenced by token: another sign-in of the same user moves it
   token: string | null
   appsEpoch: number
+  // the session the cached apps list was fetched in (or restored under), read at enqueue
+  listSession: string | null
 }
 
 // Both writes are throttled, so the session a snapshot was queued under is
@@ -123,7 +129,9 @@ interface QueuedSession {
 const queuedSessions = new WeakMap<PersistedClient, QueuedSession>()
 
 function queueSession(client: PersistedClient, binding: SessionBinding, session: PersistSession): void {
-  queuedSessions.set(client, { binding, session, token: getToken(), appsEpoch: persistedAppsEpoch() })
+  queuedSessions.set(client, {
+    binding, session, token: getToken(), appsEpoch: persistedAppsEpoch(), listSession: listSessionOf(snapshotData<AppDto[]>(client, queryKeys.apps)),
+  })
 }
 
 // The binding replaces its session on any change, so a write queued before a
@@ -135,8 +143,8 @@ function queuedOwner(client: PersistedClient): string | null | undefined {
 
 function fencedForWrite(client: PersistedClient): PersistedClient {
   const queued = queuedSessions.get(client)
-  const queuedToken = queued && queued.appsEpoch === persistedAppsEpoch() ? queued.token : null
-  return trimPersistedApps(client, { queuedToken, currentToken: getToken() })
+  const current = queued && queued.appsEpoch === persistedAppsEpoch() ? queued : undefined
+  return trimPersistedApps(client, { queuedToken: current?.token ?? null, currentToken: getToken(), listSession: current?.listSession ?? null })
 }
 
 // The restore keeps only a snapshot stamped with the session's user.
@@ -189,11 +197,12 @@ function withTransactionRestore(inner: Persister, binding: SessionBinding, maxAg
       if (!owner) {
         return undefined
       }
-      const stored = await tryLoadStored()
+      const [stored, listSession] = await Promise.all([tryLoadStored(), ensureSessionHash()])
       // another tab may have signed in while the store was read
       if (sessionOwner() !== owner) {
         return undefined
       }
+      const withApps = (c: PersistedClient | undefined) => (c === undefined ? undefined : restorePersistedApps(c, listSession))
       // a snapshot of another release must contribute nothing: response shapes may differ
       const ofThisRelease = (c: PersistedClient | undefined) => (c?.timestamp && c.buster === buster ? c : undefined)
       // the copy beside the buckets stands in when localStorage lost its own
@@ -215,17 +224,17 @@ function withTransactionRestore(inner: Persister, binding: SessionBinding, maxAg
       // A foreign snapshot is left for the next write to replace: by now another
       // tab may have written a valid one in its place.
       if (!seed) {
-        return preferCopy ? copy : (foreign ? undefined : snapshot)
+        return withApps(preferCopy ? copy : (foreign ? undefined : snapshot))
       }
       if (usable && Date.now() - usable.timestamp <= maxAge) {
-        return withTransactions(usable, seed.rows, usable.timestamp)
+        return withTransactions(withApps(usable)!, seed.rows, usable.timestamp)
       }
       if (usable) {
         // Past maxAge the provider would discard the snapshot, and without the
         // accounts and the rest of it the boot loader would cover the seeded
         // list (an offline start after a day away). Re-stamped, it is restored
         // and then refreshed like any other.
-        return withTransactions({ ...usable, timestamp: Date.now() }, seed.rows, seed.savedAt ?? 0)
+        return withTransactions(withApps({ ...usable, timestamp: Date.now() })!, seed.rows, seed.savedAt ?? 0)
       }
       if (snapshot && !foreign) {
         await inner.removeClient()
@@ -248,11 +257,12 @@ function isLongReport(key: readonly unknown[], data: unknown): boolean {
   return !Array.isArray(months) || months.length > PERSISTED_REPORT_MONTHS
 }
 
-// The bridge list names Settings' bridge rows and each bridge page's title, so a list that
-// failed to refresh is kept as the list it held: otherwise a reload during an outage would show
-// the error row alone. It is stored as a stale success.
-function isHeldBridgeList(query: { queryKey: readonly unknown[]; state: { status: string; data?: unknown } }): boolean {
-  return query.queryKey[0] === queryKeys.importBridges('')[0] && query.state.status === 'error' && query.state.data !== undefined
+// The bridge list names Settings' bridge rows and each bridge page's title, and the app list
+// fills the launcher, so a list that failed to refresh is kept as the list it held: otherwise a
+// reload during an outage would show the error row alone. It is stored as a stale success.
+function isHeldList(query: { queryKey: readonly unknown[]; state: { status: string; data?: unknown } }): boolean {
+  const root = query.queryKey[0]
+  return (root === queryKeys.importBridges('')[0] || root === queryKeys.apps[0]) && query.state.status === 'error' && query.state.data !== undefined
 }
 
 // A failure carries the request's headers, the session token among them, and a
@@ -268,7 +278,7 @@ function withoutFailures(inner: Persister): Persister {
           ...q,
           state: {
             ...q.state,
-            ...(isHeldBridgeList(q) ? { status: 'success' as const } : {}),
+            ...(isHeldList(q) ? { status: 'success' as const } : {}),
             error: null,
             fetchFailureCount: 0,
             fetchFailureReason: null,
@@ -408,7 +418,7 @@ export function createPersistOptions({ throttleTime = 1000 }: { throttleTime?: n
         query.queryKey[0] !== queryKeys.appNotifications[0] &&
         // a hold is "now" at the bank: a restored list would show holds long settled
         query.queryKey[0] !== queryKeys.importPending[0] &&
-        (query.state.status === 'success' || isHeldBridgeList(query)) &&
+        (query.state.status === 'success' || isHeldList(query)) &&
         !isLongReport(query.queryKey, query.state.data),
       // A paused login carries the password, and a restored mutation has no
       // function to resume with anyway.
@@ -450,6 +460,6 @@ function forgetImportKey(stillRetired?: () => boolean): Promise<void> {
 // every boot shows cached data instantly and then catches up, Vue-style.
 export function refreshRestoredQueries(queryClient: QueryClient) {
   if (queryClient.getQueryCache().getAll().length > 0) {
-    void queryClient.invalidateQueries()
+    void queryClient.invalidateQueries({ predicate: notAppsDuringRecovery(queryClient) })
   }
 }

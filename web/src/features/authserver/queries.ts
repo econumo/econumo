@@ -3,6 +3,7 @@ import * as authserverApi from '@/api/authserver'
 import type { AuthorizationRequestDto } from '@/api/dto/authserver'
 import type { Id } from '@/api/types'
 import { queryKeys } from '@/app/queryKeys'
+import { bounded, boundedInvalidate, requestAppsRefetch } from '@/features/apps/connectivity'
 import { currentSession, isSameSession } from '@/features/apps/session'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { clearPostLoginRedirect } from './postLoginRedirect'
@@ -77,9 +78,9 @@ export function useRevokeConnectedApp() {
       trackEvent(METRICS.CONNECTED_APP_REVOKE, {})
       // an embedded app's grant carries its approval, its notices and its dot
       const appLists = isSameSession(started)
-        ? [queryClient.invalidateQueries({ queryKey: queryKeys.apps }), queryClient.invalidateQueries({ queryKey: queryKeys.appNotifications })]
+        ? [bounded(requestAppsRefetch(queryClient)), boundedInvalidate(queryClient, { queryKey: queryKeys.appNotifications })]
         : []
-      return Promise.all([queryClient.invalidateQueries({ queryKey: connectedAppsKey }), ...appLists])
+      return Promise.all([boundedInvalidate(queryClient, { queryKey: connectedAppsKey }), ...appLists])
     },
   })
 }

@@ -18,6 +18,9 @@ import { METRICS, trackEvent } from '@/lib/metrics'
 import { getToken, hasToken } from '@/lib/storage'
 import { useAnsweredQuery, type AnsweredQueryResult } from './answers'
 import { appGranted, appOffline, appPermissions } from './appFields'
+import { appListOptions, appsRetry, APPS_REFETCH_MS } from './appListQuery'
+import { bounded, boundedInvalidate, recordCacheEdit, requestAppsRefetch, requestFreshAnswer } from './connectivity'
+import { carryStamp } from './listAnswer'
 import { oweReset, runOwedReset, type ResetResult } from './codeReset'
 import { SessionChangedError } from './errors'
 import { clearLauncherOverride } from './launcherStore'
@@ -26,8 +29,7 @@ import { currentSession, isSameSession, type AppSession } from './session'
 
 export { currentSession, endAppsSession, isSameSession, type AppSession } from './session'
 export { appApproval, appGranted, appOffline, appPermissions } from './appFields'
-
-export const APPS_REFETCH_MS = 60_000
+export { appListOptions, appsRetry, APPS_REFETCH_MS, fetchAppsForSession } from './appListQuery'
 
 async function fetchForSession<T>(fetch: () => Promise<T>): Promise<T> {
   const token = getToken()
@@ -45,31 +47,23 @@ async function fetchForSession<T>(fetch: () => Promise<T>): Promise<T> {
   }
 }
 
-export function fetchAppsForSession(): Promise<AppDto[]> {
-  return fetchForSession(appsApi.getAppList)
-}
-
-// The app-wide policy retries network errors forever; the list's Retry must be reachable.
-function appsRetry(failureCount: number, err: Error): boolean {
-  return !(err instanceof SessionChangedError) && failureCount < 2
-}
-
-function appListOptions() {
-  return {
-    queryKey: queryKeys.apps,
-    queryFn: fetchAppsForSession,
-    enabled: appsAvailable() && hasToken(),
-    refetchInterval: APPS_REFETCH_MS,
-    retry: appsRetry,
-  }
-}
-
 export function useAppList(): AnsweredQueryResult<AppDto[]> {
-  return useAnsweredQuery(useQuery(appListOptions()), queryKeys.apps)
+  const client = useQueryClient()
+  return useAnsweredQuery(useQuery(appListOptions(client)), queryKeys.apps)
 }
 
-export function useApp(appId: Id | undefined, opts?: { fresh?: boolean }): { query: AnsweredQueryResult<AppDto[]>; app: AppDto | undefined } {
-  const query = useAnsweredQuery(useQuery({ ...appListOptions(), refetchOnMount: opts?.fresh ? 'always' : true }), queryKeys.apps)
+// `freshAfter`: the mount tick of a view that needs a list requested after it; joining a
+// request started earlier (the sidebar's poll) asks for one trailing fetch.
+export function useApp(appId: Id | undefined, opts?: { freshAfter?: number }): { query: AnsweredQueryResult<AppDto[]>; app: AppDto | undefined } {
+  const client = useQueryClient()
+  const freshAfter = opts?.freshAfter
+  const query = useAnsweredQuery(useQuery({ ...appListOptions(client), refetchOnMount: freshAfter === undefined }), queryKeys.apps)
+  const enabled = appsAvailable() && hasToken()
+  useEffect(() => {
+    if (freshAfter !== undefined && enabled) {
+      requestFreshAnswer(client, freshAfter)
+    }
+  }, [client, freshAfter, enabled])
   const app = appId === undefined ? undefined : query.data?.find((a) => a.id === appId)
   return { query, app }
 }
@@ -303,7 +297,15 @@ function trackAiAllowed(app: AppDto, requested: boolean): void {
 // A write answer is the app as it now stands: the cache takes it at once, so
 // the page goes on with it even if the list refetch after it fails.
 function updateCachedApps(queryClient: QueryClient, update: (apps: AppDto[]) => AppDto[]): void {
-  queryClient.setQueryData<AppDto[]>(queryKeys.apps, (apps) => apps && update(apps))
+  recordCacheEdit(queryClient, update)
+  queryClient.setQueryData<AppDto[]>(queryKeys.apps, (apps) => {
+    if (apps === undefined) {
+      return apps
+    }
+    const next = update(apps)
+    carryStamp(apps, next)
+    return next
+  })
 }
 
 function withApp(apps: AppDto[], app: AppDto): AppDto[] {
@@ -317,11 +319,12 @@ function withoutInstalled(apps: AppDto[], target: UninstallTarget): AppDto[] {
   return apps.map((a) => (a.id === target.id ? { ...a, isInstalled: false, isApproved: false, approvedByOperator: false, granted: [] } : a))
 }
 
-// An approval change decides which notices the app may show.
+// An approval change decides which notices the app may show. Bounded: a hanging server
+// must not leave the mutation pending.
 function invalidateAppsAndNotices(queryClient: QueryClient): Promise<unknown> {
   return Promise.all([
-    queryClient.invalidateQueries({ queryKey: queryKeys.apps }),
-    queryClient.invalidateQueries({ queryKey: queryKeys.appNotifications }),
+    bounded(requestAppsRefetch(queryClient)),
+    boundedInvalidate(queryClient, { queryKey: queryKeys.appNotifications }),
   ])
 }
 
@@ -397,7 +400,7 @@ export function useAppUninstall(): AppMutationResult<AppRemovalDto, UninstallTar
       }
       return Promise.all([
         invalidateAppsAndNotices(queryClient),
-        queryClient.invalidateQueries({ queryKey: connectedAppsKey }),
+        boundedInvalidate(queryClient, { queryKey: connectedAppsKey }),
       ])
     },
     onError: toastWriteError,
@@ -425,7 +428,7 @@ export function useAppOrder(): AppMutationResult<void, Id[]> {
     mutationFn: (ids: Id[]) => appsApi.setAppOrder(ids),
     onSuccess: () => {
       trackEvent(METRICS.APP_REORDER, {})
-      return queryClient.invalidateQueries({ queryKey: queryKeys.apps })
+      return requestAppsRefetch(queryClient)
     },
     onError: toastWriteError,
   })
@@ -539,7 +542,7 @@ export function useDismissAppNotification(): AppMutationResult<void, AppNotifica
       queryClient.setQueryData<AppNotificationListDto>(queryKeys.appNotifications, (list) => list && { ...list, items: list.items.filter((n) => n.id !== item.id) })
       return Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.appNotifications }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.apps }),
+        requestAppsRefetch(queryClient),
       ])
     },
     // A refusal is most often a notice the app already withdrew.

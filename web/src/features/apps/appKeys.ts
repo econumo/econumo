@@ -334,6 +334,14 @@ export function setTrustedAuthority(appId: string, f: AuthorityFields | null): v
 
 export type KeySnapshot = { stop: StopValue | null; repair: string | null; trusted: AuthorityFields | null; epoch: number }
 
+export function keySnapshot(appId: string): KeySnapshot {
+  return { stop: readStop(appId), repair: readRepair(appId), trusted: trustedAuthority(appId), epoch: authorityEpoch(appId) }
+}
+
+export function authorityAppIds(): Set<string> {
+  return new Set([...keyedAppIds(STOP_KEY_PREFIX), ...keyedAppIds(REPAIR_KEY_PREFIX), ...trusted.keys()])
+}
+
 interface Writer {
   fields: AuthorityFields
   invalidated: boolean
