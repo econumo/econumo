@@ -17,6 +17,7 @@ const KEPT_KEYS = new Set([
   'econumo.desktop-cloud-start-sent',
   'econumo.desktop-local-start-sent',
   'subscriptionBannerDismissedDay',
+  'econumo.pendingCollapsed',
   // the keyboard height measured on this screen
   'econumo.keyboardVisible',
   // the import key's delete must still finish on the next read
@@ -41,9 +42,6 @@ const KEPT_PREFIXES = [
   'econumo.pullSyncAt.',
   // import finalizations still owed to the server
   'econumo-import-finalize:',
-  // the analytics SDK's visitor and queue: the logout event is still queued
-  'econumo_',
-  'twillingate_',
 ]
 
 function kept(key: string): boolean {

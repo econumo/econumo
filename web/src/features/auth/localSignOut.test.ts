@@ -57,8 +57,7 @@ it('keeps only the remembered email and device-level keys', async () => {
     'econumo.push.https://e.example.test.u1': '{}',
     'econumo.deletionCleanupOwed': '1',
     'econumo-import-finalize:u1': '[]',
-    econumo_queue: '[]',
-    twillingate_visitor: 'v',
+    'econumo.pendingCollapsed': '1',
     subscriptionBannerDismissedDay: '2026-12-16',
     'saleBannerDismissedDay:bf': '2026-12-16',
     'econumo.keyboardVisible': '{}',
@@ -66,7 +65,7 @@ it('keeps only the remembered email and device-level keys', async () => {
     'appleWalletSetupReset:s1': '3',
     'econumo.pullSyncAt.s1': '1765900000000',
   }
-  const dropped = ['store/transactions/transactions', 'authMethods', 'econumo.transaction-draft', 'settings.tags.activeOnly', 'econumo.reportTabs']
+  const dropped = ['store/transactions/transactions', 'authMethods', 'econumo.transaction-draft', 'settings.tags.activeOnly', 'econumo.reportTabs', 'econumo_visitor', 'twillingate_visitor']
   for (const [key, value] of Object.entries(kept)) localStorage.setItem(key, value)
   for (const key of dropped) localStorage.setItem(key, '1')
   await signOutLocally()

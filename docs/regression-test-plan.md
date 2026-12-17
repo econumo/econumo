@@ -107,9 +107,8 @@ navigation (single-pane vs sidebar).
       language and theme, open a few pages (Plan, Reports, an account), then log out. In
       the devtools localStorage only the remembered email, the server address keys,
       `locale`, `econumo.theme`, `analyticsOptOut`, dismissed-notice keys,
-      `econumo.push.*`, `econumo.appLock*` (password-reset sign-outs only) and the
-      analytics SDK keys (`econumo_*`, `twillingate_*`) and a few device keys listed in
-      `web/src/lib/signOutStorage.ts` remain: no `token`, no `store/…` keys, no
+      `econumo.push.*`, `econumo.appLock*` (password-reset sign-outs only) and a few
+      device keys listed in `web/src/lib/signOutStorage.ts` remain: no `token`, no `store/…` keys, no
       settings or drafts; an `econumo.query-cache` the login page wrote again holds no
       account, budget or user data. The login form still shows the email, in the same
       language and theme. With "Remember email" off, the email is gone too.
