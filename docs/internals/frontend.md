@@ -29,7 +29,9 @@ components with `pnpm dlx shadcn add`. Lint is oxlint, tests are vitest.
   this tab writes neither until it reloads, even if the first user comes back (a new token for
   the same user alone is no switch), and nothing is written signed out. Each copy is stamped
   with its user (`owner`), a restore drops a copy of another user, and the transaction store
-  writes, deletes and marks only for the caller's user while it is the stored session's. The Vue app's
+  writes, deletes and marks only for the caller's user while it is the stored session's. The
+  transaction list's write-through (`revisionTracking.ts`) is bound the same way
+  (`lib/sessionBinding.ts`), its owner taken when the write is scheduled. The Vue app's
   `store/*` keys are removed at start (`legacyStorage.ts`): its transaction copy alone
   filled Safari's quota.
 - **Transactions live in IndexedDB**, not the localStorage query cache: database `econumo`

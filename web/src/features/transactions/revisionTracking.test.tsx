@@ -450,6 +450,27 @@ it('a local patch reaches IndexedDB after 500 ms, keeping the stored revision', 
   expect(calls).toEqual(COLD)
 })
 
+it('a patch pending when another tab signs in as another user is never written to that user\'s store', async () => {
+  const { queryClient } = await booted()
+  // the other tab: user u2 signs in, and its sync stores its own copy of the shared account
+  localStorage.setItem('token', 'eco_ses_other')
+  localStorage.setItem('sessionUserId', 'u2')
+  window.dispatchEvent(new StorageEvent('storage', { key: 'sessionUserId', oldValue: fixtureOwner.id, newValue: 'u2', storageArea: localStorage }))
+  const theirs: Bucket = { accountId: 'a1', revision: 7, items: [], authors: [] }
+  await putBuckets('u2', [theirs])
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  act(() => {
+    queryClient.setQueryData<TransactionDto[]>(queryKeys.transactions, (prev) =>
+      prev!.map((t) => (t.id === 't1' ? { ...t, description: 'patched' } : t)))
+    // this tab's user query refreshed under the new token inside the window
+    queryClient.setQueryData(queryKeys.user, { ...fixtureOwner, id: 'u2' })
+  })
+  await act(async () => { vi.advanceTimersByTime(600) })
+  vi.useRealTimers()
+  await settle()
+  expect((await loadBuckets('u2')).get('a1')).toEqual(theirs)
+})
+
 it('a sync starts from unsaved local patches, not from the older stored rows', async () => {
   const { queryClient, result } = await booted()
   act(() => {
