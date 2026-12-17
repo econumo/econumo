@@ -54,8 +54,10 @@ unless `ECONUMO_APPS=true` (see Configuration switches below).
   approved row. `install-app` is `LapsedOK`, so a read-only account can install an official app
   by `id` and approve it; its handler answers 402 to one installing by address (a new client).
   Install by the address of an official app the user has not installed resolves to that app:
-  preview reports no `existingId` (only an installed app is "already installed"), and the
-  consent given on it approves the app. The upgrade keeps every launcher: command step `20261226000000`
+  preview reports no `existingId` (only an installed app is "already installed") and shows the
+  stored copy, not the live manifest, since the consent given on it approves the app against
+  that copy. Uninstalling an official app the user has no row for writes none, so an
+  `uninstalled` mark always means the user removed the app (and keeps `app:install` away). The upgrade keeps every launcher: command step `20261226000000`
   (`migration:materialize-app-preinstalls`) turns each stored `app:preinstall` approval that
   still covered the manifest into approved operator rows for the active users without one and
   clears it (an unreadable app only loses its snapshot; a client-wide invalidation before the

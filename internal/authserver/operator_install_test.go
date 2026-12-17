@@ -105,6 +105,7 @@ func TestInstallForUsers_KeepsEveryExistingRow(t *testing.T) {
 	a := newAppsFixture(t)
 	notes := a.globalNotes(t)
 	uninstalled := newUser(t, a.db, fixture.User{})
+	optIn(t, a.s, uninstalled, notes)
 	if _, err := a.s.UninstallApp(ctx, uninstalled, session, model.AppIDRequest{ID: notes.String()}); err != nil {
 		t.Fatal(err)
 	}
@@ -393,6 +394,8 @@ func TestInstallForUsers_Concurrent(t *testing.T) {
 	for i := range users {
 		users[i] = newUser(t, a.db, fixture.User{})
 	}
+	// The uninstalling user has the app: one with no row has nothing to uninstall.
+	optIn(t, a.s, users[0], notes)
 	a.f.serve(notesOrigin, notesManifest("Notes", false, false), appLogo)
 	var wg sync.WaitGroup
 	wg.Go(func() {
@@ -443,6 +446,7 @@ func TestMaterializePreinstalls(t *testing.T) {
 	a := newAppsFixture(t)
 	notes := a.globalNotes(t)
 	uninstalled := newUser(t, a.db, fixture.User{})
+	optIn(t, a.s, uninstalled, notes)
 	if _, err := a.s.UninstallApp(ctx, uninstalled, session, model.AppIDRequest{ID: notes.String()}); err != nil {
 		t.Fatal(err)
 	}

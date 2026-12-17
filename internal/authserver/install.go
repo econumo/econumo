@@ -302,7 +302,30 @@ func (s *Service) PreviewApp(ctx context.Context, userID, tokenID vo.Id, req mod
 		// consent step like any other address.
 		if has {
 			res.ExistingID = existing.ID.String()
+		} else if existing.IsGlobal {
+			return s.storedPreview(ctx, userID, existing.ID, lang)
 		}
+	}
+	return res, nil
+}
+
+// storedPreview shows an official app as the server stores it: install-app
+// approves against that copy, which a live manifest may have outrun until the
+// next refresh.
+func (s *Service) storedPreview(ctx context.Context, userID, id vo.Id, lang string) (model.AppPreviewResult, error) {
+	a, err := s.repo.GetVisibleApp(ctx, userID, id)
+	if err != nil {
+		return model.AppPreviewResult{}, err
+	}
+	app := a.Client.App
+	if app == nil {
+		return model.AppPreviewResult{}, userAppNotFound()
+	}
+	m := app.Manifest
+	res := model.AppPreviewResult{Origin: app.Origin, Name: m.LocalizedName(lang), Description: m.LocalizedDescription(lang),
+		Icon: m.Icon, Website: m.Website, Permissions: m.Asks(app.Origin).Requested.Names(), IsGlobal: true}
+	if a.Logo != nil {
+		res.Logo = a.Logo.DataURL()
 	}
 	return res, nil
 }
@@ -334,13 +357,27 @@ func (s *Service) InstallApp(ctx context.Context, userID, tokenID vo.Id, req mod
 	if err != nil {
 		return model.AppView{}, err
 	}
+	var existing *model.OAuthClient
+	if existing, err = s.existingApp(ctx, userID, origin); err != nil {
+		return model.AppView{}, err
+	}
+	if existing != nil && existing.IsGlobal {
+		had, err := s.hasInstalled(ctx, userID, existing)
+		if err != nil {
+			return model.AppView{}, err
+		}
+		if !had {
+			// The user consented on the address's preview, which showed the
+			// stored copy: that consent installs and approves the official
+			// app in one transaction, checked against that copy, so a
+			// refusal installs nothing.
+			return s.approveApp(ctx, userID, tokenID, model.ApproveAppRequest{ID: existing.ID.String(), Origin: origin,
+				Permissions: req.Permissions, Grant: req.Grant, Notify: req.Notify}, true)
+		}
+	}
 	perms := fetched.Manifest.Asks(origin)
 	granted, err := approvalFor(perms, req.Permissions, req.Grant)
 	if err != nil {
-		return model.AppView{}, err
-	}
-	var existing *model.OAuthClient
-	if existing, err = s.existingApp(ctx, userID, origin); err != nil {
 		return model.AppView{}, err
 	}
 	if err := aiNeedsGlobal(perms.Requested, existing); err != nil {
@@ -375,18 +412,6 @@ func (s *Service) InstallApp(ctx context.Context, userID, tokenID vo.Id, req mod
 	if existing != nil {
 		id = existing.ID
 		if existing.IsGlobal {
-			had, err := s.hasInstalled(ctx, userID, existing)
-			if err != nil {
-				return model.AppView{}, err
-			}
-			if !had {
-				// The user consented on the address's preview: that consent
-				// installs and approves the official app in one transaction,
-				// checked against the stored manifest, so a refusal installs
-				// nothing.
-				return s.approveApp(ctx, userID, tokenID, model.ApproveAppRequest{ID: id.String(), Origin: origin,
-					Permissions: req.Permissions, Grant: req.Grant, Notify: req.Notify}, true)
-			}
 			if err := s.putBackGlobal(ctx, userID, tokenID, id); err != nil {
 				return model.AppView{}, err
 			}
@@ -532,6 +557,13 @@ func (s *Service) UninstallApp(ctx context.Context, userID, tokenID vo.Id, req m
 		if global {
 			inv.scope = &userID
 			inv.after = func(ctx context.Context) error {
+				// An official app the user never installed stays without a
+				// row: an uninstalled mark would opt them out of app:install.
+				if _, err := s.repo.GetInstall(ctx, userID, id); isNotFound(err) {
+					return nil
+				} else if err != nil {
+					return err
+				}
 				return s.repo.SetInstallUninstalled(ctx, userID, id, s.clock.Now().UTC())
 			}
 		} else {

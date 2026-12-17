@@ -1,6 +1,7 @@
 package authserver
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/econumo/econumo/internal/model"
@@ -70,17 +71,45 @@ func TestOfficialApp_InstallByItsAddressApprovesIt(t *testing.T) {
 	}
 }
 
-func TestOfficialApp_InstallByAddressRefusesAStaleStoredManifest(t *testing.T) {
+func TestOfficialApp_InstallByAddressShowsAndApprovesTheStoredCopy(t *testing.T) {
 	a := newAppsFixture(t)
 	notes := a.globalNotes(t)
-	a.f.serve(notesOrigin, notesManifest("Notes", true, true), appLogo)
-	_, err := a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{URL: notesOrigin,
+	// The live manifest asks for more than the stored copy until the next refresh.
+	a.f.serve(notesOrigin, notesManifest("Live notes", true, true), appLogo)
+	res, err := a.s.PreviewApp(ctx, a.user, session, model.PreviewAppRequest{URL: notesOrigin})
+	if err != nil || !res.IsGlobal || res.ExistingID != "" || res.Name != "Notes" ||
+		!slices.Equal(res.Permissions, []string{"read", "write", "import"}) {
+		t.Fatalf("the preview must show the stored copy install-app approves: %+v %v", res, err)
+	}
+	_, err = a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{URL: notesOrigin,
 		Permissions: []string{"read", "write", "import", "notifications"}})
 	if !hasCode(err, errs.CodeAuthServerManifestChanged) {
-		t.Fatalf("install against a stored copy that differs: %v", err)
+		t.Fatalf("install of a list the stored copy does not ask: %v", err)
 	}
 	if a.install(t, a.user, notes) != nil {
 		t.Fatal("a refused install put the app on the launcher")
+	}
+	v, err := a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{URL: notesOrigin, Permissions: res.Permissions})
+	if err != nil || v.ID != notes.String() || !v.IsInstalled || !v.IsApproved {
+		t.Fatalf("install of the previewed list: %+v %v", v, err)
+	}
+}
+
+func TestOfficialApp_UninstallWithoutInstallWritesNothing(t *testing.T) {
+	a := newAppsFixture(t)
+	notes := a.globalNotes(t)
+	if _, err := a.s.UninstallApp(ctx, a.user, session, model.AppIDRequest{ID: notes.String()}); err != nil {
+		t.Fatal(err)
+	}
+	if in := a.install(t, a.user, notes); in != nil {
+		t.Fatalf("an uninstall of an app the user never installed must not opt them out of app:install: %+v", in)
+	}
+	out, err := a.s.InstallForUsers(ctx, notes, nil)
+	if err != nil || out.Installed < 1 {
+		t.Fatalf("app:install = %+v %v", out, err)
+	}
+	if in := a.install(t, a.user, notes); in == nil || in.State != model.AppInstallApproved {
+		t.Fatalf("app:install after that = %+v", in)
 	}
 }
 

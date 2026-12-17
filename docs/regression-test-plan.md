@@ -6262,8 +6262,9 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       "Available apps" or in Getting started to a user who has not installed it; its
       `/apps/<id>` page shows "This app doesn't work with this server. …" with no Install.
 - [ ] Install a custom app with the address of an official app the user has not installed shows
-      its approval step like any address; Install then puts the official app (not a second
-      copy) in the sidebar, already approved. For an official app the user has, the same address
+      its approval step like any address, with the server's stored copy of the app (its name and
+      permissions as of the last refresh, even when the live manifest changed since); Install then
+      puts the official app (not a second copy) in the sidebar, already approved. For an official app the user has, the same address
       shows "This app is already installed." with Open.
 - [ ] Uninstall (in the Settings > Apps row menu or in Connected apps) of an app
       installed by address removes it from the sidebar, Settings > Apps and
