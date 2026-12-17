@@ -1061,6 +1061,10 @@ navigation (single-pane vs sidebar).
 - [ ] A legacy transfer row whose recipient is NULL (renders "[Hidden
       account]") still offers Delete from the row menu and the preview
       dialog, and deleting it restores the source balance.
+- [ ] Desktop account page: a transfer whose other account the user cannot
+      see (on a shared account, an account not shared with them; reads "Transfer from [Hidden account]") has no row
+      menu, and its amount sits in the same column as the amounts of the rows
+      that have one.
 - [ ] Edit a transaction (amount, category, date, account) → balances and
       budget figures update everywhere (sidebar, account header, budget table).
 - [ ] Delete from row menu and from preview dialog → confirm → balance updates.
