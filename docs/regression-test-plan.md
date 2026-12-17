@@ -6331,10 +6331,10 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
 - [ ] A read-only (lapsed trial) account can approve and open apps, and switch an
       app's notification switches in its popup; the approval screen of an app that
       lists `write` or `import` adds "Your account is read-only, so this app can't
-      change anything for now." Install by address, the Install of an official
-      app under "Available apps" and the Install on an uninstalled app's page are
-      disabled there, with "Installing apps isn't available on a read-only
-      account."
+      change anything for now." Install by address is disabled there, with
+      "Installing a custom app isn't available on a read-only account."; the Install
+      of an official app under "Available apps" and on an uninstalled app's page
+      works.
 - [ ] 📱 With the app lock on, locking the app hides the open app; unlocking
       loads it again.
 - [ ] 📱 Signing out (or into another account) in another tab replaces an open

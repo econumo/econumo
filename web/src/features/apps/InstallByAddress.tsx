@@ -147,13 +147,13 @@ export function InstallByAddressDialog({ onClose }: { onClose: () => void }): JS
         <OfflineNotice />
         {shown && confirming ? (
           <>
-            <AppIdentity app={{ ...shown.preview, isGlobal: false }} />
+            <AppIdentity app={shown.preview} />
             <AppAddress origin={shown.preview.origin} />
             <AppApproval
               key={shown.preview.origin}
               embedded
               actionsTarget={actions}
-              facts={{ ...factsOf(shown.preview), isGlobal: false }}
+              facts={{ ...factsOf(shown.preview), isGlobal: shown.preview.isGlobal }}
               allowLabel={t('apps.approval.install')}
               pending={install.isPending || install.isSuccess || previewApp.isPending || !online || readonly}
               changed={shown.changed}

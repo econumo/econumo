@@ -396,7 +396,8 @@ func TestInstallForUsers_Concurrent(t *testing.T) {
 	a.f.serve(notesOrigin, notesManifest("Notes", false, false), appLogo)
 	var wg sync.WaitGroup
 	wg.Go(func() {
-		if _, err := a.s.InstallForUsers(ctx, notes, nil); err != nil {
+		// Stopping because the manifest changed mid-run is one outcome.
+		if _, err := a.s.InstallForUsers(ctx, notes, nil); err != nil && !errors.Is(err, ErrAppChangedDuringInstall) {
 			t.Error(err)
 		}
 	})

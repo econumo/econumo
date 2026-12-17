@@ -354,4 +354,5 @@ type AppPreviewResult struct {
 	Website     string   `json:"website"`
 	Permissions []string `json:"permissions"`
 	ExistingID  string   `json:"existingId"` // "" when the caller has no app at this origin
+	IsGlobal    bool     `json:"isGlobal"`   // the address is an official app's
 }

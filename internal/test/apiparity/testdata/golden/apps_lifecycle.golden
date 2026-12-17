@@ -29,7 +29,7 @@
 {"success":false,"message":"Read-only access. Write operations are disabled.","code":402,"errors":{}}
 
 == preview-app POST /api/v1/apps/preview-app [owner] -> 200
-{"success":true,"message":"","data":{"origin":"https://calendar.example.test","name":"Calendar","description":"Bills by date","logo":"","icon":"","website":"","permissions":["read"],"existingId":""}}
+{"success":true,"message":"","data":{"origin":"https://calendar.example.test","name":"Calendar","description":"Bills by date","logo":"","icon":"","website":"","permissions":["read"],"existingId":"","isGlobal":false}}
 
 == err:preview-app-readonly POST /api/v1/apps/preview-app [readonly] -> 402
 {"success":false,"message":"Read-only access. Write operations are disabled.","code":402,"errors":{}}

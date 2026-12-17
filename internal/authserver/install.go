@@ -293,6 +293,7 @@ func (s *Service) PreviewApp(ctx context.Context, userID, tokenID vo.Id, req mod
 		return model.AppPreviewResult{}, err
 	}
 	if existing != nil {
+		res.IsGlobal = existing.IsGlobal
 		has, err := s.hasInstalled(ctx, userID, existing)
 		if err != nil {
 			return model.AppPreviewResult{}, err

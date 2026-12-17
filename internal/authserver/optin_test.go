@@ -55,7 +55,7 @@ func TestOfficialApp_InstallByItsAddressApprovesIt(t *testing.T) {
 	a := newAppsFixture(t)
 	notes := a.globalNotes(t)
 	res, err := a.s.PreviewApp(ctx, a.user, session, model.PreviewAppRequest{URL: notesOrigin})
-	if err != nil || res.ExistingID != "" {
+	if err != nil || res.ExistingID != "" || !res.IsGlobal {
 		t.Fatalf("an official app the user has not installed is no existing app: %+v %v", res, err)
 	}
 	v, err := a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{URL: notesOrigin, Permissions: []string{"read", "write", "import"}})

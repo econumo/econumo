@@ -15,7 +15,7 @@ const ID = '0190c4c2-7a3b-7c8d-9e0f-123456789abc'
 
 const preview: AppPreviewDto = {
   origin: 'https://notes.test', name: 'Notes', description: 'Keeps notes.', logo: '', icon: 'apps', website: '',
-  permissions: ['read', 'write', 'import', 'notifications'], existingId: '',
+  permissions: ['read', 'write', 'import', 'notifications'], existingId: '', isGlobal: false,
 }
 const installed: AppDto = {
   id: ID, name: 'Notes', description: 'Keeps notes.', logo: '', icon: 'apps', origin: 'https://notes.test', page: '/', 

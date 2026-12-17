@@ -19102,6 +19102,10 @@ const docTemplate = `{
                 "icon": {
                     "type": "string"
                 },
+                "isGlobal": {
+                    "description": "the address is an official app's",
+                    "type": "boolean"
+                },
                 "logo": {
                     "type": "string"
                 },

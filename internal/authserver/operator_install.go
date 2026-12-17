@@ -66,53 +66,77 @@ func (s *Service) InstallForUsers(ctx context.Context, id vo.Id, grant []model.P
 	if err != nil {
 		return OperatorInstall{}, err
 	}
+	out.Installed, err = s.installEachUser(ctx, id, out, func(c *model.OAuthClient) error {
+		now, err := s.operatorInstall(c, grant)
+		if err != nil {
+			return err
+		}
+		if !now.same(out) {
+			return ErrAppChangedDuringInstall
+		}
+		return nil
+	})
+	return out, err
+}
+
+func (o OperatorInstall) same(p OperatorInstall) bool {
+	return o.Origin == p.Origin && o.Requested == p.Requested && o.Granted == p.Granted
+}
+
+// installEachUser approves want for every active user with no install row, in
+// one transaction that locks those users in id order and then the client, the
+// order invalidation uses: the user locks order the inserts against a
+// deactivation, deletion mark or reclaim, and the insert re-checks the user
+// and skips one who got a row meanwhile. One transaction, so a client-wide
+// invalidation never meets a new approval between its attempts. still
+// re-checks the app under the locks; its error stops the run.
+func (s *Service) installEachUser(ctx context.Context, id vo.Id, want OperatorInstall, still func(*model.OAuthClient) error) (int, error) {
 	users, err := s.repo.ListUsersWithoutInstall(ctx, id)
-	if err != nil {
-		return out, err
+	if err != nil || len(users) == 0 {
+		return 0, err
 	}
-	// One transaction a user, in the user-then-client lock order: the user
-	// lock orders the insert against a deactivation, deletion mark or reclaim,
-	// and the insert re-checks the user and skips one who got a row meanwhile.
-	for _, userID := range users {
-		err := s.tx.WithTx(ctx, func(ctx context.Context) error {
-			if _, err := s.creds.LockForOAuth(ctx, userID); err != nil {
-				if isNotFound(err) {
-					return nil
-				}
+	users = addUsers(nil, users...)
+	n := 0
+	err = s.tx.WithTx(ctx, func(ctx context.Context) error {
+		n = 0
+		for _, userID := range users {
+			if _, err := s.creds.LockForOAuth(ctx, userID); err != nil && !isNotFound(err) {
 				return err
 			}
-			if err := s.repo.ShareLockClient(ctx, id); err != nil {
-				return err
-			}
-			c, err := s.getApp(ctx, id)
-			if err != nil {
-				return err
-			}
-			now, err := s.operatorInstall(c, grant)
-			if err != nil {
-				return err
-			}
-			if now.Origin != out.Origin || now.Requested != out.Requested || now.Granted != out.Granted {
-				return ErrAppChangedDuringInstall
-			}
-			in := newApproval(userID, id, model.AppPermissions{Origin: out.Origin, Requested: out.Requested}, out.Granted, s.clock.Now().UTC())
+		}
+		if err := s.repo.LockClient(ctx, id); err != nil {
+			return err
+		}
+		c, err := s.getApp(ctx, id)
+		if err != nil {
+			return err
+		}
+		if err := still(c); err != nil {
+			return err
+		}
+		now := s.clock.Now().UTC()
+		for _, userID := range users {
+			in := newApproval(userID, id, model.AppPermissions{Origin: want.Origin, Requested: want.Requested}, want.Granted, now)
 			in.ApprovedByOperator = true
 			ok, err := s.repo.InsertOperatorInstall(ctx, in)
-			if ok {
-				out.Installed++
+			if err != nil {
+				return err
 			}
-			return err
-		})
-		if err != nil {
-			return out, err
+			if ok {
+				n++
+			}
 		}
+		return nil
+	})
+	if err != nil {
+		return 0, err
 	}
-	return out, nil
+	return n, nil
 }
 
 // ErrAppChangedDuringInstall stops app:install when the app's manifest or
-// standing changed while it ran; the users done keep the app.
-var ErrAppChangedDuringInstall = errors.New("the app changed while it was being installed; run app:install again")
+// standing changed before it took its locks; nobody got the app.
+var ErrAppChangedDuringInstall = errors.New("the app changed while it was being installed; nobody got it, run app:install again")
 
 // operatorInstall checks that c can be installed by the operator and returns
 // what the install approves, with Installed zero.
@@ -143,30 +167,6 @@ func (s *Service) operatorInstall(c *model.OAuthClient, grant []model.Permission
 	return OperatorInstall{Origin: perms.Origin, Requested: perms.Requested, Granted: granted}, nil
 }
 
-// insertOperatorInstalls is the boot step's: it runs before the server takes
-// requests, under the exclusive client lock, and the insert skips a user who
-// has a row.
-func (s *Service) insertOperatorInstalls(ctx context.Context, clientID vo.Id, perms model.AppPermissions, granted model.PermissionSet) (int, error) {
-	users, err := s.repo.ListUsersWithoutInstall(ctx, clientID)
-	if err != nil {
-		return 0, err
-	}
-	now := s.clock.Now().UTC()
-	n := 0
-	for _, userID := range users {
-		in := newApproval(userID, clientID, perms, granted, now)
-		in.ApprovedByOperator = true
-		ok, err := s.repo.InsertOperatorInstall(ctx, in)
-		if err != nil {
-			return n, err
-		}
-		if ok {
-			n++
-		}
-	}
-	return n, nil
-}
-
 // MaterializePreinstalls is migration:materialize-app-preinstalls. Before
 // official apps were opt-in, app:preinstall stored a standing approval that
 // put the app on the launcher of every user with no install row. Each one
@@ -179,40 +179,51 @@ func (s *Service) MaterializePreinstalls(ctx context.Context) (int, error) {
 	}
 	total := 0
 	for _, id := range ids {
-		err := s.tx.WithTx(ctx, func(ctx context.Context) error {
-			if err := s.repo.LockClient(ctx, id); err != nil {
-				return err
-			}
-			c, err := s.getApp(ctx, id)
-			if isNotFound(err) {
-				return nil
-			}
-			if errors.Is(err, model.ErrStoredClientUnreadable) {
-				// A row the server cannot decode (no app row, a bad manifest)
-				// must not stop the boot: its snapshot goes, unused. Any other
-				// error fails the step, which runs again on the next boot.
-				slog.WarnContext(ctx, "materialize app preinstall: app unreadable", "client_id", id.String(), "err", err)
-				_, err = s.repo.ClearAppPreinstall(ctx, id)
-				return err
-			}
-			if err != nil {
-				return err
-			}
-			if c.App != nil && c.App.Preinstall != nil && c.IsGlobal && c.App.Preinstall.Covers(c.App.Manifest.Asks(c.App.Origin)) {
-				p := c.App.Preinstall
-				n, err := s.insertOperatorInstalls(ctx, c.ID, model.AppPermissions{Origin: p.Origin, Requested: p.Requested}, p.Granted)
-				if err != nil {
-					return err
+		c, err := s.getApp(ctx, id)
+		if isNotFound(err) {
+			continue
+		}
+		unreadable := errors.Is(err, model.ErrStoredClientUnreadable)
+		if err != nil && !unreadable {
+			return total, err
+		}
+		if unreadable {
+			// A row the server cannot decode (no app row, a bad manifest)
+			// must not stop the boot: its snapshot goes, unused. Any other
+			// error fails the step, which runs again on the next boot.
+			slog.WarnContext(ctx, "materialize app preinstall: app unreadable", "client_id", id.String(), "err", err)
+		} else if want, ok := preinstallOf(c); ok {
+			n, err := s.installEachUser(ctx, id, want, func(c *model.OAuthClient) error {
+				if now, ok := preinstallOf(c); !ok || !now.same(want) {
+					return errPreinstallChanged
 				}
-				total += n
+				return nil
+			})
+			total += n
+			if err != nil && !errors.Is(err, errPreinstallChanged) {
+				return total, err
 			}
-			// One that no longer covered the manifest applied to nobody.
-			_, err = s.repo.ClearAppPreinstall(ctx, id)
-			return err
-		})
-		if err != nil {
+		}
+		// One that no longer covered the manifest applied to nobody.
+		if _, err := s.repo.ClearAppPreinstall(ctx, id); err != nil {
 			return total, err
 		}
 	}
 	return total, nil
+}
+
+// errPreinstallChanged stops materializing a snapshot the app no longer
+// matches: what it no longer covers applies to nobody else.
+var errPreinstallChanged = errors.New("app preinstall changed")
+
+// preinstallOf is what c's legacy snapshot approves, when it still applies.
+func preinstallOf(c *model.OAuthClient) (OperatorInstall, bool) {
+	if c.App == nil || c.App.Preinstall == nil || !c.IsGlobal {
+		return OperatorInstall{}, false
+	}
+	p := c.App.Preinstall
+	if !p.Covers(c.App.Manifest.Asks(c.App.Origin)) {
+		return OperatorInstall{}, false
+	}
+	return OperatorInstall{Origin: p.Origin, Requested: p.Requested, Granted: p.Granted}, true
 }
