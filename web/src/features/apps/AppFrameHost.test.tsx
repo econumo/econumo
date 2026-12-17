@@ -20,7 +20,8 @@ import { lastAppliedAnswer } from './listAnswer'
 import { ensureSessionHash, sessionHashNow } from './sessionHash'
 import { IDBFactory } from 'fake-indexeddb'
 import { fakeLocks, installLocks, removeLocks } from '@/test/fakeLocks'
-import { authorityEpoch, readRepair, readStop, resetAppKeysForTests, writeAuthority } from './appKeys'
+import { authorityEpoch, authorityOf, ensureAppKeys, readRepair, readStop, resetAppKeysForTests, writeAuthority } from './appKeys'
+import { entryOf } from './savedEligibility'
 import { moveDrop } from './listState'
 import { putRecord, readRecord, resetSavedStoreForTests, type SavedRecord } from './savedStore'
 import { SAVE_INTERVAL_MS } from './savedWriter'
@@ -1667,6 +1668,49 @@ describe('saved data and authority', () => {
     expect(onRefusal).toHaveBeenCalledWith('not_approved')
   })
 
+  test('an answer moving the app to another origin while the frame pins: nothing of the new origin reaches the frame loaded from the old one', async () => {
+    const moved: AppDto = { ...offlineApp, origin: 'https://moved.test' }
+    const keys = await ensureAppKeys('a1', authorityOf(entryOf(moved)), { token: 't1', epoch: authorityEpoch('a1') })
+    if (typeof keys === 'string') {
+      throw new Error(keys)
+    }
+    const stop = keys.stop
+    const now = Date.now()
+    expect(await putRecord({
+      userId: 'u1', issuer: appsIssuer(), appId: 'a1', origin: moved.origin, approval: 'appr-1', permissions: ['read'], granted: ['read'], offline: true,
+      session: sessionHashNow()!, stop: stop.id, repair: readRepair('a1')!, launcher: { name: app.name, icon: app.icon, origin: moved.origin, page: app.page, isGlobal: true, notForServer: false, logo: '' },
+      data: 'of the new origin', savedAt: now - 1000, confirmedAt: now - 1000, suspect: false,
+    }, () => true)).toBe('stored')
+
+    // the frame was loaded from the old origin; the applied answer already names the new one
+    const client = makeClient()
+    await seedApplicableAnswer(client, [moved])
+    renderHost({ app: offlineApp }, { client, answer: null })
+    const post = spyPost()
+    fromFrame({ type: 'ready' })
+    await new Promise((r) => setTimeout(r, 300))
+    await flush()
+    const inits = post.mock.calls.map((c) => c[0] as InitMessage).filter((m) => m.type === 'init')
+    expect(inits.filter((m) => m.saved !== null)).toEqual([])
+    fromFrame({ type: 'launcher', text: 'Moved' })
+    expect(useLauncherOverrides.getState().texts.a1).toBeUndefined()
+  })
+
+  test('a stop-key move on a frame without saved data survives a return to the tab', async () => {
+    renderHost({ app: offlineApp })
+    const post = spyPost()
+    expect((await readyAndInit(post)).saved).toBeNull()
+    await codeFor(0)
+    const iframe = frameEl()
+    const stop = readStop('a1')!
+    await act(() => writeAuthority('a1', stop, stop, { token: 't1', epoch: authorityEpoch('a1') }))
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    expect(frameEl()).toBe(iframe)
+    expect(frameEl().className).not.toContain('invisible')
+  })
+
   test('a refusal for attempt A applies after unmount', async () => {
     const view = renderHost({ app: offlineApp })
     const post = spyPost()
@@ -1702,8 +1746,9 @@ describe('saved data and authority', () => {
     act(() => {
       window.dispatchEvent(new Event('pagehide'))
     })
+    // another tab gave the key another approval while this page was away; no storage event reached it
     const stop = readStop('a1')!
-    await act(() => writeAuthority('a1', stop, stop, { token: 't1', epoch: authorityEpoch('a1') }))
+    localStorage.setItem('econumo-app-stop:a1', JSON.stringify({ ...stop, id: 'other-tab', approval: 'appr-2' }))
     act(() => {
       document.dispatchEvent(new Event('visibilitychange'))
     })

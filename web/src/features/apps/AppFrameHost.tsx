@@ -301,8 +301,14 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
       && current.page === was.page
     const pin = slot?.saved?.pin ?? null
     const live = liveEntry()
+    if (slot !== undefined && live !== null && live.origin !== slot.binding.origin) {
+      return false
+    }
     if (!frozenHolds || pin === null || live === null) {
       return frozenHolds
+    }
+    if (pin.fields.origin !== slot!.binding.origin) {
+      return false
     }
     const own = { ...pin.fields, approval: slot!.saved!.approval }
     const fields = authorityOf(entryOf(live))
@@ -438,7 +444,8 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
       return true
     }
     const stop = readStop(pin.appId)
-    if (pin.keys !== null && stop?.id !== pin.keys.stop.id && exemptFrame(pin.appId) !== pin.frameId) {
+    // As with the key listener: only a frame that holds data of the old stop value must go.
+    if (pin.keys !== null && stop?.id !== pin.keys.stop.id && (saved.receivedSaved || saved.savedString) && exemptFrame(pin.appId) !== pin.frameId) {
       return false
     }
     if (stop !== null && saved.approval !== '' && accessOf(stop) !== accessOf({ ...pin.fields, approval: saved.approval })) {
@@ -498,16 +505,20 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
       }
       if (entry === null) {
         const fields = authorityOf(entryOf(latest.current.app))
+        if (fields.origin !== slot.binding.origin) {
+          return null
+        }
         return {
           frameId: slot.binding.frameId, appId: slot.binding.appId, userId: slot.binding.userId, issuer: appsIssuer(), token: slot.binding.token,
           sessionHash: sessionHashNow(), fields, keys: null, emptyApproval: fields.approval === '',
         }
       }
-      const pin = await pinFrame(entry, {
+      // An answer that moved the app elsewhere is not this frame's: the document came from the binding's origin.
+      const pin = entry.origin !== slot.binding.origin ? 'stale' : await pinFrame(entry, {
         frameId: slot.binding.frameId, token: slot.binding.token, userId: slot.binding.userId, issuer: appsIssuer(), client: queryClient,
       }, { epoch: authorityEpoch(entry.id), stillValid })
       if (pin !== 'stale') {
-        return stillValid() ? pin : null
+        return stillValid() && pin.fields.origin === slot.binding.origin ? pin : null
       }
       await nextAuthorityChange(Math.max(0, until - Date.now()))
     }
@@ -608,10 +619,11 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
       if (saved === null) {
         return 'abort'
       }
-      const candidate = await saved.deliver(lastAppliedAnswer(queryClient))
-      if (candidate === 'gone') {
+      const delivered = await saved.deliver(lastAppliedAnswer(queryClient))
+      if (delivered === 'gone') {
         return 'abort'
       }
+      const candidate = saved.pin?.fields.origin === slot.binding.origin ? delivered : null
       slot.candidate = candidate
       const payload: Omit<InitPayload, 'online'> = {
         issuer: appsIssuer(),

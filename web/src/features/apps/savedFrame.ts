@@ -147,7 +147,7 @@ export function createSavedFrame(pin: FramePin | null, opts: SavedFrameOptions):
   const offs: Array<() => void> = []
 
   function carriesPin(r: SavedRecord): boolean {
-    return pin !== null && keys !== null && r.session === pin.sessionHash && r.stop === keys.stop.id && r.repair === keys.repair
+    return pin !== null && keys !== null && r.origin === pin.fields.origin && r.session === pin.sessionHash && r.stop === keys.stop.id && r.repair === keys.repair
   }
 
   function usable(r: SavedRecord, now: number): boolean {
