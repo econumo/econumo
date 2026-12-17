@@ -6404,7 +6404,9 @@ service workers and Cache Storage.
       registered again. An app already open in another tab is left alone. DevTools >
       Application > IndexedDB > `econumo-apps` > `saved` is empty afterwards. With
       Econumo's server hanging (the browser online, an app page open so the list is
-      checked), it only shows the offline message and deletes nothing.
+      checked), it only shows the offline message and deletes nothing. 📱 On a phone with no
+      app open, airplane mode on and off, then Clear the cache and reload at once: the first
+      press reloads (it waits up to 4 seconds for the app list), no offline message.
 - [ ] 📱 Uninstall an app with `offline: true` (Settings > Apps or Connected apps): the app
       origin's service worker and Cache Storage are gone (best effort; nothing shows to
       the user).
@@ -6428,11 +6430,20 @@ its list and the checklists opened on this device). DevTools > Application > Ind
 - [ ] With the browser online but Econumo's server hanging (stop it with `kill -STOP`),
       open Checklists: after about 4 seconds it opens from its saved data with the line.
       Resume the server (`kill -CONT`): within a minute the line goes and the app works as
-      online.
+      online. With every `get-app-list` answer delayed 6 seconds (a proxy delay or DevTools
+      throttling), Checklists opens offline after 4 seconds and goes online when that answer
+      arrives; it does not stay offline.
 - [ ] With Econumo behind a reverse proxy, stop the Econumo server so the proxy answers
       `get-app-list` with 502 (DevTools > Network shows it), and open Checklists: it opens
       at once from its saved data with the line, not "Your apps couldn't be loaded.". Start
       the server again: within a minute the line goes and the app works as online.
+- [ ] On a server reached over plain HTTP (not `localhost`, so no `crypto.subtle`): the sidebar
+      still lists the apps after a reload, also offline; nothing opens from saved data there
+      (the offline notice).
+- [ ] With a page loaded while `ECONUMO_APPS_USER_INSTALL` is off, turn it on and restart the
+      server, then, without reloading, type the address of an app installed by address
+      (`/apps/<id>`): it shows "The app couldn't be opened." with Reload, not an endless
+      loader; Reload opens the app.
 - [ ] Reset app on Checklists from Settings > Apps: right after, the `econumo-apps` row of
       Checklists is gone, and going offline and opening Checklists shows the offline notice.
       Repeat with Checklists open in a second tab: that tab keeps working (it stays on its

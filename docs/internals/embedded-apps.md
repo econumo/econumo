@@ -351,7 +351,8 @@ without running any of it (spec `2026-12-15-embedded-apps-offline-design.md`, pl
   new id for `auto` and `settings`, for `retry` only when nothing is owed, so Try again keeps
   the failure count; none for `owed`) and runs it; a result counts only for the current attempt
   of a mounted host. Session changes, the app lock's reload, a page refusal and a connection
-  drop during a reset end the attempt too; the drop only while the app still has
+  drop during a reset (the browser going offline, or a list attempt ending without a
+  response) end the attempt too; the drop only while the app still has
   `offline: true` (otherwise the run's failure opens the frame). A break is no `ready` in
   time or `failed`; only online breaks of an app with `offline: true` count.
 
@@ -390,8 +391,9 @@ without running any of it (spec `2026-12-15-embedded-apps-offline-design.md`, pl
   below). Clear the cache and reload (`useFullReload`) is refused, with the offline toast,
   while the browser is offline or, with apps available and a session, while the app list is
   not resolved (`listResolved`, client-wide: a browser drop, an attempt without a response or
-  4 s without one, until a later successful answer); outside recovery it then asks for the list
-  once (`probeAppList`). Otherwise it owes a reset for every listed `appCodeResettable` app,
+  4 s without one, until a later successful answer); outside recovery, with the browser online,
+  it first asks for the list (`probeAppList`, the phone layout may have nothing watching it)
+  and waits up to 4 s, then decides. Otherwise it owes a reset for every listed `appCodeResettable` app,
   installed or not, which runs on that app's next open, and deletes every saved row
   (`deleteAllSavedRows`), moving every repair key when that does not commit within 1.5 s
   (`common.app.error` toast). An app at Econumo's own origin is never offered or owed a reset.
@@ -416,7 +418,8 @@ under), `stop` and `repair` (the app's key values then), `launcher` (name, icon,
 
 - Every transaction is bounded at 1.5 s (`run`); given up, it is aborted and reads as
   `'unavailable'`. Only an IndexedDB error, not a stall, turns the store off for the tab
-  (`turnSavedStoreOff`); deletions still run while it is off for another reason. A
+  (`turnSavedStoreOff`); deletions still run while it is off, a failed write (a full disk)
+  included, unless the database cannot be opened at all. A
   `putRecord` that gave up may still have committed.
 - `readRecord` and `listRecords` delete malformed and expired rows (confirmation over 7 days,
   save over 30 days) and return the rest, oversize ones included: every reader filters with
@@ -511,7 +514,9 @@ one above.
   session or the stamp registered at restore (`registerRestoredStamp`); `updateCachedApps`
   carries it (`carryStamp`). `trimPersistedApps` writes the apps query only while the token is the
   one the snapshot was queued under and the list has a stamp, without `launcherText` and dots; `restorePersistedApps` keeps only a
-  list stamped with the current session hash. A restored list fills the launcher and
+  list stamped with the current session hash. Without `crypto.subtle` (plain HTTP) the stamp
+  is the fixed `unhashed`, restored only where hashing is unavailable (the snapshot's user
+  stamp still applies). A restored list fills the launcher and
   authorizes nothing. `appsEpoch` (`dropQueuedPersistedApps`) still drops a queued snapshot at
   a session end.
 
@@ -567,8 +572,8 @@ a fresh answer establishes.
   decision; the row read again must carry the pin's origin, session, stop and repair, be
   current and within age, and online match the entry (`matchesEntry`: installed, approved, the
   same non-empty approval, origin, allowed, permissions, granted, `offline` on both). A miss
-  is `saved: null` online and the offline notice offline. A stop key moved while `init` was
-  built sends `saved: null`.
+  is `saved: null` online and the offline notice offline. A stop or repair key moved while
+  `init` was built sends `saved: null` online; offline the frame goes with the notice.
 - Saving (`canSave`): online, the save lock held, keys current, no deletion pending, the
   mount read finished and found no usable row it did not deliver, not opened under `""`, the
   applicable entry's grant equal to the pin's with `offline: true`, and a code posted since the
@@ -598,11 +603,15 @@ a fresh answer establishes.
 
 - `dropSerial()` moves when the browser goes offline and when a list attempt ends without an
   HTTP response. A gateway status (502, 503, 504: a proxy in front of a stopped server) or a 2xx
-  whose body is not the app list (`isAppList`, `ListAnswerMalformedError`) counts as no
-  response, applies no losses and withdraws nothing. Any other HTTP error, a 500 included, is
+  whose body is not the app list (`isAppList`, `ListAnswerMalformedError`: an array whose every
+  entry has `id`, `origin` and `approval` strings, `permissions` and `granted` string arrays,
+  and `offline`, `isInstalled`, `isApproved`, `isGlobal` and `notForServer` booleans, every
+  field the authority rule reads) counts as no response, applies no losses and withdraws
+  nothing. Any other HTTP error, a 500 included, is
   an answer: it never opens offline, and a 401 ends the session.
 - Each attempt arms a 4 s fallback. `listResolved(client)` is false from a drop or that
-  fallback until a successful answer started after it; it is client state and survives the
+  fallback until a successful answer started after it; the fallback counts from just before
+  its attempt's start, so that attempt's own late answer resolves it (a slow server); it is client state and survives the
   last view leaving. Each app view retains its app (`useListRecovery`): a retained app is
   offline from that moment until an answer started after it shows it `'applicable'` or
   `'absent'` with the browser online (`useListOffline`, `AppView.listOffline`); a client-wide
@@ -622,8 +631,10 @@ a fresh answer establishes.
   bounded at 15 s. With apps unavailable nothing is retained and the browser alone decides.
 
 **Opening offline** (`AppViewBody.tsx`, `useOfflineRecord.ts`): one host element in both
-modes, so the iframe survives going back online. `useOfflineRecord` reads the app's row (given
-up after 1.5 s, dropped when the session or keys moved during the read). The offline gate
+modes, so the iframe survives going back online. Online, an installed, approved app that this
+page's config (read at load) does not allow (`allowedHere`; a switch turned on since) is never
+applicable: the page shows "The app couldn't be opened." with Reload instead of the loader.
+`useOfflineRecord` reads the app's row (given up after 1.5 s, dropped when the session or keys moved during the read). The offline gate
 (`offlineOpenable`): the app lock open, the record `offline`, current (session, stop, repair,
 not suspect), within age (`confirmedAt` at most 7 days old and not in the future, `savedAt` at
 most 30 days), and the app allowed by this launch's config (`allowedHere`: `APPS`, for an app

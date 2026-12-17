@@ -217,7 +217,7 @@ export function AppViewBody({ view, path, onAppRoute, routeSync, onNotNow, offli
     )
   }
   if (!allowedHere(app)) {
-    // The server allows it but this page's config, read at load, does not (a switch changed since):
+    // The server allows it but this page's config, read at load, does not (a switch turned on since):
     // no answer here ever makes it applicable, and a reload reads the config again.
     return (
       <AppNotice text={t('apps.frame.failed')}>
