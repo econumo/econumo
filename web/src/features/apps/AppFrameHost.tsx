@@ -27,7 +27,7 @@ import { requestAppsRefetch, requestFreshAnswer, useListOffline } from './connec
 import { setLauncherOverride } from './launcherStore'
 import { answerState, applicableEntry, lastAppliedAnswer, subscribeAnswers, whenSettled } from './listAnswer'
 import { onDrop } from './listState'
-import { codeAnswerRetires, createSavedFrame, pinFrame, type FramePin, type RemoveReason, type SavedFrame } from './savedFrame'
+import { codeAnswerRetires, createSavedFrame, initCheck, pinFrame, type FramePin, type RemoveReason, type SavedFrame } from './savedFrame'
 import { entryOf } from './savedEligibility'
 import { markSuspect, type SavedLauncher, type SavedRecord } from './savedStore'
 import type { DeliveryCandidate } from './savedTypes'
@@ -805,11 +805,7 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
       slot.ended = true
       latest.current.attempts.show('refused')
     },
-    // A key moved while init was built: the row it read is no longer this frame's to deliver.
-    initStillValid: () => {
-      const keys = slot.saved?.pin?.keys ?? null
-      return slot.candidate !== null && keys !== null && readStop(slot.binding.appId)?.id !== keys.stop.id ? 'saved-null' : 'ok'
-    },
+    initStillValid: () => initCheck({ appId: slot.binding.appId, offline: slot.offline, delivering: slot.candidate !== null, keys: slot.saved?.pin?.keys ?? null }),
     offlineMode: () => !onlineRef.current,
     isOnline: () => onlineRef.current,
     // After a reconnect the frame is pinned again: the code is noted on the frame that may save.

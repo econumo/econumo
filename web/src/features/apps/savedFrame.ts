@@ -113,6 +113,19 @@ export async function pinFrame(
 
 // The frame that receives a code naming another approval than its own is retired; the answer
 // counts as negative evidence whether or not it is posted.
+// Just before init is posted: a key moved since the delivery read makes the row no longer this
+// frame's. Online the frame opens without it; offline there is nothing to show (the notice).
+export function initCheck(c: { appId: string; offline: boolean; delivering: boolean; keys: FramePin['keys'] }): 'ok' | 'saved-null' | 'abort' {
+  if (!c.delivering || c.keys === null) {
+    return 'ok'
+  }
+  const moved = readStop(c.appId)?.id !== c.keys.stop.id || readRepair(c.appId) !== c.keys.repair
+  if (!moved) {
+    return 'ok'
+  }
+  return c.offline ? 'abort' : 'saved-null'
+}
+
 export function codeAnswerRetires(frame: SavedFrame, client: QueryClient, approval: string): boolean {
   const pin = frame.pin
   if (pin === null) {

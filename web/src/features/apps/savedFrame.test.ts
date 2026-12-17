@@ -7,11 +7,11 @@ import { appsIssuer } from '@/lib/config'
 import { removeToken, setToken } from '@/lib/storage'
 import { fakeLocks, installLocks, removeLocks } from '@/test/fakeLocks'
 import { appListOptions } from './appListQuery'
-import { authorityEpoch, authorityOf, grantOf, moveRepair, readStop, resetAppKeysForTests, writeAuthority } from './appKeys'
+import { authorityEpoch, authorityOf, ensureAppKeys, grantOf, moveRepair, readRepair, readStop, removeStop, resetAppKeysForTests, writeAuthority } from './appKeys'
 import { appliedResults, renewConfirmations, resetAuthorityForTests } from './authority'
 import { answerState, lastAppliedAnswer, type ListAnswer } from './listAnswer'
 import { moveDrop } from './listState'
-import { codeAnswerRetires, createSavedFrame, pinFrame, type FramePin, type SavedFrame } from './savedFrame'
+import { codeAnswerRetires, createSavedFrame, initCheck, pinFrame, type FramePin, type SavedFrame } from './savedFrame'
 import { putRecord, readRecord, resetSavedStoreForTests, type SavedLauncher, type SavedRecord } from './savedStore'
 import { entryOf, OFFLINE_CONFIRM_MAX_MS, SAVED_MAX_AGE_MS } from './savedEligibility'
 import { SAVE_INTERVAL_MS } from './savedWriter'
@@ -806,3 +806,45 @@ async function holdStore(): Promise<() => void> {
     t.oncomplete = () => db.close()
   }
 }
+
+describe('initCheck: keys moved while init was built', () => {
+  const pinKeys = () => {
+    const stop = readStop('a1')
+    const repair = readRepair('a1')
+    if (stop === null || repair === null) {
+      throw new Error('no keys')
+    }
+    return { stop, repair }
+  }
+
+  async function seedKeys(): Promise<void> {
+    const made = await ensureAppKeys('a1', authorityOf(entryOf(APP)), { token, epoch: authorityEpoch('a1') })
+    if (typeof made === 'string') {
+      throw new Error(made)
+    }
+  }
+
+  test.each([
+    ['online, the stop key moved', false, 'stop', 'saved-null'],
+    ['online, the repair key moved', false, 'repair', 'saved-null'],
+    ['offline, the stop key moved', true, 'stop', 'abort'],
+    ['offline, the repair key moved (a suspect mark)', true, 'repair', 'abort'],
+    ['offline, nothing moved', true, 'none', 'ok'],
+  ] as const)('%s', async (_name, offline, move, expected) => {
+    await seedKeys()
+    const keys = pinKeys()
+    if (move === 'stop') {
+      removeStop('a1')
+    } else if (move === 'repair') {
+      moveRepair('a1')
+    }
+    expect(initCheck({ appId: 'a1', offline, delivering: true, keys })).toBe(expected)
+  })
+
+  test('nothing delivered: ok whatever moved', async () => {
+    await seedKeys()
+    const keys = pinKeys()
+    removeStop('a1')
+    expect(initCheck({ appId: 'a1', offline: true, delivering: false, keys })).toBe('ok')
+  })
+})
