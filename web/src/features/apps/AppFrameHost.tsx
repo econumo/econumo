@@ -3,7 +3,8 @@ import { flushSync } from 'react-dom'
 import { useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { useTheme } from 'next-themes'
-import { useQueryClient } from '@tanstack/react-query'
+import { onlineManager, useQueryClient } from '@tanstack/react-query'
+import { v7 as uuidv7 } from 'uuid'
 import { issueAppCode } from '@/api/apps'
 import type { AppDto } from '@/api/dto/apps'
 import type { CurrentUserDto } from '@/api/dto/user'
@@ -18,7 +19,7 @@ import { getSessionUserId, getToken } from '@/lib/storage'
 import { cn } from '@/lib/utils'
 import type { ResetResult } from './codeReset'
 import type { AppRefusal } from './errors'
-import { createFrameController, type FrameBinding, type FrameController, type FrameControllerDeps } from './frameController'
+import { createFrameController, type FrameController, type FrameControllerDeps, type TransportBinding } from './frameController'
 import { readStop } from './appKeys'
 import { setLauncherOverride } from './launcherStore'
 import { appGranted, appOffline, appPermissions } from './queries'
@@ -49,34 +50,53 @@ export interface AppFrameHostProps {
 const PAGE_REFUSALS: readonly AppRefusal[] = ['not_approved', 'manifest_changed', 'not_found', 'not_installed', 'not_for_server']
 const APP_ROUTES_KEPT = 20
 
+type SessionBinding = Pick<TransportBinding, 'appId' | 'origin' | 'token' | 'userId' | 'backend'>
+
 interface FrameInstanceProps {
   src: string
   title: string
   visible: boolean
-  deps: Omit<FrameControllerDeps, 'post' | 'frameWindow' | 'liveBinding'>
-  liveBinding: () => FrameBinding | null
+  deps: Omit<FrameControllerDeps, 'post' | 'frameWindow' | 'transportBinding'>
+  mountBinding: () => SessionBinding | null
+  sessionHolds: (binding: TransportBinding) => boolean
   onUnbound: () => void
   controllerRef: { current: FrameController | null }
 }
 
-function FrameInstance({ src, title, visible, deps, liveBinding, onUnbound, controllerRef }: FrameInstanceProps) {
+function FrameInstance({ src, title, visible, deps, mountBinding, sessionHolds, onUnbound, controllerRef }: FrameInstanceProps) {
   const iframeRef = useRef<HTMLIFrameElement>(null)
   const depsRef = useRef(deps)
   depsRef.current = deps
 
   useEffect(() => {
-    const binding = liveBinding()
-    if (binding === null) {
+    const session = mountBinding()
+    const source = iframeRef.current?.contentWindow ?? null
+    if (session === null || source === null) {
       onUnbound()
       return
     }
+    const binding: TransportBinding = Object.freeze({ ...session, frameId: uuidv7(), source })
     const d = () => depsRef.current
     const controller = createFrameController(binding, {
       post: (message) => iframeRef.current?.contentWindow?.postMessage(message, binding.origin),
       frameWindow: () => iframeRef.current?.contentWindow ?? null,
-      liveBinding,
+      transportBinding: () => (sessionHolds(binding) ? binding : null),
       issueCode: (req) => d().issueCode(req),
       initPayload: () => d().initPayload(),
+      onInitPosted: (candidate) => d().onInitPosted(candidate),
+      onInitAborted: () => {
+        controller.dispose()
+        d().onInitAborted()
+      },
+      initStillValid: () => d().initStillValid(),
+      offlineMode: () => d().offlineMode(),
+      isOnline: () => d().isOnline(),
+      onCode: (approval, attempt) => d().onCode(approval, attempt),
+      codeStillValid: (approval) => d().codeStillValid(approval),
+      onCodePosted: (approval, receivedAt) => d().onCodePosted(approval, receivedAt),
+      onSave: (data) => d().onSave(data),
+      onWithdraw: () => d().onWithdraw(),
+      onDrop: () => d().onDrop(),
       onRoute: (path, replace) => d().onRoute(path, replace),
       onNavigate: (to) => d().onNavigate(to),
       onLauncher: (text) => d().onLauncher(text),
@@ -213,20 +233,26 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
     return getToken() !== mount.token || (userId !== null && mountUserId !== null && userId !== mountUserId)
   }
 
-  function liveBinding(): FrameBinding | null {
+  function grantHolds(): boolean {
     const current = latest.current.app
+    const was = mount.app
+    return current.isInstalled && current.isApproved && current.id === was.id && current.origin === was.origin
+      && samePermissions(appPermissions(current), appPermissions(was)) && samePermissions(appGranted(current), appGranted(was))
+      && current.page === was.page
+  }
+
+  function mountBinding(): SessionBinding | null {
     const token = getToken()
     const userId = effectiveUserId()
-    if (token === null || userId === null || useLockStore.getState().locked) {
+    if (token === null || userId === null || useLockStore.getState().locked || !grantHolds()) {
       return null
     }
-    const was = mount.app
-    if (!current.isInstalled || !current.isApproved || current.id !== was.id || current.origin !== was.origin
-      || !samePermissions(appPermissions(current), appPermissions(was)) || !samePermissions(appGranted(current), appGranted(was))
-      || current.page !== was.page) {
-      return null
-    }
-    return { token, userId, backend: backendHost(), appId: current.id, origin: current.origin }
+    return { token, userId, backend: backendHost(), appId: mount.app.id, origin: mount.app.origin }
+  }
+
+  function sessionHolds(binding: TransportBinding): boolean {
+    return !useLockStore.getState().locked && getToken() === binding.token && effectiveUserId() === binding.userId
+      && backendHost() === binding.backend
   }
 
   const reloadingRef = useRef(false)
@@ -295,17 +321,32 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
 
   const deps: FrameInstanceProps['deps'] = {
     issueCode: issueAppCode,
-    initPayload: (): InitPayload => ({
-      issuer: appsIssuer(),
-      clientId: latest.current.app.id,
-      userId: effectiveUserId() ?? '',
-      path: latest.current.attempts.framePath(),
-      language: latest.current.language,
-      theme: latest.current.theme,
-      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-      permissions: [...appGranted(latest.current.app)],
-      ai: initAi(latest.current.app, latest.current.user),
-    }),
+    initPayload: () => {
+      const payload: Omit<InitPayload, 'online'> = {
+        issuer: appsIssuer(),
+        clientId: latest.current.app.id,
+        userId: effectiveUserId() ?? '',
+        path: latest.current.attempts.framePath(),
+        language: latest.current.language,
+        theme: latest.current.theme,
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        permissions: [...appGranted(latest.current.app)],
+        ai: initAi(latest.current.app, latest.current.user),
+        saved: null,
+      }
+      return Promise.resolve({ payload, candidate: null })
+    },
+    onInitPosted: () => {},
+    onInitAborted: () => latest.current.attempts.show('refused'),
+    initStillValid: () => 'ok',
+    offlineMode: () => !onlineManager.isOnline(),
+    isOnline: () => onlineManager.isOnline(),
+    onCode: () => Promise.resolve('post'),
+    codeStillValid: grantHolds,
+    onCodePosted: () => {},
+    onSave: () => {},
+    onWithdraw: () => {},
+    onDrop: () => {},
     onRoute: (appPath, replace) => {
       // A report of where the app already is would only add a history entry.
       const routes = appRoutesRef.current
@@ -388,7 +429,8 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
         title={app.name}
         visible={state === 'ready'}
         deps={deps}
-        liveBinding={liveBinding}
+        mountBinding={mountBinding}
+        sessionHolds={sessionHolds}
         onUnbound={() => attempts.show('refused')}
         controllerRef={controllerRef}
       />

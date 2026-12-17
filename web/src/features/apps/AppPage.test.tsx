@@ -135,10 +135,20 @@ function fromFrame(data: object, iframe: HTMLIFrameElement): void {
   })
 }
 
+// The frame's init is posted once its payload settles, a few microtasks after ready.
+async function sendReady(iframe: HTMLIFrameElement): Promise<void> {
+  fromFrame({ type: 'ready' }, iframe)
+  await act(async () => {
+    for (let i = 0; i < 10; i++) {
+      await Promise.resolve()
+    }
+  })
+}
+
 async function readyFrame() {
   const iframe = await findFrame()
   const post = vi.spyOn(iframe.contentWindow!, 'postMessage').mockImplementation(() => {})
-  fromFrame({ type: 'ready' }, iframe)
+  await sendReady(iframe)
   return { iframe, post }
 }
 
@@ -841,7 +851,7 @@ describe('the settings popup inside the app', () => {
       await waitFor(() => expect(iframe).not.toBeInTheDocument())
       const next = await findFrame()
       const nextPost = vi.spyOn(next.contentWindow!, 'postMessage').mockImplementation(() => {})
-      fromFrame({ type: 'ready' }, next)
+      await sendReady(next)
       expect(nextPost.mock.calls[0][0]).toMatchObject({ type: 'init', permissions: ['read', 'notifications'] })
     })
 
@@ -880,7 +890,7 @@ describe('the settings popup inside the app', () => {
       }
       const next = await findFrame()
       const nextPost = vi.spyOn(next.contentWindow!, 'postMessage').mockImplementation(() => {})
-      fromFrame({ type: 'ready' }, next)
+      await sendReady(next)
       expect(nextPost.mock.calls[0][0]).toMatchObject({ type: 'init', permissions: ['read', 'notifications'] })
       watch.stop()
       expect(watch.frames).toEqual([next])
@@ -980,7 +990,7 @@ describe('the settings popup inside the app', () => {
     const next = await findFrame()
     expect(next.getAttribute('src')).toBe('https://app.test/a')
     const post = vi.spyOn(next.contentWindow!, 'postMessage').mockImplementation(() => {})
-    fromFrame({ type: 'ready' }, next)
+    await sendReady(next)
     expect(post.mock.calls[0][0]).toMatchObject({ type: 'init', path: '/a' })
     expect(router.state.location.search).toBe('?p=%2Fa')
     await act(() => router.navigate(-1))
