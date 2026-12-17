@@ -228,6 +228,21 @@ test('whenSettled follows a newer answer selected while pending', async () => {
   expect((await settled).state).toBe('applicable')
 })
 
+test.each([
+  ['a drop', () => onlineManager.setOnline(false)],
+  ['an issuer-wide epoch move', () => bumpIssuerEpoch()],
+])('whenSettled resolves promptly when %s turns a pending answer inconclusive', async (_name, move) => {
+  const { client } = setup()
+  await fetchOnce(client, [APP])
+  const settled = whenSettled(client, 'a1', 60_000)
+  let done: string | null = null
+  void settled.then((s) => { done = s.state })
+  await Promise.resolve()
+  expect(done).toBeNull()
+  move()
+  await waitFor(() => expect(done).toBe('inconclusive'), { timeout: 500 })
+})
+
 test('whenSettled ends with the state at its allowance', async () => {
   const { client } = setup()
   await fetchOnce(client, [APP])

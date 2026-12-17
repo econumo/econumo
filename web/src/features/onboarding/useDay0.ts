@@ -242,7 +242,7 @@ export function useDay0() {
         return
       }
       // accounts, folders, visible currencies, the profile currency and the budget all moved
-      void queryClient.invalidateQueries({ predicate: notUser })
+      void queryClient.invalidateQueries({ predicate: (q) => notUser(q) && notAppsDuringRecovery(queryClient)(q) })
       if (fresh.some((r) => r.icon === placeholderIcon)) scheduleIconRefresh(queryClient, 'account', placeholderIcon)
       const selected = new Set([mainCurrencyId, ...extraCurrencyIds, ...rows.map((r) => r.currencyId)])
       trackEvent(METRICS.ONBOARDING_ACCOUNTS_COMPLETE, {

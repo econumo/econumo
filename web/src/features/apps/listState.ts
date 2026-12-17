@@ -40,6 +40,10 @@ onlineManager.subscribe((online) => {
     moveDrop()
   }
 })
+// loaded while already offline: that drop happened before anyone could hear it
+if (!onlineManager.isOnline()) {
+  moveDrop()
+}
 
 const mounted = new WeakMap<QueryClient, Map<string, number>>()
 

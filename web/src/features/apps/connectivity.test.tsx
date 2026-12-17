@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { focusManager, onlineManager, QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AxiosError, type AxiosResponse } from 'axios'
@@ -7,15 +7,15 @@ import { getAppList, installApp, setAppPermissions, uninstallApp } from '@/api/a
 import type { AppDto } from '@/api/dto/apps'
 import { setToken } from '@/lib/storage'
 import { authorityTick, resetAppKeysForTests } from './appKeys'
-import { appListOptions } from './appListQuery'
+import { appListOptions, probeAppList } from './appListQuery'
 import {
   dropSerial,
+  installConnectivity,
   listRecovery,
   listResolved,
   listSettledSince,
   mountedAppViews,
   notAppsDuringRecovery,
-  probeAppList,
   recoveryActive,
   requestAppsRefetch,
   requestFreshAnswer,
@@ -235,6 +235,18 @@ describe('list attempts and drops', () => {
     expect(dropSerial()).toBe(before)
   })
 
+  test('a client created while the browser is offline: after the reconnect listResolved stays false until an answer', async () => {
+    onlineManager.setOnline(false)
+    const { wrapper, client } = setup()
+    installConnectivity(client)
+    onlineManager.setOnline(true)
+    expect(listResolved(client)).toBe(false)
+    renderHook(() => useList(), { wrapper })
+    await flush()
+    await answer(0)
+    expect(listResolved(client)).toBe(true)
+  })
+
   test('opening offline through the 4 s fallback, a 500, then Settings: listResolved stays false', async () => {
     const { wrapper, client } = setup()
     const view = renderHook(() => useView(), { wrapper })
@@ -322,6 +334,20 @@ describe('the recovery schedule', () => {
     await advance(57_000)
     expect(calls).toHaveLength(4)
     expect(client.getQueryState(['apps'])?.fetchStatus).toBe('idle')
+  })
+
+  test('the sidebar poll resumes once the last view releases recovery', async () => {
+    const { wrapper, client } = setup()
+    renderHook(() => useList(), { wrapper })
+    const view = renderHook(() => useView(), { wrapper })
+    await flush()
+    await advance(16_000)
+    expect(recoveryActive(client)).toBe(true)
+    view.unmount()
+    expect(recoveryActive(client)).toBe(false)
+    const before = calls.length
+    await advance(61_000)
+    expect(calls.length).toBeGreaterThan(before)
   })
 
   test('with no view owning recovery, appsRetry and polling run as today', async () => {
@@ -516,6 +542,29 @@ describe('the recovery schedule', () => {
       expect(source, site).toContain('invalidateQueries({ predicate: notAppsDuringRecovery(queryClient) })')
       expect(source, site).not.toContain('invalidateQueries()')
     }
+  })
+
+  test('every predicate-scoped invalidation that can match the apps list passes notAppsDuringRecovery', () => {
+    const root = `${process.cwd()}/src`
+    const offenders: string[] = []
+    const walk = (dir: string) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const path = `${dir}/${entry.name}`
+        if (entry.isDirectory()) {
+          walk(path)
+        } else if (/\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name)) {
+          readFileSync(path, 'utf8').split('\n').forEach((line, i) => {
+            const scoped = line.includes('invalidateQueries({ predicate')
+            // a predicate over the debt forecast keys never matches ['apps']
+            if (scoped && !line.includes('notAppsDuringRecovery') && !line.includes('isDebtForecastKey')) {
+              offenders.push(`${path.slice(root.length + 1)}:${i + 1}`)
+            }
+          })
+        }
+      }
+    }
+    walk(root)
+    expect(offenders).toEqual([])
   })
 
   test('a global invalidation during a hanging fetch with cached data starts no request and cancels nothing', async () => {

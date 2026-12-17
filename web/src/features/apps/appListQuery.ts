@@ -5,7 +5,7 @@ import type { AppDto } from '@/api/dto/apps'
 import { queryKeys } from '@/app/queryKeys'
 import { appsAvailable } from '@/lib/config'
 import { getToken, hasToken } from '@/lib/storage'
-import { beginListAttempt, endListAttempt, LIST_ATTEMPT_TIMEOUT_MS, listRecovery, recoveryActive, replayCacheEdits, waitForPermit } from './connectivity'
+import { beginListAttempt, bindListProbe, endListAttempt, LIST_ATTEMPT_TIMEOUT_MS, listRecovery, recoveryActive, replayCacheEdits, waitForPermit } from './connectivity'
 import { SessionChangedError } from './errors'
 import { attachAnswer, installAnswerWatch, markErrorStart, startListRequest, type ListAnswer } from './listAnswer'
 import { ensureSessionHash } from './sessionHash'
@@ -70,14 +70,25 @@ export function fetchAppsForSession(client: QueryClient, ctx?: { readonly signal
   return wait === null ? request(client) : wait.then(() => request(client))
 }
 
+// For a holder with no observer mounted; outside recovery only.
+export function probeAppList(client: QueryClient): Promise<void> {
+  if (recoveryActive(client)) {
+    return Promise.resolve()
+  }
+  return client.fetchQuery(appListOptions(client)).then(() => undefined, () => undefined)
+}
+
 export function appListOptions(client: QueryClient) {
   installAnswerWatch(client)
   listRecovery(client)
+  bindListProbe(client, () => probeAppList(client))
   return {
     queryKey: queryKeys.apps,
     queryFn: (ctx: { readonly signal: AbortSignal }) => fetchAppsForSession(client, ctx),
     enabled: appsAvailable() && hasToken(),
-    refetchInterval: () => (recoveryActive(client) ? false : APPS_REFETCH_MS),
+    // Constant: TanStack recomputes a function interval only on a query update, so a gate could
+    // leave polling off after recovery. A poll during recovery waits for a permit like any dispatch.
+    refetchInterval: APPS_REFETCH_MS,
     retry: (failureCount: number, err: Error) => !recoveryActive(client) && appsRetry(failureCount, err),
     // The cache must hold the very array the query function returned, its answer attached.
     structuralSharing: false,

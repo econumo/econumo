@@ -2,6 +2,7 @@ import axios from 'axios'
 import { MutationCache, QueryClient, onlineManager } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { queryKeys } from '@/app/queryKeys'
+import { installConnectivity } from '@/features/apps/connectivity'
 import { installAnswerWatch } from '@/features/apps/listAnswer'
 import { apiErrorMessage } from './apiError'
 import { isDesktop } from './config'
@@ -81,7 +82,8 @@ export function createAppQueryClient() {
       mutations: { networkMode: 'always', retry: false },
     },
   })
-  // At creation, so an answer fetched with no observer mounted (probeAppList) is watched too.
+  // At creation, so an answer fetched with no observer mounted (probeAppList, in appListQuery) is watched too.
   installAnswerWatch(client)
+  installConnectivity(client)
   return client
 }

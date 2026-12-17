@@ -229,7 +229,7 @@ async function run(queryClient: QueryClient, key: string): Promise<void> {
       draft.budgetId = result.budgetId || draft.budgetId
       saveDraft(userId, draft)
     }
-    void queryClient.invalidateQueries({ predicate: notUser })
+    void queryClient.invalidateQueries({ predicate: (q) => notUser(q) && notAppsDuringRecovery(queryClient)(q) })
     trackEvent(METRICS.ONBOARDING_IMPORT_FINISHED, { budget: result.budgetId !== '' })
     scheduleAiRefresh(queryClient)
   } catch (err) {

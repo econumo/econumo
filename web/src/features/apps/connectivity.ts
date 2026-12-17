@@ -46,6 +46,7 @@ interface State {
   edits: { tick: number; edit: (list: AppDto[]) => AppDto[] }[]
   settled: { tick: number; result: 'success' | 'error' }[]
   trailingAfter: number | null
+  probe: (() => Promise<void>) | null
 }
 
 const states = new WeakMap<QueryClient, State>()
@@ -63,8 +64,9 @@ function stateOf(client: QueryClient): State {
     client,
     attempts: new Map(),
     nextAttempt: 0,
-    unresolvedAt: 0,
-    resolvedBy: 0,
+    // created while offline (a browser starting offline): that drop was before any listener
+    unresolvedAt: onlineManager.isOnline() ? 0 : lastDropTick(),
+    resolvedBy: lastAppliedAnswer(client)?.start.tick ?? 0,
     retained: new Map(),
     offline: new Map(),
     listeners: new Set(),
@@ -76,6 +78,7 @@ function stateOf(client: QueryClient): State {
     edits: [],
     settled: [],
     trailingAfter: null,
+    probe: null,
   }
   states.set(client, s)
   onDrop(() => unresolve(s, lastDropTick()))
@@ -295,12 +298,9 @@ export function useListResolved(client: QueryClient): boolean {
   return useClientValue(client, () => listResolved(client))
 }
 
-export function probeAppList(client: QueryClient): Promise<void> {
-  if (recoveryActive(client)) {
-    return Promise.resolve()
-  }
-  // Loaded late: appListQuery imports this module.
-  return import('./appListQuery').then(({ appListOptions }) => client.fetchQuery(appListOptions(client))).then(() => undefined, () => undefined)
+// appListQuery imports this module, so it hands its probe over instead.
+export function bindListProbe(client: QueryClient, probe: () => Promise<void>): void {
+  stateOf(client).probe = probe
 }
 
 export function listSettledSince(client: QueryClient, tick: number): { result: 'success' | 'error'; tick: number } | null {
@@ -344,6 +344,11 @@ export function replayCacheEdits(client: QueryClient, startTick: number, list: A
 
 export function useMountedAppView(client: QueryClient, appId: string): void {
   useEffect(() => mountAppView(client, appId), [client, appId])
+}
+
+// At client creation, so a drop before any list request or view is heard.
+export function installConnectivity(client: QueryClient): void {
+  stateOf(client)
 }
 
 export function listRecovery(client: QueryClient): ListRecovery {
@@ -431,7 +436,7 @@ function fetchNow(s: State): void {
   }
   const query = appsQuery(s)
   if (query === undefined || query.isDisabled()) {
-    void probeAppList(s.client)
+    void s.probe?.()
     return
   }
   void s.client.refetchQueries({ queryKey: queryKeys.apps, exact: true }, { cancelRefetch: false })

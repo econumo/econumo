@@ -42,7 +42,6 @@ const watched = new WeakSet<QueryClient>()
 const errorStarts = new WeakMap<object, number>()
 
 let serial = 0
-let moves = 0
 const listeners = new Set<() => void>()
 
 function notify(): void {
@@ -103,6 +102,10 @@ export function installAnswerWatch(client: QueryClient): void {
     return
   }
   watched.add(client)
+  // A drop or an epoch move (null: issuer-wide) can turn any app's state 'inconclusive' without a
+  // new answer, so every reader of the answers hears of them.
+  onEpochMove(() => notify())
+  onDrop(() => notify())
   client.getQueryCache().subscribe((event) => {
     if (event.query.queryHash !== APPS_HASH) {
       return
@@ -167,6 +170,7 @@ export function applicableEntry(a: ListAnswer | null, appId: string): AppDto | n
 }
 
 export function whenSettled(client: QueryClient, appId: string, withinMs: number): Promise<AnswerState> {
+  installAnswerWatch(client)
   return new Promise((resolve) => {
     let done = false
     let off = () => {}
@@ -197,7 +201,7 @@ export function freshSince(client: QueryClient, mountTick: number): boolean {
 }
 
 function answerSerial(): number {
-  return serial + moves + dropSerial()
+  return serial
 }
 
 export function useAnswerSerial(client: QueryClient): number {
@@ -206,18 +210,7 @@ export function useAnswerSerial(client: QueryClient): number {
     // mutation callbacks that follow it.
     const onChange = notifyManager.batchCalls(changed)
     installAnswerWatch(client)
-    const offAnswers = subscribeAnswers(onChange)
-    // null is an issuer-wide move: it concerns every app, so it notifies like any other.
-    const offEpoch = onEpochMove(() => {
-      moves += 1
-      onChange()
-    })
-    const offDrop = onDrop(onChange)
-    return () => {
-      offAnswers()
-      offEpoch()
-      offDrop()
-    }
+    return subscribeAnswers(onChange)
   }, [client])
   return useSyncExternalStore(subscribe, answerSerial, answerSerial)
 }
