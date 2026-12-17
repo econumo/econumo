@@ -15,7 +15,7 @@ import { requestAppsRefetch, useListSettledSince } from './connectivity'
 import { OfflineSavedLine } from './OfflineSavedLine'
 import { isShellOrigin, shellOrigins } from './protocol'
 import { useAppInstall } from './queries'
-import { keysNow, offlineOpenable, recordAsApp } from './savedEligibility'
+import { allowedHere, keysNow, offlineOpenable, recordAsApp } from './savedEligibility'
 import type { SavedRecord } from './savedStore'
 import { appFrameKey, type AppView } from './useAppView'
 
@@ -213,6 +213,15 @@ export function AppViewBody({ view, path, onAppRoute, routeSync, onNotNow, offli
     return (
       <AppNotice text={t('apps.page.listFailed')}>
         <Button variant="outline" disabled={listFetching} onClick={() => void requestAppsRefetch(queryClient)}>{t('apps.frame.retry')}</Button>
+      </AppNotice>
+    )
+  }
+  if (!allowedHere(app)) {
+    // The server allows it but this page's config, read at load, does not (a switch changed since):
+    // no answer here ever makes it applicable, and a reload reads the config again.
+    return (
+      <AppNotice text={t('apps.frame.failed')}>
+        <Button variant="outline" onClick={() => window.location.reload()}>{t('apps.frame.reload')}</Button>
       </AppNotice>
     )
   }

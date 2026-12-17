@@ -223,6 +223,15 @@ test('unavailable when the server has no apps', async () => {
   expect(getAppList).not.toHaveBeenCalled()
 })
 
+test('an installed, approved app this page\'s config does not allow (installs by address turned off since load): a notice with Reload, not a loader', async () => {
+  vi.mocked(getAppList).mockResolvedValue([{ ...app, isGlobal: false }])
+  renderPage()
+  expect(await screen.findByText("The app couldn't be opened.")).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument()
+  expect(screen.queryByRole('status')).toBeNull()
+  expect(frameEl()).toBeNull()
+})
+
 test('offline shows the offline notice and no frame', async () => {
   onlineManager.setOnline(false)
   const client = makeClient()
