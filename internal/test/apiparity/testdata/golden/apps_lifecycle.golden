@@ -1,8 +1,17 @@
 == get-app-list GET /api/v1/apps/get-app-list [owner] -> 200
-{"success":true,"message":"","data":[{"id":"e1000000-0000-0000-0000-000000000003","name":"Notes","description":"Shared notes","logo":"data:image/png;base64,iVBORw0KGgoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","icon":"","origin":"https://notes.example.test","page":"/","website":"","permissions":["read","write","import"],"granted":[],"launcherText":"","notificationSettings":{"send":true,"dot":true,"status":true},"hasNotifications":false,"isGlobal":true,"isInstalled":true,"isApproved":false,"approvedByOperator":false,"notForServer":false,"offline":true}]}
+{"success":true,"message":"","data":[{"id":"e1000000-0000-0000-0000-000000000003","name":"Notes","description":"Shared notes","logo":"data:image/png;base64,iVBORw0KGgoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","icon":"","origin":"https://notes.example.test","page":"/","website":"","permissions":["read","write","import"],"granted":[],"launcherText":"","notificationSettings":{"send":true,"dot":true,"status":true},"hasNotifications":false,"isGlobal":true,"isInstalled":false,"isApproved":false,"approvedByOperator":false,"notForServer":false,"offline":true}]}
 
 == err:get-app-list-read-token GET /api/v1/apps/get-app-list [read] -> 401
 {"success":false,"message":"Invalid access token","code":0,"errors":{}}
+
+== err:approve-app-not-installed POST /api/v1/apps/approve-app [owner] -> 400
+{"success":false,"message":"Install this app first.","code":400,"errors":{},"messageCode":"authserver.app_not_installed"}
+
+== install-app-official POST /api/v1/apps/install-app [owner] -> 200
+{"success":true,"message":"","data":{"id":"e1000000-0000-0000-0000-000000000003","name":"Notes","description":"Shared notes","logo":"data:image/png;base64,iVBORw0KGgoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","icon":"","origin":"https://notes.example.test","page":"/","website":"","permissions":["read","write","import"],"granted":[],"launcherText":"","notificationSettings":{"send":true,"dot":true,"status":true},"hasNotifications":false,"isGlobal":true,"isInstalled":true,"isApproved":false,"approvedByOperator":false,"notForServer":false,"offline":true}}
+
+== get-app-list-installed GET /api/v1/apps/get-app-list [owner] -> 200
+{"success":true,"message":"","data":[{"id":"e1000000-0000-0000-0000-000000000003","name":"Notes","description":"Shared notes","logo":"data:image/png;base64,iVBORw0KGgoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","icon":"","origin":"https://notes.example.test","page":"/","website":"","permissions":["read","write","import"],"granted":[],"launcherText":"","notificationSettings":{"send":true,"dot":true,"status":true},"hasNotifications":false,"isGlobal":true,"isInstalled":true,"isApproved":false,"approvedByOperator":false,"notForServer":false,"offline":true}]}
 
 == approve-app POST /api/v1/apps/approve-app [owner] -> 200
 {"success":true,"message":"","data":{"id":"e1000000-0000-0000-0000-000000000003","name":"Notes","description":"Shared notes","logo":"data:image/png;base64,iVBORw0KGgoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","icon":"","origin":"https://notes.example.test","page":"/","website":"","permissions":["read","write","import"],"granted":["read","write","import"],"launcherText":"","notificationSettings":{"send":true,"dot":true,"status":true},"hasNotifications":false,"isGlobal":true,"isInstalled":true,"isApproved":true,"approvedByOperator":false,"notForServer":false,"offline":true}}
@@ -65,5 +74,5 @@
 {"success":true,"message":"","data":{}}
 
 == get-app-list-guest GET /api/v1/apps/get-app-list [guest] -> 200
-{"success":true,"message":"","data":[{"id":"e1000000-0000-0000-0000-000000000003","name":"Notes","description":"Shared notes","logo":"data:image/png;base64,iVBORw0KGgoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","icon":"","origin":"https://notes.example.test","page":"/","website":"","permissions":["read","write","import"],"granted":[],"launcherText":"","notificationSettings":{"send":true,"dot":true,"status":true},"hasNotifications":false,"isGlobal":true,"isInstalled":true,"isApproved":false,"approvedByOperator":false,"notForServer":false,"offline":true}]}
+{"success":true,"message":"","data":[{"id":"e1000000-0000-0000-0000-000000000003","name":"Notes","description":"Shared notes","logo":"data:image/png;base64,iVBORw0KGgoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","icon":"","origin":"https://notes.example.test","page":"/","website":"","permissions":["read","write","import"],"granted":[],"launcherText":"","notificationSettings":{"send":true,"dot":true,"status":true},"hasNotifications":false,"isGlobal":true,"isInstalled":false,"isApproved":false,"approvedByOperator":false,"notForServer":false,"offline":true}]}
 

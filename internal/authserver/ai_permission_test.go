@@ -152,7 +152,7 @@ func TestApproveApp_AIOnlyForGlobal(t *testing.T) {
 				}
 			}
 			approve := model.ApproveAppRequest{ID: calendar.String(), Origin: calendarOrigin, Permissions: []string{"read", "ai"}, Grant: []string{"ai"}}
-			if _, err := a.s.ApproveApp(ctx, a.user, session, approve); !hasCode(err, errs.CodeAuthServerAppAINotAllowed) {
+			if _, err := approveApp(t, a.s, a.user, session, approve); !hasCode(err, errs.CodeAuthServerAppAINotAllowed) {
 				t.Fatalf("approve: %v", err)
 			}
 			unchanged("approve")

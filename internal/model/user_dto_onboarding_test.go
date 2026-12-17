@@ -21,6 +21,8 @@ func TestUpdateOnboardingRequestValidate(t *testing.T) {
 		{"mixed", str("plan,!import"), ""},
 		{"all", str("import,categories,!accounts,plan,!apple_wallet"), ""},
 		{"connect", str("import,categories,accounts,plan,!connect"), ""},
+		{"apps", str("categories,accounts,plan,apps,!connect"), ""},
+		{"apps skipped", str("categories,!apps"), ""},
 		{"duplicate", str("plan,plan"), errs.CodeInvalidChoice},
 		{"duplicate skipped", str("plan,!plan"), errs.CodeInvalidChoice},
 		{"unknown", str("foo"), errs.CodeInvalidChoice},

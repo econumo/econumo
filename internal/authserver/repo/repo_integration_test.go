@@ -623,8 +623,8 @@ func TestRepo_InstallLifecycle(t *testing.T) {
 	if n, err := e.r.DropClientApprovals(e.ctx, client, nil, e.now); err != nil || n != 1 {
 		t.Fatalf("DropClientApprovals = %d %v", n, err)
 	}
-	if _, err := e.r.GetInstall(e.ctx, user, client); !isNotFound(err) {
-		t.Fatalf("cleared approval: want NotFound, got %v", err)
+	if got, err := e.r.GetInstall(e.ctx, user, client); err != nil || got.State != model.AppInstallConsentRequired || got.ApprovalID != nil || got.LauncherText != "" {
+		t.Fatalf("a cleared approval stays on the launcher as consent_required, got %+v %v", got, err)
 	}
 
 	if err := e.r.SetInstallUninstalled(e.ctx, user, client, e.now); err != nil {
@@ -640,14 +640,29 @@ func TestRepo_InstallLifecycle(t *testing.T) {
 	if n, err := e.r.SetLauncherText(e.ctx, user, client, "x", e.now); err != nil || n != 0 {
 		t.Fatalf("SetLauncherText without approval = %d %v", n, err)
 	}
-	if n, err := e.r.ReinstallUninstalled(e.ctx, user, client, e.now); err != nil || n != 1 {
-		t.Fatalf("ReinstallUninstalled = %d %v", n, err)
+	if n, err := e.r.Reinstall(e.ctx, user, client, e.now); err != nil || n != 1 {
+		t.Fatalf("Reinstall = %d %v", n, err)
 	}
 	if got, err := e.r.GetInstall(e.ctx, user, client); err != nil || got.State != model.AppInstallConsentRequired || got.Approved != nil {
-		t.Fatalf("after ReinstallUninstalled: want consent_required, got %+v %v", got, err)
+		t.Fatalf("after Reinstall: want consent_required, got %+v %v", got, err)
 	}
-	if n, err := e.r.ReinstallUninstalled(e.ctx, user, client, e.now); err != nil || n != 0 {
-		t.Fatalf("ReinstallUninstalled of a row that is not uninstalled = %d %v", n, err)
+	if n, err := e.r.Reinstall(e.ctx, user, client, e.now); err != nil || n != 0 {
+		t.Fatalf("Reinstall of a row that is not uninstalled = %d %v", n, err)
+	}
+	e.approve(user, client, "https://reports.test")
+	if n, err := e.r.Reinstall(e.ctx, user, client, e.now); err != nil || n != 0 {
+		t.Fatalf("Reinstall over an approval = %d %v", n, err)
+	}
+	if got, _ := e.r.GetInstall(e.ctx, user, client); got.State != model.AppInstallApproved {
+		t.Fatalf("Reinstall must leave an approval alone: %+v", got)
+	}
+	other := vo.NewId()
+	e.f.User(fixture.User{ID: other.String(), Name: "other"})
+	if n, err := e.r.Reinstall(e.ctx, other, client, e.now); err != nil || n != 1 {
+		t.Fatalf("Reinstall of a user with no row = %d %v", n, err)
+	}
+	if got, err := e.r.GetInstall(e.ctx, other, client); err != nil || got.State != model.AppInstallConsentRequired || !got.CreatedAt.Equal(e.now) {
+		t.Fatalf("installed from no row: want consent_required, got %+v %v", got, err)
 	}
 
 	e.approve(user, client, "https://reports.test")

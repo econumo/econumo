@@ -131,7 +131,7 @@ func TestPreinstall_NotificationsWithheldOrGranted(t *testing.T) {
 
 	// The user's own acknowledged consent replaces the operator's approval.
 	ack := model.ApproveAppRequest{ID: notes.String(), Origin: notesOrigin, Permissions: []string{"read", "write", "import", "notifications"}, Grant: []string{"notifications"}}
-	if _, err := a.s.ApproveApp(ctx, a.user, session, ack); err != nil {
+	if _, err := approveApp(t, a.s, a.user, session, ack); err != nil {
 		t.Fatal(err)
 	}
 	own := a.install(t, a.user, notes)
@@ -232,7 +232,7 @@ func TestPreinstall_UninstallStaysUninstalled(t *testing.T) {
 	if in := a.install(t, a.user, notes); in.State != model.AppInstallConsentRequired {
 		t.Fatalf("a reinstalled app needs the user's consent: %+v", in)
 	}
-	if _, err := a.s.ApproveApp(ctx, a.user, session, approveReq(notes, notesApproval())); err != nil {
+	if _, err := approveApp(t, a.s, a.user, session, approveReq(notes, notesApproval())); err != nil {
 		t.Fatal(err)
 	}
 	if in := a.install(t, a.user, notes); in.State != model.AppInstallApproved || in.ApprovedByOperator {

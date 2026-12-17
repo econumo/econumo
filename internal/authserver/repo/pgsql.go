@@ -312,8 +312,12 @@ func (pgsqlQuerier) ReinstallOAuthAppInstall(ctx context.Context, db backend.DBT
 	return pgsqlgen.New(db).ReinstallOAuthAppInstall(ctx, pgsqlgen.ReinstallOAuthAppInstallParams(p))
 }
 
-func (pgsqlQuerier) DeleteClientOAuthAppApprovals(ctx context.Context, db backend.DBTX, clientID string) (int64, error) {
-	return pgsqlgen.New(db).DeleteClientOAuthAppApprovals(ctx, clientID)
+func (pgsqlQuerier) DeleteClientOperatorOAuthAppApprovals(ctx context.Context, db backend.DBTX, clientID string) (int64, error) {
+	return pgsqlgen.New(db).DeleteClientOperatorOAuthAppApprovals(ctx, clientID)
+}
+
+func (pgsqlQuerier) RequireClientOAuthAppConsent(ctx context.Context, db backend.DBTX, p allConsentParams) (int64, error) {
+	return pgsqlgen.New(db).RequireClientOAuthAppConsent(ctx, pgsqlgen.RequireClientOAuthAppConsentParams(p))
 }
 
 func (pgsqlQuerier) RequireClientUserOAuthAppConsent(ctx context.Context, db backend.DBTX, p clientConsentParams) (int64, error) {

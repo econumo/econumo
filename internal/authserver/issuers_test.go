@@ -24,7 +24,7 @@ func TestIssuers_ListingThisServerWorks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.s.ApproveApp(ctx, a.user, session, approveReq(c.ID, notesApproval())); err != nil {
+	if _, err := approveApp(t, a.s, a.user, session, approveReq(c.ID, notesApproval())); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.issueFor(a.user, c.ID); err != nil {
@@ -64,7 +64,7 @@ func TestIssuers_RefusalsForAnotherServer(t *testing.T) {
 func TestIssuers_RefreshRemovesAndRestoresTheServer(t *testing.T) {
 	a := newAppsFixture(t)
 	notes := a.globalNotes(t)
-	if _, err := a.s.ApproveApp(ctx, a.user, session, approveReq(notes, notesApproval())); err != nil {
+	if _, err := approveApp(t, a.s, a.user, session, approveReq(notes, notesApproval())); err != nil {
 		t.Fatal(err)
 	}
 	code := a.issue(t, notes, notesOrigin)
@@ -92,7 +92,7 @@ func TestIssuers_RefreshRemovesAndRestoresTheServer(t *testing.T) {
 	if err := a.issueFor(a.user, notes); !hasCode(err, errs.CodeAuthServerAppNotForServer) {
 		t.Fatalf("issue-app-code: %v", err)
 	}
-	if _, err := a.s.ApproveApp(ctx, a.user, session, approveReq(notes, notesApproval())); !hasCode(err, errs.CodeAuthServerAppNotForServer) {
+	if _, err := approveApp(t, a.s, a.user, session, approveReq(notes, notesApproval())); !hasCode(err, errs.CodeAuthServerAppNotForServer) {
 		t.Fatalf("approve-app: %v", err)
 	}
 	if _, err := a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{ID: notes.String()}); !hasCode(err, errs.CodeAuthServerAppNotForServer) {

@@ -3,6 +3,7 @@ package apiparity
 import (
 	"net/url"
 	"strings"
+	"testing"
 )
 
 // Embedded apps: the install lifecycle against the seeded global Notes app and
@@ -19,9 +20,13 @@ func init() {
 		return []Call{
 			{Label: "get-app-list", Method: "GET", Path: apps + "get-app-list", Auth: "owner", Setup: SeedEmbeddedApp},
 			{Label: "err:get-app-list-read-token", Method: "GET", Path: apps + "get-app-list", Auth: "read"},
+			{Label: "err:approve-app-not-installed", Method: "POST", Path: apps + "approve-app", Auth: "owner", Body: notes("read", "write", "import")},
+			{Label: "install-app-official", Method: "POST", Path: apps + "install-app", Auth: "owner", Body: map[string]any{"id": AppGlobalClientID}},
+			{Label: "get-app-list-installed", Method: "GET", Path: apps + "get-app-list", Auth: "owner"},
 			{Label: "approve-app", Method: "POST", Path: apps + "approve-app", Auth: "owner", Body: notes("read", "write", "import")},
 			{Label: "err:approve-app-snapshot-mismatch", Method: "POST", Path: apps + "approve-app", Auth: "owner", Body: notes("read")},
-			{Label: "approve-app-readonly", Method: "POST", Path: apps + "approve-app", Auth: "readonly", Body: notes("read", "write", "import")},
+			{Label: "approve-app-readonly", Method: "POST", Path: apps + "approve-app", Auth: "readonly", Body: notes("read", "write", "import"),
+				Setup: installedBy(AppGlobalClientID, ReadonlyID)},
 			{Label: "preview-app", Method: "POST", Path: apps + "preview-app", Auth: "owner", Body: map[string]any{"url": AppCalendarOrigin}},
 			{Label: "err:preview-app-readonly", Method: "POST", Path: apps + "preview-app", Auth: "readonly", Body: map[string]any{"url": AppCalendarOrigin}},
 			{Label: "err:preview-app-unavailable", Method: "POST", Path: apps + "preview-app", Auth: "owner", Body: map[string]any{"url": AppDownOrigin}},
@@ -139,7 +144,11 @@ func init() {
 		}
 		asked := []string{"read", "notifications"}
 		return []Call{
-			{Label: "approve-app-withheld", Method: "POST", Path: apps + "approve-app", Auth: "owner", Setup: SeedNotifyingApp,
+			{Label: "approve-app-withheld", Method: "POST", Path: apps + "approve-app", Auth: "owner",
+				Setup: func(t *testing.T, h *Harness) {
+					SeedNotifyingApp(t, h)
+					installedBy(AppAlertsClientID, OwnerID, GuestID)(t, h)
+				},
 				Body: alerts(asked)},
 			{Label: "get-app-list-withheld", Method: "GET", Path: apps + "get-app-list", Auth: "owner"},
 			{Label: "approve-app-granted", Method: "POST", Path: apps + "approve-app", Auth: "owner",
@@ -216,7 +225,7 @@ func init() {
 			{Label: "err:set-app-permissions-pat", Method: "POST", Path: apps + "set-app-permissions", Auth: "fullpat", Body: set(asked, "notifications", false),
 				Setup: SeedFullPAT},
 			{Label: "err:set-app-permissions-not-approved", Method: "POST", Path: apps + "set-app-permissions", Auth: "readonly", Body: set(asked, "notifications", false)},
-			{Label: "approve-app-readonly", Method: "POST", Path: apps + "approve-app", Auth: "readonly",
+			{Label: "approve-app-readonly", Method: "POST", Path: apps + "approve-app", Auth: "readonly", Setup: installedBy(AppAlertsClientID, ReadonlyID),
 				Body: map[string]any{"id": AppAlertsClientID, "origin": AppAlertsOrigin, "permissions": asked, "grant": []string{}}},
 			{Label: "set-app-permissions-readonly", Method: "POST", Path: apps + "set-app-permissions", Auth: "readonly", Body: set(asked, "notifications", true)},
 		}

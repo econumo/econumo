@@ -93,8 +93,10 @@ type Querier interface {
 	DeleteBudgetLimit(ctx context.Context, id string) error
 	DeleteBudgetLimitsByBudget(ctx context.Context, budgetID string) error
 	DeleteCategory(ctx context.Context, id string) error
-	DeleteClientOAuthAppApprovals(ctx context.Context, clientID string) (int64, error)
 	DeleteClientOAuthCodes(ctx context.Context, clientID string) (int64, error)
+	// The operator's approvals go: the app is on those users' launchers only while
+	// the operator preinstalls it, and a re-run approves them again.
+	DeleteClientOperatorOAuthAppApprovals(ctx context.Context, clientID string) (int64, error)
 	DeleteClientUserOAuthCodes(ctx context.Context, arg DeleteClientUserOAuthCodesParams) (int64, error)
 	DeleteConnectionLink(ctx context.Context, arg DeleteConnectionLinkParams) error
 	DeleteDeadAccessTokens(ctx context.Context, arg DeleteDeadAccessTokensParams) (int64, error)
@@ -800,7 +802,9 @@ type Querier interface {
 	// See the sqlite variant; ON CONFLICT DO NOTHING is this engine INSERT OR IGNORE.
 	ReassignTransactionLabels(ctx context.Context, arg ReassignTransactionLabelsParams) error
 	ReconnectImportSource(ctx context.Context, arg ReconnectImportSourceParams) error
-	// Back on the launcher, approved by the user only: never again by the operator.
+	// Onto the launcher, approved by the user only: never again by the operator.
+	// Writes a row only for a user with none (an official app is opt-in) or with
+	// an uninstalled mark; one on the launcher already is left as it is.
 	ReinstallOAuthAppInstall(ctx context.Context, arg ReinstallOAuthAppInstallParams) (int64, error)
 	// A posted recurring template becomes a transaction: the row keeps its state
 	// and deliveries and only changes identity.
@@ -825,6 +829,9 @@ type Querier interface {
 	ReplaceCategoryIcon(ctx context.Context, arg ReplaceCategoryIconParams) (int64, error)
 	RepointBudgetComments(ctx context.Context, arg RepointBudgetCommentsParams) error
 	RepointBudgetElement(ctx context.Context, arg RepointBudgetElementParams) error
+	// A user's own approval keeps the app on their launcher: an official app is
+	// opt-in, so a deleted row would take it off.
+	RequireClientOAuthAppConsent(ctx context.Context, arg RequireClientOAuthAppConsentParams) (int64, error)
 	RequireClientUserOAuthAppConsent(ctx context.Context, arg RequireClientUserOAuthAppConsentParams) (int64, error)
 	RequireUserOAuthAppConsent(ctx context.Context, arg RequireUserOAuthAppConsentParams) (int64, error)
 	ResolveDailyReminder(ctx context.Context, arg ResolveDailyReminderParams) (int64, error)

@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
@@ -25,6 +26,27 @@ func (e PreinstallNotRequestedError) Error() string {
 
 func (e PreinstallNotRequestedError) Is(target error) bool {
 	return target == ErrPreinstallPermissionNotRequested
+}
+
+// installedWithoutRow reports whether the app is on the launcher of a user with
+// no install row. An official app is opt-in unless the operator preinstalled
+// it; an app installed by address always has its owner's row, except after an
+// invalidation dropped it, and stays on the owner's launcher.
+func installedWithoutRow(c *model.OAuthClient) bool {
+	return !c.IsGlobal || c.App != nil && c.App.Preinstall != nil
+}
+
+// installed reports whether the app is on the user's launcher given their
+// install row (nil: none).
+func installed(c *model.OAuthClient, in *model.OAuthAppInstall) bool {
+	if in == nil {
+		return installedWithoutRow(c)
+	}
+	return in.State != model.AppInstallUninstalled
+}
+
+func appNotInstalled() error {
+	return coded("Install this app first.", errs.CodeAuthServerAppNotInstalled)
 }
 
 // operatorApproval is the operator's approval that applies to a user with no

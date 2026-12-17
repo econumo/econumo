@@ -218,7 +218,7 @@ func (n notifyFixture) globalAssistant(t *testing.T) vo.Id {
 		t.Fatal(err)
 	}
 	req := model.ApproveAppRequest{ID: c.ID.String(), Origin: assistantOrigin, Permissions: assistantAsks, Grant: []string{"notifications", "ai"}}
-	if _, err := n.s.ApproveApp(ctx, n.user, session, req); err != nil {
+	if _, err := approveApp(t, n.s, n.user, session, req); err != nil {
 		t.Fatal(err)
 	}
 	return c.ID

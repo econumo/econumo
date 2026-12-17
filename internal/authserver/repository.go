@@ -61,11 +61,12 @@ type Repository interface {
 	// InsertOperatorInstall stores an approval made from the operator's only
 	// for a user with no install row; it reports whether it did.
 	InsertOperatorInstall(ctx context.Context, in *model.OAuthAppInstall) (bool, error)
-	// ReinstallUninstalled turns an uninstalled mark into consent_required.
-	ReinstallUninstalled(ctx context.Context, userID, clientID vo.Id, now time.Time) (int64, error)
-	// DropClientApprovals deletes the client's approved installs, or, when
-	// userID is set, turns that user's into consent_required; uninstalled
-	// marks stay.
+	// Reinstall writes consent_required for a user with no install row or an
+	// uninstalled mark, and leaves any other row as it is.
+	Reinstall(ctx context.Context, userID, clientID vo.Id, now time.Time) (int64, error)
+	// DropClientApprovals deletes the client's operator approvals and turns
+	// the users' own into consent_required; when userID is set, that user's
+	// approval becomes consent_required either way. Uninstalled marks stay.
 	DropClientApprovals(ctx context.Context, clientID vo.Id, userID *vo.Id, now time.Time) (int64, error)
 	// RequireUserConsent turns every approved install of the user into consent_required.
 	RequireUserConsent(ctx context.Context, userID vo.Id, now time.Time) (int64, error)

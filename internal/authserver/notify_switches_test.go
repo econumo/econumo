@@ -125,7 +125,7 @@ func TestSetAppNotifySwitches(t *testing.T) {
 	if _, err := n.s.SetAppNotifySwitches(ctx, n.user, session, switches(notes, false, false)); !hasCode(err, errs.CodeAuthServerAppNotApproved) {
 		t.Fatalf("unapproved: %v", err)
 	}
-	if _, err := n.s.ApproveApp(ctx, n.user, session, approveReq(notes, notesApproval())); err != nil {
+	if _, err := approveApp(t, n.s, n.user, session, approveReq(notes, notesApproval())); err != nil {
 		t.Fatal(err)
 	}
 	p.ops = nil
@@ -219,7 +219,7 @@ func TestNewApprovalStartsWithBothSwitchesOn(t *testing.T) {
 	if _, err := n.s.InstallApp(ctx, n.user, session, model.InstallAppRequest{ID: n.alerts.String()}); err != nil {
 		t.Fatal(err)
 	}
-	v, err := n.s.ApproveApp(ctx, n.user, session, alertsApproval(n.alerts, true))
+	v, err := approveApp(t, n.s, n.user, session, alertsApproval(n.alerts, true))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -311,7 +311,7 @@ func TestHasNotifications(t *testing.T) {
 	t.Run("approved without the acknowledgement", func(t *testing.T) {
 		a := newAppsFixture(t)
 		alerts := a.globalAlerts(t)
-		if _, err := a.s.ApproveApp(ctx, a.user, session, alertsApproval(alerts, false)); err != nil {
+		if _, err := approveApp(t, a.s, a.user, session, alertsApproval(alerts, false)); err != nil {
 			t.Fatal(err)
 		}
 		n := notifyFixture{appsFixture: a, alerts: alerts}
@@ -346,7 +346,7 @@ func TestHasNotifications(t *testing.T) {
 	t.Run("no notifying app never asks the port", func(t *testing.T) {
 		a := newAppsFixture(t)
 		notes := a.globalNotes(t)
-		if _, err := a.s.ApproveApp(ctx, a.user, session, approveReq(notes, notesApproval())); err != nil {
+		if _, err := approveApp(t, a.s, a.user, session, approveReq(notes, notesApproval())); err != nil {
 			t.Fatal(err)
 		}
 		p := &switchesPort{}

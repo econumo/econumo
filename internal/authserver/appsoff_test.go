@@ -25,7 +25,7 @@ func TestAppsOff_EveryAppIsInert(t *testing.T) {
 		if id == r.calendar {
 			origin = calendarOrigin
 		}
-		if _, err := r.s.ApproveApp(ctx, r.user, session, model.ApproveAppRequest{ID: id.String(), Origin: origin, Permissions: []string{"read"}}); !hasCode(err, errs.CodeAuthServerAppNotFound) {
+		if _, err := approveApp(t, r.s, r.user, session, model.ApproveAppRequest{ID: id.String(), Origin: origin, Permissions: []string{"read"}}); !hasCode(err, errs.CodeAuthServerAppNotFound) {
 			t.Errorf("%s approve-app: %v", name, err)
 		}
 		if _, err := r.s.IssueAppCode(ctx, r.user, session, appCodeReq(id, origin)); !hasCode(err, errs.CodeAuthServerAppNotFound) {

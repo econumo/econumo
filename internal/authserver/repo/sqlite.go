@@ -240,8 +240,12 @@ func (sqliteQuerier) ReinstallOAuthAppInstall(ctx context.Context, db backend.DB
 	return sqlitegen.New(db).ReinstallOAuthAppInstall(ctx, p)
 }
 
-func (sqliteQuerier) DeleteClientOAuthAppApprovals(ctx context.Context, db backend.DBTX, clientID string) (int64, error) {
-	return sqlitegen.New(db).DeleteClientOAuthAppApprovals(ctx, clientID)
+func (sqliteQuerier) DeleteClientOperatorOAuthAppApprovals(ctx context.Context, db backend.DBTX, clientID string) (int64, error) {
+	return sqlitegen.New(db).DeleteClientOperatorOAuthAppApprovals(ctx, clientID)
+}
+
+func (sqliteQuerier) RequireClientOAuthAppConsent(ctx context.Context, db backend.DBTX, p allConsentParams) (int64, error) {
+	return sqlitegen.New(db).RequireClientOAuthAppConsent(ctx, p)
 }
 
 func (sqliteQuerier) RequireClientUserOAuthAppConsent(ctx context.Context, db backend.DBTX, p clientConsentParams) (int64, error) {

@@ -129,7 +129,7 @@ func (s *Service) appView(c model.OAuthClient, logo *model.AppLogo, in *model.OA
 	v := model.AppView{
 		ID: c.ID.String(), Name: m.LocalizedName(lang), Description: m.LocalizedDescription(lang), Icon: m.Icon,
 		Origin: c.App.Origin, Page: m.Page, Website: m.Website, Permissions: perms.Requested.Names(),
-		Granted: []string{}, IsGlobal: c.IsGlobal, IsInstalled: true,
+		Granted: []string{}, IsGlobal: c.IsGlobal, IsInstalled: installed(&c, in),
 		IsApproved:           in.Covers(perms),
 		Offline:              m.Offline,
 		NotificationSettings: model.AppNotificationSettings{Send: true, Dot: true, Status: true},
@@ -152,7 +152,6 @@ func (s *Service) appView(c model.OAuthClient, logo *model.AppLogo, in *model.OA
 			v.LauncherText = in.LauncherText
 		}
 		v.NotificationSettings = in.NotifySwitches()
-		v.IsInstalled = in.State != model.AppInstallUninstalled
 	}
 	return v
 }
@@ -433,14 +432,17 @@ func (s *Service) putBackGlobal(ctx context.Context, userID, tokenID, id vo.Id) 
 		if err != nil && !isNotFound(err) {
 			return err
 		}
-		if in != nil && in.State == model.AppInstallUninstalled {
+		if installed(c, in) {
+			return nil
+		}
+		if in != nil {
 			if err := s.dropAppNotifications(ctx, id, &userID); err != nil {
 				return err
 			}
 		}
-		// Put back for the user's own approval: the operator's never applies
-		// to an app the user uninstalled.
-		_, err = s.repo.ReinstallUninstalled(ctx, userID, id, s.clock.Now().UTC())
+		// For the user's own approval: the operator's never applies to an app
+		// the user installed or put back themselves.
+		_, err = s.repo.Reinstall(ctx, userID, id, s.clock.Now().UTC())
 		return err
 	})
 }
@@ -562,11 +564,11 @@ func (s *Service) ApproveApp(ctx context.Context, userID, tokenID vo.Id, req mod
 		if err != nil {
 			return err
 		}
-		if in != nil && in.State == model.AppInstallUninstalled {
-			return coded("Install this app first.", errs.CodeAuthServerAppNotInstalled)
-		}
 		if s.excluded(c) {
 			return appNotForServer()
+		}
+		if !installed(c, in) {
+			return appNotInstalled()
 		}
 		asks := c.App.Manifest.Asks(c.App.Origin)
 		if asks.Origin != origin {

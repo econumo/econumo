@@ -111,24 +111,26 @@ func (q *Queries) CountUserInstalledOAuthApps(ctx context.Context, ownerUserID *
 	return count, err
 }
 
-const deleteClientOAuthAppApprovals = `-- name: DeleteClientOAuthAppApprovals :execrows
-DELETE FROM oauth_app_installs WHERE client_id = $1 AND state = 'approved'
-`
-
-func (q *Queries) DeleteClientOAuthAppApprovals(ctx context.Context, clientID string) (int64, error) {
-	result, err := q.db.ExecContext(ctx, deleteClientOAuthAppApprovals, clientID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
-}
-
 const deleteClientOAuthCodes = `-- name: DeleteClientOAuthCodes :execrows
 DELETE FROM oauth_authorization_codes WHERE client_id = $1
 `
 
 func (q *Queries) DeleteClientOAuthCodes(ctx context.Context, clientID string) (int64, error) {
 	result, err := q.db.ExecContext(ctx, deleteClientOAuthCodes, clientID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deleteClientOperatorOAuthAppApprovals = `-- name: DeleteClientOperatorOAuthAppApprovals :execrows
+DELETE FROM oauth_app_installs WHERE client_id = $1 AND state = 'approved' AND approved_by_operator = true
+`
+
+// The operator's approvals go: the app is on those users' launchers only while
+// the operator preinstalls it, and a re-run approves them again.
+func (q *Queries) DeleteClientOperatorOAuthAppApprovals(ctx context.Context, clientID string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteClientOperatorOAuthAppApprovals, clientID)
 	if err != nil {
 		return 0, err
 	}
@@ -1387,19 +1389,61 @@ func (q *Queries) PurgeUnusedOAuthClients(ctx context.Context, createdAt time.Ti
 }
 
 const reinstallOAuthAppInstall = `-- name: ReinstallOAuthAppInstall :execrows
-UPDATE oauth_app_installs SET state = 'consent_required', updated_at = $1
-WHERE user_id = $2 AND client_id = $3 AND state = 'uninstalled'
+INSERT INTO oauth_app_installs (user_id, client_id, state, launcher_text, created_at, updated_at)
+VALUES ($1, $2, 'consent_required', '', $3, $4)
+ON CONFLICT (user_id, client_id) DO UPDATE SET state = 'consent_required', updated_at = excluded.updated_at
+WHERE oauth_app_installs.state = 'uninstalled'
 `
 
 type ReinstallOAuthAppInstallParams struct {
-	UpdatedAt time.Time
 	UserID    string
+	ClientID  string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+// Onto the launcher, approved by the user only: never again by the operator.
+// Writes a row only for a user with none (an official app is opt-in) or with
+// an uninstalled mark; one on the launcher already is left as it is.
+func (q *Queries) ReinstallOAuthAppInstall(ctx context.Context, arg ReinstallOAuthAppInstallParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, reinstallOAuthAppInstall,
+		arg.UserID,
+		arg.ClientID,
+		arg.CreatedAt,
+		arg.UpdatedAt,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const requireClientOAuthAppConsent = `-- name: RequireClientOAuthAppConsent :execrows
+UPDATE oauth_app_installs SET state = 'consent_required',
+    approved_origin = NULL,
+    requested_permissions = NULL,
+    granted_permissions = NULL,
+    approval_id = NULL,
+    approved_at = NULL,
+    launcher_text = '',
+    notify_send = true,
+    notify_dot = true,
+    notify_status = true,
+    notify_send_since = NULL,
+    approved_by_operator = false,
+    updated_at = $1
+WHERE client_id = $2 AND state = 'approved'
+`
+
+type RequireClientOAuthAppConsentParams struct {
+	UpdatedAt time.Time
 	ClientID  string
 }
 
-// Back on the launcher, approved by the user only: never again by the operator.
-func (q *Queries) ReinstallOAuthAppInstall(ctx context.Context, arg ReinstallOAuthAppInstallParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, reinstallOAuthAppInstall, arg.UpdatedAt, arg.UserID, arg.ClientID)
+// A user's own approval keeps the app on their launcher: an official app is
+// opt-in, so a deleted row would take it off.
+func (q *Queries) RequireClientOAuthAppConsent(ctx context.Context, arg RequireClientOAuthAppConsentParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, requireClientOAuthAppConsent, arg.UpdatedAt, arg.ClientID)
 	if err != nil {
 		return 0, err
 	}

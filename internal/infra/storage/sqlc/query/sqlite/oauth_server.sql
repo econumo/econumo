@@ -302,12 +302,36 @@ ON CONFLICT (user_id, client_id) DO UPDATE SET
     updated_at = excluded.updated_at;
 
 -- name: ReinstallOAuthAppInstall :execrows
--- Back on the launcher, approved by the user only: never again by the operator.
-UPDATE oauth_app_installs SET state = 'consent_required', updated_at = ?
-WHERE user_id = ? AND client_id = ? AND state = 'uninstalled';
+-- Onto the launcher, approved by the user only: never again by the operator.
+-- Writes a row only for a user with none (an official app is opt-in) or with
+-- an uninstalled mark; one on the launcher already is left as it is.
+INSERT INTO oauth_app_installs (user_id, client_id, state, launcher_text, created_at, updated_at)
+VALUES (?, ?, 'consent_required', '', ?, ?)
+ON CONFLICT (user_id, client_id) DO UPDATE SET state = 'consent_required', updated_at = excluded.updated_at
+WHERE oauth_app_installs.state = 'uninstalled';
 
--- name: DeleteClientOAuthAppApprovals :execrows
-DELETE FROM oauth_app_installs WHERE client_id = ? AND state = 'approved';
+-- name: DeleteClientOperatorOAuthAppApprovals :execrows
+-- The operator's approvals go: the app is on those users' launchers only while
+-- the operator preinstalls it, and a re-run approves them again.
+DELETE FROM oauth_app_installs WHERE client_id = ? AND state = 'approved' AND approved_by_operator = true;
+
+-- name: RequireClientOAuthAppConsent :execrows
+-- A user's own approval keeps the app on their launcher: an official app is
+-- opt-in, so a deleted row would take it off.
+UPDATE oauth_app_installs SET state = 'consent_required',
+    approved_origin = NULL,
+    requested_permissions = NULL,
+    granted_permissions = NULL,
+    approval_id = NULL,
+    approved_at = NULL,
+    launcher_text = '',
+    notify_send = true,
+    notify_dot = true,
+    notify_status = true,
+    notify_send_since = NULL,
+    approved_by_operator = false,
+    updated_at = ?
+WHERE client_id = ? AND state = 'approved';
 
 -- name: RequireClientUserOAuthAppConsent :execrows
 UPDATE oauth_app_installs SET state = 'consent_required',
