@@ -64,8 +64,8 @@ offline notice (see Offline opening), never a blank page.
 
 ## Amendment 2026-12-16: one source of truth per app, fewer moving parts
 
-Written after two Codex reviews of the implementation plan (27 and 22 findings), nine of this
-amendment (15, 13, 13, 9, 8, 8, 10, 6, then 7 design findings) and an on-device check. Each plan review found new races in
+Written after two Codex reviews of the implementation plan (27 and 22 findings), ten of this
+amendment (15, 13, 13, 9, 8, 8, 10, 6, 7, then 12 design findings) and an on-device check. Each plan review found new races in
 the coordination the previous fixes had added, so the owner approved four cuts that give up rare
 cases instead of coordinating them. The sections below this one have been rewritten to match; where
 a sentence below still disagrees, this section wins.
@@ -196,7 +196,7 @@ seconds is aborted and retried (5, 10, 20, then every 60 seconds) while offline.
 online only on a list answer that still shows the app with its pinned identity (approval,
 permissions, granted, `offline`, allowed on this server). An HTTP error answer after the 4-second
 fallback keeps the offline view and the record, and the list keeps being retried, except that an
-expired session (401) and an authoritative refusal win over it: the session ends, or the app's stop
+expired session (401) and an authoritative refusal always win over it: the session ends, or the app's stop
 key moves and its frame goes, as in the deletion table.
 
 ### Stop keys and repair keys: two per app
@@ -320,6 +320,32 @@ stop-key move.
   from the network (a browser-initiated fetch fails offline anyway).
 - The general author rules below read with this: the every-open check and `update()` run on online
   opens only; the list-level 404 rule is checklist-level as above.
+
+### Known limits (the owner's call, 2026-12-16)
+
+The tenth review still found races between several tabs of one browser that act within the same
+moment: overlapping withdrawals, a stale approval on this device after another device replaced it,
+a frame that fetched data without ever saving or receiving it, a delayed answer about a checklist
+created meanwhile. Each of them can leave data the signed-in user just lost access to readable
+offline, on this device, in this session. The owner accepted them on 2026-12-16 as known limits,
+inside the bound the design already accepts for an approval withdrawn elsewhere while this device
+is offline: at most 7 days from the last confirmation, and never past a sign-out, a session change,
+an account deletion or the next applicable list answer. Nothing here shows one person's saved data
+to another person: the session binding and sign-out cover that. Guarantees across tabs are best
+effort: Web Storage gives no cross-process locking, and no final check can be atomic with posting
+`init` against another tab's sign-out. Reviews of the plan should not reopen these cases; a fix that
+is cheap and local may still be taken.
+
+Taken from the tenth review anyway:
+
+- **Account deletion** retires the session like sign-out (every stop key removed, then the token)
+  before the deletion request, not after its answer.
+- **`authserver.disabled`** is server-wide: it removes the stop keys of every app of that issuer,
+  not only of the app that was refused.
+- **Negative evidence from any received HTTP answer** of the list counts, also one the query library
+  then cancelled or did not apply; positive evidence still needs an applied answer (`answers.ts`).
+- The offline launcher joins records with the installed, visible entries; an entry marked
+  uninstalled in the restored list does not hide a usable newer record.
 
 ### Testing, in addition
 
@@ -602,10 +628,11 @@ the code cache.
 
 | Event | What goes |
 |---|---|
-| Sign-out (stop keys and token removed before the request), an expired session, account deletion, sign-in as another user | all records become unusable at once; bytes erased later |
+| Sign-out and account deletion (stop keys and token removed before the request), an expired session, sign-in as another user | all records become unusable at once; bytes erased later |
 | A sign-out or user change in another tab | the same, seen through the token and stop keys |
 | A real list answer where the app is missing, uninstalled, not approved, not for this server, or has another approval, origin, permission set, `granted` or `offline: false` | that app's record (its stop key moves when the authority actually changed, with or without a record) |
-| `authorize` refused as not approved, changed, not found, not installed, not for this server, or `disabled` | that app's record |
+| `authorize` refused as not approved, changed, not found, not installed or not for this server | that app's record |
+| `authorize` refused as `disabled` (the authorization server switched off) | every app's record of that issuer |
 | Uninstall, and revoke in Connected apps, on success | that app's record, without waiting for the list |
 | `save` with `null` | that app's record |
 | 7 days without a confirmation, or 30 days since the save | that record, when read and at start |
