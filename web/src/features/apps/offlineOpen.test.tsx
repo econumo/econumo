@@ -59,8 +59,33 @@ function hang(request: Request, call: ListCall): Promise<Response> {
   })
 }
 
-function serveList(next: 'hang' | 'error' | '500' | AppDto[]): void {
-  answer = () => (next === 'error' ? HttpResponse.error() : next === '500' ? fail500() : ok(next))
+const gateway = (status: number) => new HttpResponse('<html><body>' + status + ' from the proxy</body></html>',{ status, headers: { 'Content-Type': 'text/html' } })
+const html200 = () => HttpResponse.html('<html><body>Sign in to the Wi-Fi</body></html>')
+const foreign200 = () => HttpResponse.json({ status: 'ok' })
+
+type ListReply = 'hang' | 'error' | '500' | '502' | '503' | '504' | 'html' | 'foreign' | AppDto[]
+
+function reply(next: Exclude<ListReply, 'hang'>): Response {
+  switch (next) {
+    case 'error':
+      return HttpResponse.error()
+    case '500':
+      return fail500()
+    case '502':
+    case '503':
+    case '504':
+      return gateway(Number(next))
+    case 'html':
+      return html200()
+    case 'foreign':
+      return foreign200()
+    default:
+      return ok(next)
+  }
+}
+
+function serveList(next: ListReply): void {
+  answer = () => reply(next as Exclude<ListReply, 'hang'>)
   server.use(http.get(LIST, ({ request }) => {
     const call: ListCall = { at: Date.now(), abortedAt: null }
     calls.push(call)
@@ -232,6 +257,33 @@ test('offline mount after a restart from the record alone: a request failing wit
   expect(vi.mocked(trackEvent).mock.calls.filter((c) => c[0] === METRICS.APP_OPEN_OFFLINE)).toHaveLength(1)
 })
 
+describe('a gateway error or a body that is not the app list counts as no answer', () => {
+  test.each([
+    ['503', '503'],
+    ['502', '502'],
+    ['504', '504'],
+    ['a 200 with an HTML body', 'html'],
+    ['a 200 with JSON that is not the app list', 'foreign'],
+  ] as const)('%s opens offline at once, like a missing response, and withdraws nothing', async (_name, next) => {
+    const r = await seedRecord()
+    const stop = readStop(ID)
+    serveList(next)
+    renderPage(makeClient([app]))
+    const iframe = await waitFor(() => {
+      const f = frameEl()
+      expect(f).not.toBeNull()
+      return f!
+    }, { timeout: OFFLINE_LIST_WAIT_MS - 1000 })
+    const post = spy(iframe)
+    await readyUntilInit(iframe, post)
+    const init = post.mock.calls.map((c) => c[0] as { type: string; online?: boolean; saved?: unknown }).find((m) => m.type === 'init')!
+    expect(init.online).toBe(false)
+    expect(init.saved).toEqual({ data: 'lists', savedAt: new Date(r.savedAt).toISOString() })
+    expect(screen.queryByText("Your apps couldn't be loaded.")).toBeNull()
+    expect(readStop(ID)).toEqual(stop)
+  })
+})
+
 test('the line above the frame renders the time since the save', async () => {
   await seedRecord()
   serveList('error')
@@ -318,6 +370,23 @@ describe('back online', () => {
     expect(line()).toBeNull()
     fromFrame({ type: 'authorize', codeChallenge: 'b'.repeat(43) }, iframe)
     await waitFor(() => expect(post).toHaveBeenLastCalledWith({ econumo: 1, type: 'code', codeChallenge: 'b'.repeat(43), code: 'k' }, 'https://app.test'))
+  })
+
+  test('offline, then a 503, then a success: offline until the success, then the same iframe goes online', async () => {
+    const { iframe, post } = await openOffline()
+    serveList('503')
+    await advance(5_500)
+    await waitFor(() => expect(calls).toHaveLength(2))
+    await advance(100)
+    expect(frameEl()).toBe(iframe)
+    expect(line()).not.toBeNull()
+    expect(post).not.toHaveBeenCalledWith({ econumo: 1, type: 'online', online: true }, 'https://app.test')
+
+    serveList([app])
+    await advance(10_500)
+    await waitFor(() => expect(post).toHaveBeenCalledWith({ econumo: 1, type: 'online', online: true }, 'https://app.test'))
+    expect(frameEl()).toBe(iframe)
+    expect(line()).toBeNull()
   })
 
   test('a page-only change in the answer keeps the reconnecting iframe and sends no route', async () => {

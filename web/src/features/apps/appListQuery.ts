@@ -19,6 +19,21 @@ export class ListAttemptTimeoutError extends Error {
   }
 }
 
+// The server's own answer carries authority evidence; a proxy in front of a stopped server (a
+// gateway status) or anything that is not the app list (a captive portal's page) carries none,
+// so the attempt ends as no response and may open the saved data.
+const GATEWAY_STATUSES = new Set([502, 503, 504])
+
+export class ListAnswerMalformedError extends Error {
+  constructor() {
+    super('The app list answer was not an app list')
+  }
+}
+
+function isAppList(raw: unknown): raw is AppDto[] {
+  return Array.isArray(raw) && raw.every((app: unknown) => typeof app === 'object' && app !== null && typeof (app as { id?: unknown }).id === 'string')
+}
+
 // The app-wide policy retries network errors forever; the list's Retry must be reachable.
 export function appsRetry(failureCount: number, err: Error): boolean {
   return !(err instanceof SessionChangedError) && failureCount < 2
@@ -44,7 +59,10 @@ async function request(client: QueryClient): Promise<AppDto[]> {
   const session = ensureSessionHash()
   let gotResponse = false
   try {
-    const raw = await sendWithLimit()
+    const raw: unknown = await sendWithLimit()
+    if (!isAppList(raw)) {
+      throw new ListAnswerMalformedError()
+    }
     gotResponse = true
     const entries = new Map(raw.map((app) => [app.id, Object.freeze({ ...app })]))
     const answer: ListAnswer = { session: null, token: start.token, receivedAt: Date.now(), start, entries, results: null, ownMoves: new Map() }
@@ -59,7 +77,7 @@ async function request(client: QueryClient): Promise<AppDto[]> {
     attachAnswer(list, answer)
     return list
   } catch (err) {
-    gotResponse ||= isAxiosError(err) && err.response !== undefined
+    gotResponse ||= isAxiosError(err) && err.response !== undefined && !GATEWAY_STATUSES.has(err.response.status)
     const failure = getToken() !== start.token && !(err instanceof SessionChangedError) ? new SessionChangedError() : err
     markErrorStart(failure, start.tick)
     throw failure

@@ -6425,10 +6425,14 @@ its list and the checklists opened on this device). DevTools > Application > Ind
       the offline notice shows, no app. After one online open it opens offline again.
 - [ ] Uninstall Checklists (Settings > Apps), go offline, open its address
       (`/apps/<id>`): the offline notice shows, no app, and the sidebar no longer lists it.
-- [ ] With the browser online but Econumo's server hanging (stop it with `kill -STOP`, or
-      block `get-app-list` with a delay in DevTools), open Checklists: after about 4 seconds
-      it opens from its saved data with the line. Resume the server: within a minute the
-      line goes and the app works as online.
+- [ ] With the browser online but Econumo's server hanging (stop it with `kill -STOP`),
+      open Checklists: after about 4 seconds it opens from its saved data with the line.
+      Resume the server (`kill -CONT`): within a minute the line goes and the app works as
+      online.
+- [ ] With Econumo behind a reverse proxy, stop the Econumo server so the proxy answers
+      `get-app-list` with 502 (DevTools > Network shows it), and open Checklists: it opens
+      at once from its saved data with the line, not "Your apps couldn't be loaded.". Start
+      the server again: within a minute the line goes and the app works as online.
 - [ ] Reset app on Checklists from Settings > Apps: right after, the `econumo-apps` row of
       Checklists is gone, and going offline and opening Checklists shows the offline notice.
       Repeat with Checklists open in a second tab: that tab keeps working (it stays on its

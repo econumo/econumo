@@ -78,7 +78,7 @@ describe('offline notice coverage', () => {
     expect(sources['/src/components/OfflineNotice.tsx']).toMatch(/if \(online && !force\)/)
   })
 
-    it('pages under SettingsShell opt out only through editableOffline', () => {
+  it('pages under SettingsShell opt out only through editableOffline', () => {
     const optedOut = [...pages].filter(([, file]) => /editableOffline/.test(sources[file] ?? '')).map(([name]) => name)
     expect(optedOut.every((name) => name in NO_NOTICE)).toBe(true)
   })

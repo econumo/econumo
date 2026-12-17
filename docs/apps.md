@@ -263,8 +263,9 @@ something like "Open this app inside Econumo" then. `authorize()` rejects the sa
 
 An app with `"offline": true` may ask Econumo to keep one string for it, so the app opens
 without a connection with what it last showed. Econumo stores the string as it is and never
-reads inside it; it lives in the user's browser, one string per app, and Econumo alone erases
-it (sign-out, another user, uninstall, a permission or grant lost, the app turned off).
+reads inside it; it lives in the user's browser, one string per app. The app deletes it with
+`save(null)`; Econumo also erases it on its own (sign-out, another user, uninstall, a permission
+or grant lost, the app turned off).
 
 - `init.saved` is `{data, savedAt}` (`savedAt` RFC 3339 UTC) when a usable string exists and
   the app is `offline: true`, else `null`. It is absent when the shell is older and takes no

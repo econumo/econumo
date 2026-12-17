@@ -178,7 +178,8 @@ not gate a withdrawal: an app that dropped it may still withdraw what it saved.
 
 A frame may save a string (withdrawal is open, Cut 1) only while online, and only when a code was
 delivered to it after the latest drop of the connection (the
-browser going offline, or a list attempt ending with no HTTP response) and after an applied list
+browser going offline, or a list attempt ending with no HTTP response, a gateway error or a body
+that is not the app list) and after an applied list
 answer that still shows its identity. A drop takes the right away; the app's own reconnect
 (`online: true`, then `authorize`) gives it back once the list confirms. On a drop the shell answers
 a pending `authorize` with `error: "offline"`, drops the shell's queued string save of that frame
@@ -192,10 +193,13 @@ seconds in the shell; the reference client waits 20 seconds for a code, one atte
 answer or its timeout always arrives first): on timeout the pending state is cleared and the request may be made again; a late successful
 answer is ignored, a late authoritative refusal applied.
 
-Two connectivity states remain, online and offline. A list attempt with no HTTP response after 15
+Two connectivity states remain, online and offline. A gateway status (502, 503, 504) or a 2xx
+whose body is not the app list counts as no HTTP response: a proxy in front of a stopped server
+answers so, and neither carries authority evidence (owner ruling, 2026-12-17). A list attempt
+with no HTTP response after 15
 seconds is aborted and retried (5, 10, 20, then every 60 seconds) while offline. The view goes back
 online only on a list answer that still shows the app with its pinned identity (approval,
-permissions, granted, `offline`, allowed on this server). An HTTP error answer after the 4-second
+permissions, granted, `offline`, allowed on this server). Any other HTTP error answer after the 4-second
 fallback keeps the offline view and the record, and the list keeps being retried, except that an
 expired session (401) and an authoritative refusal always win over it: the session ends, or the app's stop
 key moves and its frame goes, as in the deletion table.
@@ -351,7 +355,8 @@ Taken from the tenth review anyway:
   because a refused request (an expired code, a rate limit) keeps the user signed in on the page.
 - **`authserver.disabled`** is server-wide: it removes the stop keys of every app of that issuer,
   not only of the app that was refused.
-- **Negative evidence from any received HTTP answer** of the list counts, also one the query library
+- **Negative evidence from any received app-list answer** of the list counts (a gateway status or
+  a body that is not the app list carries none), also one the query library
   then cancelled or did not apply; positive evidence still needs an applied answer (`answers.ts`).
 - The offline launcher joins records with the installed, visible entries; an entry marked
   uninstalled in the restored list does not hide a usable newer record.
@@ -514,8 +519,11 @@ cache checks session, lock, approval and expiry before showing it again.
 An app opens **offline** under the conditions of "The record is the offline truth" (amendment):
 the record, not the restored list, decides. It happens when the browser is offline, or when the
 list request fails for lack of an answer, or has not answered within 4 seconds (the limit the
-shell's worker uses): a phone in a shop often claims to be online. An HTTP answer, an error
-included, is an answer and never opens offline.
+shell's worker uses): a phone in a shop often claims to be online. A gateway status (502, 503,
+504) or a 2xx whose body is not the app list is no answer, and opens offline the same way: a
+self-hosted server stopped behind its proxy must still open the saved data. Any other HTTP
+answer, an error included (4xx, 500, 501), is an answer and never opens offline; a 401 still ends
+the session.
 
 A failed refresh must not lose the launcher: the last good list is stored whatever the state of
 the query (#641 strips failure details but keeps a held list only for bridges; the apps list is new
@@ -533,7 +541,8 @@ anything." Econumo draws it, so it is translated and the same for every app.
 **Back online**, or when a late successful list answer arrives that is applicable (Cut 4, Stop
 keys): the app must still be installed,
 approved with the same approval, permissions, granted and `offline`, and allowed on this server. An
-HTTP error is not such an answer: the offline view stays (Cut 4). On a matching successful answer
+HTTP error is not such an answer: the offline view stays (Cut 4), and so does a gateway status or a
+body that is not the app list. On a matching successful answer
 the shell sends `online: true` in the same frame, removes the line, and answers `authorize` again;
 saving needs that new code (Cut 4). On an applicable answer that does not match, it removes the
 frame, moves the stop key if the authority actually changed, and shows the state the list gives. `issue-app-code` still checks the approval on the server.
@@ -832,7 +841,8 @@ Number 1, account deletion, is in Known limits ("Taken from the tenth review any
     record unusable at the next list answer on each device (a stop-key removal, at once); the
     bytes are erased later. No command of its own.
 12. **One recovery schedule, one owner.** Resolution is client state: false from a browser drop,
-    an attempt that ended without an HTTP response or 4 s without one; true again only with a
+    an attempt that ended without an HTTP response (a gateway status or a body that is not the app
+    list counts as none) or 4 s without one; true again only with a
     successful answer started after that. Each app view retains its app; a retained app is offline
     until an answer after that shows it `'applicable'` or `'absent'`. While any retained app is
     offline, one scheduler per query client is the only thing that sends the list (5, 10, 20, then
@@ -850,6 +860,12 @@ Number 1, account deletion, is in Known limits ("Taken from the tenth review any
     trusted authority per tab instead of the key.
 15. **Persistence is bound to the session the in-memory cache belongs to** (fixed for the whole
     cache in #643); sign-out's retirement voids the binding before any request.
+16. **Gateway errors and a body that is not the app list are no answer** (owner ruling,
+    2026-12-17, after the final review): a 502, 503 or 504, or a 2xx whose body is not the app
+    list, ends the list attempt as one without an HTTP response. It opens offline under the same
+    rules (the 4 s fallback and the recovery schedule unchanged), applies no losses and withdraws
+    nothing. Every other status keeps the earlier rule: it never opens offline, and a 401 ends the
+    session.
 
 ## Review
 

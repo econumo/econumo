@@ -488,7 +488,8 @@ one above.
 - The query function is the single dispatch point (`fetchAppsForSession`). It takes a
   `ListStart` (token, tick, drop serial, a snapshot of the keys, T and pending writers of every
   keyed, pending or mounted app), opens a list attempt, and sends with its own 15 s abort
-  (`ListAttemptTimeoutError`), apart from the query's signal. On a response, `applyLosses` runs
+  (`ListAttemptTimeoutError`), apart from the query's signal. On a response that is an app list,
+  `applyLosses` runs
   at once, so negative evidence counts also from an answer the query then cancels or does not
   apply; the array, with cache edits replayed (below), carries a `ListAnswer` in a
   `WeakMap` keyed by that very array. The query runs with `structuralSharing: false`; a
@@ -596,7 +597,10 @@ a fresh answer establishes.
 **Connectivity and recovery** (`listState.ts`, `connectivity.ts`):
 
 - `dropSerial()` moves when the browser goes offline and when a list attempt ends without an
-  HTTP response; an HTTP error, a 500 included, is an answer.
+  HTTP response. A gateway status (502, 503, 504: a proxy in front of a stopped server) or a 2xx
+  whose body is not the app list (`isAppList`, `ListAnswerMalformedError`) counts as no
+  response, applies no losses and withdraws nothing. Any other HTTP error, a 500 included, is
+  an answer: it never opens offline, and a 401 ends the session.
 - Each attempt arms a 4 s fallback. `listResolved(client)` is false from a drop or that
   fallback until a successful answer started after it; it is client state and survives the
   last view leaving. Each app view retains its app (`useListRecovery`): a retained app is
