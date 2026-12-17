@@ -586,7 +586,8 @@ type Querier interface {
 	InsertOAuthSpentRefreshHash(ctx context.Context, arg InsertOAuthSpentRefreshHashParams) error
 	InsertOAuthState(ctx context.Context, arg InsertOAuthStateParams) error
 	// An approval from the operator's, only for an active user not marked for
-	// deletion (re-checked here: app:install holds no user lock) with no install
+	// deletion (re-checked here: a user app:install listed may have changed before
+	// its lock, or be gone) with no install
 	// row: one the user uninstalled or must approve again is never overwritten.
 	InsertOperatorOAuthAppInstall(ctx context.Context, arg InsertOperatorOAuthAppInstallParams) (int64, error)
 	InsertRecurringLabel(ctx context.Context, arg InsertRecurringLabelParams) error
