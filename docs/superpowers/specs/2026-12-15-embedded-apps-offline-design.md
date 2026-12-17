@@ -214,7 +214,8 @@ their own server data again, as the reset rules want.
   expired or over the size limit, or rows a reset or `save(null)` names, checked again on the row inside its transaction; never a row by
   identity alone.
 - Tabs watch `storage` events on these keys and on the token: a moved stop key ends saving for that
-  app and removes every frame of it that received `saved`, online or offline (offline with the
+  app and removes every frame of it that received `saved`, online or offline, except the frame whose
+`save(null)` moved it (it already dropped what it lost) (offline with the
   notice, online with today's reload of the view); a frame that never received saved data keeps
   working until the next list answer decides. In the tab that made the change this happens at once;
   other tabs follow on the asynchronous `storage` event, so only the eligibility checks (delivery,
