@@ -964,6 +964,25 @@ describe('another tab signing in as another user', () => {
       }
     })
 
+    it('retirement, then the same user signs in again in another tab: the outgoing cache is not persisted', async () => {
+      const { queryClient, stop } = await startPersisting(0)
+      try {
+        fillWithA(queryClient)
+        await waitFor(() => expect(localStorage.getItem(QUERY_CACHE_KEY)).not.toBeNull())
+        retireSession()
+        localStorage.removeItem(QUERY_CACHE_KEY)
+        localStorage.setItem('token', 'eco_ses_a2')
+        localStorage.setItem('sessionUserId', fixtureUser.id)
+        window.dispatchEvent(new StorageEvent('storage', { key: 'token', oldValue: null, newValue: 'eco_ses_a2', storageArea: localStorage }))
+        window.dispatchEvent(new StorageEvent('storage', { key: 'sessionUserId', oldValue: null, newValue: fixtureUser.id, storageArea: localStorage }))
+        queryClient.setQueryData(['payees'], [{ id: 'p-a', name: 'Late Payee' }])
+        await new Promise((r) => setTimeout(r, 50))
+        expect(localStorage.getItem(QUERY_CACHE_KEY)).toBeNull()
+      } finally {
+        stop()
+      }
+    })
+
     it('the next setToken in this tab persists again', async () => {
       const { queryClient, stop } = await startPersisting(0)
       try {
