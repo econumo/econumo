@@ -261,6 +261,36 @@ it('the Loan card holds the loan\'s figures and nothing to edit', async () => {
   expect(within(loan).queryByRole('button')).toBeNull()
 })
 
+it('Loan figures break at the separator', async () => {
+  renderScreen()
+  await openScreen()
+
+  const loan = screen.getByRole('region', { name: 'Loan' })
+  const figure = (label: string) => within(loan).getByText(label).nextElementSibling as HTMLElement
+  const parts = (label: string) => [...figure(label).querySelectorAll('span.whitespace-nowrap')].map((s) => s.textContent)
+  expect(parts('Borrowed')).toEqual(['$1,200.00', 'Oct 1, 2026'])
+  expect(figure('Borrowed')).toHaveTextContent('$1,200.00 · Oct 1, 2026')
+  expect(parts('Balance today')).toEqual(['$1,090.00', '0.00%'])
+  expect(parts('Payment')).toEqual(['$100.00', 'Monthly'])
+  // a part wider than the card breaks rather than paint past it
+  expect(figure('Borrowed').className).toContain('[overflow-wrap:anywhere]')
+  expect(figure('Borrowed').className).toContain('min-w-0')
+})
+
+it('the headline steps its size down to fit', async () => {
+  renderScreen()
+  await openScreen()
+
+  const headline = screen.getByTestId('debt-review-payments-left')
+  expect(headline.tagName).toBe('P')
+  expect(headline).toHaveAttribute('data-fit', '0')
+  expect(headline.className).toContain('text-3xl')
+  expect(headline.className).toContain('leading-tight')
+  // a sentence wraps at its words: only a word wider than the card steps the size down
+  expect(headline.className).not.toContain('whitespace-nowrap')
+  expect(fit.spy).toHaveBeenCalledWith(3, 0, '283 payments left')
+})
+
 it('the paid totals count payments up to today, like the other Loan figures; the table keeps the future one', async () => {
   const withFuture: DebtDetailsDto = {
     ...details,
@@ -522,6 +552,10 @@ it('not-set-up debt shows Finish setup and no balance', async () => {
   const top = screen.getByTestId('debt-review-top')
   expect(top).toHaveTextContent('Paid so far')
   expect(top).toHaveTextContent('$150.50')
+  const paidSoFar = within(top).getByText('$150.50')
+  expect(paidSoFar).toHaveAttribute('data-fit', '0')
+  expect(paidSoFar.className).toContain('text-3xl')
+  expect(paidSoFar.className).toContain('whitespace-nowrap')
   expect(within(top).getByRole('button', { name: 'Finish setup' })).toBeInTheDocument()
   expect(top).toHaveTextContent("Add the amount borrowed and the loan's dates to see payments left")
   expect(screen.queryByText(/\d+ payments? left/)).toBeNull()
@@ -569,15 +603,19 @@ describe('the payments table fits a phone', () => {
     const rows = screen.getAllByTestId('debt-payment')
     expect(rows).toHaveLength(2)
     for (const row of rows) {
-      const cells = within(row).getAllByRole('cell')
-      expect(cells).toHaveLength(1)
-      expect(cells[0]).toHaveAttribute('colSpan', '4')
+      // the date heads its entry, not the Payment column
+      expect(within(row).queryByRole('cell')).toBeNull()
+      const date = within(row).getByRole('rowheader')
+      expect(date).toHaveAttribute('scope', 'row')
+      expect(date).toHaveAttribute('colSpan', '4')
+      expect(date.className).toContain('font-normal')
+      expect(date.className).toContain('text-left')
       const amounts = row.nextElementSibling as HTMLElement
       expect(amounts).toHaveAttribute('data-testid', 'debt-payment-amounts')
       expect(within(amounts).getAllByRole('cell')).toHaveLength(4)
       expect(amounts.className).not.toContain('border-t')
     }
-    expect(within(rows[0]).getByRole('cell')).toHaveTextContent(/^Nov 5, 2026$/)
+    expect(within(rows[0]).getByRole('rowheader')).toHaveTextContent(/^Nov 5, 2026$/)
     // level 2 writes whole units: an amount under a thousand stays exact
     expect(within(rows[0].nextElementSibling as HTMLElement).getAllByRole('cell').map((c) => c.textContent)).toEqual(['100.00', '10.00', '90.00', '1,090'])
     expect(within(rows[0].nextElementSibling as HTMLElement).getAllByRole('cell')[3]).toHaveAttribute('title', '1,090.00')
@@ -592,9 +630,7 @@ describe('the payments table fits a phone', () => {
 
     expect(within(paymentsTable()).queryByRole('columnheader', { name: 'Date' })).toBeNull()
     for (const row of screen.getAllByTestId('debt-payment')) {
-      const cells = within(row).getAllByRole('cell')
-      expect(cells).toHaveLength(1)
-      expect(cells[0]).toHaveAttribute('colSpan', '1')
+      expect(within(row).getByRole('rowheader')).toHaveAttribute('colSpan', '1')
       expect(within(row.nextElementSibling as HTMLElement).getAllByRole('cell')).toHaveLength(1)
     }
     expect(within(screen.getAllByTestId('debt-payment-amounts')[1]).getByRole('cell')).toHaveTextContent(/^50\.50$/)

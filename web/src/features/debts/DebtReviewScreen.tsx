@@ -31,6 +31,9 @@ import { useDebt, useDebtForecast, useFetchDebtForEdit } from './queries'
 import { useDebtDangerActions } from './useDebtDangerActions'
 import { useDebtMoney, usePaymentsLeft } from './useDebtMoney'
 import { debtCell, useDebtTableFit } from './useDebtTableFit'
+import { FitText } from './FitText'
+
+const HEADLINE_SIZES = ['text-3xl', 'text-2xl', 'text-xl']
 
 function SectionHeading({ id, children }: { id?: string; children: ReactNode }) {
   return (
@@ -40,11 +43,22 @@ function SectionHeading({ id, children }: { id?: string; children: ReactNode }) 
   )
 }
 
-function Figure({ label, children }: { label: string; children: ReactNode }) {
+/** A label and its value; a value that cannot sit beside the label moves
+ *  under it. `parts` are joined by " · " and break only at the separators */
+function Figure({ label, parts, children }: { label: string; parts?: string[]; children?: ReactNode }) {
   return (
-    <div className="flex items-baseline justify-between gap-3 py-1.5">
-      <dt className="text-sm text-muted-foreground">{label}</dt>
-      <dd className="text-right text-sm">{children}</dd>
+    <div className="flex flex-wrap items-baseline justify-between gap-x-3 py-1.5">
+      <dt className="shrink-0 text-sm text-muted-foreground">{label}</dt>
+      <dd className="ml-auto min-w-0 text-right text-sm [overflow-wrap:anywhere]">
+        {parts
+          ? parts.map((part, i) => (
+              <Fragment key={i}>
+                {i > 0 ? ' · ' : null}
+                <span className="whitespace-nowrap">{part}</span>
+              </Fragment>
+            ))
+          : children}
+      </dd>
     </div>
   )
 }
@@ -396,7 +410,9 @@ function PaymentsTable({ booked, projected, splits, currency, lang, today }: {
   const latestFirst = projected ? [...projected].reverse() : []
   const folded = !unfolded && latestFirst.length > FORECAST_FOLD_ABOVE
   const hidden = folded ? latestFirst.length - FORECAST_KEEP_END - FORECAST_KEEP_NEAR : 0
-  const shownProjected = folded ? [...latestFirst.slice(0, FORECAST_KEEP_END), ...latestFirst.slice(latestFirst.length - FORECAST_KEEP_NEAR)] : latestFirst
+  const projectedEnd = folded ? latestFirst.slice(0, FORECAST_KEEP_END) : latestFirst
+  const projectedNear = folded ? latestFirst.slice(latestFirst.length - FORECAST_KEEP_NEAR) : []
+  const shownProjected = [...projectedEnd, ...projectedNear]
   const isOverdue = (row: PaymentRow) => row.date.slice(0, 10) < today
   const exact = (value: string) => debtCell(value, currency, 0, money)
   const rowKey = (row: PaymentRow, overdue: boolean) =>
@@ -410,9 +426,9 @@ function PaymentsTable({ booked, projected, splits, currency, lang, today }: {
     fit.stacked ? (
       <Fragment key={row.key}>
         <tr data-testid={testId} className={`border-t border-border ${className}`}>
-          <td colSpan={amountColumns} className="pt-1.5 text-left">
+          <th scope="row" colSpan={amountColumns} className="pt-1.5 text-left font-normal">
             <PaymentDate row={row} lang={lang} overdue={overdue} />
-          </td>
+          </th>
         </tr>
         <tr data-testid="debt-payment-amounts" className={className}>
           <PaymentAmounts row={row} splits={splits} fit={fit} />
@@ -457,9 +473,9 @@ function PaymentsTable({ booked, projected, splits, currency, lang, today }: {
             </tr>
           </thead>
           <tbody>
+            {projectedEnd.map(projectedRow)}
             {folded ? (
               <>
-                {latestFirst.slice(0, FORECAST_KEEP_END).map(projectedRow)}
                 <tr className="border-t border-border">
                   <td colSpan={columns} className="py-1 text-center">
                     <button type="button" className="text-xs text-econumo-link hover:underline" onClick={() => setUnfolded(true)}>
@@ -467,11 +483,9 @@ function PaymentsTable({ booked, projected, splits, currency, lang, today }: {
                     </button>
                   </td>
                 </tr>
-                {latestFirst.slice(latestFirst.length - FORECAST_KEEP_NEAR).map(projectedRow)}
+                {projectedNear.map(projectedRow)}
               </>
-            ) : (
-              latestFirst.map(projectedRow)
-            )}
+            ) : null}
             {projected ? (
               <tr data-testid="debt-payments-recorded" className="border-t border-foreground/30">
                 <td colSpan={columns} className="pt-1 pb-0.5 text-xs uppercase tracking-wide text-muted-foreground">
@@ -605,6 +619,14 @@ function ReviewContent({ details, lang, onFinishSetup }: { details: DebtDetailsD
   // the bar counts payments; the caption adds the principal repaid of the
   // amount borrowed (a balance above it, from a statement, repaid nothing)
   const repaid = sub(item.amountBorrowed || '0', item.currentBalance || '0')
+  const headline =
+    item.isPaidOff === 1
+      ? t('debts.list.paid_off')
+      : noFixed
+        ? lastPayment
+          ? t('debts.review.left_return_by', { amount: amount(item.currentBalance), date: debtMonth(lastPayment, lang) })
+          : t('debts.review.left', { amount: amount(item.currentBalance) })
+        : paymentsLeft(left)
   const caption =
     item.isPaidOff === 0
       ? t('debts.review.progress_repaid', { paid: item.periodsPaid, total, repaid: amount(isNegative(repaid) ? '0' : repaid), borrowed: amount(item.amountBorrowed) })
@@ -615,15 +637,9 @@ function ReviewContent({ details, lang, onFinishSetup }: { details: DebtDetailsD
       <section data-testid="debt-review-top" className="flex flex-col gap-3 rounded-lg bg-econumo-card px-4 py-4">
         {setUp ? (
           <>
-            <p data-testid="debt-review-payments-left" className="text-3xl leading-tight">
-              {item.isPaidOff === 1
-                ? t('debts.list.paid_off')
-                : noFixed
-                  ? lastPayment
-                    ? t('debts.review.left_return_by', { amount: amount(item.currentBalance), date: debtMonth(lastPayment, lang) })
-                    : t('debts.review.left', { amount: amount(item.currentBalance) })
-                  : paymentsLeft(left)}
-            </p>
+            <FitText as="p" data-testid="debt-review-payments-left" sizes={HEADLINE_SIZES} contentKey={headline} className="leading-tight">
+              {headline}
+            </FitText>
             {noFixed && item.isPaidOff === 0 && item.monthlyToFinish ? (
               <p data-testid="debt-review-monthly" className="text-sm text-muted-foreground">
                 {t('debts.review.monthly_to_finish', { amount: amount(item.monthlyToFinish) })}
@@ -647,7 +663,9 @@ function ReviewContent({ details, lang, onFinishSetup }: { details: DebtDetailsD
           <>
             <div className="flex flex-col gap-0.5">
               <span className="text-sm text-muted-foreground">{t('debts.review.paid_so_far')}</span>
-              <span className="text-3xl leading-tight">{amount(paidSoFar)}</span>
+              <FitText as="span" nowrap sizes={HEADLINE_SIZES} contentKey={amount(paidSoFar)} className="leading-tight">
+                {amount(paidSoFar)}
+              </FitText>
             </div>
             <p className="text-sm text-muted-foreground">{t('debts.review.not_set_up')}</p>
             {item.canEdit === 1 && item.status === 'active' ? (
@@ -664,17 +682,18 @@ function ReviewContent({ details, lang, onFinishSetup }: { details: DebtDetailsD
         <dl className="divide-y divide-border rounded-lg bg-econumo-card px-4 py-1.5">
           {/* a paid-off debt's balance is the top card's "Owed now" */}
           {setUp && item.status === 'active' ? (
-            <Figure label={t('debts.balance.econumo')}>
-              {noFixed || item.annualRate === '' ? amount(item.currentBalance) : `${amount(item.currentBalance)} · ${ratePercent(format, item.annualRate)}`}
-            </Figure>
+            <Figure
+              label={t('debts.balance.econumo')}
+              parts={noFixed || item.annualRate === '' ? [amount(item.currentBalance)] : [amount(item.currentBalance), ratePercent(format, item.annualRate)]}
+            />
           ) : null}
           {setUp ? (
-            <Figure label={t('debts.review.borrowed')}>{`${amount(item.amountBorrowed)} · ${debtDay(item.startDate, lang)}`}</Figure>
+            <Figure label={t('debts.review.borrowed')} parts={[amount(item.amountBorrowed), debtDay(item.startDate, lang)]} />
           ) : null}
           {noFixed ? (
             <Figure label={t('debts.form.schedule.label')}>{schedule}</Figure>
           ) : (
-            <Figure label={t('debts.form.payment.label')}>{`${amount(paymentInForce(details.rateChanges, today, item.payment))} · ${schedule}`}</Figure>
+            <Figure label={t('debts.form.payment.label')} parts={[amount(paymentInForce(details.rateChanges, today, item.payment)), schedule]} />
           )}
           {setUp ? (
             <>

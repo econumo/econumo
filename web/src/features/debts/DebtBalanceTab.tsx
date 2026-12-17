@@ -222,7 +222,7 @@ export function DebtBalanceTab({ details, amount, lang, readOnly = false }: { de
               {t(isNoFixed(item.schedule) ? 'debts.balance.hint_none' : 'debts.balance.hint')}
             </p>
           </div>
-          <FitText as="span" sizes={BALANCE_SIZES} contentKey={balanceText} className="ml-auto text-right tabular-nums">
+          <FitText as="span" nowrap sizes={BALANCE_SIZES} contentKey={balanceText} className="ml-auto text-right tabular-nums">
             {balanceText}
           </FitText>
         </div>

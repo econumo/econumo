@@ -33,23 +33,36 @@ it('keeps the first size while the text fits', () => {
   render(<FitText data-testid="figure" sizes={SIZES} contentKey="a">$1.00</FitText>)
   expect(figure()).toHaveAttribute('data-fit', '0')
   expect(figure().className).toContain('text-2xl')
-  expect(figure().className).toContain('whitespace-nowrap')
   expect(figure().className).toContain('min-w-0')
   expect(figure().className).toContain('max-w-full')
 })
 
+it('wraps at its words by default: only a word wider than the box steps the size down', () => {
+  width = 180
+  render(<FitText data-testid="figure" sizes={SIZES} contentKey="a">Rp 4.321.098.765,43 left · return by Dec 2028</FitText>)
+  expect(figure()).toHaveAttribute('data-fit', '1')
+  expect(figure().className).not.toContain('whitespace-nowrap')
+  expect(figure().className).not.toContain('[overflow-wrap:anywhere]')
+})
+
+it('nowrap keeps a single figure on one line until the last size', () => {
+  render(<FitText data-testid="figure" nowrap sizes={SIZES} contentKey="a">$1.00</FitText>)
+  expect(figure().className).toContain('whitespace-nowrap')
+})
+
 it('steps the font down while the text overflows', () => {
   width = 180
-  render(<FitText data-testid="figure" sizes={SIZES} contentKey="a">Rp 4.321.098.765,43</FitText>)
+  render(<FitText data-testid="figure" nowrap sizes={SIZES} contentKey="a">Rp 4.321.098.765,43</FitText>)
   expect(figure()).toHaveAttribute('data-fit', '1')
   expect(figure().className).toContain('text-xl')
+  expect(figure().className).toContain('whitespace-nowrap')
   expect(figure().className).not.toContain('text-2xl')
   expect(figure().className).not.toContain('[overflow-wrap:anywhere]')
 })
 
-it('at the last size it may break anywhere instead of overflowing', () => {
+it.each([false, true])('at the last size it may break anywhere instead of overflowing (nowrap %s)', (nowrap) => {
   width = 50
-  render(<FitText data-testid="figure" as="span" sizes={SIZES} contentKey="a">Rp 4.321.098.765,43</FitText>)
+  render(<FitText data-testid="figure" nowrap={nowrap} as="span" sizes={SIZES} contentKey="a">Rp 4.321.098.765,43</FitText>)
   expect(figure().tagName).toBe('SPAN')
   expect(figure()).toHaveAttribute('data-fit', '2')
   expect(figure().className).toContain('text-lg')
