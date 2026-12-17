@@ -62,14 +62,20 @@ export function bindSession(): SessionBinding {
   }
   const current = () => {
     const moved = lastTabSession()
+    // A session signed in before its user was kept learns it once recorded,
+    // in place: writes queued and syncs started under it are still its own.
+    const learns = (token: string | null, userId: string | null) =>
+      session.userId === null && userId !== null && session.token !== null && session.token === token
     if (moved.generation !== generation) {
       generation = moved.generation
-      session = { token: moved.token, userId: moved.userId }
+      if (learns(moved.token, moved.userId)) {
+        session.userId = moved.userId
+      } else {
+        session = { token: moved.token, userId: moved.userId }
+      }
     }
-    // a session signed in before its user was kept learns it once recorded
-    const recorded = getSessionUserId()
-    if (session.userId === null && recorded !== null && session.token !== null && session.token === getToken()) {
-      session = { ...session, userId: recorded }
+    if (learns(getToken(), getSessionUserId())) {
+      session.userId = getSessionUserId()
     }
     if (session !== SIGNED_OUT && liveOwner(session) === undefined) {
       session = SIGNED_OUT
