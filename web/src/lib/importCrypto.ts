@@ -186,7 +186,10 @@ export async function forgetKey(stillRetired: () => boolean = () => true): Promi
       skipped = true
     }
   })
-  setForgetPending(skipped && pendingBefore)
+  // Skipped, a marker found set stays as it is now: a key stored meanwhile may have cleared it.
+  if (!skipped || !pendingBefore) {
+    setForgetPending(false)
+  }
 }
 
 async function wrap(rawDataKey: ArrayBuffer, passphrase: string, params: KdfParams): Promise<WrappedKey> {
