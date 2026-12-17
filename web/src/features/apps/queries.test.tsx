@@ -9,7 +9,7 @@ import { toast } from 'sonner'
 import { removeToken, setToken } from '@/lib/storage'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { SessionChangedError } from './errors'
-import { authorityEpoch, readStop } from './appKeys'
+import { authorityEpoch, authorityOf, ensureAppKeys, readRepair, readStop, resetAppKeysForTests } from './appKeys'
 import { setLauncherOverride, useLauncherOverrides } from './launcherStore'
 import {
   APPS_REFETCH_MS,
@@ -28,12 +28,20 @@ import {
   useDismissAppNotification,
   useSetAppNotify,
   oweResetOfListedApps,
+  resetAppAndRows,
   useSetAppPermissions,
   useResetApp,
 } from './queries'
 import { isResetOwed, resetCodeResetForTests } from './codeReset'
 import { useConnectedApps, useRevokeConnectedApp } from '@/features/authserver/queries'
 import { dropSerial, LIST_ATTEMPT_TIMEOUT_MS } from './connectivity'
+import { IDBFactory } from 'fake-indexeddb'
+import { appsIssuer } from '@/lib/config'
+import { fakeLocks, installLocks, removeLocks } from '@/test/fakeLocks'
+import { answerResetPage, holdSavedStore, resetPageFrames, savedRowCount } from '@/test/savedRows'
+import { entryOf } from './savedEligibility'
+import { putRecord, resetSavedStoreForTests, type SavedRecord } from './savedStore'
+import { ensureSessionHash, sessionHashNow } from './sessionHash'
 
 vi.mock('@/lib/metrics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/metrics')>()),
@@ -1118,9 +1126,99 @@ describe('useResetApp', () => {
     act(() => result.current.reset({ ...app, offline: true }))
     await waitFor(() => expect(result.current.failed).toBe(true))
     expect(result.current.pending).toBe(false)
-    expect(trackEvent).not.toHaveBeenCalled()
+    // counted when it starts, not when it succeeds
+    expect(trackEvent).toHaveBeenCalledTimes(1)
+    expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_RESET, { source: 'settings' })
     act(() => result.current.reset({ ...app, offline: true }))
     expect(fn).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('Reset app and the saved rows', () => {
+  const offline: AppDto = { ...app, offline: true }
+
+  beforeEach(async () => {
+    globalThis.indexedDB = new IDBFactory()
+    await resetSavedStoreForTests()
+    resetAppKeysForTests()
+    installLocks(fakeLocks())
+    await ensureSessionHash()
+    const keys = await ensureAppKeys(app.id, authorityOf(entryOf(offline)), { token: 'tok', epoch: authorityEpoch(app.id) })
+    if (typeof keys === 'string') {
+      throw new Error(keys)
+    }
+    const now = Date.now()
+    const r: SavedRecord = {
+      userId: 'u1', issuer: appsIssuer(), appId: app.id, origin: app.origin, approval: 'appr-1', permissions: [...app.permissions].sort(), granted: [...app.granted].sort(),
+      offline: true, session: sessionHashNow()!, stop: keys.stop.id, repair: keys.repair,
+      launcher: { name: app.name, icon: app.icon, origin: app.origin, page: app.page, isGlobal: true, notForServer: false, logo: '' },
+      data: 'kept', savedAt: now - 1000, confirmedAt: now - 1000, suspect: false,
+    }
+    expect(await putRecord(r, () => true)).toBe('stored')
+  })
+
+  afterEach(() => {
+    resetPageFrames(app.origin).forEach((f) => f.remove())
+    resetCodeResetForTests()
+    removeLocks()
+  })
+
+  async function answered(ok = true): Promise<void> {
+    await waitFor(() => expect(resetPageFrames(app.origin)).toHaveLength(1))
+    await answerResetPage(app.origin, ok)
+  }
+
+  test('success only when both the row deletion and the code reset succeeded; both keys stay, one owed-reset id', async () => {
+    const stop = readStop(app.id)
+    const repair = readRepair(app.id)
+    const setItem = vi.spyOn(Storage.prototype, 'setItem')
+    onTestFinished(() => setItem.mockRestore())
+    const success = vi.spyOn(toast, 'success').mockImplementation(() => '')
+    onTestFinished(() => success.mockRestore())
+    const { wrapper } = makeWrapper()
+    const { result } = renderHook(() => useResetApp(), { wrapper })
+    act(() => result.current.reset(offline))
+    expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_RESET, { source: 'settings' })
+    await answered()
+    await waitFor(() => expect(result.current.pending).toBe(false))
+    expect(result.current.failed).toBe(false)
+    expect(success).toHaveBeenCalledTimes(1)
+    expect(await savedRowCount()).toBe(0)
+    expect(readStop(app.id)).toEqual(stop)
+    expect(readRepair(app.id)).toBe(repair)
+    expect(setItem.mock.calls.filter((c) => c[0] === `econumo-app-reset:${app.origin}`)).toHaveLength(1)
+  })
+
+  test('the code reset failing with the rows deleted reports failure', async () => {
+    const { wrapper } = makeWrapper()
+    const { result } = renderHook(() => useResetApp(), { wrapper })
+    act(() => result.current.reset(offline))
+    await answered(false)
+    await waitFor(() => expect(result.current.failed).toBe(true))
+    expect(await savedRowCount()).toBe(0)
+  })
+
+  test('rows not deleted within 1.5 s: the repair key moves and the reset reports failure, the code reset done', async () => {
+    const repair = readRepair(app.id)
+    const release = await holdSavedStore()
+    const run = resetAppAndRows(offline)
+    await answered()
+    const outcome = await run
+    release()
+    expect(outcome).toEqual({ code: 'done', rows: false })
+    expect(readRepair(app.id)).not.toBe(repair)
+    expect(await savedRowCount()).toBe(1)
+  })
+
+  test('a sign-in while the deletion stalls moves no repair key', async () => {
+    const repair = readRepair(app.id)
+    const release = await holdSavedStore()
+    const run = resetAppAndRows(offline)
+    setToken('tok2', 'u2')
+    await answered()
+    expect((await run).rows).toBe(false)
+    release()
+    expect(readRepair(app.id)).toBe(repair)
   })
 })
 

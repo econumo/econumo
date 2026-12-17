@@ -3650,6 +3650,7 @@
       "updated": "Aggiornamenti controllati.",
       "reset": "Reimposta app",
       "resetHint": "Scarica di nuovo l'app. Le modifiche che non hai salvato nell'app vanno perse. Non viene eliminato nulla dal tuo account.",
+      "resetSavedHint": "Vengono eliminati anche i dati che l'app ha salvato su questo dispositivo.",
       "resetDone": "L'app è stata reimpostata."
     },
     "permission": {

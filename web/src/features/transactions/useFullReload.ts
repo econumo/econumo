@@ -4,13 +4,15 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import type { CurrentUserDto } from '@/api/dto/user'
 import { queryKeys } from '@/app/queryKeys'
-import { oweResetOfListedApps } from '@/features/apps/queries'
+import { deleteAllSavedRows, oweResetOfListedApps } from '@/features/apps/queries'
+import { probeAppList } from '@/features/apps/appListQuery'
+import { appsAvailable } from '@/lib/config'
 import { markForReload } from '@/lib/transactionStore'
-import { getSessionUserId } from '@/lib/storage'
+import { getSessionUserId, getToken, hasToken } from '@/lib/storage'
 import { refreshServiceWorkerCache } from '@/lib/serviceWorker'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { requestFullReload } from './revisionTracking'
-import { notAppsDuringRecovery } from '@/features/apps/connectivity'
+import { listResolved, notAppsDuringRecovery, recoveryActive } from '@/features/apps/connectivity'
 
 export type FullReloadSource = 'sync_button' | 'settings'
 
@@ -66,9 +68,16 @@ export function useFullReload(): (source: FullReloadSource) => Promise<void> {
     if (pending.has(queryClient)) {
       return
     }
+    // The app list can hang with the browser online, and the saved app data deleted below may be
+    // the only copy readable then: an unresolved list holds the reload until a list answer
+    // succeeds, which nothing else may be fetching now.
+    const appsUnresolved = appsAvailable() && hasToken() && !listResolved(queryClient)
     // nothing could be downloaded; say so instead of a reload that only waits
-    if (!onlineManager.isOnline()) {
+    if (!onlineManager.isOnline() || appsUnresolved) {
       toast(t('settings.sync.full_reload_offline'), { id: 'full-reload' })
+      if (appsUnresolved && onlineManager.isOnline() && !recoveryActive(queryClient)) {
+        void probeAppList(queryClient)
+      }
       return
     }
     setPending(queryClient, true)
@@ -78,6 +87,12 @@ export function useFullReload(): (source: FullReloadSource) => Promise<void> {
       // app is reset on its next open: a frame running now is left alone.
       oweResetOfListedApps(queryClient)
       toast(t('settings.sync.full_reload'), { id: 'full-reload' })
+      const token = getToken()
+      const rows = deleteAllSavedRows().then((deleted) => {
+        if (!deleted && getToken() === token) {
+          toast.error(t('common.app.error'), { id: 'full-reload' })
+        }
+      })
       // The stored rows stay until their replacement arrives: the server can be
       // unreachable while the browser reports online, and a failed reload must
       // leave them readable offline. The in-memory state goes first, so no
@@ -86,7 +101,7 @@ export function useFullReload(): (source: FullReloadSource) => Promise<void> {
       await markForReload(queryClient.getQueryData<CurrentUserDto>(queryKeys.user)?.id ?? getSessionUserId())
       void queryClient.invalidateQueries({ predicate: notAppsDuringRecovery(queryClient) })
       // the app files the service worker keeps for offline starts go too
-      await Promise.all([settled(queryClient), refreshServiceWorkerCache().catch(() => {})])
+      await Promise.all([rows, settled(queryClient), refreshServiceWorkerCache().catch(() => {})])
     } finally {
       setPending(queryClient, false)
     }

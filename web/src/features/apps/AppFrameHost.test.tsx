@@ -28,6 +28,9 @@ import { SAVE_INTERVAL_MS } from './savedWriter'
 import { appsIssuer } from '@/lib/config'
 import { isResetOwed, oweReset, resetCodeResetForTests, RESET_OPEN_ATTEMPTS, RESET_TIMEOUT_MS, runOwedReset, type ResetResult } from './codeReset'
 import { CODE_REQUEST_TIMEOUT_MS, FRAME_READY_TIMEOUT_MS, FRAME_SANDBOX, USER_WAIT_MS, type InitPayload } from './protocol'
+import { resetAppAndRows, resetAppReported } from './queries'
+import { beginListAttempt, endListAttempt } from './connectivity'
+import { answerResetPage, holdSavedStore, resetPageFrames, savedRowCount } from '@/test/savedRows'
 
 type InitMessage = InitPayload & { type: 'init' }
 
@@ -849,10 +852,25 @@ describe('code reset', () => {
     return document.querySelector<HTMLIFrameElement>(`iframe:not([src="${RESET_SRC}"])`)
   }
 
+  beforeEach(async () => {
+    await resetSavedStoreForTests()
+  })
+
   // The promise chain from the reset frame's answer to the host's state.
   const settle = () => act(async () => {
     for (let i = 0; i < 10; i++) {
       await Promise.resolve()
+    }
+  })
+
+  // Reset app also waits for its row deletion, which runs on IndexedDB's tasks: those need
+  // setImmediate, so a test faking timers fakes only setTimeout.
+  const settleRows = () => act(async () => {
+    for (let round = 0; round < 3; round++) {
+      await savedRowCount()
+      for (let i = 0; i < 10; i++) {
+        await Promise.resolve()
+      }
     }
   })
 
@@ -996,12 +1014,13 @@ describe('code reset', () => {
       await failReset()
       expect(screen.getByText(RESET_FAILED)).toBeInTheDocument()
       expect(appFrame()).toBeNull()
-      expect(resets()).toBe(0)
+      // counted when the automatic reset started; Try again adds none
+      expect(resets()).toBe(1)
       fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
       expect(screen.getByRole('status')).toBeInTheDocument()
       await answerReset()
       expect(appFrame()).not.toBeNull()
-      expect(resets()).toBe(0)
+      expect(resets()).toBe(1)
     })
 
     test('Open anyway opens the frame for one attempt with the reset still owed; its break shows the notice, no reset', async () => {
@@ -1022,6 +1041,8 @@ describe('code reset', () => {
       vi.useFakeTimers()
       oweReset('https://app.test')
       renderHost({ app: cached, path: '/x' })
+      // answered before the list's 4 s fallback: a list read offline would hold the owed reset
+      await act(() => seeding)
       await failReset()
       fireEvent.click(screen.getByRole('button', { name: 'Open anyway' }))
       expect(appFrame()!.getAttribute('src')).toBe('https://app.test/x')
@@ -1071,7 +1092,7 @@ describe('code reset', () => {
       expect(resetFrames()).toHaveLength(0)
       expect(screen.getByText(RESET_FAILED)).toBeInTheDocument()
       expect(appFrame()).toBeNull()
-      expect(resets()).toBe(0)
+      expect(resets()).toBe(1)
     })
 
     test('offline turned false while the notice shows: its Try again opens the frame and owes no reset', async () => {
@@ -1155,7 +1176,7 @@ describe('code reset', () => {
       act(() => {
         window.dispatchEvent(new MessageEvent('message', { data: { econumo: 1, type: 'reset', id, ok: true }, origin: 'https://app.test', source: frame.contentWindow }))
       })
-      await settle()
+      await settleRows()
       expect(result).toBe('failed')
       expect(isResetOwed('https://app.test')).toBe(true)
       expect(localStorage.getItem(FAILURES)).toBeNull()
@@ -1187,7 +1208,7 @@ describe('code reset', () => {
       act(() => {
         window.dispatchEvent(new MessageEvent('message', { data: { econumo: 1, type: 'reset', id, ok: true }, origin: 'https://app.test', source: frame.contentWindow }))
       })
-      await settle()
+      await settleRows()
       await expect(direct).resolves.toBe('failed')
       expect(result).toBe('failed')
       expect(screen.getByText(RESET_FAILED)).toBeInTheDocument()
@@ -1253,7 +1274,8 @@ describe('code reset', () => {
     unmount()
     await answerReset()
     expect(appFrame()).toBeNull()
-    expect(resets()).toBe(0)
+    // counted when it started, before the unmount
+    expect(resets()).toBe(1)
     expect(error).not.toHaveBeenCalled()
     error.mockRestore()
   })
@@ -1362,6 +1384,7 @@ describe('code reset', () => {
       expect(first).not.toBeInTheDocument()
       expect(appFrame()).toBeNull()
       await answerReset()
+      await settleRows()
       expect(result).toBe('done')
       expect(appFrame()!.getAttribute('src')).toBe('https://app.test/c')
       expect(initOf(await readyNow())).toMatchObject({ path: '/c' })
@@ -1369,7 +1392,7 @@ describe('code reset', () => {
     })
 
     test('after two breaks it reopens at the address\'s path, and the next break shows the notice', async () => {
-      vi.useFakeTimers()
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
       const ref = newRef()
       const { rerender } = renderHost({ app: cached, resetRef: ref, path: '/x' })
       fromFrame({ type: 'failed' })
@@ -1381,6 +1404,7 @@ describe('code reset', () => {
         void ref.current!()
       })
       await answerReset()
+      await settleRows()
       expect(appFrame()!.getAttribute('src')).toBe('https://app.test/y')
       fromFrame({ type: 'failed' })
       expect(resetFrames()).toHaveLength(0)
@@ -1397,6 +1421,7 @@ describe('code reset', () => {
       })
       unmount()
       await answerReset()
+      await settleRows()
       expect(result).toBe('done')
     })
   })
@@ -1439,6 +1464,7 @@ describe('code reset', () => {
       })
       expect(onAppRoute).toHaveBeenCalledWith('/a', true)
       await answerReset()
+      await settleRows()
       expect(isResetOwed('https://app.test')).toBe(false)
       expect(appFrame()).toBeNull()
       rerender({ holdFrame: false })
@@ -1801,6 +1827,17 @@ describe('offline mode, opened from the record', () => {
     expect(isResetOwed('https://app.test')).toBe(true)
   })
 
+  test('failed offline: the notice, the observed row suspect, a reset owed for the next online open', async () => {
+    const r = await seedRecord()
+    renderOffline(r)
+    expect((await initOf(spyPost())).saved).not.toBeNull()
+    fromFrame({ type: 'failed' })
+    expect(screen.getByTestId('offline-notice')).toBeInTheDocument()
+    expect(isResetOwed('https://app.test')).toBe(true)
+    await waitFor(async () => expect(((await readRecord({ userId: 'u1', issuer: appsIssuer(), appId: 'a1' }, Date.now())) as SavedRecord).suspect).toBe(true))
+    expect(readRepair('a1')).not.toBe(r.repair)
+  })
+
   test('with no load and no ready the notice replaces the frame at 10 s; the record stays', async () => {
     const r = await seedRecord()
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
@@ -1963,5 +2000,248 @@ describe('offline mode, opened from the record', () => {
     const init = await initOf(spyPost())
     expect(init.permissions).toEqual(['ai', 'read'])
     expect(init.ai).toEqual({ ask: false, decisions: false })
+  })
+})
+
+describe('resets and suspect records', () => {
+  const offlineApp: AppDto = { ...app, offline: true }
+  const ORIGIN = 'https://app.test'
+  const key = () => ({ userId: 'u1', issuer: appsIssuer(), appId: 'a1' })
+  let locks: ReturnType<typeof fakeLocks>
+
+  beforeEach(async () => {
+    globalThis.indexedDB = new IDBFactory()
+    await resetSavedStoreForTests()
+    locks = fakeLocks()
+    installLocks(locks)
+  })
+
+  afterEach(async () => {
+    vi.useRealTimers()
+    onlineManager.setOnline(true)
+    await flush()
+    removeLocks()
+  })
+
+  async function seedRow(over: Partial<SavedRecord> = {}): Promise<SavedRecord> {
+    const keys = await ensureAppKeys('a1', authorityOf(entryOf(offlineApp)), { token: 't1', epoch: authorityEpoch('a1') })
+    if (typeof keys === 'string') {
+      throw new Error(keys)
+    }
+    const now = Date.now()
+    const r: SavedRecord = {
+      ...key(), origin: ORIGIN, approval: 'appr-1', permissions: ['read'], granted: ['read'], offline: true,
+      session: sessionHashNow()!, stop: keys.stop.id, repair: keys.repair,
+      launcher: { name: app.name, icon: app.icon, origin: ORIGIN, page: app.page, isGlobal: true, notForServer: false, logo: '' },
+      data: 'kept', savedAt: now - 60_000, confirmedAt: now - 60_000, suspect: false, ...over,
+    }
+    expect(await putRecord(r, () => true)).toBe('stored')
+    return r
+  }
+
+  async function row(): Promise<SavedRecord | null> {
+    const r = await readRecord(key(), Date.now())
+    return r === 'unavailable' ? null : r
+  }
+
+  function appFrame(): HTMLIFrameElement | null {
+    return document.querySelector<HTMLIFrameElement>(`iframe:not([src="${RESET_SRC}"])`)
+  }
+
+  async function initOf(post: ReturnType<typeof spyPost>, iframe = frameEl()): Promise<InitMessage> {
+    fromFrame({ type: 'ready' }, iframe)
+    await waitFor(() => expect(postedTypes(post)).toContain('init'))
+    return post.mock.calls.find((c) => (c[0] as { type: string }).type === 'init')![0] as InitMessage
+  }
+
+  async function reopened(): Promise<HTMLIFrameElement> {
+    await waitFor(() => expect(resetPageFrames(ORIGIN)).toHaveLength(1))
+    await answerResetPage(ORIGIN)
+    await waitFor(() => expect(appFrame()).not.toBeNull(), { timeout: 4000 })
+    return appFrame()!
+  }
+
+  const savingFrame = () => locks.requested.some((r) => r.name === 'econumo-app-save:a1')
+  const resetEvents = () => vi.mocked(trackEvent).mock.calls.filter((c) => c[0] === METRICS.APP_RESET)
+
+  test('level 2 marks the delivered row suspect and moves the repair key; appReset fires at the start; the automatic reopen gets saved null', async () => {
+    const r = await seedRow()
+    renderHost({ app: offlineApp, path: '/x' })
+    const init = await initOf(spyPost())
+    expect(init.saved?.data).toBe('kept')
+    const repair = readRepair('a1')
+    fromFrame({ type: 'failed' })
+    expect(resetEvents()).toEqual([[METRICS.APP_RESET, { source: 'auto' }]])
+    await waitFor(async () => expect((await row())?.suspect).toBe(true))
+    expect((await row())?.savedAt).toBe(r.savedAt)
+    expect(readRepair('a1')).not.toBe(repair)
+    const next = await reopened()
+    const init2 = await initOf(spyPost(next), next)
+    expect(init2.saved).toBeNull()
+    expect(resetEvents()).toHaveLength(1)
+  })
+
+  test('level 2 without ready in time marks the row read at mount', async () => {
+    await seedRow()
+    // IndexedDB runs on setImmediate, left real
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    renderHost({ app: offlineApp })
+    const tasks = (n: number) => act(async () => {
+      for (let i = 0; i < n; i++) {
+        await new Promise((res) => setImmediate(res))
+      }
+    })
+    for (let i = 0; i < 200 && !savingFrame(); i++) {
+      await tasks(1)
+    }
+    expect(savingFrame()).toBe(true)
+    await tasks(50)
+    act(() => { vi.advanceTimersByTime(2 * FRAME_READY_TIMEOUT_MS) })
+    vi.useRealTimers()
+    expect(appFrame()).toBeNull()
+    await waitFor(async () => expect((await row())?.suspect).toBe(true))
+  })
+
+  test('a frame failing before ready while the mount read is delayed: once the read finishes, the suspect mark targets that row', async () => {
+    const r = await seedRow()
+    const release = await holdSavedStore()
+    renderHost({ app: offlineApp })
+    await waitFor(() => expect(savingFrame()).toBe(true))
+    fromFrame({ type: 'failed' })
+    expect(appFrame()).toBeNull()
+    await act(() => new Promise((res) => setTimeout(res, 100)))
+    expect((await Promise.race([row(), new Promise((res) => setTimeout(() => res('stalled'), 50))]))).toBe('stalled')
+    release()
+    await waitFor(async () => expect((await row())?.suspect).toBe(true))
+    expect((await row())?.savedAt).toBe(r.savedAt)
+  })
+
+  test('the automatic reopen gets saved null and, with a usable row withheld, never saves', async () => {
+    await seedRow()
+    renderHost({ app: offlineApp })
+    expect((await initOf(spyPost())).saved?.data).toBe('kept')
+    // a newer row than the one this frame observed: the mark leaves it usable
+    const newer = await seedRow({ data: 'newer', savedAt: Date.now() - 1000, confirmedAt: Date.now() - 1000 })
+    const repair = readRepair('a1')
+    fromFrame({ type: 'failed' })
+    const next = await reopened()
+    const post = spyPost(next)
+    expect((await initOf(post, next)).saved).toBeNull()
+    expect(readRepair('a1')).toBe(repair)
+    fromFrame({ type: 'authorize', codeChallenge: C1 }, next)
+    await waitFor(() => expect(pending.length).toBeGreaterThan(0))
+    pending[pending.length - 1].resolve({ code: 'k', approval: 'appr-1' })
+    await waitFor(() => expect(postedTypes(post)).toContain('code'))
+    fromFrame({ type: 'save', data: 'overwrite' }, next)
+    await act(() => new Promise((res) => setTimeout(res, SAVE_INTERVAL_MS + 200)))
+    expect(await row()).toMatchObject({ data: 'newer', savedAt: newer.savedAt, suspect: false })
+  })
+
+  test('the mark is bounded at 1.5 s and the reopen does not wait for it', async () => {
+    await seedRow()
+    renderHost({ app: offlineApp })
+    await initOf(spyPost())
+    const repair = readRepair('a1')
+    const release = await holdSavedStore()
+    fromFrame({ type: 'failed' })
+    await waitFor(() => expect(resetPageFrames(ORIGIN)).toHaveLength(1))
+    await answerResetPage(ORIGIN)
+    await waitFor(() => expect(appFrame()).not.toBeNull())
+    await act(() => new Promise((res) => setTimeout(res, 1700)))
+    release()
+    expect(readRepair('a1')).toBe(repair)
+    expect((await row())?.suspect).toBe(false)
+  })
+
+  test('a frame with another repair value than its pin marks nothing', async () => {
+    await seedRow()
+    renderHost({ app: offlineApp })
+    await initOf(spyPost())
+    localStorage.setItem('econumo-app-repair:a1', 'other-tab')
+    fromFrame({ type: 'failed' })
+    await act(() => new Promise((res) => setTimeout(res, 100)))
+    expect((await row())?.suspect).toBe(false)
+    expect(readRepair('a1')).toBe('other-tab')
+  })
+
+  describe('Reset app through the host', () => {
+    function newRef(): { current: (() => Promise<ResetResult>) | null } {
+      return { current: null }
+    }
+
+    test('deletes the app\'s rows, leaves both keys, owes one reset id and reports done', async () => {
+      await seedRow()
+      const ref = newRef()
+      renderHost({ app: offlineApp, resetRef: ref })
+      await initOf(spyPost())
+      const stop = readStop('a1')
+      const repair = readRepair('a1')
+      const setItem = vi.spyOn(Storage.prototype, 'setItem')
+      onTestFinished(() => setItem.mockRestore())
+      let result: ResetResult | undefined
+      act(() => {
+        void ref.current!().then((x) => { result = x })
+      })
+      await reopened()
+      await waitFor(() => expect(result).toBe('done'))
+      expect(await row()).toBeNull()
+      expect(readStop('a1')).toEqual(stop)
+      expect(readRepair('a1')).toBe(repair)
+      expect(setItem.mock.calls.filter((c) => c[0] === REQUESTED)).toHaveLength(1)
+      expect(resetEvents()).toEqual([])
+    })
+
+    test('code reset done, row deletion stalled: \'failed\' for the popup, no reopen before the repair key moved, then the reopen gets saved null', async () => {
+      await seedRow()
+      const ref = newRef()
+      renderHost({ app: offlineApp, resetRef: ref })
+      await initOf(spyPost())
+      const repair = readRepair('a1')
+      const release = await holdSavedStore()
+      let result: ResetResult | undefined
+      act(() => {
+        void ref.current!().then((x) => { result = x })
+      })
+      await waitFor(() => expect(resetPageFrames(ORIGIN)).toHaveLength(1))
+      await answerResetPage(ORIGIN)
+      expect(appFrame()).toBeNull()
+      await waitFor(() => expect(appFrame()).not.toBeNull(), { timeout: 4000 })
+      expect(readRepair('a1')).not.toBe(repair)
+      await waitFor(() => expect(result).toBe('failed'))
+      release()
+      const next = appFrame()!
+      expect((await initOf(spyPost(next), next)).saved).toBeNull()
+    })
+
+    test('a frame in another tab keeps working: Reset app run there moves no key', async () => {
+      await seedRow()
+      renderHost({ app: offlineApp })
+      const init = await initOf(spyPost())
+      expect(init.saved?.data).toBe('kept')
+      const iframe = appFrame()
+      const stop = readStop('a1')
+      expect(resetAppReported(await runReset(resetAppAndRows(offlineApp)))).toBe('done')
+      expect(await row()).toBeNull()
+      expect(readStop('a1')).toEqual(stop)
+      expect(appFrame()).toBe(iframe)
+    })
+
+    async function runReset(p: Promise<{ code: ResetResult; rows: boolean }>): Promise<{ code: ResetResult; rows: boolean }> {
+      await waitFor(() => expect(resetPageFrames(ORIGIN)).toHaveLength(1))
+      await answerResetPage(ORIGIN)
+      return p
+    }
+  })
+
+  test('an owed reset at open is held while the list reads offline with the browser online; the row stays', async () => {
+    await seedRow()
+    oweReset(ORIGIN)
+    const client = makeClient()
+    await seedApplicableAnswer(client, [offlineApp])
+    act(() => endListAttempt(client, beginListAttempt(client), false))
+    renderHost({ app: offlineApp }, { client, answer: null })
+    expect(resetPageFrames(ORIGIN)).toHaveLength(0)
+    expect(isResetOwed(ORIGIN)).toBe(true)
+    expect((await row())?.data).toBe('kept')
   })
 })

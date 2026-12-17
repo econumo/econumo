@@ -21,6 +21,8 @@ import { appGranted, appOffline, appPermissions } from './appFields'
 import { appListOptions, appsRetry, APPS_REFETCH_MS } from './appListQuery'
 import { bounded, boundedInvalidate, recordCacheEdit, requestAppsRefetch, requestFreshAnswer } from './connectivity'
 import { applyMutationAnswer, applyRemoval, mutationContext, rememberAppContext, takeAppContext } from './authority'
+import { moveAllRepairKeys, moveRepair } from './appKeys'
+import { deleteAppRows } from './savedStore'
 import { carryStamp } from './listAnswer'
 import { oweReset, runOwedReset, type ResetResult } from './codeReset'
 import { SessionChangedError } from './errors'
@@ -108,6 +110,47 @@ export function oweResetOfListedApps(queryClient: QueryClient): void {
   }
 }
 
+export interface AppResetOutcome {
+  code: ResetResult
+  rows: boolean
+}
+
+// A deletion that did not commit leaves the rows in place: moving the repair key makes them
+// unusable instead, and ends saving in every tab, but only for the session that asked.
+function rowsGoneOrRepaired(appId: string | null, token: string | null): Promise<boolean> {
+  return deleteAppRows(appId, token).catch(() => false).then((deleted) => {
+    if (!deleted && token !== null && getToken() === token) {
+      if (appId === null) {
+        moveAllRepairKeys()
+      } else {
+        moveRepair(appId)
+      }
+    }
+    return deleted
+  })
+}
+
+/**
+ * Reset app (level 3): owes one code reset of the origin and deletes the app's saved rows
+ * alongside; settles once both did. The keys stay, so frames in other tabs keep working.
+ */
+export async function resetAppAndRows(app: Pick<AppDto, 'id' | 'origin'>): Promise<AppResetOutcome> {
+  const token = getToken()
+  oweReset(app.origin)
+  const [code, rows] = await Promise.all([runOwedReset(app.origin), rowsGoneOrRepaired(app.id, token)])
+  return { code, rows }
+}
+
+/** What the settings popup reports: done only when the rows went too. */
+export function resetAppReported(outcome: AppResetOutcome): ResetResult {
+  return outcome.rows ? outcome.code : 'failed'
+}
+
+/** Clear the cache and reload (level 4): every app's saved rows, listed or not. */
+export function deleteAllSavedRows(): Promise<boolean> {
+  return rowsGoneOrRepaired(null, getToken())
+}
+
 export interface ResetApp {
   reset(app: AppDto): void
   pending: boolean
@@ -140,9 +183,10 @@ export function useResetApp(run?: () => Promise<ResetResult>): ResetApp {
     setPending(true)
     setFailed(false)
     const started = currentSession()
+    trackEvent(METRICS.APP_RESET, { source: 'settings' })
     let result: Promise<ResetResult>
     try {
-      result = (run ? run() : resetAppCode(app.origin)).catch((): ResetResult => 'failed')
+      result = (run ? run() : resetAppAndRows(app).then(resetAppReported)).catch((): ResetResult => 'failed')
     } catch {
       result = Promise.resolve('failed')
     }
@@ -156,7 +200,6 @@ export function useResetApp(run?: () => Promise<ResetResult>): ResetApp {
         return
       }
       if (outcome === 'done') {
-        trackEvent(METRICS.APP_RESET, { source: 'settings' })
         toast.success(t('apps.app.resetDone'))
       } else if (!mounted.current && !run) {
         toast.error(t('apps.frame.resetFailed'))

@@ -52,6 +52,8 @@ export interface SavedFrame {
   readonly observed: Observed | null
   readonly delivered: Observed | null
   readonly approval: string
+  // Settles once the read started at mount finished (or gave up), with `observed` as it then is.
+  readSettled(): Promise<Observed | null>
   deliver(answer: ListAnswer | null): Promise<DeliveryCandidate | null | 'gone'>
   commitDelivery(c: DeliveryCandidate | null): void
   confirmDeadline(): number
@@ -192,8 +194,9 @@ export function createSavedFrame(pin: FramePin | null, opts: SavedFrameOptions):
     })
     : Promise.resolve()
 
+  let mountRead: Promise<void> = Promise.resolve()
   if (recordKey !== null && keys !== null) {
-    void readRecord(recordKey, Date.now()).then(noteRead)
+    mountRead = readRecord(recordKey, Date.now()).then(noteRead, () => noteRead('unavailable'))
   } else {
     readFinished = true
   }
@@ -310,6 +313,10 @@ export function createSavedFrame(pin: FramePin | null, opts: SavedFrameOptions):
     },
     get approval() {
       return approval
+    },
+
+    readSettled() {
+      return mountRead.then(() => frame.observed)
     },
 
     async deliver() {

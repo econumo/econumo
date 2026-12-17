@@ -3650,6 +3650,7 @@
       "updated": "Atualizações verificadas.",
       "reset": "Repor aplicação",
       "resetHint": "Transfere a aplicação novamente. As alterações que não guardou na aplicação perdem-se. Nada é eliminado da sua conta.",
+      "resetSavedHint": "Os dados que a aplicação guardou neste dispositivo também são eliminados.",
       "resetDone": "A aplicação foi reposta."
     },
     "permission": {

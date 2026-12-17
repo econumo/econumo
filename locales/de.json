@@ -3650,6 +3650,7 @@
       "updated": "Nach Updates gesucht.",
       "reset": "App zurücksetzen",
       "resetHint": "Lädt die App erneut herunter. Änderungen, die Sie in der App nicht gespeichert haben, gehen verloren. In Ihrem Konto wird nichts gelöscht.",
+      "resetSavedHint": "Die Daten, die die App auf diesem Gerät gespeichert hat, werden ebenfalls gelöscht.",
       "resetDone": "Die App wurde zurückgesetzt."
     },
     "permission": {

@@ -21,15 +21,15 @@ import { cn } from '@/lib/utils'
 import { oweReset, type ResetResult } from './codeReset'
 import { appRefusalOf, type AppRefusal } from './errors'
 import { createFrameController, type FrameController, type FrameControllerDeps, type TransportBinding } from './frameController'
-import { accessOf, authorityEpoch, authorityOf, authorityTick, exemptFrame, grantOf, onAppKeysChanged, onEpochMove, readStop } from './appKeys'
+import { accessOf, authorityEpoch, authorityOf, authorityTick, exemptFrame, grantOf, onAppKeysChanged, onEpochMove, readRepair, readStop } from './appKeys'
 import { applyRefusal, AUTHORITATIVE_REFUSALS } from './authority'
-import { requestAppsRefetch, requestFreshAnswer } from './connectivity'
+import { requestAppsRefetch, requestFreshAnswer, useListOffline } from './connectivity'
 import { setLauncherOverride } from './launcherStore'
 import { answerState, applicableEntry, lastAppliedAnswer, subscribeAnswers, whenSettled } from './listAnswer'
 import { onDrop } from './listState'
 import { codeAnswerRetires, createSavedFrame, pinFrame, type FramePin, type RemoveReason, type SavedFrame } from './savedFrame'
 import { entryOf } from './savedEligibility'
-import type { SavedLauncher, SavedRecord } from './savedStore'
+import { markSuspect, type SavedLauncher, type SavedRecord } from './savedStore'
 import type { DeliveryCandidate } from './savedTypes'
 import { sessionHashNow } from './sessionHash'
 import { appGranted, appOffline, appPermissions } from './queries'
@@ -82,6 +82,8 @@ interface FrameSlot {
   offline: boolean
   // Opened offline: its first ready counts as an offline open.
   openedOffline: boolean
+  // The reopen after an automatic reset.
+  autoReopen: boolean
 }
 
 
@@ -96,8 +98,9 @@ interface FrameInstanceProps {
   src: string
   title: string
   visible: boolean
+  autoReopen: boolean
   deps: (slot: FrameSlot) => HostDeps
-  openSlot: (binding: TransportBinding) => FrameSlot
+  openSlot: (binding: TransportBinding, autoReopen: boolean) => FrameSlot
   closeSlot: (slot: FrameSlot) => void
   mountBinding: () => SessionBinding | null
   sessionHolds: (binding: TransportBinding) => boolean
@@ -105,7 +108,7 @@ interface FrameInstanceProps {
   controllerRef: { current: FrameController | null }
 }
 
-function FrameInstance({ src, title, visible, deps, openSlot, closeSlot, mountBinding, sessionHolds, onUnbound, controllerRef }: FrameInstanceProps) {
+function FrameInstance({ src, title, visible, autoReopen, deps, openSlot, closeSlot, mountBinding, sessionHolds, onUnbound, controllerRef }: FrameInstanceProps) {
   const iframeRef = useRef<HTMLIFrameElement>(null)
   const depsRef = useRef(deps)
   depsRef.current = deps
@@ -120,7 +123,7 @@ function FrameInstance({ src, title, visible, deps, openSlot, closeSlot, mountBi
       return
     }
     const binding: TransportBinding = Object.freeze({ ...session, frameId: uuidv7(), source })
-    const slot = slotFns.current.openSlot(binding)
+    const slot = slotFns.current.openSlot(binding, autoReopen)
     const d = () => depsRef.current(slot)
     const controller = createFrameController(binding, {
       post: (message) => iframeRef.current?.contentWindow?.postMessage(message, binding.origin),
@@ -274,7 +277,8 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
   const onlineRef = useRef(online)
   onlineRef.current = online
   const [deliveries, setDeliveries] = useState(0)
-  const attempts = useFrameAttempts({ app, path, online, holdFrame, onAppRoute, controllerRef, appRoutesRef })
+  const listOffline = useListOffline(queryClient, app.id)
+  const attempts = useFrameAttempts({ app, path, online, listOffline, holdFrame, onAppRoute, controllerRef, appRoutesRef })
   const { frame, state } = attempts
   const latest = useRef({ app, liveApp, path, theme, language: i18n.language, mountUserId, onAppRoute, onRefusal, onMaterialized, user: user.data, attempts, mode, record })
   latest.current = { app, liveApp, path, theme, language: i18n.language, mountUserId, onAppRoute, onRefusal, onMaterialized, user: user.data, attempts, mode, record }
@@ -632,7 +636,7 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
     const launcher = savedMode === 'offline' && r !== null ? r.launcher : launcherOf(liveEntry() ?? latest.current.app)
     const saved = createSavedFrame(pin, {
       mode: savedMode,
-      autoReopen: false,
+      autoReopen: slot.autoReopen,
       launcher,
       client: queryClient,
       onRemove: (why) => retire(slot, why),
@@ -645,10 +649,10 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
     return saved
   }
 
-  function openSlot(binding: TransportBinding): FrameSlot {
+  function openSlot(binding: TransportBinding, autoReopen: boolean): FrameSlot {
     const offline = latest.current.mode === 'offline'
     const slot: FrameSlot = {
-      binding, saved: null, ready: Promise.resolve(null), candidate: null, ended: false, answering: false, closed: false, offline, openedOffline: offline,
+      binding, saved: null, ready: Promise.resolve(null), candidate: null, ended: false, answering: false, closed: false, offline, openedOffline: offline, autoReopen,
     }
     slot.ready = pinSlot(slot).then((pin) => {
       if (pin === null || slot.closed) {
@@ -658,6 +662,27 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
     }, () => null)
     slotRef.current = slot
     return slot
+  }
+
+  // Level 2 and an offline `failed`: the row the frame observed (also one its mount read finds only
+  // later) is marked suspect, only while the frame's session and keys are still current. Never
+  // awaited: the reopen does not wait for it, and the mark gives up at 1.5 s.
+  function markObservedSuspect(slot: FrameSlot): void {
+    void (async () => {
+      const saved = await slot.ready
+      const pin = saved?.pin ?? null
+      const keys = pin?.keys ?? null
+      if (saved === null || pin === null || keys === null) {
+        return
+      }
+      const observed = await saved.readSettled()
+      if (observed === null) {
+        return
+      }
+      const current = () => getToken() === pin.token && sessionHashNow() === pin.sessionHash
+        && readStop(pin.appId)?.id === keys.stop.id && readRepair(pin.appId) === keys.repair
+      await markSuspect({ userId: pin.userId, issuer: pin.issuer, appId: pin.appId }, observed.savedAt, current)
+    })().catch(() => undefined)
   }
 
   // The frame goes and the offline notice takes its place; the saved data stays.
@@ -838,9 +863,15 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
         return
       }
       slot.ended = true
+      if (appOffline(latest.current.app) && onlineRef.current) {
+        markObservedSuspect(slot)
+      }
       latest.current.attempts.onBroken('timeout')
     },
     onFailed: () => {
+      if (appOffline(latest.current.app)) {
+        markObservedSuspect(slot)
+      }
       if (slot.offline) {
         // A break offline says nothing about the code it ran: the next online open resets it.
         if (appOffline(latest.current.app)) {
@@ -910,6 +941,7 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
         src={frame.src}
         title={app.name}
         visible={state === 'ready' && !hidden}
+        autoReopen={frame.autoReopen}
         deps={deps}
         openSlot={openSlot}
         closeSlot={closeSlot}

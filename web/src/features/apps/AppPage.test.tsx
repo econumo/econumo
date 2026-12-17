@@ -21,7 +21,10 @@ import { APPS_REFETCH_MS, oweResetOfListedApps } from './queries'
 import { installAppsSessionListener, uninstallAppsSessionListenerForTests } from './session'
 import { IDBFactory } from 'fake-indexeddb'
 import { fakeLocks, installLocks, removeLocks } from '@/test/fakeLocks'
-import { readStop, resetAppKeysForTests } from './appKeys'
+import { authorityEpoch, authorityOf, ensureAppKeys, readRepair, readStop, resetAppKeysForTests } from './appKeys'
+import { entryOf } from './savedEligibility'
+import { ensureSessionHash } from './sessionHash'
+import { holdSavedStore, savedRowCount } from '@/test/savedRows'
 import { resetAuthorityForTests } from './authority'
 import { CODE_REQUEST_TIMEOUT_MS } from './protocol'
 import { readRecord, resetSavedStoreForTests } from './savedStore'
@@ -971,8 +974,8 @@ describe('the settings popup inside the app', () => {
         expect(screen.getAllByText('The app was reset.')).toHaveLength(1)
         expect(resets).toEqual([[METRICS.APP_RESET, { source: 'settings' }]])
       } else {
-        // A host remounted for the new grant finishes the reset as owed: the auto event is lost (accepted).
-        expect(resets).toEqual(answerFirst ? [[METRICS.APP_RESET, { source: 'auto' }]] : [])
+        // Counted when the automatic reset starts, whichever host finishes it.
+        expect(resets).toEqual([[METRICS.APP_RESET, { source: 'auto' }]])
       }
     })
 
@@ -1324,6 +1327,36 @@ describe('Reset app in the popup over the app', () => {
     expect(isResetOwed('https://app.test')).toBe(false)
   })
 
+  test('with no host mounted, a row deletion that stalls moves the repair key and the popup reports failure', async () => {
+    globalThis.indexedDB = new IDBFactory()
+    await resetSavedStoreForTests()
+    resetAppKeysForTests()
+    resetAuthorityForTests()
+    installLocks(fakeLocks())
+    onTestFinished(() => removeLocks())
+    await ensureSessionHash()
+    expect(await ensureAppKeys(ID, authorityOf(entryOf({ ...app, offline: true })), { token: 't1', epoch: authorityEpoch(ID) })).not.toBe('unavailable')
+    const repair = readRepair(ID)
+    expect(repair).not.toBeNull()
+    renderPage()
+    const { iframe, post } = await readyFrame()
+    await waitFor(() => expect(post).toHaveBeenCalledWith(expect.objectContaining({ type: 'init' }), 'https://app.test'))
+    await refuseCode(iframe, refusal({ messageCode: 'authserver.app_not_installed' }))
+    expect(await screen.findByText("The app couldn't be opened.")).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'App settings' }))
+    const dialog = await screen.findByRole('dialog')
+    const button = await within(dialog).findByRole('button', { name: 'Reset app' })
+    await waitFor(() => expect(button).toBeEnabled())
+    await savedRowCount()
+    const release = await holdSavedStore()
+    onTestFinished(release)
+    await userEvent.click(button)
+    await answerReset()
+    expect(await within(dialog).findByRole('alert', {}, { timeout: 4000 })).toHaveTextContent('Could not reset the app.')
+    expect(readRepair(ID)).not.toBe(repair)
+    expect(screen.queryByText(DONE)).toBeNull()
+  })
+
   test('Clear the cache and reload leaves a running app alone and only owes its reset', async () => {
     const { client } = renderPage()
     const { iframe } = await readyFrame()
@@ -1344,7 +1377,7 @@ describe('Reset app in the popup over the app', () => {
     await waitFor(() => expect(resetFrames()).toHaveLength(1))
     await act(() => vi.advanceTimersByTimeAsync(10_000))
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('Could not reset the app.')
-    expect(resetEvents('settings')).toHaveLength(0)
+    expect(resetEvents('settings')).toHaveLength(1)
     await act(() => router.navigate(-1))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(await screen.findByText(/Could not reset the app/)).toBeInTheDocument()

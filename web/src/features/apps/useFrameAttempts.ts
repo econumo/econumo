@@ -5,7 +5,7 @@ import type { AppDto } from '@/api/dto/apps'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { isResetOwed, oweReset, resetBeforeOpen, runOwedReset, type ResetResult } from './codeReset'
 import type { FrameController } from './frameController'
-import { appOffline } from './queries'
+import { appOffline, resetAppAndRows, resetAppReported, type AppResetOutcome } from './queries'
 import { appFrameSrc } from './protocol'
 
 // 'failed' and 'timeout' are the app's own breaks; 'refused' is a frame Econumo
@@ -18,6 +18,8 @@ export type ResetReason = 'owed' | 'auto' | 'retry' | 'settings'
 export interface FrameAttempt {
   key: number
   src: string
+  // The one reopen after an automatic reset: it gets no saved data and never saves.
+  autoReopen: boolean
 }
 
 interface FrameAttemptsInput {
@@ -25,6 +27,9 @@ interface FrameAttemptsInput {
   path: string
   // The frame's own connectivity: the browser, and the list since the latest drop.
   online: boolean
+  // The list reads offline for this app (also while the browser is online): a reset that would
+  // erase the only readable copy waits.
+  listOffline: boolean
   holdFrame: boolean
   onAppRoute?: (path: string, replace: boolean) => void
   controllerRef: { current: FrameController | null }
@@ -52,14 +57,14 @@ export function useFrameAttempts(input: FrameAttemptsInput): FrameAttempts {
   const { app, path, holdFrame, controllerRef, appRoutesRef } = input
   const [origin] = useState(app.origin)
   const [start] = useState((): 'owed' | 'held' | 'open' => {
-    if (appOffline(app) && input.online && resetBeforeOpen(app.origin)) {
+    if (appOffline(app) && input.online && !input.listOffline && resetBeforeOpen(app.origin)) {
       return 'owed'
     }
     return holdFrame ? 'held' : 'open'
   })
   const [frame, setFrame] = useState<FrameAttempt | null>(() => {
     const src = start === 'open' ? appFrameSrc(app.origin, path) : null
-    return src === null ? null : { key: 0, src }
+    return src === null ? null : { key: 0, src, autoReopen: false }
   })
   const [state, setState] = useState<HostState>(() => {
     if (start === 'owed') {
@@ -79,23 +84,23 @@ export function useFrameAttempts(input: FrameAttemptsInput): FrameAttempts {
   const aliveRef = useRef(false)
   const frameKeyRef = useRef(0)
   const framePathRef = useRef(path)
-  const heldRef = useRef<{ anyway: boolean } | null>(start === 'held' ? { anyway: false } : null)
+  const heldRef = useRef<{ anyway: boolean; autoReopen: boolean } | null>(start === 'held' ? { anyway: false, autoReopen: false } : null)
   // Only online breaks of an app with offline: true count: a break offline
   // says nothing about the cached code.
   const breaksRef = useRef(0)
   const openedAnywayRef = useRef(false)
   const retryResetsRef = useRef(false)
 
-  function openFrame(anyway = false): void {
+  function openFrame(anyway = false, autoReopen = false): void {
     const current = latest.current.app
-    if (!anyway && appOffline(current) && latest.current.online && resetBeforeOpen(current.origin)) {
+    if (!anyway && appOffline(current) && latest.current.online && !latest.current.listOffline && resetBeforeOpen(current.origin)) {
       void startReset('owed')
       return
     }
     openedAnywayRef.current = anyway
     setState('starting')
     if (latest.current.holdFrame) {
-      heldRef.current = { anyway }
+      heldRef.current = { anyway, autoReopen }
       setFrame(null)
       return
     }
@@ -115,7 +120,7 @@ export function useFrameAttempts(input: FrameAttemptsInput): FrameAttempts {
       return
     }
     frameKeyRef.current += 1
-    setFrame({ key: frameKeyRef.current, src })
+    setFrame({ key: frameKeyRef.current, src, autoReopen })
   }
 
   function startReset(reason: ResetReason): Promise<ResetResult> {
@@ -143,28 +148,31 @@ export function useFrameAttempts(input: FrameAttemptsInput): FrameAttempts {
       // Reset app reopens at the address's path; a break after it is broken again.
       breaksRef.current = Math.min(breaksRef.current, 1)
     }
-    // A new id for every Try again would start the count of failed runs over.
-    if (reason !== 'owed' && !(reason === 'retry' && isResetOwed(origin))) {
+    if (reason === 'auto') {
+      trackEvent(METRICS.APP_RESET, { source: 'auto' })
+    }
+    // A new id for every Try again would start the count of failed runs over. Reset app owes
+    // its own, with the rows it deletes.
+    if (reason !== 'owed' && reason !== 'settings' && !(reason === 'retry' && isResetOwed(origin))) {
       oweReset(origin)
     }
-    const run = runOwedReset(origin)
-    void run.then((result) => {
+    const run: Promise<AppResetOutcome> = reason === 'settings'
+      ? resetAppAndRows({ id: latest.current.app.id, origin })
+      : runOwedReset(origin).then((code) => ({ code, rows: true }))
+    void run.then(({ code }) => {
       if (!aliveRef.current || attemptRef.current !== attempt) {
         return
       }
       resettingRef.current = null
-      if (result === 'done') {
-        if (reason === 'auto') {
-          trackEvent(METRICS.APP_RESET, { source: 'auto' })
-        }
-        openFrame()
+      if (code === 'done') {
+        openFrame(false, reason === 'auto')
       } else if (!appOffline(latest.current.app)) {
         openFrame()
       } else {
         setState('reset_failed')
       }
     })
-    return run
+    return run.then(resetAppReported)
   }
 
   function onBroken(kind: 'timeout' | 'failed'): void {
@@ -215,7 +223,7 @@ export function useFrameAttempts(input: FrameAttemptsInput): FrameAttempts {
 
   useEffect(() => {
     if (!holdFrame && heldRef.current !== null) {
-      openFrame(heldRef.current.anyway)
+      openFrame(heldRef.current.anyway, heldRef.current.autoReopen)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [holdFrame])

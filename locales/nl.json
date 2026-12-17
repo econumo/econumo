@@ -3650,6 +3650,7 @@
       "updated": "Gecontroleerd op updates.",
       "reset": "App resetten",
       "resetHint": "Downloadt de app opnieuw. Wijzigingen die u niet in de app hebt opgeslagen, gaan verloren. Er wordt niets uit uw account verwijderd.",
+      "resetSavedHint": "De gegevens die de app op dit apparaat heeft opgeslagen, worden ook verwijderd.",
       "resetDone": "De app is gereset."
     },
     "permission": {

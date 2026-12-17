@@ -96,13 +96,16 @@ export function AppSettingsDialog({ appId, onClose, inApp = false, onReset }: Ap
               type="button"
               variant="outline"
               className="h-11 w-full"
-              aria-describedby="app-reset-hint"
-              disabled={!online || !listUsable || reset.pending || permissionSave.isPending || notifySave.isPending}
+              aria-describedby={view.record !== null ? 'app-reset-hint app-reset-saved-hint' : 'app-reset-hint'}
+              disabled={!online || view.listOffline || !listUsable || reset.pending || permissionSave.isPending || notifySave.isPending}
               onClick={() => reset.reset(app)}
             >
               {t('apps.app.reset')}
             </Button>
             <span id="app-reset-hint" className="px-1 text-xs text-muted-foreground">{t('apps.app.resetHint')}</span>
+            {view.record !== null && (
+              <span id="app-reset-saved-hint" className="px-1 text-xs text-muted-foreground">{t('apps.app.resetSavedHint')}</span>
+            )}
             {reset.failed && <p role="alert" className="px-1 text-xs text-destructive">{t('apps.frame.resetFailed')}</p>}
           </div>
         )}

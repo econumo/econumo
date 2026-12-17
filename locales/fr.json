@@ -3650,6 +3650,7 @@
       "updated": "Mises à jour recherchées.",
       "reset": "Réinitialiser l'application",
       "resetHint": "Télécharge de nouveau l'application. Les modifications que vous n'avez pas enregistrées dans l'application sont perdues. Rien n'est supprimé de votre compte.",
+      "resetSavedHint": "Les données que l'application a enregistrées sur cet appareil sont aussi supprimées.",
       "resetDone": "L'application a été réinitialisée."
     },
     "permission": {

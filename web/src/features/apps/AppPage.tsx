@@ -13,7 +13,7 @@ import { AppViewBody } from './AppViewBody'
 import { useAppView } from './useAppView'
 import { appSearchParams, readAppPath } from './protocol'
 import type { ResetResult } from './codeReset'
-import { appGranted, resetAppCode, useLauncherListPath } from './queries'
+import { appGranted, resetAppAndRows, resetAppReported, useLauncherListPath } from './queries'
 import { recordAsApp } from './savedEligibility'
 
 export function AppPage(): JSX.Element {
@@ -97,7 +97,7 @@ function AppPageView({ appId }: { appId: string }): JSX.Element {
     if (host !== null) {
       return host()
     }
-    return app === undefined ? Promise.resolve('failed') : resetAppCode(app.origin)
+    return app === undefined ? Promise.resolve('failed') : resetAppAndRows(app).then(resetAppReported)
   }
 
   // Not navigate(-1): the app's own route reports push entries for this page.

@@ -3650,6 +3650,7 @@
       "updated": "Actualizaciones comprobadas.",
       "reset": "Restablecer aplicación",
       "resetHint": "Vuelve a descargar la aplicación. Se pierden los cambios que no hayas guardado en la aplicación. No se elimina nada de tu cuenta.",
+      "resetSavedHint": "También se eliminan los datos que la aplicación guardó en este dispositivo.",
       "resetDone": "La aplicación se ha restablecido."
     },
     "permission": {
