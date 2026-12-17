@@ -63,7 +63,7 @@ const gateway = (status: number) => new HttpResponse('<html><body>' + status + '
 const html200 = () => HttpResponse.html('<html><body>Sign in to the Wi-Fi</body></html>')
 const foreign200 = () => HttpResponse.json({ status: 'ok' })
 
-type ListReply = 'hang' | 'error' | '500' | '502' | '503' | '504' | 'html' | 'foreign' | AppDto[]
+type ListReply = 'hang' | 'error' | '500' | '502' | '503' | '504' | 'html' | 'foreign' | 'ids' | 'partial' | 'badPermissions' | AppDto[]
 
 function reply(next: Exclude<ListReply, 'hang'>): Response {
   switch (next) {
@@ -79,6 +79,14 @@ function reply(next: Exclude<ListReply, 'hang'>): Response {
       return html200()
     case 'foreign':
       return foreign200()
+    case 'ids':
+      return ok([{ id: ID }])
+    case 'partial': {
+      const { granted: _granted, ...rest } = app
+      return ok([rest])
+    }
+    case 'badPermissions':
+      return ok([{ ...app, permissions: 'read' }])
     default:
       return ok(next)
   }
@@ -264,6 +272,9 @@ describe('a gateway error or a body that is not the app list counts as no answer
     ['504', '504'],
     ['a 200 with an HTML body', 'html'],
     ['a 200 with JSON that is not the app list', 'foreign'],
+    ['a 200 with an array of id-only objects', 'ids'],
+    ['a 200 with an entry missing an authority field', 'partial'],
+    ['a 200 with an entry whose permissions are not a list', 'badPermissions'],
   ] as const)('%s opens offline at once, like a missing response, and withdraws nothing', async (_name, next) => {
     const r = await seedRecord()
     const stop = readStop(ID)

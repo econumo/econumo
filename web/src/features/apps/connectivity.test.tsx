@@ -9,6 +9,7 @@ import { setToken } from '@/lib/storage'
 import { authorityTick, bumpAuthorityEpoch, resetAppKeysForTests } from './appKeys'
 import { appListOptions, probeAppList } from './appListQuery'
 import {
+  beginListAttempt,
   dropSerial,
   installConnectivity,
   listRecovery,
@@ -223,6 +224,37 @@ describe('list attempts and drops', () => {
     expect(dropSerial()).toBe(before)
   })
 
+  test('a slow server answering every attempt after its 4 s fallback: that answer resolves the list and the view', async () => {
+    const { wrapper, client } = setup()
+    const { result } = renderHook(() => useView(), { wrapper })
+    await flush()
+    await advance(4_000)
+    expect(result.current.offline).toBe(true)
+    expect(listResolved(client)).toBe(false)
+    await advance(2_000)
+    await answer(0)
+    expect(listResolved(client)).toBe(true)
+    expect(result.current.offline).toBe(false)
+    expect(recoveryActive(client)).toBe(false)
+  })
+
+  test('a fallback firing after a newer attempt answered leaves the list resolved', async () => {
+    const { wrapper, client } = setup()
+    renderHook(() => useList(), { wrapper })
+    await flush()
+    await answer(0)
+    // an older attempt still on the wire, its fallback armed
+    beginListAttempt(client)
+    await advance(1_000)
+    void client.refetchQueries({ queryKey: ['apps'], exact: true })
+    await flush()
+    expect(calls).toHaveLength(2)
+    await answer(1)
+    expect(listResolved(client)).toBe(true)
+    await advance(3_000)
+    expect(listResolved(client)).toBe(true)
+  })
+
   test('a client created while the browser is offline: after the reconnect listResolved stays false until an answer', async () => {
     onlineManager.setOnline(false)
     const { wrapper, client } = setup()
@@ -391,7 +423,9 @@ describe('the recovery schedule', () => {
     await advance(9_000)
     expect(recoveryActive(client)).toBe(true)
     expect(calls).toHaveLength(1)
-    await answer(0)
+    // an answer that resolves nothing: recovery goes on
+    calls[0].reject(httpError())
+    await flush()
     // the point at 9 s joined it: a dispatch now waits for the next point
     void result.current.q.refetch()
     await flush()

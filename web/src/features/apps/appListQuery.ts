@@ -30,8 +30,34 @@ export class ListAnswerMalformedError extends Error {
   }
 }
 
+const isString = (v: unknown) => typeof v === 'string'
+const isBoolean = (v: unknown) => typeof v === 'boolean'
+const isStringList = (v: unknown) => Array.isArray(v) && v.every(isString)
+
+// Every field the authority rule reads, so a partial entry can never read as a revocation.
+const AUTHORITY_SHAPE: Record<string, (v: unknown) => boolean> = {
+  id: isString,
+  origin: isString,
+  approval: isString,
+  permissions: isStringList,
+  granted: isStringList,
+  offline: isBoolean,
+  isInstalled: isBoolean,
+  isApproved: isBoolean,
+  isGlobal: isBoolean,
+  notForServer: isBoolean,
+}
+
+function isAppEntry(app: unknown): boolean {
+  if (typeof app !== 'object' || app === null) {
+    return false
+  }
+  const fields = app as Record<string, unknown>
+  return Object.entries(AUTHORITY_SHAPE).every(([name, ok]) => ok(fields[name]))
+}
+
 function isAppList(raw: unknown): raw is AppDto[] {
-  return Array.isArray(raw) && raw.every((app: unknown) => typeof app === 'object' && app !== null && typeof (app as { id?: unknown }).id === 'string')
+  return Array.isArray(raw) && raw.every(isAppEntry)
 }
 
 // The app-wide policy retries network errors forever; the list's Retry must be reachable.

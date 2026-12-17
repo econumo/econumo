@@ -246,9 +246,11 @@ export function waitForPermit(client: QueryClient, ctx?: { readonly signal: Abor
 export function beginListAttempt(client: QueryClient, tick: number = authorityTick()): number {
   const s = stateOf(client)
   const id = ++s.nextAttempt
+  // Unresolved from just before the attempt's start: its own late answer, and any answer started
+  // after it, resolve the fallback (on a slow server every answer may come after 4 s).
   const fallback = setTimeout(() => {
     if (s.attempts.has(id)) {
-      unresolve(s, authorityTick())
+      unresolve(s, tick - 0.5)
     }
   }, OFFLINE_LIST_WAIT_MS)
   s.attempts.set(id, { tick, fallback })
