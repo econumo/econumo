@@ -1083,6 +1083,18 @@ describe('code reset', () => {
       expect(screen.getByRole('button', { name: 'Open anyway' })).toBeDisabled()
     })
 
+    test('the list dropping during a reset (no response, the browser still online) ends it the same way, also when the reset then succeeds', async () => {
+      renderHost({ app: cached })
+      fromFrame({ type: 'failed' })
+      expect(resetFrames()).toHaveLength(1)
+      act(() => moveDrop())
+      expect(onlineManager.isOnline()).toBe(true)
+      expect(screen.getByText(RESET_FAILED)).toBeInTheDocument()
+      await answerReset()
+      expect(screen.getByText(RESET_FAILED)).toBeInTheDocument()
+      expect(appFrame()).toBeNull()
+    })
+
     test('the run a drop ended leaves nothing behind: after the reconnect the notice stays', async () => {
       renderHost({ app: cached })
       fromFrame({ type: 'failed' })

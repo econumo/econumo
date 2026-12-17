@@ -6,6 +6,7 @@ import { METRICS, trackEvent } from '@/lib/metrics'
 import { isResetOwed, oweReset, resetBeforeOpen, runOwedReset, type ResetResult } from './codeReset'
 import type { FrameController } from './frameController'
 import { appOffline, resetAppAndRows, resetAppReported, type AppResetOutcome } from './queries'
+import { onDrop } from './listState'
 import { appFrameSrc } from './protocol'
 
 // 'failed' and 'timeout' are the app's own breaks; 'refused' is a frame Econumo
@@ -236,15 +237,27 @@ export function useFrameAttempts(input: FrameAttemptsInput): FrameAttempts {
     }
   }, [path])
 
-  useEffect(() => onlineManager.subscribe((isOnline) => {
+  useEffect(() => {
     // An app whose offline turned false meanwhile is left to its run: the
-    // failure then opens the frame.
-    if (!isOnline && resettingRef.current !== null && resettingRef.current === attemptRef.current
-      && appOffline(latest.current.app)) {
-      endAttempt('reset_failed')
+    // failure then opens the frame. A list attempt without a response is a drop
+    // too, with the browser still online.
+    const dropped = () => {
+      if (resettingRef.current !== null && resettingRef.current === attemptRef.current && appOffline(latest.current.app)) {
+        endAttempt('reset_failed')
+      }
+    }
+    const offOnline = onlineManager.subscribe((isOnline) => {
+      if (!isOnline) {
+        dropped()
+      }
+    })
+    const offDrop = onDrop(dropped)
+    return () => {
+      offOnline()
+      offDrop()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [])
+  }, [])
 
   return {
     frame,
