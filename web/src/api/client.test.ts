@@ -3,6 +3,8 @@ import { toast } from 'sonner'
 import { server } from '@/test/msw'
 import { isCancel } from 'axios'
 import { NO_IDEMPOTENCY_KEY_PATHS, api, apiUrl, expireSession, resumeDeletionCleanup, setDeletionConfirmInFlight } from './client'
+import { readStop } from '@/features/apps/appKeys'
+import { keysNow } from '@/features/apps/savedEligibility'
 import { setLauncherOverride, useLauncherOverrides } from '@/features/apps/launcherStore'
 import { setToken, getToken } from '@/lib/storage'
 import { queryClient } from '@/app/queryClient'
@@ -677,7 +679,7 @@ it('on 401 ends the apps session: the apps queries and launcher overrides are go
   const assign = vi.fn()
   Object.defineProperty(window, 'location', { value: { ...window.location, assign }, writable: true })
   queryClient.setQueryData(['apps'], [{ id: 'a1' }])
-  setLauncherOverride('a1', '3 new')
+  setLauncherOverride('a1', '3 new', readStop('a1')?.id ?? null)
   server.use(
     http.get('*/api/v1/secure', () =>
       HttpResponse.json({ success: false, message: 'Unauthorized', code: 0, errors: {} }, { status: 401 }),
@@ -687,6 +689,26 @@ it('on 401 ends the apps session: the apps queries and launcher overrides are go
   await expect(api.get(apiUrl('/api/v1/secure'))).rejects.toThrow()
   expect(queryClient.getQueryCache().findAll({ queryKey: ['apps'] })).toEqual([])
   expect(useLauncherOverrides.getState().texts).toEqual({})
+})
+
+it('an expired session through the real 401 interceptor: every stop key gone, records unusable', async () => {
+  const assign = vi.fn()
+  Object.defineProperty(window, 'location', { value: { ...window.location, assign }, writable: true })
+  const stop = (id: string) => JSON.stringify({ id, approval: 'X', origin: 'https://app.test', permissions: [], granted: [], offline: true, allowed: true, revoked: false })
+  localStorage.setItem('econumo-app-stop:a1', stop('s1'))
+  localStorage.setItem('econumo-app-stop:b2', stop('s2'))
+  localStorage.setItem('econumo-app-repair:a1', 'r1')
+  server.use(
+    http.get('*/api/v1/secure', () =>
+      HttpResponse.json({ success: false, message: 'Unauthorized', code: 0, errors: {} }, { status: 401 }),
+    ),
+  )
+  setToken('expired-tok')
+  await expect(api.get(apiUrl('/api/v1/secure'))).rejects.toThrow()
+  expect(readStop('a1')).toBeNull()
+  expect(readStop('b2')).toBeNull()
+  // a record is usable only while its stop key holds the id it was written under
+  expect(keysNow('a1').stop).toBeNull()
 })
 
 it('a 401 for an earlier session leaves the current token and does not navigate', async () => {

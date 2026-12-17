@@ -9,6 +9,7 @@ import { toast } from 'sonner'
 import { removeToken, setToken } from '@/lib/storage'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { SessionChangedError } from './errors'
+import { authorityEpoch, readStop } from './appKeys'
 import { setLauncherOverride, useLauncherOverrides } from './launcherStore'
 import {
   APPS_REFETCH_MS,
@@ -228,8 +229,8 @@ test('uninstall invalidates apps and connected apps, clears the launcher overrid
   server.use(http.post('*/api/v1/apps/uninstall-app', () => ok({ appId: 'a1', approval: 'appr-1' })))
   const { queryClient, wrapper } = makeWrapper()
   const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
-  setLauncherOverride(app.id, '3 new')
-  setLauncherOverride('other', 'kept')
+  setLauncherOverride(app.id, '3 new', readStop(app.id)?.id ?? null)
+  setLauncherOverride('other', 'kept', readStop('other')?.id ?? null)
   const { result } = renderHook(() => useAppUninstall(), { wrapper })
   result.current.mutate(app)
   await waitFor(() => expect(result.current.isSuccess).toBe(true))
@@ -269,7 +270,7 @@ test('endAppsSession cancels and removes the apps queries and clears launcher ov
   const { queryClient, wrapper } = makeWrapper()
   renderHook(() => useAppList(), { wrapper })
   await waitFor(() => expect(list.calls()).toBe(1))
-  setLauncherOverride(app.id, '3 new')
+  setLauncherOverride(app.id, '3 new', readStop(app.id)?.id ?? null)
   endAppsSession(queryClient)
   expect(queryClient.getQueryCache().findAll({ queryKey: ['apps'] })).toEqual([])
   expect(useLauncherOverrides.getState().texts).toEqual({})
@@ -383,7 +384,7 @@ describe('an answer that lands after the session changed', () => {
     await waitFor(() => expect(w.result.current.isPending).toBe(true))
     await new Promise((r) => setTimeout(r, 20))
     setToken('another', 'u2')
-    setLauncherOverride(app.id, 'new session text')
+    setLauncherOverride(app.id, 'new session text', readStop(app.id)?.id ?? null)
     w.answer()
     await waitFor(() => expect(w.result.current.isPending).toBe(false))
     await new Promise((r) => setTimeout(r, 20))
@@ -1397,11 +1398,15 @@ describe('a server that hangs', () => {
       aborted = request.signal.aborted
       return ok([app])
     }))
+    // a key from before, with a permission the answer no longer grants
+    const key = { id: 'kept-from-before', approval: 'appr-1', origin: app.origin, permissions: ['import', 'read', 'write'], granted: ['import', 'read', 'write'], offline: true, allowed: true, revoked: false }
+    localStorage.setItem(`econumo-app-stop:${app.id}`, JSON.stringify(key))
     const { queryClient, wrapper } = makeWrapper()
     renderHook(() => useAppList(), { wrapper })
     await waitFor(() => expect(queryClient.getQueryState(['apps'])?.fetchStatus).toBe('fetching'))
     await new Promise((r) => setTimeout(r, 20))
     const drops = dropSerial()
+    const epoch = authorityEpoch(app.id)
     await act(() => queryClient.cancelQueries({ queryKey: ['apps'] }))
     release()
     await new Promise((r) => setTimeout(r, 50))
@@ -1409,5 +1414,8 @@ describe('a server that hangs', () => {
     expect(aborted).toBe(false)
     expect(dropSerial()).toBe(drops)
     expect(queryClient.getQueryData(['apps'])).toBeUndefined()
+    // and its negative evidence was processed: the offline grant it no longer carries is withdrawn
+    expect(readStop(app.id)).toBeNull()
+    expect(authorityEpoch(app.id)).toBeGreaterThan(epoch)
   })
 })

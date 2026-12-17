@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { getAppList } from '@/api/apps'
 import type { AppDto } from '@/api/dto/apps'
 import { setToken } from '@/lib/storage'
+import { fakeLocks, installLocks, removeLocks } from '@/test/fakeLocks'
 import { authorityTick, bumpAuthorityEpoch, bumpIssuerEpoch, resetAppKeysForTests } from './appKeys'
 import { appListOptions } from './appListQuery'
 import { SessionChangedError } from './errors'
@@ -81,9 +82,30 @@ beforeEach(async () => {
   pending = []
   vi.mocked(getAppList).mockReset()
   deferred()
+  locks = fakeLocks()
+  installLocks(locks)
 })
 
-afterEach(() => onlineManager.setOnline(true))
+let releases: Array<() => void> = []
+
+// applyAnswer runs on every applied answer; holding the app's authority lock keeps its results
+// unpublished, so a test sees the answer 'pending' until it lets go.
+function holdResults(appId = 'a1'): () => void {
+  const release = locks.hold('econumo-app-authority:' + appId)
+  releases.push(release)
+  return release
+}
+
+let locks: ReturnType<typeof fakeLocks>
+
+afterEach(async () => {
+  for (const release of releases.splice(0)) {
+    release()
+  }
+  await act(() => new Promise((r) => setTimeout(r, 0)))
+  removeLocks()
+  onlineManager.setOnline(true)
+})
 
 test('the applied answer follows the second fetch', async () => {
   const { client } = setup()
@@ -122,6 +144,7 @@ test('freshSince ignores setQueryData', async () => {
 
 test('results published after a drop, a session change or a newer answer are discarded', async () => {
   const { client } = setup()
+  holdResults()
   const a = await fetchOnce(client, [APP])
   onlineManager.setOnline(false)
   onlineManager.setOnline(true)
@@ -139,19 +162,21 @@ test('results published after a drop, a session change or a newer answer are dis
 
 test('a component re-renders when results are published', async () => {
   const { client, wrapper } = setup()
+  const release = holdResults()
   const { result } = renderHook(() => {
     useAnswerSerial(useQueryClient())
     return answerState(lastAppliedAnswer(useQueryClient()), 'a1').state
   }, { wrapper })
   await fetchOnce(client, [APP])
   await waitFor(() => expect(result.current).toBe('pending'))
-  publishForTest(client, { a1: 'applicable' })
+  release()
   await waitFor(() => expect(result.current).toBe('applicable'))
   expect(applicableEntry(lastAppliedAnswer(client), 'a1')?.name).toBe('Notes')
 })
 
 test('an inconclusive result and a pre-drop answer read inconclusive, not absent', async () => {
   const { client } = setup()
+  holdResults()
   await fetchOnce(client, [])
   publishForTest(client, { a1: 'inconclusive' })
   expect(answerState(lastAppliedAnswer(client), 'a1').state).toBe('inconclusive')
@@ -165,6 +190,7 @@ test('an inconclusive result and a pre-drop answer read inconclusive, not absent
 
 test('a pre-drop answer whose publication was rejected reads inconclusive, not pending', async () => {
   const { client } = setup()
+  holdResults()
   const a = await fetchOnce(client, [APP])
   expect(answerState(a, 'a1').state).toBe('pending')
   onlineManager.setOnline(false)
@@ -189,6 +215,7 @@ test('an answer started before a drop is not after the latest drop', async () =>
 
 test('an app with no result reads absent without an eligible entry and inconclusive with one', async () => {
   const { client } = setup()
+  holdResults()
   await fetchOnce(client, [APP, { ...APP, id: 'b2', isApproved: false }])
   publishForTest(client, {})
   expect(answerState(lastAppliedAnswer(client), 'a1').state).toBe('inconclusive')
@@ -198,6 +225,8 @@ test('an app with no result reads absent without an eligible entry and inconclus
 
 test('an epoch moved after the result reads inconclusive, except the answer\'s own move', async () => {
   const { client } = setup()
+  holdResults()
+  holdResults('b2')
   const a = await fetchOnce(client, [APP, { ...APP, id: 'b2' }])
   const own = bumpAuthorityEpoch('a1')
   a.ownMoves.set('a1', own)
@@ -221,10 +250,11 @@ test('useAnswerSerial moves on an issuer-wide epoch move', async () => {
 
 test('whenSettled follows a newer answer selected while pending', async () => {
   const { client } = setup()
+  const release = holdResults()
   await fetchOnce(client, [APP])
   const settled = whenSettled(client, 'a1', 5_000)
   await fetchOnce(client, [APP])
-  publishForTest(client, { a1: 'applicable' })
+  release()
   expect((await settled).state).toBe('applicable')
 })
 
@@ -233,6 +263,7 @@ test.each([
   ['an issuer-wide epoch move', () => bumpIssuerEpoch()],
 ])('whenSettled resolves promptly when %s turns a pending answer inconclusive', async (_name, move) => {
   const { client } = setup()
+  holdResults()
   await fetchOnce(client, [APP])
   const settled = whenSettled(client, 'a1', 60_000)
   let done: string | null = null
@@ -245,6 +276,7 @@ test.each([
 
 test('whenSettled ends with the state at its allowance', async () => {
   const { client } = setup()
+  holdResults()
   await fetchOnce(client, [APP])
   expect((await whenSettled(client, 'a1', 10)).state).toBe('pending')
 })

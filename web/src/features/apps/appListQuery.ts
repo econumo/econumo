@@ -5,6 +5,7 @@ import type { AppDto } from '@/api/dto/apps'
 import { queryKeys } from '@/app/queryKeys'
 import { appsAvailable } from '@/lib/config'
 import { getToken, hasToken } from '@/lib/storage'
+import { applyLosses } from './authority'
 import { beginListAttempt, bindListProbe, endListAttempt, LIST_ATTEMPT_TIMEOUT_MS, listRecovery, recoveryActive, replayCacheEdits, waitForPermit } from './connectivity'
 import { SessionChangedError } from './errors'
 import { attachAnswer, installAnswerWatch, markErrorStart, startListRequest, type ListAnswer } from './listAnswer'
@@ -45,14 +46,16 @@ async function request(client: QueryClient): Promise<AppDto[]> {
   try {
     const raw = await sendWithLimit()
     gotResponse = true
-    const hash = await session
+    const entries = new Map(raw.map((app) => [app.id, Object.freeze({ ...app })]))
+    const answer: ListAnswer = { session: null, token: start.token, receivedAt: Date.now(), start, entries, results: null, ownMoves: new Map() }
+    // Before anything can cancel or drop this answer: its negative evidence counts even unapplied.
+    applyLosses(client, raw, start, answer)
+    answer.session = await session
     if (getToken() !== start.token) {
       throw new SessionChangedError()
     }
-    const entries = new Map(raw.map((app) => [app.id, Object.freeze({ ...app })]))
     // The query function owns the array it returns: its answer is keyed by it.
     const list = replayCacheEdits(client, start.tick, [...raw])
-    const answer: ListAnswer = { session: hash, token: start.token, receivedAt: Date.now(), start, entries, results: null, ownMoves: new Map() }
     attachAnswer(list, answer)
     return list
   } catch (err) {

@@ -4,7 +4,7 @@ import type { AppDto } from '@/api/dto/apps'
 import { queryKeys } from '@/app/queryKeys'
 import { getToken } from '@/lib/storage'
 import { watchAnswers } from './answers'
-import { authorityAppIds, authorityEpoch, authorityTick, keySnapshot, onEpochMove, type KeySnapshot } from './appKeys'
+import { authorityAppIds, authorityEpoch, authorityTick, keySnapshot, onEpochMove, pendingAppIds, type KeySnapshot } from './appKeys'
 import { SessionChangedError } from './errors'
 import { dropSerial, mountedAppViews, onDrop } from './listState'
 import { allowedHere } from './savedEligibility'
@@ -41,6 +41,13 @@ const applied = new WeakMap<QueryClient, ListAnswer>()
 const watched = new WeakSet<QueryClient>()
 const errorStarts = new WeakMap<object, number>()
 
+// authority.ts binds the positive rule here: it imports this module, so it hands its handler over.
+let onApplied: ((client: QueryClient, answer: ListAnswer) => void) | null = null
+
+export function bindAnswerApplied(fn: (client: QueryClient, answer: ListAnswer) => void): void {
+  onApplied = fn
+}
+
 let serial = 0
 const listeners = new Set<() => void>()
 
@@ -63,7 +70,7 @@ export function startListRequest(client: QueryClient): ListStart {
   if (token === null) {
     throw new SessionChangedError()
   }
-  const ids = new Set([...authorityAppIds(), ...mountedAppViews(client)])
+  const ids = new Set([...authorityAppIds(), ...pendingAppIds(), ...mountedAppViews(client)])
   const keys = new Map([...ids].map((id) => [id, keySnapshot(id)]))
   return { token, tick: authorityTick(), dropSerial: dropSerial(), keys }
 }
@@ -121,6 +128,7 @@ export function installAnswerWatch(client: QueryClient): void {
     if (answer !== null) {
       applied.set(client, answer)
       notify()
+      onApplied?.(client, answer)
     }
   })
 }

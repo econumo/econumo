@@ -296,9 +296,11 @@ function notifyEpoch(appId: string | null): void {
   }
 }
 
-export function bumpAuthorityEpoch(appId: string): number {
+// `before` runs ahead of the listeners, so a reader they wake already sees who made the move.
+export function bumpAuthorityEpoch(appId: string, before?: (moved: number) => void): number {
   const moved = authorityTick()
   appEpochs.set(appId, moved)
+  before?.(moved)
   notifyEpoch(appId)
   return moved
 }
@@ -332,10 +334,10 @@ export function setTrustedAuthority(appId: string, f: AuthorityFields | null): v
   }
 }
 
-export type KeySnapshot = { stop: StopValue | null; repair: string | null; trusted: AuthorityFields | null; epoch: number }
+export type KeySnapshot = { stop: StopValue | null; repair: string | null; trusted: AuthorityFields | null; epoch: number; pending: AuthorityFields[] }
 
 export function keySnapshot(appId: string): KeySnapshot {
-  return { stop: readStop(appId), repair: readRepair(appId), trusted: trustedAuthority(appId), epoch: authorityEpoch(appId) }
+  return { stop: readStop(appId), repair: readRepair(appId), trusted: trustedAuthority(appId), epoch: authorityEpoch(appId), pending: [...pendingAuthority(appId)] }
 }
 
 export function authorityAppIds(): Set<string> {
@@ -370,6 +372,10 @@ function dropWriter(appId: string, w: Writer): void {
 
 export function pendingAuthority(appId: string): ReadonlyArray<AuthorityFields> {
   return [...(writers.get(appId) ?? [])].map((w) => w.fields)
+}
+
+export function pendingAppIds(): string[] {
+  return [...writers.keys()]
 }
 
 export function invalidateWriters(appId: string, concerns: (f: AuthorityFields) => boolean): boolean {

@@ -19,6 +19,7 @@ import { cn } from '@/lib/utils'
 import type { ResetResult } from './codeReset'
 import type { AppRefusal } from './errors'
 import { createFrameController, type FrameBinding, type FrameController, type FrameControllerDeps } from './frameController'
+import { readStop } from './appKeys'
 import { setLauncherOverride } from './launcherStore'
 import { appGranted, appOffline, appPermissions } from './queries'
 import { useFrameAttempts } from './useFrameAttempts'
@@ -317,7 +318,7 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
     onNavigate: (to) => {
       void navigate(to)
     },
-    onLauncher: (text) => setLauncherOverride(latest.current.app.id, text),
+    onLauncher: (text) => setLauncherOverride(latest.current.app.id, text, readStop(latest.current.app.id)?.id ?? null),
     onFirstReady: () => {
       if (!openTrackedRef.current) {
         openTrackedRef.current = true

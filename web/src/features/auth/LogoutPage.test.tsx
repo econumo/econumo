@@ -15,6 +15,7 @@ import { APP_LOCK_ATTEMPTS_KEY, APP_LOCK_CONFIG_KEY } from '@/features/appLock/k
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { installFakeShell } from '@/test/fakeDesktopShell'
 import { queryClient } from '@/app/queryClient'
+import { readStop } from '@/features/apps/appKeys'
 import { setLauncherOverride, useLauncherOverrides } from '@/features/apps/launcherStore'
 import { LogoutPage } from './LogoutPage'
 import { LoginPage } from './LoginPage'
@@ -164,7 +165,7 @@ it('ends the apps session: the apps queries and launcher overrides are gone', as
   server.use(http.post('*/api/v1/user/logout-user', () => HttpResponse.json({ success: true, message: '', data: {} })))
   setToken('tok')
   queryClient.setQueryData(['apps'], [{ id: 'a1' }])
-  setLauncherOverride('a1', '3 new')
+  setLauncherOverride('a1', '3 new', readStop('a1')?.id ?? null)
   renderPage()
   await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login'))
   expect(queryClient.getQueryCache().findAll({ queryKey: ['apps'] })).toEqual([])

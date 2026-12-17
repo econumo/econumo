@@ -6,7 +6,7 @@ import type { ReactNode } from 'react'
 import { getAppList, installApp, setAppPermissions, uninstallApp } from '@/api/apps'
 import type { AppDto } from '@/api/dto/apps'
 import { setToken } from '@/lib/storage'
-import { authorityTick, resetAppKeysForTests } from './appKeys'
+import { authorityTick, bumpAuthorityEpoch, resetAppKeysForTests } from './appKeys'
 import { appListOptions, probeAppList } from './appListQuery'
 import {
   dropSerial,
@@ -23,7 +23,7 @@ import {
   useListRecovery,
   useMountedAppView,
 } from './connectivity'
-import { answerState, freshSince, lastAppliedAnswer, publishResults, type AppAnswerResult } from './listAnswer'
+import { answerState, freshSince, lastAppliedAnswer } from './listAnswer'
 import { useAppInstall, useAppUninstall, useAppUpdate, useSetAppNotify } from './queries'
 import { ensureSessionHash } from './sessionHash'
 
@@ -95,17 +95,6 @@ function useView(appId = APP.id, retain = true) {
   const q = useQuery(appListOptions(client))
   useListRecovery(client, appId, retain)
   return { q, offline: useListOffline(client, appId) }
-}
-
-// Until Task 7 publishes through applyAnswer.
-function publishForTest(client: QueryClient, results: Record<string, AppAnswerResult>): boolean {
-  const a = lastAppliedAnswer(client)!
-  const map = new Map(Object.entries(results).map(([id, result]) => [id, { result, since: a.start.tick }]))
-  let ok = false
-  act(() => {
-    ok = publishResults(client, a, map)
-  })
-  return ok
 }
 
 async function answer(i: number, list: AppDto[] = [APP]): Promise<void> {
@@ -203,7 +192,6 @@ describe('list attempts and drops', () => {
     const { result } = renderHook(() => useView(), { wrapper })
     await flush()
     await answer(0)
-    publishForTest(client, { a1: 'applicable' })
     expect(result.current.offline).toBe(false)
     act(() => onlineManager.setOnline(false))
     expect(result.current.offline).toBe(true)
@@ -216,9 +204,9 @@ describe('list attempts and drops', () => {
     expect(result.current.offline).toBe(true)
     await advance(10_000)
     expect(calls).toHaveLength(3)
+    // the success clears it once applyAnswer finds the app applicable in it
     await answer(2)
-    expect(result.current.offline).toBe(true)
-    publishForTest(client, { a1: 'applicable' })
+    expect(answerState(lastAppliedAnswer(client), APP.id).state).toBe('applicable')
     expect(result.current.offline).toBe(false)
     expect(recoveryActive(client)).toBe(false)
   })
@@ -269,13 +257,16 @@ describe('list attempts and drops', () => {
     await flush()
     expect(result.current.offline).toBe(true)
     await advance(5_000)
+    // an epoch move for a1 while the request runs leaves a1 inconclusive in its answer
+    bumpAuthorityEpoch(APP.id)
     await answer(1, [OTHER])
     expect(listResolved(client)).toBe(true)
-    publishForTest(client, { a1: 'inconclusive', b2: 'applicable' })
+    expect(answerState(lastAppliedAnswer(client), APP.id).state).toBe('inconclusive')
+    expect(answerState(lastAppliedAnswer(client), OTHER.id).state).toBe('applicable')
     expect(result.current.offline).toBe(true)
     await advance(10_000)
-    await answer(2, [OTHER])
-    publishForTest(client, { a1: 'absent', b2: 'applicable' })
+    await answer(calls.length - 1, [OTHER])
+    expect(answerState(lastAppliedAnswer(client), APP.id).state).toBe('absent')
     expect(result.current.offline).toBe(false)
   })
 
@@ -694,7 +685,8 @@ describe('fresh answers', () => {
     requestFreshAnswer(client, mountTick)
     await flush()
     expect(calls).toHaveLength(1)
-    await answer(0)
+    // no grant is written by the first answer: a written gain would void the trailing request
+    await answer(0, [])
     expect(freshSince(client, mountTick)).toBe(false)
     expect(calls).toHaveLength(2)
     await answer(1)
@@ -711,7 +703,7 @@ describe('fresh answers', () => {
     await answer(0)
     await act(() => probe)
     expect(lastAppliedAnswer(client)?.entries.get(APP.id)?.name).toBe('Notes')
-    expect(publishForTest(client, { a1: 'applicable' })).toBe(true)
+    await flush()
     expect(answerState(lastAppliedAnswer(client), APP.id).state).toBe('applicable')
   })
 
