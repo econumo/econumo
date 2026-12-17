@@ -1,7 +1,7 @@
 import type { CurrentUserDto } from '@/api/dto/user'
 import { queryClient } from '@/app/queryClient'
 import { queryKeys } from '@/app/queryKeys'
-import { removeAllStopKeys } from '@/features/apps/appKeys'
+import { endSessionAuthority, removeAllStopKeys } from '@/features/apps/appKeys'
 import { backendHost } from './config'
 import { getSessionUserId, getToken, removeToken } from './storage'
 
@@ -27,6 +27,7 @@ export function retireSession(): RetiredSession | null {
   const userId = getSessionUserId() ?? cachedUserId()
   const base = backendHost()
   removeAllStopKeys()
+  endSessionAuthority()
   removeToken()
   return token === null ? null : { token, userId, base }
 }

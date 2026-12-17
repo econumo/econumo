@@ -438,11 +438,13 @@ describe('epochs and waiting writers', () => {
     const a = authorityTick()
     const b = authorityTick()
     expect(b).toBeGreaterThan(a)
-    expect(authorityEpoch(APP)).toBe(0)
+    // The sign-in in beforeEach already moved the issuer epoch.
+    const base = authorityEpoch(APP)
+    expect(base).toBeLessThan(a)
     const moved = bumpAuthorityEpoch(APP)
     expect(moved).toBeGreaterThan(b)
     expect(authorityEpoch(APP)).toBe(moved)
-    expect(authorityEpoch('other')).toBe(0)
+    expect(authorityEpoch('other')).toBe(base)
     const issuer = bumpIssuerEpoch()
     expect(authorityEpoch(APP)).toBe(issuer)
     expect(authorityEpoch('other')).toBe(issuer)
@@ -479,11 +481,18 @@ describe('epochs and waiting writers', () => {
     const release = locks.hold('econumo-app-authority:unknown')
     const w = track(writeAuthority('unknown', 'absent', fields(), opts({}, 'unknown')))
     bumpIssuerEpoch()
-    expect(moves).toHaveBeenCalledWith('unknown')
+    expect(moves).toHaveBeenCalledWith(null)
     release()
     await flush()
     expect(w.value).toEqual({ result: 'changed' })
     expect(readStop('unknown')).toBeNull()
+  })
+
+  test('bumpIssuerEpoch notifies once with null, also when this tab knows no app', () => {
+    const moves = vi.fn()
+    onEpochMove(moves)
+    bumpIssuerEpoch()
+    expect(moves.mock.calls).toEqual([[null]])
   })
 
   test('pendingAuthority lists the waiting write\'s fields from the call until the lock callback ends', async () => {
@@ -630,6 +639,41 @@ describe('change notifications', () => {
 })
 
 describe('trusted authority', () => {
+  test('trusted authorities and exemptions end with the session: retirement, then another sign-in', async () => {
+    await written(writeAuthority(APP, 'absent', fields(), opts()))
+    const release = locks.hold(LOCK)
+    const w = track(withdrawStop(APP, 'frame-1', opts()))
+    setTrustedAuthority('other', fields())
+    expect(exemptFrame(APP)).toBe('frame-1')
+    const moves = vi.fn()
+    onEpochMove(moves)
+    const before = authorityEpoch(APP)
+
+    retireSession()
+    expect(trustedAuthority('other')).toBeNull()
+    expect(exemptFrame(APP)).toBeNull()
+    expect(authorityEpoch(APP)).toBeGreaterThan(before)
+    expect(moves).toHaveBeenCalledWith(null)
+
+    setToken('eco_ses_two', 'user-2')
+    release()
+    await flush()
+    expect(w.value).toEqual({ result: 'changed' })
+    expect(readStop(APP)).toBeNull()
+    expect(exemptFrame(APP)).toBeNull()
+  })
+
+  test('a sign-in alone ends the previous session\'s trusted authorities and exemptions', async () => {
+    const v = await written(writeAuthority(APP, 'absent', fields(), opts()))
+    await withdrawStop(APP, 'frame-1', opts())
+    expect(exemptFrame(APP)).toBe('frame-1')
+    setTrustedAuthority(APP, fields())
+    setToken('eco_ses_two', 'user-2')
+    expect(trustedAuthority(APP)).toBeNull()
+    expect(exemptFrame(APP)).toBeNull()
+    expect(v.id).toBeTruthy()
+  })
+
   test('kept per app in memory', () => {
     expect(trustedAuthority(APP)).toBeNull()
     setTrustedAuthority(APP, fields())

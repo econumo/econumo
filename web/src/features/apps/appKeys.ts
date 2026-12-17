@@ -1,6 +1,6 @@
 import { v4 as uuidv4 } from 'uuid'
 import type { AppPermission } from '@/api/dto/apps'
-import { getToken } from '@/lib/storage'
+import { getToken, onSignedIn } from '@/lib/storage'
 import { runUnderLock } from './webLocks'
 
 export const STOP_KEY_PREFIX = 'econumo-app-stop:'
@@ -275,7 +275,7 @@ function storeKey(appId: string, kind: KeyKind, value: string): boolean {
 let tick = 0
 let issuerEpoch = 0
 const appEpochs = new Map<string, number>()
-const epochListeners = new Set<(appId: string) => void>()
+const epochListeners = new Set<(appId: string | null) => void>()
 
 export function authorityTick(): number {
   tick += 1
@@ -286,7 +286,7 @@ export function authorityEpoch(appId: string): number {
   return Math.max(appEpochs.get(appId) ?? 0, issuerEpoch)
 }
 
-function notifyEpoch(appId: string): void {
+function notifyEpoch(appId: string | null): void {
   for (const fn of [...epochListeners]) {
     try {
       fn(appId)
@@ -303,23 +303,15 @@ export function bumpAuthorityEpoch(appId: string): number {
   return moved
 }
 
-// Every app this tab knows of is told; an app it does not know is fenced through authorityEpoch alone.
+// One notification with appId null: the issuer move concerns every app, also ones this tab never kept anything for.
 export function bumpIssuerEpoch(): number {
   issuerEpoch = authorityTick()
-  const known = new Set<string>([
-    ...appEpochs.keys(),
-    ...writers.keys(),
-    ...exemptions.keys(),
-    ...trusted.keys(),
-    ...keyedAppIds(STOP_KEY_PREFIX),
-  ])
-  for (const appId of known) {
-    notifyEpoch(appId)
-  }
+  notifyEpoch(null)
   return issuerEpoch
 }
 
-export function onEpochMove(fn: (appId: string) => void): () => void {
+// appId null: an issuer-wide move (every app's epoch moved).
+export function onEpochMove(fn: (appId: string | null) => void): () => void {
   epochListeners.add(fn)
   return () => {
     epochListeners.delete(fn)
@@ -549,6 +541,16 @@ export function moveAllRepairKeys(): void {
     moveRepair(appId)
   }
 }
+
+// The trusted authorities and exemptions belong to the session that made them; the epoch move voids
+// any work of that session still waiting.
+export function endSessionAuthority(): void {
+  trusted.clear()
+  exemptions.clear()
+  bumpIssuerEpoch()
+}
+
+onSignedIn(endSessionAuthority)
 
 export function resetAppKeysForTests(): void {
   storeOff = false
