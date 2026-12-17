@@ -32,9 +32,9 @@ afterEach(() => {
 })
 
 it('the buster combines the format, the app version and the build revision', () => {
-  expect(storeBuster()).toBe('2:1.0.0')
+  expect(storeBuster()).toBe('3:1.0.0')
   window.econumoConfig = { VERSION: '1.0.0', VERSION_REF: 'abc123' }
-  expect(storeBuster()).toBe('2:1.0.0+abc123')
+  expect(storeBuster()).toBe('3:1.0.0+abc123')
 })
 
 it('round-trips buckets', async () => {

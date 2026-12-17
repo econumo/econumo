@@ -471,6 +471,21 @@ it('a patch pending when another tab signs in as another user is never written t
   expect((await loadBuckets('u2')).get('a1')).toEqual(theirs)
 })
 
+it('a sync in a tab whose session another tab replaced stores nothing for the new user', async () => {
+  const { queryClient, result } = await booted()
+  localStorage.setItem('token', 'eco_ses_other')
+  localStorage.setItem('sessionUserId', 'u2')
+  const theirs: Bucket = { accountId: 'a1', revision: 7, items: [], authors: [] }
+  await putBuckets('u2', [theirs])
+  // the user query refreshed under the new token; the accounts are still this tab's
+  act(() => { queryClient.setQueryData(queryKeys.user, { ...fixtureOwner, id: 'u2' }) })
+  requestFullReload()
+  await act(() => queryClient.invalidateQueries({ queryKey: queryKeys.transactions }))
+  await waitFor(() => expect(result.current.list.isFetching).toBe(false))
+  await settle()
+  expect([...(await loadBuckets('u2')).values()]).toEqual([theirs])
+})
+
 it('a sync starts from unsaved local patches, not from the older stored rows', async () => {
   const { queryClient, result } = await booted()
   act(() => {

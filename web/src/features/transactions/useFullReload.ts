@@ -6,6 +6,7 @@ import type { CurrentUserDto } from '@/api/dto/user'
 import { queryKeys } from '@/app/queryKeys'
 import { oweResetOfListedApps } from '@/features/apps/queries'
 import { markForReload } from '@/lib/transactionStore'
+import { getSessionUserId } from '@/lib/storage'
 import { refreshServiceWorkerCache } from '@/lib/serviceWorker'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { requestFullReload } from './revisionTracking'
@@ -81,7 +82,7 @@ export function useFullReload(): (source: FullReloadSource) => Promise<void> {
       // leave them readable offline. The in-memory state goes first, so no
       // write-through of the rows being replaced lands after the mark.
       requestFullReload()
-      await markForReload(queryClient.getQueryData<CurrentUserDto>(queryKeys.user)?.id ?? null)
+      await markForReload(queryClient.getQueryData<CurrentUserDto>(queryKeys.user)?.id ?? getSessionUserId())
       void queryClient.invalidateQueries()
       // the app files the service worker keeps for offline starts go too
       await Promise.all([settled(queryClient), refreshServiceWorkerCache().catch(() => {})])

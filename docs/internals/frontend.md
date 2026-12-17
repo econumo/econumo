@@ -31,7 +31,9 @@ components with `pnpm dlx shadcn add`. Lint is oxlint, tests are vitest.
   with its user (`owner`), a restore drops a copy of another user, and the transaction store
   writes, deletes and marks only for the caller's user while it is the stored session's. The
   transaction list's write-through (`revisionTracking.ts`) is bound the same way
-  (`lib/sessionBinding.ts`), its owner taken when the write is scheduled. The Vue app's
+  (`lib/sessionBinding.ts`), its owner taken when the write is scheduled, and so are a sync's
+  bucket writes and deletes. `FORMAT_VERSION` 3 keeps the unstamped stores of earlier builds
+  from seeding. The Vue app's
   `store/*` keys are removed at start (`legacyStorage.ts`): its transaction copy alone
   filled Safari's quota.
 - **Transactions live in IndexedDB**, not the localStorage query cache: database `econumo`

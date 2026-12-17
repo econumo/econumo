@@ -67,8 +67,9 @@ export function bindSession(): SessionBinding {
       session = { token: moved.token, userId: moved.userId }
     }
     // a session signed in before its user was kept learns it once recorded
-    if (session.userId === null && session.token !== null && session.token === getToken()) {
-      session = { ...session, userId: getSessionUserId() }
+    const recorded = getSessionUserId()
+    if (session.userId === null && recorded !== null && session.token !== null && session.token === getToken()) {
+      session = { ...session, userId: recorded }
     }
     if (session !== SIGNED_OUT && liveOwner(session) === undefined) {
       session = SIGNED_OUT

@@ -102,6 +102,12 @@ function toBucket(accountId: string, revision: number, rows: TransactionDto[]): 
   return { accountId, revision, items, authors: [...authors.values()] }
 }
 
+// This tab may still write the store for `userId`: the session the cached list
+// belongs to is still its binding's, stored, and that user's.
+function mayStore(userId: string, session: PersistSession | undefined): boolean {
+  return session !== undefined && binding !== null && binding.current() === session && liveOwner(session) === userId
+}
+
 function flushWriteThrough(queryClient: QueryClient): Promise<void> {
   if (writeTimer !== null) {
     clearTimeout(writeTimer)
@@ -119,11 +125,10 @@ function flushWriteThrough(queryClient: QueryClient): Promise<void> {
     return Promise.resolve()
   }
   const data = queryClient.getQueryData<TransactionDto[]>(queryKeys.transactions)
-  const session = binding?.current()
-  // a write noted without a patch (noteOwnWrite) is flushed by the next sync, which reads the user then
-  const userId = owner ? owner.userId : queryClient.getQueryData<CurrentUserDto>(queryKeys.user)?.id
-  const sameSession = session !== undefined && (owner === null || owner.session === session)
-  if (!data || !userId || !sameSession || liveOwner(session) !== userId) {
+  // a write noted without a patch (noteOwnWrite) is flushed by the next sync, under the session then
+  const session = owner ? owner.session : binding?.current()
+  const userId = owner?.userId ?? queryClient.getQueryData<CurrentUserDto>(queryKeys.user)?.id ?? session?.userId ?? undefined
+  if (!data || !userId || !mayStore(userId, session)) {
     marked.clear()
     return Promise.resolve()
   }
@@ -354,6 +359,9 @@ export async function transactionsQueryFn(
   }
   // a clear (logout, login) while this runs makes every store call below a no-op
   const at = storeEpoch()
+  // and a session another tab started makes its writes no-ops too
+  binding ??= bindSession()
+  const session = binding.current()
   const user = await queryClient.fetchQuery({ queryKey: queryKeys.user, queryFn: () => fetchUser(queryClient), staleTime: TEN_MINUTES })
   const raw = await queryClient.fetchQuery({ queryKey: queryKeys.accounts, queryFn: accountApi.getAccountList, staleTime: TEN_MINUTES })
   if (superseded()) {
@@ -389,7 +397,7 @@ export async function transactionsQueryFn(
       fetch: (ids) => transactionApi.getAccountTransactionList(ids, opts.signal),
       // stored as each arrives, so a failed or interrupted download keeps what it got
       persist: (buckets) => {
-        if (!opts.signal?.aborted) {
+        if (!opts.signal?.aborted && mayStore(user.id, session)) {
           inBackground(putBuckets(user.id, buckets, at))
         }
       },
@@ -405,7 +413,9 @@ export async function transactionsQueryFn(
   if (superseded()) {
     return []
   }
-  inBackground(deleteBuckets(user.id, out.removed, at))
+  if (mayStore(user.id, session)) {
+    inBackground(deleteBuckets(user.id, out.removed, at))
+  }
   if (opts.signal?.aborted) {
     return []
   }
