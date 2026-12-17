@@ -29,6 +29,25 @@
 - Read-only Balance tab (no delete column) at a stacked level: date row spans the amount columns only (test in Task 3).
 - Amounts just under 1,000 (999.49 vs 999.50) and negatives follow `cellMoney`'s threshold (test in Task 1).
 
+
+## Corrections from the plan review (these override the tasks below where they differ)
+
+- **Level type** (Task 1): `export type DebtFitLevel = 0 | 1 | 2 | 3`; `const FIT: Record<DebtFitLevel, 0 | 1 | 2> = { 0: 0, 1: 1, 2: 1, 3: 2 }`; narrow `useFitLevel`'s number with `Math.min(Math.max(n, 0), 3) as DebtFitLevel`. `level` in the hook's result is `DebtFitLevel`.
+- **Fit key** (Task 1): `` `${i18n.language}|${recipeKey(money.recipe)}|${currency?.id ?? ''}|${contentKey}` ``. Tables add their own structure to `contentKey`: Payments `splits`; Balance tables `readOnly`.
+- **Placeholders** (Tasks 2-3): keep every existing `—` guard (`row.balance === ''`, origin `computedBalance`, origin / paid-off difference); a placeholder never goes through `debtCell`, has no `title`, and enters the key as `—`.
+- **Rates** (Task 3): the rate column stays `ratePercent(money, …)`; only the payment column uses `cell()`. The formatted rate text goes into the key.
+- **Derived rate row** (Task 3): `debts.rates.from_start` is wrappable text (not `whitespace-nowrap`), with `debts.rates.from_terms` in its own block span under it.
+- **Forms** (Task 3): the reconcile and rate forms stay sibling sections after their tables; the `overflow-x-auto` fit wrapper wraps the `<table>` only.
+- **`data-fit`**: each table wrapper and each `FitText` carries `data-fit={level}` (as `MonthFit` does), for tests and the manual sweep.
+- **`FitText`** (Task 3): props `{ as?: 'p' | 'span' | 'div'; sizes: readonly string[]; contentKey: string; className?: string; 'data-testid'?: string; children: ReactNode }`, inferred return type. It always carries `block min-w-0 max-w-full` (so an unbreakable amount overflows the element itself and `scrollWidth > clientWidth` sees it); the Balance figure drops `shrink-0` and gets `max-w-full`. Size lists: Balance `['text-2xl', 'text-xl', 'text-lg']`, Overview headline `['text-3xl', 'text-2xl', 'text-xl']`.
+- **Overview headline** (Task 4): `debt-review-payments-left` becomes `<FitText as="p" data-testid="debt-review-payments-left" className="leading-tight" …>` for all four branches (paid off, Return-by with date, left without date, payments count); the contentKey is the rendered string. The not-set-up "Paid so far" amount gets the same `FitText` (`as="span"`).
+- **`Figure`** (Task 4): props `{ label: string; parts?: string[]; children?: ReactNode }`. The `dd` carries `[overflow-wrap:anywhere]` as the emergency fallback: a single part wider than the card breaks instead of painting outside. Keep the existing conditions: rate only when not `noFixed` and `annualRate !== ''`; Schedule instead of Payment for `noFixed`.
+- **Mocking `useFitLevel`** (Tasks 2-3 tests): a module-level `vi.mock('@/hooks/useFitLevel', …)` whose implementation returns `[tableLevel, () => {}]` when `count === DEBT_FIT_LEVELS` and `[0, () => {}]` otherwise; `tableLevel` is a mutable variable reset to 0 in `beforeEach`. Key assertions filter the spy's calls by `count === DEBT_FIT_LEVELS` and by a key containing a known row's date.
+- **Forecast fixture** (Task 2): an MSW handler for `get-debt-forecast` answering 30 projected rows, one row in the folded middle with a wider amount; open "Show future payments" and assert the "Recorded" and "Show N more payments" spans before unfolding, then the key change after.
+- **Balance fixture** (Task 3): a dedicated details fixture with an origin, a later non-origin statement and a stored rate change after the start date (plus the derived start row's absence/presence as the existing data implies); open the screen on the Balance tab by clicking the tab (the `openScreen` helper takes no tab). Tests: replace the statement's balance (same id, date, row count) and assert the statements key changed; same for a rate change's rate.
+- **More `debtCell` cases** (Task 1): CAD `'1234.56'` → level 1 `'1,235'`; `'999.99'` at level 1 → `'1,000'`; `'-999.50'` at 1 → `'−1,000'`; a zero-decimal currency (`fractionDigits: 0`) `'1234'` stays `'1,234'` at levels 0-1; `currency` undefined → two decimals; a currency with empty symbol → heading shows its code (Task 2 test).
+- **Manual sweep** (Task 5): the scratchpad scripts (`shot.mjs` + `steps.mjs` + `check.mjs`, run against the demo on :8261/:8262) with data for a fixed-payment mortgage, a not-set-up debt and a Return-by debt, each in CAD (space-grouped, symbol after: `3 456,78 CA$`) and IDR; open and unfold future payments; Balance tab with statements and rate changes; record `data-fit` values; the checker scopes to the dialog, ignores elements inside an `overflow-x-auto` wrapper that scrolls (allowed last resort) but fails on anything past the dialog's edge. The regression item says the exact amount is in the tooltip on desktop (hover) and is a known limit on touch.
+
 ---
 
 ### Task 1: `useDebtTableFit` and `debtCell`
