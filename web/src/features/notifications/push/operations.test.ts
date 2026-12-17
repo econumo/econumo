@@ -821,6 +821,25 @@ describe('repairPush', () => {
     expect(srv.adds).toHaveLength(2)
   })
 
+  test('a replacedGone answer after the session changed writes no push state and unsubscribes nothing', async () => {
+    await enrolled()
+    srv.devices[0].state = 'signedOut'
+    srv.forced = ['replacedGone']
+    const real = pm.getSubscription.bind(pm)
+    pm.getSubscription = async () => {
+      // the first read after the answer: another session is stored meanwhile
+      if (srv.adds.length === 2) {
+        localStorage.setItem('token', 't9')
+      }
+      return real()
+    }
+    await repairPush(ctx)
+    expect(srv.adds).toHaveLength(2)
+    expect(pm.current).not.toBeNull()
+    expect(pm.unsubscribed).not.toContain(pm.current!.endpoint)
+    expect(state().remembered?.deviceId).toBe('d1')
+  })
+
   test.each([
     ['permission not granted', () => permission('default')],
     ['a worker without push', () => {

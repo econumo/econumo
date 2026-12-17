@@ -2654,6 +2654,10 @@ describe('the session around the schedule request', () => {
         localStorage.setItem('sessionUserId', 'u2')
         return answer(status)
       }))
+      const { setRouter } = await import('@/app/routerRef')
+      const navigate = vi.fn(async () => {})
+      setRouter({ navigate } as unknown as Parameters<typeof setRouter>[0])
+      onTestFinished(() => setRouter(null))
       setToken('tok', 'u1')
       const user = userEvent.setup()
       renderPage()
@@ -2669,7 +2673,8 @@ describe('the session around the schedule request', () => {
       expect(signOutGate.calls).toBe(0)
       expect(pushPass.calls).toEqual([])
       expect(localStorage.getItem(OWED_KEY)).toBeNull()
-      expect(assign).not.toHaveBeenCalledWith('/login?reason=expired')
+      // expireSession would navigate here; finishDeletionCleanup would assign the deletion page
+      expect(navigate).not.toHaveBeenCalled()
       expect(assign).not.toHaveBeenCalledWith('/login?reason=deletion-scheduled')
       // a success reloads the tab into the new session; a 401 leaves the page as it is
       if (status === 200) {

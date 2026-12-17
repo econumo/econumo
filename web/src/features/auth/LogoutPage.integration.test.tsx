@@ -11,20 +11,27 @@ import { resetPendingWritesForTests } from '@/features/pendingWrites/store'
 import { APP_LOCK_CONFIG_KEY } from '@/features/appLock/keys'
 import { readPushState, writePushState } from '@/features/notifications/push/store'
 import { queryClient } from '@/app/queryClient'
-import { capture, resetAnalyticsIdentity } from '@/lib/analytics'
+import { capture, resetAnalyticsIdentity, setAnalyticsUser } from '@/lib/analytics'
 import { LogoutPage } from './LogoutPage'
 
 const calls = vi.hoisted(() => [] as string[])
+// the analytics identity as the SDK would read it: set by setAnalyticsUser, cleared by the reset
+const identity = vi.hoisted(() => ({ user: null as string | null }))
 
 vi.mock('@/lib/analytics', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/analytics')>()
   return {
     ...actual,
+    setAnalyticsUser: vi.fn((id: string | null) => {
+      identity.user = id
+      return actual.setAnalyticsUser(id)
+    }),
     capture: vi.fn((event: string) => {
-      calls.push(`capture:${event}`)
+      calls.push(`capture:${event}:${identity.user}`)
     }),
     resetAnalyticsIdentity: vi.fn((opts?: Parameters<typeof actual.resetAnalyticsIdentity>[0]) => {
       calls.push('reset')
+      identity.user = null
       return actual.resetAnalyticsIdentity(opts)
     }),
   }
@@ -74,6 +81,7 @@ beforeEach(() => {
   vi.mocked(capture).mockClear()
   vi.mocked(resetAnalyticsIdentity).mockClear()
   calls.length = 0
+  identity.user = null
   seen = []
 })
 
@@ -105,14 +113,23 @@ it('retires the session before any request', async () => {
 })
 
 it('a logout request that never answers ends on the login page after 5 s', async () => {
-  server.use(http.post('*/api/v1/user/logout-user', () => new Promise<Response>(() => {})))
-  setToken('old-tok', 'u1')
-  const started = Date.now()
-  renderPage()
-  await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login'), { timeout: 8000 })
-  expect(Date.now() - started).toBeGreaterThanOrEqual(4900)
-  expect(Date.now() - started).toBeLessThan(7500)
-}, 10000)
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  try {
+    server.use(http.post('*/api/v1/user/logout-user', () => new Promise<Response>(() => {})))
+    setToken('old-tok', 'u1')
+    const t0 = Date.now()
+    renderPage()
+    await vi.advanceTimersByTimeAsync(4_900)
+    expect(assign).not.toHaveBeenCalled()
+    // in small steps: the local clean-up after the timeout settles through IndexedDB, off the fake clock
+    while (!assign.mock.calls.length && Date.now() - t0 < 6_000) {
+      await vi.advanceTimersByTimeAsync(100)
+    }
+    expect(assign).toHaveBeenCalledWith('/login')
+  } finally {
+    vi.useRealTimers()
+  }
+})
 
 it('server address changed meanwhile: requests still go to the captured base', async () => {
   window.econumoConfig = { PRODUCT_ANALYTICS: true, ALLOW_CUSTOM_API: true }
@@ -140,13 +157,13 @@ it('server address changed meanwhile: requests still go to the captured base', a
 it('a sign-in in another tab during the logout request: the new session keeps everything', async () => {
   const signInElsewhere = async () => {
     localStorage.setItem('token', 'new-tok')
-    localStorage.setItem('sessionUserId', 'u1')
-    localStorage.setItem('econumo.query-cache', '{"owner":"u1","new":true}')
-    localStorage.setItem(APP_LOCK_CONFIG_KEY, '{"userId":"u1","new":true}')
+    localStorage.setItem('sessionUserId', 'u2')
+    localStorage.setItem('econumo.query-cache', '{"owner":"u2","new":true}')
+    localStorage.setItem(APP_LOCK_CONFIG_KEY, '{"userId":"u2","new":true}')
     localStorage.setItem('authMethods', '{"password":true}')
-    writePushState('u1', { remembered: { deviceId: 'd-new', endpointHash: 'h-new' } })
-    await putBuckets('u1', [{ accountId: 'acc-new', revision: 1, items: [], authors: [] }])
-    await dbRequest(STORE_PENDING_WRITES, 'readwrite', (s) => s.put({ key: 'pw-new', seq: 1, userId: 'u1' }))
+    writePushState('u2', { remembered: { deviceId: 'd-new', endpointHash: 'h-new' } })
+    await putBuckets('u2', [{ accountId: 'acc-new', revision: 1, items: [], authors: [] }])
+    await dbRequest(STORE_PENDING_WRITES, 'readwrite', (s) => s.put({ key: 'pw-new', seq: 1, userId: 'u2' }))
   }
   server.use(http.post('*/api/v1/user/logout-user', async () => {
     await signInElsewhere()
@@ -157,11 +174,11 @@ it('a sign-in in another tab during the logout request: the new session keeps ev
   await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login'))
   await new Promise((r) => setTimeout(r, 50))
   expect(localStorage.getItem('token')).toBe('new-tok')
-  expect(localStorage.getItem('sessionUserId')).toBe('u1')
-  expect(localStorage.getItem('econumo.query-cache')).toBe('{"owner":"u1","new":true}')
-  expect(localStorage.getItem(APP_LOCK_CONFIG_KEY)).toBe('{"userId":"u1","new":true}')
+  expect(localStorage.getItem('sessionUserId')).toBe('u2')
+  expect(localStorage.getItem('econumo.query-cache')).toBe('{"owner":"u2","new":true}')
+  expect(localStorage.getItem(APP_LOCK_CONFIG_KEY)).toBe('{"userId":"u2","new":true}')
   expect(localStorage.getItem('authMethods')).toBe('{"password":true}')
-  expect(readPushState('u1').remembered?.deviceId).toBe('d-new')
+  expect(readPushState('u2').remembered?.deviceId).toBe('d-new')
   expect([...((await tryLoadStored())?.buckets.keys() ?? [])]).toEqual(['acc-new'])
   expect(await dbRequest(STORE_PENDING_WRITES, 'readonly', (s) => s.getAll())).toHaveLength(1)
 })
@@ -210,9 +227,10 @@ it('USER_LOGOUT is captured with the outgoing identity, and analytics is reset a
     return ok()
   }))
   setToken('old-tok', 'u1')
+  setAnalyticsUser('outgoing-u1')
   renderPage()
   await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login'))
-  expect(calls[0]).toBe('capture:user_logout')
+  expect(calls[0]).toBe('capture:user_logout:outgoing-u1')
   expect(calls.indexOf('reset')).toBeGreaterThan(0)
   expect(calls.filter((c) => c === 'reset')).toHaveLength(1)
 })
