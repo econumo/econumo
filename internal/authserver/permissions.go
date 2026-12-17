@@ -49,11 +49,6 @@ func (s *Service) SetAppPermissions(ctx context.Context, userID, tokenID vo.Id, 
 		if err != nil {
 			return err
 		}
-		if in == nil {
-			if in, err = s.materializeOperatorApproval(ctx, userID, c, nil); err != nil {
-				return err
-			}
-		}
 		if in == nil || in.ApprovalID == nil || !in.Covers(asks) {
 			return appNotApproved()
 		}

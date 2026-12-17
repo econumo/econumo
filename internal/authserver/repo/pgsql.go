@@ -312,10 +312,6 @@ func (pgsqlQuerier) ReinstallOAuthAppInstall(ctx context.Context, db backend.DBT
 	return pgsqlgen.New(db).ReinstallOAuthAppInstall(ctx, pgsqlgen.ReinstallOAuthAppInstallParams(p))
 }
 
-func (pgsqlQuerier) DeleteClientOperatorOAuthAppApprovals(ctx context.Context, db backend.DBTX, clientID string) (int64, error) {
-	return pgsqlgen.New(db).DeleteClientOperatorOAuthAppApprovals(ctx, clientID)
-}
-
 func (pgsqlQuerier) RequireClientOAuthAppConsent(ctx context.Context, db backend.DBTX, p allConsentParams) (int64, error) {
 	return pgsqlgen.New(db).RequireClientOAuthAppConsent(ctx, pgsqlgen.RequireClientOAuthAppConsentParams(p))
 }
@@ -326,10 +322,6 @@ func (pgsqlQuerier) RequireClientUserOAuthAppConsent(ctx context.Context, db bac
 
 func (pgsqlQuerier) RequireUserOAuthAppConsent(ctx context.Context, db backend.DBTX, p userConsentParams) (int64, error) {
 	return pgsqlgen.New(db).RequireUserOAuthAppConsent(ctx, pgsqlgen.RequireUserOAuthAppConsentParams(p))
-}
-
-func (pgsqlQuerier) SetOAuthAppPreinstall(ctx context.Context, db backend.DBTX, p setPreinstallParams) (int64, error) {
-	return pgsqlgen.New(db).SetOAuthAppPreinstall(ctx, pgsqlgen.SetOAuthAppPreinstallParams(p))
 }
 
 func (pgsqlQuerier) ClearOAuthAppPreinstall(ctx context.Context, db backend.DBTX, clientID string) (int64, error) {
@@ -354,4 +346,8 @@ func (pgsqlQuerier) SetOAuthAppNotifySwitches(ctx context.Context, db backend.DB
 	return pgsqlgen.New(db).SetOAuthAppNotifySwitches(ctx, pgsqlgen.SetOAuthAppNotifySwitchesParams{
 		Send: p.Send, Since: *p.Since, Dot: p.Dot, Status: p.Status, Now: p.Now, UserID: p.UserID, ClientID: p.ClientID,
 	})
+}
+
+func (pgsqlQuerier) ListUsersWithoutOAuthAppInstall(ctx context.Context, db backend.DBTX, clientID string) ([]string, error) {
+	return pgsqlgen.New(db).ListUsersWithoutOAuthAppInstall(ctx, clientID)
 }

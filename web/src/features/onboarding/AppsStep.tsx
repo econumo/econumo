@@ -5,7 +5,6 @@ import type { Id } from '@/api/types'
 import { Button } from '@/components/ui/button'
 import { AppLogo } from '@/features/apps/AppLogo'
 import { useAppInstall, useAppList } from '@/features/apps/queries'
-import { useAccessState } from '@/features/user/queries'
 import { useOnline } from '@/hooks/useOnline'
 import { toastWriteError } from '@/lib/apiError'
 import type { StepBodyProps } from './OnboardingPage'
@@ -15,7 +14,6 @@ import { offeredApps } from './useOnboardingSteps'
 export function AppsStep({ onDone, onSkip }: StepBodyProps) {
   const { t } = useTranslation()
   const online = useOnline()
-  const readonly = useAccessState().state === 'readonly'
   const list = useAppList()
   const install = useAppInstall()
   const [installing, setInstalling] = useState<Id | null>(null)
@@ -39,7 +37,6 @@ export function AppsStep({ onDone, onSkip }: StepBodyProps) {
     <section className="flex flex-col gap-2">
       <h2 className="text-2xl font-normal">{t('onboarding.apps_step.heading')}</h2>
       <p className="text-sm text-muted-foreground">{t('onboarding.apps_step.text')}</p>
-      {readonly ? <p className="text-sm text-muted-foreground">{t('apps.settings.address.readonly')}</p> : null}
       <div className="mt-4 flex flex-col gap-3">
         {shown.map((app) => (
           <div key={app.id} data-testid={`onboarding-app-${app.id}`} className="flex items-center gap-3 rounded-xl border bg-card p-4">
@@ -60,7 +57,7 @@ export function AppsStep({ onDone, onSkip }: StepBodyProps) {
                 size="sm"
                 className="shrink-0"
                 aria-label={t('onboarding.apps_step.install_label', { name: app.name })}
-                disabled={!online || readonly || installing !== null || answering}
+                disabled={!online || installing !== null || answering}
                 onClick={() => installApp(app.id)}
               >
                 {t('apps.settings.install')}

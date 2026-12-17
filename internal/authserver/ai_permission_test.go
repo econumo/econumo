@@ -58,7 +58,7 @@ func TestPreviewApp_AIManifest(t *testing.T) {
 	// The address of a global app resolves to it, so the rule holds.
 	notes := a.globalAI(t)
 	res, err := a.s.PreviewApp(ctx, a.user, session, model.PreviewAppRequest{URL: notesOrigin})
-	if err != nil || res.ExistingID != notes.String() || !slices.Equal(res.Permissions, []string{"read", "ai"}) {
+	if err != nil || res.ExistingID != "" || !slices.Equal(res.Permissions, []string{"read", "ai"}) {
 		t.Fatalf("preview of the global app: %+v %v", res, err)
 	}
 	v, err := a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{URL: notesOrigin, Permissions: []string{"read", "ai"}, Grant: []string{"ai"}})
@@ -167,7 +167,7 @@ func TestApproveApp_AIOnlyForGlobal(t *testing.T) {
 func TestAppCode_OperatorGrantedAI(t *testing.T) {
 	a := newAppsFixture(t)
 	notes := a.globalAI(t)
-	if _, err := a.s.PreinstallApp(ctx, notes, []model.Permission{model.PermissionAI}); err != nil {
+	if _, err := a.s.InstallForUsers(ctx, notes, []model.Permission{model.PermissionAI}); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.issueFor(a.user, notes); err != nil {
@@ -175,7 +175,7 @@ func TestAppCode_OperatorGrantedAI(t *testing.T) {
 	}
 	in := a.install(t, a.user, notes)
 	if in == nil || !in.ApprovedByOperator || in.Granted != "ai read" {
-		t.Fatalf("materialized %+v", in)
+		t.Fatalf("installed %+v", in)
 	}
 	if _, err := a.s.SetAppPermissions(ctx, a.user, session, switchReq(notes, []string{"read", "ai"}, "ai", false)); err != nil {
 		t.Fatal(err)
@@ -191,12 +191,12 @@ func TestAppCode_OperatorGrantedAI(t *testing.T) {
 	}
 }
 
-func TestPreinstall_NotRequestedNamesThePermission(t *testing.T) {
+func TestInstallForUsers_NotRequestedNamesThePermission(t *testing.T) {
 	a := newAppsFixture(t)
 	notes := a.globalNotes(t)
-	_, err := a.s.PreinstallApp(ctx, notes, []model.Permission{model.PermissionAI})
-	var nr PreinstallNotRequestedError
-	if !errors.Is(err, ErrPreinstallPermissionNotRequested) || !errors.As(err, &nr) || nr.Permission != model.PermissionAI {
+	_, err := a.s.InstallForUsers(ctx, notes, []model.Permission{model.PermissionAI})
+	var nr InstallNotRequestedError
+	if !errors.Is(err, ErrInstallPermissionNotRequested) || !errors.As(err, &nr) || nr.Permission != model.PermissionAI {
 		t.Fatalf("%v", err)
 	}
 }

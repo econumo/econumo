@@ -38,6 +38,7 @@ type Querier interface {
 	// A rule has just written the transaction's classification through another
 	// of its rows, so the AI's no longer stands.
 	ClearImportTransactionSiblingLinksAI(ctx context.Context, arg ClearImportTransactionSiblingLinksAIParams) error
+	// Only migration:materialize-app-preinstalls reads and clears the snapshot.
 	ClearOAuthAppPreinstall(ctx context.Context, clientID string) (int64, error)
 	ClearOAuthClientAppOrigin(ctx context.Context, id string) (int64, error)
 	ClearUserOptionIfValue(ctx context.Context, arg ClearUserOptionIfValueParams) (int64, error)
@@ -97,9 +98,6 @@ type Querier interface {
 	// ON DELETE SET NULL FK, matching the PHP delete-mode behaviour.
 	DeleteCategory(ctx context.Context, id string) error
 	DeleteClientOAuthCodes(ctx context.Context, clientID string) (int64, error)
-	// The operator's approvals go: the app is on those users' launchers only while
-	// the operator preinstalls it, and a re-run approves them again.
-	DeleteClientOperatorOAuthAppApprovals(ctx context.Context, clientID string) (int64, error)
 	DeleteClientUserOAuthCodes(ctx context.Context, arg DeleteClientUserOAuthCodesParams) (int64, error)
 	DeleteConnectionLink(ctx context.Context, arg DeleteConnectionLinkParams) error
 	DeleteDeadAccessTokens(ctx context.Context, arg DeleteDeadAccessTokensParams) (int64, error)
@@ -858,6 +856,7 @@ type Querier interface {
 	ListUserIDsMissingOption(ctx context.Context, name string) ([]string, error)
 	ListUserIDsWithOpenDailyReminders(ctx context.Context) ([]string, error)
 	ListUserIDsWithOpenNotifications(ctx context.Context) ([]string, error)
+	ListUsersWithoutOAuthAppInstall(ctx context.Context, clientID string) ([]string, error)
 	ListVisibleOAuthAppRefs(ctx context.Context, ownerUserID *string) ([]ListVisibleOAuthAppRefsRow, error)
 	ListVisibleOAuthApps(ctx context.Context, arg ListVisibleOAuthAppsParams) ([]ListVisibleOAuthAppsRow, error)
 	ListWaitingAppNotificationPairs(ctx context.Context, arg ListWaitingAppNotificationPairsParams) ([]ListWaitingAppNotificationPairsRow, error)
@@ -963,8 +962,8 @@ type Querier interface {
 	// budget row stays where the user put it. UpsertBudgetElement deliberately does
 	// not update external_id, hence this dedicated statement.
 	RepointBudgetElement(ctx context.Context, arg RepointBudgetElementParams) error
-	// A user's own approval keeps the app on their launcher: an official app is
-	// opt-in, so a deleted row would take it off.
+	// Every approval, the operator's too, keeps the app on the user's launcher: an
+	// official app is opt-in, so a deleted row would take it off.
 	RequireClientOAuthAppConsent(ctx context.Context, arg RequireClientOAuthAppConsentParams) (int64, error)
 	RequireClientUserOAuthAppConsent(ctx context.Context, arg RequireClientUserOAuthAppConsentParams) (int64, error)
 	RequireUserOAuthAppConsent(ctx context.Context, arg RequireUserOAuthAppConsentParams) (int64, error)
@@ -999,7 +998,6 @@ type Querier interface {
 	SetOAuthAppLauncherText(ctx context.Context, arg SetOAuthAppLauncherTextParams) (int64, error)
 	// notify_send_since moves only when Send goes from off to on.
 	SetOAuthAppNotifySwitches(ctx context.Context, arg SetOAuthAppNotifySwitchesParams) (int64, error)
-	SetOAuthAppPreinstall(ctx context.Context, arg SetOAuthAppPreinstallParams) (int64, error)
 	SetOAuthClientAppOrigin(ctx context.Context, arg SetOAuthClientAppOriginParams) (int64, error)
 	SetOAuthClientSecret(ctx context.Context, arg SetOAuthClientSecretParams) (int64, error)
 	SetUserEmail(ctx context.Context, arg SetUserEmailParams) error

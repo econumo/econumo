@@ -483,11 +483,12 @@ type OAuthClientApp struct {
 	HasLogo    bool
 	FetchedAt  time.Time
 	CheckedAt  *time.Time
-	Preinstall *AppPreinstall // nil: not installed for everyone
+	Preinstall *AppPreinstall // legacy; nil once migration:materialize-app-preinstalls ran
 }
 
-// AppPreinstall is the operator's approval of a global app for every user
-// (app:preinstall): the permissions the manifest asked for and those it grants.
+// AppPreinstall is the standing approval the removed app:preinstall stored for
+// every user without an install row: the permissions the manifest asked for
+// and those it grants. Read only to turn it into install rows.
 type AppPreinstall struct {
 	Origin             string
 	Requested, Granted PermissionSet
@@ -523,7 +524,7 @@ type OAuthAppInstall struct {
 	NotifySendSince      *time.Time // nil: no bound
 	// Granted is what the approval grants of Approved.Requested.
 	Granted PermissionSet
-	// ApprovedByOperator: made from the operator's approval (app:preinstall).
+	// ApprovedByOperator: written by the operator's app:install.
 	ApprovedByOperator bool
 }
 

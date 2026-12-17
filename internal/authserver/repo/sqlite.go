@@ -240,10 +240,6 @@ func (sqliteQuerier) ReinstallOAuthAppInstall(ctx context.Context, db backend.DB
 	return sqlitegen.New(db).ReinstallOAuthAppInstall(ctx, p)
 }
 
-func (sqliteQuerier) DeleteClientOperatorOAuthAppApprovals(ctx context.Context, db backend.DBTX, clientID string) (int64, error) {
-	return sqlitegen.New(db).DeleteClientOperatorOAuthAppApprovals(ctx, clientID)
-}
-
 func (sqliteQuerier) RequireClientOAuthAppConsent(ctx context.Context, db backend.DBTX, p allConsentParams) (int64, error) {
 	return sqlitegen.New(db).RequireClientOAuthAppConsent(ctx, p)
 }
@@ -254,10 +250,6 @@ func (sqliteQuerier) RequireClientUserOAuthAppConsent(ctx context.Context, db ba
 
 func (sqliteQuerier) RequireUserOAuthAppConsent(ctx context.Context, db backend.DBTX, p userConsentParams) (int64, error) {
 	return sqlitegen.New(db).RequireUserOAuthAppConsent(ctx, p)
-}
-
-func (sqliteQuerier) SetOAuthAppPreinstall(ctx context.Context, db backend.DBTX, p setPreinstallParams) (int64, error) {
-	return sqlitegen.New(db).SetOAuthAppPreinstall(ctx, p)
 }
 
 func (sqliteQuerier) ClearOAuthAppPreinstall(ctx context.Context, db backend.DBTX, clientID string) (int64, error) {
@@ -278,4 +270,8 @@ func (sqliteQuerier) SetOAuthAppGrantedPermissions(ctx context.Context, db backe
 
 func (sqliteQuerier) SetOAuthAppNotifySwitches(ctx context.Context, db backend.DBTX, p notifySwitchesParams) (int64, error) {
 	return sqlitegen.New(db).SetOAuthAppNotifySwitches(ctx, p)
+}
+
+func (sqliteQuerier) ListUsersWithoutOAuthAppInstall(ctx context.Context, db backend.DBTX, clientID string) ([]string, error) {
+	return sqlitegen.New(db).ListUsersWithoutOAuthAppInstall(ctx, clientID)
 }

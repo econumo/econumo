@@ -51,56 +51,21 @@ func TestOfficialApp_IsOptInUntilInstalled(t *testing.T) {
 	}
 }
 
-func TestOfficialApp_PreinstalledIsInstalledWithoutARow(t *testing.T) {
+func TestOfficialApp_InstallByItsAddressApprovesIt(t *testing.T) {
 	a := newAppsFixture(t)
-	notes := a.preinstalledNotes(t, false, false)
-	if v := a.viewOf(t, a.user, notes); !v.IsInstalled {
-		t.Fatalf("preinstalled = %+v", v)
+	notes := a.globalNotes(t)
+	res, err := a.s.PreviewApp(ctx, a.user, session, model.PreviewAppRequest{URL: notesOrigin})
+	if err != nil || res.ExistingID != "" {
+		t.Fatalf("an official app the user has not installed is no existing app: %+v %v", res, err)
 	}
-	if _, err := a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{ID: notes.String()}); err != nil {
-		t.Fatal(err)
-	}
-	// Install must not write consent_required over the operator's approval.
-	if a.install(t, a.user, notes) != nil {
-		t.Fatal("Install of a preinstalled app wrote a row")
+	v, err := a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{URL: notesOrigin, Permissions: []string{"read", "write", "import"}})
+	if err != nil || v.ID != notes.String() || !v.IsInstalled || !v.IsApproved || v.ApprovedByOperator {
+		t.Fatalf("install of the official app by its address: %+v %v", v, err)
 	}
 	if err := a.issueFor(a.user, notes); err != nil {
-		t.Fatalf("the operator's approval must still apply: %v", err)
+		t.Fatalf("the consent given on the address must approve it: %v", err)
 	}
-}
-
-func TestOfficialApp_PermissionChangeKeepsUserInstalls(t *testing.T) {
-	a := newAppsFixture(t)
-	notes := a.preinstalledNotes(t, false, false)
-	byOperator := a.user
-	if err := a.issueFor(byOperator, notes); err != nil {
-		t.Fatal(err)
-	}
-	byUser := newUser(t, a.db, fixture.User{})
-	if _, err := a.s.UninstallApp(ctx, byUser, session, model.AppIDRequest{ID: notes.String()}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := a.s.InstallApp(ctx, byUser, session, model.InstallAppRequest{ID: notes.String()}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := a.s.ApproveApp(ctx, byUser, session, approveReq(notes, notesApproval())); err != nil {
-		t.Fatal(err)
-	}
-
-	a.f.serve(notesOrigin, notesManifest("Notes", true, true), appLogo)
-	if _, err := a.s.RefreshApp(ctx, notes); err != nil {
-		t.Fatal(err)
-	}
-	if a.install(t, byOperator, notes) != nil {
-		t.Fatal("the operator's approval must go with the preinstall")
-	}
-	if v := a.viewOf(t, byOperator, notes); v.IsInstalled {
-		t.Fatalf("no longer preinstalled, never installed by the user: %+v", v)
-	}
-	if in := a.install(t, byUser, notes); in == nil || in.State != model.AppInstallConsentRequired {
-		t.Fatalf("the user's own install must stay, unapproved: %+v", in)
-	}
-	if v := a.viewOf(t, byUser, notes); !v.IsInstalled || v.IsApproved {
-		t.Fatalf("user install after the change = %+v", v)
+	if res, err := a.s.PreviewApp(ctx, a.user, session, model.PreviewAppRequest{URL: notesOrigin}); err != nil || res.ExistingID != notes.String() {
+		t.Fatalf("an installed official app is the existing one: %+v %v", res, err)
 	}
 }

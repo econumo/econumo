@@ -10,7 +10,7 @@ import (
 	"github.com/econumo/econumo/internal/infra/storage/sqlite"
 )
 
-const officialOptInVersion = "20261226000000"
+const officialOptInVersion = "20261226000001"
 
 const (
 	oiUserA       = "00000000-0000-4000-8000-0000000005a1"
@@ -74,6 +74,12 @@ func checkOfficialOptIn(t *testing.T, db *sql.DB, rebind func(string) string, mi
 	client(oiByAddress, oiUserA, false, "https://a.test")
 	app(oiByAddress, false)
 	client(oiNotEmbedded, nil, true, nil)
+	// migration:materialize-app-preinstalls (20261226000000, not run here)
+	// approved the preinstalled app for user A: the row stays
+	mustExec(`INSERT INTO oauth_app_installs (user_id, client_id, state, approved_origin, requested_permissions, granted_permissions,
+		approval_id, approved_at, launcher_text, created_at, updated_at, approved_by_operator)
+		VALUES (?, ?, 'approved', 'https://p.test', 'read', 'read', '00000000-0000-4000-8000-0000000005c1', `+ts+`, '', `+ts+`, `+ts+`, TRUE)`,
+		oiUserA, oiPreinstall)
 	// user B uninstalled the official app: the mark stays
 	mustExec(`INSERT INTO oauth_app_installs (user_id, client_id, state, launcher_text, created_at, updated_at)
 		VALUES (?, ?, 'uninstalled', '', `+ts+`, `+ts+`)`, oiUserB, oiOfficial)
@@ -95,8 +101,8 @@ func checkOfficialOptIn(t *testing.T, db *sql.DB, rebind func(string) string, mi
 	want := map[[2]string]string{
 		{oiUserA, oiOfficial}:    "consent_required",
 		{oiUserB, oiOfficial}:    "uninstalled",
-		{oiUserA, oiPreinstall}:  "",
-		{oiUserB, oiPreinstall}:  "",
+		{oiUserA, oiPreinstall}:  "approved",
+		{oiUserB, oiPreinstall}:  "consent_required",
 		{oiUserA, oiByAddress}:   "",
 		{oiUserB, oiByAddress}:   "",
 		{oiUserA, oiNotEmbedded}: "",

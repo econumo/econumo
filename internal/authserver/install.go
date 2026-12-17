@@ -137,10 +137,6 @@ func (s *Service) appView(c model.OAuthClient, logo *model.AppLogo, in *model.OA
 	}
 	if v.IsApproved {
 		v.ApprovedByOperator, v.Granted = in.ApprovedByOperator, in.Granted.Names()
-	} else if p := operatorApproval(&c, in); p != nil {
-		// Shown as approved before the first launch stores it (issue-app-code
-		// or set-app-notifications): a read never writes.
-		v.IsApproved, v.ApprovedByOperator, v.Granted = true, true, p.Granted.Names()
 	}
 	if logo != nil {
 		v.Logo = logo.DataURL()
@@ -204,6 +200,18 @@ func (s *Service) fetchUserApp(ctx context.Context, userID vo.Id, raw string) (s
 		return "", model.FetchedApp{}, appNotForServer()
 	}
 	return origin, fetched, nil
+}
+
+// hasInstalled reports whether c is on the user's launcher.
+func (s *Service) hasInstalled(ctx context.Context, userID vo.Id, c *model.OAuthClient) (bool, error) {
+	in, err := s.repo.GetInstall(ctx, userID, c.ID)
+	if isNotFound(err) {
+		in, err = nil, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return installed(c, in), nil
 }
 
 func (s *Service) existingApp(ctx context.Context, userID vo.Id, origin string) (*model.OAuthClient, error) {
@@ -285,7 +293,15 @@ func (s *Service) PreviewApp(ctx context.Context, userID, tokenID vo.Id, req mod
 		return model.AppPreviewResult{}, err
 	}
 	if existing != nil {
-		res.ExistingID = existing.ID.String()
+		has, err := s.hasInstalled(ctx, userID, existing)
+		if err != nil {
+			return model.AppPreviewResult{}, err
+		}
+		// An official app the user has not installed goes through the
+		// consent step like any other address.
+		if has {
+			res.ExistingID = existing.ID.String()
+		}
 	}
 	return res, nil
 }
@@ -358,8 +374,18 @@ func (s *Service) InstallApp(ctx context.Context, userID, tokenID vo.Id, req mod
 	if existing != nil {
 		id = existing.ID
 		if existing.IsGlobal {
+			had, err := s.hasInstalled(ctx, userID, existing)
+			if err != nil {
+				return model.AppView{}, err
+			}
 			if err := s.putBackGlobal(ctx, userID, tokenID, id); err != nil {
 				return model.AppView{}, err
+			}
+			if !had {
+				// The user consented on the address's preview: that consent
+				// approves the official app they just installed.
+				return s.ApproveApp(ctx, userID, tokenID, model.ApproveAppRequest{ID: id.String(), Origin: origin,
+					Permissions: req.Permissions, Grant: req.Grant, Notify: req.Notify})
 			}
 		}
 	}

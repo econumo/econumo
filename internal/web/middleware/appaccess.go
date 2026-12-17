@@ -255,7 +255,7 @@ var AppAccessRoutes = map[string]AppRoute{
 	// Every other apps/ route is closed to app tokens.
 	"GET /api/v1/apps/get-app-list":              denied,
 	"POST /api/v1/apps/preview-app":              denied,
-	"POST /api/v1/apps/install-app":              denied,
+	"POST /api/v1/apps/install-app":              lapsedOK(denied),
 	"POST /api/v1/apps/update-app":               denied,
 	"POST /api/v1/apps/uninstall-app":            lapsedOK(denied),
 	"POST /api/v1/apps/approve-app":              lapsedOK(denied),

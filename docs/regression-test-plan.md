@@ -679,15 +679,16 @@ navigation (single-pane vs sidebar).
       opens that settings page. Offline, both "Set up …" links (and the step's "Complete setup") are
       disabled; the "SimpleFIN Bridge website" link stays usable.
 - [ ] 📱 Apps step (needs `ECONUMO_APPS=true` and an official app registered with `app:register ...
-      --app-url` and not preinstalled): it comes right after Budget & plan, titled "Add apps", and lists
+      --app-url` that the new user does not have yet): it comes right after Budget & plan, titled "Add apps", and lists
       each official app the user has not installed (logo, name, description) with Install. Install
       (one `apps/install-app` with the app's `id`) turns the row's button into "✓ Installed" in place,
       the app's launcher appears in the sidebar, and the step stays even when no app is left to
       install. Continue marks the step done, Skip skips it, both move on to the next step. Offline,
-      Install is disabled; on a read-only account Install is disabled under "Installing apps isn't
-      available on a read-only account." The step is absent with apps off, with no official app,
-      when every official app is preinstalled (`app:preinstall`) or already installed, or when the
-      app list fails to load; Getting started still opens at once then.
+      Install is disabled; a read-only account installs the same way. The step is absent with apps
+      off (also after it was answered), with no official app, when every official app is already
+      installed (by the user or by `app:install`) or may not open on this server, and when the app
+      list fails to load; Getting started still opens at once then, and a list that loads later
+      does not add the step during that visit.
 - [ ] 📱 Notifications step, iPhone Safari (a normal tab, not yet installed): one stepper segment for
       both screens. Screen 1: heading "Install Econumo", "Install the app so Econumo can remind you in the
       evening to record the day's spending. You'll choose whether to turn the reminder on next.", the Share → Add to Home Screen steps inline (with "If you see “Open as Web App”, keep it
@@ -6037,16 +6038,17 @@ the `/oauth/token` exchange. The app UI is checked in 12d.
       user's approval: the next `issue-app-code` for the app answers "This app
       needs your approval before it can open." Revoking an ordinary MCP
       client's grant behaves as before.
-- [ ] 📱 `app:preinstall <id>` on an official app asking `read write` prints "Installed for
-      everyone: <origin>, permissions read write, granted read write." and "Users without
-      the app open it with no consent screen. A change of its address or permissions ends
-      this until you run the command again."; `app:list` shows `yes (notifications not
-      asked, AI not asked)` under FOR EVERYONE (each "withheld" or "allowed" when the
-      manifest asks for it) and `app:show` the same on its
-      "Installed for everyone" line. A user who never opened the app, and a user created
-      afterwards, open it from the sidebar with no approval screen; its settings popup
-      lists the permissions and says nothing about who installed it.
-- [ ] `app:preinstall <id> --notifications` on an app whose manifest does not list
+- [ ] 📱 `app:install <id>` on an official app asking `read write`, with two users, prints
+      "Installed for 2 user(s): <origin>, permissions read write, granted read write." and
+      "They open it with no consent screen. Users who already had it, or uninstalled it, keep it
+      as it was; users created later install it themselves."; both users open it from the
+      sidebar with no approval screen, and its settings popup lists the permissions and says
+      nothing about who installed it. A user created afterwards finds it under "Available apps"
+      (and in Getting started's Apps step) and approves it after Install; running the command
+      again prints "Installed for 1 user(s)" and gives it to that user. `app:list` has no FOR
+      EVERYONE column and `app:show` no "Installed for everyone" line; `app:preinstall` and
+      `--off` no longer exist.
+- [ ] `app:install <id> --notifications` on an app whose manifest does not list
       `notifications` is refused ("--notifications: the app's manifest does not ask to send
       notifications"); on one that lists it, the output's "granted" list includes
       `notifications` and the popup shows "Allow notifications" switched on, with "Alerts",
@@ -6054,25 +6056,27 @@ the `/oauth/token` exchange. The app UI is checked in 12d.
       to send notifications; without --notifications it may not.", the app opens, the popup
       shows "Allow notifications" off with no switches under it, and
       `send-app-notification` answers 400 `authserver.app_notifications_not_approved`.
-      The user can switch it on in the popup; the app can then send. `app:preinstall` on an app installed by
+      The user can switch it on in the popup; the app can then send. `app:install` on an app installed by
       address, or on an MCP client with no app URL, is refused; `make-global` of an app
-      installed by address does not install it for everyone.
-- [ ] After `app:preinstall`: a user who uninstalls the app keeps it uninstalled; Install
-      puts it back needing the user's approval. `revoke-connected-app`, `app:disconnect <id>
-      --user <email>` and `user:change-password` leave that user needing to approve again,
-      while users who never opened it still open it with no screen.
-- [ ] After `app:preinstall`: an app refresh that changes its permissions ends
-      it (`app:show` "Installed for everyone: no"): users who approved it themselves keep it in
-      the sidebar and see the approval screen; users who had it only from the operator lose it
-      to "Available apps" until `app:preinstall` runs again, which restores it for them. A refresh that changes only the name keeps
-      it. `app:preinstall <id> --off` prints that users who already opened the app keep it:
-      they still open it; a user who never opened it, and a new user, find it under "Available
-      apps" and approve it after Install. `app:disconnect <id>` ends it.
-      With `ECONUMO_APPS` off the command warns.
+      installed by address does not install it for anyone.
+- [ ] After `app:install`: a user who uninstalls the app keeps it uninstalled, also when the
+      command runs again; Install puts it back needing the user's approval.
+      `revoke-connected-app`, `app:disconnect <id> --user <email>` and `user:change-password`
+      leave that user needing to approve again (a re-run does not approve it for them), while
+      the other users still open it with no screen. A deactivated user, or one marked for
+      deletion, gets nothing.
+- [ ] After `app:install`: an app refresh that changes its permissions, or `app:disconnect <id>`,
+      keeps the app in every user's sidebar and shows each of them the approval screen on the
+      next open. A refresh that changes only the name changes nothing. With `ECONUMO_APPS` off
+      the command warns.
+- [ ] Upgrading an instance where `app:preinstall` was run: every active user who had the app
+      from it keeps it and opens it with no approval screen, with the same notifications and AI
+      grants; `oauth_apps.preinstalled_at` is cleared. Users who opened it before keep their
+      approval as it was.
 - [ ] 📱 An app whose manifest has `"issuers": ["https://other.example"]` (not this
       server's `ECONUMO_URL`): Install a custom app with its address shows "This app isn't
       available on this server." and stores nothing; `app:register X --app-url <app>` and
-      `app:preinstall` on it are refused ("the app's manifest does not list this server among its issuers"). The same app
+      `app:install` on it are refused ("the app's manifest does not list this server among its issuers"). The same app
       with `issuers` listing this server installs, opens and signs in as usual. A manifest
       with `issuers: []`, a path, a `*` or a duplicate entry is refused as invalid.
 - [ ] 📱 An installed, approved app whose refreshed manifest (`app:update <id> --refresh`)
@@ -6101,8 +6105,8 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       `/apps/<id>` shows "Apps aren't available on this server."
 
 - [ ] 📱 An official app is opt-in: a new user does not have it until they install it from
-      Getting started's Apps step or Settings > Apps > "Available apps"; one preinstalled with
-      `app:preinstall` appears for every user with no action. An installed app shows on desktop
+      Getting started's Apps step or Settings > Apps > "Available apps"; `app:install` gives it to
+      the users who exist when it runs, with no action from them. An installed app shows on desktop
       as a row under the collapsible "Apps" group below the accounts, on a phone as a
       tile in the home list's "Apps" group, and in the collapsed rail as an
       icon below a separator after the accounts. Logos are shown, or the app's
@@ -6250,9 +6254,17 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       for its first calls); a refusal (for example too many apps) stays on step 2
       under the facts. With `ECONUMO_APPS_USER_INSTALL=false` the button is gone.
 - [ ] 📱 On a read-only account the Install a custom app button is greyed out and
-      "Installing apps isn't available on a read-only account." shows once under
-      the info card (not again next to the official apps' Install). Offline the
-      button is greyed out.
+      "Installing a custom app isn't available on a read-only account." shows once under
+      the info card; the official apps' Install (in "Available apps", on an app's page and in
+      Getting started) still works, and the app then asks for approval as usual. `install-app`
+      with a `url` from a read-only account answers 402. Offline the buttons are greyed out.
+- [ ] 📱 An official app whose manifest does not list this server is not offered under
+      "Available apps" or in Getting started to a user who has not installed it; its
+      `/apps/<id>` page shows "This app doesn't work with this server. …" with no Install.
+- [ ] Install a custom app with the address of an official app the user has not installed shows
+      its approval step like any address; Install then puts the official app (not a second
+      copy) in the sidebar, already approved. For an official app the user has, the same address
+      shows "This app is already installed." with Open.
 - [ ] Uninstall (in the Settings > Apps row menu or in Connected apps) of an app
       installed by address removes it from the sidebar, Settings > Apps and
       Connected apps; opening its `/apps/<id>` link afterwards shows "This app
@@ -6644,11 +6656,10 @@ switch (Settings > Profile) is on unless an item says otherwise.
       by address whose refreshed manifest adds `ai` (Check for updates) answers the same,
       keeps its previous manifest and keeps working. `app:make-global` on it, then
       `app:update <id> --refresh`, takes the new manifest and asks every user to approve again.
-- [ ] `app:preinstall <id>` on the AI app prints "The app asks to use AI; without --ai it may
-      not." and `app:list` shows `yes (notifications not asked, AI withheld)`; with `--ai`
-      the "granted" list includes `ai`, `app:list` shows `AI allowed`, a new user opens the
-      app with no approval screen and its asks answer 200, and the popup shows the AI switch
-      on (switching it off stops the asks). `app:preinstall <id> --ai` on an app whose
+- [ ] `app:install <id>` on the AI app prints "The app asks to use AI; without --ai it may
+      not."; with `--ai` the "granted" list includes `ai`, a user without the app then opens it
+      with no approval screen and its asks answer 200, and the popup shows the AI switch
+      on (switching it off stops the asks). `app:install <id> --ai` on an app whose
       manifest does not list `ai` is refused ("--ai: the app's manifest does not ask to use
       AI").
 - [ ] 📱 Settings > Profile > Security > Activity lists the app's calls as "AI: asked" and

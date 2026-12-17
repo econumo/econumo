@@ -258,7 +258,7 @@ test('an install refusal stays on the confirmation step', async () => {
 
 test('a readonly account sees the readonly line and cannot continue', async () => {
   renderIt('readonly')
-  expect(screen.getByText("Installing apps isn't available on a read-only account.")).toBeInTheDocument()
+  expect(screen.getByText("Installing a custom app isn't available on a read-only account.")).toBeInTheDocument()
   expect(field()).toBeDisabled()
   expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled()
 })

@@ -3647,7 +3647,7 @@
         "placeholderLocal": "http://nas.local:8080",
         "existing": "Ta aplikacja jest już zainstalowana.",
         "open": "Otwórz",
-        "readonly": "Na koncie tylko do odczytu nie można instalować aplikacji."
+        "readonly": "Na koncie tylko do odczytu nie można instalować własnych aplikacji."
       }
     },
     "app": {

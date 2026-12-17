@@ -45,7 +45,7 @@ func TestCommandRegistry(t *testing.T) {
 		"token:purge",
 		"data:remove-salt",
 		"app:register", "app:list", "app:show", "app:update",
-		"app:make-global", "app:rotate-secret", "app:disconnect", "app:delete", "app:preinstall",
+		"app:make-global", "app:rotate-secret", "app:disconnect", "app:delete", "app:install",
 	}
 	for _, name := range want {
 		if !seen[name] {

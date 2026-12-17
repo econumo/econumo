@@ -237,7 +237,7 @@ Full rules: `docs/internals/database.md`.
 user:create|change-email|change-password|activate|deactivate|verify-email|set-access|show|mark-deleted|list-pending-deletion|delete|purge-deleted
 currency:update-rates|show-rate-gaps|backfill-rates|add      connection:connect-all
 token:purge [days]      data:remove-salt      data:import-sqlite [--force] <sqlite-path>
-app:register|list|show|update|make-global|rotate-secret|disconnect|delete|preinstall
+app:register|list|show|update|make-global|rotate-secret|disconnect|delete|install
 bridge:list|rename|delete      icons:reassign --categories (<email>|--all) [--dry-run]
 migration:*      # idempotent boot steps, also runnable by hand
 ```

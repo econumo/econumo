@@ -3647,7 +3647,7 @@
         "placeholderLocal": "http://nas.local:8080",
         "existing": "Deze app is al geïnstalleerd.",
         "open": "Openen",
-        "readonly": "Apps installeren is niet mogelijk met een alleen-lezen account."
+        "readonly": "Een eigen app installeren is niet mogelijk met een alleen-lezen account."
       }
     },
     "app": {

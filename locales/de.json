@@ -3647,7 +3647,7 @@
         "placeholderLocal": "http://nas.local:8080",
         "existing": "Diese App ist bereits installiert.",
         "open": "Öffnen",
-        "readonly": "Mit einem schreibgeschützten Konto können keine Apps installiert werden."
+        "readonly": "Mit einem schreibgeschützten Konto können keine eigenen Apps installiert werden."
       }
     },
     "app": {

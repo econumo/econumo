@@ -370,8 +370,9 @@ func TestInstallApp_ExistingReturnedNoSecondClient(t *testing.T) {
 	if err := a.s.repo.SetInstallUninstalled(ctx, a.user, notes, time.Now()); err != nil {
 		t.Fatal(err)
 	}
+	// The consent given on the address approves the official app it resolves to.
 	v, err := a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{URL: notesOrigin, Permissions: []string{"read", "write", "import"}})
-	if err != nil || v.ID != notes.String() || !v.IsInstalled || v.IsApproved || clientCount(t, a.db) != 2 {
+	if err != nil || v.ID != notes.String() || !v.IsInstalled || !v.IsApproved || clientCount(t, a.db) != 2 {
 		t.Fatalf("%+v %v", v, err)
 	}
 }

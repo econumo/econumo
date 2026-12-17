@@ -3647,7 +3647,7 @@
         "placeholderLocal": "http://nas.local:8080",
         "existing": "此应用已安装。",
         "open": "打开",
-        "readonly": "只读账户无法安装应用。"
+        "readonly": "只读账户无法安装自定义应用。"
       }
     },
     "app": {

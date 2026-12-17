@@ -107,8 +107,8 @@ func TestIssuers_RefreshRemovesAndRestoresTheServer(t *testing.T) {
 	if e, err := a.s.NotifyEligibility(ctx, a.user, notes, "en"); err != nil || e.State != model.AppNotifyHeld {
 		t.Fatalf("deliveries are held: %+v %v", e, err)
 	}
-	if _, err := a.s.PreinstallApp(ctx, notes, nil); !errors.Is(err, ErrAppNotForServer) {
-		t.Fatalf("app:preinstall: %v", err)
+	if _, err := a.s.InstallForUsers(ctx, notes, nil); !errors.Is(err, ErrAppNotForServer) {
+		t.Fatalf("app:install: %v", err)
 	}
 	if _, err := a.s.DescribeAuthorization(ctx, a.user, authReq(notes.String())); !hasCode(err, errs.CodeAuthServerAppNotForServer) {
 		t.Fatalf("redirect-flow consent: %v", err)
@@ -164,11 +164,12 @@ func TestIssuers_ExcludedAppNotificationsHidden(t *testing.T) {
 	}
 }
 
-// Saving the switches must not store the operator's approval of an app that
-// no longer lists this server.
-func TestIssuers_SwitchesOfAnExcludedPreinstalledApp(t *testing.T) {
+// Saving the switches of an operator-installed app that no longer lists this
+// server is refused and leaves the install as it was.
+func TestIssuers_SwitchesOfAnExcludedOperatorInstalledApp(t *testing.T) {
 	a := newAppsFixture(t)
-	notes := a.preinstalledNotes(t, true, true)
+	notes := a.installedNotes(t, true, true)
+	before := a.install(t, a.user, notes)
 	m := notesManifest("Notes", true, true)
 	m.Issuers = []string{otherServer}
 	a.f.serve(notesOrigin, m, appLogo)
@@ -180,7 +181,7 @@ func TestIssuers_SwitchesOfAnExcludedPreinstalledApp(t *testing.T) {
 	if _, err := a.s.SetAppNotifySwitches(ctx, a.user, session, req); !hasCode(err, errs.CodeAuthServerAppNotForServer) {
 		t.Fatalf("set-app-notifications: %v", err)
 	}
-	if in := a.install(t, a.user, notes); in != nil {
-		t.Fatalf("a refused save stored an install: %+v", in)
+	if in := a.install(t, a.user, notes); in == nil || !in.ApprovalID.Equal(*before.ApprovalID) {
+		t.Fatalf("a refused save changed the install: %+v", in)
 	}
 }

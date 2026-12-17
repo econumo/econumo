@@ -1239,16 +1239,15 @@ func TestRepo_ListGrantedClientIDs(t *testing.T) {
 	}
 }
 
-func TestRepo_PreinstallSetsRoundTrip(t *testing.T) {
+func TestRepo_LegacyPreinstallReadAndCleared(t *testing.T) {
 	e := newAppsEnv(t)
 	client := e.client(nil, true)
 	e.setApp(client, testApp("https://reports.test", nil, e.now), nil)
-	p := model.AppPreinstall{Origin: "https://reports.test", Requested: "notifications read", Granted: "read", At: e.now}
-	if n, err := e.r.SetAppPreinstall(e.ctx, client, p); err != nil || n != 1 {
-		t.Fatalf("SetAppPreinstall = %d %v", n, err)
-	}
+	e.db.Exec(t, e.db.Rebind(`UPDATE oauth_apps SET preinstall_origin = ?, preinstall_requested = ?, preinstall_granted = ?,
+		preinstalled_at = ? WHERE client_id = ?`), "https://reports.test", "notifications read", "read", e.now, client.String())
+	want := model.AppPreinstall{Origin: "https://reports.test", Requested: "notifications read", Granted: "read", At: e.now}
 	c, err := e.r.GetClient(e.ctx, client)
-	if err != nil || c.App.Preinstall == nil || *c.App.Preinstall != p {
+	if err != nil || c.App.Preinstall == nil || *c.App.Preinstall != want {
 		t.Fatalf("stored preinstall = %+v %v", c.App.Preinstall, err)
 	}
 	if n, err := e.r.ClearAppPreinstall(e.ctx, client); err != nil || n != 1 {
@@ -1256,6 +1255,24 @@ func TestRepo_PreinstallSetsRoundTrip(t *testing.T) {
 	}
 	if c, err := e.r.GetClient(e.ctx, client); err != nil || c.App.Preinstall != nil {
 		t.Fatalf("cleared preinstall = %+v %v", c.App.Preinstall, err)
+	}
+}
+
+func TestRepo_ListUsersWithoutInstall(t *testing.T) {
+	e := newAppsEnv(t)
+	client := e.client(nil, true)
+	e.setApp(client, testApp("https://reports.test", nil, e.now), nil)
+	without := vo.MustParseId(e.f.User(fixture.User{Email: "without@example.test"}))
+	with := vo.MustParseId(e.f.User(fixture.User{Email: "with@example.test"}))
+	e.approve(with, client, "https://reports.test")
+	inactive := vo.MustParseId(e.f.User(fixture.User{Email: "inactive@example.test"}))
+	e.db.Exec(t, e.db.Rebind(`UPDATE users SET is_active = false WHERE id = ?`), inactive.String())
+	got, err := e.r.ListUsersWithoutInstall(e.ctx, client)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(got, without.Equal) || slices.ContainsFunc(got, with.Equal) || slices.ContainsFunc(got, inactive.Equal) {
+		t.Fatalf("ListUsersWithoutInstall = %v", got)
 	}
 }
 

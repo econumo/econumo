@@ -64,14 +64,16 @@ type Repository interface {
 	// Reinstall writes consent_required for a user with no install row or an
 	// uninstalled mark, and leaves any other row as it is.
 	Reinstall(ctx context.Context, userID, clientID vo.Id, now time.Time) (int64, error)
-	// DropClientApprovals deletes the client's operator approvals and turns
-	// the users' own into consent_required; when userID is set, that user's
-	// approval becomes consent_required either way. Uninstalled marks stay.
+	// DropClientApprovals turns the client's approvals, only userID's when it
+	// is set, into consent_required. Uninstalled marks stay.
 	DropClientApprovals(ctx context.Context, clientID vo.Id, userID *vo.Id, now time.Time) (int64, error)
 	// RequireUserConsent turns every approved install of the user into consent_required.
 	RequireUserConsent(ctx context.Context, userID vo.Id, now time.Time) (int64, error)
-	SetAppPreinstall(ctx context.Context, clientID vo.Id, p model.AppPreinstall) (int64, error)
+	// ClearAppPreinstall clears the legacy app:preinstall snapshot.
 	ClearAppPreinstall(ctx context.Context, clientID vo.Id) (int64, error)
+	// ListUsersWithoutInstall lists the active users, not marked for
+	// deletion, who have no install row for the client.
+	ListUsersWithoutInstall(ctx context.Context, clientID vo.Id) ([]vo.Id, error)
 	ListApprovedInstallUsers(ctx context.Context, clientID vo.Id) ([]vo.Id, error)
 	SetLauncherText(ctx context.Context, userID, clientID vo.Id, text string, now time.Time) (int64, error)
 	// SetNotifySwitches changes the switches of an approved install (0 rows

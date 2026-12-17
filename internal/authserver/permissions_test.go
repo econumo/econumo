@@ -183,12 +183,10 @@ func TestSetAppPermissions_ManifestChangedBeforeUnapproved(t *testing.T) {
 	}
 }
 
-func TestSetAppPermissions_MaterializesTheOperatorApproval(t *testing.T) {
+func TestSetAppPermissions_OperatorApproval(t *testing.T) {
 	a := newAppsFixture(t)
-	notes := a.preinstalledNotes(t, true, false)
-	if in := a.install(t, a.user, notes); in != nil {
-		t.Fatalf("a row before the first use: %+v", in)
-	}
+	notes := a.installedNotes(t, true, false)
+	before := a.install(t, a.user, notes)
 	req := switchReq(notes, []string{"read", "write", "import", "notifications"}, "notifications", true)
 	v, err := a.s.SetAppPermissions(ctx, a.user, session, req)
 	if err != nil {
@@ -198,7 +196,7 @@ func TestSetAppPermissions_MaterializesTheOperatorApproval(t *testing.T) {
 		t.Fatalf("view %+v", v)
 	}
 	in := a.install(t, a.user, notes)
-	if in == nil || !in.ApprovedByOperator || in.ApprovalID == nil || !in.Granted.Has(model.PermissionNotifications) ||
+	if in == nil || !in.ApprovedByOperator || !in.ApprovalID.Equal(*before.ApprovalID) || !in.Granted.Has(model.PermissionNotifications) ||
 		!in.NotifySend || !in.NotifyDot {
 		t.Fatalf("stored %+v", in)
 	}

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/econumo/econumo/internal/authserver"
@@ -74,7 +75,7 @@ func (h *Handlers) PreviewApp(w http.ResponseWriter, r *http.Request) {
 // InstallApp handles POST /api/v1/apps/install-app.
 //
 // @Summary     Install an app
-// @Description Puts an official app back on the launcher (id), or installs and approves the app at an address (url): permissions is the list the user was shown, grant the optional permissions they switched on. A session token only.
+// @Description Puts an official app on the launcher (id), or installs and approves the app at an address (url): permissions is the list the user was shown, grant the optional permissions they switched on. A read-only account may install by id only. A session token only.
 // @Tags        Apps
 // @Accept      json
 // @Produce     json
@@ -89,6 +90,12 @@ func (h *Handlers) PreviewApp(w http.ResponseWriter, r *http.Request) {
 // @Router      /api/v1/apps/install-app [post]
 func (h *Handlers) InstallApp(w http.ResponseWriter, r *http.Request) {
 	endpoint.Handle(w, r, func(ctx context.Context, userID vo.Id, req model.InstallAppRequest) (model.AppView, error) {
+		// The route is open to a read-only account so it can install an official
+		// app, which only puts it on the launcher; installing by address adds a
+		// client and stays a write.
+		if level, _ := middleware.AccessLevelFromCtx(ctx); level != model.AccessLevelFull && strings.TrimSpace(req.ID) == "" {
+			return model.AppView{}, &errs.PaymentRequiredError{Msg: "Read-only access. Write operations are disabled.", Code: errs.CodeReadonlyAccess}
+		}
 		return h.svc.InstallApp(ctx, userID, tokenID(ctx), req)
 	})
 }

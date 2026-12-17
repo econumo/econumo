@@ -3647,7 +3647,7 @@
         "placeholderLocal": "http://nas.local:8080",
         "existing": "Questa app è già installata.",
         "open": "Apri",
-        "readonly": "L'installazione di app non è disponibile con un account in sola lettura."
+        "readonly": "L'installazione di app personalizzate non è disponibile con un account in sola lettura."
       }
     },
     "app": {

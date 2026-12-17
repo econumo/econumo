@@ -396,7 +396,7 @@ describe('the Apps step', () => {
   })
 
   it.each([
-    ['installed or preinstalled', [app('a', { isInstalled: true })]],
+    ['installed, by the user or the operator', [app('a', { isInstalled: true })]],
     ['not for this server', [app('a', { notForServer: true })]],
     ['installed by address', [app('a', { isGlobal: false, isInstalled: false })]],
     ['none at all', []],
@@ -433,6 +433,22 @@ describe('the Apps step', () => {
     await waitFor(() => expect(keys(result.current.steps)).toContain('apps'))
     act(() => queryClient.setQueryData(queryKeys.apps, [app('a', { isInstalled: true })]))
     expect(keys(result.current.steps)).toContain('apps')
+  })
+
+  it('does not push the step in when the list loads after the page is ready', async () => {
+    appsOn()
+    serveApps('error')
+    const { result, queryClient } = setup(userWith(''))
+    await waitFor(() => expect(result.current.ready).toBe(true))
+    act(() => queryClient.setQueryData(queryKeys.apps, [app('a')]))
+    expect(keys(result.current.steps)).not.toContain('apps')
+  })
+
+  it('leaves an answered step out with apps off on the server', async () => {
+    setToken('t1', fixtureUser.id)
+    const { result } = setup(userWith('categories,!apps'))
+    await waitFor(() => expect(result.current.ready).toBe(true))
+    expect(keys(result.current.steps)).not.toContain('apps')
   })
 
   it('keeps an answered step listed with its answer', async () => {

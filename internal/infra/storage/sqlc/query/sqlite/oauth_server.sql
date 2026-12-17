@@ -310,14 +310,9 @@ VALUES (?, ?, 'consent_required', '', ?, ?)
 ON CONFLICT (user_id, client_id) DO UPDATE SET state = 'consent_required', updated_at = excluded.updated_at
 WHERE oauth_app_installs.state = 'uninstalled';
 
--- name: DeleteClientOperatorOAuthAppApprovals :execrows
--- The operator's approvals go: the app is on those users' launchers only while
--- the operator preinstalls it, and a re-run approves them again.
-DELETE FROM oauth_app_installs WHERE client_id = ? AND state = 'approved' AND approved_by_operator = true;
-
 -- name: RequireClientOAuthAppConsent :execrows
--- A user's own approval keeps the app on their launcher: an official app is
--- opt-in, so a deleted row would take it off.
+-- Every approval, the operator's too, keeps the app on the user's launcher: an
+-- official app is opt-in, so a deleted row would take it off.
 UPDATE oauth_app_installs SET state = 'consent_required',
     approved_origin = NULL,
     requested_permissions = NULL,
@@ -365,15 +360,17 @@ UPDATE oauth_app_installs SET state = 'consent_required',
     updated_at = ?
 WHERE user_id = ? AND state = 'approved';
 
--- name: SetOAuthAppPreinstall :execrows
-UPDATE oauth_apps SET preinstall_origin = ?, preinstall_requested = ?, preinstall_granted = ?,
-    preinstalled_at = ?
-WHERE client_id = ?;
-
 -- name: ClearOAuthAppPreinstall :execrows
+-- Only migration:materialize-app-preinstalls reads and clears the snapshot.
 UPDATE oauth_apps SET preinstall_origin = NULL, preinstall_requested = NULL, preinstall_granted = NULL,
     preinstalled_at = NULL
 WHERE client_id = ? AND preinstalled_at IS NOT NULL;
+
+-- name: ListUsersWithoutOAuthAppInstall :many
+SELECT u.id FROM users u
+LEFT JOIN oauth_app_installs i ON i.user_id = u.id AND i.client_id = ?
+WHERE i.user_id IS NULL AND u.is_active = true AND u.deletion_marked_at IS NULL
+ORDER BY u.created_at, u.id;
 
 -- name: ListApprovedOAuthAppInstallUsers :many
 SELECT user_id FROM oauth_app_installs WHERE client_id = ? AND state = 'approved' ORDER BY user_id;

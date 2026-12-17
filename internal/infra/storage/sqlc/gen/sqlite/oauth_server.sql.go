@@ -53,6 +53,7 @@ UPDATE oauth_apps SET preinstall_origin = NULL, preinstall_requested = NULL, pre
 WHERE client_id = ? AND preinstalled_at IS NOT NULL
 `
 
+// Only migration:materialize-app-preinstalls reads and clears the snapshot.
 func (q *Queries) ClearOAuthAppPreinstall(ctx context.Context, clientID string) (int64, error) {
 	result, err := q.db.ExecContext(ctx, clearOAuthAppPreinstall, clientID)
 	if err != nil {
@@ -116,20 +117,6 @@ DELETE FROM oauth_authorization_codes WHERE client_id = ?
 
 func (q *Queries) DeleteClientOAuthCodes(ctx context.Context, clientID string) (int64, error) {
 	result, err := q.db.ExecContext(ctx, deleteClientOAuthCodes, clientID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
-}
-
-const deleteClientOperatorOAuthAppApprovals = `-- name: DeleteClientOperatorOAuthAppApprovals :execrows
-DELETE FROM oauth_app_installs WHERE client_id = ? AND state = 'approved' AND approved_by_operator = true
-`
-
-// The operator's approvals go: the app is on those users' launchers only while
-// the operator preinstalls it, and a re-run approves them again.
-func (q *Queries) DeleteClientOperatorOAuthAppApprovals(ctx context.Context, clientID string) (int64, error) {
-	result, err := q.db.ExecContext(ctx, deleteClientOperatorOAuthAppApprovals, clientID)
 	if err != nil {
 		return 0, err
 	}
@@ -1141,6 +1128,36 @@ func (q *Queries) ListUnrevokedOAuthGrants(ctx context.Context, userID string) (
 	return items, nil
 }
 
+const listUsersWithoutOAuthAppInstall = `-- name: ListUsersWithoutOAuthAppInstall :many
+SELECT u.id FROM users u
+LEFT JOIN oauth_app_installs i ON i.user_id = u.id AND i.client_id = ?
+WHERE i.user_id IS NULL AND u.is_active = true AND u.deletion_marked_at IS NULL
+ORDER BY u.created_at, u.id
+`
+
+func (q *Queries) ListUsersWithoutOAuthAppInstall(ctx context.Context, clientID string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listUsersWithoutOAuthAppInstall, clientID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listVisibleOAuthAppRefs = `-- name: ListVisibleOAuthAppRefs :many
 SELECT id, is_global, app_origin FROM oauth_clients
 WHERE app_origin IS NOT NULL AND (is_global = true OR owner_user_id = ?)
@@ -1439,8 +1456,8 @@ type RequireClientOAuthAppConsentParams struct {
 	ClientID  string
 }
 
-// A user's own approval keeps the app on their launcher: an official app is
-// opt-in, so a deleted row would take it off.
+// Every approval, the operator's too, keeps the app on the user's launcher: an
+// official app is opt-in, so a deleted row would take it off.
 func (q *Queries) RequireClientOAuthAppConsent(ctx context.Context, arg RequireClientOAuthAppConsentParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, requireClientOAuthAppConsent, arg.UpdatedAt, arg.ClientID)
 	if err != nil {
@@ -1780,34 +1797,6 @@ func (q *Queries) SetOAuthAppNotifySwitches(ctx context.Context, arg SetOAuthApp
 		arg.Status,
 		arg.Now,
 		arg.UserID,
-		arg.ClientID,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
-}
-
-const setOAuthAppPreinstall = `-- name: SetOAuthAppPreinstall :execrows
-UPDATE oauth_apps SET preinstall_origin = ?, preinstall_requested = ?, preinstall_granted = ?,
-    preinstalled_at = ?
-WHERE client_id = ?
-`
-
-type SetOAuthAppPreinstallParams struct {
-	PreinstallOrigin    *string
-	PreinstallRequested *string
-	PreinstallGranted   *string
-	PreinstalledAt      *time.Time
-	ClientID            string
-}
-
-func (q *Queries) SetOAuthAppPreinstall(ctx context.Context, arg SetOAuthAppPreinstallParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, setOAuthAppPreinstall,
-		arg.PreinstallOrigin,
-		arg.PreinstallRequested,
-		arg.PreinstallGranted,
-		arg.PreinstalledAt,
 		arg.ClientID,
 	)
 	if err != nil {

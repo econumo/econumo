@@ -1502,7 +1502,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Puts an official app back on the launcher (id), or installs and approves the app at an address (url): permissions is the list the user was shown, grant the optional permissions they switched on. A session token only.",
+                "description": "Puts an official app on the launcher (id), or installs and approves the app at an address (url): permissions is the list the user was shown, grant the optional permissions they switched on. A read-only account may install by id only. A session token only.",
                 "consumes": [
                     "application/json"
                 ],
@@ -19126,7 +19126,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "approvedByOperator": {
-                    "description": "ApprovedByOperator: the approval is the operator's (app:preinstall), not the user's.",
+                    "description": "ApprovedByOperator: the approval is the operator's (app:install), not the user's.",
                     "type": "boolean"
                 },
                 "description": {

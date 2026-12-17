@@ -56,4 +56,13 @@ func init() {
 	// Lifetime accounts that exist when per-user inactivity periods arrive get
 	// 36 months, once. A command because each option row needs a UUIDv7 id.
 	RegisterCommand("20261209000001", "migration:seed-lifetime-inactivity")
+	// Official apps become opt-in, and app:install installs one once instead of
+	// app:preinstall's standing approval for every user without an install row.
+	// Each such approval becomes approved rows for the users it covered, then is
+	// cleared. A command because each row needs a UUIDv7 approval id. It reads
+	// the preinstall_* columns of oauth_apps (20261222000000) and writes
+	// oauth_app_installs: it must stay numbered above every migration that
+	// changes either, and those columns must not be dropped while it exists.
+	// 20261226000001.sql then keeps the other official apps for every user.
+	RegisterCommand("20261226000000", "migration:materialize-app-preinstalls")
 }

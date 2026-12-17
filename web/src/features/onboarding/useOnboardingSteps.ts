@@ -5,7 +5,7 @@ import { useAppList } from '@/features/apps/queries'
 import { useImportSources } from '@/features/imports/queries'
 import { useUserData } from '@/features/user/queries'
 import { METRICS, trackEvent } from '@/lib/metrics'
-import { isAppleWalletImportEnabled, isDesktop, isSimpleFINImportEnabled, mcpUrl } from '@/lib/config'
+import { appsAvailable, isAppleWalletImportEnabled, isDesktop, isSimpleFINImportEnabled, mcpUrl } from '@/lib/config'
 import { isIPhone, isMac, isPhone } from '@/lib/platform'
 import { handoffPending, onboardingProgress, storedStepState, writeStepState, type OnboardingStepKey, type OnboardingStepState } from './onboardingProgress'
 import { useNotificationsStep } from './useNotificationsStep'
@@ -48,7 +48,8 @@ export function connectOptions(): ConnectOption[] {
 }
 
 // The official apps the Apps step offers: those the user has not installed and
-// that may open on this server. A preinstalled one is installed already.
+// that may open on this server. One installed by the operator (app:install) is
+// installed already.
 export function offeredApps(apps: AppDto[] | undefined): AppDto[] {
   return (apps ?? []).filter((app) => app.isGlobal && !app.isInstalled && app.notForServer !== true)
 }
@@ -64,12 +65,8 @@ export function useOnboardingSteps(): OnboardingSteps {
   const option = onboardingProgress(user)
   const handoff = handoffPending(option)
   const hasSource = (sources.data ?? []).length > 0
-  // Once listed the step stays for the visit: installing the last offered app must not take it away
-  // under the user's tap.
-  const [appsListed, setAppsListed] = useState(false)
-  const appsOffered = offeredApps(apps.data).length > 0
-  if (!appsListed && appsOffered) setAppsListed(true)
-  const showApps = appsListed || appsOffered || storedStepState(option, 'apps') !== 'open'
+  // An answer stored on another visit lists the step only while the server offers apps at all.
+  const appsNow = appsAvailable() && (offeredApps(apps.data).length > 0 || storedStepState(option, 'apps') !== 'open')
   // Once the notifications check has settled, a Try again on the step reads afresh: the page must
   // not blank out under it, so only the first check is waited for.
   const [notificationsSettled, setNotificationsSettled] = useState(false)
@@ -79,6 +76,12 @@ export function useOnboardingSteps(): OnboardingSteps {
   // waited for, and a failed one only leaves the step out.
   const ready = user !== undefined && (!sources.isPending || sources.failureCount > 0) && (notificationsSettled || notifications !== 'pending')
     && !(apps.isLoading && apps.failureCount === 0)
+  // Settled for the visit once the page is ready: installing the last offered app must not take the
+  // step away under the user's tap, and a list that loads late must not push it in ahead of the
+  // step the user is on.
+  const [appsSettled, setAppsSettled] = useState<boolean | null>(null)
+  if (appsSettled === null && ready) setAppsSettled(appsNow)
+  const showApps = appsSettled ?? appsNow
   // the phone check comes first: no stored entry lists the step on a desktop
   const showNotifications = isPhone() && !isDesktop() && notifications !== 'hidden'
 
