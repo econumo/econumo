@@ -129,7 +129,10 @@ type ParentElementResult struct {
 // the debt's currency. ClosingBalance, PaymentsLeft, ScheduledTotal and
 // Upcoming (the scheduled payments still due) are the period's, from the
 // debt's projection, which takes the element's plans above the scheduled
-// amount as extra payments; PayoffDate and BasePayoffDate ("" when none) are
+// amount as extra payments. PaymentsLeft counts that projection's payments:
+// from today in the current period (the debt's own count, as on
+// get-debt-forecast), after the period in a later one, at the booked balance
+// in a past one; PayoffDate and BasePayoffDate ("" when none) are
 // with and without those extras, and so are OverpaymentLeft and
 // BaseOverpaymentLeft. A debt not set up (IsSetUp 0) has no projection:
 // ClosingBalance and the payoff figures are "", PaymentsLeft 0,

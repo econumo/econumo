@@ -266,10 +266,11 @@ func TestProjectDebt_PlannedExtraShortens(t *testing.T) {
 	}
 }
 
-// A period's payments left are what its closing balance needs at the regular
-// payment: a planned extra lowers the count in its own period, not before it,
-// and the last period's count agrees with the whole projection.
-func TestProjectDebt_MonthPaymentsLeftDropWithTheirOwnExtra(t *testing.T) {
+// A period's payments left come from the run that gives the payoff date, every
+// planned extra included: the current period's count is the projection's own
+// (the debt's Overview), a later one counts the payments after it, so a row's
+// "N payments left · paid off by <month>" never contradicts itself.
+func TestProjectDebt_MonthPaymentsLeftFollowTheProjection(t *testing.T) {
 	asOf := ymd(2026, time.October, 20)
 	snap := MathSnapshot{AsOf: asOf, Balance: 300000, Payment: 2000,
 		Schedule: RecurringScheduleMonthly, Last: ymd(2046, time.September, 25)}
@@ -277,21 +278,26 @@ func TestProjectDebt_MonthPaymentsLeftDropWithTheirOwnExtra(t *testing.T) {
 	base := ProjectDebt(ProjectionInput{Digits: 2, Snaps: []MathSnapshot{snap}, Today: asOf, Months: months})
 	p := ProjectDebt(ProjectionInput{Digits: 2, Snaps: []MathSnapshot{snap}, Today: asOf, Months: months,
 		Plans: map[string]float64{"2026-12-01": 50000}})
-	for _, k := range []string{"2026-10-01", "2026-11-01"} {
-		if got, want := p.Months[k].PaymentsLeft, base.Months[k].PaymentsLeft; got != want {
-			t.Fatalf("%s payments left = %d, want %d (December's extra is not paid yet)", k, got, want)
+	if p.PaymentsLeft >= base.PaymentsLeft {
+		t.Fatalf("December's extra should shorten the loan: %d, without it %d", p.PaymentsLeft, base.PaymentsLeft)
+	}
+	if got := base.Months["2026-10-01"].PaymentsLeft; got != base.PaymentsLeft {
+		t.Fatalf("October without plans = %d, want the projection's %d", got, base.PaymentsLeft)
+	}
+	// dues on the 25th: October's is still to pay, each later period pays one
+	for i, k := range []string{"2026-10-01", "2026-11-01", "2026-12-01", "2027-01-01"} {
+		want := p.PaymentsLeft
+		if i > 0 {
+			want = p.PaymentsLeft - i - 1
+		}
+		if got := p.Months[k].PaymentsLeft; got != want {
+			t.Fatalf("%s payments left = %d, want %d (projection %d)", k, got, want, p.PaymentsLeft)
 		}
 	}
-	nov, dec, jan := p.Months["2026-11-01"].PaymentsLeft, p.Months["2026-12-01"].PaymentsLeft, p.Months["2027-01-01"].PaymentsLeft
-	if dec >= nov-1 {
-		t.Fatalf("December's extra should drop the count by more than one: November %d, December %d", nov, dec)
-	}
-	if jan != dec-1 {
-		t.Fatalf("January = %d, want December's %d less one", jan, dec)
-	}
-	// dues on the 25th: October to January pay four
-	if jan != p.PaymentsLeft-4 {
-		t.Fatalf("January = %d, want the projection's %d less the four payments up to January", jan, p.PaymentsLeft)
+	// the last payment of the count is the payoff date
+	last := ymd(2027, time.January, 25).AddDate(0, p.Months["2027-01-01"].PaymentsLeft, 0)
+	if !p.PayoffDate.Equal(last) {
+		t.Fatalf("PayoffDate = %v, want %v, %d payments after January", p.PayoffDate, last, p.Months["2027-01-01"].PaymentsLeft)
 	}
 }
 
@@ -373,8 +379,8 @@ func TestProjectDebt_OverdueDueCountsInCurrentMonth(t *testing.T) {
 	p := ProjectDebt(ProjectionInput{Digits: 2, Snaps: []MathSnapshot{snap}, Today: ymd(2026, time.October, 5), Months: months})
 	sep, oct, nov := p.Months["2026-09-01"], p.Months["2026-10-01"], p.Months["2026-11-01"]
 	near(t, "October still due", oct.StillDue, 500, 1e-9)
-	if oct.PaymentsLeft != 2 {
-		t.Fatalf("October PaymentsLeft = %d, want 2", oct.PaymentsLeft)
+	if oct.PaymentsLeft != 4 || nov.PaymentsLeft != 1 {
+		t.Fatalf("October / November PaymentsLeft = %d / %d, want 4 as of today (overdue included) and 1 after November", oct.PaymentsLeft, nov.PaymentsLeft)
 	}
 	near(t, "November still due", nov.StillDue, 250, 1e-9)
 	near(t, "September still due", sep.StillDue, 0, 1e-9)
@@ -658,7 +664,7 @@ func TestProjectDebt_PeriodStartDay(t *testing.T) {
 	in.PeriodStartDay = 15
 	p := ProjectDebt(in)
 	june, july := p.Months["2026-06-01"], p.Months["2026-07-01"]
-	if june.StillDue != 1000 || june.ScheduledTotal != 1000 || june.ClosingBalance != 10500 || june.PaymentsLeft != 11 {
+	if june.StillDue != 1000 || june.ScheduledTotal != 1000 || june.ClosingBalance != 10500 || june.PaymentsLeft != 12 {
 		t.Errorf("period June (15 Jun - 14 Jul) = %+v, want the 10 Jul due, 500 extra after it", june)
 	}
 	if july.StillDue != 1000 || july.ClosingBalance != 9500 {

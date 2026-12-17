@@ -47,6 +47,55 @@ func TestTimelines_PlansMoveProjection(t *testing.T) {
 	}
 }
 
+// The budget row of the current period and the debt's Overview (the forecast)
+// read the same payments left and payoff, whatever the plans, the budget's
+// periods and the payments recorded around today.
+func TestTimelines_CurrentPeriodMatchesTheForecast(t *testing.T) {
+	cases := []struct {
+		name     string
+		today    time.Time
+		startDay int
+		plans    map[string]string
+		pay      time.Time
+	}{
+		{name: "extra in a later period", today: ymd(2026, 3, 10), plans: map[string]string{"2026-06-01": "3000"}},
+		{name: "extra in the current period", today: ymd(2026, 3, 10), plans: map[string]string{"2026-03-01": "2000"}},
+		{name: "periods start on the 15th", today: ymd(2026, 3, 10), startDay: 15, plans: map[string]string{"2026-05-01": "3000"}},
+		{name: "payment recorded ahead of today", today: ymd(2026, 3, 10), pay: ymd(2026, 4, 1), plans: map[string]string{"2026-06-01": "3000"}},
+		{name: "overdue due from last period", today: ymd(2026, 5, 10), plans: map[string]string{"2026-06-01": "3000"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			e := newEnv(t)
+			res := e.create(t, nil)
+			if c.startDay != 0 {
+				e.fakeBudget(e.budget).startDay = c.startDay
+			}
+			if !c.pay.IsZero() {
+				e.expense(t, e.account, c.pay, "1000", "")
+			}
+			e.clock.now = c.today
+			e.planOf(t, res.Id, c.plans)
+			e.sync(t)
+			startDay := max(c.startDay, 1)
+			current := model.PeriodOf(c.today, startDay)
+			got, err := e.svc.Timelines(context.Background(), model.DebtTimelineRequest{Scope: e.scope(e.budget), DebtIDs: []string{res.Id},
+				Months: []time.Time{current}, Today: c.today, PeriodStartDay: startDay, Plans: map[string]map[string]string{res.Id: c.plans}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			fc := e.forecast(t, res.Id)
+			if fc.ExtraPlanned == "0" {
+				t.Fatalf("forecast = %+v, want the plan to count as an extra", fc)
+			}
+			tl := got[res.Id]
+			if left := tl.Months[current.Format("2006-01-02")].PaymentsLeft; left != fc.PaymentsLeft || tl.PayoffDate != fc.PayoffDate {
+				t.Fatalf("current row = %d left, payoff %s; Overview = %d left, payoff %s", left, tl.PayoffDate, fc.PaymentsLeft, fc.PayoffDate)
+			}
+		})
+	}
+}
+
 func TestTimelines_UnknownDebtIsLeftOut(t *testing.T) {
 	e := newEnv(t)
 	got, err := e.svc.Timelines(context.Background(), model.DebtTimelineRequest{DebtIDs: []string{vo.NewId().String()}, Months: []time.Time{ymd(2026, 4, 1)}})

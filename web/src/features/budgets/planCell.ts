@@ -29,7 +29,7 @@ export interface PlanCellView {
   balance: boolean
   /** display only: an expense plan short of spent + the month's upcoming payments */
   hint: PlanHint
-  /** a row carrying a debt in this month: its payments left after the month, null
+  /** a row carrying a debt in this month: its payments left (as of today in the current month, after the month in any other), null
    *  while it has no count (not set up, or nothing left) */
   paymentsLeft?: number | null
   /** the debt in force this month is paid off */
