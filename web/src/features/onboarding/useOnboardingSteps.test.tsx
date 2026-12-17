@@ -1,7 +1,7 @@
 import { renderHook, waitFor, act } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
-import { http, HttpResponse } from 'msw'
+import { delay, http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
 import { coreHandlers, fixtureUser } from '@/test/fixtures'
 import * as metrics from '@/lib/metrics'
@@ -51,9 +51,11 @@ function setDevice(ua: string, standalone = false) {
   }))
 }
 
-function setup(user: unknown, extra: Record<string, unknown> = {}) {
+function setup(user: unknown, extra: Record<string, unknown> = {}, cachedApps?: AppDto[]) {
   server.use(...coreHandlers({ user, ...extra }))
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  // as restored from the persisted cache: data with no answer from this visit
+  if (cachedApps !== undefined) queryClient.setQueryData(queryKeys.apps, cachedApps)
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   return { queryClient, ...renderHook(() => useOnboardingSteps(), { wrapper }) }
 }
@@ -407,6 +409,18 @@ describe('the Apps step', () => {
     await waitFor(() => expect(listCalls).toBe(1))
     await waitFor(() => expect(result.current.ready).toBe(true))
     expect(keys(result.current.steps)).toEqual(['categories', 'accounts', 'plan', 'connect'])
+  })
+
+  it('waits for this visit\'s list over a stale restored one', async () => {
+    appsOn()
+    // the fresh list lands after everything else the page waits for
+    server.use(http.get('*/api/v1/apps/get-app-list', async () => {
+      await delay(300)
+      return HttpResponse.json({ success: true, message: '', data: [app('a')] })
+    }))
+    const { result } = setup(userWith('categories,accounts,plan'), {}, [])
+    await waitFor(() => expect(result.current.ready).toBe(true))
+    expect(keys(result.current.steps)).toContain('apps')
   })
 
   it('never asks for the list with apps off on the server', async () => {
