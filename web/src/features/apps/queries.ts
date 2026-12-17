@@ -17,6 +17,7 @@ import { appsAvailable } from '@/lib/config'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { getToken, hasToken } from '@/lib/storage'
 import { useAnsweredQuery, type AnsweredQueryResult } from './answers'
+import { appGranted, appOffline, appPermissions } from './appFields'
 import { oweReset, runOwedReset, type ResetResult } from './codeReset'
 import { SessionChangedError } from './errors'
 import { clearLauncherOverride } from './launcherStore'
@@ -24,6 +25,7 @@ import { isShellOrigin, shellOrigins } from './protocol'
 import { currentSession, isSameSession, type AppSession } from './session'
 
 export { currentSession, endAppsSession, isSameSession, type AppSession } from './session'
+export { appApproval, appGranted, appOffline, appPermissions } from './appFields'
 
 export const APPS_REFETCH_MS = 60_000
 
@@ -86,26 +88,8 @@ export function appNotificationSettings(app: AppDto): AppNotificationSettingsDto
   return { send: settings?.send ?? true, dot: settings?.dot ?? true, status: settings?.status ?? true }
 }
 
-// Read through these too: what such a list grants is unknown, so nothing.
-export function appPermissions(app: AppDto): AppPermission[] {
-  return (app as Partial<AppDto>).permissions ?? []
-}
-
-export function appGranted(app: AppDto): AppPermission[] {
-  return (app as Partial<AppDto>).granted ?? []
-}
-
 export function appHasNotifications(app: AppDto): boolean {
   return (app as Partial<AppDto>).hasNotifications === true
-}
-
-// "" when a restored list predates the field.
-export function appApproval(app: AppDto): string {
-  return app.approval ?? ''
-}
-
-export function appOffline(app: AppDto): boolean {
-  return (app as Partial<AppDto>).offline === true
 }
 
 // An app at Econumo's own origin has no code of its own to reset, and the

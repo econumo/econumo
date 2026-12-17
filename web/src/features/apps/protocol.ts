@@ -10,6 +10,8 @@ export const FRAME_READY_TIMEOUT_MS = 10_000
 // However often the frame reloads itself, its first ready is due this long after it was created.
 export const FRAME_FIRST_READY_LIMIT_MS = 20_000
 export const USER_WAIT_MS = 5_000
+// The most UTF-8 bytes one app's save may carry.
+export const SAVE_MAX_BYTES = 1_048_576
 export const FRAME_SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-popups allow-downloads'
 
 const LOGO_MAX_CHARS = 90_000
