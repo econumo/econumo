@@ -47,6 +47,29 @@ func TestTimelines_PlansMoveProjection(t *testing.T) {
 	}
 }
 
+// The budget row of the current period and the debt's Overview (the forecast)
+// read the same payments left and payoff, a later period's extra included.
+func TestTimelines_CurrentPeriodMatchesTheForecast(t *testing.T) {
+	e := newEnv(t)
+	e.clock.now = ymd(2026, 3, 10)
+	res := e.create(t, nil)
+	plans := map[string]string{"2026-06-01": "3000"}
+	e.planOf(t, res.Id, plans)
+	got, err := e.svc.Timelines(context.Background(), model.DebtTimelineRequest{Scope: e.scope(e.budget), DebtIDs: []string{res.Id},
+		Months: []time.Time{ymd(2026, 3, 1)}, Today: ymd(2026, 3, 10), Plans: map[string]map[string]string{res.Id: plans}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fc := e.forecast(t, res.Id)
+	tl := got[res.Id]
+	if fc.PaymentsLeft >= res.PaymentsLeft {
+		t.Fatalf("forecast %d payments left, want fewer than the schedule's %d", fc.PaymentsLeft, res.PaymentsLeft)
+	}
+	if left := tl.Months["2026-03-01"].PaymentsLeft; left != fc.PaymentsLeft || tl.PayoffDate != fc.PayoffDate {
+		t.Fatalf("March row = %d left, payoff %s; Overview = %d left, payoff %s", left, tl.PayoffDate, fc.PaymentsLeft, fc.PayoffDate)
+	}
+}
+
 func TestTimelines_UnknownDebtIsLeftOut(t *testing.T) {
 	e := newEnv(t)
 	got, err := e.svc.Timelines(context.Background(), model.DebtTimelineRequest{DebtIDs: []string{vo.NewId().String()}, Months: []time.Time{ymd(2026, 4, 1)}})

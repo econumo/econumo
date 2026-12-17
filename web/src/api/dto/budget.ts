@@ -56,7 +56,8 @@ export interface BudgetChildElementDto {
 /** the debt in force on an element in a period (amounts in the debt's currency,
  *  the element's): scheduledTotal and upcoming are the period's scheduled dues and
  *  those still to pay, closingBalance what is owed at its end, paymentsLeft how
- *  many remain after it; payoffDate/basePayoffDate (Y-m-d, '' when none) and
+ *  many remain (as of today in the current period, as on the debt's Overview;
+ *  after the period in any other); payoffDate/basePayoffDate (Y-m-d, '' when none) and
  *  overpaymentLeft/baseOverpaymentLeft with and without the element's planned
  *  extras. While isSetUp is 0 there is no projection: closingBalance and the
  *  payoff figures are '', paymentsLeft 0, scheduledTotal and upcoming '0'. */

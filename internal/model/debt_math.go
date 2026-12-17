@@ -1079,9 +1079,19 @@ func ProjectDebt(in ProjectionInput) Projection {
 				closing = run.endBalance
 			}
 			pm.ClosingBalance = closing
-			// What is left after this period at the regular payment: a later
-			// period's planned extra lowers the count in that period, not before.
-			pm.PaymentsLeft = paymentsLeftAt(snaps, math.Max(closing, 0), monthEnd, eps)
+			// Counted on the same run as the payoff date, every planned extra
+			// included, so a row's "N payments left · paid off by <month>" agrees
+			// with itself and with the debt's Overview. The current period counts
+			// what is left as of today, a later one what is left after it.
+			if m.Equal(currentMonth) {
+				pm.PaymentsLeft = len(run.steps)
+			} else {
+				for _, st := range run.steps {
+					if st.date.After(monthEnd) {
+						pm.PaymentsLeft++
+					}
+				}
+			}
 		}
 		out.Months[monthKey(m)] = pm
 	}

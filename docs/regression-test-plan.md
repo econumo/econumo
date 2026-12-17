@@ -3990,7 +3990,10 @@ a second budget member account in USD, before running these.
       month-end balance or "paid off N months earlier" line), and a "Debt details" link (or
       "Finish setup") across from them, styled like "Add comment"; on the Plan grid each cell
       shows the debt in force in its own month. Spent, Planned and Available figures are the
-      element's own in every case.
+      element's own in every case. In the current month the row's "N payments left" and payoff month
+      are exactly the review Overview's "N payments left" and Last payment, also with an extra
+      planned in a later month; a later month's row counts the payments after that month, and the
+      count matches its payoff month.
 - [ ] 📱 **Past months show the debt then**: in a month the debt was in force the row shows it, in
       a month before the debt started or after it was paid off the row shows none (a newer debt
       on the same element shows in its own months).
