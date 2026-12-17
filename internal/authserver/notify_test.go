@@ -119,7 +119,7 @@ func TestLockForNotify(t *testing.T) {
 			}
 		}},
 		{"switches off", func(t *testing.T, n notifyFixture) result {
-			if _, err := n.s.repo.SetNotifySwitches(ctx, n.user, n.alerts, false, false, n.s.clock.Now(), n.s.clock.Now()); err != nil {
+			if _, err := n.s.repo.SetNotifySwitches(ctx, n.user, n.alerts, model.AppNotificationSettings{}, n.s.clock.Now(), n.s.clock.Now()); err != nil {
 				t.Fatal(err)
 			}
 			got, err := n.lockForNotify(n.user, n.alerts, n.token)
@@ -339,7 +339,7 @@ func TestNotifyingApps(t *testing.T) {
 		Permissions: []string{"read", "notifications"}, Grant: []string{"notifications"}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := n.s.repo.SetNotifySwitches(ctx, n.user, bells.ID, true, false, n.s.clock.Now(), n.s.clock.Now()); err != nil {
+	if _, err := n.s.repo.SetNotifySwitches(ctx, n.user, bells.ID, model.AppNotificationSettings{Send: true, Status: true}, n.s.clock.Now(), n.s.clock.Now()); err != nil {
 		t.Fatal(err)
 	}
 	n.approvedNotes(t)

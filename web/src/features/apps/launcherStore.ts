@@ -23,9 +23,14 @@ export function resetLauncherOverrides(): void {
   useLauncherOverrides.setState({ texts: {} })
 }
 
-export function useLauncherText(app: Pick<AppDto, 'id' | 'launcherText' | 'isApproved'>): string {
+// Shown only under Allow notifications with Status text on. A live frame's
+// text is kept while hidden, so turning Status text back on shows it again.
+export function useLauncherText(app: Pick<AppDto, 'id' | 'launcherText' | 'isApproved' | 'granted' | 'notificationSettings'>): string {
   const override = useLauncherOverrides((s) => (Object.hasOwn(s.texts, app.id) ? s.texts[app.id] : undefined))
-  if (!app.isApproved) {
+  // A list an earlier build wrote may lack both fields.
+  const listed: Partial<typeof app> = app
+  const shown = app.isApproved && (listed.granted ?? []).includes('notifications') && listed.notificationSettings?.status !== false
+  if (!shown) {
     return ''
   }
   return override ?? app.launcherText

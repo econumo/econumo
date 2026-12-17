@@ -19069,6 +19069,9 @@ const docTemplate = `{
                 },
                 "send": {
                     "type": "boolean"
+                },
+                "status": {
+                    "type": "boolean"
                 }
             }
         },
@@ -19079,6 +19082,9 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "send": {
+                    "type": "boolean"
+                },
+                "status": {
                     "type": "boolean"
                 }
             }
@@ -19165,7 +19171,7 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "notificationSettings": {
-                    "description": "NotificationSettings are the install's switches, both on when there is no install.",
+                    "description": "NotificationSettings are the install's switches, all on when there is no install.",
                     "allOf": [
                         {
                             "$ref": "#/definitions/model.AppNotificationSettings"
@@ -22768,7 +22774,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "notify": {
-                    "description": "Notify: the two notification switches, when grant holds notifications.",
+                    "description": "Notify: the notification switches, when grant holds notifications.",
                     "allOf": [
                         {
                             "$ref": "#/definitions/model.AppNotifyChoice"
@@ -24939,6 +24945,9 @@ const docTemplate = `{
                 },
                 "send": {
                     "type": "boolean"
+                },
+                "status": {
+                    "type": "boolean"
                 }
             }
         },
@@ -24960,7 +24969,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "notify": {
-                    "description": "Notify: the two switches, when the call switches notifications on.",
+                    "description": "Notify: the switches, when the call switches notifications on.",
                     "allOf": [
                         {
                             "$ref": "#/definitions/model.AppNotifyChoice"

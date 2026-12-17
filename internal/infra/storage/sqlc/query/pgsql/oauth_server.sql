@@ -200,7 +200,7 @@ SELECT c.id, c.name, c.redirect_uris, c.secret_hash, c.created_at, c.last_used_a
        i.granted_permissions AS install_granted_permissions, i.approval_id AS install_approval_id,
        i.approved_at AS install_approved_at, i.launcher_text AS install_launcher_text,
        i.created_at AS install_created_at, i.updated_at AS install_updated_at,
-       i.notify_send AS install_notify_send, i.notify_dot AS install_notify_dot, i.notify_send_since AS install_notify_send_since,
+       i.notify_send AS install_notify_send, i.notify_dot AS install_notify_dot, i.notify_status AS install_notify_status, i.notify_send_since AS install_notify_send_since,
        i.approved_by_operator AS install_approved_by_operator
 FROM oauth_clients c
 LEFT JOIN oauth_apps a ON a.client_id = c.id
@@ -216,7 +216,7 @@ SELECT c.id, c.name, c.redirect_uris, c.secret_hash, c.created_at, c.last_used_a
        i.granted_permissions AS install_granted_permissions, i.approval_id AS install_approval_id,
        i.approved_at AS install_approved_at, i.launcher_text AS install_launcher_text,
        i.created_at AS install_created_at, i.updated_at AS install_updated_at,
-       i.notify_send AS install_notify_send, i.notify_dot AS install_notify_dot, i.notify_send_since AS install_notify_send_since,
+       i.notify_send AS install_notify_send, i.notify_dot AS install_notify_dot, i.notify_status AS install_notify_status, i.notify_send_since AS install_notify_send_since,
        i.approved_by_operator AS install_approved_by_operator
 FROM oauth_clients c
 LEFT JOIN oauth_apps a ON a.client_id = c.id
@@ -255,13 +255,13 @@ WHERE g.id = $1;
 
 -- name: GetOAuthAppInstall :one
 SELECT user_id, client_id, state, approved_origin, approval_id, approved_at, launcher_text, created_at, updated_at, notify_send, notify_dot, notify_send_since,
-       approved_by_operator, requested_permissions, granted_permissions
+       approved_by_operator, requested_permissions, granted_permissions, notify_status
 FROM oauth_app_installs WHERE user_id = $1 AND client_id = $2;
 
 -- name: UpsertApprovedOAuthAppInstall :exec
 -- Re-approving under the same approval id keeps the app's launcher text and
 -- notification switches; a new approval starts without a launcher text, with
--- both switches on and Send bounded by the given time.
+-- every switch on and Send bounded by the given time.
 INSERT INTO oauth_app_installs (user_id, client_id, state, approved_origin, requested_permissions, granted_permissions, approval_id, approved_at, launcher_text, created_at, updated_at, notify_send_since, approved_by_operator)
 VALUES ($1, $2, 'approved', $3, $4, $5, $6, $7, '', $8, $9, $10, $11)
 ON CONFLICT (user_id, client_id) DO UPDATE SET
@@ -272,6 +272,7 @@ ON CONFLICT (user_id, client_id) DO UPDATE SET
     launcher_text = CASE WHEN oauth_app_installs.approval_id = excluded.approval_id THEN oauth_app_installs.launcher_text ELSE '' END,
     notify_send = CASE WHEN oauth_app_installs.approval_id = excluded.approval_id THEN oauth_app_installs.notify_send ELSE true END,
     notify_dot = CASE WHEN oauth_app_installs.approval_id = excluded.approval_id THEN oauth_app_installs.notify_dot ELSE true END,
+    notify_status = CASE WHEN oauth_app_installs.approval_id = excluded.approval_id THEN oauth_app_installs.notify_status ELSE true END,
     notify_send_since = CASE WHEN oauth_app_installs.approval_id = excluded.approval_id THEN oauth_app_installs.notify_send_since ELSE excluded.notify_send_since END,
     approval_id = excluded.approval_id,
     approved_at = excluded.approved_at,
@@ -298,6 +299,7 @@ ON CONFLICT (user_id, client_id) DO UPDATE SET
     launcher_text = '',
     notify_send = true,
     notify_dot = true,
+    notify_status = true,
     notify_send_since = NULL,
     approved_by_operator = false,
     updated_at = excluded.updated_at;
@@ -320,6 +322,7 @@ UPDATE oauth_app_installs SET state = 'consent_required',
     launcher_text = '',
     notify_send = true,
     notify_dot = true,
+    notify_status = true,
     notify_send_since = NULL,
     approved_by_operator = false,
     updated_at = $1
@@ -335,6 +338,7 @@ UPDATE oauth_app_installs SET state = 'consent_required',
     launcher_text = '',
     notify_send = true,
     notify_dot = true,
+    notify_status = true,
     notify_send_since = NULL,
     approved_by_operator = false,
     updated_at = $1
@@ -361,16 +365,17 @@ WHERE user_id = $3 AND client_id = $4 AND state = 'approved';
 -- notify_send_since moves only when Send goes from off to on.
 UPDATE oauth_app_installs
 SET notify_send_since = CASE WHEN notify_send = false AND sqlc.arg(send)::boolean = true THEN sqlc.arg(since)::timestamp ELSE notify_send_since END,
-    notify_send = sqlc.arg(send)::boolean, notify_dot = sqlc.arg(dot), updated_at = sqlc.arg(now)
+    notify_send = sqlc.arg(send)::boolean, notify_dot = sqlc.arg(dot), notify_status = sqlc.arg(status), updated_at = sqlc.arg(now)
 WHERE user_id = sqlc.arg(user_id) AND client_id = sqlc.arg(client_id) AND state = 'approved';
 
 -- name: SetOAuthAppGrantedPermissions :execrows
 -- Changes what an approval grants without a new approval. A since is given
--- only when notifications are added: both switches go on, Send bounded by it.
+-- only when notifications are added: every switch goes on, Send bounded by it.
 UPDATE oauth_app_installs
 SET granted_permissions = sqlc.arg(granted)::text,
     notify_send = CASE WHEN sqlc.arg(notify_added)::boolean THEN true ELSE notify_send END,
     notify_dot = CASE WHEN sqlc.arg(notify_added)::boolean THEN true ELSE notify_dot END,
+    notify_status = CASE WHEN sqlc.arg(notify_added)::boolean THEN true ELSE notify_status END,
     notify_send_since = CASE WHEN sqlc.arg(notify_added)::boolean THEN sqlc.narg(since)::timestamp ELSE notify_send_since END,
     updated_at = sqlc.arg(now)
 WHERE user_id = sqlc.arg(user_id) AND client_id = sqlc.arg(client_id) AND state = 'approved'

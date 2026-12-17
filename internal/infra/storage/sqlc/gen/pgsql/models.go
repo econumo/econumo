@@ -535,6 +535,7 @@ type OauthAppInstall struct {
 	ApprovedByOperator   bool
 	RequestedPermissions *string
 	GrantedPermissions   *string
+	NotifyStatus         bool
 }
 
 type OauthAuthorizationCode struct {

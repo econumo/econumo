@@ -40,7 +40,7 @@ const app: AppDto = {
   id: '0193a1b2-0000-7000-8000-000000000001', name: 'Notes', description: '', logo: '', icon: 'note',
   origin: 'https://notes.example.test', page: '/', website: '', permissions: ['read', 'write', 'import'], granted: ['read', 'write', 'import'],
   launcherText: '', isGlobal: true, isInstalled: true, isApproved: true,
-  approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true }, hasNotifications: false, offline: false,
+  approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true, status: true }, hasNotifications: false, offline: false,
 }
 
 const ok = (data: unknown) => HttpResponse.json({ success: true, message: '', data })
@@ -1114,73 +1114,56 @@ describe('useResetApp', () => {
   })
 })
 
-describe('the notification switches chosen in a consent', () => {
+describe('a consent granting notifications', () => {
   const asks: AppDto['permissions'] = ['read', 'notifications']
   const granted: AppDto = { ...app, permissions: asks, granted: asks }
 
   function noFollowUp() {
     let calls = 0
-    server.use(http.post('*/api/v1/apps/set-app-notifications', () => {
+    server.use(http.post('*/api/v1/apps/set-app-permissions', () => {
       calls++
       return ok(granted)
     }))
     return () => calls
   }
 
-  test('approve carries the switches in its body, makes no second call, and fires the event of the switch left off', async () => {
+  test('approve sends no switches, makes no second call and fires no switch event', async () => {
     let approveBody: unknown
     server.use(http.post('*/api/v1/apps/approve-app', async ({ request }) => {
       approveBody = await request.json()
-      return ok({ ...granted, notificationSettings: { send: true, dot: false } })
+      return ok(granted)
     }))
     const followUps = noFollowUp()
     const { queryClient, wrapper } = makeWrapper()
     queryClient.setQueryData(['apps'], [{ ...granted, granted: ['read'], isApproved: false }])
     const { result } = renderHook(() => useAppApprove(), { wrapper })
-    result.current.mutate({ id: app.id, origin: app.origin, permissions: asks, grant: ['notifications'], notify: { send: true, dot: false } })
+    result.current.mutate({ id: app.id, origin: app.origin, permissions: asks, grant: ['notifications'] })
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
-    expect(approveBody).toEqual({ id: app.id, origin: app.origin, permissions: asks, grant: ['notifications'], notify: { send: true, dot: false } })
+    expect(approveBody).toEqual({ id: app.id, origin: app.origin, permissions: asks, grant: ['notifications'] })
     expect(followUps()).toBe(0)
-    expect(queryClient.getQueryData<AppDto[]>(['apps'])?.[0].notificationSettings).toEqual({ send: true, dot: false })
-    expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_NOTIFICATION_DOT_CHANGE, { enabled: false })
+    expect(queryClient.getQueryData<AppDto[]>(['apps'])?.[0].notificationSettings).toEqual({ send: true, dot: true, status: true })
     expect(trackEvent).not.toHaveBeenCalledWith(METRICS.APP_NOTIFICATION_SEND_CHANGE, expect.anything())
+    expect(trackEvent).not.toHaveBeenCalledWith(METRICS.APP_NOTIFICATION_DOT_CHANGE, expect.anything())
+    expect(trackEvent).not.toHaveBeenCalledWith(METRICS.APP_NOTIFICATION_STATUS_CHANGE, expect.anything())
     expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_APPROVE, { permissions: 'read notifications', global: true })
   })
 
-  test('approve with both switches on fires no switch event', async () => {
-    server.use(http.post('*/api/v1/apps/approve-app', () => ok(granted)))
-    const { wrapper } = makeWrapper()
-    const { result } = renderHook(() => useAppApprove(), { wrapper })
-    result.current.mutate({ id: app.id, origin: app.origin, permissions: asks, grant: ['notifications'], notify: { send: true, dot: true } })
-    await waitFor(() => expect(result.current.isSuccess).toBe(true))
-    expect(trackEvent).not.toHaveBeenCalledWith(METRICS.APP_NOTIFICATION_SEND_CHANGE, expect.anything())
-    expect(trackEvent).not.toHaveBeenCalledWith(METRICS.APP_NOTIFICATION_DOT_CHANGE, expect.anything())
-  })
-
-  test('approve whose answer does not grant notifications fires no switch event', async () => {
-    server.use(http.post('*/api/v1/apps/approve-app', () => ok({ ...granted, granted: ['read'], notificationSettings: { send: false, dot: true } })))
-    const { wrapper } = makeWrapper()
-    const { result } = renderHook(() => useAppApprove(), { wrapper })
-    result.current.mutate({ id: app.id, origin: app.origin, permissions: asks, grant: ['notifications'], notify: { send: false, dot: true } })
-    await waitFor(() => expect(result.current.isSuccess).toBe(true))
-    expect(trackEvent).not.toHaveBeenCalledWith(METRICS.APP_NOTIFICATION_SEND_CHANGE, expect.anything())
-  })
-
-  test('install carries the switches in its body, makes no second call, and fires the event of the switch left off', async () => {
+  test('install sends no switches, makes no second call and fires no switch event', async () => {
     let installBody: unknown
     server.use(http.post('*/api/v1/apps/install-app', async ({ request }) => {
       installBody = await request.json()
-      return ok({ ...granted, notificationSettings: { send: false, dot: true } })
+      return ok(granted)
     }))
     const followUps = noFollowUp()
     const { wrapper } = makeWrapper()
     const { result } = renderHook(() => useAppInstall(), { wrapper })
-    result.current.mutate({ url: app.origin, permissions: asks, grant: ['notifications'], notify: { send: false, dot: true } })
+    result.current.mutate({ url: app.origin, permissions: asks, grant: ['notifications'] })
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
-    expect(installBody).toEqual({ url: app.origin, permissions: asks, grant: ['notifications'], notify: { send: false, dot: true } })
+    expect(installBody).toEqual({ url: app.origin, permissions: asks, grant: ['notifications'] })
     expect(followUps()).toBe(0)
-    expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_NOTIFICATION_SEND_CHANGE, { enabled: false })
+    expect(trackEvent).not.toHaveBeenCalledWith(METRICS.APP_NOTIFICATION_SEND_CHANGE, expect.anything())
     expect(trackEvent).not.toHaveBeenCalledWith(METRICS.APP_NOTIFICATION_DOT_CHANGE, expect.anything())
+    expect(trackEvent).not.toHaveBeenCalledWith(METRICS.APP_NOTIFICATION_STATUS_CHANGE, expect.anything())
   })
 })
 
@@ -1198,13 +1181,13 @@ describe('useSetAppNotify', () => {
         const body = await request.json() as { permission: AppDto['permissions'][number]; on: boolean; notify?: AppDto['notificationSettings'] }
         calls.push({ url: 'set-app-permissions', body })
         const rest = stored.granted.filter((p) => p !== body.permission)
-        stored = { ...stored, granted: body.on ? [...rest, body.permission] : rest, notificationSettings: body.on ? body.notify ?? { send: true, dot: true } : stored.notificationSettings }
+        stored = { ...stored, granted: body.on ? [...rest, body.permission] : rest, notificationSettings: body.on ? body.notify ?? { send: true, dot: true, status: true } : stored.notificationSettings }
         return ok(stored)
       }),
       http.post('*/api/v1/apps/set-app-notifications', async ({ request }) => {
-        const body = await request.json() as { send: boolean; dot: boolean }
+        const body = await request.json() as { send: boolean; dot: boolean; status?: boolean }
         calls.push({ url: 'set-app-notifications', body })
-        stored = { ...stored, notificationSettings: { send: body.send, dot: body.dot } }
+        stored = { ...stored, notificationSettings: { send: body.send, dot: body.dot, status: body.status ?? true } }
         return ok(stored)
       }),
     )
@@ -1222,7 +1205,7 @@ describe('useSetAppNotify', () => {
   test('both off on a granted app withdraws the permission only, and fires the permission event', async () => {
     const calls = serverWith(granted)
     const { queryClient, invalidate, result } = setup(granted)
-    result.current.mutate({ id: app.id, permissions: asks, send: false, dot: false })
+    result.current.mutate({ id: app.id, permissions: asks, send: false, dot: false, status: false })
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(calls).toEqual([{ url: 'set-app-permissions', body: { id: app.id, permissions: asks, permission: 'notifications', on: false } }])
     expect(queryClient.getQueryData<AppDto[]>(['apps'])?.[0].granted).toEqual(['read'])
@@ -1233,7 +1216,7 @@ describe('useSetAppNotify', () => {
   test('both off on an app without the grant posts nothing', async () => {
     const calls = serverWith(notGranted)
     const { result } = setup(notGranted)
-    result.current.mutate({ id: app.id, permissions: asks, send: false, dot: false })
+    result.current.mutate({ id: app.id, permissions: asks, send: false, dot: false, status: false })
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(calls).toEqual([])
     expect(trackEvent).not.toHaveBeenCalled()
@@ -1242,35 +1225,66 @@ describe('useSetAppNotify', () => {
   test('one switch on an app without the grant is one set-app-permissions carrying the switches, and fires only the permission event', async () => {
     const calls = serverWith(notGranted)
     const { queryClient, result } = setup(notGranted)
-    result.current.mutate({ id: app.id, permissions: asks, send: true, dot: false })
+    result.current.mutate({ id: app.id, permissions: asks, send: true, dot: false, status: true })
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(calls).toEqual([
-      { url: 'set-app-permissions', body: { id: app.id, permissions: asks, permission: 'notifications', on: true, notify: { send: true, dot: false } } },
+      { url: 'set-app-permissions', body: { id: app.id, permissions: asks, permission: 'notifications', on: true, notify: { send: true, dot: false, status: true } } },
     ])
     const cached = queryClient.getQueryData<AppDto[]>(['apps'])?.[0]
     expect(cached?.granted).toEqual(asks)
-    expect(cached?.notificationSettings).toEqual({ send: true, dot: false })
+    expect(cached?.notificationSettings).toEqual({ send: true, dot: false, status: true })
     expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_PERMISSIONS_SET, { permission: 'notifications', on: true, global: true }]])
   })
 
   test('both on an app without the grant is one set-app-permissions carrying both on', async () => {
     const calls = serverWith(notGranted)
     const { result } = setup(notGranted)
-    result.current.mutate({ id: app.id, permissions: asks, send: true, dot: true })
+    result.current.mutate({ id: app.id, permissions: asks, send: true, dot: true, status: true })
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(calls).toEqual([
-      { url: 'set-app-permissions', body: { id: app.id, permissions: asks, permission: 'notifications', on: true, notify: { send: true, dot: true } } },
+      { url: 'set-app-permissions', body: { id: app.id, permissions: asks, permission: 'notifications', on: true, notify: { send: true, dot: true, status: true } } },
     ])
   })
 
   test('a granted app posts one set-app-permissions carrying the switches, and fires only the event of the one that changed', async () => {
     const calls = serverWith(granted)
     const { queryClient, result } = setup(granted)
-    result.current.mutate({ id: app.id, permissions: asks, send: true, dot: false })
+    result.current.mutate({ id: app.id, permissions: asks, send: true, dot: false, status: true })
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
-    expect(calls).toEqual([{ url: 'set-app-permissions', body: { id: app.id, permissions: asks, permission: 'notifications', on: true, notify: { send: true, dot: false } } }])
-    expect(queryClient.getQueryData<AppDto[]>(['apps'])?.[0].notificationSettings).toEqual({ send: true, dot: false })
+    expect(calls).toEqual([{ url: 'set-app-permissions', body: { id: app.id, permissions: asks, permission: 'notifications', on: true, notify: { send: true, dot: false, status: true } } }])
+    expect(queryClient.getQueryData<AppDto[]>(['apps'])?.[0].notificationSettings).toEqual({ send: true, dot: false, status: true })
     expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_NOTIFICATION_DOT_CHANGE, { enabled: false }]])
+  })
+
+  test('Status text off on a granted app keeps the grant, sends the triple and fires only the status event', async () => {
+    const calls = serverWith(granted)
+    const { queryClient, result } = setup(granted)
+    result.current.mutate({ id: app.id, permissions: asks, send: true, dot: true, status: false })
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(calls).toEqual([{ url: 'set-app-permissions', body: { id: app.id, permissions: asks, permission: 'notifications', on: true, notify: { send: true, dot: true, status: false } } }])
+    const cached = queryClient.getQueryData<AppDto[]>(['apps'])?.[0]
+    expect(cached?.granted).toEqual(asks)
+    expect(cached?.notificationSettings).toEqual({ send: true, dot: true, status: false })
+    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_NOTIFICATION_STATUS_CHANGE, { enabled: false }]])
+  })
+
+  test('Status text back on fires the status event enabled', async () => {
+    const quiet: AppDto = { ...granted, notificationSettings: { send: true, dot: true, status: false } }
+    serverWith(quiet)
+    const { result } = setup(quiet)
+    result.current.mutate({ id: app.id, permissions: asks, send: true, dot: true, status: true })
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_NOTIFICATION_STATUS_CHANGE, { enabled: true }]])
+  })
+
+  test('Status text alone on an app without the grant is a grant carrying it', async () => {
+    const calls = serverWith(notGranted)
+    const { queryClient, result } = setup(notGranted)
+    result.current.mutate({ id: app.id, permissions: asks, send: false, dot: false, status: true })
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(calls).toEqual([{ url: 'set-app-permissions', body: { id: app.id, permissions: asks, permission: 'notifications', on: true, notify: { send: false, dot: false, status: true } } }])
+    expect(queryClient.getQueryData<AppDto[]>(['apps'])?.[0].granted).toEqual(asks)
+    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_PERMISSIONS_SET, { permission: 'notifications', on: true, global: true }]])
   })
 
   test('a failed grant ends in an error that toasts nothing, fires nothing and refetches the list', async () => {
@@ -1278,7 +1292,7 @@ describe('useSetAppNotify', () => {
     try {
       server.use(http.post('*/api/v1/apps/set-app-permissions', () => HttpResponse.json({ success: false, message: 'x', code: 500, exceptionType: 'x' }, { status: 500 })))
       const { invalidate, result } = setup(notGranted)
-      result.current.mutate({ id: app.id, permissions: asks, send: false, dot: true })
+      result.current.mutate({ id: app.id, permissions: asks, send: false, dot: true, status: true })
       await waitFor(() => expect(result.current.isError).toBe(true))
       expect(invalidate).toHaveBeenCalledWith({ queryKey: ['apps'] })
       expect(trackEvent).not.toHaveBeenCalled()
@@ -1292,18 +1306,18 @@ describe('useSetAppNotify', () => {
   test('cached as granted but withdrawn on another device, a switch is still one grant with the switches, and they stick', async () => {
     const calls = serverWith(notGranted)
     const { queryClient, result } = setup(granted)
-    result.current.mutate({ id: app.id, permissions: asks, send: false, dot: true })
+    result.current.mutate({ id: app.id, permissions: asks, send: false, dot: true, status: true })
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
-    expect(calls).toEqual([{ url: 'set-app-permissions', body: { id: app.id, permissions: asks, permission: 'notifications', on: true, notify: { send: false, dot: true } } }])
+    expect(calls).toEqual([{ url: 'set-app-permissions', body: { id: app.id, permissions: asks, permission: 'notifications', on: true, notify: { send: false, dot: true, status: true } } }])
     const cached = queryClient.getQueryData<AppDto[]>(['apps'])?.[0]
     expect(cached?.granted).toEqual(asks)
-    expect(cached?.notificationSettings).toEqual({ send: false, dot: true })
+    expect(cached?.notificationSettings).toEqual({ send: false, dot: true, status: true })
   })
 
   test('an app missing from the cached list is an error, with nothing posted', async () => {
     const calls = serverWith(granted)
     const { result } = setup(userApp)
-    result.current.mutate({ id: app.id, permissions: asks, send: true, dot: false })
+    result.current.mutate({ id: app.id, permissions: asks, send: true, dot: false, status: true })
     await waitFor(() => expect(result.current.isError).toBe(true))
     expect(calls).toEqual([])
   })

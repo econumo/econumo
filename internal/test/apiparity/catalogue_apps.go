@@ -152,15 +152,21 @@ func init() {
 		}
 	}})
 
-	// The two switches: dot off hides the dot, both off withdraws the
-	// permission and deletes the stored notice, and a grant with a choice of
-	// switches stores them with it.
+	// The switches: Status text off hides the launcher text, dot off hides the
+	// dot, every switch off withdraws the permission and deletes the stored
+	// notice, and a grant with a choice of switches stores them with it.
 	register(Scenario{Name: "apps_notification_switches", Calls: func() []Call {
+		// Status text goes off only with both others.
 		set := func(send, dot bool) map[string]any {
-			return map[string]any{"id": AppAlertsClientID, "send": send, "dot": dot}
+			return map[string]any{"id": AppAlertsClientID, "send": send, "dot": dot, "status": send || dot}
 		}
 		return []Call{
 			{Label: "get-app-list", Method: "GET", Path: apps + "get-app-list", Auth: "owner", Setup: seedAlertsNotice},
+			{Label: "set-app-launcher", Method: "POST", Path: apps + "set-app-launcher", Auth: "appnotify", Body: map[string]any{"text": "2 waiting"}},
+			{Label: "get-app-list-launcher", Method: "GET", Path: apps + "get-app-list", Auth: "owner"},
+			{Label: "set-app-notifications-status-off", Method: "POST", Path: apps + "set-app-notifications", Auth: "owner",
+				Body: map[string]any{"id": AppAlertsClientID, "send": true, "dot": true, "status": false}},
+			{Label: "get-app-list-status-off", Method: "GET", Path: apps + "get-app-list", Auth: "owner"},
 			{Label: "set-app-notifications-dot-off", Method: "POST", Path: apps + "set-app-notifications", Auth: "owner", Body: set(true, false)},
 			{Label: "get-app-list-dot-off", Method: "GET", Path: apps + "get-app-list", Auth: "owner"},
 			{Label: "set-app-notifications-both-off", Method: "POST", Path: apps + "set-app-notifications", Auth: "owner", Body: set(false, false)},

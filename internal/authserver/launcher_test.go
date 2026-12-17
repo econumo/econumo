@@ -13,6 +13,18 @@ import (
 
 func launcherText(t *testing.T, a appsFixture, id vo.Id) string {
 	t.Helper()
+	in, err := a.s.repo.GetInstall(ctx, a.user, id)
+	if isNotFound(err) {
+		return ""
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return in.LauncherText
+}
+
+func listedLauncherText(t *testing.T, a appsFixture, id vo.Id) string {
+	t.Helper()
 	views, err := a.s.ListUserApps(ctx, a.user, session)
 	if err != nil {
 		t.Fatal(err)
@@ -43,8 +55,35 @@ func TestSetAppLauncher_StoresCleanText(t *testing.T) {
 	if err != nil || in.LauncherText != "Dinner tonight" {
 		t.Fatalf("%+v %v", in, err)
 	}
-	if got := launcherText(t, a, notes); got != "Dinner tonight" {
-		t.Fatalf("listed %q", got)
+	if got := listedLauncherText(t, a, notes); got != "" {
+		t.Fatalf("listed without notifications: %q", got)
+	}
+}
+
+func TestLauncherText_ShowsUnderNotificationsWithStatusText(t *testing.T) {
+	n := newNotifyFixture(t)
+	if _, err := n.s.SetAppLauncher(ctx, n.user, n.alerts, n.token, model.SetAppLauncherRequest{Text: "3 left"}); err != nil {
+		t.Fatal(err)
+	}
+	steps := []struct {
+		name string
+		set  func()
+		want string
+	}{
+		{"every switch on", func() {}, "3 left"},
+		{"Status text off", func() { n.setSwitches3(t, true, true, false) }, ""},
+		{"Status text on", func() { n.setSwitches3(t, false, false, true) }, "3 left"},
+		{"notifications withdrawn", func() { n.setNotifications(t, false) }, ""},
+		{"notifications allowed again", func() { n.setNotifications(t, true) }, "3 left"},
+	}
+	for _, st := range steps {
+		st.set()
+		if got := listedLauncherText(t, n.appsFixture, n.alerts); got != st.want {
+			t.Fatalf("%s: listed %q, want %q", st.name, got, st.want)
+		}
+		if got := launcherText(t, n.appsFixture, n.alerts); got != "3 left" {
+			t.Fatalf("%s: stored %q", st.name, got)
+		}
 	}
 }
 

@@ -33,7 +33,7 @@ func TestApproveApp_StoresTheNotifyChoiceWithTheGrant(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if v.NotificationSettings != (model.AppNotificationSettings{Send: c.Send, Dot: c.Dot}) {
+		if v.NotificationSettings != (model.AppNotificationSettings{Send: c.Send, Dot: c.Dot, Status: true}) {
 			t.Fatalf("%+v: view %+v", c, v.NotificationSettings)
 		}
 		wantSwitches(t, a.s, a.user, alerts, c.Send, c.Dot)
@@ -105,7 +105,7 @@ func TestSetAppPermissions_GrantStoresTheNotifyChoice(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v.NotificationSettings != (model.AppNotificationSettings{Send: false, Dot: true}) {
+	if v.NotificationSettings != (model.AppNotificationSettings{Send: false, Dot: true, Status: true}) {
 		t.Fatalf("view %+v", v.NotificationSettings)
 	}
 	wantSwitches(t, n.s, n.user, n.alerts, false, true)
@@ -139,5 +139,71 @@ func TestApproveApp_RepeatAppliesTheNotifyChoice(t *testing.T) {
 	wantSwitches(t, n.s, n.user, n.alerts, false, true)
 	if in := mustInstall(t, n.s, n.user, n.alerts); !in.ApprovalID.Equal(*approval) {
 		t.Fatal("a repeated consent minted a new approval")
+	}
+}
+
+func TestNotifyChoice_Status(t *testing.T) {
+	n := newNotifyFixture(t)
+	off, on := false, true
+	req := alertsSwitch(n.alerts, true)
+
+	// Only Status text changes on a granted app: still stored.
+	req.Notify = &model.AppNotifyChoice{Send: true, Dot: true, Status: &off}
+	v, err := n.s.SetAppPermissions(ctx, n.user, session, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (model.AppNotificationSettings{Send: true, Dot: true}); v.NotificationSettings != want {
+		t.Fatalf("status off: view %+v", v.NotificationSettings)
+	}
+
+	// A choice without status keeps the stored one.
+	req.Notify = &model.AppNotifyChoice{Send: false, Dot: true}
+	if _, err := n.s.SetAppPermissions(ctx, n.user, session, req); err != nil {
+		t.Fatal(err)
+	}
+	if in := mustInstall(t, n.s, n.user, n.alerts); in.NotifyStatus || in.NotifySend || !in.NotifyDot {
+		t.Fatalf("status absent: stored %+v", in)
+	}
+
+	// Status text alone is a grant; nothing on at all is refused.
+	only := &model.AppNotifyChoice{Status: &on}
+	if err := model.AppNotifyFieldError(only); err != nil {
+		t.Fatalf("status only: %v", err)
+	}
+	if err := model.AppNotifyFieldError(&model.AppNotifyChoice{Status: &off}); !isNotifyChoiceRefusal(err) {
+		t.Fatalf("every switch off: %v", err)
+	}
+	n.setNotifications(t, false)
+	req.Notify = only
+	if v, err = n.s.SetAppPermissions(ctx, n.user, session, req); err != nil {
+		t.Fatal(err)
+	}
+	if want := (model.AppNotificationSettings{Status: true}); v.NotificationSettings != want || !slices.Contains(v.Granted, "notifications") {
+		t.Fatalf("status only grant: view %+v %v", v.NotificationSettings, v.Granted)
+	}
+}
+
+func TestSetAppNotifySwitches_StatusAbsentKeepsIt(t *testing.T) {
+	n := newNotifyFixture(t)
+	n.setSwitches3(t, true, true, false)
+	send, dot := false, true
+	v, err := n.s.SetAppNotifySwitches(ctx, n.user, session, model.SetAppNotificationsRequest{ID: n.alerts.String(), Send: &send, Dot: &dot})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (model.AppNotificationSettings{Dot: true}); v.NotificationSettings != want {
+		t.Fatalf("view %+v", v.NotificationSettings)
+	}
+
+	// Both off without status: off too, so the permission is withdrawn.
+	n.setSwitches3(t, true, true, true)
+	dot = false
+	v, err = n.s.SetAppNotifySwitches(ctx, n.user, session, model.SetAppNotificationsRequest{ID: n.alerts.String(), Send: &send, Dot: &dot})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(v.Granted, "notifications") || v.NotificationSettings != (model.AppNotificationSettings{}) {
+		t.Fatalf("both off without status: %+v %v", v.NotificationSettings, v.Granted)
 	}
 }

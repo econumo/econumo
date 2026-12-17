@@ -1,7 +1,7 @@
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
-import { isOptionalPermission, orderedPermissions, type AppNotificationSettingsDto, type AppPermission } from '@/api/dto/apps'
+import { isOptionalPermission, orderedPermissions, type AppPermission } from '@/api/dto/apps'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 
@@ -32,46 +32,23 @@ interface AppAccessListProps {
   granted?: readonly AppPermission[]
   // Given, an optional permission's row carries a switch.
   onToggle?: (permission: AppPermission, on: boolean) => void
-  // The notifications permission shows as two switches, Send and Dot: it is
-  // granted while either is on.
-  notify?: AppNotificationSettingsDto
-  onNotifyToggle?: (change: Partial<AppNotificationSettingsDto>) => void
   switchesDisabled?: boolean
-}
-
-interface AccessRow {
-  key: string
-  title: string
-  hint: string
-  // Absent: a row without a switch.
-  checked?: boolean
-  onChange?: (on: boolean) => void
 }
 
 // What an app may do: what it asks for in its consent, what it asks for and was
 // granted in its settings.
-export function AppAccessList({ permissions, granted = [], onToggle, notify, onNotifyToggle, switchesDisabled }: AppAccessListProps) {
+export function AppAccessList({ permissions, granted = [], onToggle, switchesDisabled }: AppAccessListProps) {
   const { t } = useTranslation()
   const labelId = useId()
   const rowId = useId()
-  const rows = orderedPermissions(permissions).flatMap((permission): AccessRow[] => {
+  const rows = orderedPermissions(permissions).map((permission) => {
     const { title, hint } = permissionText(t, permission)
-    if (permission === 'notifications') {
-      const switchable = onNotifyToggle !== undefined && notify !== undefined
-      return [
-        { key: 'notifications', title, hint, checked: switchable ? notify.send : undefined, onChange: switchable ? (on) => onNotifyToggle({ send: on }) : undefined },
-        {
-          key: 'notifications-dot', title: t('apps.permission.dot'), hint: t('apps.permission.dotHint'),
-          checked: switchable ? notify.dot : undefined, onChange: switchable ? (on) => onNotifyToggle({ dot: on }) : undefined,
-        },
-      ]
-    }
     const switchable = onToggle !== undefined && isOptionalPermission(permission)
-    return [{
+    return {
       key: permission, title, hint,
       checked: switchable ? granted.includes(permission) : undefined,
-      onChange: switchable ? (on) => onToggle(permission, on) : undefined,
-    }]
+      onChange: switchable ? (on: boolean) => onToggle(permission, on) : undefined,
+    }
   })
 
   return (

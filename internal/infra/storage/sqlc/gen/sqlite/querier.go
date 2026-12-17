@@ -986,7 +986,7 @@ type Querier interface {
 	SetImportAccountLinkPendingCheckedAt(ctx context.Context, arg SetImportAccountLinkPendingCheckedAtParams) error
 	SetImportSourcePendingEnabled(ctx context.Context, arg SetImportSourcePendingEnabledParams) error
 	// Changes what an approval grants without a new approval. A since is given
-	// only when notifications are added: both switches go on, Send bounded by it.
+	// only when notifications are added: every switch goes on, Send bounded by it.
 	SetOAuthAppGrantedPermissions(ctx context.Context, arg SetOAuthAppGrantedPermissionsParams) (int64, error)
 	SetOAuthAppInstallUninstalled(ctx context.Context, arg SetOAuthAppInstallUninstalledParams) error
 	SetOAuthAppLauncherText(ctx context.Context, arg SetOAuthAppLauncherTextParams) (int64, error)
@@ -1068,7 +1068,7 @@ type Querier interface {
 	UpsertAccountOption(ctx context.Context, arg UpsertAccountOptionParams) error
 	// Re-approving under the same approval id keeps the app's launcher text and
 	// notification switches; a new approval starts without a launcher text, with
-	// both switches on and Send bounded by the given time.
+	// every switch on and Send bounded by the given time.
 	UpsertApprovedOAuthAppInstall(ctx context.Context, arg UpsertApprovedOAuthAppInstallParams) error
 	UpsertBudget(ctx context.Context, arg UpsertBudgetParams) error
 	UpsertBudgetAccess(ctx context.Context, arg UpsertBudgetAccessParams) error

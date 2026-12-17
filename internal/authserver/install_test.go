@@ -224,7 +224,7 @@ func TestListUserApps_LocalizedOrderedAndUninstalledListed(t *testing.T) {
 		t.Fatalf("logo %q", n.Logo)
 	}
 	cal := views[0]
-	if cal.Name != "Calendar" || cal.IsGlobal || !cal.IsInstalled || !cal.IsApproved || cal.LauncherText != "3 due" {
+	if cal.Name != "Calendar" || cal.IsGlobal || !cal.IsInstalled || !cal.IsApproved || cal.LauncherText != "" {
 		t.Fatalf("calendar %+v", cal)
 	}
 	if o := views[2]; o.IsInstalled || o.IsApproved {

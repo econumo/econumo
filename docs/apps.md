@@ -104,7 +104,7 @@ them in one step.
 | `users` | see only the user's profile and the people they are connected with: no accounts, transactions or budgets | required when listed |
 | `write` | add, change, move and delete transactions, and add, change and delete budget comments | required when listed |
 | `import` | import data: a CSV import (`transaction/import-transaction-list`), importing or retrying a queued bank transaction (`import/import-queued-event`, `import/retry-event`) and importing a deleted one again (`import/reimport-link`) | required when listed |
-| `notifications` | send the user notifications (see [Notifications](#notifications)) | optional |
+| `notifications` | send the user notifications and show launcher text (see [Notifications](#notifications) and [Launcher text](#launcher-text)) | optional |
 | `ai` | ask the server's AI model, with whatever the app sends it (see [AI](#ai)) | optional; official apps only |
 
 - Every manifest lists `read` or `users`. An app that only needs to know who the user is and
@@ -409,7 +409,9 @@ the app-only routes (the notification, AI and launcher routes below), each with 
 - `ai`: `apps/ask-ai` and `apps/make-ai-decision`. Any app token is let through to them;
   one whose user has not granted `ai`, or of an app that is not official, gets a coded
   refusal (see [AI](#ai)).
-- No permission: `POST /api/v1/apps/set-app-launcher`, which every app token reaches.
+- No permission: `POST /api/v1/apps/set-app-launcher`, which every app token reaches. The
+  text it stores shows only while the user allows notifications (see
+  [Launcher text](#launcher-text)).
 - The routes that write accounts, folders, budgets, envelopes, limits, categories, tags,
   payees, labels, currencies, debts, recurring payments, settings, import rules or
   suggestions, or skip and discard queued events, are closed to every app. So are sign-in,
@@ -450,7 +452,11 @@ the app-only routes (the notification, AI and launcher routes below), each with 
 
 ## Launcher text
 
-Text under the app's sidebar entry, at most 40 characters of plain text:
+Text under the app's sidebar entry, at most 40 characters of plain text. It shows only
+while the user has granted `notifications` and keeps **Status text** on under it in the
+app's settings popup; list `notifications` in the manifest to show it at all. Hidden text is
+still stored and accepted, and nothing tells the app it is hidden: it shows again when the
+user turns Status text or notifications back on.
 
 - `POST {issuer}/api/v1/apps/set-app-launcher` with `{"text": "3 due"}` and the app's
   own token (no permission needed): stored for this user and app and shown on every device.
@@ -475,7 +481,7 @@ An app whose manifest lists the `notifications` permission, and whose user grant
 show the user short notices: in the Inbox's Apps section, as a dot on its launcher, and in
 the user's external channels (Telegram, web push), always attributed to the app.
 
-`notifications` is optional: it starts switched on on the approval screen, and the user can switch it on or off at any time in the app's settings popup. Check
+`notifications` is optional: it starts switched on on the approval screen, and the user can switch it on or off at any time in the app's settings popup, as **Allow notifications**. Check
 `init.permissions` before offering anything that depends on it.
 
 ### Sending and clearing
@@ -555,17 +561,18 @@ the key.
 
 ### Delivery
 
-- The user sees `notifications` as two switches, on the consent and in the app's settings
-  popup: **Send you notifications** and **Show a dot on the icon**, both on by default.
-  `notifications` is granted while either is on; turning the last one off withdraws it.
-  With Send off your notices stay out of the Inbox and are not sent externally, but still
-  light the dot. With the dot off there is no dot.
+- The consent shows `notifications` as one switch, **Send you notifications**. The app's
+  settings popup shows it as **Allow notifications** and, while that is on, three switches
+  under it, all on by default: **Alerts**, **Badge** and **Status text** (your
+  [launcher text](#launcher-text)). `notifications` is granted while any of them is on;
+  turning the last one off withdraws it. With Alerts off your notices stay out of the Inbox
+  and are not sent externally, but still light the dot. With Badge off there is no dot.
 - The dot shows while the user has an active notice from you and a live connection of your
   app.
 - One notice goes to each of the user's connected destinations (their Telegram chat, each
   push device) at most once, only within the user's notification hours, and never later
   than 24 hours after it was first sent, nor after its expiry.
-- A notice sent while Send was off, or before the user turned it back on, is never delivered
+- A notice sent while Alerts was off, or before the user turned it back on, is never delivered
   externally later, even when it was already on its way.
 - The external message starts with Econumo's line "App: <your app's name>", then your text,
   then a link that opens your app in Econumo at `path`. Econumo sends no markup, but Telegram

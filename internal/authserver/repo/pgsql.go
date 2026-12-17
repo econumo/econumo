@@ -256,6 +256,7 @@ func pgVisibleAppRow(r pgsqlgen.ListVisibleOAuthAppsRow) visibleAppRow {
 		InstallApprovedAt: r.InstallApprovedAt, InstallLauncherText: r.InstallLauncherText,
 		InstallCreatedAt: r.InstallCreatedAt, InstallUpdatedAt: r.InstallUpdatedAt,
 		InstallNotifySend: nullBool(r.InstallNotifySend), InstallNotifyDot: nullBool(r.InstallNotifyDot),
+		InstallNotifyStatus:    nullBool(r.InstallNotifyStatus),
 		InstallNotifySendSince: r.InstallNotifySendSince, AppPreinstallOrigin: r.AppPreinstallOrigin,
 		AppPreinstallRequested: r.AppPreinstallRequested, AppPreinstallGranted: r.AppPreinstallGranted,
 		AppPreinstalledAt: r.AppPreinstalledAt, InstallApprovedByOperator: nullBool(r.InstallApprovedByOperator),
@@ -347,6 +348,6 @@ func (pgsqlQuerier) SetOAuthAppGrantedPermissions(ctx context.Context, db backen
 
 func (pgsqlQuerier) SetOAuthAppNotifySwitches(ctx context.Context, db backend.DBTX, p notifySwitchesParams) (int64, error) {
 	return pgsqlgen.New(db).SetOAuthAppNotifySwitches(ctx, pgsqlgen.SetOAuthAppNotifySwitchesParams{
-		Send: p.Send, Since: *p.Since, Dot: p.Dot, Now: p.Now, UserID: p.UserID, ClientID: p.ClientID,
+		Send: p.Send, Since: *p.Since, Dot: p.Dot, Status: p.Status, Now: p.Now, UserID: p.UserID, ClientID: p.ClientID,
 	})
 }

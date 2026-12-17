@@ -1068,15 +1068,16 @@ func TestInstall_NotifySwitches(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	check := func(step string, send, dot bool, since *time.Time) {
+	check := func(step string, send, dot, status bool, since *time.Time) {
 		t.Helper()
 		got, err := e.r.GetInstall(e.ctx, user, client)
 		if err != nil {
 			t.Fatalf("%s: %v", step, err)
 		}
 		sinceOK := (since == nil) == (got.NotifySendSince == nil) && (since == nil || got.NotifySendSince.Equal(*since))
-		if got.NotifySend != send || got.NotifyDot != dot || !sinceOK {
-			t.Fatalf("%s: send=%v dot=%v since=%v, want %v %v %v", step, got.NotifySend, got.NotifyDot, got.NotifySendSince, send, dot, since)
+		if got.NotifySend != send || got.NotifyDot != dot || got.NotifyStatus != status || !sinceOK {
+			t.Fatalf("%s: send=%v dot=%v status=%v since=%v, want %v %v %v %v", step, got.NotifySend, got.NotifyDot, got.NotifyStatus,
+				got.NotifySendSince, send, dot, status, since)
 		}
 		list, err := e.r.ListVisibleApps(e.ctx, user)
 		if err != nil || len(list) != 1 || list[0].Install == nil {
@@ -1086,9 +1087,9 @@ func TestInstall_NotifySwitches(t *testing.T) {
 			t.Fatalf("%s: ListVisibleApps install = %+v, GetInstall = %+v", step, l, got)
 		}
 	}
-	switches := func(send, dot bool, since time.Time) int64 {
+	switches := func(send, dot, status bool, since time.Time) int64 {
 		t.Helper()
-		n, err := e.r.SetNotifySwitches(e.ctx, user, client, send, dot, since, e.now)
+		n, err := e.r.SetNotifySwitches(e.ctx, user, client, model.AppNotificationSettings{Send: send, Dot: dot, Status: status}, since, e.now)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1098,41 +1099,41 @@ func TestInstall_NotifySwitches(t *testing.T) {
 	t0 := e.now
 	a, b := vo.NewId(), vo.NewId()
 	upsert(a, t0.Add(700*time.Millisecond), t0)
-	check("new approval", true, true, &t0)
+	check("new approval", true, true, true, &t0)
 
 	t1 := t0.Add(time.Minute)
-	if n := switches(false, true, t1); n != 1 {
+	if n := switches(false, true, true, t1); n != 1 {
 		t.Fatalf("Send off = %d rows", n)
 	}
-	check("Send off", false, true, &t0)
+	check("Send off", false, true, true, &t0)
 
 	t2 := t0.Add(2 * time.Minute)
-	switches(true, true, t2)
-	check("Send on again", true, true, &t2)
+	switches(true, true, true, t2)
+	check("Send on again", true, true, true, &t2)
 
 	t3 := t0.Add(3 * time.Minute)
-	switches(true, false, t3)
-	check("Dot changed with Send on", true, false, &t2)
+	switches(true, false, false, t3)
+	check("Dot and Status changed with Send on", true, false, false, &t2)
 
 	upsert(a, t0.Add(4*time.Minute), t0.Add(4*time.Minute))
-	check("same approval again", true, false, &t2)
+	check("same approval again", true, false, false, &t2)
 
 	t4 := t0.Add(5 * time.Minute)
 	upsert(b, t4, t4)
-	check("new approval id", true, true, &t4)
+	check("new approval id", true, true, true, &t4)
 
-	switches(false, false, t4)
+	switches(false, false, false, t4)
 	if err := e.r.SetInstallUninstalled(e.ctx, user, client, e.now); err != nil {
 		t.Fatal(err)
 	}
 	got, err := e.r.GetInstall(e.ctx, user, client)
-	if err != nil || got.State != model.AppInstallUninstalled || !got.NotifySend || !got.NotifyDot || got.NotifySendSince != nil {
+	if err != nil || got.State != model.AppInstallUninstalled || !got.NotifySend || !got.NotifyDot || !got.NotifyStatus || got.NotifySendSince != nil {
 		t.Fatalf("uninstalled mark = %+v %v", got, err)
 	}
-	if n := switches(true, true, t4); n != 0 {
+	if n := switches(true, true, true, t4); n != 0 {
 		t.Fatalf("switches on an uninstalled mark = %d rows, want 0", n)
 	}
-	check("uninstalled", true, true, nil)
+	check("uninstalled", true, true, true, nil)
 }
 
 func TestInstall_SetGrantedPermissions(t *testing.T) {
@@ -1147,7 +1148,7 @@ func TestInstall_SetGrantedPermissions(t *testing.T) {
 		CreatedAt: e.now, UpdatedAt: e.now}); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := e.r.SetNotifySwitches(e.ctx, user, client, false, false, t0, e.now); err != nil || n != 1 {
+	if n, err := e.r.SetNotifySwitches(e.ctx, user, client, model.AppNotificationSettings{}, t0, e.now); err != nil || n != 1 {
 		t.Fatalf("switches off = %d %v", n, err)
 	}
 	check := func(step string, granted model.PermissionSet, send, dot bool, since time.Time) {
@@ -1156,7 +1157,7 @@ func TestInstall_SetGrantedPermissions(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", step, err)
 		}
-		if got.Granted != granted || got.NotifySend != send || got.NotifyDot != dot || got.NotifySendSince == nil ||
+		if got.Granted != granted || got.NotifySend != send || got.NotifyDot != dot || got.NotifyStatus != dot || got.NotifySendSince == nil ||
 			!got.NotifySendSince.Equal(since) || !got.ApprovalID.Equal(approval) {
 			t.Fatalf("%s: %+v since %v, want %q %v %v %v", step, got, got.NotifySendSince, granted, send, dot, since)
 		}

@@ -98,6 +98,7 @@ export const METRICS = {
   APP_SETTINGS_VIEW: 'appAppSettingsView',
   APP_NOTIFICATION_SEND_CHANGE: 'appAppNotificationSendChanged',
   APP_NOTIFICATION_DOT_CHANGE: 'appAppNotificationDotChanged',
+  APP_NOTIFICATION_STATUS_CHANGE: 'appAppNotificationStatusChanged',
   APP_NOTIFICATION_OPEN: 'appAppNotificationOpened',
   APP_NOTIFICATION_DISMISS: 'appAppNotificationDismissed',
   APP_PERMISSIONS_SET: 'appAppPermissionsSet',

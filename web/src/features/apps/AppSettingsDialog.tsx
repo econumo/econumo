@@ -8,6 +8,7 @@ import { useOnline } from '@/hooks/useOnline'
 import { isAnsweredByApiClient } from '@/lib/apiError'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { AppAccessList } from './AppAccessList'
+import { AppNotificationsSection } from './AppNotificationsSection'
 import { AppAddress, AppIdentity } from './AppIdentity'
 import { AppViewBody } from './AppViewBody'
 import type { ResetResult } from './codeReset'
@@ -130,8 +131,9 @@ function AppSettingsBody({ app, approved, usable, save, notifySave }: {
     : [...saved.filter((p) => p !== changing.permission), ...(changing.on ? [changing.permission] : [])]
   const notifyChanging = notifySave.isPending && notifySave.variables.id === app.id ? notifySave.variables : undefined
   const notify: AppNotificationSettingsDto = notifyChanging !== undefined
-    ? { send: notifyChanging.send, dot: notifyChanging.dot }
-    : saved.includes('notifications') ? appNotificationSettings(app) : { send: false, dot: false }
+    ? { send: notifyChanging.send, dot: notifyChanging.dot, status: notifyChanging.status }
+    : saved.includes('notifications') ? appNotificationSettings(app) : { send: false, dot: false, status: false }
+  const notifyAllowed = notify.send || notify.dot || notify.status
   const busy = save.isPending || notifySave.isPending
   const onToggle = (permission: AppPermission, on: boolean) => {
     if (!online || busy) {
@@ -141,14 +143,14 @@ function AppSettingsBody({ app, approved, usable, save, notifySave }: {
     notifySave.reset()
     save.mutate({ id: app.id, permissions, permission, on })
   }
-  // The switch not touched keeps what the screen shows.
-  const onNotifyToggle = (change: Partial<AppNotificationSettingsDto>) => {
+  const onNotifyChange = (next: AppNotificationSettingsDto) => {
     if (!online || busy) {
       return
     }
     save.reset()
-    notifySave.mutate({ id: app.id, permissions, ...notify, ...change })
+    notifySave.mutate({ id: app.id, permissions, ...next })
   }
+  const disabled = !online || !usable || busy
   const failed = (save.isError && !isAnsweredByApiClient(save.error)) || (notifySave.isError && !isAnsweredByApiClient(notifySave.error))
   return (
     <>
@@ -156,13 +158,14 @@ function AppSettingsBody({ app, approved, usable, save, notifySave }: {
       {/* An approved app's permissions equal its approved snapshot: the server calls it approved only then. */}
       {approved && (
         <AppAccessList
-          permissions={permissions}
+          permissions={permissions.filter((p) => p !== 'notifications')}
           granted={granted}
           onToggle={onToggle}
-          notify={notify}
-          onNotifyToggle={onNotifyToggle}
-          switchesDisabled={!online || !usable || busy}
+          switchesDisabled={disabled}
         />
+      )}
+      {approved && permissions.includes('notifications') && (
+        <AppNotificationsSection allowed={notifyAllowed} notify={notify} onChange={onNotifyChange} disabled={disabled} />
       )}
       {approved && failed && (
         <p role="alert" className="px-1 text-xs text-destructive">{t('apps.permission.saveFailed')}</p>

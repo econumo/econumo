@@ -3662,12 +3662,20 @@
       "importHint": "It will be able to import files and bank transactions. An import can add accounts, categories, payees, tags and labels.",
       "notifications": "Send you notifications",
       "notificationsHint": "Notifications from this app reach you the same way as Econumo's own.",
-      "dot": "Show a dot on the icon",
-      "dotHint": "The dot stays while the app has notifications waiting.",
       "ai": "Use AI with your data",
       "aiHint": "It will be able to send your data, including amounts and transaction descriptions, to the AI provider.",
       "optional": "Optional",
       "saveFailed": "Couldn't save. Try again."
+    },
+    "notify": {
+      "title": "Notifications",
+      "allow": "Allow notifications",
+      "alerts": "Alerts",
+      "alertsHint": "Reach you the same way as Econumo's own notifications.",
+      "badge": "Badge",
+      "badgeHint": "A dot on the app's icon while it has notifications waiting.",
+      "status": "Status text",
+      "statusHint": "A short line the app shows under its name in the menu."
     },
     "connected": {
       "embedded": "Opens inside Econumo"

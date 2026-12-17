@@ -45,10 +45,11 @@ func (r *notifyingRig) grantNotifications(t *testing.T) {
 	}
 }
 
+// Status text goes off only with both others.
 func (r *notifyingRig) setSwitches(t *testing.T, send, dot bool) {
 	t.Helper()
 	if status, out := r.json(t, "POST", "/api/v1/apps/set-app-notifications", r.session,
-		map[string]any{"id": r.notes.String(), "send": send, "dot": dot}); status != 200 {
+		map[string]any{"id": r.notes.String(), "send": send, "dot": dot, "status": send || dot}); status != 200 {
 		t.Fatalf("set-app-notifications %v %v: %d %v", send, dot, status, out)
 	}
 }

@@ -3662,12 +3662,20 @@
       "importHint": "Potrà importare file e transazioni bancarie. Un'importazione può creare conti, categorie, beneficiari, tag ed etichette.",
       "notifications": "Inviarti notifiche",
       "notificationsHint": "Le notifiche di questa app ti arrivano allo stesso modo di quelle di Econumo.",
-      "dot": "Mostra un punto sull'icona",
-      "dotHint": "Il punto resta finché l'app ha notifiche in attesa.",
       "ai": "Usare l’IA con i tuoi dati",
       "aiHint": "Potrà inviare i tuoi dati, compresi importi e descrizioni delle transazioni, al fornitore di IA.",
       "optional": "Facoltativo",
       "saveFailed": "Impossibile salvare. Riprova."
+    },
+    "notify": {
+      "title": "Notifiche",
+      "allow": "Consenti notifiche",
+      "alerts": "Avvisi",
+      "alertsHint": "Ti arrivano allo stesso modo delle notifiche di Econumo.",
+      "badge": "Badge",
+      "badgeHint": "Un punto sull'icona dell'app finché ha notifiche in attesa.",
+      "status": "Testo di stato",
+      "statusHint": "Una breve riga che l'app mostra sotto il suo nome nel menu."
     },
     "connected": {
       "embedded": "Si apre all'interno di Econumo"

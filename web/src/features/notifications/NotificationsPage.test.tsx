@@ -983,7 +983,7 @@ describe('the apps that may notify', () => {
   const base: AppDto = {
     id: ID1, name: 'Bills', description: '', logo: '', icon: 'apps', origin: 'https://app.test', page: '/embed',
     website: '', permissions: ['read', 'notifications'], granted: ['read', 'notifications'], launcherText: '', isGlobal: true,
-    isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true }, hasNotifications: false, offline: false,
+    isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true, status: true }, hasNotifications: false, offline: false,
   }
   let apps: AppDto[]
 
@@ -1005,7 +1005,7 @@ describe('the apps that may notify', () => {
   it('apps that may notify are listed, each linking to its settings', async () => {
     apps = [
       base,
-      { ...base, id: ID2, name: 'Notes', notificationSettings: { send: false, dot: false } },
+      { ...base, id: ID2, name: 'Notes', notificationSettings: { send: false, dot: false, status: false } },
       { ...base, id: '0190c4c2-7a3b-7c8d-9e0f-000000000003', name: 'Silent', permissions: ['read'], granted: ['read'] },
       { ...base, id: '0190c4c2-7a3b-7c8d-9e0f-000000000005', name: 'Withheld', approvedByOperator: true, granted: ['read'] },
       { ...base, id: '0190c4c2-7a3b-7c8d-9e0f-000000000004', name: 'Pending', isApproved: false },
