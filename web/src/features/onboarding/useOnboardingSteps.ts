@@ -65,8 +65,10 @@ export function useOnboardingSteps(): OnboardingSteps {
   const option = onboardingProgress(user)
   const handoff = handoffPending(option)
   const hasSource = (sources.data ?? []).length > 0
-  // An answer stored on another visit lists the step only while the server offers apps at all.
-  const appsNow = appsAvailable() && (offeredApps(apps.data).length > 0 || storedStepState(option, 'apps') !== 'open')
+  // An answer stored on another visit lists the step only while the server offers apps at all and
+  // the list loaded: a failed list leaves the step out, answered or not.
+  const appsNow = appsAvailable() && apps.data !== undefined
+    && (offeredApps(apps.data).length > 0 || storedStepState(option, 'apps') !== 'open')
   // Once the notifications check has settled, a Try again on the step reads afresh: the page must
   // not blank out under it, so only the first check is waited for.
   const [notificationsSettled, setNotificationsSettled] = useState(false)

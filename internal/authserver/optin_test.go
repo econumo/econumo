@@ -127,3 +127,17 @@ func TestMakeAppGlobal_OwnerWithNoRowKeepsTheApp(t *testing.T) {
 		t.Fatalf("the owner's app must stay installed, to approve again: %+v", in)
 	}
 }
+
+func TestOfficialApp_AddressPreviewRefusesAStoredCopyNotForThisServer(t *testing.T) {
+	a := newAppsFixture(t)
+	notes := a.globalNotes(t)
+	a.f.serve(notesOrigin, notesFor(otherServer), appLogo)
+	if _, err := a.s.RefreshApp(ctx, notes); err != nil {
+		t.Fatal(err)
+	}
+	// The live manifest lists this server again before the next refresh.
+	a.f.serve(notesOrigin, notesFor(testURL), appLogo)
+	if _, err := a.s.PreviewApp(ctx, a.user, session, model.PreviewAppRequest{URL: notesOrigin}); !hasCode(err, errs.CodeAuthServerAppNotForServer) {
+		t.Fatalf("a preview whose Allow install-app would refuse: %v", err)
+	}
+}

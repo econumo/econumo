@@ -451,6 +451,14 @@ describe('the Apps step', () => {
     expect(keys(result.current.steps)).not.toContain('apps')
   })
 
+  it('leaves an answered step out when the list fails', async () => {
+    appsOn()
+    serveApps('error')
+    const { result } = setup(userWith('categories,!apps'))
+    await waitFor(() => expect(result.current.ready).toBe(true))
+    expect(keys(result.current.steps)).not.toContain('apps')
+  })
+
   it('keeps an answered step listed with its answer', async () => {
     appsOn()
     serveApps([])

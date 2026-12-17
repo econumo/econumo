@@ -321,6 +321,10 @@ func (s *Service) storedPreview(ctx context.Context, userID, id vo.Id, lang stri
 	if app == nil {
 		return model.AppPreviewResult{}, userAppNotFound()
 	}
+	// The live manifest may list this server already; install-app checks the stored one.
+	if s.excluded(&a.Client) {
+		return model.AppPreviewResult{}, appNotForServer()
+	}
 	m := app.Manifest
 	res := model.AppPreviewResult{Origin: app.Origin, Name: m.LocalizedName(lang), Description: m.LocalizedDescription(lang),
 		Icon: m.Icon, Website: m.Website, Permissions: m.Asks(app.Origin).Requested.Names(), IsGlobal: true}
