@@ -4,7 +4,7 @@ import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react
 import { createMemoryRouter, RouterProvider, type RouteObject } from 'react-router'
 import { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios'
 import type { AppDto, IssueAppCodeResultDto } from '@/api/dto/apps'
-import { issueAppCode } from '@/api/apps'
+import { getAppList, issueAppCode } from '@/api/apps'
 import { getUserData } from '@/api/user'
 import { RequireAuth } from '@/app/RequireAuth'
 import { writeConfig } from '@/features/appLock/config'
@@ -14,10 +14,23 @@ import { METRICS, trackEvent } from '@/lib/metrics'
 import { setToken } from '@/lib/storage'
 import { AppFrameHost, type AppFrameHostProps } from './AppFrameHost'
 import { useLauncherOverrides } from './launcherStore'
+import { appListOptions } from './appListQuery'
+import { appliedResults, resetAuthorityForTests } from './authority'
+import { lastAppliedAnswer } from './listAnswer'
+import { ensureSessionHash, sessionHashNow } from './sessionHash'
+import { IDBFactory } from 'fake-indexeddb'
+import { fakeLocks, installLocks, removeLocks } from '@/test/fakeLocks'
+import { authorityEpoch, readRepair, readStop, resetAppKeysForTests, writeAuthority } from './appKeys'
+import { moveDrop } from './listState'
+import { putRecord, readRecord, resetSavedStoreForTests, type SavedRecord } from './savedStore'
+import { SAVE_INTERVAL_MS } from './savedWriter'
+import { appsIssuer } from '@/lib/config'
 import { isResetOwed, oweReset, resetCodeResetForTests, RESET_OPEN_ATTEMPTS, RESET_TIMEOUT_MS, runOwedReset, type ResetResult } from './codeReset'
-import { FRAME_READY_TIMEOUT_MS, FRAME_SANDBOX, USER_WAIT_MS } from './protocol'
+import { CODE_REQUEST_TIMEOUT_MS, FRAME_READY_TIMEOUT_MS, FRAME_SANDBOX, USER_WAIT_MS, type InitPayload } from './protocol'
 
-vi.mock('@/api/apps', () => ({ issueAppCode: vi.fn() }))
+type InitMessage = InitPayload & { type: 'init' }
+
+vi.mock('@/api/apps', () => ({ issueAppCode: vi.fn(), getAppList: vi.fn() }))
 vi.mock('@/api/user', () => ({ getUserData: vi.fn(() => new Promise(() => {})) }))
 vi.mock('@/lib/metrics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/metrics')>()),
@@ -47,8 +60,20 @@ function notApproved(): AxiosError {
   return new AxiosError('refused', 'ERR_BAD_REQUEST', undefined, undefined, response)
 }
 
-beforeEach(() => {
+function busyError(): AxiosError {
+  const response = {
+    status: 400, statusText: '', headers: {}, config: { headers: new AxiosHeaders() },
+    data: { success: false, message: 'x', code: 400, errors: {}, messageCode: 'authserver.app_busy' },
+  } as AxiosResponse
+  return new AxiosError('busy', 'ERR_BAD_REQUEST', undefined, undefined, response)
+}
+
+beforeEach(async () => {
   localStorage.clear()
+  window.econumoConfig = { APPS: true, MCP_URL: window.location.origin + '/mcp' }
+  resetAppKeysForTests()
+  resetAuthorityForTests()
+  seeding = Promise.resolve()
   sessionStorage.clear()
   pending = []
   theme.resolvedTheme = 'light'
@@ -59,6 +84,7 @@ beforeEach(() => {
   vi.mocked(issueAppCode).mockReset()
   vi.mocked(issueAppCode).mockImplementation(() => new Promise((resolve, reject) => { pending.push({ resolve, reject }) }))
   setToken('t1', 'u1')
+  await ensureSessionHash()
   onlineManager.setOnline(true)
 })
 
@@ -78,10 +104,23 @@ function makeClient(seedUser = true): QueryClient {
   return client
 }
 
-function renderHost(props: Partial<AppFrameHostProps> = {}, opts: { strict?: boolean; requireAuth?: boolean; client?: QueryClient } = {}) {
+// A watched, non-manual list fetch answered by the mocked getAppList: the applied answer the
+// host's saved-data checks read.
+async function seedApplicableAnswer(client: QueryClient, apps: AppDto[]): Promise<void> {
+  vi.mocked(getAppList).mockResolvedValue(apps)
+  await client.fetchQuery({ ...appListOptions(client), staleTime: 0 })
+  await appliedResults(lastAppliedAnswer(client)!)
+}
+
+// The seeding of the last rendered host; ready() waits for it.
+let seeding: Promise<void> = Promise.resolve()
+
+function renderHost(props: Partial<AppFrameHostProps> = {}, opts: { strict?: boolean; requireAuth?: boolean; client?: QueryClient; answer?: AppDto[] | null } = {}) {
   const onRefusal = vi.fn()
   const onAppRoute = vi.fn()
   const client = opts.client ?? makeClient()
+  const answer = opts.answer === undefined ? [props.app ?? app] : opts.answer
+  seeding = answer === null ? Promise.resolve() : seedApplicableAnswer(client, answer).catch(() => undefined)
   const all: AppFrameHostProps = { app, path: '/embed', onRefusal, onAppRoute, ...props }
   let setProps: (p: AppFrameHostProps) => void = () => {}
   function Harness() {
@@ -135,7 +174,8 @@ const flush = () => act(() => new Promise((r) => setTimeout(r, 0)))
 
 // The stub initPayload settles in a microtask, so this works under fake timers too.
 const settleInit = () => act(async () => {
-  for (let i = 0; i < 10; i++) {
+  await seeding
+  for (let i = 0; i < 40; i++) {
     await Promise.resolve()
   }
 })
@@ -293,9 +333,11 @@ describe('init.ai', () => {
 
   test('a user load paused offline starts the frame with AI off', async () => {
     window.econumoConfig = AI_CONFIG
+    const seeded = makeClient(false)
+    await seedApplicableAnswer(seeded, [aiApp])
     onlineManager.setOnline(false)
     try {
-      const { client } = renderHost({ app: aiApp }, { client: makeClient(false) })
+      const { client } = renderHost({ app: aiApp }, { client: seeded, answer: null })
       await waitFor(() => expect(document.querySelector('iframe')).not.toBeNull())
       expect(client.getQueryState(['user'])?.fetchStatus).toBe('paused')
       const post = spyPost()
@@ -605,31 +647,31 @@ test('without the app lock, a session change shows the notice with Reload', () =
   }
 })
 
-test('live checks read current props: an app record refetched as unapproved blocks delivery', async () => {
-  const { rerender } = renderHost()
+test('live checks read the applied answer: an app refetched as unapproved blocks delivery', async () => {
+  const { client } = renderHost()
   const post = spyPost()
   await ready()
   fromFrame({ type: 'authorize', codeChallenge: C1 })
   post.mockClear()
-  rerender({ app: { ...app, isApproved: false } })
+  await act(() => seedApplicableAnswer(client, [{ ...app, isApproved: false }]))
   pending[0].resolve({ code: 'k', approval: 'appr-1' })
   await flush()
   expect(post).not.toHaveBeenCalled()
 })
 
 test('live checks compare the permission lists by value: an equal copy keeps delivery, a changed grant blocks it', async () => {
-  const { rerender } = renderHost()
+  const { client } = renderHost()
   const post = spyPost()
   await ready()
   fromFrame({ type: 'authorize', codeChallenge: C1 })
-  rerender({ app: { ...app, permissions: [...app.permissions], granted: [...app.granted] } })
+  await act(() => seedApplicableAnswer(client, [{ ...app, permissions: [...app.permissions], granted: [...app.granted] }]))
   pending[0].resolve({ code: 'k', approval: 'appr-1' })
   await flush()
   expect(post).toHaveBeenLastCalledWith({ econumo: 1, type: 'code', codeChallenge: C1, code: 'k' }, 'https://app.test')
 
   post.mockClear()
   fromFrame({ type: 'authorize', codeChallenge: 'b'.repeat(43) })
-  rerender({ app: { ...app, granted: [] } })
+  await act(() => seedApplicableAnswer(client, [{ ...app, granted: [] }]))
   pending[1].resolve({ code: 'k2', approval: 'appr-1' })
   await flush()
   expect(post).not.toHaveBeenCalled()
@@ -1474,5 +1516,228 @@ describe('code reset', () => {
       await answerReset()
       expect(onAppRoute).not.toHaveBeenCalled()
     })
+  })
+})
+
+describe('saved data and authority', () => {
+  const offlineApp: AppDto = { ...app, offline: true }
+  let locks: ReturnType<typeof fakeLocks>
+
+  beforeEach(async () => {
+    globalThis.indexedDB = new IDBFactory()
+    await resetSavedStoreForTests()
+    locks = fakeLocks()
+    installLocks(locks)
+  })
+
+  afterEach(async () => {
+    await flush()
+    removeLocks()
+  })
+
+  async function readyAndInit(post: ReturnType<typeof spyPost>, iframe = frameEl()): Promise<InitMessage> {
+    fromFrame({ type: 'ready' }, iframe)
+    await waitFor(() => expect(postedTypes(post)).toContain('init'))
+    return post.mock.calls.find((c) => (c[0] as { type: string }).type === 'init')![0] as InitMessage
+  }
+
+  async function codeFor(index: number, approval = 'appr-1', challenge = C1): Promise<void> {
+    fromFrame({ type: 'authorize', codeChallenge: challenge })
+    await waitFor(() => expect(pending.length).toBeGreaterThan(index))
+    pending[index].resolve({ code: `k${index}`, approval })
+    await flush()
+    await flush()
+  }
+
+  async function writeRow(data: string): Promise<SavedRecord> {
+    const stop = readStop('a1')!
+    const now = Date.now()
+    const r: SavedRecord = {
+      userId: 'u1', issuer: appsIssuer(), appId: 'a1', origin: app.origin, approval: 'appr-1', permissions: ['read'], granted: ['read'], offline: true,
+      session: sessionHashNow()!, stop: stop.id, repair: readRepair('a1')!, launcher: { name: app.name, icon: app.icon, origin: app.origin, page: app.page, isGlobal: true, notForServer: false, logo: '' },
+      data, savedAt: now - 1000, confirmedAt: now - 1000, suspect: false,
+    }
+    expect(await putRecord(r, () => true)).toBe('stored')
+    return r
+  }
+
+  test('init.saved from a matching record only after an applicable answer since the mount', async () => {
+    const first = renderHost({ app: offlineApp })
+    const post1 = spyPost()
+    await readyAndInit(post1)
+    await waitFor(() => expect(readStop('a1')).not.toBeNull())
+    const r = await writeRow('kept')
+    first.unmount()
+
+    // the answer was taken before the latest drop: it proves nothing, so the frame waits for a fresh one
+    const stale = makeClient()
+    await seedApplicableAnswer(stale, [offlineApp])
+    act(() => moveDrop())
+    let answer: (list: AppDto[]) => void = () => {}
+    vi.mocked(getAppList).mockImplementation(() => new Promise((resolve) => {
+      answer = resolve
+    }))
+    const asked = vi.mocked(getAppList).mock.calls.length
+    renderHost({ app: offlineApp }, { client: stale, answer: null })
+    const post2 = spyPost()
+    fromFrame({ type: 'ready' })
+    await waitFor(() => expect(vi.mocked(getAppList).mock.calls.length).toBeGreaterThan(asked))
+    await flush()
+    expect(postedTypes(post2)).not.toContain('init')
+    act(() => answer([offlineApp]))
+    await waitFor(() => expect(postedTypes(post2)).toContain('init'))
+    const init = post2.mock.calls.find((c) => (c[0] as { type: string }).type === 'init')![0] as InitMessage
+    expect(init.saved).toEqual({ data: 'kept', savedAt: new Date(r.savedAt).toISOString() })
+  })
+
+  test('init.saved present as null with no record, and for an app with offline false', async () => {
+    const one = renderHost({ app: offlineApp })
+    const post = spyPost()
+    const init = await readyAndInit(post)
+    expect(init).toHaveProperty('saved', null)
+    one.unmount()
+    renderHost()
+    const post2 = spyPost()
+    expect(await readyAndInit(post2)).toHaveProperty('saved', null)
+  })
+
+  test('a code naming another approval retires the requesting frame through the host wrapper, also after the attempt timed out and for a frame that received no saved data', async () => {
+    renderHost({ app: offlineApp })
+    const post = spyPost()
+    const init = await readyAndInit(post)
+    expect(init.saved).toBeNull()
+    await codeFor(0)
+    expect(postedTypes(post)).toContain('code')
+    const sent = vi.mocked(getAppList).mock.calls.length
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    fromFrame({ type: 'authorize', codeChallenge: 'b'.repeat(43) })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(CODE_REQUEST_TIMEOUT_MS + 1)
+    })
+    expect(frameEl()).toBeInTheDocument()
+    vi.useRealTimers()
+    post.mockClear()
+    pending[1].resolve({ code: 'late', approval: 'appr-2' })
+    await flush()
+    await flush()
+    expect(post).not.toHaveBeenCalled()
+    expect(document.querySelector('iframe')).toBeNull()
+    await waitFor(() => expect(vi.mocked(getAppList).mock.calls.length).toBeGreaterThan(sent))
+  })
+
+  test('an authoritative refusal arriving after the attempt was superseded still retires that frame, a transient one does not', async () => {
+    const { onRefusal } = renderHost({ app: offlineApp })
+    const post = spyPost()
+    await readyAndInit(post)
+    await codeFor(0)
+    fromFrame({ type: 'authorize', codeChallenge: 'b'.repeat(43) })
+    await waitFor(() => expect(pending).toHaveLength(2))
+    // a drop answers the challenge: the attempt is no longer current
+    act(() => moveDrop())
+    pending[1].reject(busyError())
+    await flush()
+    await flush()
+    expect(frameEl()).toBeInTheDocument()
+    fromFrame({ type: 'authorize', codeChallenge: 'c'.repeat(43) })
+    await waitFor(() => expect(pending).toHaveLength(3))
+    act(() => moveDrop())
+    pending[2].reject(notApproved())
+    await flush()
+    await flush()
+    expect(document.querySelector('iframe')).toBeNull()
+    expect(onRefusal).toHaveBeenCalledWith('not_approved')
+  })
+
+  test('a frame that received saved data still answers its own current refusal before it goes', async () => {
+    const first = renderHost({ app: offlineApp })
+    await readyAndInit(spyPost())
+    await waitFor(() => expect(readStop('a1')).not.toBeNull())
+    await writeRow('kept')
+    first.unmount()
+    const { onRefusal } = renderHost({ app: offlineApp })
+    const post = spyPost()
+    expect((await readyAndInit(post)).saved).not.toBeNull()
+    vi.mocked(getAppList).mockImplementation(() => new Promise(() => {}))
+    fromFrame({ type: 'authorize', codeChallenge: C1 })
+    await waitFor(() => expect(pending).toHaveLength(1))
+    pending[0].reject(notApproved())
+    await flush()
+    await flush()
+    expect(post).toHaveBeenCalledWith({ econumo: 1, type: 'code', codeChallenge: C1, error: 'not_approved' }, 'https://app.test')
+    expect(onRefusal).toHaveBeenCalledWith('not_approved')
+  })
+
+  test('a refusal for attempt A applies after unmount', async () => {
+    const view = renderHost({ app: offlineApp })
+    const post = spyPost()
+    await readyAndInit(post)
+    await waitFor(() => expect(readStop('a1')).not.toBeNull())
+    const before = readStop('a1')!
+    const epoch = authorityEpoch('a1')
+    fromFrame({ type: 'authorize', codeChallenge: C1 })
+    await waitFor(() => expect(pending).toHaveLength(1))
+    view.unmount()
+    vi.mocked(getAppList).mockImplementation(() => new Promise(() => {}))
+    pending[0].reject(notApproved())
+    await flush()
+    expect(readStop('a1')?.id).not.toBe(before.id)
+    expect(authorityEpoch('a1')).toBeGreaterThan(epoch)
+  })
+
+  test('pagehide hides the frame; pageshow from the back-forward cache or visibilitychange to visible shows it only after session, lock, keys, approval and expiry checks', async () => {
+    renderHost({ app: offlineApp })
+    const post = spyPost()
+    await readyAndInit(post)
+    await codeFor(0)
+    expect(frameEl().className).not.toContain('invisible')
+    act(() => {
+      window.dispatchEvent(new Event('pagehide'))
+    })
+    expect(frameEl().className).toContain('invisible')
+    act(() => {
+      window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))
+    })
+    expect(frameEl().className).not.toContain('invisible')
+
+    act(() => {
+      window.dispatchEvent(new Event('pagehide'))
+    })
+    const stop = readStop('a1')!
+    await act(() => writeAuthority('a1', stop, stop, { token: 't1', epoch: authorityEpoch('a1') }))
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    expect(document.querySelector('iframe')).toBeNull()
+  })
+
+  test('a permission switched off under the open settings popup: the old frame\'s save is dropped', async () => {
+    const both: AppDto = { ...offlineApp, permissions: ['read', 'write'], granted: ['read', 'write'] }
+    const { client } = renderHost({ app: both }, { client: makeClient() })
+    const post = spyPost()
+    await readyAndInit(post)
+    await codeFor(0)
+    fromFrame({ type: 'save', data: 'first' })
+    await waitFor(async () => expect(((await readRecord({ userId: 'u1', issuer: appsIssuer(), appId: 'a1' }, Date.now())) as SavedRecord | null)?.data).toBe('first'), { timeout: 3000 })
+    // the popup keeps the frame's app frozen; the live answer has the switch off
+    fromFrame({ type: 'save', data: 'second' })
+    await act(() => seedApplicableAnswer(client, [{ ...both, granted: ['read'] }]))
+    await new Promise((r) => setTimeout(r, SAVE_INTERVAL_MS + 200))
+    const row = (await readRecord({ userId: 'u1', issuer: appsIssuer(), appId: 'a1' }, Date.now())) as SavedRecord | null
+    expect(row?.data ?? null).not.toBe('second')
+  })
+
+  test('a launcher override from a frame whose stop moved is ignored', async () => {
+    renderHost({ app: offlineApp })
+    const post = spyPost()
+    await readyAndInit(post)
+    await waitFor(() => expect(readStop('a1')).not.toBeNull())
+    const pinned = readStop('a1')!
+    fromFrame({ type: 'launcher', text: 'Dinner' })
+    expect(useLauncherOverrides.getState().stops.a1).toBe(pinned.id)
+    await act(() => writeAuthority('a1', pinned, pinned, { token: 't1', epoch: authorityEpoch('a1') }))
+    expect(readStop('a1')!.id).not.toBe(pinned.id)
+    fromFrame({ type: 'launcher', text: 'Lunch' })
+    expect(useLauncherOverrides.getState().stops.a1).toBe(pinned.id)
+    expect(useLauncherOverrides.getState().stops.a1).not.toBe(readStop('a1')!.id)
   })
 })

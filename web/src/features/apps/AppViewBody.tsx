@@ -1,7 +1,7 @@
 import { useState, type JSX, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import type { AppPermission } from '@/api/dto/apps'
+import type { AppDto, AppPermission } from '@/api/dto/apps'
 import { CoinLoader } from '@/components/CoinLoader'
 import { Button } from '@/components/ui/button'
 import { useAccessState } from '@/features/user/queries'
@@ -43,8 +43,19 @@ export function AppViewBody({ view, path, onAppRoute, routeSync, onNotNow, offli
   const app = view.app && frozenGranted !== null ? { ...view.app, granted: frozenGranted } : view.app
   // A frame mounted online stays through a connectivity blip, under the
   // notice: unmounting it would lose the app's state.
-  const frameKey = withFrame && available && !view.sessionChanged && fresh && app && app.isInstalled && app.isApproved
-    && !forcedApproval && !notForServer && gone === null && !isShellOrigin(app.origin, shellOrigins()) ? appFrameKey(app) : null
+  const gate = withFrame && available && !view.sessionChanged && fresh && app !== undefined && app.isInstalled && app.isApproved
+    && !forcedApproval && !notForServer && gone === null && !isShellOrigin(app.origin, shellOrigins())
+  // The mounted host keeps its key while the live identity is the one its frame runs with (a
+  // reported first-code approval standing in for ''): Try again and resets stay inside the host.
+  const [host, setHost] = useState<{ key: number; app: AppDto | null; approval?: string }>({ key: 0, app: null })
+  const identity = host.app === null ? null : appFrameKey(host.app, host.approval)
+  const liveIdentity = gate ? appFrameKey(app, host.approval) : null
+  if (gate && liveIdentity !== identity) {
+    setHost({ key: host.app === null ? host.key : host.key + 1, app })
+  } else if (!gate && host.app !== null) {
+    setHost({ key: host.key + 1, app: null })
+  }
+  const frameKey = gate ? `${host.key}:${identity ?? liveIdentity}` : null
   const [keptFrame, setKeptFrame] = useState<string | null>(null)
   if (online && keptFrame !== frameKey) {
     setKeptFrame(frameKey)
@@ -130,8 +141,10 @@ export function AppViewBody({ view, path, onAppRoute, routeSync, onNotNow, offli
     <>
       {online ? null : offline}
       <AppFrameHost
-        key={appFrameKey(app)}
+        key={host.key}
         app={app}
+        liveApp={view.liveApp}
+        onMaterialized={(approval) => setHost((h) => ({ ...h, approval }))}
         path={path ?? app.page}
         onAppRoute={onAppRoute}
         routeSync={routeSync}

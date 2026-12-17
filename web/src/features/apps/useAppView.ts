@@ -9,9 +9,9 @@ import type { AnsweredQueryResult } from './answers'
 import type { AppFrameHostProps } from './AppFrameHost'
 import { authorityTick } from './appKeys'
 import { requestAppsRefetch } from './connectivity'
-import { freshSince, useAnswerSerial } from './listAnswer'
+import { applicableEntry, freshSince, lastAppliedAnswer, useAnswerSerial } from './listAnswer'
 import { isShellOrigin, shellOrigins } from './protocol'
-import { appGranted, appPermissions, useApp } from './queries'
+import { appApproval, appGranted, appOffline, appPermissions, useApp } from './queries'
 import { useSessionSnapshot } from '@/lib/sessionSnapshot'
 
 type PageRefusal = Parameters<AppFrameHostProps['onRefusal']>[0]
@@ -19,6 +19,9 @@ type PageRefusal = Parameters<AppFrameHostProps['onRefusal']>[0]
 export interface AppView {
   query: AnsweredQueryResult<AppDto[]>
   app: AppDto | undefined
+  // The entry of the applied answer while the app is applicable there: what saved data and
+  // authority checks read, never a frozen copy.
+  liveApp: AppDto | null
   available: boolean
   fresh: boolean
   // Another tab changed who is signed in since this view mounted; only a
@@ -72,11 +75,16 @@ export function useAppView(appId: string): AppView {
   // only an answer to a request started after this mount may start a frame;
   // setQueryData and a restored list carry none.
   const fresh = !restoring && freshSince(queryClient, mounted.tick)
+  const applied = lastAppliedAnswer(queryClient)
+  const liveApp = applicableEntry(applied, appId)
+  // The server lists it as left out by its manifest: whatever its answer state, no code is asked for.
+  const excluded = fresh && applied?.entries.get(appId)?.notForServer === true
   const refetchApps = () => void requestAppsRefetch(queryClient)
 
   return {
     query,
     app,
+    liveApp,
     available: appsAvailable(),
     fresh,
     sessionChanged: sessionChanged || differs,
@@ -84,7 +92,7 @@ export function useAppView(appId: string): AppView {
     listError: isError,
     listFetching: isFetching,
     forcedApproval,
-    notForServer,
+    notForServer: notForServer || excluded,
     gone,
     onRefusal: (refusal) => {
       if (refusal === 'not_approved' || refusal === 'manifest_changed') {
@@ -106,8 +114,10 @@ export function useAppView(appId: string): AppView {
   }
 }
 
-export function appFrameKey(app: AppDto): string {
-  return JSON.stringify([app.id, app.origin, appPermissions(app), appGranted(app), app.page, getToken()])
+// `approval` substitutes the one a frame opened under '' reported after its first code.
+export function appFrameKey(app: AppDto, approval?: string): string {
+  const own = approval !== undefined && appApproval(app) === '' ? approval : appApproval(app)
+  return JSON.stringify([app.id, app.origin, appPermissions(app), appGranted(app), own, appOffline(app), app.page, getToken()])
 }
 
 // Whether the app's page shows the consent: the settings popup then has no

@@ -19,6 +19,13 @@ import { AppPage } from './AppPage'
 import { isResetOwed, resetCodeResetForTests } from './codeReset'
 import { APPS_REFETCH_MS, oweResetOfListedApps } from './queries'
 import { installAppsSessionListener, uninstallAppsSessionListenerForTests } from './session'
+import { IDBFactory } from 'fake-indexeddb'
+import { fakeLocks, installLocks, removeLocks } from '@/test/fakeLocks'
+import { readStop, resetAppKeysForTests } from './appKeys'
+import { resetAuthorityForTests } from './authority'
+import { CODE_REQUEST_TIMEOUT_MS } from './protocol'
+import { readRecord, resetSavedStoreForTests } from './savedStore'
+import { appsIssuer } from '@/lib/config'
 
 vi.mock('@/api/apps')
 vi.mock('@/api/user', () => ({ getUserData: () => new Promise(() => {}), getBillingAccess: () => new Promise(() => {}) }))
@@ -1259,5 +1266,122 @@ describe('Reset app in the popup over the app', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(await screen.findByText(/Could not reset the app/)).toBeInTheDocument()
     expect(frameEl()).toBeNull()
+  })
+})
+
+let identityTests = 0
+
+describe('saved data identity', () => {
+  const preinstalled: AppDto = { ...app, approval: '', approvedByOperator: true, offline: true }
+
+  beforeEach(async () => {
+    globalThis.indexedDB = new IDBFactory()
+    await resetSavedStoreForTests()
+    resetAppKeysForTests()
+    resetAuthorityForTests()
+    installLocks(fakeLocks())
+    // Work an earlier test left waiting belongs to its own session.
+    identityTests += 1
+    setToken('t-identity-' + identityTests, 'u1')
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    removeLocks()
+  })
+
+  test('a preinstalled app\'s first code, then the list answer naming the approval: the same iframe element stays', async () => {
+    vi.mocked(getAppList).mockResolvedValue([preinstalled])
+    const { client } = renderPage()
+    const { iframe, post } = await readyFrame()
+    await waitFor(() => expect(readStop(ID)?.approval).toBe(''))
+    fromFrame({ type: 'authorize', codeChallenge: C1 }, iframe)
+    await waitFor(() => expect(codes).toHaveLength(1))
+    await act(async () => {
+      codes[0].resolve({ code: 'k', approval: 'Y' })
+    })
+    await waitFor(() => expect(post).toHaveBeenCalledWith({ econumo: 1, type: 'code', codeChallenge: C1, code: 'k' }, 'https://app.test'))
+    expect(readStop(ID)?.approval).toBe('Y')
+    await refetchApps(client, [{ ...preinstalled, approval: 'Y' }])
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20))
+    })
+    expect(frameEl()).toBe(iframe)
+  })
+
+  test('a list answer whose results publish after the frame mounted still gives the frame its keys: it saves', async () => {
+    const locks = fakeLocks()
+    installLocks(locks)
+    const offlineApp = { ...app, offline: true }
+    vi.mocked(getAppList).mockResolvedValue([offlineApp])
+    const release = locks.hold('econumo-app-authority:' + ID)
+    renderPage()
+    const iframe = await findFrame()
+    const post = vi.spyOn(iframe.contentWindow!, 'postMessage').mockImplementation(() => {})
+    release()
+    fromFrame({ type: 'ready' }, iframe)
+    await waitFor(() => expect(post).toHaveBeenCalledWith(expect.objectContaining({ type: 'init' }), 'https://app.test'))
+    fromFrame({ type: 'authorize', codeChallenge: C1 }, iframe)
+    await waitFor(() => expect(codes).toHaveLength(1))
+    await act(async () => {
+      codes[0].resolve({ code: 'k', approval: 'appr-1' })
+    })
+    await waitFor(() => expect(post).toHaveBeenCalledWith({ econumo: 1, type: 'code', codeChallenge: C1, code: 'k' }, 'https://app.test'))
+    fromFrame({ type: 'save', data: 'mine' }, iframe)
+    await waitFor(async () => {
+      const row = await readRecord({ userId: 'u1', issuer: appsIssuer(), appId: ID }, Date.now())
+      expect(row !== null && row !== 'unavailable' ? row.data : null).toBe('mine')
+    }, { timeout: 3000 })
+  })
+
+  test('a materialization past the deadline: key still \'\', frame approval unchanged', async () => {
+    vi.mocked(getAppList).mockResolvedValue([preinstalled])
+    const locks = fakeLocks()
+    installLocks(locks)
+    renderPage()
+    const { iframe, post } = await readyFrame()
+    await waitFor(() => expect(readStop(ID)?.approval).toBe(''))
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    fromFrame({ type: 'authorize', codeChallenge: C1 }, iframe)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(CODE_REQUEST_TIMEOUT_MS - 100)
+    })
+    const release = locks.hold('econumo-app-authority:' + ID)
+    await act(async () => {
+      codes[0].resolve({ code: 'k', approval: 'Y' })
+      await vi.advanceTimersByTimeAsync(200)
+    })
+    release()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10)
+    })
+    expect(readStop(ID)?.approval).toBe('')
+    expect(post).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'code', code: 'k' }), 'https://app.test')
+  })
+
+  test('two consecutive online failures: one automatic repair only, one opening event (the host survives attempts)', async () => {
+    vi.mocked(getAppList).mockResolvedValue([{ ...app, offline: true }])
+    renderPage()
+    const first = await readyFrame()
+    await waitFor(() => expect(first.post).toHaveBeenCalledWith(expect.objectContaining({ type: 'init' }), 'https://app.test'))
+    fromFrame({ type: 'failed' }, first.iframe)
+    await answerReset()
+    const second = await readyFrame()
+    await waitFor(() => expect(second.post).toHaveBeenCalledWith(expect.objectContaining({ type: 'init' }), 'https://app.test'))
+    expect(second.iframe).not.toBe(first.iframe)
+    fromFrame({ type: 'failed' }, second.iframe)
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument()
+    expect(resetFrames()).toHaveLength(0)
+    const resets = vi.mocked(trackEvent).mock.calls.filter((c) => c[0] === METRICS.APP_RESET)
+    expect(resets).toEqual([[METRICS.APP_RESET, { source: 'auto' }]])
+    expect(vi.mocked(trackEvent).mock.calls.filter((c) => c[0] === METRICS.APP_OPEN)).toHaveLength(1)
+  })
+
+  test('an installed, approved app with notForServer: true in a fresh answer shows the server-exclusion notice without any code request', async () => {
+    vi.mocked(getAppList).mockResolvedValue([{ ...app, notForServer: true }])
+    renderPage()
+    expect(await screen.findByText("This app doesn't work with this server. Its developer limits it to other Econumo servers.")).toBeInTheDocument()
+    expect(frameEl()).toBeNull()
+    expect(issueAppCode).not.toHaveBeenCalled()
   })
 })

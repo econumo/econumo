@@ -18,13 +18,22 @@ import { METRICS, trackEvent } from '@/lib/metrics'
 import { getSessionUserId, getToken } from '@/lib/storage'
 import { cn } from '@/lib/utils'
 import type { ResetResult } from './codeReset'
-import type { AppRefusal } from './errors'
+import { appRefusalOf, type AppRefusal } from './errors'
 import { createFrameController, type FrameController, type FrameControllerDeps, type TransportBinding } from './frameController'
-import { readStop } from './appKeys'
+import { accessOf, authorityEpoch, authorityOf, authorityTick, exemptFrame, grantOf, onAppKeysChanged, onEpochMove, readStop } from './appKeys'
+import { applyRefusal, AUTHORITATIVE_REFUSALS } from './authority'
+import { requestAppsRefetch, requestFreshAnswer } from './connectivity'
 import { setLauncherOverride } from './launcherStore'
+import { answerState, applicableEntry, lastAppliedAnswer, subscribeAnswers, whenSettled } from './listAnswer'
+import { onDrop } from './listState'
+import { codeAnswerRetires, createSavedFrame, pinFrame, type FramePin, type RemoveReason, type SavedFrame } from './savedFrame'
+import { entryOf } from './savedEligibility'
+import type { SavedLauncher } from './savedStore'
+import type { DeliveryCandidate } from './savedTypes'
+import { sessionHashNow } from './sessionHash'
 import { appGranted, appOffline, appPermissions } from './queries'
 import { useFrameAttempts } from './useFrameAttempts'
-import { FRAME_SANDBOX, isShellOrigin, shellOrigins, USER_WAIT_MS, type AppTheme, type InitPayload } from './protocol'
+import { FRAME_READY_TIMEOUT_MS, FRAME_SANDBOX, isShellOrigin, shellOrigins, USER_WAIT_MS, type AppTheme, type InitPayload } from './protocol'
 import { endAppsSession } from './session'
 import { useSessionSnapshot } from '@/lib/sessionSnapshot'
 
@@ -44,6 +53,24 @@ export interface AppFrameHostProps {
   resetRef?: { current: (() => Promise<ResetResult>) | null }
   // No new frame is created while true; a frame that exists stays.
   holdFrame?: boolean
+  // The unfrozen entry of the applied list answer: every saved-data and authority check reads it,
+  // never the settings popup's frozen copy. Null while no applicable answer stands.
+  liveApp?: AppDto | null
+  // A frame opened under approval '' got its first code: the approval it named stands in for ''.
+  onMaterialized?: (approval: string) => void
+}
+
+// One per iframe element: its transport binding and the saved-data state pinned at its mount.
+interface FrameSlot {
+  binding: TransportBinding
+  saved: SavedFrame | null
+  ready: Promise<SavedFrame | null>
+  candidate: DeliveryCandidate | null
+  // The controller stopped (a refusal, a timeout, a failure) or the host retired the frame.
+  ended: boolean
+  // This frame's own code answer is being applied: its controller answers the app first.
+  answering: boolean
+  closed: boolean
 }
 
 
@@ -52,21 +79,27 @@ const APP_ROUTES_KEPT = 20
 
 type SessionBinding = Pick<TransportBinding, 'appId' | 'origin' | 'token' | 'userId' | 'backend'>
 
+type HostDeps = Omit<FrameControllerDeps, 'post' | 'frameWindow' | 'transportBinding'>
+
 interface FrameInstanceProps {
   src: string
   title: string
   visible: boolean
-  deps: Omit<FrameControllerDeps, 'post' | 'frameWindow' | 'transportBinding'>
+  deps: (slot: FrameSlot) => HostDeps
+  openSlot: (binding: TransportBinding) => FrameSlot
+  closeSlot: (slot: FrameSlot) => void
   mountBinding: () => SessionBinding | null
   sessionHolds: (binding: TransportBinding) => boolean
   onUnbound: () => void
   controllerRef: { current: FrameController | null }
 }
 
-function FrameInstance({ src, title, visible, deps, mountBinding, sessionHolds, onUnbound, controllerRef }: FrameInstanceProps) {
+function FrameInstance({ src, title, visible, deps, openSlot, closeSlot, mountBinding, sessionHolds, onUnbound, controllerRef }: FrameInstanceProps) {
   const iframeRef = useRef<HTMLIFrameElement>(null)
   const depsRef = useRef(deps)
   depsRef.current = deps
+  const slotFns = useRef({ openSlot, closeSlot })
+  slotFns.current = { openSlot, closeSlot }
 
   useEffect(() => {
     const session = mountBinding()
@@ -76,7 +109,8 @@ function FrameInstance({ src, title, visible, deps, mountBinding, sessionHolds, 
       return
     }
     const binding: TransportBinding = Object.freeze({ ...session, frameId: uuidv7(), source })
-    const d = () => depsRef.current
+    const slot = slotFns.current.openSlot(binding)
+    const d = () => depsRef.current(slot)
     const controller = createFrameController(binding, {
       post: (message) => iframeRef.current?.contentWindow?.postMessage(message, binding.origin),
       frameWindow: () => iframeRef.current?.contentWindow ?? null,
@@ -121,6 +155,7 @@ function FrameInstance({ src, title, visible, deps, mountBinding, sessionHolds, 
     return () => {
       window.removeEventListener('message', onMessage)
       controller.dispose()
+      slotFns.current.closeSlot(slot)
       if (controllerRef.current === controller) {
         controllerRef.current = null
       }
@@ -155,6 +190,22 @@ function FrameInstance({ src, title, visible, deps, mountBinding, sessionHolds, 
   )
 }
 
+// Resolves on the next answer, epoch move or key change, or after `withinMs`.
+function nextAuthorityChange(withinMs: number): Promise<void> {
+  return new Promise((resolve) => {
+    const offs: Array<() => void> = []
+    const done = () => {
+      clearTimeout(timer)
+      for (const off of offs) {
+        off()
+      }
+      resolve()
+    }
+    const timer = setTimeout(done, withinMs)
+    offs.push(subscribeAnswers(done), onEpochMove(done), onAppKeysChanged(done))
+  })
+}
+
 function aiMayBeOffered(app: AppDto): boolean {
   return appGranted(app).includes('ai') && (isAiEnabled() || isAiDecisionsEnabled())
 }
@@ -165,7 +216,7 @@ function initAi(app: AppDto, user: CurrentUserDto | undefined): InitPayload['ai'
   return { ask: allowed && isAiEnabled(), decisions: allowed && isAiDecisionsEnabled() }
 }
 
-export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, className, resetRef, holdFrame = false }: AppFrameHostProps): JSX.Element {
+export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, className, resetRef, holdFrame = false, liveApp, onMaterialized }: AppFrameHostProps): JSX.Element {
   const { t, i18n } = useTranslation()
   const { resolvedTheme } = useTheme()
   const navigate = useNavigate()
@@ -206,8 +257,10 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
   const openTrackedRef = useRef(false)
   const attempts = useFrameAttempts({ app, path, online, holdFrame, onAppRoute, controllerRef, appRoutesRef })
   const { frame, state } = attempts
-  const latest = useRef({ app, path, theme, language: i18n.language, mountUserId, onAppRoute, onRefusal, user: user.data, attempts })
-  latest.current = { app, path, theme, language: i18n.language, mountUserId, onAppRoute, onRefusal, user: user.data, attempts }
+  const latest = useRef({ app, liveApp, path, theme, language: i18n.language, mountUserId, onAppRoute, onRefusal, onMaterialized, user: user.data, attempts })
+  latest.current = { app, liveApp, path, theme, language: i18n.language, mountUserId, onAppRoute, onRefusal, onMaterialized, user: user.data, attempts }
+  const slotRef = useRef<FrameSlot | null>(null)
+  const [hidden, setHidden] = useState(false)
 
   const resetOffered = appOffline(app) && online && !mount.sameOrigin
     && state !== 'gone' && state !== 'session_changed' && state !== 'reloading'
@@ -234,12 +287,27 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
     return getToken() !== mount.token || (userId !== null && mountUserId !== null && userId !== mountUserId)
   }
 
-  function grantHolds(): boolean {
+  // The live entry: the prop, or the applied answer when the parent passes none.
+  // Read from the applied answer itself outside render: the prop is a render-time snapshot.
+  function liveEntry(): AppDto | null {
+    return applicableEntry(lastAppliedAnswer(queryClient), mount.app.id) ?? latest.current.liveApp ?? null
+  }
+
+  function grantHolds(slot?: FrameSlot): boolean {
     const current = latest.current.app
     const was = mount.app
-    return current.isInstalled && current.isApproved && current.id === was.id && current.origin === was.origin
+    const frozenHolds = current.isInstalled && current.isApproved && current.id === was.id && current.origin === was.origin
       && samePermissions(appPermissions(current), appPermissions(was)) && samePermissions(appGranted(current), appGranted(was))
       && current.page === was.page
+    const pin = slot?.saved?.pin ?? null
+    const live = liveEntry()
+    if (!frozenHolds || pin === null || live === null) {
+      return frozenHolds
+    }
+    const own = { ...pin.fields, approval: slot!.saved!.approval }
+    const fields = authorityOf(entryOf(live))
+    const seen = pin.emptyApproval && fields.approval === '' ? { ...fields, approval: own.approval } : fields
+    return grantOf(seen) === grantOf(own)
   }
 
   function mountBinding(): SessionBinding | null {
@@ -300,6 +368,86 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
   }, [theme])
 
   useEffect(() => {
+    controllerRef.current?.setOnline(online)
+  }, [online])
+
+  useEffect(() => {
+    const offDrop = onDrop(() => controllerRef.current?.noteDrop())
+    // Each answer once its results are published: before that its states are only 'pending'.
+    let seen = lastAppliedAnswer(queryClient)?.results ?? null
+    const offAnswers = subscribeAnswers(() => {
+      const answer = lastAppliedAnswer(queryClient)
+      if (answer !== null && answer.results !== null && answer.results !== seen) {
+        seen = answer.results
+        slotRef.current?.saved?.noteAnswer(answer)
+      }
+    })
+    return () => {
+      offDrop()
+      offAnswers()
+    }
+  }, [queryClient])
+
+  // A page restored from the back-forward cache, or shown again, may have missed a sign-out, a
+  // lock or a withdrawal: the frame stays hidden until those still hold.
+  useEffect(() => {
+    let wasHidden = false
+    const onHide = () => {
+      wasHidden = true
+      setHidden(true)
+    }
+    const onShow = () => {
+      const slot = slotRef.current
+      if (slot !== null && !resumable(slot)) {
+        retire(slot, 'stop')
+      }
+      if (wasHidden) {
+        wasHidden = false
+        setHidden(false)
+      }
+    }
+    const onPageShow = (e: PageTransitionEvent) => {
+      if (e.persisted) {
+        onShow()
+      }
+    }
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        onShow()
+      }
+    }
+    window.addEventListener('pagehide', onHide)
+    window.addEventListener('pageshow', onPageShow)
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      window.removeEventListener('pagehide', onHide)
+      window.removeEventListener('pageshow', onPageShow)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+    // Registered for the host's lifetime; reads go through refs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  function resumable(slot: FrameSlot): boolean {
+    if (!sessionHolds(slot.binding)) {
+      return false
+    }
+    const saved = slot.saved
+    const pin = saved?.pin ?? null
+    if (saved === null || pin === null) {
+      return true
+    }
+    const stop = readStop(pin.appId)
+    if (pin.keys !== null && stop?.id !== pin.keys.stop.id && exemptFrame(pin.appId) !== pin.frameId) {
+      return false
+    }
+    if (stop !== null && saved.approval !== '' && accessOf(stop) !== accessOf({ ...pin.fields, approval: saved.approval })) {
+      return false
+    }
+    return onlineManager.isOnline() || Date.now() < saved.confirmDeadline()
+  }
+
+  useEffect(() => {
     controllerRef.current?.sendLanguage(i18n.language)
   }, [i18n.language])
 
@@ -320,9 +468,151 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
     }
   }, [path, routeSync])
 
-  const deps: FrameInstanceProps['deps'] = {
-    issueCode: issueAppCode,
-    initPayload: () => {
+  function launcherOf(entry: AppDto): SavedLauncher {
+    return { name: entry.name, icon: entry.icon, origin: entry.origin, page: entry.page, isGlobal: entry.isGlobal, notForServer: entry.notForServer, logo: entry.logo }
+  }
+
+  // Pinned from the applicable entry; a pin that raced an authority change, or found no
+  // applicable answer, waits for the next change (asking for a fresh answer) within the frame's
+  // own ready limit. Opened while the connection is down, the frame runs keyless: it saves
+  // nothing and writes no authority from a copy no answer confirmed.
+  async function pinSlot(slot: FrameSlot): Promise<FramePin | null> {
+    const until = Date.now() + FRAME_READY_TIMEOUT_MS
+    const stillValid = () => !slot.closed && !slot.ended && sessionHolds(slot.binding)
+    let asked = false
+    while (stillValid() && Date.now() < until) {
+      const appId = slot.binding.appId
+      const entry = applicableEntry(lastAppliedAnswer(queryClient), appId)
+      if (entry === null && onlineManager.isOnline()) {
+        const state = answerState(lastAppliedAnswer(queryClient), appId).state
+        if (state === 'pending') {
+          await whenSettled(queryClient, appId, Math.max(0, until - Date.now()))
+        } else {
+          if (!asked) {
+            asked = true
+            requestFreshAnswer(queryClient, authorityTick())
+          }
+          await nextAuthorityChange(Math.max(0, until - Date.now()))
+        }
+        continue
+      }
+      if (entry === null) {
+        const fields = authorityOf(entryOf(latest.current.app))
+        return {
+          frameId: slot.binding.frameId, appId: slot.binding.appId, userId: slot.binding.userId, issuer: appsIssuer(), token: slot.binding.token,
+          sessionHash: sessionHashNow(), fields, keys: null, emptyApproval: fields.approval === '',
+        }
+      }
+      const pin = await pinFrame(entry, {
+        frameId: slot.binding.frameId, token: slot.binding.token, userId: slot.binding.userId, issuer: appsIssuer(), client: queryClient,
+      }, { epoch: authorityEpoch(entry.id), stillValid })
+      if (pin !== 'stale') {
+        return stillValid() ? pin : null
+      }
+      await nextAuthorityChange(Math.max(0, until - Date.now()))
+    }
+    return null
+  }
+
+  function openSlot(binding: TransportBinding): FrameSlot {
+    const slot: FrameSlot = { binding, saved: null, ready: Promise.resolve(null), candidate: null, ended: false, answering: false, closed: false }
+    slot.ready = pinSlot(slot).then((pin) => {
+      if (pin === null || slot.closed) {
+        return null
+      }
+      const entry = liveEntry() ?? latest.current.app
+      slot.saved = createSavedFrame(pin, {
+        mode: 'online',
+        autoReopen: false,
+        launcher: launcherOf(entry),
+        client: queryClient,
+        onRemove: (why) => retire(slot, why),
+        onMaterialized: (approval) => latest.current.onMaterialized?.(approval),
+      })
+      if (slot.closed) {
+        slot.saved.dispose()
+      }
+      return slot.saved
+    }, () => null)
+    slotRef.current = slot
+    return slot
+  }
+
+  function closeSlot(slot: FrameSlot): void {
+    slot.closed = true
+    slot.saved?.dispose()
+    if (slotRef.current === slot) {
+      slotRef.current = null
+    }
+  }
+
+  // Takes the exact frame away (if it is still the one shown) and asks for the list again.
+  function retire(slot: FrameSlot, why: RemoveReason | AppRefusal): void {
+    if (slot.closed || slot.ended || slotRef.current !== slot) {
+      return
+    }
+    if (slot.answering) {
+      retireAfterController(slot, why)
+      return
+    }
+    slot.ended = true
+    controllerRef.current?.dispose()
+    // A refusal is the page's to map; an absent app or a moved key is for the list to decide.
+    if ((PAGE_REFUSALS as readonly string[]).includes(why)) {
+      latest.current.attempts.endAttempt('gone')
+      latest.current.onRefusal(why as PageRefusal)
+      return
+    }
+    latest.current.attempts.show('refused')
+    void requestAppsRefetch(queryClient)
+  }
+
+  // A controller handles a current attempt's refusal itself (reply, then dispose); only a refusal
+  // the controller dropped as stale is left to retire here, once its handler had its turn.
+  function retireAfterController(slot: FrameSlot, refusal: RemoveReason | AppRefusal): void {
+    void Promise.resolve().then(() => undefined).then(() => undefined).then(() => {
+      if (!slot.ended) {
+        retire(slot, refusal)
+      }
+    })
+  }
+
+  const deps = (slot: FrameSlot): HostDeps => ({
+    issueCode: async (req) => {
+      const saved = slot.saved
+      const token = slot.binding.token
+      const fields = saved?.pin?.fields ?? authorityOf(entryOf(mount.app))
+      const access = accessOf({ ...fields, approval: saved?.approval ?? fields.approval })
+      try {
+        const result = await issueAppCode(req)
+        if (saved !== null && codeAnswerRetires(saved, queryClient, result.approval)) {
+          retire(slot, 'stop')
+        }
+        return result
+      } catch (err) {
+        const refusal = appRefusalOf(err)
+        slot.answering = true
+        try {
+          applyRefusal(queryClient, slot.binding.appId, refusal, { token, access })
+        } finally {
+          slot.answering = false
+        }
+        if (AUTHORITATIVE_REFUSALS.has(refusal)) {
+          retireAfterController(slot, refusal)
+        }
+        throw err
+      }
+    },
+    initPayload: async () => {
+      const saved = await slot.ready
+      if (saved === null) {
+        return 'abort'
+      }
+      const candidate = await saved.deliver(lastAppliedAnswer(queryClient))
+      if (candidate === 'gone') {
+        return 'abort'
+      }
+      slot.candidate = candidate
       const payload: Omit<InitPayload, 'online'> = {
         issuer: appsIssuer(),
         clientId: latest.current.app.id,
@@ -333,22 +623,29 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         permissions: [...appGranted(latest.current.app)],
         ai: initAi(latest.current.app, latest.current.user),
-        saved: null,
+        saved: candidate?.saved ?? null,
       }
-      return Promise.resolve({ payload, candidate: null })
+      return { payload, candidate }
     },
-    onInitPosted: () => {},
-    onInitAborted: () => latest.current.attempts.show('refused'),
-    initStillValid: () => 'ok',
+    onInitPosted: (candidate) => slot.saved?.commitDelivery(candidate),
+    onInitAborted: () => {
+      slot.ended = true
+      latest.current.attempts.show('refused')
+    },
+    // A key moved while init was built: the row it read is no longer this frame's to deliver.
+    initStillValid: () => {
+      const keys = slot.saved?.pin?.keys ?? null
+      return slot.candidate !== null && keys !== null && readStop(slot.binding.appId)?.id !== keys.stop.id ? 'saved-null' : 'ok'
+    },
     offlineMode: () => !onlineManager.isOnline(),
     isOnline: () => onlineManager.isOnline(),
-    onCode: () => Promise.resolve('post'),
-    codeStillValid: grantHolds,
-    grantHolds,
-    onCodePosted: () => {},
-    onSave: () => {},
-    onWithdraw: () => {},
-    onDrop: () => {},
+    onCode: async (approval, attempt) => (slot.saved === null ? 'refuse' : slot.saved.noteCode(approval, attempt)),
+    codeStillValid: (approval) => slot.saved?.codeStillValid(approval) ?? false,
+    grantHolds: () => grantHolds(slot),
+    onCodePosted: (approval, receivedAt) => slot.saved?.noteCodePosted(approval, receivedAt),
+    onSave: (data) => slot.saved?.save(data),
+    onWithdraw: () => void slot.saved?.withdraw(),
+    onDrop: () => slot.saved?.noteDrop(),
     onRoute: (appPath, replace) => {
       // A report of where the app already is would only add a history entry.
       const routes = appRoutesRef.current
@@ -361,7 +658,7 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
     onNavigate: (to) => {
       void navigate(to)
     },
-    onLauncher: (text) => setLauncherOverride(latest.current.app.id, text, readStop(latest.current.app.id)?.id ?? null),
+    onLauncher: (text) => setLauncherOverride(latest.current.app.id, text, slot.saved?.pin?.keys?.stop.id ?? null),
     onFirstReady: () => {
       if (!openTrackedRef.current) {
         openTrackedRef.current = true
@@ -370,6 +667,7 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
       latest.current.attempts.show('ready')
     },
     onRefusal: (refusal) => {
+      slot.ended = true
       if ((PAGE_REFUSALS as readonly string[]).includes(refusal)) {
         latest.current.attempts.endAttempt('gone')
         latest.current.onRefusal(refusal as PageRefusal)
@@ -377,9 +675,15 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
       }
       latest.current.attempts.show('refused')
     },
-    onTimeout: () => latest.current.attempts.onBroken('timeout'),
-    onFailed: () => latest.current.attempts.onBroken('failed'),
-  }
+    onTimeout: () => {
+      slot.ended = true
+      latest.current.attempts.onBroken('timeout')
+    },
+    onFailed: () => {
+      slot.ended = true
+      latest.current.attempts.onBroken('failed')
+    },
+  })
 
   if (mount.sameOrigin) {
     return <Notice className={className} text={t('apps.frame.sameOrigin')} />
@@ -429,8 +733,10 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
         key={frame.key}
         src={frame.src}
         title={app.name}
-        visible={state === 'ready'}
+        visible={state === 'ready' && !hidden}
         deps={deps}
+        openSlot={openSlot}
+        closeSlot={closeSlot}
         mountBinding={mountBinding}
         sessionHolds={sessionHolds}
         onUnbound={() => attempts.show('refused')}
