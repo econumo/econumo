@@ -17,6 +17,13 @@ import { endAppsSession, installAppsSessionListener, uninstallAppsSessionListene
 import { installAuditSessionListener, uninstallAuditSessionListenerForTests } from '@/features/audit/session'
 import { STORE_TIMEOUT_MS, loadBuckets, putBuckets, putSnapshot, resetTransactionStoreForTests, storeBuster, tryLoadStored, type Bucket } from './transactionStore'
 
+// nothing is persisted signed out
+function signedIn() {
+  localStorage.clear()
+  localStorage.setItem('token', 'eco_ses_test')
+  localStorage.setItem('sessionUserId', fixtureUser.id)
+}
+
 function defaultRetry(): (failureCount: number, error: unknown) => boolean {
   const retry = createAppQueryClient().getDefaultOptions().queries?.retry
   if (typeof retry !== 'function') {
@@ -542,7 +549,7 @@ describe('the apps list in the persisted snapshot', () => {
     }
   })
 
-  it('a persist queued under one session is not written after a switch to another', async () => {
+  it('a persist queued under one user is not written with its apps after a switch to another session', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const queryClient = new QueryClient()
     queryClient.setQueryData(['apps'], apps)
@@ -554,7 +561,7 @@ describe('the apps list in the persisted snapshot', () => {
     vi.advanceTimersByTime(1500)
     vi.useRealTimers()
 
-    expect(fromLocalStorage()).toBeNull()
+    expect(roots(fromLocalStorage())).toEqual(['user'])
   })
 })
 
@@ -676,6 +683,58 @@ describe('another tab signing in as another user', () => {
     }
   })
 
+  it('keeps persisting when the same user signs in again in another tab', async () => {
+    const { queryClient, stop } = await startPersisting(0)
+    try {
+      localStorage.setItem('token', 'eco_ses_a2')
+      window.dispatchEvent(new StorageEvent('storage', { key: 'token', oldValue: 'eco_ses_a', newValue: 'eco_ses_a2', storageArea: localStorage }))
+      fillWithA(queryClient)
+      await waitFor(() => expect(localStorage.getItem(QUERY_CACHE_KEY) ?? '').toContain('Cash'))
+    } finally {
+      stop()
+    }
+  })
+
+  it('writes nothing once this tab signed out, before the sign-out clears the cache', async () => {
+    const { queryClient, stop } = await startPersisting(0)
+    try {
+      fillWithA(queryClient)
+      await waitFor(() => expect(localStorage.getItem(QUERY_CACHE_KEY)).not.toBeNull())
+      removeToken()
+      localStorage.removeItem(QUERY_CACHE_KEY)
+      queryClient.removeQueries({ queryKey: ['apps'] })
+      await new Promise((r) => setTimeout(r, 50))
+      expect(localStorage.getItem(QUERY_CACHE_KEY)).toBeNull()
+    } finally {
+      stop()
+    }
+  })
+
+  it('binds the session this tab signed in, even if another tab signs in before its next write', async () => {
+    const { queryClient, stop } = await startPersisting(0)
+    try {
+      setToken('eco_ses_b', userB.id)
+      // a third user signs in elsewhere before this tab's cache changes
+      localStorage.setItem('token', 'eco_ses_c')
+      localStorage.setItem('sessionUserId', 'u3')
+      queryClient.setQueryData(['user'], userB)
+      queryClient.setQueryData(['accounts'], accountsB)
+      await new Promise((r) => setTimeout(r, 50))
+      expect(localStorage.getItem(QUERY_CACHE_KEY)).toBeNull()
+    } finally {
+      stop()
+    }
+  })
+
+  it('restores no IndexedDB copy that is not stamped for the session user', async () => {
+    await putBuckets(fixtureUser.id, [{ accountId: 'a1', revision: 1, items: [], authors: [] }])
+    const unstamped = { buster: createPersistOptions().buster, timestamp: Date.now(), clientState: { queries: [{ queryKey: ['accounts'], queryHash: hashKey(['accounts']), state: { data: fixtureAccounts, dataUpdatedAt: Date.now(), status: 'success' } }], mutations: [] } }
+    await putSnapshot(fixtureUser.id, unstamped)
+    expect(holdsA(await createPersistOptions().persister.restoreClient())).toBe(false)
+    await putSnapshot(fixtureUser.id, { ...unstamped, owner: fixtureUser.id })
+    expect(holdsA(await createPersistOptions().persister.restoreClient())).toBe(true)
+  })
+
   it('restores no snapshot written for another user, even without its user query', async () => {
     const write = (owner: string | undefined) => localStorage.setItem(QUERY_CACHE_KEY, JSON.stringify({
       buster: createPersistOptions().buster,
@@ -688,7 +747,6 @@ describe('another tab signing in as another user', () => {
 
     write(fixtureUser.id)
     expect(await createPersistOptions().persister.restoreClient()).toBeUndefined()
-    expect(localStorage.getItem(QUERY_CACHE_KEY)).toBeNull()
 
     write(undefined)
     expect(await createPersistOptions().persister.restoreClient()).toBeUndefined()
@@ -718,7 +776,7 @@ describe('the bridge list after a failed refresh', () => {
     return { raw, query: snapshot.clientState.queries.find((q) => q.queryHash === hashKey(key)) }
   }
 
-  beforeEach(() => localStorage.clear())
+  beforeEach(signedIn)
 
   it('is kept as the list it held, stale, without the error', async () => {
     const { raw, query } = await persistedAfter(['importBridges', 'https://econumo.example'], bridges)
@@ -735,7 +793,7 @@ describe('the bridge list after a failed refresh', () => {
 describe('the pending bank rows', () => {
   const holds = [{ id: 'h1', accountId: 'a1', sourceId: 's1', sourceName: 'Bank', payee: 'Corner Coffee', description: '', amount: '-4.50', currency: 'USD', date: '', checkedAt: '' }]
 
-  beforeEach(() => localStorage.clear())
+  beforeEach(signedIn)
 
   it('are never dehydrated', () => {
     const should = createPersistOptions().dehydrateOptions.shouldDehydrateQuery
@@ -758,7 +816,7 @@ describe('the pending bank rows', () => {
 })
 
 describe('a query whose refresh failed and is being retried', () => {
-  beforeEach(() => localStorage.clear())
+  beforeEach(signedIn)
 
   it('is persisted without the failure, which carries the request headers', async () => {
     const client = new QueryClient()

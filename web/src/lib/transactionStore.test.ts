@@ -76,6 +76,16 @@ it('a write or load for a user no longer signed in (another tab switched) neithe
   expect(stored?.snapshot).toEqual(snap)
 })
 
+it('a delete or reload mark from a tab whose user is no longer signed in leaves the store alone', async () => {
+  signedInAs('u2')
+  await putBuckets('u2', [bucket('b', 4)])
+  signedInAs('u1')
+  await deleteBuckets(['b'])
+  await markForReload()
+  signedInAs('u2')
+  expect((await loadBuckets('u2')).get('b')?.revision).toBe(4)
+})
+
 it('a new app version wipes the buckets', async () => {
   await loadBuckets('u1')
   await putBuckets('u1', [bucket('a')])

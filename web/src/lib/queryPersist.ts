@@ -13,7 +13,7 @@ import { resetNumberFormatCapture } from '@/features/numberFormat/useCaptureNumb
 import { assemble, hasRevisions } from '@/features/transactions/sync'
 import { CACHE_MAX_AGE_MS } from './appQueryClient'
 import { persistedAppsEpoch, trimPersistedApps } from '@/features/apps/persist'
-import { getSessionUserId, getToken, hasToken, tabSessionGeneration } from './storage'
+import { getSessionUserId, getToken, hasToken, lastTabSession } from './storage'
 import { forgetKey } from './importCrypto'
 import { clearTransactions, deleteBuckets, putSnapshot, storeBuster, storeEpoch, tryLoadStored, type StoredTransactions } from './transactionStore'
 
@@ -117,8 +117,21 @@ function storedSession(): PersistSession {
   return { token: getToken(), userId: getSessionUserId() }
 }
 
-function isStoredSession(session: PersistSession): boolean {
-  return session.token === getToken() && session.userId === getSessionUserId()
+// The stored session's user when the cache bound to `session` may be written
+// under it: the same user (signed in again in another tab, with a new token,
+// is still the same data), or a session bound before its user was recorded.
+// Undefined when it may not; signed out, nothing is written: the memory may
+// still hold the previous user's lists until the sign-out clears it.
+function liveOwner(session: PersistSession): string | null | undefined {
+  const token = getToken()
+  const userId = getSessionUserId()
+  if (token === null || session.token === null) {
+    return undefined
+  }
+  if (session.userId === null ? session.token === token : session.userId === userId) {
+    return userId
+  }
+  return undefined
 }
 
 interface SessionBinding {
@@ -129,19 +142,20 @@ interface SessionBinding {
 // The session the in-memory cache belongs to. A sign-in in another tab changes
 // the stored token and user under this tab, whose cache still holds the
 // previous user's lists, so the session is read when the cache is restored and
-// moves on only with this tab's own sign-in or sign-out, never at write time.
+// moves on only with this tab's own sign-in or sign-out, as this tab stored it.
 function bindSession(): SessionBinding {
-  let generation = tabSessionGeneration()
+  let generation = lastTabSession().generation
   let session = storedSession()
-  const rebind = () => {
-    generation = tabSessionGeneration()
-    session = storedSession()
-  }
   return {
-    rebind,
+    rebind: () => {
+      generation = lastTabSession().generation
+      session = storedSession()
+    },
     current: () => {
-      if (generation !== tabSessionGeneration()) {
-        rebind()
+      const moved = lastTabSession()
+      if (moved.generation !== generation) {
+        generation = moved.generation
+        session = { token: moved.token, userId: moved.userId }
       }
       return session
     },
@@ -162,10 +176,9 @@ function queueSession(client: PersistedClient, session: PersistSession): void {
   queuedSessions.set(client, { session, appsEpoch: persistedAppsEpoch() })
 }
 
-// Null when the session the snapshot was queued under is no longer the stored one.
-function liveQueuedSession(client: PersistedClient): PersistSession | null {
+function queuedOwner(client: PersistedClient): string | null | undefined {
   const session = queuedSessions.get(client)?.session
-  return session && isStoredSession(session) ? session : null
+  return session && liveOwner(session)
 }
 
 function fencedForWrite(client: PersistedClient): PersistedClient {
@@ -182,11 +195,11 @@ function stamped(client: PersistedClient, owner: string | null): StoredClient {
 class ForeignSessionError extends Error {}
 
 function serializeForWrite(client: PersistedClient): string {
-  const session = liveQueuedSession(client)
-  if (!session) {
+  const owner = queuedOwner(client)
+  if (owner === undefined) {
     throw new ForeignSessionError()
   }
-  return JSON.stringify(stamped(fencedForWrite(client), session.userId))
+  return JSON.stringify(stamped(fencedForWrite(client), owner))
 }
 
 function withTransactionRestore(inner: Persister, binding: SessionBinding, maxAge: number, buster: string, throttleTime: number): Persister {
@@ -198,7 +211,7 @@ function withTransactionRestore(inner: Persister, binding: SessionBinding, maxAg
     timer = null
     const client = latest
     latest = null
-    const owner = client && liveQueuedSession(client)?.userId
+    const owner = client && queuedOwner(client)
     if (client && owner) {
       void putSnapshot(owner, stamped(fencedForWrite(client), owner), storeEpoch())
     }
@@ -206,7 +219,7 @@ function withTransactionRestore(inner: Persister, binding: SessionBinding, maxAg
   return {
     persistClient: (client) => {
       const session = binding.current()
-      if (!isStoredSession(session)) {
+      if (liveOwner(session) === undefined) {
         return Promise.resolve()
       }
       queueSession(client, session)
@@ -231,7 +244,9 @@ function withTransactionRestore(inner: Persister, binding: SessionBinding, maxAg
       // written for another user, or before the user was known
       const foreign = release !== undefined && release.owner !== owner
       const local = foreign ? undefined : release
-      const copy = stored?.userId === owner ? ofThisRelease(stored.snapshot as PersistedClient | undefined) : undefined
+      const storedCopy = stored?.userId === owner ? ofThisRelease(stored.snapshot as PersistedClient | undefined) as StoredClient | undefined : undefined
+      // the store's owner alone does not vouch for it: an earlier build could file a copy under the wrong user
+      const copy = storedCopy?.owner === owner ? storedCopy : undefined
       // A snapshot cut down to fit localStorage may lack a list the shell waits
       // for; the IndexedDB copy of the same write holds all of it.
       // A copy written while another tab switched users may hold the previous user's lists.
@@ -240,9 +255,8 @@ function withTransactionRestore(inner: Persister, binding: SessionBinding, maxAg
         && copyUser !== undefined && copyUser.id === owner
       const usable = preferCopy ? copy : (local ?? copy)
       const seed = loadSeed(usable, owner, stored)
-      if (foreign) {
-        await inner.removeClient()
-      }
+      // A foreign snapshot is left for the next write to replace: by now another
+      // tab may have written a valid one in its place.
       if (!seed) {
         return preferCopy ? copy : (foreign ? undefined : snapshot)
       }

@@ -22,13 +22,24 @@ export const DELETION_CLEANUP_OWED_KEY = 'econumo.deletionCleanupOwed'
 // device's push state is filed under that user.
 export const DELETION_CLEANUP_OWED_USER_KEY = 'econumo.deletionCleanupOwedUser'
 
-// Moved only by this tab's own sign-in, sign-out and recording of the session
-// user. Another tab's sign-in changes the stored session but not this, so the
-// persisted cache can tell the session its memory belongs to from a foreign one.
-let tabSessionMoves = 0
+export interface TabSession {
+  generation: number
+  token: string | null
+  userId: string | null
+}
 
-export function tabSessionGeneration(): number {
-  return tabSessionMoves
+// The session this tab itself last signed in, out or recorded the user of,
+// kept as it was stored then. Another tab's sign-in changes localStorage but
+// not this, so the persisted cache can tell the session its memory belongs to
+// from a foreign one.
+let tabSession: TabSession = { generation: 0, token: null, userId: null }
+
+function recordTabSession(token: string | null, userId: string | null): void {
+  tabSession = { generation: tabSession.generation + 1, token, userId }
+}
+
+export function lastTabSession(): TabSession {
+  return tabSession
 }
 
 export function getToken(): string | null {
@@ -101,7 +112,7 @@ export function setToken(token: string, userId?: string): void {
   } catch {
     // storage unavailable: a deep link left in this tab is then unbound
   }
-  tabSessionMoves++
+  recordTabSession(token, userId ?? null)
   // After the session is stored, so the app lock sees who is signed in.
   signInListener?.()
 }
@@ -118,7 +129,7 @@ export function removeToken(): void {
   localStorage.removeItem(APP_LOCK_SEEN_KEY)
   localStorage.removeItem(TOKEN_KEY)
   localStorage.removeItem(SESSION_USER_KEY)
-  tabSessionMoves++
+  recordTabSession(null, null)
 }
 
 export function getSessionUserId(): string | null {
@@ -140,7 +151,7 @@ export function rememberSessionUser(userId: string): void {
     return
   }
   localStorage.setItem(SESSION_USER_KEY, userId)
-  tabSessionMoves++
+  recordTabSession(getToken(), userId)
 }
 
 export function getItem(key: string): unknown {

@@ -102,6 +102,19 @@ function isOwnedBy(stored: Meta | undefined, userId: string): boolean {
   return stored?.buster === wanted.buster && stored.userId === wanted.userId
 }
 
+// Inside a readwrite transaction: runs `next` only while the store belongs to
+// the stored session's user. The database opens asynchronously and is shared by
+// every tab: by now another tab may have signed in as someone else.
+function whileSessionOwns(t: IDBTransaction, next: (store: IDBObjectStore) => void): void {
+  const read = t.objectStore(STORE_META).get(META_KEY)
+  read.onsuccess = () => {
+    const userId = getSessionUserId()
+    if (userId !== null && isOwnedBy(read.result as Meta | undefined, userId)) {
+      next(t.objectStore(STORE_ACCOUNT_TRANSACTIONS))
+    }
+  }
+}
+
 // Inside a readwrite transaction: drops whatever another user or an older
 // build left behind, then runs `next`.
 function adopt(t: IDBTransaction, userId: string, next: (store: IDBObjectStore) => void = () => {}): void {
@@ -109,8 +122,7 @@ function adopt(t: IDBTransaction, userId: string, next: (store: IDBObjectStore) 
   const store = t.objectStore(STORE_ACCOUNT_TRANSACTIONS)
   const read = meta.get(META_KEY)
   read.onsuccess = () => {
-    // The database opens asynchronously, and the store is shared by every tab:
-    // by now another tab may have signed in as someone else.
+    // as in whileSessionOwns
     if (getSessionUserId() !== userId) {
       return
     }
@@ -257,14 +269,15 @@ export function deleteBuckets(accountIds: string[], at?: number): Promise<void> 
   if (accountIds.length === 0 || isStale(at)) {
     return Promise.resolve()
   }
-  return guarded(undefined, () => dbTransaction([STORE_ACCOUNT_TRANSACTIONS], 'readwrite', (t) => {
+  return guarded(undefined, () => dbTransaction([STORE_ACCOUNT_TRANSACTIONS, STORE_META], 'readwrite', (t) => {
     if (isStale(at)) {
       return
     }
-    const store = t.objectStore(STORE_ACCOUNT_TRANSACTIONS)
-    for (const id of accountIds) {
-      store.delete(id)
-    }
+    whileSessionOwns(t, (store) => {
+      for (const id of accountIds) {
+        store.delete(id)
+      }
+    })
   }))
 }
 
@@ -281,15 +294,17 @@ export const RELOAD_REVISION = -1
  */
 export async function markForReload(): Promise<void> {
   epoch++
-  await within(guarded(undefined, () => dbTransaction([STORE_ACCOUNT_TRANSACTIONS], 'readwrite', (t) => {
-    const cursor = t.objectStore(STORE_ACCOUNT_TRANSACTIONS).openCursor()
-    cursor.onsuccess = () => {
-      const at = cursor.result
-      if (at) {
-        at.update({ ...(at.value as Bucket), revision: RELOAD_REVISION })
-        at.continue()
+  await within(guarded(undefined, () => dbTransaction([STORE_ACCOUNT_TRANSACTIONS, STORE_META], 'readwrite', (t) => {
+    whileSessionOwns(t, (store) => {
+      const cursor = store.openCursor()
+      cursor.onsuccess = () => {
+        const at = cursor.result
+        if (at) {
+          at.update({ ...(at.value as Bucket), revision: RELOAD_REVISION })
+          at.continue()
+        }
       }
-    }
+    })
   })))
 }
 
