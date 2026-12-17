@@ -179,41 +179,57 @@ func (s *Service) MaterializePreinstalls(ctx context.Context) (int, error) {
 	}
 	total := 0
 	for _, id := range ids {
-		c, err := s.getApp(ctx, id)
-		if isNotFound(err) {
-			continue
-		}
-		unreadable := errors.Is(err, model.ErrStoredClientUnreadable)
-		if err != nil && !unreadable {
-			return total, err
-		}
-		if unreadable {
-			// A row the server cannot decode (no app row, a bad manifest)
-			// must not stop the boot: its snapshot goes, unused. Any other
-			// error fails the step, which runs again on the next boot.
-			slog.WarnContext(ctx, "materialize app preinstall: app unreadable", "client_id", id.String(), "err", err)
-		} else if want, ok := preinstallOf(c); ok {
-			n, err := s.installEachUser(ctx, id, want, func(c *model.OAuthClient) error {
-				if now, ok := preinstallOf(c); !ok || !now.same(want) {
-					return errPreinstallChanged
-				}
-				return nil
-			})
-			total += n
-			if err != nil && !errors.Is(err, errPreinstallChanged) {
-				return total, err
-			}
-		}
-		// One that no longer covered the manifest applied to nobody.
-		if _, err := s.repo.ClearAppPreinstall(ctx, id); err != nil {
+		n, err := s.materializePreinstall(ctx, id)
+		total += n
+		if err != nil {
 			return total, err
 		}
 	}
 	return total, nil
 }
 
-// errPreinstallChanged stops materializing a snapshot the app no longer
-// matches: what it no longer covers applies to nobody else.
+// materializePreinstall turns one app's snapshot into rows and clears it. A
+// snapshot that changed under the locks is read again: a stale one applies to
+// nobody, a new one that still covers the manifest is materialized in turn.
+func (s *Service) materializePreinstall(ctx context.Context, id vo.Id) (int, error) {
+	for range deleteAppAttempts {
+		c, err := s.getApp(ctx, id)
+		if isNotFound(err) {
+			return 0, nil
+		}
+		unreadable := errors.Is(err, model.ErrStoredClientUnreadable)
+		if err != nil && !unreadable {
+			return 0, err
+		}
+		n := 0
+		if unreadable {
+			// A row the server cannot decode (no app row, a bad manifest)
+			// must not stop the boot: its snapshot goes, unused. Any other
+			// error fails the step, which runs again on the next boot.
+			slog.WarnContext(ctx, "materialize app preinstall: app unreadable", "client_id", id.String(), "err", err)
+		} else if want, ok := preinstallOf(c); ok {
+			n, err = s.installEachUser(ctx, id, want, func(c *model.OAuthClient) error {
+				if now, ok := preinstallOf(c); !ok || !now.same(want) {
+					return errPreinstallChanged
+				}
+				return nil
+			})
+			if errors.Is(err, errPreinstallChanged) {
+				continue
+			}
+			if err != nil {
+				return n, err
+			}
+		}
+		// One that no longer covered the manifest applied to nobody.
+		_, err = s.repo.ClearAppPreinstall(ctx, id)
+		return n, err
+	}
+	return 0, ErrAppBusy
+}
+
+// errPreinstallChanged stops materializing a snapshot that changed after it
+// was read; materializePreinstall reads it again.
 var errPreinstallChanged = errors.New("app preinstall changed")
 
 // preinstallOf is what c's legacy snapshot approves, when it still applies.

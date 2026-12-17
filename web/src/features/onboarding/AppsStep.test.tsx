@@ -5,6 +5,7 @@ import { getAppList, installApp } from '@/api/apps'
 import type { AppDto } from '@/api/dto/apps'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { removeToken, setToken } from '@/lib/storage'
+import { queryKeys } from '@/app/queryKeys'
 import { AppsStep } from './AppsStep'
 
 vi.mock('@/api/apps')
@@ -35,7 +36,7 @@ function renderStep() {
       <AppsStep onDone={onDone} onSkip={onSkip} />
     </QueryClientProvider>,
   )
-  return { onDone, onSkip }
+  return { onDone, onSkip, client }
 }
 
 beforeEach(() => {
@@ -67,6 +68,14 @@ test('Install installs the app by id and marks it installed in place', async () 
   expect(screen.getByTestId('onboarding-app-a')).toHaveTextContent('Installed')
   expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_INSTALL, expect.anything())
   expect(screen.getByRole('button', { name: 'Install App b' })).toBeEnabled()
+})
+
+test('drops an offered app that a refreshed list marks not for this server', async () => {
+  const { client } = renderStep()
+  await screen.findByText('App a')
+  act(() => client.setQueryData(queryKeys.apps, [makeApp('a', { notForServer: true }), other, installed]))
+  await waitFor(() => expect(screen.queryByText('App a')).not.toBeInTheDocument())
+  expect(screen.getByText('App b')).toBeInTheDocument()
 })
 
 test('Install, Skip and Continue are disabled offline', async () => {

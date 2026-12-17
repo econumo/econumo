@@ -1,6 +1,7 @@
 package authserver
 
 import (
+	"context"
 	"errors"
 	"sync"
 	"testing"
@@ -483,6 +484,44 @@ func TestMaterializePreinstalls_StaleSnapshotInstallsNothing(t *testing.T) {
 	}
 	if a.install(t, a.user, notes) != nil {
 		t.Fatal("a snapshot that no longer covered the manifest installed the app")
+	}
+	if c, _ := a.s.repo.GetClient(ctx, notes); c.App.Preinstall != nil {
+		t.Fatal("the snapshot must be cleared")
+	}
+}
+
+// listUsersHook runs once when MaterializePreinstalls lists the users, after
+// it read the snapshot and before it locks them.
+type listUsersHook struct {
+	Repository
+	once func()
+}
+
+func (r *listUsersHook) ListUsersWithoutInstall(ctx context.Context, clientID vo.Id) ([]vo.Id, error) {
+	if f := r.once; f != nil {
+		r.once = nil
+		f()
+	}
+	return r.Repository.ListUsersWithoutInstall(ctx, clientID)
+}
+
+func TestMaterializePreinstalls_ChangedSnapshotIsReadAgain(t *testing.T) {
+	a := newAppsFixture(t)
+	a.f.serve(notesOrigin, notesManifest("Notes", true, true), appLogo)
+	c, _, err := a.s.RegisterEmbeddableApp(ctx, "Notes", notesOrigin, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	notes := c.ID
+	a.legacyPreinstall(t, notes, "import notifications read write", "import read write")
+	a.s.repo = &listUsersHook{Repository: a.s.repo, once: func() {
+		a.legacyPreinstall(t, notes, "import notifications read write", "import notifications read write")
+	}}
+	if n, err := a.s.MaterializePreinstalls(ctx); err != nil || n != 1 {
+		t.Fatalf("MaterializePreinstalls = %d %v", n, err)
+	}
+	if in := a.install(t, a.user, notes); in == nil || in.State != model.AppInstallApproved || in.Granted != "import notifications read write" {
+		t.Fatalf("the snapshot written meanwhile must be the one materialized: %+v", in)
 	}
 	if c, _ := a.s.repo.GetClient(ctx, notes); c.App.Preinstall != nil {
 		t.Fatal("the snapshot must be cleared")

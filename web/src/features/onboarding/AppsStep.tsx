@@ -21,7 +21,8 @@ export function AppsStep({ onDone, onSkip }: StepBodyProps) {
   // the apps offered when the step opened stay listed, an installed one marked so, rather than vanishing
   const [shownIds, setShownIds] = useState<Id[] | null>(null)
   if (shownIds === null && list.data !== undefined) setShownIds(offeredApps(list.data).map((app) => app.id))
-  const shown = (list.data ?? []).filter((app) => shownIds?.includes(app.id))
+  // one the refreshed list marks not for this server could no longer be installed
+  const shown = (list.data ?? []).filter((app) => shownIds?.includes(app.id) && app.notForServer !== true)
 
   const answer = (act: () => Promise<void>) => {
     setAnswering(true)
