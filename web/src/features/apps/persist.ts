@@ -40,15 +40,6 @@ function trimForStorage(apps: AppDto[]): AppDto[] {
   })
 }
 
-// Without crypto.subtle (a server on plain HTTP) no session has a hash: the launcher list is
-// still kept, under the user the snapshot is stamped with. It fills the launcher only and
-// authorizes nothing; saved data stays off there.
-const UNHASHED = 'unhashed'
-
-function hashingAvailable(): boolean {
-  return globalThis.crypto?.subtle !== undefined
-}
-
 type StampedQuery = PersistedClient['clientState']['queries'][number] & { econumoSession?: unknown }
 
 export function trimPersistedApps(
@@ -59,14 +50,14 @@ export function trimPersistedApps(
   if (!queries.some((q) => q.queryKey[0] === APPS_ROOT)) {
     return client
   }
-  const stamp = session.listSession ?? (hashingAvailable() ? null : UNHASHED)
-  const sameSession = session.currentToken !== null && session.currentToken === session.queuedToken && stamp !== null
+  // Without the session the list was fetched in (no crypto.subtle) it could not be restored anyway.
+  const sameSession = session.currentToken !== null && session.currentToken === session.queuedToken && session.listSession !== null
   const next = sameSession
     ? queries.map((q): StampedQuery => {
       if (q.queryKey[0] !== APPS_ROOT || !Array.isArray(q.state.data)) {
         return q
       }
-      return { ...q, econumoSession: stamp, state: { ...q.state, data: trimForStorage(q.state.data as AppDto[]) } }
+      return { ...q, econumoSession: session.listSession, state: { ...q.state, data: trimForStorage(q.state.data as AppDto[]) } }
     })
     : queries.filter((q) => q.queryKey[0] !== APPS_ROOT)
   return { ...client, clientState: { ...client.clientState, queries: next } }
@@ -79,8 +70,7 @@ export function restorePersistedApps(client: PersistedClient, session: string | 
   if (!queries.some((q) => q.queryKey[0] === APPS_ROOT)) {
     return client
   }
-  const stamp = session ?? (hashingAvailable() ? null : UNHASHED)
-  const kept = queries.filter((q) => q.queryKey[0] !== APPS_ROOT || (stamp !== null && q.econumoSession === stamp && Array.isArray(q.state.data)))
+  const kept = queries.filter((q) => q.queryKey[0] !== APPS_ROOT || (session !== null && q.econumoSession === session && Array.isArray(q.state.data)))
   for (const q of kept) {
     if (q.queryKey[0] === APPS_ROOT && session !== null) {
       registerRestoredStamp(q.state.data as AppDto[], session)

@@ -514,9 +514,8 @@ one above.
   session or the stamp registered at restore (`registerRestoredStamp`); `updateCachedApps`
   carries it (`carryStamp`). `trimPersistedApps` writes the apps query only while the token is the
   one the snapshot was queued under and the list has a stamp, without `launcherText` and dots; `restorePersistedApps` keeps only a
-  list stamped with the current session hash. Without `crypto.subtle` (plain HTTP) the stamp
-  is the fixed `unhashed`, restored only where hashing is unavailable (the snapshot's user
-  stamp still applies). A restored list fills the launcher and
+  list stamped with the current session hash, so without `crypto.subtle` (plain HTTP) the list
+  is never persisted (spec: a missing stamp drops it). A restored list fills the launcher and
   authorizes nothing. `appsEpoch` (`dropQueuedPersistedApps`) still drops a queued snapshot at
   a session end.
 

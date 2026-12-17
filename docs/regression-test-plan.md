@@ -6437,13 +6437,11 @@ its list and the checklists opened on this device). DevTools > Application > Ind
       `get-app-list` with 502 (DevTools > Network shows it), and open Checklists: it opens
       at once from its saved data with the line, not "Your apps couldn't be loaded.". Start
       the server again: within a minute the line goes and the app works as online.
-- [ ] On a server reached over plain HTTP (not `localhost`, so no `crypto.subtle`): the sidebar
-      still lists the apps after a reload, also offline; nothing opens from saved data there
-      (the offline notice).
-- [ ] With a page loaded while `ECONUMO_APPS_USER_INSTALL` is off, turn it on and restart the
-      server, then, without reloading, type the address of an app installed by address
-      (`/apps/<id>`): it shows "The app couldn't be opened." with Reload, not an endless
-      loader; Reload opens the app.
+- [ ] With `ECONUMO_APPS_USER_INSTALL` off, open the address of an app installed by address
+      (`/apps/<id>`; the app is hidden, the page shows it is not installed). Turn the setting
+      on and restart the server, and leave the page open without reloading: once the list is
+      asked again (within a minute, or switch tabs away and back) it shows "The app couldn't
+      be opened." with Reload, not an endless loader; Reload opens the app.
 - [ ] Reset app on Checklists from Settings > Apps: right after, the `econumo-apps` row of
       Checklists is gone, and going offline and opening Checklists shows the offline notice.
       Repeat with Checklists open in a second tab: that tab keeps working (it stays on its

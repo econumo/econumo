@@ -1,7 +1,7 @@
 import { hashKey } from '@tanstack/react-query'
 import type { PersistedClient } from '@tanstack/react-query-persist-client'
 import type { AppDto } from '@/api/dto/apps'
-import { PERSISTED_LOGOS_BUDGET_CHARS, PERSISTED_LOGO_MAX_CHARS, restorePersistedApps, trimPersistedApps } from './persist'
+import { PERSISTED_LOGOS_BUDGET_CHARS, PERSISTED_LOGO_MAX_CHARS, trimPersistedApps } from './persist'
 
 const session = { queuedToken: 't1', currentToken: 't1', listSession: 'h1' }
 
@@ -105,35 +105,4 @@ test.each([null, undefined, 42, { src: 'x' }])('a logo that is not a string (%s)
   const apps = [{ ...app(0, 4096), logo: bad } as unknown as AppDto, app(1, 4096)]
   const kept = appsOf(trimPersistedApps(client(apps), session))!
   expect(kept.map((a) => a.logo)).toEqual(['', apps[1].logo])
-})
-
-describe('without crypto.subtle (plain HTTP): no session hash exists', () => {
-  beforeEach(() => {
-    vi.stubGlobal('crypto', {})
-  })
-  afterEach(() => {
-    vi.unstubAllGlobals()
-  })
-
-  test('the launcher list is still persisted for the same token, and restored', () => {
-    const unhashed = { queuedToken: 't1', currentToken: 't1', listSession: null }
-    const written = trimPersistedApps(client([app(0, 100)]), unhashed)
-    expect(appsOf(written)!.map((a) => a.id)).toEqual(['a0'])
-    const restored = restorePersistedApps(JSON.parse(JSON.stringify(written)) as PersistedClient, null)
-    expect(appsOf(restored)!.map((a) => a.id)).toEqual(['a0'])
-  })
-
-  test('another token still drops it', () => {
-    const out = trimPersistedApps(client([app(0, 100)]), { queuedToken: 't1', currentToken: 't2', listSession: null })
-    expect(appsOf(out)).toBeUndefined()
-  })
-})
-
-test('a list written without a hash is not restored where hashing works', () => {
-  vi.stubGlobal('crypto', {})
-  const written = trimPersistedApps(client([app(0, 100)]), { queuedToken: 't1', currentToken: 't1', listSession: null })
-  vi.unstubAllGlobals()
-  const snapshot = JSON.parse(JSON.stringify(written)) as PersistedClient
-  expect(appsOf(restorePersistedApps(snapshot, 'h1'))).toBeUndefined()
-  expect(appsOf(restorePersistedApps(snapshot, null))).toBeUndefined()
 })
