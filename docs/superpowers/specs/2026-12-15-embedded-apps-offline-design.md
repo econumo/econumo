@@ -130,8 +130,8 @@ today. A holder that becomes unable to save (stop value moved, wrong approval) c
 write and releases the lock.
 
 **Withdrawing is open to every frame that was authorized.** Any frame that received a code in its
-life may send `save(null)` while the session is the one it was opened with and the stop key's
-`access` equals the approval and origin it was opened with (for an empty-approval frame, the
+life may send `save(null)` while the session is the one it was opened with and the stop key,
+when present, holds the approval and origin it was opened with (for an empty-approval frame, the
 approval its first code named); grants and `id` may have changed, writer or not, online or offline, before or after a drop, and also after its stop value
 was replaced: a drop or another frame's change must never stop the withdrawal of access the app
 already saw lost. That frame still never replaces data or adopts the new stop value. It moves the stop key and deletes the record, at once, not coalesced. Apps send it on any
@@ -169,9 +169,9 @@ its first code names an approval. Its first code is accepted against the empty g
 with; the approval that code names then stands in for `""` in its authorization, reconnect and
 withdrawal (Cut 1); the next frame,
 created from a list that has the approval, does. A code answer naming an approval other than a
-non-empty one the frame was created with is not posted: the shell moves the app's stop key (the old
-approval's record becomes unusable here at once), under the stop key rules (only while that approval
-is still the key's `access`), removes the frame and fetches the list again. `offline: true` does
+non-empty one the frame was created with is not posted: the shell removes the app's stop key (the old
+approval's record becomes unusable here at once), under the stop key rules (only while the key
+still holds that approval and origin), removes the frame and fetches the list again. `offline: true` does
 not gate a withdrawal: an app that dropped it may still withdraw what it saved.
 
 ### Cut 4: a fresh code before saving, after every drop
@@ -205,12 +205,14 @@ key moves and its frame goes, as in the deletion table.
 `localStorage` keeps two keys per app, each replaced whole on every write; nothing ever writes an
 older value back, and sign-out removes both kinds for every app.
 
-- `econumo-app-stop:<appId>` = `{id, grant, access}`, the **authority**: `id` random, new on every
-  write; `grant` a hash of approval, origin, permissions, granted, `offline` and whether the app is
-  allowed on this server; `access` a hash of approval and origin alone, or `revoked` when the app is
-  uninstalled, revoked, not approved or not allowed on this server. A `grant` of an app that is not
-  allowed here never matches a frame, so it authorizes nothing until an eligible live answer writes
-  a new one.
+- `econumo-app-stop:<appId>` = `{id, approval, origin, permissions, granted, offline, allowed,
+  revoked}`, the **authority**, as plain fields (Calls made here, 4): `id` random, new on every
+  write; `permissions` and `granted` sorted. They are not secrets (the app list carries the same)
+  and sign-out removes them. Two projections compare them: the grant (every field) and the access
+  (approval and origin, or `revoked`). A loss (a permission or grant gone, another approval or
+  origin, `offline` or `allowed` turned off, revoked) is judged against the key itself, also after
+  a restart with no list. A stored key always has `revoked: false`: a loss removes the key, and an
+  absent key already matches nothing.
 - `econumo-app-repair:<appId>` = a random value, the **repair** generation. Repairs write only this
   key, so a repair can never carry an obsolete authority back over a concurrent authority change.
 
@@ -230,29 +232,34 @@ as today.
 
 - Pinned at mounting acceptance only: the stop key and the repair key are created if missing (from
   that entry) and the frame notes both, never later; a record stores both values it was written
-  under. An authority change creates it when absent, so a revocation before any
-  mount on this device is recorded too. If it cannot be created (full storage), the frame still
-  opens and signs in online from the live list, with saving off.
-- Moved, whether or not a record exists, only when the authority actually changes, the new `grant`
-  or `access` differing from the key's (a notification switch that leaves the grant as it was moves
-  nothing): by a permission, approval or manifest mutation's answer; uninstall; revoke; an applied
-  list answer that is applicable (Cut 4) and differs; an `authorize` refusal of the kinds the
-  deletion table lists, `disabled` (the authorization server switched off) included; a code naming another
-  approval than the frame's, while the frame's approval is still the key's `access`; `save(null)`
-  (always moves `id`). Uninstall and revoke in Connected apps answer which app and approval they
-  removed, read inside the server's transaction, so a delayed answer matches the authority it
-  actually ended. An operator approval materializing (first code, or the settings popup) moves
-  `access` and `grant` from `""` to that approval, under the lock and only while the key still
-  holds `""`; if another tab already wrote that approval, nothing moves, and a frame opened under
-  `""` accepts a first code naming the approval now in the key (otherwise identical authority).
-- Negative evidence (an applied list answer, a mutation answer or a refusal showing the app revoked,
+  under. If it cannot be created (full storage), the frame still opens and signs in online from
+  the live list, with saving off.
+- One epoch per app: any received loss invalidates, only a fresh answer establishes (Calls made
+  here, 4). A loss only removes the key (and moves the app's epoch, so an answer that started
+  before it proves nothing); nothing ever writes a reduced or revoked value. Losses come from
+  any received list answer, a permission, approval or manifest mutation's answer, uninstall,
+  revoke, an `authorize` refusal of the kinds the deletion table lists, `disabled` (the
+  authorization server switched off, every app's key) included, and a code naming another
+  approval than the frame's, while the key still holds the frame's approval and origin. Uninstall
+  and revoke in Connected apps answer which app and approval they removed, read inside the
+  server's transaction, so a delayed answer matches the authority it actually ended.
+- Written, under the lock, only when the authority actually changes (a notification switch that
+  leaves the grant as it was writes nothing): at a mount when missing; by an applicable list
+  answer (Cut 4) or a mutation answer with a gain, only while everything the request started
+  from still holds; by an operator approval materializing (first code, or the settings popup),
+  from `""` to that approval, only while the key still holds `""` (if another tab already wrote
+  that approval, nothing moves, and a frame opened under `""` accepts a first code naming the
+  approval now in the key, otherwise identical authority); and by `save(null)`, which removes
+  the key and writes the same fields back under a new `id`.
+- Negative evidence (a received list answer, a mutation answer or a refusal showing the app revoked,
   not approved, not allowed here, under another approval, with `offline: false`, or with fewer
   permissions or grants) is applied whenever it concerns the still-current
-  session and the approval in the key's `access`, also when it arrives late or after a repair.
+  session and the approval and origin the key held when the request started, also when it arrives
+  late or after a repair.
   Positive answers keep the stricter rule: a list answer is applied to an app only if its stop and
   repair values are unchanged since the request started, otherwise the list is fetched again.
 - A moved stop key ends string saving for that app and removes every frame of it that received
-  `saved` or has saved a string itself (it may hold what was just withdrawn), online or offline (offline with the notice, online with today's reload of the view),
+  a non-null `saved` or has saved a string itself (it may hold what was just withdrawn), online or offline (offline with the notice, online with today's reload of the view),
   except the frame whose `save(null)` moved it when no other write came between (the lock tells), and clears the app's launcher text (frame override
   and the live list's) until the next applicable live answer. A frame that never received saved
   data keeps working until the next list answer decides. A key gone or unreadable counts as moved.
@@ -778,6 +785,71 @@ Any app may declare `offline`, user-installed ones too (Codex would start with o
 4 seconds before opening offline;
 the size limits; 30 days for saved data; the automatic single self-repair; only checklists opened on
 the device are readable offline; code caches and owed resets surviving sign-out.
+
+The implementation plan (`2026-12-16-app-saved-data.md`) settled these; the code follows them.
+Number 1, account deletion, is in Known limits ("Taken from the tenth review anyway").
+
+2. **`offline` was already on the list** (`AppView.offline`, #635); the server change adds only
+   `approval`.
+3. **A frame and its own moves.** "A frame that received `saved`" means a non-null `saved`. An
+   empty-approval frame (Cut 3) gets `saved: null`, never saves a string, and is not removed when
+   its own first code materializes the approval. A `save(null)` registers the frame's exemption
+   with a new id, removes the stop key synchronously (listeners fire now and see the exemption),
+   then writes that id with the removed key's fields under the authority lock, only while the key
+   is still absent and the app's epoch is the one read before the removal, and only when the
+   removed key was of the frame's access. The frame is exempt while the key is absent or holds
+   that id; its pin is unchanged and it never saves a string again.
+4. **The stop key stores its authority as plain fields** (`{id, approval, origin, permissions,
+   granted, offline, allowed, revoked}`, the sets sorted), not hashes: they are the app list's own
+   data and sign-out removes them, and a loss can then be judged against the key itself after a
+   restart without a live list. A loss only removes the key and moves the app's epoch; only a
+   fresh applicable answer (or a mount, a materialization, a withdrawal) writes one. One epoch per
+   app: any received loss invalidates, only a fresh answer establishes. This replaces "an
+   authority change creates it when absent": an absent key already matches no record and no
+   frame's string save.
+5. **"After a sign-in"** is every `setToken`: an additive listener list (`onSignedIn`) hashes the
+   new token and erases other sessions' rows; also at start and before each write.
+6. **The list answer the shell trusts** is attached to the exact array the query function
+   returned (a `WeakMap`, the query with `structuralSharing: false`), so a `setQueryData` array or
+   a restored one carries none, and is also kept per query client as the last applied answer, so
+   a mutation's cache edit does not lose it. Delivery, reconnect, saving and `confirmedAt` read
+   only an app `'applicable'` in that answer, started after the latest drop; `'inconclusive'`
+   (started before the latest drop, or the app's epoch moved after it, a move the answer made
+   itself not counting), `'pending'` (results not published yet) and `'absent'` (established
+   missing or revoked) prove nothing else. A new online mount needs the app `'applicable'` in an
+   answer started after the view's mount; a running frame is kept through failed polls.
+7. **Persisted lists carry a session stamp tied to the data**: the session of the answer the
+   cached array came from, or the stamp registered on a restored array, through both persistence
+   writes; every restore keeps the apps list only under that session. Mutation edits carry the
+   stamp. A restored list fills the launcher and authorizes nothing; the start, which holds the
+   token, is never serialized.
+8. **Revoking a client that is not an embedded app** answers `appId: ""`, `approval: ""`.
+9. **Browser tests with saved data run in `econumo-apps` CI** against Econumo built from a given
+   ref with a persistent profile.
+10. **Checklists' Today page and agenda are not saved**: offline, Today shows "Available online"
+    and the list page leaves out what needs the agenda.
+11. **Withdrawal by the operator**: `offline: false` and `app:update <id> --refresh` make every
+    record unusable at the next list answer on each device (a stop-key removal, at once); the
+    bytes are erased later. No command of its own.
+12. **One recovery schedule, one owner.** Resolution is client state: false from a browser drop,
+    an attempt that ended without an HTTP response or 4 s without one; true again only with a
+    successful answer started after that. Each app view retains its app; a retained app is offline
+    until an answer after that shows it `'applicable'` or `'absent'`. While any retained app is
+    offline, one scheduler per query client is the only thing that sends the list (5, 10, 20, then
+    every 60 s, one permit per point when nothing is on the wire); other dispatches wait without a
+    request, retries are off and global invalidations leave the apps list alone. Outside recovery
+    the list behaves as before. The 4 s fallback decides only how a view opens; a running frame
+    goes offline only on a drop. Every invalidation an app mutation awaits is bounded at 15 s.
+13. **Reconnect identity leaves out `page`**: a page change applies on the next open; the default
+    path is pinned at mount.
+14. **Transport binding apart from authority.** A frame's message binding (frame, app, origin,
+    window, token, user, backend) is taken at mount and never reads the live grant; `ready`,
+    `failed`, `init`, offline `authorize` answers and `save(null)` need only it. Posting a code
+    and string saves need the live applicable entry and the stop key. Without the shell's session
+    hash, Web Locks or storage, saving is off and the authority rule runs against an in-memory
+    trusted authority per tab instead of the key.
+15. **Persistence is bound to the session the in-memory cache belongs to** (fixed for the whole
+    cache in #643); sign-out's retirement voids the binding before any request.
 
 ## Review
 

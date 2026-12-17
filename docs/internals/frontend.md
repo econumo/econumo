@@ -34,12 +34,17 @@ components with `pnpm dlx shadcn add`. Lint is oxlint, tests are vitest.
   transaction list's write-through (`revisionTracking.ts`) is bound the same way
   (`lib/sessionBinding.ts`), its owner taken when the write is scheduled, and so are a sync's
   bucket writes and deletes. `FORMAT_VERSION` 3 keeps the unstamped stores of earlier builds
-  from seeding. The Vue app's
+  from seeding. The binding goes void as soon as `retireSession` removes the token, before
+  any request of a sign-out; the persisted app list also carries the session hash of the
+  answer it came from and is restored only under that session (`embedded-apps.md`, Saved
+  data and opening offline). The Vue app's
   `store/*` keys are removed at start (`legacyStorage.ts`): its transaction copy alone
   filled Safari's quota.
 - **Transactions live in IndexedDB**, not the localStorage query cache: database `econumo`
   (`web/src/lib/db.ts`) with stores `pendingWrites`, `importKeys`, `accountTransactions`,
-  `meta`. `transactionStore.ts` is the only reader/writer; errors never surface, and an epoch
+  `meta`. Embedded apps' saved data has its own database next to it, `econumo-apps`
+  (`features/apps/savedStore.ts`), so `econumo`'s version never moves for it.
+  `transactionStore.ts` is the only reader/writer; errors never surface, and an epoch
   bumped on login/logout fences in-flight syncs. The `['transactions']` query is the
   revision-driven sync (`web/src/features/transactions/{sync.ts,revisionTracking.ts}`): it
   compares stored bucket revisions with `transactionsRevision` from `get-account-list` and
@@ -51,12 +56,23 @@ components with `pnpm dlx shadcn add`. Lint is oxlint, tests are vitest.
   (`sender.ts`, under a Web Lock), entry point `submit.ts`. Caches keep server rows only;
   waiting changes are overlaid at read time (`overlay.ts`). Refused changes show in the
   Inbox's "Not saved" section. Every other write is disabled offline through `useOnline`.
+- **Sign-out retires the session first** (`retireSession`, `web/src/lib/retiredSession.ts`):
+  one synchronous step captures the token, user and API base, removes every
+  `econumo-app-stop:` key, ends the apps' in-memory authority and removes the token, so no
+  saved app data is usable from then on in any tab, also if the tab closes before the
+  request answers. Push clean-up and `logout-user` then run with the captured token against
+  the captured base (`LogoutPage`), inside one 10 s budget from the retirement
+  (`signOutBudget.ts`; `LogoutPage` caps push at 3 s, logout at 5 s, local push at 1 s, each
+  also by what is left);
+  every later step runs only while no session was stored meanwhile (`noNewSession`). An
+  expired session (401) and a confirmed account deletion retire the same way.
 - **Sign-out clears localStorage** (`signOutLocally` → `web/src/lib/signOutStorage.ts`): every
   key goes except an allowlist: the remembered email, the server address and desktop key,
   device state (locale, theme, analytics opt-out, dismissed notices and banners, the Pending at bank collapse, the measured
   keyboard height), Apple Wallet setup progress, the bank-sync cooldowns, the onboarding-finished markers, and keys
   holding work still owed (push clean-up, deletion clean-up, app lock as `clearConfig` leaves
-  it, app code resets, import finalizations, the import key's pending delete). It runs before `signOutLocally`'s own awaits, so a sign-in finished meanwhile in
+  it, app code resets, import finalizations, the import key's pending delete); the apps'
+  `econumo-app-stop:` and `econumo-app-repair:` keys are deliberately not on it. It runs before `signOutLocally`'s own awaits, so a sign-in finished meanwhile in
   another tab keeps its keys. A new key is cleared on sign-out unless added there.
 - **Service worker** (`web/sw/sw.js`, production only): precaches the shell so the PWA starts
   offline; never intercepts `/api`, `/mcp`, OAuth routes, `/.well-known`, `/health`; caches
@@ -68,8 +84,10 @@ components with `pnpm dlx shadcn add`. Lint is oxlint, tests are vitest.
   PIN or pattern, frontend only, never sent to the server, no biometrics. The gate is in
   `RequireAuth`, which renders `LockScreen` instead of its outlet. Hidden in desktop mode:
   no Settings row, its route goes home, and a stored lock is ignored.
-- **Embedded apps** (`web/src/features/apps`): see `embedded-apps.md`, sections SPA and Code
-  reset (the apps' own code caches, owed resets in `localStorage`, Reset app).
+- **Embedded apps** (`web/src/features/apps`): see `embedded-apps.md`, sections SPA, Code
+  reset (the apps' own code caches, owed resets in `localStorage`, Reset app) and Saved data
+  and opening offline (the `econumo-apps` database, the stop and repair keys, the list's
+  recovery).
 - **Onboarding / Getting started** (`web/src/features/onboarding`, `internal/onboarding`, specs
   `2026-11-01-onboarding-day-0-design.md`, `2026-12-09-onboarding-notifications-design.md`): steps
   `categories`, `accounts`, `plan`, then client-side `notifications` (phone only) and `connect` (the server still accepts

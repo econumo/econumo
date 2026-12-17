@@ -278,8 +278,8 @@ it (sign-out, another user, uninstall, a permission or grant lost, the app turne
   while it cannot have fresh data; at most one string a second per app, the last wins. `null`
   is accepted from any frame that got a code, at once and never coalesced. The return value
   `true` means the data was validated locally and posted, never that it was stored.
-- A saved string is up to 1 MB, an app's records together up to 10 MB in all apps (the least
-  recently saved goes first).
+- A saved string is up to 1 MB of UTF-8; the strings of all apps together are kept up to
+  10 MB (the least recently saved goes first).
 
 **Rules for authors**
 
