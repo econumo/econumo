@@ -161,11 +161,18 @@ function withTransactionRestore(inner: Persister, maxAge: number, buster: string
       // a snapshot of another release must contribute nothing: response shapes may differ
       const ofThisRelease = (c: PersistedClient | undefined) => (c?.timestamp && c.buster === buster ? c : undefined)
       // the copy beside the buckets stands in when localStorage lost its own
-      const usable = ofThisRelease(snapshot)
-        ?? (stored?.userId === owner ? ofThisRelease(stored.snapshot as PersistedClient | undefined) : undefined)
+      const local = ofThisRelease(snapshot) as TruncatedClient | undefined
+      const copy = stored?.userId === owner ? ofThisRelease(stored.snapshot as PersistedClient | undefined) : undefined
+      // A snapshot cut down to fit localStorage may lack a list the shell waits
+      // for; the IndexedDB copy of the same write holds all of it.
+      // A copy written while another tab switched users may hold the previous user's lists.
+      const copyUser = copy && snapshotData<CurrentUserDto>(copy, queryKeys.user)
+      const preferCopy = local?.truncated === true && copy !== undefined && copy.timestamp >= local.timestamp
+        && copyUser !== undefined && copyUser.id === owner
+      const usable = preferCopy ? copy : (local ?? copy)
       const seed = loadSeed(usable, owner, stored)
       if (!seed) {
-        return snapshot
+        return preferCopy ? copy : snapshot
       }
       if (usable && Date.now() - usable.timestamp <= maxAge) {
         return withTransactions(usable, seed.rows, usable.timestamp)
@@ -200,25 +207,118 @@ function isLongReport(key: readonly unknown[], data: unknown): boolean {
 
 // The bridge list names Settings' bridge rows and each bridge page's title, so a list that
 // failed to refresh is kept as the list it held: otherwise a reload during an outage would show
-// the error row alone. It is stored as a stale success, never with its error, which carries the
-// request's headers (the session token among them).
+// the error row alone. It is stored as a stale success.
 function isHeldBridgeList(query: { queryKey: readonly unknown[]; state: { status: string; data?: unknown } }): boolean {
   return query.queryKey[0] === queryKeys.importBridges('')[0] && query.state.status === 'error' && query.state.data !== undefined
 }
 
-function withHeldBridgeList(inner: Persister): Persister {
+// A failure carries the request's headers, the session token among them, and a
+// query keeps its last one while it is retried, its status still success.
+function withoutFailures(inner: Persister): Persister {
   return {
     ...inner,
     persistClient: (client) => inner.persistClient({
       ...client,
       clientState: {
         ...client.clientState,
-        queries: client.clientState.queries.map((q) => (isHeldBridgeList(q)
-          ? { ...q, state: { ...q.state, status: 'success', error: null, fetchFailureCount: 0, fetchFailureReason: null } }
-          : q)),
+        queries: client.clientState.queries.map((q) => ({
+          ...q,
+          state: {
+            ...q.state,
+            ...(isHeldBridgeList(q) ? { status: 'success' as const } : {}),
+            error: null,
+            fetchFailureCount: 0,
+            fetchFailureReason: null,
+          },
+        })),
       },
     }),
   }
+}
+
+function isQuotaError(error: unknown): boolean {
+  return error instanceof DOMException
+    && (error.name === 'QuotaExceededError' || error.name === 'NS_ERROR_DOM_QUOTA_REACHED')
+}
+
+// What the shell waits for before it shows anything (useIsFullyLoaded in
+// ApplicationLayout), and the launcher's list: left out only when nothing else is.
+const KEPT_LAST: ReadonlySet<unknown> = new Set([
+  queryKeys.accounts, queryKeys.folders, queryKeys.categories, queryKeys.payees, queryKeys.tags,
+  queryKeys.currencies, queryKeys.currencyRates, queryKeys.user, queryKeys.budgets, queryKeys.apps,
+].map((key) => key[0]))
+const MAX_SHRINKS = 8
+
+type TruncatedClient = PersistedClient & { truncated?: true }
+
+// The order in which a snapshot's queries are left out, measured once on what
+// is actually written (fencedForWrite trims the apps list).
+const shrinkOrders = new WeakMap<PersistedClient, ShrinkOrder>()
+
+interface ShrinkOrder {
+  order: string[]
+  sizes: Map<string, number>
+  keptLast: Set<string>
+}
+
+function shrinkOrderOf(client: PersistedClient): ShrinkOrder {
+  const known = shrinkOrders.get(client)
+  if (known) {
+    return known
+  }
+  const written = new Map(fencedForWrite(client).clientState.queries.map((q) => [q.queryHash, JSON.stringify(q).length]))
+  const keptLast = new Set(client.clientState.queries.filter((q) => KEPT_LAST.has(q.queryKey[0])).map((q) => q.queryHash))
+  const sizes = new Map(client.clientState.queries.map((q) => [q.queryHash, written.get(q.queryHash) ?? 0]))
+  const order = [...sizes.keys()].sort((a, b) =>
+    Number(keptLast.has(a)) - Number(keptLast.has(b)) || (sizes.get(b) ?? 0) - (sizes.get(a) ?? 0))
+  return { order, sizes, keptLast }
+}
+
+// Safari keeps about 5 MB of localStorage per site. A snapshot that does not
+// fit is written without its largest queries rather than not at all; each pass
+// leaves out at least a quarter of what remains, so it takes a few passes.
+function shrinkOnQuota({ persistedClient, error, errorCount }: { persistedClient: PersistedClient; error: Error; errorCount: number }): PersistedClient | undefined {
+  const queries = persistedClient.clientState.queries
+  if (!isQuotaError(error) || errorCount > MAX_SHRINKS || queries.length === 0) {
+    console.warn('The query cache could not be stored', error)
+    return undefined
+  }
+  if (errorCount === 1) {
+    console.warn('The query cache does not fit in storage; its largest queries are left out', error)
+  }
+  const plan = shrinkOrderOf(persistedClient)
+  const present = new Set(queries.map((q) => q.queryHash))
+  const remaining = plan.order.filter((hash) => present.has(hash))
+  const total = remaining.reduce((sum, hash) => sum + (plan.sizes.get(hash) ?? 0), 0)
+  const dropped = new Set<string>()
+  let freed = 0
+  // The last pass keeps only the lists the shell waits for, when any other query is left.
+  const last = errorCount === MAX_SHRINKS && remaining.some((hash) => !plan.keptLast.has(hash))
+  for (const hash of remaining) {
+    if (last) {
+      if (!plan.keptLast.has(hash)) {
+        dropped.add(hash)
+      }
+      continue
+    }
+    // A pass that left something out tries again before the first list the shell waits for.
+    if (dropped.size > 0 && (freed * 4 >= total || plan.keptLast.has(hash))) {
+      break
+    }
+    dropped.add(hash)
+    freed += plan.sizes.get(hash) ?? 0
+  }
+  const next: TruncatedClient = {
+    ...persistedClient,
+    truncated: true,
+    clientState: { ...persistedClient.clientState, queries: queries.filter((q) => !dropped.has(q.queryHash)) },
+  }
+  shrinkOrders.set(next, plan)
+  const queued = queuedSessions.get(persistedClient)
+  if (queued) {
+    queuedSessions.set(next, queued)
+  }
+  return next
 }
 
 // throttleTime: tests pass 0 — the persister's 1 s default equals waitFor's
@@ -227,12 +327,13 @@ export function createPersistOptions({ throttleTime = 1000 }: { throttleTime?: n
   // a build may change response shapes; never restore across builds
   const buster = storeBuster()
   return {
-    persister: withHeldBridgeList(withTransactionRestore(
+    persister: withoutFailures(withTransactionRestore(
       createSyncStoragePersister({
         storage: window.localStorage,
         key: QUERY_CACHE_KEY,
         throttleTime,
         serialize: (client) => JSON.stringify(fencedForWrite(client)),
+        retry: shrinkOnQuota,
       }),
       CACHE_MAX_AGE_MS,
       buster,

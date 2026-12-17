@@ -6674,6 +6674,9 @@ switch (Settings > Profile) is on unless an item says otherwise.
       instead of waiting for the network.
 - [ ] A launch while the server is down behind its proxy (a Cloudflare 502/530
       page, or a proxy's 404) opens the cached app, not the proxy's error page.
+- [ ] 📱 A device that used the old (Vue) app: after one launch of this build,
+      Local Storage holds no `store/…` key and does hold `econumo.query-cache`;
+      its text contains no `Authorization` and no `eco_ses_`.
 - [ ] 📱 iOS (Safari tab and Home Screen app), light and dark: pulling down
       at the top or up at the bottom of the home screen (account list) and of
       any other page never drags the whole app away to show a strip of
