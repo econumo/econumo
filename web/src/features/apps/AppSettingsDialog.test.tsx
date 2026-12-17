@@ -534,7 +534,7 @@ test('loading, list error with Try again, missing and uninstalled states', async
 
   vi.mocked(installApp).mockResolvedValue(app)
   await refetchApps(client, [{ ...app, isInstalled: false, isApproved: false }])
-  expect(await screen.findByText('You uninstalled this app. Install it again to open it.')).toBeInTheDocument()
+  expect(await screen.findByText("This app isn't installed. Install it to open it.")).toBeInTheDocument()
   expect(screen.getByText('Split bills.')).toBeInTheDocument()
   vi.mocked(getAppList).mockResolvedValue([app])
   await userEvent.click(screen.getByRole('button', { name: 'Install' }))

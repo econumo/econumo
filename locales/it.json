@@ -1904,12 +1904,21 @@
       "categories": "Categorie",
       "accounts": "Conti",
       "plan": "Budget e piano",
+      "apps": "App",
       "notifications": "Notifiche",
       "connect": "Collega",
       "menu": "Menu",
       "finish": "Fine",
       "state_done": "fatto",
       "state_skipped": "saltato"
+    },
+    "apps_step": {
+      "heading": "Aggiungi app",
+      "text": "Le app si aprono dentro Econumo e lavorano con i tuoi dati. Installa quelle che vuoi: compariranno nel menu.",
+      "install_label": "Installa {name}",
+      "installed": "Installata",
+      "later": "Puoi installare o rimuovere le app in qualsiasi momento in Impostazioni → App.",
+      "continue": "Continua"
     },
     "notifications_step": {
       "handoff_failed": "Impossibile preparare questo passaggio. Controlla la connessione e riprova.",
@@ -3587,7 +3596,7 @@
     "page": {
       "settings": "Impostazioni dell'app",
       "missing": "Questa app non è installata.",
-      "uninstalled": "Hai disinstallato questa app. Installala di nuovo per aprirla.",
+      "uninstalled": "Questa app non è installata. Installala per aprirla.",
       "notForServer": "Questa app non funziona con questo server. Il suo sviluppatore la limita ad altri server Econumo.",
       "install": "Installa",
       "listFailed": "Non è stato possibile caricare le tue app.",

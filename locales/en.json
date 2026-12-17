@@ -1904,12 +1904,21 @@
       "categories": "Categories",
       "accounts": "Accounts",
       "plan": "Budget & plan",
+      "apps": "Apps",
       "notifications": "Notifications",
       "connect": "Connect",
       "menu": "Menu",
       "finish": "Finish",
       "state_done": "done",
       "state_skipped": "skipped"
+    },
+    "apps_step": {
+      "heading": "Add apps",
+      "text": "Apps open inside Econumo and work with your data. Install the ones you want; they appear in the menu.",
+      "install_label": "Install {name}",
+      "installed": "Installed",
+      "later": "You can install or remove apps any time in Settings → Apps.",
+      "continue": "Continue"
     },
     "notifications_step": {
       "handoff_failed": "Couldn't prepare this step. Check your connection and try again.",
@@ -3587,7 +3596,7 @@
     "page": {
       "settings": "App settings",
       "missing": "This app isn't installed.",
-      "uninstalled": "You uninstalled this app. Install it again to open it.",
+      "uninstalled": "This app isn't installed. Install it to open it.",
       "notForServer": "This app doesn't work with this server. Its developer limits it to other Econumo servers.",
       "install": "Install",
       "listFailed": "Your apps couldn't be loaded.",

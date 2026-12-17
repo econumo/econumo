@@ -61,8 +61,10 @@ components with `pnpm dlx shadcn add`. Lint is oxlint, tests are vitest.
   reset (the apps' own code caches, owed resets in `localStorage`, Reset app).
 - **Onboarding / Getting started** (`web/src/features/onboarding`, `internal/onboarding`, specs
   `2026-11-01-onboarding-day-0-design.md`, `2026-12-09-onboarding-notifications-design.md`): steps
-  `categories`, `accounts`, `plan`, then client-side `notifications` (phone only) and `connect` (the server still accepts
-  `import` / `!import`).
+  `categories`, `accounts`, `plan`, then client-side `apps`, `notifications` (phone only) and `connect` (the server still accepts
+  `import` / `!import`). `apps` is listed while an official app is offered (global, not installed, not
+  `notForServer`; `offeredApps`) and stays for the visit once listed; its Install is the
+  ordinary `install-app` by `id`.
   The client is thin: each of
   `save-categories`, `save-accounts`, `save-plan`, `finish-import` is ONE server write in one
   transaction (user row lock, then the step-done check), idempotent through the `Idempotency-Key`

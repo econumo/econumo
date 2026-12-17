@@ -44,21 +44,32 @@ unless `ECONUMO_APPS=true` (see Configuration switches below).
   snapshot = origin + `requested_permissions`, what was granted in `granted_permissions`,
   and a fresh UUIDv7 `approval_id`),
   `uninstalled` or `consent_required` (an approval taken away by revoke, `app:disconnect --user`,
-  reclaim, deactivate or deletion mark, or a reinstall: never covered by the operator's
-  approval again). Checks read the stored snapshot, never the live manifest. A change of an
+  reclaim, deactivate or deletion mark, or a user's Install: never covered by the operator's
+  approval again). Checks read the stored snapshot, never the live manifest.
+- Official apps are opt-in (`installed`/`installedWithoutRow`, `internal/authserver/preinstall.go`):
+  with no row a global app is on the user's launcher only while it is preinstalled
+  (`oauth_apps.preinstalled_at`); an app installed by address stays on its owner's. Install by
+  `id` (`Repo.Reinstall`) writes `consent_required` for no row or an `uninstalled` mark and
+  nothing for an app already installed, so a preinstalled one keeps the operator's approval.
+  `approve-app` answers `authserver.app_not_installed` for an app not installed; the other
+  routes need an approval, which only a row or the preinstall gives. Migration
+  `20261226000000` gave every user existing then a `consent_required` row for each global app
+  that was not preinstalled, so nobody's launcher changed. A change of an
   approved snapshot (refresh, uninstall, `app:disconnect|delete`, reclaim, deactivate,
-  `revoke-connected-app` on its grant) runs ONE `invalidateApp`: codes, approvals, grants and
+  `revoke-connected-app` on its grant) runs ONE `invalidateApp`: codes, approvals (a client-wide
+  run deletes the operator's and turns the users' own into `consent_required`), grants and
   tokens in one transaction, users locked in id order, then the client. Attaching an app URL
   to a client that had none revokes nothing.
-- `app:preinstall <id> [--notifications] [--ai] | --off`: the operator's approval of a global
-  fetched app for every user with NO install row (later users too), stored on `oauth_apps`
+- `app:preinstall <id> [--notifications] [--ai] | --off`: the operator's install and approval of a
+  global fetched app for every user with NO install row (later users too), stored on `oauth_apps`
   as the same two sets (every required name granted, `notifications` and `ai` each only with
   its flag and only when requested), created only by that command. `get-app-list` projects it
   (`approvedByOperator`, `permissions`, `granted`) and writes nothing; `issue-app-code`,
   `set-app-notifications` and `set-app-permissions` store the row (`approved_by_operator`,
   granted permissions; `OAuthAppInstall.Covers`) under the user lock then the client share
   lock. A permission-changing refresh or `--app-url`, and
-  a full `app:disconnect`, clear it; `--off` is prospective.
+  a full `app:disconnect`, clear it; `--off` is prospective. Once it is cleared, a user with no
+  row (who never opened it) no longer has the app; one who opened it keeps it.
 - User deletion: the mark drops the user's app notifications (`DeleteForUser`), approvals,
   codes and grants (`RevokeAllForUser`); the wipe deletes the apps the user owns (installed by
   address) through `invalidateApp` (`DeleteAppsOwnedBy`, skipping one made global or deleted

@@ -343,7 +343,7 @@ test('an uninstalled official app offers Install, which calls install-app with t
   vi.mocked(getAppList).mockResolvedValue([uninstalled])
   vi.mocked(installApp).mockResolvedValue(app)
   renderPage()
-  expect(await screen.findByText('You uninstalled this app. Install it again to open it.')).toBeInTheDocument()
+  expect(await screen.findByText("This app isn't installed. Install it to open it.")).toBeInTheDocument()
   vi.mocked(getAppList).mockResolvedValue([app])
   await userEvent.click(screen.getByRole('button', { name: 'Install' }))
   expect(installApp).toHaveBeenCalledWith({ id: ID })

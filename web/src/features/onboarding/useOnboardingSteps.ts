@@ -1,5 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import type { AppDto } from '@/api/dto/apps'
+import { useAppList } from '@/features/apps/queries'
 import { useImportSources } from '@/features/imports/queries'
 import { useUserData } from '@/features/user/queries'
 import { METRICS, trackEvent } from '@/lib/metrics'
@@ -45,21 +47,38 @@ export function connectOptions(): ConnectOption[] {
   ]
 }
 
+// The official apps the Apps step offers: those the user has not installed and
+// that may open on this server. A preinstalled one is installed already.
+export function offeredApps(apps: AppDto[] | undefined): AppDto[] {
+  return (apps ?? []).filter((app) => app.isGlobal && !app.isInstalled && app.notForServer !== true)
+}
+
 export function useOnboardingSteps(): OnboardingSteps {
   const queryClient = useQueryClient()
   const { data: user } = useUserData()
   const sources = useImportSources()
   const notifications = useNotificationsStep().status
 
+  const apps = useAppList()
+
   const option = onboardingProgress(user)
   const handoff = handoffPending(option)
   const hasSource = (sources.data ?? []).length > 0
+  // Once listed the step stays for the visit: installing the last offered app must not take it away
+  // under the user's tap.
+  const [appsListed, setAppsListed] = useState(false)
+  const appsOffered = offeredApps(apps.data).length > 0
+  if (!appsListed && appsOffered) setAppsListed(true)
+  const showApps = appsListed || appsOffered || storedStepState(option, 'apps') !== 'open'
   // Once the notifications check has settled, a Try again on the step reads afresh: the page must
   // not blank out under it, so only the first check is waited for.
   const [notificationsSettled, setNotificationsSettled] = useState(false)
   if (!notificationsSettled && notifications !== 'pending') setNotificationsSettled(true)
   // A failed source list only loses the automatic Connect tick, so its retries are not waited for.
+  // The app list is disabled without apps on the server and paused offline: only a first load is
+  // waited for, and a failed one only leaves the step out.
   const ready = user !== undefined && (!sources.isPending || sources.failureCount > 0) && (notificationsSettled || notifications !== 'pending')
+    && !(apps.isLoading && apps.failureCount === 0)
   // the phone check comes first: no stored entry lists the step on a desktop
   const showNotifications = isPhone() && !isDesktop() && notifications !== 'hidden'
 
@@ -68,6 +87,7 @@ export function useOnboardingSteps(): OnboardingSteps {
       'categories',
       'accounts',
       'plan',
+      ...(showApps ? ['apps' as const] : []),
       ...(showNotifications ? ['notifications' as const] : []),
       ...(connectOptions().length > 0 ? ['connect' as const] : []),
     ]
@@ -75,7 +95,7 @@ export function useOnboardingSteps(): OnboardingSteps {
       if (key === 'connect' && hasSource) return { key, state: 'done' }
       return { key, state: storedStepState(option, key) }
     })
-  }, [option, hasSource, showNotifications])
+  }, [option, hasSource, showApps, showNotifications])
 
   const current = steps.find((s) => s.state === 'open')?.key ?? null
 

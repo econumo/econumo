@@ -5,6 +5,9 @@ import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
 import { coreHandlers, fixtureUser } from '@/test/fixtures'
 import * as metrics from '@/lib/metrics'
+import type { AppDto } from '@/api/dto/apps'
+import { queryKeys } from '@/app/queryKeys'
+import { removeToken, setToken } from '@/lib/storage'
 import { markOnboardingStepDone } from './onboardingProgress'
 import type { NotificationsStepStatus } from './useNotificationsStep'
 import { connectOptions, useOnboardingSteps } from './useOnboardingSteps'
@@ -359,4 +362,84 @@ it('leaves apple_wallet out of connectOptions when Wallet is off', () => {
 it('connectOptions includes mcp in desktop mode with no MCP_URL', () => {
   window.econumoConfig = { APP_MODE: 'desktop', IMPORT_APPLE_WALLET: false }
   expect(connectOptions()).toEqual(['mcp'])
+})
+
+describe('the Apps step', () => {
+  const app = (id: string, over: Partial<AppDto> = {}): AppDto => ({
+    id, name: `App ${id}`, description: '', logo: '', icon: 'apps', origin: `https://${id}.test`, page: '/', website: '',
+    permissions: ['read'], granted: [], launcherText: '', isGlobal: true, isInstalled: false, isApproved: false, approvedByOperator: false,
+    notForServer: false, notificationSettings: { send: true, dot: true, status: true }, hasNotifications: false, offline: false, ...over,
+  })
+  let listCalls = 0
+  const serveApps = (apps: AppDto[] | 'error') => {
+    listCalls = 0
+    server.use(http.get('*/api/v1/apps/get-app-list', () => {
+      listCalls++
+      return apps === 'error'
+        ? HttpResponse.json({ success: false, message: 'Boom', code: 0, exceptionType: 'x' }, { status: 500 })
+        : HttpResponse.json({ success: true, message: '', data: apps })
+    }))
+  }
+  const appsOn = () => {
+    window.econumoConfig = { APPS: true, MCP_URL: window.location.origin + '/mcp', IMPORT_APPLE_WALLET: false }
+    setToken('t1', fixtureUser.id)
+  }
+  afterEach(() => removeToken())
+
+  it('is listed after Budget & plan when an official app is not installed', async () => {
+    appsOn()
+    serveApps([app('a'), app('b', { isInstalled: true })])
+    const { result } = setup(userWith('categories,accounts,plan'))
+    await waitFor(() => expect(result.current.ready).toBe(true))
+    await waitFor(() => expect(keys(result.current.steps)).toEqual(['categories', 'accounts', 'plan', 'apps', 'connect']))
+    expect(result.current.current).toBe('apps')
+  })
+
+  it.each([
+    ['installed or preinstalled', [app('a', { isInstalled: true })]],
+    ['not for this server', [app('a', { notForServer: true })]],
+    ['installed by address', [app('a', { isGlobal: false, isInstalled: false })]],
+    ['none at all', []],
+  ])('is left out when every official app is %s', async (_label, apps) => {
+    appsOn()
+    serveApps(apps)
+    const { result } = setup(userWith(''))
+    await waitFor(() => expect(listCalls).toBe(1))
+    await waitFor(() => expect(result.current.ready).toBe(true))
+    expect(keys(result.current.steps)).toEqual(['categories', 'accounts', 'plan', 'connect'])
+  })
+
+  it('never asks for the list with apps off on the server', async () => {
+    serveApps([app('a')])
+    setToken('t1', fixtureUser.id)
+    const { result } = setup(userWith(''))
+    await waitFor(() => expect(result.current.ready).toBe(true))
+    expect(keys(result.current.steps)).toEqual(['categories', 'accounts', 'plan'])
+    expect(listCalls).toBe(0)
+  })
+
+  it('is ready without the step when the list fails', async () => {
+    appsOn()
+    serveApps('error')
+    const { result } = setup(userWith(''))
+    await waitFor(() => expect(result.current.ready).toBe(true))
+    expect(keys(result.current.steps)).not.toContain('apps')
+  })
+
+  it('stays listed once the last offered app is installed', async () => {
+    appsOn()
+    serveApps([app('a')])
+    const { result, queryClient } = setup(userWith(''))
+    await waitFor(() => expect(keys(result.current.steps)).toContain('apps'))
+    act(() => queryClient.setQueryData(queryKeys.apps, [app('a', { isInstalled: true })]))
+    expect(keys(result.current.steps)).toContain('apps')
+  })
+
+  it('keeps an answered step listed with its answer', async () => {
+    appsOn()
+    serveApps([])
+    const { result } = setup(userWith('categories,!apps'))
+    await waitFor(() => expect(result.current.ready).toBe(true))
+    expect(result.current.steps.find((s) => s.key === 'apps')).toEqual({ key: 'apps', state: 'skipped' })
+  })
 })

@@ -271,8 +271,8 @@ navigation (single-pane vs sidebar).
 
 - [ ] 📱 A fresh user lands on Getting started at `/` (on a phone too, instead
       of the nav list). Desktop shows a horizontal stepper (Categories, Accounts,
-      Budget & plan, plus Notifications on a phone only and Connect when it has
-      something to offer; there is no Import and no Add-to-home-screen step): done steps are filled
+      Budget & plan, plus Apps when an official app is offered, Notifications on a phone only and
+      Connect when it has something to offer; there is no Import and no Add-to-home-screen step): done steps are filled
       with ✓, skipped ones dashed, the selected one outlined. A phone shows
       "Getting started · N of M" over a segmented bar.
 - [ ] The stepper shows no focus outline after page load or a click; Tab
@@ -678,6 +678,16 @@ navigation (single-pane vs sidebar).
       the error shows, nothing navigates, and Finish then
       opens that settings page. Offline, both "Set up …" links (and the step's "Complete setup") are
       disabled; the "SimpleFIN Bridge website" link stays usable.
+- [ ] 📱 Apps step (needs `ECONUMO_APPS=true` and an official app registered with `app:register ...
+      --app-url` and not preinstalled): it comes right after Budget & plan, titled "Add apps", and lists
+      each official app the user has not installed (logo, name, description) with Install. Install
+      (one `apps/install-app` with the app's `id`) turns the row's button into "✓ Installed" in place,
+      the app's launcher appears in the sidebar, and the step stays even when no app is left to
+      install. Continue marks the step done, Skip skips it, both move on to the next step. Offline,
+      Install is disabled; on a read-only account Install is disabled under "Installing apps isn't
+      available on a read-only account." The step is absent with apps off, with no official app,
+      when every official app is preinstalled (`app:preinstall`) or already installed, or when the
+      app list fails to load; Getting started still opens at once then.
 - [ ] 📱 Notifications step, iPhone Safari (a normal tab, not yet installed): one stepper segment for
       both screens. Screen 1: heading "Install Econumo", "Install the app so Econumo can remind you in the
       evening to record the day's spending. You'll choose whether to turn the reminder on next.", the Share → Add to Home Screen steps inline (with "If you see “Open as Web App”, keep it
@@ -6052,10 +6062,12 @@ the `/oauth/token` exchange. The app UI is checked in 12d.
       --user <email>` and `user:change-password` leave that user needing to approve again,
       while users who never opened it still open it with no screen.
 - [ ] After `app:preinstall`: an app refresh that changes its permissions ends
-      it (`app:show` "Installed for everyone: no", every user sees the approval screen);
-      running `app:preinstall` again restores it. A refresh that changes only the name keeps
+      it (`app:show` "Installed for everyone: no"): users who approved it themselves keep it in
+      the sidebar and see the approval screen; users who had it only from the operator lose it
+      to "Available apps" until `app:preinstall` runs again, which restores it for them. A refresh that changes only the name keeps
       it. `app:preinstall <id> --off` prints that users who already opened the app keep it:
-      they still open it, a new user sees the approval screen. `app:disconnect <id>` ends it.
+      they still open it; a user who never opened it, and a new user, find it under "Available
+      apps" and approve it after Install. `app:disconnect <id>` ends it.
       With `ECONUMO_APPS` off the command warns.
 - [ ] 📱 An app whose manifest has `"issuers": ["https://other.example"]` (not this
       server's `ECONUMO_URL`): Install a custom app with its address shows "This app isn't
@@ -6088,11 +6100,17 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       sidebar has no "Apps" group, no `get-app-list` request is made, and
       `/apps/<id>` shows "Apps aren't available on this server."
 
-- [ ] 📱 An official app appears for every user with no action: on desktop as a
-      row under the collapsible "Apps" group below the accounts, on a phone as a
+- [ ] 📱 An official app is opt-in: a new user does not have it until they install it from
+      Getting started's Apps step or Settings > Apps > "Available apps"; one preinstalled with
+      `app:preinstall` appears for every user with no action. An installed app shows on desktop
+      as a row under the collapsible "Apps" group below the accounts, on a phone as a
       tile in the home list's "Apps" group, and in the collapsed rail as an
       icon below a separator after the accounts. Logos are shown, or the app's
-      icon when it has none.
+      icon when it has none. Opening `/apps/<id>` of an official app the user has not installed
+      shows "This app isn't installed. Install it to open it." with Install.
+- [ ] Upgrading an instance from a release before official apps became opt-in: every existing
+      user keeps every official app they had in the sidebar (they approve it on the next open as
+      before); a user created after the upgrade sees it under "Available apps" only.
 - [ ] 📱 The first tap shows the approval screen in place of the app (never over
       it): "Open an app in Econumo", the logo, the name, "Official", the
       description and an "Access" list with one grey row per permission the manifest
@@ -6212,9 +6230,9 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       the popup open; closing it leaves `/settings/apps`. Reached from
       Settings > Apps, the phone's back arrow still returns to Settings after a
       popup was opened and closed.
-- [ ] 📱 An uninstalled official app is listed under "Available apps" with
-      Install; Install brings its launcher back, and the next tap asks for
-      approval again.
+- [ ] 📱 An official app the user has not installed, or uninstalled, is listed under
+      "Available apps" with Install; Install brings its launcher, and the next tap asks for
+      approval.
 - [ ] 📱 Install a custom app opens one popup (a full-screen page on a phone, a
       dialog on a desktop, titled "INSTALL A CUSTOM APP"); the page itself has no
       address field. Step 1: the App address field, focused, the hint "Install only
