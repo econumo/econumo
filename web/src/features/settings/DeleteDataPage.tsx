@@ -334,7 +334,7 @@ export function DeleteDataPage() {
       setScheduleError(apiErrorMessage(err))
       return
     } finally {
-      endPending()
+      endPending(scheduled)
       // on success the marker stays until this page's own clean-up is done,
       // so a sibling 401 cannot start a second one meanwhile
       if (!scheduled) {

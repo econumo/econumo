@@ -1416,3 +1416,60 @@ describe('fix round 1', () => {
     expect(stateOf(a)).toBe('applicable')
   })
 })
+
+describe('fix round 2', () => {
+  test('a refused deletion asks for the list again, and the app it held back becomes applicable', async () => {
+    const c = makeClient()
+    const end = beginDeletionPending(TOKEN)
+    const t = await begin(c)
+    await t.answer([APP])
+    await act(async () => {
+      await appliedResults(lastAppliedAnswer(c)!)
+    })
+    await flushAll()
+    expect(requests()).toBe(1)
+    act(() => end(false))
+    const next = await trailing(1)
+    await next.answer([APP])
+    await act(async () => {
+      await appliedResults(lastAppliedAnswer(c)!)
+    })
+    expect(stateOf(lastAppliedAnswer(c))).toBe('applicable')
+    expect(readStop('a1')).not.toBeNull()
+  })
+
+  test('a scheduled deletion asks for nothing', async () => {
+    const c = makeClient()
+    const end = beginDeletionPending(TOKEN)
+    const t = await begin(c)
+    await t.answer([APP])
+    await act(async () => {
+      await appliedResults(lastAppliedAnswer(c)!)
+    })
+    act(() => end(true))
+    await flushAll(20)
+    expect(requests()).toBe(1)
+  })
+
+  test('a deletion beginning while the answer waits for the lock: the store-off check refuses T and asks for nothing', async () => {
+    const c = makeClient()
+    seedKey()
+    const release = locks.hold(lockOf('a1'))
+    let end = () => {}
+    try {
+      const t = await begin(c)
+      await t.answer([APP])
+      end = beginDeletionPending(TOKEN)
+      await act(async () => {
+        await appliedResults(lastAppliedAnswer(c)!)
+      })
+      await flushAll(20)
+      expect(trustedAuthority('a1')).toBeNull()
+      expect(stateOf(lastAppliedAnswer(c))).toBe('inconclusive')
+      expect(requests()).toBe(1)
+    } finally {
+      end()
+      release()
+    }
+  })
+})

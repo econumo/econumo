@@ -13,6 +13,7 @@ import {
   bumpIssuerEpoch,
   classify,
   deletionPending,
+  onDeletionRefused,
   grantOf,
   invalidateWriters,
   keySnapshot,
@@ -79,6 +80,7 @@ const confirmations = new Map<string, { token: string; at: Map<string, number> }
 const confirmListeners = new Map<string, Set<(approval: string, at: number) => void>>()
 const contexts = new WeakMap<AppDto, AppMutationContext>()
 const applying = new WeakMap<ListAnswer, Promise<ReadonlyMap<string, Result>>>()
+const deferredBy = new Map<string, QueryClient>()
 
 interface Concerns {
   key: (f: AuthorityFields) => boolean
@@ -166,8 +168,8 @@ interface Established {
 // The positive rule for one app: anything is established only when the start still holds under
 // the authority lock. `mine` is this call's own epoch move, which its later checks accept.
 async function establish(appId: string, next: AuthorityFields | null, s: Start, ownMoves: Map<string, number> | null, ownAbsent: boolean): Promise<Established> {
-  // Nothing is granted while this session's deletion is unanswered; the deletion asks for a
-  // fresh list itself once it is answered, so asking here would only loop.
+  // Nothing is granted while this session's deletion is unanswered. Asking for a fresh list here
+  // would only loop; a refused deletion asks once it is answered (onDeletionRefused below).
   if (next !== null && deletionPending(s.token)) {
     return { result: 'deferred' }
   }
@@ -264,7 +266,9 @@ async function applyAnswerNow(client: QueryClient, a: ListAnswer): Promise<Reado
       const done = await establish(id, next, start, a.ownMoves, ownAbsent)
       if (done.result === 'refused' || done.result === 'deferred') {
         results.set(id, { result: 'inconclusive', since: a.start.tick })
-        if (done.result === 'refused' && !deletionPending(a.token) && getToken() === a.token && stillSelected() && dropSerial() === a.start.dropSerial) {
+        if (done.result === 'deferred' || deletionPending(a.token)) {
+          deferredBy.set(a.token, client)
+        } else if (getToken() === a.token && stillSelected() && dropSerial() === a.start.dropSerial) {
           requestFreshAnswer(client, Math.max(authorityEpoch(id), a.start.tick))
         }
       } else {
@@ -305,6 +309,14 @@ export function applyAnswer(client: QueryClient, answer: ListAnswer): Promise<Re
 export function appliedResults(answer: ListAnswer): Promise<ReadonlyMap<string, Result>> {
   return applying.get(answer) ?? Promise.resolve(new Map())
 }
+
+onDeletionRefused((token) => {
+  const client = deferredBy.get(token)
+  deferredBy.delete(token)
+  if (client !== undefined && getToken() === token) {
+    requestFreshAnswer(client, authorityTick())
+  }
+})
 
 bindAnswerApplied((client, answer) => {
   applyAnswer(client, answer).catch(() => {})
@@ -522,6 +534,7 @@ export function launcherTextHeld(appId: string): boolean {
 export function resetAuthorityForTests(): void {
   held.clear()
   applicableStops.clear()
+  deferredBy.clear()
   confirmations.clear()
   confirmListeners.clear()
 }

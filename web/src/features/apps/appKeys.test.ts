@@ -8,6 +8,7 @@ import {
   authorityOf,
   authorityTick,
   beginDeletionPending,
+  onDeletionRefused,
   bumpAuthorityEpoch,
   bumpIssuerEpoch,
   classify,
@@ -292,6 +293,22 @@ describe('writing the stop key', () => {
     expect(late.value).toEqual({ result: 'changed' })
     expect(readStop(APP)).toBeNull()
     endLate()
+  })
+
+  test('a deletion that ends unscheduled is reported once, after its last overlapping attempt', () => {
+    const seen: string[] = []
+    const off = onDeletionRefused((token) => seen.push(token))
+    const token = getToken()!
+    const first = beginDeletionPending(token)
+    const second = beginDeletionPending(token)
+    first(false)
+    expect(seen).toEqual([])
+    second(false)
+    second(false)
+    expect(seen).toEqual([token])
+    beginDeletionPending(token)(true)
+    expect(seen).toEqual([token])
+    off()
   })
 
   test('a throwing setItem removes the key and turns the store off', async () => {

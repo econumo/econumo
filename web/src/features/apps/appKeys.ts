@@ -25,11 +25,14 @@ export function removeAllStopKeys(): void {
 // Per tab: while a deletion schedule request of this session is unanswered,
 // nothing may recreate an authority or save for it (the sidebar keeps polling).
 const pendingDeletions = new Map<string, number>()
+const deletionRefusedListeners = new Set<(token: string) => void>()
 
-export function beginDeletionPending(token: string): () => void {
+// The end callback is told whether the deletion was scheduled: one that was not leaves the
+// session in place, and whatever was held back meanwhile has to be asked for again.
+export function beginDeletionPending(token: string): (scheduled?: boolean) => void {
   pendingDeletions.set(token, (pendingDeletions.get(token) ?? 0) + 1)
   let ended = false
-  return () => {
+  return (scheduled = false) => {
     if (ended) {
       return
     }
@@ -37,9 +40,21 @@ export function beginDeletionPending(token: string): () => void {
     const left = (pendingDeletions.get(token) ?? 1) - 1
     if (left > 0) {
       pendingDeletions.set(token, left)
-    } else {
-      pendingDeletions.delete(token)
+      return
     }
+    pendingDeletions.delete(token)
+    if (!scheduled) {
+      for (const fn of [...deletionRefusedListeners]) {
+        fn(token)
+      }
+    }
+  }
+}
+
+export function onDeletionRefused(fn: (token: string) => void): () => void {
+  deletionRefusedListeners.add(fn)
+  return () => {
+    deletionRefusedListeners.delete(fn)
   }
 }
 

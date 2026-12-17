@@ -15,7 +15,7 @@ import { getOps, loadPendingWrites, mutate } from '@/features/pendingWrites/stor
 import { LoginPage } from '@/features/auth/LoginPage'
 import { backendHost, selfHosted } from '@/lib/config'
 import { METRICS, trackEvent } from '@/lib/metrics'
-import { deletionPending } from '@/features/apps/appKeys'
+import { deletionPending, onDeletionRefused } from '@/features/apps/appKeys'
 import { DeleteDataPage } from './DeleteDataPage'
 
 vi.mock('@/lib/metrics', async (importOriginal) => ({
@@ -2600,6 +2600,29 @@ describe('the session around the schedule request', () => {
     expect(deletionPending('tok')).toBe(false)
     expect(deletionPending('other')).toBe(false)
   })
+
+  for (const [status, refused] of [[429, ['tok']], [200, []]] as const) {
+    it(`a schedule answered ${status} reports a refusal to the apps only when nothing was scheduled`, async () => {
+      server.use(...finishHandlers(), http.post('*/api/v1/user/schedule-user-deletion', () => answer(status)))
+      const seen: string[] = []
+      const off = onDeletionRefused((token) => seen.push(token))
+      try {
+        setToken('tok', 'u1')
+        const user = userEvent.setup()
+        renderPage()
+        await schedule(user)
+        await waitFor(() => expect(deletionPending('tok')).toBe(false))
+        if (status === 200) {
+          await waitFor(() => expect(assign).toHaveBeenCalled())
+        } else {
+          await screen.findByRole('alert')
+        }
+        expect(seen).toEqual(refused)
+      } finally {
+        off()
+      }
+    })
+  }
 
   it('a 400 ends the pending state and restarts the steps signed in', async () => {
     server.use(...finishHandlers(), http.post('*/api/v1/user/schedule-user-deletion', () => answer(400)))
