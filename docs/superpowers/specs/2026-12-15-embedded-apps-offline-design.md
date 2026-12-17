@@ -150,7 +150,8 @@ hash once per token (`crypto.subtle`, asynchronous) and keeps it with the token 
 known, nothing is read or written, and every use compares the token string first (synchronous).
 
 **Sign-out retires the session first.** Its first, synchronous step captures the outgoing token and
-user, removes every `econumo-app-stop:` key and removes the token; only then do push clean-up and
+user, removes every `econumo-app-stop:` key and removes the token (the repair keys go with the
+sign-out clear of local data, #642); only then do push clean-up and
 the logout request run, authenticated explicitly with the captured token against the captured API base
 URL (not through the interceptor, which reads the current ones, and a sign-in page may change the
 server address meanwhile), keeping today's checks on push origins and the logout redirect. Every record is then unusable at once in every tab,
@@ -338,8 +339,9 @@ is cheap and local may still be taken.
 
 Taken from the tenth review anyway:
 
-- **Account deletion** retires the session like sign-out (every stop key removed, then the token)
-  before the deletion request, not after its answer.
+- **Account deletion** removes every stop key synchronously before the deletion request, which
+  makes every record unusable at once in every tab; the token goes after the answer, as today,
+  because a refused request (an expired code, a rate limit) keeps the user signed in on the page.
 - **`authserver.disabled`** is server-wide: it removes the stop keys of every app of that issuer,
   not only of the app that was refused.
 - **Negative evidence from any received HTTP answer** of the list counts, also one the query library
@@ -464,7 +466,7 @@ posted (Cut 1), never whether it was stored. `frame.init` still resolves once.
 ### Server
 
 - `AppManifest.Offline`, stored in the manifest copy already kept in `oauth_apps`. No migration.
-- `AppView` (`get-app-list`) gains `offline: boolean` and `approval: string`: the install's
+- `AppView` (`get-app-list`) has `offline` (since #635) and gains `approval: string`: the install's
   `approval_id` while it is approved, else `""`. An operator-preinstalled app has no row before its
   first code or a settings change, so it is `""` until the approval is materialized. `issue-app-code` therefore answers `approval` beside `code`,
   from the same transaction. A code naming another approval than a non-empty one the frame was
@@ -628,7 +630,7 @@ the code cache.
 
 | Event | What goes |
 |---|---|
-| Sign-out and account deletion (stop keys and token removed before the request), an expired session, sign-in as another user | all records become unusable at once; bytes erased later |
+| Sign-out (stop keys and token removed before the request), account deletion (stop keys removed before the request, token after it), an expired session, sign-in as another user | all records become unusable at once; bytes erased later |
 | A sign-out or user change in another tab | the same, seen through the token and stop keys |
 | A real list answer where the app is missing, uninstalled, not approved, not for this server, or has another approval, origin, permission set, `granted` or `offline: false` | that app's record (its stop key moves when the authority actually changed, with or without a record) |
 | `authorize` refused as not approved, changed, not found, not installed or not for this server | that app's record |
@@ -784,7 +786,7 @@ each was settled with the smallest fix or a reason in place, and not sent back. 
 before the sign-out request, the back-forward cache, reset ids with a lock, owed
 resets surviving sign-out, Open anyway, `failed`, the API version, `approval` in the code answer,
 deletion on uninstall and revoke, keeping the last good list, dropping the advance fetch of
-checklists, shared epochs, suspect records, checking the reset page with the manifest, and
+checklists, shared epochs (later replaced by the amendment's session hash and keys), suspect records, checking the reset page with the manifest, and
 forgetting a hanging code request. Not taken:
 
 - A timer that resets an app which said `ready` but reports no finished render: a slow phone would
