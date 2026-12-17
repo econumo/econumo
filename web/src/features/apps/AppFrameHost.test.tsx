@@ -653,6 +653,22 @@ test.each<[string, Partial<AppDto>]>([
   expect(screen.getByText("The app couldn't be opened.")).toBeInTheDocument()
 })
 
+test.each<[string, Partial<AppDto>]>([
+  ['a changed grant', { granted: [] }],
+  ['a revoked approval', { isApproved: false }],
+])('with %s, launcher and navigate are ignored while ready still gets its init', async (_name, change) => {
+  useLauncherOverrides.setState({ texts: {} })
+  const { rerender, router } = renderHost()
+  const post = spyPost()
+  rerender({ app: { ...app, ...change } })
+  fromFrame({ type: 'launcher', text: 'Dinner' })
+  fromFrame({ type: 'navigate', to: '/budget' })
+  expect(useLauncherOverrides.getState().texts).toEqual({})
+  expect(router.state.location.pathname).toBe('/')
+  await ready()
+  expect(postedTypes(post)).toEqual(['init'])
+})
+
 test('unmounting while issue-app-code is pending posts nothing afterwards', async () => {
   const { unmount } = renderHost()
   const post = spyPost()

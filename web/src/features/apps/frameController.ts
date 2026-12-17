@@ -36,6 +36,8 @@ export interface FrameControllerDeps {
   onCode(approval: string, attempt: CodeAttempt): Promise<'post' | 'refuse'>
   codeStillValid(approval: string): boolean
   onCodePosted(approval: string, receivedAt: number): void
+  // The live grant, for the messages the transport binding alone does not admit.
+  grantHolds(): boolean
   onSave(data: string): void
   onWithdraw(): void
   onDrop(): void
@@ -96,6 +98,7 @@ export function createFrameController(binding: TransportBinding, deps: FrameCont
   let timer: ReturnType<typeof setTimeout> | null = null
   let anyMessageStopsTimer = false
   let firstReadyTimer: ReturnType<typeof setTimeout> | null = null
+  let initTimer: ReturnType<typeof setTimeout> | null = null
   let lastOnline: boolean | null = null
   let attemptSeq = 0
   let outstanding: Outstanding | null = null
@@ -107,6 +110,13 @@ export function createFrameController(binding: TransportBinding, deps: FrameCont
     if (timer !== null) {
       clearTimeout(timer)
       timer = null
+    }
+  }
+
+  function stopInitTimer(): void {
+    if (initTimer !== null) {
+      clearTimeout(initTimer)
+      initTimer = null
     }
   }
 
@@ -129,6 +139,7 @@ export function createFrameController(binding: TransportBinding, deps: FrameCont
     disposed = true
     stopTimer()
     stopFirstReadyTimer()
+    stopInitTimer()
     retire()
   }
 
@@ -146,6 +157,7 @@ export function createFrameController(binding: TransportBinding, deps: FrameCont
     readyHere = false
     initDone = initCarried
     pendingInit = 0
+    stopInitTimer()
     retire()
     answered = new Set()
     // A ready carried over a load may have come from the document the load
@@ -167,6 +179,9 @@ export function createFrameController(binding: TransportBinding, deps: FrameCont
     const gen = generation
     const call = ++initCall
     pendingInit = call
+    // ready stopped the ready timers; an init that never comes fails as no ready would.
+    stopInitTimer()
+    initTimer = setTimeout(timedOut, FRAME_READY_TIMEOUT_MS)
     const current = () => !disposed && pendingInit === call && gen === generation && deps.frameWindow() === win
     deps.initPayload().then(
       (result) => {
@@ -174,6 +189,7 @@ export function createFrameController(binding: TransportBinding, deps: FrameCont
           return
         }
         pendingInit = 0
+        stopInitTimer()
         if (result === 'abort') {
           abortInit()
           return
@@ -241,15 +257,25 @@ export function createFrameController(binding: TransportBinding, deps: FrameCont
     const gen = generation
     const serial = dropSerial()
     const deadline = Date.now() + CODE_REQUEST_TIMEOUT_MS
-    // A timed-out attempt is retired without a reply: the app's own wait ends it.
-    outstanding = { id, challenge, timer: setTimeout(() => { if (outstanding?.id === id) retire() }, CODE_REQUEST_TIMEOUT_MS) }
+    const renewal = codePosted
+    // A renewal that times out is retired without a reply: the app's own wait
+    // ends it. A first code that never comes fails the frame, as a late failure would.
+    const timedOutAttempt = () => {
+      if (outstanding?.id !== id) {
+        return
+      }
+      retire()
+      if (!renewal && bound()) {
+        deps.onRefusal('failed')
+      }
+    }
+    outstanding = { id, challenge, timer: setTimeout(timedOutAttempt, CODE_REQUEST_TIMEOUT_MS) }
     const current = () => outstanding?.id === id && serial === dropSerial() && sameFrame(gen, win)
     const attempt: CodeAttempt = {
       deadline,
       epoch: authorityEpoch(binding.appId),
       stillValid: () => current() && Date.now() < deadline,
     }
-    const renewal = codePosted
     deps.issueCode({ id: binding.appId, codeChallenge: challenge, origin: binding.origin }).then(
       async (result) => {
         const receivedAt = Date.now()
@@ -273,7 +299,11 @@ export function createFrameController(binding: TransportBinding, deps: FrameCont
         retire()
         codePosted = true
         codeDrop = serial
-        deps.onCodePosted(result.approval, receivedAt)
+        try {
+          deps.onCodePosted(result.approval, receivedAt)
+        } catch {
+          // the code is out; what the host records about it is best effort
+        }
       },
       (err: unknown) => {
         if (!current()) {
@@ -348,6 +378,11 @@ export function createFrameController(binding: TransportBinding, deps: FrameCont
         case 'save':
           onSave(message.data)
           return
+      }
+      if (!deps.grantHolds()) {
+        return
+      }
+      switch (message.type) {
         case 'route':
           deps.onRoute(message.path, message.replace)
           return

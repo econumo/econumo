@@ -88,6 +88,7 @@ function setup(over: Partial<FrameControllerDeps> = {}, opts: { manualInit?: boo
     onRefusal: vi.fn<(r: AppRefusal) => void>(),
     onTimeout: vi.fn(),
     onFailed: vi.fn(),
+    grantHolds: () => true,
     ...over,
   }
   const controller = createFrameController(bound, deps)
@@ -427,11 +428,11 @@ test('the never-ready timer follows the current generation', () => {
   expect(deps.onTimeout).toHaveBeenCalledTimes(1)
 })
 
-test('ready stops the never-ready timer and dispose drops it', () => {
+test('ready stops the never-ready timer and dispose drops it', async () => {
   vi.useFakeTimers()
   const a = setup()
   a.controller.handleMessage(msg({ type: 'ready' }))
-  vi.advanceTimersByTime(FRAME_READY_TIMEOUT_MS * 2)
+  await vi.advanceTimersByTimeAsync(FRAME_READY_TIMEOUT_MS * 2)
   expect(a.deps.onTimeout).not.toHaveBeenCalled()
   const b = setup()
   b.controller.dispose()
@@ -850,6 +851,19 @@ describe('async init', () => {
     expect(s.deps.onInitAborted).not.toHaveBeenCalled()
   })
 
+  test('an initPayload that never settles fails the frame within the ready timeout', async () => {
+    vi.useFakeTimers()
+    const s = setup({}, { manualInit: true })
+    s.controller.handleMessage(msg({ type: 'ready' }))
+    await vi.advanceTimersByTimeAsync(FRAME_READY_TIMEOUT_MS - 1)
+    expect(s.deps.onTimeout).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(s.deps.onTimeout).toHaveBeenCalledTimes(1)
+    s.inits[0].resolve({ payload: initPayload, candidate: null })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(s.posted).toEqual([])
+  })
+
   test('a completion after dispose posts nothing', async () => {
     const s = setup({}, { manualInit: true })
     s.controller.handleMessage(msg({ type: 'ready' }))
@@ -862,6 +876,24 @@ describe('async init', () => {
 })
 
 describe('the transport binding', () => {
+  test('route, navigate and launcher still need the grant; ready does not', async () => {
+    let grant = false
+    const s = setup({ grantHolds: () => grant })
+    s.controller.handleMessage(msg({ type: 'route', path: '/a' }))
+    s.controller.handleMessage(msg({ type: 'navigate', to: '/budget' }))
+    s.controller.handleMessage(msg({ type: 'launcher', text: 'x' }))
+    expect(s.deps.onRoute).not.toHaveBeenCalled()
+    expect(s.deps.onNavigate).not.toHaveBeenCalled()
+    expect(s.deps.onLauncher).not.toHaveBeenCalled()
+    await ready(s)
+    expect(s.initsPosted()).toHaveLength(1)
+    grant = true
+    s.controller.handleMessage(msg({ type: 'navigate', to: '/budget' }))
+    s.controller.handleMessage(msg({ type: 'launcher', text: 'x' }))
+    expect(s.deps.onNavigate).toHaveBeenCalledWith('/budget')
+    expect(s.deps.onLauncher).toHaveBeenCalledWith('x')
+  })
+
   test('ready, failed, an offline authorize answer and save(null) need only the transport binding', async () => {
     const s = setup()
     await ready(s)
@@ -1041,6 +1073,17 @@ describe('code attempts', () => {
     expect(s.codes()).toEqual([{ econumo: 1, type: 'code', codeChallenge: C2, code: 'k-b' }])
   })
 
+  test('an onCodePosted that throws leaves no rejection behind and the next authorize is answered', async () => {
+    const s = setup({ onCodePosted: vi.fn().mockImplementationOnce(() => { throw new Error('store') }) })
+    await ready(s)
+    s.controller.handleMessage(msg({ type: 'authorize', codeChallenge: C1 }))
+    s.pending[0].resolve({ code: 'k', approval: 'appr-1' })
+    await tick()
+    expect(s.codes()).toEqual([{ econumo: 1, type: 'code', codeChallenge: C1, code: 'k' }])
+    await codeFor(s, C2)
+    expect(s.codes().at(-1)).toEqual({ econumo: 1, type: 'code', codeChallenge: C2, code: 'k-b' })
+  })
+
   test('codeStillValid false after onCode: nothing posted, onCodePosted not called', async () => {
     const s = setup({ codeStillValid: vi.fn(() => false) })
     await ready(s)
@@ -1079,22 +1122,38 @@ describe('code attempts', () => {
     expect(s.deps.onCodePosted).not.toHaveBeenCalled()
   })
 
-  test('attempt A times out at 15 s, B starts, A succeeds late: A dropped, B posted', async () => {
+  test('renewal: attempt A times out at 15 s, B starts, A succeeds late: A dropped, B posted', async () => {
+    vi.useFakeTimers()
+    const s = setup()
+    await ready(s)
+    await codeFor(s, C3)
+    s.controller.handleMessage(msg({ type: 'authorize', codeChallenge: C1 }))
+    await vi.advanceTimersByTimeAsync(CODE_REQUEST_TIMEOUT_MS)
+    expect(s.codes()).toHaveLength(1)
+    s.controller.handleMessage(msg({ type: 'authorize', codeChallenge: C2 }))
+    expect(s.deps.issueCode).toHaveBeenCalledTimes(3)
+    s.pending[1].resolve({ code: 'kA', approval: 'appr-1' })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(s.codes()).toHaveLength(1)
+    s.pending[2].resolve({ code: 'kB', approval: 'appr-1' })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(s.codes().at(-1)).toEqual({ econumo: 1, type: 'code', codeChallenge: C2, code: 'kB' })
+    expect(s.deps.onRefusal).not.toHaveBeenCalled()
+  })
+
+  test('initial authorization that times out at 15 s fails as a late failure would', async () => {
     vi.useFakeTimers()
     const s = setup()
     await ready(s)
     s.controller.handleMessage(msg({ type: 'authorize', codeChallenge: C1 }))
-    await vi.advanceTimersByTimeAsync(CODE_REQUEST_TIMEOUT_MS)
-    expect(s.codes()).toEqual([])
-    s.controller.handleMessage(msg({ type: 'authorize', codeChallenge: C2 }))
-    expect(s.deps.issueCode).toHaveBeenCalledTimes(2)
-    s.pending[0].resolve({ code: 'kA', approval: 'appr-1' })
-    await vi.advanceTimersByTimeAsync(0)
-    expect(s.codes()).toEqual([])
-    s.pending[1].resolve({ code: 'kB', approval: 'appr-1' })
-    await vi.advanceTimersByTimeAsync(0)
-    expect(s.codes()).toEqual([{ econumo: 1, type: 'code', codeChallenge: C2, code: 'kB' }])
+    await vi.advanceTimersByTimeAsync(CODE_REQUEST_TIMEOUT_MS - 1)
     expect(s.deps.onRefusal).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(s.deps.onRefusal).toHaveBeenCalledWith('failed')
+    expect(s.deps.onRefusal).toHaveBeenCalledTimes(1)
+    s.pending[0].resolve({ code: 'k', approval: 'appr-1' })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(s.codes()).toEqual([])
   })
 
   test('a late refusal for a superseded attempt: the controller posts nothing and hands the refusal to issueCode\'s caller', async () => {
@@ -1110,18 +1169,21 @@ describe('code attempts', () => {
     })
     const s = setup({ issueCode })
     await ready(s)
+    s.controller.handleMessage(msg({ type: 'authorize', codeChallenge: C3 }))
+    requests[0].resolve({ code: 'k0', approval: 'appr-1' })
+    await vi.advanceTimersByTimeAsync(0)
     s.controller.handleMessage(msg({ type: 'authorize', codeChallenge: C1 }))
     await vi.advanceTimersByTimeAsync(CODE_REQUEST_TIMEOUT_MS)
     s.controller.handleMessage(msg({ type: 'authorize', codeChallenge: C2 }))
     const err = coded('authserver.app_not_approved')
-    requests[0].reject(err)
+    requests[1].reject(err)
     await vi.advanceTimersByTimeAsync(0)
     expect(seen).toEqual([err])
-    expect(s.codes()).toEqual([])
+    expect(s.codes()).toHaveLength(1)
     expect(s.deps.onRefusal).not.toHaveBeenCalled()
-    requests[1].resolve({ code: 'kB', approval: 'appr-1' })
+    requests[2].resolve({ code: 'kB', approval: 'appr-1' })
     await vi.advanceTimersByTimeAsync(0)
-    expect(s.codes()).toEqual([{ econumo: 1, type: 'code', codeChallenge: C2, code: 'kB' }])
+    expect(s.codes().at(-1)).toEqual({ econumo: 1, type: 'code', codeChallenge: C2, code: 'kB' })
   })
 
   test.each([
