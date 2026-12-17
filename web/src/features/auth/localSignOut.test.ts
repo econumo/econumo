@@ -59,6 +59,11 @@ it('keeps only the remembered email and device-level keys', async () => {
     'econumo-import-finalize:u1': '[]',
     econumo_queue: '[]',
     twillingate_visitor: 'v',
+    subscriptionBannerDismissedDay: '2026-12-16',
+    'saleBannerDismissedDay:bf': '2026-12-16',
+    'econumo.keyboardVisible': '{}',
+    'econumo-onboarded:u1': '1',
+    'appleWalletSetupReset:s1': '3',
   }
   const dropped = ['store/transactions/transactions', 'authMethods', 'econumo.transaction-draft', 'settings.tags.activeOnly', 'econumo.pullSyncAt.u1', 'econumo.reportTabs']
   for (const [key, value] of Object.entries(kept)) localStorage.setItem(key, value)

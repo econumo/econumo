@@ -34,10 +34,12 @@ components with `pnpm dlx shadcn add`. Lint is oxlint, tests are vitest.
   Inbox's "Not saved" section. Every other write is disabled offline through `useOnline`.
 - **Sign-out clears localStorage** (`signOutLocally` → `web/src/lib/signOutStorage.ts`): every
   key goes except an allowlist: the remembered email, the server address and desktop key,
-  device preferences (locale, theme, analytics opt-out, dismissed notices), and keys holding
-  work still owed (push clean-up, deletion clean-up, app lock as `clearConfig` leaves it, app
-  code resets, import finalizations, the import key's pending delete, the analytics SDK's
-  queue). A new key is cleared on sign-out unless added there.
+  device state (locale, theme, analytics opt-out, dismissed notices and banners, the measured
+  keyboard height), Apple Wallet setup progress, the onboarding-finished markers, and keys
+  holding work still owed (push clean-up, deletion clean-up, app lock as `clearConfig` leaves
+  it, app code resets, import finalizations, the import key's pending delete, the analytics
+  SDK's queue). It runs before the first await, so a sign-in finished meanwhile in another
+  tab keeps its keys. A new key is cleared on sign-out unless added there.
 - **Service worker** (`web/sw/sw.js`, production only): precaches the shell so the PWA starts
   offline; never intercepts `/api`, `/mcp`, OAuth routes, `/.well-known`, `/health`; caches
   nothing user-specific.

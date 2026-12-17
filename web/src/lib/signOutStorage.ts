@@ -16,6 +16,9 @@ const KEPT_KEYS = new Set([
   'econumo.dismissed-update-version',
   'econumo.desktop-cloud-start-sent',
   'econumo.desktop-local-start-sent',
+  'subscriptionBannerDismissedDay',
+  // the keyboard height measured on this screen
+  'econumo.keyboardVisible',
   // the import key's delete must still finish on the next read
   'econumo.import-key-forget-pending',
 ])
@@ -29,6 +32,11 @@ const KEPT_PREFIXES = [
   'econumo.appLock',
   // owed app code resets name an origin, never a user
   'econumo-app-reset',
+  'saleBannerDismissedDay:',
+  // tells a tab still showing onboarding not to write a finished draft back
+  'econumo-onboarded:',
+  // Apple Wallet setup progress per source, which the server does not keep
+  'appleWalletSetup',
   // import finalizations still owed to the server
   'econumo-import-finalize:',
   // the analytics SDK's visitor and queue: the logout event is still queued
