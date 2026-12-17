@@ -882,10 +882,15 @@ describe('another tab signing in as another user', () => {
       writeA()
       expect(holdsA(await createPersistOptions().persister.restoreClient())).toBe(false)
 
-      // signed out, nothing restored is ever persisted, and B's sign-in elsewhere does not change that
+      // signed out, nothing is restored, and B's sign-in elsewhere finds nothing of A written
       localStorage.removeItem('token')
       localStorage.removeItem('sessionUserId')
       writeA()
+      expect(await createPersistOptions().persister.restoreClient()).toBeUndefined()
+      // a session whose user is unknown cannot vouch for it either
+      localStorage.setItem('token', 'eco_ses_legacy')
+      expect(await createPersistOptions().persister.restoreClient()).toBeUndefined()
+      localStorage.removeItem('token')
       const { queryClient, stop } = await startPersisting(0)
       try {
         otherTabSignsInAsB()

@@ -2671,6 +2671,12 @@ describe('the session around the schedule request', () => {
       expect(localStorage.getItem(OWED_KEY)).toBeNull()
       expect(assign).not.toHaveBeenCalledWith('/login?reason=expired')
       expect(assign).not.toHaveBeenCalledWith('/login?reason=deletion-scheduled')
+      // a success reloads the tab into the new session; a 401 leaves the page as it is
+      if (status === 200) {
+        expect(assign).toHaveBeenCalledWith('/')
+      } else {
+        expect(assign).not.toHaveBeenCalled()
+      }
     })
   }
 })

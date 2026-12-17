@@ -5304,6 +5304,8 @@ User C sees none of it.
       still holds the `token`. Unblocked and answered with a wrong code (400), the page returns
       to the first step, still signed in; answered 429, it stays on "Confirm deletion", still
       signed in.
+      If another tab signs in (as anyone) while the request is pending, a successful answer signs
+      nothing out: this tab reloads into the new session, which stays signed in.
 - [ ] Delete my data, session revoked meanwhile: reach "Confirm deletion", download, revoke
       this session from the Sessions list on another device, then press Schedule deletion:
       the sign-in page says the session expired (not that the data will be deleted), signing

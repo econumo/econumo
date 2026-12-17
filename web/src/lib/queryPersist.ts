@@ -183,11 +183,11 @@ function withTransactionRestore(inner: Persister, binding: SessionBinding, maxAg
     restoreClient: async () => {
       binding.rebind()
       const snapshot = await inner.restoreClient()
-      // signed out: the next sign-in clears the store anyway
+      // Signed out, or a session whose user is unknown, nothing vouches for
+      // whose lists the snapshot holds.
       const owner = sessionOwner()
       if (!owner) {
-        // a session whose user is unknown cannot vouch for a copy stamped with one
-        return hasToken() && (snapshot as StoredClient | undefined)?.owner !== undefined ? undefined : snapshot
+        return undefined
       }
       const stored = await tryLoadStored()
       // another tab may have signed in while the store was read
