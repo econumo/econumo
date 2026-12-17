@@ -14,8 +14,8 @@ import (
 	"github.com/econumo/econumo/internal/infra/storage/pgsql"
 )
 
-// The PostgreSQL twin of TestMigration20261226_KeepsOfficialAppsInstalled.
-func TestMigration20261226Pgsql_KeepsOfficialAppsInstalled(t *testing.T) {
+// The PostgreSQL twin of TestMigration20261227_KeepsOfficialAppsInstalled.
+func TestMigration20261227Pgsql_KeepsOfficialAppsInstalled(t *testing.T) {
 	url := os.Getenv("DATABASE_TEST_PGSQL_URL")
 	if url == "" {
 		t.Skip("DATABASE_TEST_PGSQL_URL not set")
@@ -26,7 +26,7 @@ func TestMigration20261226Pgsql_KeepsOfficialAppsInstalled(t *testing.T) {
 	}
 	db.SetMaxOpenConns(1)
 	ctx := context.Background()
-	const schema = "test_migration_20261226"
+	const schema = "test_migration_20261227"
 	if _, err := db.ExecContext(ctx, fmt.Sprintf(`DROP SCHEMA IF EXISTS %[1]s CASCADE; CREATE SCHEMA %[1]s; SET search_path TO %[1]s`, schema)); err != nil {
 		t.Fatal(err)
 	}

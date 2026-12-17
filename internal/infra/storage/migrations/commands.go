@@ -63,6 +63,6 @@ func init() {
 	// the preinstall_* columns of oauth_apps (20261222000000) and writes
 	// oauth_app_installs: it must stay numbered above every migration that
 	// changes either, and those columns must not be dropped while it exists.
-	// 20261226000001.sql then keeps the other official apps for every user.
-	RegisterCommand("20261226000000", "migration:materialize-app-preinstalls")
+	// 20261227000001.sql then keeps the other official apps for every user.
+	RegisterCommand("20261227000000", "migration:materialize-app-preinstalls")
 }

@@ -57,11 +57,11 @@ unless `ECONUMO_APPS=true` (see Configuration switches below).
   preview reports no `existingId` (only an installed app is "already installed") and shows the
   stored copy, not the live manifest, since the consent given on it approves the app against
   that copy. Uninstalling an official app the user has no row for writes none, so an
-  `uninstalled` mark always means the user removed the app (and keeps `app:install` away). The upgrade keeps every launcher: command step `20261226000000`
+  `uninstalled` mark always means the user removed the app (and keeps `app:install` away). The upgrade keeps every launcher: command step `20261227000000`
   (`migration:materialize-app-preinstalls`) turns each stored `app:preinstall` approval that
   still covered the manifest into approved operator rows for the active users without one and
   clears it (an unreadable app only loses its snapshot; a client-wide invalidation before the
-  boot clears it too), then `20261226000001.sql` gives every user a `consent_required` row for
+  boot clears it too), then `20261227000001.sql` gives every user a `consent_required` row for
   each other global app. A user inactive at the upgrade gets a `consent_required` row, as
   deactivation already takes approvals away. `app:install` (and the boot step) writes one
   transaction that locks the users in id order and then the client, the order invalidation

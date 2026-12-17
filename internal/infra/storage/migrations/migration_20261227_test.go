@@ -10,7 +10,7 @@ import (
 	"github.com/econumo/econumo/internal/infra/storage/sqlite"
 )
 
-const officialOptInVersion = "20261226000001"
+const officialOptInVersion = "20261227000001"
 
 const (
 	oiUserA       = "00000000-0000-4000-8000-0000000005a1"
@@ -21,7 +21,7 @@ const (
 	oiNotEmbedded = "00000000-0000-4000-8000-0000000005b4"
 )
 
-func TestMigration20261226_KeepsOfficialAppsInstalled(t *testing.T) {
+func TestMigration20261227_KeepsOfficialAppsInstalled(t *testing.T) {
 	ctx := context.Background()
 	db, err := sqlite.New().Open(ctx, "file:official_opt_in?mode=memory&cache=shared")
 	if err != nil {
@@ -74,7 +74,7 @@ func checkOfficialOptIn(t *testing.T, db *sql.DB, rebind func(string) string, mi
 	client(oiByAddress, oiUserA, false, "https://a.test")
 	app(oiByAddress, false)
 	client(oiNotEmbedded, nil, true, nil)
-	// migration:materialize-app-preinstalls (20261226000000, not run here)
+	// migration:materialize-app-preinstalls (20261227000000, not run here)
 	// approved the preinstalled app for user A: the row stays
 	mustExec(`INSERT INTO oauth_app_installs (user_id, client_id, state, approved_origin, requested_permissions, granted_permissions,
 		approval_id, approved_at, launcher_text, created_at, updated_at, approved_by_operator)
