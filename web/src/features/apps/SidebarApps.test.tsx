@@ -6,7 +6,12 @@ import { getAppList, setAppPermissions } from '@/api/apps'
 import type { AppDto } from '@/api/dto/apps'
 import { useSidebarStore } from '@/app/uiStore'
 import { removeToken, setToken } from '@/lib/storage'
-import { readStop, resetAppKeysForTests } from './appKeys'
+import { IDBFactory } from 'fake-indexeddb'
+import { appsIssuer } from '@/lib/config'
+import { authorityEpoch, authorityOf, ensureAppKeys, readStop, resetAppKeysForTests } from './appKeys'
+import { entryOf } from './savedEligibility'
+import { putRecord, resetSavedStoreForTests } from './savedStore'
+import { ensureSessionHash, sessionHashNow } from './sessionHash'
 import { listRecovery, recoveryActive } from './connectivity'
 import { fakeLocks, installLocks, removeLocks } from '@/test/fakeLocks'
 import { resetLauncherOverrides, setLauncherOverride } from './launcherStore'
@@ -576,5 +581,60 @@ describe('listed text and holds', () => {
     vi.mocked(getAppList).mockResolvedValue([app])
     await act(() => notify.current!.mutateAsync({ id: 'a1', permissions: app.permissions, send: true, dot: true, status: true }))
     await waitFor(() => expect(row).toHaveTextContent('Live'))
+  })
+})
+
+describe('apps a saved record opens offline', () => {
+  beforeEach(async () => {
+    globalThis.indexedDB = new IDBFactory()
+    await resetSavedStoreForTests()
+    installLocks(fakeLocks())
+    await ensureSessionHash()
+  })
+
+  afterEach(() => removeLocks())
+
+  async function seedRecord(app: AppDto): Promise<void> {
+    const keys = await ensureAppKeys(app.id, authorityOf(entryOf(app)), { token: 't1', epoch: authorityEpoch(app.id) })
+    if (typeof keys === 'string') {
+      throw new Error(keys)
+    }
+    const now = Date.now()
+    expect(await putRecord({
+      userId: 'u1', issuer: appsIssuer(), appId: app.id, origin: app.origin, approval: app.approval, permissions: [...app.permissions].sort(), granted: [...app.granted].sort(),
+      offline: true, session: sessionHashNow()!, stop: keys.stop.id, repair: keys.repair,
+      launcher: { name: app.name, icon: app.icon, origin: app.origin, page: app.page, isGlobal: app.isGlobal, notForServer: false, logo: '' },
+      data: 'lists', savedAt: now - 1000, confirmedAt: now - 1000, suspect: false,
+    }, () => true)).toBe('stored')
+  }
+
+  test('the launcher shows an app from its record when the list lacks it, with no launcher text from a restored list', async () => {
+    const saved = makeApp({ id: 'r1', name: 'Checklists', origin: 'https://lists.test', offline: true, launcherText: 'Restored text' })
+    await seedRecord(saved)
+    vi.mocked(getAppList).mockRejectedValue(new Error('down'))
+    const client = makeClient()
+    // the restored list has it as uninstalled
+    client.setQueryData(['apps'], [makeApp({}), { ...saved, isInstalled: false }])
+    renderSidebar({ client })
+    const row = (await screen.findByText('Checklists')).closest('button')!
+    expect(screen.getByText('Splitter')).toBeInTheDocument()
+    expect(row).not.toHaveTextContent('Restored text')
+    await userEvent.click(row)
+    expect(screen.getAllByText('Checklists')).toHaveLength(1)
+  })
+
+  test('no launcher from a record whose stop key moved', async () => {
+    const saved = makeApp({ id: 'r1', name: 'Checklists', origin: 'https://lists.test', offline: true })
+    await seedRecord(saved)
+    localStorage.setItem('econumo-app-stop:r1', JSON.stringify({ ...readStop('r1')!, id: 'another-tab' }))
+    vi.mocked(getAppList).mockRejectedValue(new Error('down'))
+    const client = makeClient()
+    client.setQueryData(['apps'], [makeApp({})])
+    renderSidebar({ client })
+    expect(await screen.findByText('Splitter')).toBeInTheDocument()
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50))
+    })
+    expect(screen.queryByText('Checklists')).toBeNull()
   })
 })

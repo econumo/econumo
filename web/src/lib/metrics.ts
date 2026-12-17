@@ -92,6 +92,7 @@ export const METRICS = {
   APP_UNINSTALL: 'appAppUninstall',
   APP_APPROVE: 'appAppApprove',
   APP_OPEN: 'appAppOpen',
+  APP_OPEN_OFFLINE: 'appAppOpenOffline',
   APP_RESET: 'appAppReset',
   APP_UPDATE: 'appAppUpdate',
   APP_REORDER: 'appAppReorder',

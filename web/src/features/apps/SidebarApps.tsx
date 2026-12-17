@@ -16,6 +16,7 @@ import { useLauncherText, useStopId } from './launcherStore'
 import { applicableEntry, lastAppliedAnswer, useAnswerSerial } from './listAnswer'
 import { isShellOrigin, shellOrigins } from './protocol'
 import { appHasNotifications, isUsableNow, useAppList } from './queries'
+import { useOfflineLaunchers } from './useOfflineRecord'
 
 const SELECTED = 'bg-gradient-to-r from-econumo-magenta to-econumo-magenta-dark'
 
@@ -183,7 +184,9 @@ export function SidebarApps({ collapsed }: { collapsed: boolean }) {
   const online = useOnline()
   const { appsOpen, toggleApps } = useSidebarStore()
 
-  const apps = query.data?.filter((app) => app.isInstalled) ?? []
+  // Beside the list it has, every app a saved record can open offline that the list lacks.
+  const fromRecords = useOfflineLaunchers()
+  const apps = [...(query.data?.filter((app) => app.isInstalled) ?? []), ...fromRecords]
   const live = isUsableNow(query, online)
   if (!appsAvailable() || apps.length === 0) {
     return null

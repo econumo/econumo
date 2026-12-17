@@ -3601,7 +3601,8 @@
       "reload": "Recarregar",
       "sameOrigin": "Esta aplicação não pode ser aberta: usa o próprio endereço do Econumo.",
       "resetFailed": "Não foi possível repor a aplicação. Verifique a sua ligação e tente novamente.",
-      "openAnyway": "Abrir mesmo assim"
+      "openAnyway": "Abrir mesmo assim",
+      "offlineSaved": "Offline. Guardado {ago}. Pode ler, mas não alterar nada."
     },
     "approval": {
       "title": "Abrir uma aplicação no Econumo",

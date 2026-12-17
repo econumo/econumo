@@ -9,9 +9,10 @@ import { appOffline } from './queries'
 import { appFrameSrc } from './protocol'
 
 // 'failed' and 'timeout' are the app's own breaks; 'refused' is a frame Econumo
-// would not start or keep (a refused code, an invalid address, no live binding).
+// would not start or keep (a refused code, an invalid address, no live binding). 'offline' is an
+// offline view of saved data that ended: only the list coming back opens the app again.
 export type HostState = 'starting' | 'ready' | 'timeout' | 'failed' | 'refused' | 'resetting' | 'reset_failed'
-  | 'session_changed' | 'reloading' | 'gone'
+  | 'session_changed' | 'reloading' | 'gone' | 'offline'
 export type ResetReason = 'owed' | 'auto' | 'retry' | 'settings'
 
 export interface FrameAttempt {
@@ -22,6 +23,7 @@ export interface FrameAttempt {
 interface FrameAttemptsInput {
   app: AppDto
   path: string
+  // The frame's own connectivity: the browser, and the list since the latest drop.
   online: boolean
   holdFrame: boolean
   onAppRoute?: (path: string, replace: boolean) => void
@@ -42,7 +44,7 @@ export interface FrameAttempts {
   retry(): void
   show(state: 'ready' | 'refused'): void
   // Ends the current attempt: a result still running for it changes nothing.
-  endAttempt(state: 'session_changed' | 'reloading' | 'gone' | 'reset_failed'): void
+  endAttempt(state: 'session_changed' | 'reloading' | 'gone' | 'reset_failed' | 'offline'): void
 }
 
 /** The host's frame, one attempt at a time: each reset and each end starts a new one. */
@@ -50,7 +52,7 @@ export function useFrameAttempts(input: FrameAttemptsInput): FrameAttempts {
   const { app, path, holdFrame, controllerRef, appRoutesRef } = input
   const [origin] = useState(app.origin)
   const [start] = useState((): 'owed' | 'held' | 'open' => {
-    if (appOffline(app) && onlineManager.isOnline() && resetBeforeOpen(app.origin)) {
+    if (appOffline(app) && input.online && resetBeforeOpen(app.origin)) {
       return 'owed'
     }
     return holdFrame ? 'held' : 'open'
@@ -193,7 +195,7 @@ export function useFrameAttempts(input: FrameAttemptsInput): FrameAttempts {
     }
   }
 
-  function endAttempt(next: 'session_changed' | 'reloading' | 'gone' | 'reset_failed'): void {
+  function endAttempt(next: 'session_changed' | 'reloading' | 'gone' | 'reset_failed' | 'offline'): void {
     attemptRef.current += 1
     setState(next)
   }

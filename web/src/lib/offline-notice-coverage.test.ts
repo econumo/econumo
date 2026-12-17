@@ -72,7 +72,13 @@ describe('offline notice coverage', () => {
     }
   })
 
-  it('pages under SettingsShell opt out only through editableOffline', () => {
+  it('the app page renders the notice itself, and forces it where only the app list is unreachable', () => {
+    expect(sources['/src/features/apps/AppPage.tsx']).toContain('<OfflineNotice')
+    expect(sources['/src/features/apps/AppViewBody.tsx']).toContain('<OfflineNotice force')
+    expect(sources['/src/components/OfflineNotice.tsx']).toMatch(/if \(online && !force\)/)
+  })
+
+    it('pages under SettingsShell opt out only through editableOffline', () => {
     const optedOut = [...pages].filter(([, file]) => /editableOffline/.test(sources[file] ?? '')).map(([name]) => name)
     expect(optedOut.every((name) => name in NO_NOTICE)).toBe(true)
   })

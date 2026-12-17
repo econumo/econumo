@@ -6,10 +6,11 @@ import { cn } from '@/lib/utils'
 // The one explanation, on a page or dialog whose writes all need the server,
 // for why its controls are disabled while offline. Pages where something can
 // still be changed offline (transactions, limits, the Inbox) do not render it.
-export function OfflineNotice({ className }: { className?: string }) {
+// `force` shows it while the browser claims to be online: an app's list answered nothing.
+export function OfflineNotice({ className, force = false }: { className?: string; force?: boolean }) {
   const { t } = useTranslation()
   const online = useOnline()
-  if (online) {
+  if (online && !force) {
     return null
   }
   return (

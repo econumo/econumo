@@ -21,7 +21,7 @@ import { ensureSessionHash, sessionHashNow } from './sessionHash'
 import { IDBFactory } from 'fake-indexeddb'
 import { fakeLocks, installLocks, removeLocks } from '@/test/fakeLocks'
 import { authorityEpoch, authorityOf, ensureAppKeys, readRepair, readStop, resetAppKeysForTests, writeAuthority } from './appKeys'
-import { entryOf } from './savedEligibility'
+import { entryOf, offlineEndsAt, OFFLINE_CONFIRM_MAX_MS, recordAsApp, SAVED_MAX_AGE_MS } from './savedEligibility'
 import { moveDrop } from './listState'
 import { putRecord, readRecord, resetSavedStoreForTests, type SavedRecord } from './savedStore'
 import { SAVE_INTERVAL_MS } from './savedWriter'
@@ -122,7 +122,7 @@ function renderHost(props: Partial<AppFrameHostProps> = {}, opts: { strict?: boo
   const client = opts.client ?? makeClient()
   const answer = opts.answer === undefined ? [props.app ?? app] : opts.answer
   seeding = answer === null ? Promise.resolve() : seedApplicableAnswer(client, answer).catch(() => undefined)
-  const all: AppFrameHostProps = { app, path: '/embed', onRefusal, onAppRoute, ...props }
+  const all: AppFrameHostProps = { app, path: '/embed', onRefusal, onAppRoute, mode: 'online', record: null, ...props }
   let setProps: (p: AppFrameHostProps) => void = () => {}
   function Harness() {
     const [current, set] = useState(all)
@@ -329,23 +329,6 @@ describe('init.ai', () => {
       vi.useRealTimers()
       vi.mocked(getUserData).mockReset()
       retrying.clear()
-    }
-  })
-
-  test('a user load paused offline starts the frame with AI off', async () => {
-    window.econumoConfig = AI_CONFIG
-    const seeded = makeClient(false)
-    await seedApplicableAnswer(seeded, [aiApp])
-    onlineManager.setOnline(false)
-    try {
-      const { client } = renderHost({ app: aiApp }, { client: seeded, answer: null })
-      await waitFor(() => expect(document.querySelector('iframe')).not.toBeNull())
-      expect(client.getQueryState(['user'])?.fetchStatus).toBe('paused')
-      const post = spyPost()
-      await ready()
-      expect((post.mock.calls[0][0] as { ai: unknown }).ai).toEqual({ ask: false, decisions: false })
-    } finally {
-      onlineManager.setOnline(true)
     }
   })
 
@@ -932,15 +915,6 @@ describe('code reset', () => {
       expect(resetFrames()).toHaveLength(0)
     })
 
-    test('an app with offline: true opened offline gets its frame at once', () => {
-      oweReset('https://app.test')
-      onlineManager.setOnline(false)
-      renderHost({ app: cached })
-      expect(appFrame()).not.toBeNull()
-      expect(resetFrames()).toHaveLength(0)
-      expect(isResetOwed('https://app.test')).toBe(true)
-    })
-
     test('a working frame stays when another tab owes a reset', async () => {
       renderHost({ app: cached })
       await readyNow()
@@ -982,41 +956,6 @@ describe('code reset', () => {
       expect(isResetOwed('https://app.test')).toBe(false)
     })
 
-    test('offline, failed from an app with offline: true shows the notice and owes a reset', () => {
-      onlineManager.setOnline(false)
-      renderHost({ app: cached })
-      fromFrame({ type: 'failed' })
-      expect(screen.getByText("The app couldn't be opened.")).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: 'Try again' })).toBeDisabled()
-      expect(resetFrames()).toHaveLength(0)
-      expect(isResetOwed('https://app.test')).toBe(true)
-    })
-
-    test('offline, no ready in time from an app with offline: true shows the notice and owes nothing', () => {
-      vi.useFakeTimers()
-      onlineManager.setOnline(false)
-      renderHost({ app: cached })
-      act(() => { vi.advanceTimersByTime(FRAME_READY_TIMEOUT_MS) })
-      expect(screen.getByText("The app didn't respond.")).toBeInTheDocument()
-      expect(isResetOwed('https://app.test')).toBe(false)
-    })
-
-    test('an app that failed offline is reset by Try again after the reconnect, and its next online break is still the first', async () => {
-      onlineManager.setOnline(false)
-      renderHost({ app: cached, path: '/x' })
-      fromFrame({ type: 'failed' })
-      act(() => onlineManager.setOnline(true))
-      fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
-      expect(appFrame()).toBeNull()
-      await answerReset()
-      expect(appFrame()!.getAttribute('src')).toBe('https://app.test/x')
-      expect(resets()).toBe(0)
-      fromFrame({ type: 'failed' })
-      expect(resetFrames()).toHaveLength(1)
-      await answerReset()
-      expect(appFrame()!.getAttribute('src')).toBe('https://app.test/x')
-      expect(resets()).toBe(1)
-    })
   })
 
   describe('broken again', () => {
@@ -1627,7 +1566,7 @@ describe('saved data and authority', () => {
   })
 
   test('an authoritative refusal arriving after the attempt was superseded still retires that frame, a transient one does not', async () => {
-    const { onRefusal } = renderHost({ app: offlineApp })
+    const { onRefusal, client } = renderHost({ app: offlineApp })
     const post = spyPost()
     await readyAndInit(post)
     await codeFor(0)
@@ -1639,6 +1578,8 @@ describe('saved data and authority', () => {
     await flush()
     await flush()
     expect(frameEl()).toBeInTheDocument()
+    // back online only with an answer after the drop
+    await act(() => seedApplicableAnswer(client, [offlineApp]))
     fromFrame({ type: 'authorize', codeChallenge: 'c'.repeat(43) })
     await waitFor(() => expect(pending).toHaveLength(3))
     act(() => moveDrop())
@@ -1784,5 +1725,243 @@ describe('saved data and authority', () => {
     fromFrame({ type: 'launcher', text: 'Lunch' })
     expect(useLauncherOverrides.getState().stops.a1).toBe(pinned.id)
     expect(useLauncherOverrides.getState().stops.a1).not.toBe(readStop('a1')!.id)
+  })
+})
+
+describe('offline mode, opened from the record', () => {
+  const offlineApp: AppDto = { ...app, offline: true }
+  const OFFLINE_NOTICE = 'No internet connection. Data is view-only.'
+  let locks: ReturnType<typeof fakeLocks>
+
+  beforeEach(async () => {
+    globalThis.indexedDB = new IDBFactory()
+    await resetSavedStoreForTests()
+    locks = fakeLocks()
+    installLocks(locks)
+  })
+
+  afterEach(async () => {
+    vi.useRealTimers()
+    onlineManager.setOnline(true)
+    await flush()
+    removeLocks()
+  })
+
+  async function seedRecord(over: Partial<SavedRecord> = {}, entry: AppDto = offlineApp): Promise<SavedRecord> {
+    const keys = await ensureAppKeys('a1', authorityOf(entryOf(entry)), { token: 't1', epoch: authorityEpoch('a1') })
+    if (typeof keys === 'string') {
+      throw new Error(keys)
+    }
+    const now = Date.now()
+    const r: SavedRecord = {
+      userId: 'u1', issuer: appsIssuer(), appId: 'a1', origin: entry.origin, approval: entry.approval, permissions: [...entry.permissions].sort(), granted: [...entry.granted].sort(),
+      offline: true, session: sessionHashNow()!, stop: keys.stop.id, repair: keys.repair,
+      launcher: { name: entry.name, icon: entry.icon, origin: entry.origin, page: entry.page, isGlobal: entry.isGlobal, notForServer: false, logo: '' },
+      data: 'kept', savedAt: now - 300_000, confirmedAt: now - 300_000, suspect: false, ...over,
+    }
+    expect(await putRecord(r, () => true)).toBe('stored')
+    return r
+  }
+
+  function renderOffline(r: SavedRecord, props: Partial<AppFrameHostProps> = {}, client?: QueryClient) {
+    onlineManager.setOnline(false)
+    return renderHost({ app: recordAsApp(r), mode: 'offline', record: r, ...props }, { answer: null, client })
+  }
+
+  async function initOf(post: ReturnType<typeof spyPost>): Promise<InitMessage> {
+    fromFrame({ type: 'ready' })
+    await waitFor(() => expect(postedTypes(post)).toContain('init'))
+    return post.mock.calls.find((c) => (c[0] as { type: string }).type === 'init')![0] as InitMessage
+  }
+
+  test('init carries online false and the saved data; authorize is answered offline; no owed reset runs', async () => {
+    const r = await seedRecord()
+    oweReset('https://app.test')
+    renderOffline(r)
+    expect(frameEl()).not.toBeNull()
+    expect(document.querySelectorAll(`iframe[src="${RESET_SRC}"]`)).toHaveLength(0)
+    const post = spyPost()
+    const init = await initOf(post)
+    expect(init.online).toBe(false)
+    expect(init.saved).toEqual({ data: 'kept', savedAt: new Date(r.savedAt).toISOString() })
+    fromFrame({ type: 'authorize', codeChallenge: C1 })
+    expect(post).toHaveBeenLastCalledWith({ econumo: 1, type: 'code', codeChallenge: C1, error: 'offline' }, 'https://app.test')
+    expect(issueAppCode).not.toHaveBeenCalled()
+    expect(isResetOwed('https://app.test')).toBe(true)
+  })
+
+  test('a frame opened offline receives ready and failed: the forced notice, no Try again, a reset owed', async () => {
+    const r = await seedRecord()
+    renderOffline(r)
+    await initOf(spyPost())
+    fromFrame({ type: 'failed' })
+    expect(document.querySelector('iframe')).toBeNull()
+    expect(screen.getByTestId('offline-notice')).toHaveTextContent(OFFLINE_NOTICE)
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+    expect(isResetOwed('https://app.test')).toBe(true)
+  })
+
+  test('with no load and no ready the notice replaces the frame at 10 s; the record stays', async () => {
+    const r = await seedRecord()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    renderOffline(r)
+    act(() => { vi.advanceTimersByTime(FRAME_READY_TIMEOUT_MS - 1) })
+    expect(frameEl()).not.toBeNull()
+    act(() => { vi.advanceTimersByTime(1) })
+    expect(document.querySelector('iframe')).toBeNull()
+    expect(screen.getByTestId('offline-notice')).toBeInTheDocument()
+    vi.useRealTimers()
+    expect(((await readRecord({ userId: 'u1', issuer: appsIssuer(), appId: 'a1' }, Date.now())) as SavedRecord).data).toBe('kept')
+  })
+
+  test('a delivery that finds the row no longer usable aborts init: the frame goes, the forced notice shows', async () => {
+    const r = await seedRecord()
+    renderOffline(r)
+    const post = spyPost()
+    localStorage.setItem('econumo-app-repair:a1', 'moved')
+    fromFrame({ type: 'ready' })
+    await waitFor(() => expect(document.querySelector('iframe')).toBeNull())
+    expect(postedTypes(post)).not.toContain('init')
+    expect(screen.getByTestId('offline-notice')).toBeInTheDocument()
+  })
+
+  test('back online after a failure offline: the owed reset runs, then the frame opens', async () => {
+    const r = await seedRecord()
+    const { rerender, client } = renderOffline(r, { path: '/x' })
+    await initOf(spyPost())
+    fromFrame({ type: 'failed' })
+    expect(screen.getByTestId('offline-notice')).toBeInTheDocument()
+    act(() => onlineManager.setOnline(true))
+    await act(() => seedApplicableAnswer(client, [offlineApp]))
+    rerender({ mode: 'online', record: null, app: offlineApp })
+    await waitFor(() => expect(document.querySelectorAll(`iframe[src="${RESET_SRC}"]`)).toHaveLength(1))
+    expect(isResetOwed('https://app.test')).toBe(true)
+  })
+
+  test('back online with the pinned identity: the same iframe gets online true, and its next authorize reaches the server', async () => {
+    const r = await seedRecord()
+    const { rerender, client } = renderOffline(r)
+    const iframe = frameEl()
+    const post = spyPost()
+    await initOf(post)
+    act(() => onlineManager.setOnline(true))
+    await act(() => seedApplicableAnswer(client, [offlineApp]))
+    rerender({ mode: 'online', record: null, app: offlineApp })
+    await waitFor(() => expect(post).toHaveBeenCalledWith({ econumo: 1, type: 'online', online: true }, 'https://app.test'))
+    expect(frameEl()).toBe(iframe)
+    fromFrame({ type: 'authorize', codeChallenge: C1 })
+    await waitFor(() => expect(pending).toHaveLength(1))
+    pending[0].resolve({ code: 'k', approval: 'appr-1' })
+    await waitFor(() => expect(post).toHaveBeenLastCalledWith({ econumo: 1, type: 'code', codeChallenge: C1, code: 'k' }, 'https://app.test'))
+    // saving needs that new code, and now has it
+    fromFrame({ type: 'save', data: 'after reconnect' })
+    await waitFor(async () => expect(((await readRecord({ userId: 'u1', issuer: appsIssuer(), appId: 'a1' }, Date.now())) as SavedRecord | null)?.data).toBe('after reconnect'), { timeout: 3000 })
+  })
+
+  test('a stop move while offline removes the frame that received saved data, with the notice', async () => {
+    const r = await seedRecord()
+    renderOffline(r)
+    const init = await initOf(spyPost())
+    expect(init.saved).not.toBeNull()
+    const stop = readStop('a1')!
+    const moved = JSON.stringify({ ...stop, id: 'other-tab' })
+    localStorage.setItem('econumo-app-stop:a1', moved)
+    storageEvent('econumo-app-stop:a1', JSON.stringify(stop), moved)
+    await waitFor(() => expect(document.querySelector('iframe')).toBeNull())
+    expect(screen.getByTestId('offline-notice')).toBeInTheDocument()
+  })
+
+  test('an online frame going offline expires at offlineEndsAt(delivered); the notice takes its place', async () => {
+    const now = Date.now()
+    // the answer that opened it confirmed the app just now: the save's 30 days end first
+    const r = await seedRecord({ confirmedAt: now - 60_000, savedAt: now - SAVED_MAX_AGE_MS + 60_000 })
+    renderHost({ app: offlineApp })
+    const post = spyPost()
+    const init = await initOf(post)
+    expect(init.saved?.data).toBe('kept')
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    act(() => onlineManager.setOnline(false))
+    const ends = offlineEndsAt(r)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ends - Date.now() - 10)
+    })
+    expect(frameEl()).not.toBeNull()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20)
+    })
+    expect(document.querySelector('iframe')).toBeNull()
+    expect(screen.getByTestId('offline-notice')).toBeInTheDocument()
+  })
+
+  test('a drop with the browser online (an attempt without a response) takes a running frame offline until an answer after it', async () => {
+    const { client } = renderHost({ app: offlineApp })
+    const post = spyPost()
+    expect((await initOf(post)).online).toBe(true)
+    act(() => moveDrop())
+    expect(post).toHaveBeenLastCalledWith({ econumo: 1, type: 'online', online: false }, 'https://app.test')
+    fromFrame({ type: 'authorize', codeChallenge: C1 })
+    expect(post).toHaveBeenLastCalledWith({ econumo: 1, type: 'code', codeChallenge: C1, error: 'offline' }, 'https://app.test')
+    expect(issueAppCode).not.toHaveBeenCalled()
+    await act(() => seedApplicableAnswer(client, [offlineApp]))
+    expect(post).toHaveBeenLastCalledWith({ econumo: 1, type: 'online', online: true }, 'https://app.test')
+  })
+
+  test('an online frame with nothing delivered keeps running offline', async () => {
+    renderHost({ app: offlineApp })
+    const post = spyPost()
+    expect((await initOf(post)).saved).toBeNull()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    act(() => onlineManager.setOnline(false))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(OFFLINE_CONFIRM_MAX_MS + 1)
+    })
+    expect(frameEl()).not.toBeNull()
+  })
+
+  test('a save(null) after a permission change, while offline, is a withdrawal', async () => {
+    renderHost({ app: offlineApp })
+    const post = spyPost()
+    await initOf(post)
+    fromFrame({ type: 'authorize', codeChallenge: C1 })
+    await waitFor(() => expect(pending).toHaveLength(1))
+    pending[0].resolve({ code: 'k', approval: 'appr-1' })
+    await waitFor(() => expect(postedTypes(post)).toContain('code'))
+    await seedRecord()
+    act(() => onlineManager.setOnline(false))
+    // another tab switched a permission: same access, another grant and id
+    const stop = readStop('a1')!
+    localStorage.setItem('econumo-app-stop:a1', JSON.stringify({ ...stop, id: 'other-tab', granted: [] }))
+    fromFrame({ type: 'save', data: null })
+    await waitFor(async () => expect(await readRecord({ userId: 'u1', issuer: appsIssuer(), appId: 'a1' }, Date.now())).toBeNull())
+    expect(readStop('a1')?.id).not.toBe('other-tab')
+  })
+
+  test('appAppOpenOffline once, at the first ready of a frame opened offline; no appAppOpen', async () => {
+    const r = await seedRecord()
+    renderOffline(r)
+    const post = spyPost()
+    await initOf(post)
+    act(() => {
+      frameEl().dispatchEvent(new Event('load'))
+    })
+    act(() => {
+      frameEl().dispatchEvent(new Event('load'))
+    })
+    await ready()
+    expect(vi.mocked(trackEvent).mock.calls.filter((c) => c[0] === METRICS.APP_OPEN_OFFLINE)).toHaveLength(1)
+    expect(vi.mocked(trackEvent).mock.calls.filter((c) => c[0] === METRICS.APP_OPEN)).toHaveLength(0)
+  })
+
+  test('a user load paused offline starts a frame opened offline with AI off, though the record grants it', async () => {
+    window.econumoConfig = { APPS: true, MCP_URL: window.location.origin + '/mcp', AI_ENABLED: true, AI_DECISIONS_ENABLED: true }
+    const aiApp: AppDto = { ...offlineApp, permissions: ['read', 'ai'], granted: ['read', 'ai'] }
+    const r = await seedRecord({}, aiApp)
+    const client = makeClient(false)
+    renderOffline(r, {}, client)
+    await waitFor(() => expect(document.querySelector('iframe')).not.toBeNull())
+    expect(client.getQueryState(['user'])?.fetchStatus).toBe('paused')
+    const init = await initOf(spyPost())
+    expect(init.permissions).toEqual(['ai', 'read'])
+    expect(init.ai).toEqual({ ask: false, decisions: false })
   })
 })

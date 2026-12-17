@@ -3601,7 +3601,8 @@
       "reload": "Ricarica",
       "sameOrigin": "Questa app non può essere aperta: usa l'indirizzo stesso di Econumo.",
       "resetFailed": "Non è stato possibile reimpostare l'app. Controlla la connessione e riprova.",
-      "openAnyway": "Apri comunque"
+      "openAnyway": "Apri comunque",
+      "offlineSaved": "Offline. Salvato {ago}. Puoi leggere, ma non modificare nulla."
     },
     "approval": {
       "title": "Apri un'app in Econumo",

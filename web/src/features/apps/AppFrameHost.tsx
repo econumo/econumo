@@ -9,6 +9,7 @@ import { issueAppCode } from '@/api/apps'
 import type { AppDto } from '@/api/dto/apps'
 import type { CurrentUserDto } from '@/api/dto/user'
 import { CoinLoader } from '@/components/CoinLoader'
+import { OfflineNotice } from '@/components/OfflineNotice'
 import { Button } from '@/components/ui/button'
 import { onBeforeAppLockReload, useLockStore } from '@/features/appLock/lockStore'
 import { userAiActive, useUserData } from '@/features/user/queries'
@@ -17,7 +18,7 @@ import { appsIssuer, backendHost, isAiDecisionsEnabled, isAiEnabled } from '@/li
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { getSessionUserId, getToken } from '@/lib/storage'
 import { cn } from '@/lib/utils'
-import type { ResetResult } from './codeReset'
+import { oweReset, type ResetResult } from './codeReset'
 import { appRefusalOf, type AppRefusal } from './errors'
 import { createFrameController, type FrameController, type FrameControllerDeps, type TransportBinding } from './frameController'
 import { accessOf, authorityEpoch, authorityOf, authorityTick, exemptFrame, grantOf, onAppKeysChanged, onEpochMove, readStop } from './appKeys'
@@ -28,7 +29,7 @@ import { answerState, applicableEntry, lastAppliedAnswer, subscribeAnswers, when
 import { onDrop } from './listState'
 import { codeAnswerRetires, createSavedFrame, pinFrame, type FramePin, type RemoveReason, type SavedFrame } from './savedFrame'
 import { entryOf } from './savedEligibility'
-import type { SavedLauncher } from './savedStore'
+import type { SavedLauncher, SavedRecord } from './savedStore'
 import type { DeliveryCandidate } from './savedTypes'
 import { sessionHashNow } from './sessionHash'
 import { appGranted, appOffline, appPermissions } from './queries'
@@ -58,6 +59,12 @@ export interface AppFrameHostProps {
   liveApp?: AppDto | null
   // A frame opened under approval '' got its first code: the approval it named stands in for ''.
   onMaterialized?: (approval: string) => void
+  // 'offline': opened from `record` while the list is unreachable; the same host turns 'online'
+  // when an answer after the latest drop shows the identity it was opened with.
+  mode: 'online' | 'offline'
+  record: SavedRecord | null
+  // Whether the app itself is shown (starting or running), not a notice in its place.
+  onFrameShown?: (shown: boolean) => void
 }
 
 // One per iframe element: its transport binding and the saved-data state pinned at its mount.
@@ -71,6 +78,10 @@ interface FrameSlot {
   // This frame's own code answer is being applied: its controller answers the app first.
   answering: boolean
   closed: boolean
+  // Opened from the record while offline; false again once the host is back online and re-pinned.
+  offline: boolean
+  // Opened offline: its first ready counts as an offline open.
+  openedOffline: boolean
 }
 
 
@@ -216,12 +227,12 @@ function initAi(app: AppDto, user: CurrentUserDto | undefined): InitPayload['ai'
   return { ask: allowed && isAiEnabled(), decisions: allowed && isAiDecisionsEnabled() }
 }
 
-export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, className, resetRef, holdFrame = false, liveApp, onMaterialized }: AppFrameHostProps): JSX.Element {
+export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, className, resetRef, holdFrame = false, liveApp, onMaterialized, mode, record, onFrameShown }: AppFrameHostProps): JSX.Element {
   const { t, i18n } = useTranslation()
   const { resolvedTheme } = useTheme()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const online = useOnline()
+  const browserOnline = useOnline()
   const user = useUserData()
   const session = useSessionSnapshot()
 
@@ -255,14 +266,24 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
   const controllerRef = useRef<FrameController | null>(null)
   const appRoutesRef = useRef<string[]>([])
   const openTrackedRef = useRef(false)
+  const offlineOpenTrackedRef = useRef(false)
+  // A drop takes the frame offline until an answer after it shows the app as the frame holds it;
+  // the 4 s opening fallback alone does not.
+  const [dropped, setDropped] = useState(false)
+  const online = mode === 'online' && browserOnline && !dropped
+  const onlineRef = useRef(online)
+  onlineRef.current = online
+  const [deliveries, setDeliveries] = useState(0)
   const attempts = useFrameAttempts({ app, path, online, holdFrame, onAppRoute, controllerRef, appRoutesRef })
   const { frame, state } = attempts
-  const latest = useRef({ app, liveApp, path, theme, language: i18n.language, mountUserId, onAppRoute, onRefusal, onMaterialized, user: user.data, attempts })
-  latest.current = { app, liveApp, path, theme, language: i18n.language, mountUserId, onAppRoute, onRefusal, onMaterialized, user: user.data, attempts }
+  const latest = useRef({ app, liveApp, path, theme, language: i18n.language, mountUserId, onAppRoute, onRefusal, onMaterialized, user: user.data, attempts, mode, record })
+  latest.current = { app, liveApp, path, theme, language: i18n.language, mountUserId, onAppRoute, onRefusal, onMaterialized, user: user.data, attempts, mode, record }
   const slotRef = useRef<FrameSlot | null>(null)
   const [hidden, setHidden] = useState(false)
 
-  const resetOffered = appOffline(app) && online && !mount.sameOrigin
+  // Buttons and Reset app follow the browser, as a user's own retry should.
+  const retryable = mode === 'online' && browserOnline
+  const resetOffered = appOffline(app) && retryable && !mount.sameOrigin
     && state !== 'gone' && state !== 'session_changed' && state !== 'reloading'
   useEffect(() => {
     if (!resetRef || !resetOffered) {
@@ -296,9 +317,9 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
   function grantHolds(slot?: FrameSlot): boolean {
     const current = latest.current.app
     const was = mount.app
+    // Not the page: a page change applies on the next open.
     const frozenHolds = current.isInstalled && current.isApproved && current.id === was.id && current.origin === was.origin
       && samePermissions(appPermissions(current), appPermissions(was)) && samePermissions(appGranted(current), appGranted(was))
-      && current.page === was.page
     const pin = slot?.saved?.pin ?? null
     const live = liveEntry()
     if (slot !== undefined && live !== null && live.origin !== slot.binding.origin) {
@@ -319,7 +340,9 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
   function mountBinding(): SessionBinding | null {
     const token = getToken()
     const userId = effectiveUserId()
-    if (token === null || userId === null || useLockStore.getState().locked || !grantHolds()) {
+    // Offline the binding comes from the record the view checked, not from a list entry.
+    const holds = latest.current.mode === 'offline' ? latest.current.record !== null : grantHolds()
+    if (token === null || userId === null || useLockStore.getState().locked || !holds) {
       return null
     }
     return { token, userId, backend: backendHost(), appId: mount.app.id, origin: mount.app.origin }
@@ -378,7 +401,10 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
   }, [online])
 
   useEffect(() => {
-    const offDrop = onDrop(() => controllerRef.current?.noteDrop())
+    const offDrop = onDrop(() => {
+      setDropped(true)
+      controllerRef.current?.noteDrop()
+    })
     // Each answer once its results are published: before that its states are only 'pending'.
     let seen = lastAppliedAnswer(queryClient)?.results ?? null
     const offAnswers = subscribeAnswers(() => {
@@ -387,12 +413,78 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
         seen = answer.results
         slotRef.current?.saved?.noteAnswer(answer)
       }
+      // Applicable means after the latest drop; an identity that differs is the view's to replace.
+      const slot = slotRef.current
+      if (applicableEntry(answer, mount.app.id) !== null && (slot === null || grantHolds(slot))) {
+        setDropped(false)
+      }
     })
     return () => {
       offDrop()
       offAnswers()
     }
+    // grantHolds reads refs and the applied answer; the mounted app never changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [queryClient])
+
+  // Back online after an offline view ended: the app opens again, through a reset it owes.
+  useEffect(() => {
+    if (online && state === 'offline') {
+      latest.current.attempts.openFrame()
+    }
+  }, [online, state])
+
+  // Back online with the frame opened offline still running: the same iframe signs in again,
+  // pinned now from the live entry so that a code after this reconnect may save.
+  useEffect(() => {
+    const slot = slotRef.current
+    if (mode !== 'online' || slot === null || !slot.offline || slot.ended || slot.closed) {
+      return
+    }
+    slot.offline = false
+    const before = slot.saved
+    const candidate = slot.candidate
+    slot.ready = pinSlot(slot).then((pin) => {
+      if (pin === null || slot.closed) {
+        return before
+      }
+      const next = openSaved(slot, pin, 'online')
+      next.commitDelivery(candidate)
+      before?.dispose()
+      return next
+    }, () => before)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode])
+
+  // An offline view of saved data ends at the earlier of 7 days from its confirmation and 30 days
+  // from the save; a frame that received nothing keeps running as it does online.
+  useEffect(() => {
+    if (online) {
+      return
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const arm = () => {
+      const slot = slotRef.current
+      const saved = slot?.saved ?? null
+      if (slot === null || saved === null || saved.delivered === null || slot.ended) {
+        return
+      }
+      const left = saved.confirmDeadline() - Date.now()
+      if (left > 0) {
+        timer = setTimeout(arm, left)
+        return
+      }
+      endOffline(slot)
+    }
+    arm()
+    return () => clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [online, deliveries, frame?.key])
+
+  const shown = frame !== null && (state === 'starting' || state === 'ready')
+  useEffect(() => {
+    onFrameShown?.(shown)
+  }, [shown, onFrameShown])
 
   // A page restored from the back-forward cache, or shown again, may have missed a sign-out, a
   // lock or a withdrawal: the frame stays hidden until those still hold.
@@ -451,7 +543,7 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
     if (stop !== null && saved.approval !== '' && accessOf(stop) !== accessOf({ ...pin.fields, approval: saved.approval })) {
       return false
     }
-    return onlineManager.isOnline() || Date.now() < saved.confirmDeadline()
+    return onlineRef.current || saved.delivered === null || Date.now() < saved.confirmDeadline()
   }
 
   useEffect(() => {
@@ -486,6 +578,16 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
   async function pinSlot(slot: FrameSlot): Promise<FramePin | null> {
     const until = Date.now() + FRAME_READY_TIMEOUT_MS
     const stillValid = () => !slot.closed && !slot.ended && sessionHolds(slot.binding)
+    if (slot.offline) {
+      const r = latest.current.record
+      if (r === null || r.appId !== slot.binding.appId || r.origin !== slot.binding.origin) {
+        return null
+      }
+      const pin = await pinFrame(r, {
+        frameId: slot.binding.frameId, token: slot.binding.token, userId: slot.binding.userId, issuer: appsIssuer(), client: queryClient,
+      }, { epoch: authorityEpoch(r.appId), stillValid })
+      return pin !== 'stale' && stillValid() && pin.fields.origin === slot.binding.origin ? pin : null
+    }
     let asked = false
     while (stillValid() && Date.now() < until) {
       const appId = slot.binding.appId
@@ -525,28 +627,51 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
     return null
   }
 
+  function openSaved(slot: FrameSlot, pin: FramePin, savedMode: 'online' | 'offline'): SavedFrame {
+    const r = latest.current.record
+    const launcher = savedMode === 'offline' && r !== null ? r.launcher : launcherOf(liveEntry() ?? latest.current.app)
+    const saved = createSavedFrame(pin, {
+      mode: savedMode,
+      autoReopen: false,
+      launcher,
+      client: queryClient,
+      onRemove: (why) => retire(slot, why),
+      onMaterialized: (approval) => latest.current.onMaterialized?.(approval),
+    })
+    slot.saved = saved
+    if (slot.closed) {
+      saved.dispose()
+    }
+    return saved
+  }
+
   function openSlot(binding: TransportBinding): FrameSlot {
-    const slot: FrameSlot = { binding, saved: null, ready: Promise.resolve(null), candidate: null, ended: false, answering: false, closed: false }
+    const offline = latest.current.mode === 'offline'
+    const slot: FrameSlot = {
+      binding, saved: null, ready: Promise.resolve(null), candidate: null, ended: false, answering: false, closed: false, offline, openedOffline: offline,
+    }
     slot.ready = pinSlot(slot).then((pin) => {
       if (pin === null || slot.closed) {
         return null
       }
-      const entry = liveEntry() ?? latest.current.app
-      slot.saved = createSavedFrame(pin, {
-        mode: 'online',
-        autoReopen: false,
-        launcher: launcherOf(entry),
-        client: queryClient,
-        onRemove: (why) => retire(slot, why),
-        onMaterialized: (approval) => latest.current.onMaterialized?.(approval),
-      })
-      if (slot.closed) {
-        slot.saved.dispose()
-      }
-      return slot.saved
+      return openSaved(slot, pin, offline ? 'offline' : 'online')
     }, () => null)
     slotRef.current = slot
     return slot
+  }
+
+  // The frame goes and the offline notice takes its place; the saved data stays.
+  function endOffline(slot: FrameSlot): void {
+    if (slot.closed || slotRef.current !== slot) {
+      return
+    }
+    slot.ended = true
+    controllerRef.current?.dispose()
+    latest.current.attempts.endAttempt('offline')
+  }
+
+  function viewedOffline(slot: FrameSlot): boolean {
+    return slot.offline || !onlineRef.current
   }
 
   function closeSlot(slot: FrameSlot): void {
@@ -564,6 +689,10 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
     }
     if (slot.answering) {
       retireAfterController(slot, why)
+      return
+    }
+    if (why === 'stop' && viewedOffline(slot)) {
+      endOffline(slot)
       return
     }
     slot.ended = true
@@ -639,8 +768,15 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
       }
       return { payload, candidate }
     },
-    onInitPosted: (candidate) => slot.saved?.commitDelivery(candidate),
+    onInitPosted: (candidate) => {
+      slot.saved?.commitDelivery(candidate)
+      setDeliveries((n) => n + 1)
+    },
     onInitAborted: () => {
+      if (slot.offline) {
+        endOffline(slot)
+        return
+      }
       slot.ended = true
       latest.current.attempts.show('refused')
     },
@@ -649,9 +785,13 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
       const keys = slot.saved?.pin?.keys ?? null
       return slot.candidate !== null && keys !== null && readStop(slot.binding.appId)?.id !== keys.stop.id ? 'saved-null' : 'ok'
     },
-    offlineMode: () => !onlineManager.isOnline(),
-    isOnline: () => onlineManager.isOnline(),
-    onCode: async (approval, attempt) => (slot.saved === null ? 'refuse' : slot.saved.noteCode(approval, attempt)),
+    offlineMode: () => !onlineRef.current,
+    isOnline: () => onlineRef.current,
+    // After a reconnect the frame is pinned again: the code is noted on the frame that may save.
+    onCode: async (approval, attempt) => {
+      const saved = await slot.ready
+      return saved === null ? 'refuse' : saved.noteCode(approval, attempt)
+    },
     codeStillValid: (approval) => slot.saved?.codeStillValid(approval) ?? false,
     grantHolds: () => grantHolds(slot),
     onCodePosted: (approval, receivedAt) => slot.saved?.noteCodePosted(approval, receivedAt),
@@ -672,7 +812,12 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
     },
     onLauncher: (text) => setLauncherOverride(latest.current.app.id, text, slot.saved?.pin?.keys?.stop.id ?? null),
     onFirstReady: () => {
-      if (!openTrackedRef.current) {
+      if (slot.openedOffline) {
+        if (!offlineOpenTrackedRef.current) {
+          offlineOpenTrackedRef.current = true
+          trackEvent(METRICS.APP_OPEN_OFFLINE)
+        }
+      } else if (!openTrackedRef.current) {
         openTrackedRef.current = true
         trackEvent(METRICS.APP_OPEN, { permissions: appPermissions(latest.current.app).join(' '), global: latest.current.app.isGlobal })
       }
@@ -688,10 +833,22 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
       latest.current.attempts.show('refused')
     },
     onTimeout: () => {
+      if (slot.offline) {
+        endOffline(slot)
+        return
+      }
       slot.ended = true
       latest.current.attempts.onBroken('timeout')
     },
     onFailed: () => {
+      if (slot.offline) {
+        // A break offline says nothing about the code it ran: the next online open resets it.
+        if (appOffline(latest.current.app)) {
+          oweReset(latest.current.app.origin)
+        }
+        endOffline(slot)
+        return
+      }
       slot.ended = true
       latest.current.attempts.onBroken('failed')
     },
@@ -715,12 +872,19 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
   if (state === 'gone') {
     return <div className={className} />
   }
+  if (state === 'offline') {
+    return (
+      <div className={cn('flex h-full w-full flex-col', className)}>
+        <OfflineNotice force className="m-4" />
+      </div>
+    )
+  }
   if (state === 'reset_failed') {
     return (
       <Notice className={className} text={t('apps.frame.resetFailed')}>
         <div className="flex flex-wrap justify-center gap-2">
-          <Button variant="outline" disabled={!online} onClick={attempts.retry}>{t('apps.frame.retry')}</Button>
-          <Button variant="outline" disabled={!online} onClick={() => attempts.openFrame(true)}>{t('apps.frame.openAnyway')}</Button>
+          <Button variant="outline" disabled={!retryable} onClick={attempts.retry}>{t('apps.frame.retry')}</Button>
+          <Button variant="outline" disabled={!retryable} onClick={() => attempts.openFrame(true)}>{t('apps.frame.openAnyway')}</Button>
         </div>
       </Notice>
     )
@@ -728,7 +892,7 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
   if (state === 'failed' || state === 'timeout' || state === 'refused') {
     return (
       <Notice className={className} text={t(state === 'timeout' ? 'apps.frame.timeout' : 'apps.frame.failed')}>
-        <Button variant="outline" disabled={!online} onClick={attempts.retry}>{t('apps.frame.retry')}</Button>
+        <Button variant="outline" disabled={!retryable} onClick={attempts.retry}>{t('apps.frame.retry')}</Button>
       </Notice>
     )
   }
@@ -764,7 +928,9 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
 }
 
 function samePermissions(a: readonly string[], b: readonly string[]): boolean {
-  return a.length === b.length && a.every((p, i) => p === b[i])
+  const x = [...a].sort()
+  const y = [...b].sort()
+  return x.length === y.length && x.every((p, i) => p === y[i])
 }
 
 function Notice({ text, className, children }: { text: string; className?: string; children?: JSX.Element }) {

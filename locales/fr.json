@@ -3601,7 +3601,8 @@
       "reload": "Recharger",
       "sameOrigin": "Cette application ne peut pas être ouverte : elle utilise l'adresse d'Econumo elle-même.",
       "resetFailed": "Impossible de réinitialiser l'application. Vérifiez votre connexion et réessayez.",
-      "openAnyway": "Ouvrir quand même"
+      "openAnyway": "Ouvrir quand même",
+      "offlineSaved": "Hors ligne. Enregistré {ago}. Vous pouvez lire, mais rien modifier."
     },
     "approval": {
       "title": "Ouvrir une application dans Econumo",

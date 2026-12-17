@@ -8,10 +8,12 @@ import { getSessionUserId, getToken } from '@/lib/storage'
 import type { AnsweredQueryResult } from './answers'
 import type { AppFrameHostProps } from './AppFrameHost'
 import { authorityTick } from './appKeys'
-import { requestAppsRefetch } from './connectivity'
+import { requestAppsRefetch, useListOffline, useListRecovery } from './connectivity'
 import { applicableEntry, freshSince, lastAppliedAnswer, useAnswerSerial } from './listAnswer'
 import { isShellOrigin, shellOrigins } from './protocol'
 import { appApproval, appGranted, appOffline, appPermissions, useApp } from './queries'
+import type { SavedRecord } from './savedStore'
+import { useOfflineRecord } from './useOfflineRecord'
 import { useSessionSnapshot } from '@/lib/sessionSnapshot'
 
 type PageRefusal = Parameters<AppFrameHostProps['onRefusal']>[0]
@@ -36,6 +38,15 @@ export interface AppView {
   notForServer: boolean
   // The tick of the server's "gone": the list fetches settled after it decide.
   gone: number | null
+  // The list is unreachable for this app: the browser is offline, an attempt ended without a
+  // response, or none came within 4 s; cleared by an answer after that showing the app or its absence.
+  listOffline: boolean
+  // The saved record an offline open reads, and whether its read finished (or gave up).
+  record: SavedRecord | null
+  recordLoaded: boolean
+  // The manifest page the running frame was opened at: a later page change applies on the next open.
+  pinnedPage: string
+  pinPage: (page: string | null) => void
   onRefusal: (refusal: PageRefusal) => void
   clearRefusals: () => void
   refetchApps: () => void
@@ -66,6 +77,11 @@ export function useAppView(appId: string): AppView {
   const [forcedApproval, setForcedApproval] = useState(false)
   const [gone, setGone] = useState<number | null>(null)
   const [notForServer, setNotForServer] = useState(false)
+  const [pinned, setPinned] = useState<string | null>(null)
+  const available = appsAvailable()
+  useListRecovery(queryClient, appId, available)
+  const listOffline = useListOffline(queryClient, appId)
+  const { record, loaded: recordLoaded } = useOfflineRecord(appId)
 
   // Read up front, on every render, so the query tracks them: a refetch that
   // fails while the list is already in error (only isFetching moves) must still
@@ -85,7 +101,7 @@ export function useAppView(appId: string): AppView {
     query,
     app,
     liveApp,
-    available: appsAvailable(),
+    available,
     fresh,
     sessionChanged: sessionChanged || differs,
     reloading,
@@ -94,6 +110,11 @@ export function useAppView(appId: string): AppView {
     forcedApproval,
     notForServer: notForServer || excluded,
     gone,
+    listOffline,
+    record,
+    recordLoaded,
+    pinnedPage: pinned ?? app?.page ?? '',
+    pinPage: setPinned,
     onRefusal: (refusal) => {
       if (refusal === 'not_approved' || refusal === 'manifest_changed') {
         setForcedApproval(true)
@@ -114,10 +135,11 @@ export function useAppView(appId: string): AppView {
   }
 }
 
-// `approval` substitutes the one a frame opened under '' reported after its first code.
+// `approval` substitutes the one a frame opened under '' reported after its first code. Not the
+// page: a running frame keeps the page it was opened at. Sorted: a record keeps its sets sorted.
 export function appFrameKey(app: AppDto, approval?: string): string {
   const own = approval !== undefined && appApproval(app) === '' ? approval : appApproval(app)
-  return JSON.stringify([app.id, app.origin, appPermissions(app), appGranted(app), own, appOffline(app), app.page, getToken()])
+  return JSON.stringify([app.id, app.origin, [...appPermissions(app)].sort(), [...appGranted(app)].sort(), own, appOffline(app), getToken()])
 }
 
 // Whether the app's page shows the consent: the settings popup then has no

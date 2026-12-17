@@ -3601,7 +3601,8 @@
       "reload": "Odśwież",
       "sameOrigin": "Tej aplikacji nie można otworzyć: używa adresu samego Econumo.",
       "resetFailed": "Nie udało się zresetować aplikacji. Sprawdź połączenie i spróbuj ponownie.",
-      "openAnyway": "Otwórz mimo to"
+      "openAnyway": "Otwórz mimo to",
+      "offlineSaved": "Offline. Zapisano {ago}. Możesz czytać, ale nie możesz niczego zmieniać."
     },
     "approval": {
       "title": "Otwórz aplikację w Econumo",

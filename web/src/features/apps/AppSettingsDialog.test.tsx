@@ -440,10 +440,16 @@ test.each([
   expect(screen.getAllByRole('button', CLOSE)).toHaveLength(over.isApproved ? 2 : 1)
 })
 
+// An HTTP answer; a plain Error is a request that got no response, which opens the view offline.
+function serverError(): AxiosError {
+  const response = { status: 500, statusText: '', headers: {}, config: { headers: new AxiosHeaders() }, data: {} } as AxiosResponse
+  return new AxiosError('Server Error', 'ERR_BAD_RESPONSE', undefined, undefined, response)
+}
+
 test('a cached app that is not allowed yet shows neither settings nor a footer when the fresh list fails', async () => {
   const client = makeClient(TEN_MINUTES)
   client.setQueryData(queryKeys.apps, [{ ...app, isApproved: false }])
-  vi.mocked(getAppList).mockRejectedValue(new Error('down'))
+  vi.mocked(getAppList).mockRejectedValue(serverError())
   renderPage(client, { inApp: true })
   expect(await screen.findByText("Your apps couldn't be loaded.")).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Allow' })).not.toBeInTheDocument()
@@ -520,11 +526,11 @@ describe('an app that is not allowed yet', () => {
 
 test('loading, list error with Try again, missing and uninstalled states', async () => {
   let fail: (e: unknown) => void = () => {}
-  vi.mocked(getAppList).mockRejectedValue(new Error('down')).mockImplementationOnce(() => new Promise((_resolve, reject) => { fail = reject }))
+  vi.mocked(getAppList).mockRejectedValue(serverError()).mockImplementationOnce(() => new Promise((_resolve, reject) => { fail = reject }))
   const { client } = renderPage()
   expect(await screen.findByRole('status')).toBeInTheDocument()
   await act(async () => {
-    fail(new Error('down'))
+    fail(serverError())
   })
   expect(await screen.findByText("Your apps couldn't be loaded.")).toBeInTheDocument()
 

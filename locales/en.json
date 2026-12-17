@@ -3601,7 +3601,8 @@
       "reload": "Reload",
       "sameOrigin": "This app can't be opened: it uses Econumo's own address.",
       "resetFailed": "Could not reset the app. Check your connection and try again.",
-      "openAnyway": "Open anyway"
+      "openAnyway": "Open anyway",
+      "offlineSaved": "Offline. Saved {ago}. You can read but not change anything."
     },
     "approval": {
       "title": "Open an app in Econumo",
