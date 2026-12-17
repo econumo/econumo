@@ -26,6 +26,9 @@ const uninstalls: (() => void)[] = []
 
 beforeEach(() => {
   localStorage.clear()
+  // the transaction store writes only for the user the session belongs to
+  localStorage.setItem('token', 'eco_ses_test')
+  localStorage.setItem('sessionUserId', fixtureOwner.id)
   window.econumoConfig = {}
   calls = []
   legacyCalls = 0
@@ -171,7 +174,7 @@ it('a full reload that fails part-way keeps the old rows on disk and resumes fro
     return undefined
   }))
   requestFullReload()
-  await markForReload()
+  await markForReload(fixtureOwner.id)
   await act(() => queryClient.invalidateQueries({ queryKey: queryKeys.transactions }))
   await waitFor(() => expect(queryClient.getQueryState(queryKeys.transactions)?.status).toBe('error'))
   expect(calls).toEqual(['a1', 'a2', 'a3', 'a1', 'a2', 'a3'])
@@ -445,6 +448,42 @@ it('a local patch reaches IndexedDB after 500 ms, keeping the stored revision', 
     expect(a1.revision).toBe(1)
   })
   expect(calls).toEqual(COLD)
+})
+
+it('a patch pending when another tab signs in as another user is never written to that user\'s store', async () => {
+  const { queryClient } = await booted()
+  // the other tab: user u2 signs in, and its sync stores its own copy of the shared account
+  localStorage.setItem('token', 'eco_ses_other')
+  localStorage.setItem('sessionUserId', 'u2')
+  window.dispatchEvent(new StorageEvent('storage', { key: 'sessionUserId', oldValue: fixtureOwner.id, newValue: 'u2', storageArea: localStorage }))
+  const theirs: Bucket = { accountId: 'a1', revision: 7, items: [], authors: [] }
+  await putBuckets('u2', [theirs])
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  act(() => {
+    queryClient.setQueryData<TransactionDto[]>(queryKeys.transactions, (prev) =>
+      prev!.map((t) => (t.id === 't1' ? { ...t, description: 'patched' } : t)))
+    // this tab's user query refreshed under the new token inside the window
+    queryClient.setQueryData(queryKeys.user, { ...fixtureOwner, id: 'u2' })
+  })
+  await act(async () => { vi.advanceTimersByTime(600) })
+  vi.useRealTimers()
+  await settle()
+  expect((await loadBuckets('u2')).get('a1')).toEqual(theirs)
+})
+
+it('a sync in a tab whose session another tab replaced stores nothing for the new user', async () => {
+  const { queryClient, result } = await booted()
+  localStorage.setItem('token', 'eco_ses_other')
+  localStorage.setItem('sessionUserId', 'u2')
+  const theirs: Bucket = { accountId: 'a1', revision: 7, items: [], authors: [] }
+  await putBuckets('u2', [theirs])
+  // the user query refreshed under the new token; the accounts are still this tab's
+  act(() => { queryClient.setQueryData(queryKeys.user, { ...fixtureOwner, id: 'u2' }) })
+  requestFullReload()
+  await act(() => queryClient.invalidateQueries({ queryKey: queryKeys.transactions }))
+  await waitFor(() => expect(result.current.list.isFetching).toBe(false))
+  await settle()
+  expect([...(await loadBuckets('u2')).values()]).toEqual([theirs])
 })
 
 it('a sync starts from unsaved local patches, not from the older stored rows', async () => {

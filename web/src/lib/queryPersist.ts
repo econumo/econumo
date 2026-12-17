@@ -14,6 +14,7 @@ import { assemble, hasRevisions } from '@/features/transactions/sync'
 import { CACHE_MAX_AGE_MS } from './appQueryClient'
 import { persistedAppsEpoch, trimPersistedApps } from '@/features/apps/persist'
 import { getSessionUserId, getToken, hasToken } from './storage'
+import { bindSession, liveOwner, type PersistSession, type SessionBinding } from './sessionBinding'
 import { forgetKey } from './importCrypto'
 import { clearTransactions, deleteBuckets, putSnapshot, storeBuster, storeEpoch, tryLoadStored, type StoredTransactions } from './transactionStore'
 
@@ -61,7 +62,7 @@ function loadSeed(snapshot: PersistedClient | undefined, owner: string, stored: 
     // The sync works from what is seeded here and never sees the rest of the
     // store, so a bucket of an account that is gone (a share revoked, an account
     // deleted) would stay on disk.
-    void deleteBuckets([...stored.buckets.keys()].filter((id) => !buckets.has(id)))
+    void deleteBuckets(owner, [...stored.buckets.keys()].filter((id) => !buckets.has(id)))
   }
   // without the snapshot's accounts every stored bucket is shown; the sync
   // that follows drops the accounts that are gone
@@ -109,6 +110,9 @@ function sessionOwner(): string | null {
 }
 
 interface QueuedSession {
+  binding: SessionBinding
+  session: PersistSession
+  // the apps list is fenced by token: another sign-in of the same user moves it
   token: string | null
   appsEpoch: number
 }
@@ -118,8 +122,15 @@ interface QueuedSession {
 // switch must not land afterwards.
 const queuedSessions = new WeakMap<PersistedClient, QueuedSession>()
 
-function queueSession(client: PersistedClient): void {
-  queuedSessions.set(client, { token: getToken(), appsEpoch: persistedAppsEpoch() })
+function queueSession(client: PersistedClient, binding: SessionBinding, session: PersistSession): void {
+  queuedSessions.set(client, { binding, session, token: getToken(), appsEpoch: persistedAppsEpoch() })
+}
+
+// The binding replaces its session on any change, so a write queued before a
+// switch away and back is no longer its current one.
+function queuedOwner(client: PersistedClient): string | null | undefined {
+  const queued = queuedSessions.get(client)
+  return queued && queued.binding.current() === queued.session ? liveOwner(queued.session) : undefined
 }
 
 function fencedForWrite(client: PersistedClient): PersistedClient {
@@ -128,7 +139,22 @@ function fencedForWrite(client: PersistedClient): PersistedClient {
   return trimPersistedApps(client, { queuedToken, currentToken: getToken() })
 }
 
-function withTransactionRestore(inner: Persister, maxAge: number, buster: string, throttleTime: number): Persister {
+// The restore keeps only a snapshot stamped with the session's user.
+function stamped(client: PersistedClient, owner: string | null): StoredClient {
+  return owner === null ? client : { ...client, owner }
+}
+
+class ForeignSessionError extends Error {}
+
+function serializeForWrite(client: PersistedClient): string {
+  const owner = queuedOwner(client)
+  if (owner === undefined) {
+    throw new ForeignSessionError()
+  }
+  return JSON.stringify(stamped(fencedForWrite(client), owner))
+}
+
+function withTransactionRestore(inner: Persister, binding: SessionBinding, maxAge: number, buster: string, throttleTime: number): Persister {
   // The IndexedDB copy is written at most once per throttleTime: the provider
   // hands over a snapshot on every cache change.
   let latest: PersistedClient | null = null
@@ -137,32 +163,47 @@ function withTransactionRestore(inner: Persister, maxAge: number, buster: string
     timer = null
     const client = latest
     latest = null
-    const owner = sessionOwner()
+    const owner = client && queuedOwner(client)
     if (client && owner) {
-      void putSnapshot(owner, fencedForWrite(client), storeEpoch())
+      void putSnapshot(owner, stamped(fencedForWrite(client), owner), storeEpoch())
     }
   }
   return {
     persistClient: (client) => {
-      queueSession(client)
+      const session = binding.current()
+      if (liveOwner(session) === undefined) {
+        return Promise.resolve()
+      }
+      queueSession(client, binding, session)
       latest = client
       timer ??= setTimeout(copyToStore, throttleTime)
       return inner.persistClient(client)
     },
     removeClient: () => inner.removeClient(),
     restoreClient: async () => {
+      binding.rebind()
       const snapshot = await inner.restoreClient()
       // signed out: the next sign-in clears the store anyway
       const owner = sessionOwner()
       if (!owner) {
-        return snapshot
+        // a session whose user is unknown cannot vouch for a copy stamped with one
+        return hasToken() && (snapshot as StoredClient | undefined)?.owner !== undefined ? undefined : snapshot
       }
       const stored = await tryLoadStored()
+      // another tab may have signed in while the store was read
+      if (sessionOwner() !== owner) {
+        return undefined
+      }
       // a snapshot of another release must contribute nothing: response shapes may differ
       const ofThisRelease = (c: PersistedClient | undefined) => (c?.timestamp && c.buster === buster ? c : undefined)
       // the copy beside the buckets stands in when localStorage lost its own
-      const local = ofThisRelease(snapshot) as TruncatedClient | undefined
-      const copy = stored?.userId === owner ? ofThisRelease(stored.snapshot as PersistedClient | undefined) : undefined
+      const release = ofThisRelease(snapshot) as StoredClient | undefined
+      // written for another user, or before the user was known
+      const foreign = release !== undefined && release.owner !== owner
+      const local = foreign ? undefined : release
+      const storedCopy = stored?.userId === owner ? ofThisRelease(stored.snapshot as PersistedClient | undefined) as StoredClient | undefined : undefined
+      // the store's owner alone does not vouch for it: an earlier build could file a copy under the wrong user
+      const copy = storedCopy?.owner === owner ? storedCopy : undefined
       // A snapshot cut down to fit localStorage may lack a list the shell waits
       // for; the IndexedDB copy of the same write holds all of it.
       // A copy written while another tab switched users may hold the previous user's lists.
@@ -171,8 +212,10 @@ function withTransactionRestore(inner: Persister, maxAge: number, buster: string
         && copyUser !== undefined && copyUser.id === owner
       const usable = preferCopy ? copy : (local ?? copy)
       const seed = loadSeed(usable, owner, stored)
+      // A foreign snapshot is left for the next write to replace: by now another
+      // tab may have written a valid one in its place.
       if (!seed) {
-        return preferCopy ? copy : snapshot
+        return preferCopy ? copy : (foreign ? undefined : snapshot)
       }
       if (usable && Date.now() - usable.timestamp <= maxAge) {
         return withTransactions(usable, seed.rows, usable.timestamp)
@@ -184,7 +227,7 @@ function withTransactionRestore(inner: Persister, maxAge: number, buster: string
         // and then refreshed like any other.
         return withTransactions({ ...usable, timestamp: Date.now() }, seed.rows, seed.savedAt ?? 0)
       }
-      if (snapshot) {
+      if (snapshot && !foreign) {
         await inner.removeClient()
       }
       return withTransactions({ buster, timestamp: Date.now(), clientState: { queries: [], mutations: [] } }, seed.rows, seed.savedAt ?? 0)
@@ -249,7 +292,7 @@ const KEPT_LAST: ReadonlySet<unknown> = new Set([
 ].map((key) => key[0]))
 const MAX_SHRINKS = 8
 
-type TruncatedClient = PersistedClient & { truncated?: true }
+type StoredClient = PersistedClient & { truncated?: true; owner?: string }
 
 // The order in which a snapshot's queries are left out, measured once on what
 // is actually written (fencedForWrite trims the apps list).
@@ -278,6 +321,9 @@ function shrinkOrderOf(client: PersistedClient): ShrinkOrder {
 // fit is written without its largest queries rather than not at all; each pass
 // leaves out at least a quarter of what remains, so it takes a few passes.
 function shrinkOnQuota({ persistedClient, error, errorCount }: { persistedClient: PersistedClient; error: Error; errorCount: number }): PersistedClient | undefined {
+  if (error instanceof ForeignSessionError) {
+    return undefined
+  }
   const queries = persistedClient.clientState.queries
   if (!isQuotaError(error) || errorCount > MAX_SHRINKS || queries.length === 0) {
     console.warn('The query cache could not be stored', error)
@@ -308,7 +354,7 @@ function shrinkOnQuota({ persistedClient, error, errorCount }: { persistedClient
     dropped.add(hash)
     freed += plan.sizes.get(hash) ?? 0
   }
-  const next: TruncatedClient = {
+  const next: StoredClient = {
     ...persistedClient,
     truncated: true,
     clientState: { ...persistedClient.clientState, queries: queries.filter((q) => !dropped.has(q.queryHash)) },
@@ -326,15 +372,17 @@ function shrinkOnQuota({ persistedClient, error, errorCount }: { persistedClient
 export function createPersistOptions({ throttleTime = 1000 }: { throttleTime?: number } = {}) {
   // a build may change response shapes; never restore across builds
   const buster = storeBuster()
+  const binding = bindSession()
   return {
     persister: withoutFailures(withTransactionRestore(
       createSyncStoragePersister({
         storage: window.localStorage,
         key: QUERY_CACHE_KEY,
         throttleTime,
-        serialize: (client) => JSON.stringify(fencedForWrite(client)),
+        serialize: serializeForWrite,
         retry: shrinkOnQuota,
       }),
+      binding,
       CACHE_MAX_AGE_MS,
       buster,
       throttleTime,

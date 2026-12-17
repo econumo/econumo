@@ -14,7 +14,11 @@ const bucket = (accountId: string, revision = 1): Bucket => ({
   accountId, revision, items: [tx(`t-${accountId}`, accountId)], authors: [{ id: 'u1', name: 'Ann', avatar: 'face:fuchsia' }],
 })
 
+const signedInAs = (userId: string) => localStorage.setItem('sessionUserId', userId)
+
 beforeEach(() => {
+  localStorage.clear()
+  signedInAs('u1')
   globalThis.indexedDB = new IDBFactory()
   resetDbForTests()
   resetTransactionStoreForTests()
@@ -28,9 +32,9 @@ afterEach(() => {
 })
 
 it('the buster combines the format, the app version and the build revision', () => {
-  expect(storeBuster()).toBe('2:1.0.0')
+  expect(storeBuster()).toBe('3:1.0.0')
   window.econumoConfig = { VERSION: '1.0.0', VERSION_REF: 'abc123' }
-  expect(storeBuster()).toBe('2:1.0.0+abc123')
+  expect(storeBuster()).toBe('3:1.0.0+abc123')
 })
 
 it('round-trips buckets', async () => {
@@ -44,7 +48,7 @@ it('round-trips buckets', async () => {
 it('putBuckets replaces a bucket and deleteBuckets removes only the named ones', async () => {
   await putBuckets('u1', [bucket('a', 1), bucket('b', 1)])
   await putBuckets('u1', [bucket('a', 2)])
-  await deleteBuckets(['b', 'missing'])
+  await deleteBuckets('u1', ['b', 'missing'])
   const loaded = await loadBuckets('u1')
   expect([...loaded.keys()]).toEqual(['a'])
   expect(loaded.get('a')?.revision).toBe(2)
@@ -53,8 +57,32 @@ it('putBuckets replaces a bucket and deleteBuckets removes only the named ones',
 it('another user gets an empty store and the previous data is gone', async () => {
   await loadBuckets('u1')
   await putBuckets('u1', [bucket('a')])
+  signedInAs('u2')
   expect((await loadBuckets('u2')).size).toBe(0)
   expect((await loadBuckets('u1')).size).toBe(0)
+})
+
+it('a write or load for a user no longer signed in (another tab switched) neither wipes nor writes', async () => {
+  const snap = { buster: 'b', timestamp: 1, clientState: { queries: [], mutations: [] } }
+  signedInAs('u2')
+  await putBuckets('u2', [bucket('b')])
+  await putSnapshot('u2', snap)
+  await putBuckets('u1', [bucket('a')])
+  await putSnapshot('u1', { ...snap, timestamp: 2 })
+  expect((await loadBuckets('u1')).size).toBe(0)
+  const stored = await tryLoadStored()
+  expect(stored?.userId).toBe('u2')
+  expect([...stored!.buckets.keys()]).toEqual(['b'])
+  expect(stored?.snapshot).toEqual(snap)
+})
+
+it('a delete or reload mark of a user no longer signed in leaves the store alone', async () => {
+  signedInAs('u2')
+  await putBuckets('u2', [bucket('b', 4)])
+  // a stale tab of u1, after u2 signed in
+  await deleteBuckets('u1', ['b'])
+  await markForReload('u1')
+  expect((await loadBuckets('u2')).get('b')?.revision).toBe(4)
 })
 
 it('a new app version wipes the buckets', async () => {
@@ -77,6 +105,7 @@ it('a new build of the same version wipes the buckets', async () => {
 it('a write before the first load by another user does not leak the previous user\'s buckets', async () => {
   await loadBuckets('u1')
   await putBuckets('u1', [bucket('a')])
+  signedInAs('u2')
   await putBuckets('u2', [bucket('b')])
   const loaded = await loadBuckets('u2')
   expect([...loaded.keys()]).toEqual(['b'])
@@ -97,7 +126,7 @@ it('a write before any load is kept by the next load for the same user', async (
 
 it('markForReload keeps every bucket\'s rows and marks it for download', async () => {
   await putBuckets('u1', [bucket('a', 3), bucket('b', 5)])
-  await markForReload()
+  await markForReload('u1')
   const loaded = await loadBuckets('u1')
   expect(loaded.get('a')).toEqual({ ...bucket('a'), revision: RELOAD_REVISION })
   expect(loaded.get('b')).toEqual({ ...bucket('b'), revision: RELOAD_REVISION })
@@ -106,7 +135,7 @@ it('markForReload keeps every bucket\'s rows and marks it for download', async (
 it('a write a sync started before markForReload does not replace a mark', async () => {
   await putBuckets('u1', [bucket('a', 3)])
   const at = storeEpoch()
-  await markForReload()
+  await markForReload('u1')
   await putBuckets('u1', [bucket('a', 4)], at)
   expect((await loadBuckets('u1')).get('a')?.revision).toBe(RELOAD_REVISION)
 })
@@ -132,6 +161,7 @@ describe('the snapshot copy', () => {
 
   it('goes with the buckets when another user writes', async () => {
     await putSnapshot('u1', snap)
+    signedInAs('u2')
     await putBuckets('u2', [bucket('a')])
     expect((await tryLoadStored())?.snapshot).toBeUndefined()
   })
@@ -165,7 +195,7 @@ it('an unusable IndexedDB makes the store a silent no-op with a single warning',
   globalThis.indexedDB.open = () => { throw new Error('x') }
   expect((await loadBuckets('u1')).size).toBe(0)
   await expect(putBuckets('u1', [bucket('a')])).resolves.toBeUndefined()
-  await expect(deleteBuckets(['a'])).resolves.toBeUndefined()
+  await expect(deleteBuckets('u1', ['a'])).resolves.toBeUndefined()
   await expect(clearTransactions()).resolves.toBeUndefined()
   expect((await loadBuckets('u1')).size).toBe(0)
   expect(warn).toHaveBeenCalledTimes(1)

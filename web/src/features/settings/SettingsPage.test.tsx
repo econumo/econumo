@@ -92,6 +92,9 @@ beforeEach(() => {
   resetRevisions()
   vi.mocked(trackEvent).mockClear()
   localStorage.clear()
+  // the transaction store writes only for the user the session belongs to
+  localStorage.setItem('token', 'eco_ses_test')
+  localStorage.setItem('sessionUserId', fixtureUser.id)
   window.econumoConfig = {}
   server.use(...coreHandlers())
   mockUpdate.value = null

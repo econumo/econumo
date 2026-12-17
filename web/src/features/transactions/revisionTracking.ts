@@ -8,6 +8,7 @@ import type { CurrentUserDto, UserDto } from '@/api/dto/user'
 import { queryKeys, TEN_MINUTES } from '@/app/queryKeys'
 import { refetchPayeesIfUnknown } from '@/features/classifications/unknownPayees'
 import { isPendingForMe } from '@/features/connections/shared'
+import { bindSession, liveOwner, type PersistSession, type SessionBinding } from '@/lib/sessionBinding'
 import { RELOAD_REVISION, deleteBuckets, putBuckets, storeEpoch, tryLoadBuckets, type Bucket } from '@/lib/transactionStore'
 import { assemble, hasRevisions, syncBuckets, type SyncOutput } from './sync'
 
@@ -32,6 +33,12 @@ const marked = new Set<string>()
 let baseline = new Map<string, TransactionDto[]>()
 let dirty = false
 let writeTimer: ReturnType<typeof setTimeout> | null = null
+// The session the cached list belongs to: another tab's sign-in changes the
+// stored one under this tab, whose list still holds the previous user's rows.
+let binding: SessionBinding | null = null
+// Who the pending write-through is for, taken when it was scheduled: the user
+// query may refresh under another tab's session before the timer fires.
+let pendingOwner: { session: PersistSession; userId: string | undefined } | null = null
 // A sync's outcome takes effect only when its result actually lands in the
 // cache: a result that is cancelled or overwritten must not move the revisions.
 let landing: Landing | null = null
@@ -95,11 +102,19 @@ function toBucket(accountId: string, revision: number, rows: TransactionDto[]): 
   return { accountId, revision, items, authors: [...authors.values()] }
 }
 
+// This tab may still write the store for `userId`: the session the cached list
+// belongs to is still its binding's, stored, and that user's.
+function mayStore(userId: string, session: PersistSession | undefined): boolean {
+  return session !== undefined && binding !== null && binding.current() === session && liveOwner(session) === userId
+}
+
 function flushWriteThrough(queryClient: QueryClient): Promise<void> {
   if (writeTimer !== null) {
     clearTimeout(writeTimer)
     writeTimer = null
   }
+  const owner = pendingOwner
+  pendingOwner = null
   if (!dirty) {
     return Promise.resolve()
   }
@@ -110,8 +125,10 @@ function flushWriteThrough(queryClient: QueryClient): Promise<void> {
     return Promise.resolve()
   }
   const data = queryClient.getQueryData<TransactionDto[]>(queryKeys.transactions)
-  const userId = queryClient.getQueryData<CurrentUserDto>(queryKeys.user)?.id
-  if (!data || !userId) {
+  // a write noted without a patch (noteOwnWrite) is flushed by the next sync, under the session then
+  const session = owner ? owner.session : binding?.current()
+  const userId = owner?.userId ?? queryClient.getQueryData<CurrentUserDto>(queryKeys.user)?.id ?? session?.userId ?? undefined
+  if (!data || !userId || !mayStore(userId, session)) {
     marked.clear()
     return Promise.resolve()
   }
@@ -133,6 +150,9 @@ function flushWriteThrough(queryClient: QueryClient): Promise<void> {
 
 function scheduleWriteThrough(queryClient: QueryClient): void {
   dirty = true
+  if (pendingOwner === null && binding !== null) {
+    pendingOwner = { session: binding.current(), userId: queryClient.getQueryData<CurrentUserDto>(queryKeys.user)?.id }
+  }
   if (writeTimer !== null) {
     clearTimeout(writeTimer)
   }
@@ -164,6 +184,10 @@ function onTransactionsData(queryClient: QueryClient, data: TransactionDto[] | u
 }
 
 function onCacheEvent(queryClient: QueryClient, event: QueryCacheNotifyEvent): void {
+  // Bound on the first cache event (the boot restore's), not at install:
+  // app/queryClient installs the tracking while a circular import is still
+  // loading this module.
+  binding ??= bindSession()
   const key = event.query.queryKey
   if (event.type === 'updated' && event.action.type === 'success') {
     if (isKey(key, queryKeys.accounts)) {
@@ -183,7 +207,12 @@ function onCacheEvent(queryClient: QueryClient, event: QueryCacheNotifyEvent): v
 // Touches no module state when called: queryClient.ts installs this while the
 // api -> queryClient import cycle may still be evaluating this module.
 export function installTransactionTracking(queryClient: QueryClient): () => void {
-  return queryClient.getQueryCache().subscribe((event) => onCacheEvent(queryClient, event))
+  const unsubscribe = queryClient.getQueryCache().subscribe((event) => onCacheEvent(queryClient, event))
+  return () => {
+    unsubscribe()
+    binding?.dispose()
+    binding = null
+  }
 }
 
 /**
@@ -267,6 +296,8 @@ export function seedRevisions(buckets: Map<string, Bucket>, rows: TransactionDto
   revisions = new Map([...buckets].map(([id, b]) => [id, b.revision]))
   baseline = groupByAccount(rows)
   inMemory = true
+  // restored for the session stored now
+  binding?.rebind()
 }
 
 export function resetRevisions(): void {
@@ -279,6 +310,9 @@ export function resetRevisions(): void {
   marked.clear()
   baseline = new Map()
   dirty = false
+  pendingOwner = null
+  // the list is emptied: what comes next belongs to the session stored now
+  binding?.rebind()
   landing = null
   fullReload = false
 }
@@ -325,6 +359,9 @@ export async function transactionsQueryFn(
   }
   // a clear (logout, login) while this runs makes every store call below a no-op
   const at = storeEpoch()
+  // and a session another tab started makes its writes no-ops too
+  binding ??= bindSession()
+  const session = binding.current()
   const user = await queryClient.fetchQuery({ queryKey: queryKeys.user, queryFn: () => fetchUser(queryClient), staleTime: TEN_MINUTES })
   const raw = await queryClient.fetchQuery({ queryKey: queryKeys.accounts, queryFn: accountApi.getAccountList, staleTime: TEN_MINUTES })
   if (superseded()) {
@@ -360,7 +397,7 @@ export async function transactionsQueryFn(
       fetch: (ids) => transactionApi.getAccountTransactionList(ids, opts.signal),
       // stored as each arrives, so a failed or interrupted download keeps what it got
       persist: (buckets) => {
-        if (!opts.signal?.aborted) {
+        if (!opts.signal?.aborted && mayStore(user.id, session)) {
           inBackground(putBuckets(user.id, buckets, at))
         }
       },
@@ -376,7 +413,9 @@ export async function transactionsQueryFn(
   if (superseded()) {
     return []
   }
-  inBackground(deleteBuckets(out.removed, at))
+  if (mayStore(user.id, session)) {
+    inBackground(deleteBuckets(user.id, out.removed, at))
+  }
   if (opts.signal?.aborted) {
     return []
   }
