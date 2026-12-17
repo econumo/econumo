@@ -24,7 +24,7 @@ beforeEach(() => {
 })
 
 test('revoking a connected app invalidates the apps list and the app notification list', async () => {
-  server.use(http.post('*/api/v1/authserver/revoke-connected-app', () => HttpResponse.json({ success: true, message: '', data: {} })))
+  server.use(http.post('*/api/v1/authserver/revoke-connected-app', () => HttpResponse.json({ success: true, message: '', data: { appId: 'a1', approval: 'appr-1' } })))
   const { queryClient, wrapper } = populated()
   const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
   const { result } = renderHook(() => useRevokeConnectedApp(), { wrapper })
@@ -39,7 +39,7 @@ test('a revoke answer of a previous session invalidates neither', async () => {
   let answer: () => void = () => {}
   server.use(http.post('*/api/v1/authserver/revoke-connected-app', async () => {
     await new Promise<void>((resolve) => { answer = resolve })
-    return HttpResponse.json({ success: true, message: '', data: {} })
+    return HttpResponse.json({ success: true, message: '', data: { appId: 'a1', approval: 'appr-1' } })
   }))
   const { queryClient, wrapper } = populated()
   const invalidate = vi.spyOn(queryClient, 'invalidateQueries')

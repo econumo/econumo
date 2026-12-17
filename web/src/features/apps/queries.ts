@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import * as appsApi from '@/api/apps'
 import * as notificationApi from '@/api/notification'
-import type { AppDto, AppNotificationSettingsDto, AppPermission, AppPreviewDto, ApproveAppDto, InstallAppDto, SetAppPermissionsDto } from '@/api/dto/apps'
+import type { AppDto, AppNotificationSettingsDto, AppRemovalDto, AppPermission, AppPreviewDto, ApproveAppDto, InstallAppDto, SetAppPermissionsDto } from '@/api/dto/apps'
 import type { AppNotificationDto, AppNotificationListDto } from '@/api/dto/notification'
 import type { Id } from '@/api/types'
 import { queryKeys } from '@/app/queryKeys'
@@ -97,6 +97,11 @@ export function appGranted(app: AppDto): AppPermission[] {
 
 export function appHasNotifications(app: AppDto): boolean {
   return (app as Partial<AppDto>).hasNotifications === true
+}
+
+// "" when a restored list predates the field.
+export function appApproval(app: AppDto): string {
+  return app.approval ?? ''
 }
 
 export function appOffline(app: AppDto): boolean {
@@ -385,7 +390,7 @@ export interface UninstallTarget {
 // The cached list may lose the app (a poll, another device) before the answer lands.
 const codeCachedOrigin = new WeakMap<UninstallTarget, string | null>()
 
-export function useAppUninstall(): AppMutationResult<void, UninstallTarget> {
+export function useAppUninstall(): AppMutationResult<AppRemovalDto, UninstallTarget> {
   const queryClient = useQueryClient()
   return useAppMutation({
     meta: { skipInvalidate: true },

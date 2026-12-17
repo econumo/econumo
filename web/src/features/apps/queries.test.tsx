@@ -12,6 +12,7 @@ import { SessionChangedError } from './errors'
 import { setLauncherOverride, useLauncherOverrides } from './launcherStore'
 import {
   APPS_REFETCH_MS,
+  appApproval,
   appOffline,
   endAppsSession,
   isUsableNow,
@@ -40,7 +41,7 @@ const app: AppDto = {
   id: '0193a1b2-0000-7000-8000-000000000001', name: 'Notes', description: '', logo: '', icon: 'note',
   origin: 'https://notes.example.test', page: '/', website: '', permissions: ['read', 'write', 'import'], granted: ['read', 'write', 'import'],
   launcherText: '', isGlobal: true, isInstalled: true, isApproved: true,
-  approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true, status: true }, hasNotifications: false, offline: false,
+  approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true, status: true }, hasNotifications: false, offline: false, approval: 'appr-1',
 }
 
 const ok = (data: unknown) => HttpResponse.json({ success: true, message: '', data })
@@ -81,6 +82,12 @@ test('appOffline reads the flag and a restored list without it as false', () => 
   expect(appOffline(app)).toBe(false)
   const { offline: _omitted, ...restored } = app
   expect(appOffline(restored as AppDto)).toBe(false)
+})
+
+test('appApproval reads the id and a restored list without it as empty', () => {
+  expect(appApproval({ ...app, approval: 'appr-9' })).toBe('appr-9')
+  const { approval: _omitted, ...restored } = app
+  expect(appApproval(restored as AppDto)).toBe('')
 })
 
 test('useAppList does not fetch while apps are unavailable', async () => {
@@ -216,7 +223,7 @@ test('installing with ai switched on fires the AI event', async () => {
 })
 
 test('uninstall invalidates apps and connected apps, clears the launcher override, fires appAppUninstall', async () => {
-  server.use(http.post('*/api/v1/apps/uninstall-app', () => ok({})))
+  server.use(http.post('*/api/v1/apps/uninstall-app', () => ok({ appId: 'a1', approval: 'appr-1' })))
   const { queryClient, wrapper } = makeWrapper()
   const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
   setLauncherOverride(app.id, '3 new')
@@ -310,7 +317,7 @@ test('update writes the returned app into the list even when the refetch fails',
 })
 
 test('uninstall drops a user app and marks an official one not installed even when the refetch fails', async () => {
-  server.use(http.post('*/api/v1/apps/uninstall-app', () => ok({})))
+  server.use(http.post('*/api/v1/apps/uninstall-app', () => ok({ appId: 'a1', approval: 'appr-1' })))
   const { wrapper, list } = failingListWith([app, userApp])
   await waitFor(() => expect(list.current.isError).toBe(true))
   const uninstall = renderHook(() => useAppUninstall(), { wrapper }).result
@@ -339,7 +346,7 @@ function useAppWrite(name: AppWrite, perCall: { onSuccess: () => void; onError: 
 const WRITES: [AppWrite, string, unknown][] = [
   ['install', '*/api/v1/apps/install-app', app],
   ['update', '*/api/v1/apps/update-app', { ...app, permissions: ['read'] }],
-  ['uninstall', '*/api/v1/apps/uninstall-app', {}],
+  ['uninstall', '*/api/v1/apps/uninstall-app', { appId: 'a1', approval: 'appr-1' }],
   ['approve', '*/api/v1/apps/approve-app', { ...app, permissions: ['read'] }],
   ['order', '*/api/v1/apps/set-app-order', {}],
 ]
@@ -401,7 +408,7 @@ describe('an answer that lands after the session changed', () => {
   })
 
   test('the same user signing in again with a new token is another session too', async () => {
-    const w = startHeldWrite('uninstall', '*/api/v1/apps/uninstall-app', () => ok({}))
+    const w = startHeldWrite('uninstall', '*/api/v1/apps/uninstall-app', () => ok({ appId: 'a1', approval: 'appr-1' }))
     await waitFor(() => expect(w.result.current.isPending).toBe(true))
     setToken('tok2', 'u1')
     w.answer()
@@ -996,7 +1003,7 @@ test('approve, install, uninstall and update invalidate the notification list', 
   server.use(
     http.post('*/api/v1/apps/approve-app', () => ok(app)),
     http.post('*/api/v1/apps/install-app', () => ok(app)),
-    http.post('*/api/v1/apps/uninstall-app', () => ok({})),
+    http.post('*/api/v1/apps/uninstall-app', () => ok({ appId: 'a1', approval: 'appr-1' })),
     http.post('*/api/v1/apps/update-app', () => ok(app)),
   )
   const { queryClient, wrapper } = makeWrapper()
@@ -1028,7 +1035,7 @@ describe('uninstalling an app that keeps its code in the browser', () => {
   })
 
   test('owes and starts a reset, without waiting for it, from the list as it was before the uninstall', async () => {
-    server.use(http.post('*/api/v1/apps/uninstall-app', () => ok({})))
+    server.use(http.post('*/api/v1/apps/uninstall-app', () => ok({ appId: 'a1', approval: 'appr-1' })))
     const { queryClient, wrapper } = makeWrapper()
     const byAddress = { ...app, isGlobal: false, offline: true }
     queryClient.setQueryData(['apps'], [byAddress])
@@ -1042,7 +1049,7 @@ describe('uninstalling an app that keeps its code in the browser', () => {
   })
 
   test('with offline: false nothing is owed or started', async () => {
-    server.use(http.post('*/api/v1/apps/uninstall-app', () => ok({})))
+    server.use(http.post('*/api/v1/apps/uninstall-app', () => ok({ appId: 'a1', approval: 'appr-1' })))
     const { queryClient, wrapper } = makeWrapper()
     queryClient.setQueryData(['apps'], [app])
     const { result } = renderHook(() => useAppUninstall(), { wrapper })
@@ -1053,7 +1060,7 @@ describe('uninstalling an app that keeps its code in the browser', () => {
   })
 
   test("an app at Econumo's own origin owes nothing", async () => {
-    server.use(http.post('*/api/v1/apps/uninstall-app', () => ok({})))
+    server.use(http.post('*/api/v1/apps/uninstall-app', () => ok({ appId: 'a1', approval: 'appr-1' })))
     const { queryClient, wrapper } = makeWrapper()
     const shell = { ...app, offline: true, origin: window.location.origin }
     queryClient.setQueryData(['apps'], [shell])

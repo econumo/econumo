@@ -35,7 +35,7 @@ const C1 = 'a'.repeat(43)
 const app: AppDto = {
   id: ID, name: 'Splitter', description: 'Split bills.', logo: '', icon: 'apps', origin: 'https://app.test', page: '/embed',
   website: '', permissions: ['read'], granted: ['read'], launcherText: '', isGlobal: true,
-  isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true, status: true }, hasNotifications: false, offline: false,
+  isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true, status: true }, hasNotifications: false, offline: false, approval: 'appr-1',
 }
 
 let compact = false
@@ -905,7 +905,7 @@ describe('the settings popup inside the app', () => {
       await toggle(dialog)
       expect(setAppPermissions).toHaveBeenLastCalledWith({ id: ID, permissions: NOTIFY, permission: 'notifications', on: false })
       await act(async () => {
-        codes[0].resolve({ code: 'k' })
+        codes[0].resolve({ code: 'k', approval: 'appr-1' })
       })
       await waitFor(() => expect(post).toHaveBeenLastCalledWith({ econumo: 1, type: 'code', codeChallenge: C1, code: 'k' }, 'https://app.test'))
       await act(() => router.navigate(-1))

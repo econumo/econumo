@@ -58,21 +58,23 @@ func (s *Service) ListConnectedApps(ctx context.Context, userID vo.Id) ([]model.
 	return out, nil
 }
 
-func (s *Service) RevokeConnectedApp(ctx context.Context, userID, grantID vo.Id) error {
+func (s *Service) RevokeConnectedApp(ctx context.Context, userID, grantID vo.Id) (model.AppRemovalResult, error) {
 	g, err := s.repo.GetGrant(ctx, grantID)
 	if err != nil {
 		if _, ok := errs.AsNotFound(err); ok {
-			return grantNotFound()
+			return model.AppRemovalResult{}, grantNotFound()
 		}
-		return err
+		return model.AppRemovalResult{}, err
 	}
 	if !g.UserID.Equal(userID) || g.RevokedAt != nil {
-		return grantNotFound()
+		return model.AppRemovalResult{}, grantNotFound()
 	}
 	reqctx.AddLogAttr(ctx, "grant_id", grantID.String())
 	// Decided on the client read under its lock: an app URL set after an
 	// earlier read must not leave the approval and codes behind.
+	var out model.AppRemovalResult
 	err = s.tx.WithTx(ctx, func(ctx context.Context) error {
+		out = model.AppRemovalResult{}
 		if err := s.lockUsersAndClient(ctx, g.ClientID, []vo.Id{userID}); err != nil {
 			return err
 		}
@@ -89,6 +91,14 @@ func (s *Service) RevokeConnectedApp(ctx context.Context, userID, grantID vo.Id)
 		}
 		// An embedded app keeps running on any sibling grant or a fresh code,
 		// so the revoke ends all of the user's access to it, approval included.
+		in, err := s.repo.GetInstall(ctx, userID, g.ClientID)
+		if err != nil && !isNotFound(err) {
+			return err
+		}
+		out.AppID = g.ClientID.String()
+		if err == nil && in.ApprovalID != nil {
+			out.Approval = in.ApprovalID.String()
+		}
 		grants, err := s.repo.ListClientGrants(ctx, g.ClientID)
 		if err != nil {
 			return err
@@ -98,9 +108,12 @@ func (s *Service) RevokeConnectedApp(ctx context.Context, userID, grantID vo.Id)
 	})
 	err = publicAppErr(err)
 	if _, ok := errs.AsNotFound(err); ok {
-		return grantNotFound()
+		return model.AppRemovalResult{}, grantNotFound()
 	}
-	return err
+	if err != nil {
+		return model.AppRemovalResult{}, err
+	}
+	return out, nil
 }
 
 // RevokeAllForUser runs inside the reclaim/deactivate transaction, which holds

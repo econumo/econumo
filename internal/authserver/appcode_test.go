@@ -338,3 +338,53 @@ func TestExchange_RedirectFlowCodeOfEmbeddableClientUnchanged(t *testing.T) {
 		t.Fatalf("install row: %v", err)
 	}
 }
+
+func TestIssueAppCode_AnswersApproval(t *testing.T) {
+	a := newAppsFixture(t)
+	notes := a.preinstalledNotes(t, false, false)
+	if v := a.viewOf(t, a.user, notes); v.Approval != "" {
+		t.Fatalf("before the first code: %+v", v)
+	}
+	res, err := a.s.IssueAppCode(ctx, a.user, session, appCodeReq(notes, notesOrigin))
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := mustInstall(t, a.s, a.user, notes)
+	if res.Approval == "" || res.Approval != in.ApprovalID.String() {
+		t.Fatalf("answer %q, stored %v", res.Approval, in.ApprovalID)
+	}
+	if v := a.viewOf(t, a.user, notes); v.Approval != res.Approval {
+		t.Fatalf("list %q, code %q", v.Approval, res.Approval)
+	}
+	again, err := a.s.IssueAppCode(ctx, a.user, session, appCodeReq(notes, notesOrigin))
+	if err != nil || again.Approval != res.Approval {
+		t.Fatalf("repeat: %+v %v", again, err)
+	}
+
+	approved := newAppsFixture(t)
+	n := approved.approvedNotes(t)
+	before, err := approved.s.IssueAppCode(ctx, approved.user, session, appCodeReq(n, notesOrigin))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := approved.s.ApproveApp(ctx, approved.user, session, approveReq(n, notesApproval())); err != nil {
+		t.Fatal(err)
+	}
+	same, err := approved.s.IssueAppCode(ctx, approved.user, session, appCodeReq(n, notesOrigin))
+	if err != nil || same.Approval != before.Approval {
+		t.Fatalf("the same consent changed the id: %q %q %v", same.Approval, before.Approval, err)
+	}
+	if _, err := approved.s.UninstallApp(ctx, approved.user, session, model.AppIDRequest{ID: n.String()}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := approved.s.InstallApp(ctx, approved.user, session, model.InstallAppRequest{ID: n.String()}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := approved.s.ApproveApp(ctx, approved.user, session, approveReq(n, notesApproval())); err != nil {
+		t.Fatal(err)
+	}
+	renewed, err := approved.s.IssueAppCode(ctx, approved.user, session, appCodeReq(n, notesOrigin))
+	if err != nil || renewed.Approval == "" || renewed.Approval == before.Approval {
+		t.Fatalf("a new approval must change the id: %q vs %q %v", renewed.Approval, before.Approval, err)
+	}
+}

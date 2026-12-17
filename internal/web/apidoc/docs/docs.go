@@ -2211,7 +2211,7 @@ const docTemplate = `{
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/model.AppEmptyResult"
+                                            "$ref": "#/definitions/model.AppRemovalResult"
                                         }
                                     }
                                 }
@@ -2702,7 +2702,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Revokes one connected app's grant and every access token issued under it. Returns an empty success envelope.",
+                "description": "Revokes one connected app's grant and every access token issued under it. For an embedded app it also ends the approval; the answer names the app and that approval (\"\" for any other client).",
                 "consumes": [
                     "application/json"
                 ],
@@ -2736,7 +2736,7 @@ const docTemplate = `{
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/model.RevokeConnectedAppResult"
+                                            "$ref": "#/definitions/model.AppRemovalResult"
                                         }
                                     }
                                 }
@@ -19122,9 +19122,24 @@ const docTemplate = `{
                 }
             }
         },
+        "model.AppRemovalResult": {
+            "type": "object",
+            "properties": {
+                "appId": {
+                    "type": "string"
+                },
+                "approval": {
+                    "type": "string"
+                }
+            }
+        },
         "model.AppView": {
             "type": "object",
             "properties": {
+                "approval": {
+                    "description": "Approval is the stored approval's id while IsApproved comes from it; \"\"\notherwise, an operator's approval before its first code included.",
+                    "type": "string"
+                },
                 "approvedByOperator": {
                     "description": "ApprovedByOperator: the approval is the operator's (app:preinstall), not the user's.",
                     "type": "boolean"
@@ -22810,6 +22825,10 @@ const docTemplate = `{
         "model.IssueAppCodeResult": {
             "type": "object",
             "properties": {
+                "approval": {
+                    "description": "Approval is the approval the code was issued under.",
+                    "type": "string"
+                },
                 "code": {
                     "type": "string"
                 }
@@ -24778,9 +24797,6 @@ const docTemplate = `{
                     "type": "string"
                 }
             }
-        },
-        "model.RevokeConnectedAppResult": {
-            "type": "object"
         },
         "model.RevokeOtherSessionsResult": {
             "type": "object"

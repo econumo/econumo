@@ -18,11 +18,11 @@ func TestConnectedApps(t *testing.T) {
 		t.Fatalf("%+v %v", list, err)
 	}
 	stranger := vo.NewId() // revoke only compares owner ids, so no persisted user is needed
-	if err := s.RevokeConnectedApp(ctx, stranger, vo.MustParseId(list[0].ID)); !hasCode(err, errs.CodeAuthServerGrantNotFound) {
+	if _, err := s.RevokeConnectedApp(ctx, stranger, vo.MustParseId(list[0].ID)); !hasCode(err, errs.CodeAuthServerGrantNotFound) {
 		t.Fatal("foreign grant must be not found")
 	}
 	creds.locked = nil
-	if err := s.RevokeConnectedApp(ctx, user, vo.MustParseId(list[0].ID)); err != nil {
+	if _, err := s.RevokeConnectedApp(ctx, user, vo.MustParseId(list[0].ID)); err != nil {
 		t.Fatal(err)
 	}
 	if len(creds.locked) != 1 || !creds.locked[0].Equal(user) {
@@ -34,7 +34,7 @@ func TestConnectedApps(t *testing.T) {
 	if l, _ := s.ListConnectedApps(ctx, user); len(l) != 0 {
 		t.Fatal("still listed")
 	}
-	if err := s.RevokeConnectedApp(ctx, user, vo.MustParseId(list[0].ID)); !hasCode(err, errs.CodeAuthServerGrantNotFound) {
+	if _, err := s.RevokeConnectedApp(ctx, user, vo.MustParseId(list[0].ID)); !hasCode(err, errs.CodeAuthServerGrantNotFound) {
 		t.Fatal("an already revoked grant must be not found")
 	}
 	cid, code = approve(t, s, user)
@@ -96,5 +96,28 @@ func TestListConnectedApps_ClientIDAndEmbeddable(t *testing.T) {
 	}
 	if r, ok := byClient[notes.String()]; !ok || !r.IsEmbeddable {
 		t.Fatalf("embeddable client: %+v", byClient)
+	}
+}
+
+func TestRevokeConnectedApp_AnswersAppAndApproval(t *testing.T) {
+	f := newAppFixture(t)
+	in, err := f.s.repo.GetInstall(ctx, f.a, f.client)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := f.s.RevokeConnectedApp(ctx, f.a, f.grantA)
+	if want := (model.AppRemovalResult{AppID: f.client.String(), Approval: in.ApprovalID.String()}); err != nil || got != want {
+		t.Fatalf("embedded app: %+v %v, want %+v", got, err, want)
+	}
+
+	s, _, clock, user := newTestService(t)
+	c, _, err := s.RegisterGlobalApp(ctx, "App", []string{appCallback}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	grant := insertGrant(t, s, user, c.ID, clock.Now(), nil)
+	got, err = s.RevokeConnectedApp(ctx, user, grant)
+	if err != nil || got != (model.AppRemovalResult{}) {
+		t.Fatalf("MCP client: %+v %v", got, err)
 	}
 }

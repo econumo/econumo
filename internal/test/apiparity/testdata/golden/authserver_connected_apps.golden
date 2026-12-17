@@ -17,7 +17,7 @@
 {"success":false,"message":"Connected app not found.","code":400,"errors":{}}
 
 == revoke-connected-app POST /api/v1/authserver/revoke-connected-app [owner] -> 200
-{"success":true,"message":"","data":{}}
+{"success":true,"message":"","data":{"appId":"","approval":""}}
 
 == err:revoke-connected-app-again POST /api/v1/authserver/revoke-connected-app [owner] -> 400
 {"success":false,"message":"Connected app not found.","code":400,"errors":{}}

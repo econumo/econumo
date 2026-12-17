@@ -1,5 +1,6 @@
 import { api, apiUrl } from './client'
 import type { Id } from './types'
+import type { AppRemovalDto } from './dto/apps'
 import type {
   AuthorizationDecisionDto,
   AuthorizationRequestDto,
@@ -57,6 +58,7 @@ export async function getConnectedApps(): Promise<ConnectedAppDto[]> {
   return response.data.data
 }
 
-export async function revokeConnectedApp(id: Id): Promise<void> {
-  await api.post(apiUrl('/api/v1/authserver/revoke-connected-app'), { id })
+export async function revokeConnectedApp(id: Id): Promise<AppRemovalDto> {
+  const response = await api.post<Envelope<AppRemovalDto>>(apiUrl('/api/v1/authserver/revoke-connected-app'), { id })
+  return response.data.data
 }

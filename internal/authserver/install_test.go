@@ -825,3 +825,56 @@ func TestApproveApp_StalePermissionsAreManifestChangedAndWriteNothing(t *testing
 		t.Fatalf("a stale approval wrote an install: %v", err)
 	}
 }
+
+func TestAppView_Approval(t *testing.T) {
+	a := newAppsFixture(t)
+	notes := a.globalNotes(t)
+	if v := a.viewOf(t, a.user, notes); v.Approval != "" {
+		t.Fatalf("not installed: %+v", v)
+	}
+	if _, err := a.s.ApproveApp(ctx, a.user, session, approveReq(notes, notesApproval())); err != nil {
+		t.Fatal(err)
+	}
+	in := mustInstall(t, a.s, a.user, notes)
+	if v := a.viewOf(t, a.user, notes); v.Approval != in.ApprovalID.String() || v.Approval == "" {
+		t.Fatalf("approved: %+v want %s", v, in.ApprovalID)
+	}
+	if _, err := a.s.UninstallApp(ctx, a.user, session, model.AppIDRequest{ID: notes.String()}); err != nil {
+		t.Fatal(err)
+	}
+	if v := a.viewOf(t, a.user, notes); v.IsApproved || v.Approval != "" {
+		t.Fatalf("uninstalled: %+v", v)
+	}
+	pre := newAppsFixture(t)
+	operator := pre.preinstalledNotes(t, false, false)
+	if v := pre.viewOf(t, pre.user, operator); !v.IsApproved || v.Approval != "" {
+		t.Fatalf("operator-preinstalled before its first code: %+v", v)
+	}
+}
+
+func TestUninstallApp_AnswersRemovedApproval(t *testing.T) {
+	a := newAppsFixture(t)
+	notes := a.globalNotes(t)
+	if _, err := a.s.ApproveApp(ctx, a.user, session, approveReq(notes, notesApproval())); err != nil {
+		t.Fatal(err)
+	}
+	in := mustInstall(t, a.s, a.user, notes)
+	got, err := a.s.UninstallApp(ctx, a.user, session, model.AppIDRequest{ID: notes.String()})
+	if err != nil || got != (model.AppRemovalResult{AppID: notes.String(), Approval: in.ApprovalID.String()}) {
+		t.Fatalf("%+v %v", got, err)
+	}
+
+	calendar := a.installCalendar(t, a.user)
+	in = mustInstall(t, a.s, a.user, calendar)
+	got, err = a.s.UninstallApp(ctx, a.user, session, model.AppIDRequest{ID: calendar.String()})
+	if err != nil || got != (model.AppRemovalResult{AppID: calendar.String(), Approval: in.ApprovalID.String()}) {
+		t.Fatalf("user app: %+v %v", got, err)
+	}
+
+	pre := newAppsFixture(t)
+	operator := pre.preinstalledNotes(t, false, false)
+	got, err = pre.s.UninstallApp(ctx, pre.user, session, model.AppIDRequest{ID: operator.String()})
+	if err != nil || got != (model.AppRemovalResult{AppID: operator.String(), Approval: ""}) {
+		t.Fatalf("preinstalled never opened: %+v %v", got, err)
+	}
+}

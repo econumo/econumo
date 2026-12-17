@@ -247,7 +247,7 @@ func TestPreinstall_RevokeAndReclaimNeedConsent(t *testing.T) {
 			if err != nil || len(grants) != 1 {
 				t.Fatalf("grants = %v %v", grants, err)
 			}
-			if err := a.s.RevokeConnectedApp(ctx, user, grants[0].Grant.ID); err != nil {
+			if _, err := a.s.RevokeConnectedApp(ctx, user, grants[0].Grant.ID); err != nil {
 				t.Fatal(err)
 			}
 		},

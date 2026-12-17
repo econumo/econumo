@@ -29,7 +29,7 @@ vi.mock('next-themes', () => ({ useTheme: () => ({ resolvedTheme: theme.resolved
 const C1 = 'a'.repeat(43)
 const app: AppDto = {
   id: 'a1', name: 'Splitter', description: '', logo: '', icon: 'apps', origin: 'https://app.test', page: '/embed', 
-  website: '', permissions: ['read'], granted: ['read'], launcherText: '', isGlobal: true, isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true, status: true }, hasNotifications: false, offline: false,
+  website: '', permissions: ['read'], granted: ['read'], launcherText: '', isGlobal: true, isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true, status: true }, hasNotifications: false, offline: false, approval: 'appr-1',
 }
 
 interface Deferred {
@@ -191,7 +191,7 @@ test('ready shows the frame and posts init; a code reaches it with the echoed ch
     ai: { ask: false, decisions: false },
   }, 'https://app.test')
   fromFrame({ type: 'authorize', codeChallenge: C1 })
-  pending[0].resolve({ code: 'k' })
+  pending[0].resolve({ code: 'k', approval: 'appr-1' })
   await flush()
   expect(post).toHaveBeenLastCalledWith({ econumo: 1, type: 'code', codeChallenge: C1, code: 'k' }, 'https://app.test')
   window.econumoConfig = {}
@@ -355,7 +355,7 @@ test('a lock taken and lifted while a code is pending still posts nothing', asyn
   post.mockClear()
   act(() => lock())
   act(() => unlock())
-  pending[0].resolve({ code: 'k' })
+  pending[0].resolve({ code: 'k', approval: 'appr-1' })
   await flush()
   expect(post).not.toHaveBeenCalled()
 })
@@ -475,7 +475,7 @@ test.each(['success', 'refusal'])('the app lock disposes the controller at once 
   post.mockClear()
   act(() => lock())
   if (outcome === 'success') {
-    pending[0].resolve({ code: 'k' })
+    pending[0].resolve({ code: 'k', approval: 'appr-1' })
   } else {
     pending[0].reject(notApproved())
   }
@@ -492,7 +492,7 @@ test.each(['success', 'refusal'])('a cross-tab session switch with a code pendin
   post.mockClear()
   switchSession()
   if (outcome === 'success') {
-    pending[0].resolve({ code: 'k' })
+    pending[0].resolve({ code: 'k', approval: 'appr-1' })
   } else {
     pending[0].reject(notApproved())
   }
@@ -525,7 +525,7 @@ test('the storage handler itself disposes: a code pending across a session switc
     window.dispatchEvent(new StorageEvent('storage', { key: 'token', oldValue: 't2', newValue: 't1', storageArea: localStorage }))
     expect(document.querySelector('iframe')).not.toBeNull()
     for (const ok of settle) {
-      ok({ code: 'k' })
+      ok({ code: 'k', approval: 'appr-1' })
     }
   })
   expect(post).not.toHaveBeenCalled()
@@ -548,7 +548,7 @@ test('with the app lock configured, a session change disposes the frame before t
   post.mockClear()
   switchSession()
   expect(order).toEqual(['reload without frame'])
-  pending[0].resolve({ code: 'k' })
+  pending[0].resolve({ code: 'k', approval: 'appr-1' })
   await flush()
   expect(post).not.toHaveBeenCalled()
   expect(screen.queryByText('You signed in or out in another tab.')).toBeNull()
@@ -578,7 +578,7 @@ test('live checks read current props: an app record refetched as unapproved bloc
   fromFrame({ type: 'authorize', codeChallenge: C1 })
   post.mockClear()
   rerender({ app: { ...app, isApproved: false } })
-  pending[0].resolve({ code: 'k' })
+  pending[0].resolve({ code: 'k', approval: 'appr-1' })
   await flush()
   expect(post).not.toHaveBeenCalled()
 })
@@ -589,14 +589,14 @@ test('live checks compare the permission lists by value: an equal copy keeps del
   fromFrame({ type: 'ready' })
   fromFrame({ type: 'authorize', codeChallenge: C1 })
   rerender({ app: { ...app, permissions: [...app.permissions], granted: [...app.granted] } })
-  pending[0].resolve({ code: 'k' })
+  pending[0].resolve({ code: 'k', approval: 'appr-1' })
   await flush()
   expect(post).toHaveBeenLastCalledWith({ econumo: 1, type: 'code', codeChallenge: C1, code: 'k' }, 'https://app.test')
 
   post.mockClear()
   fromFrame({ type: 'authorize', codeChallenge: 'b'.repeat(43) })
   rerender({ app: { ...app, granted: [] } })
-  pending[1].resolve({ code: 'k2' })
+  pending[1].resolve({ code: 'k2', approval: 'appr-1' })
   await flush()
   expect(post).not.toHaveBeenCalled()
 })
@@ -608,7 +608,7 @@ test('unmounting while issue-app-code is pending posts nothing afterwards', asyn
   fromFrame({ type: 'authorize', codeChallenge: C1 })
   post.mockClear()
   unmount()
-  pending[0].resolve({ code: 'k' })
+  pending[0].resolve({ code: 'k', approval: 'appr-1' })
   await flush()
   expect(post).not.toHaveBeenCalled()
 })

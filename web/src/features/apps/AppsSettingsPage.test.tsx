@@ -5,7 +5,7 @@ import { IsRestoringProvider, onlineManager, QueryClient, QueryClientProvider } 
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios'
 import { approveApp, getAppList, installApp, setAppOrder, uninstallApp, updateApp } from '@/api/apps'
-import type { AppDto } from '@/api/dto/apps'
+import type { AppDto, AppRemovalDto } from '@/api/dto/apps'
 import { queryKeys } from '@/app/queryKeys'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { removeToken, setToken } from '@/lib/storage'
@@ -48,9 +48,11 @@ vi.mock('@/components/SortableList', async (importOriginal) => ({
 function makeApp(id: string, over: Partial<AppDto> = {}): AppDto {
   return {
     id, name: `App ${id}`, description: `About ${id}`, logo: '', icon: 'apps', origin: `https://${id}.test`, page: '/', 
-    website: '', permissions: ['read'], granted: ['read'], launcherText: '', isGlobal: false, isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true, status: true }, hasNotifications: false, offline: false, ...over,
+    website: '', permissions: ['read'], granted: ['read'], launcherText: '', isGlobal: false, isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true, status: true }, hasNotifications: false, offline: false, approval: 'appr-1', ...over,
   }
 }
+
+const removal: AppRemovalDto = { appId: 'a', approval: 'appr-1' }
 
 const a = makeApp('a', { isGlobal: true })
 const b = makeApp('b', { isApproved: false })
@@ -373,7 +375,7 @@ describe('the row menu', () => {
     ['an official app', 'a', { global: true, permissions: 'read' }],
   ])('Uninstall confirms, sends uninstall-app once, drops the row, stays on the list and fires appAppUninstall: %s', async (_name, id, props) => {
     let finish: () => void = () => {}
-    vi.mocked(uninstallApp).mockImplementation(() => new Promise<void>((resolve) => { finish = resolve }))
+    vi.mocked(uninstallApp).mockImplementation(() => new Promise<AppRemovalDto>((resolve) => { finish = () => resolve(removal) }))
     renderPage({ at: ['/settings', '/settings/apps'] })
     await openMenu('App ' + id)
     await userEvent.click(screen.getByRole('menuitem', { name: 'Uninstall' }))
@@ -416,7 +418,7 @@ describe('the row menu', () => {
   it('an app on the shell origin can be uninstalled from the menu', async () => {
     const shell = makeApp('s', { isApproved: false, origin: window.location.origin })
     vi.mocked(getAppList).mockResolvedValue([shell])
-    vi.mocked(uninstallApp).mockResolvedValue(undefined)
+    vi.mocked(uninstallApp).mockResolvedValue(removal)
     renderPage()
     await openMenu('App s')
     await userEvent.click(screen.getByRole('menuitem', { name: 'Uninstall' }))
@@ -495,7 +497,7 @@ describe('on a phone', () => {
   })
 
   it('Uninstall in the sheet runs the same confirmation', async () => {
-    vi.mocked(uninstallApp).mockResolvedValue(undefined)
+    vi.mocked(uninstallApp).mockResolvedValue(removal)
     renderPage()
     await userEvent.click(await screen.findByText('About c'))
     await userEvent.click(within(await screen.findByRole('dialog', { name: 'App c' })).getByRole('button', { name: 'Uninstall' }))

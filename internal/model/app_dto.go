@@ -301,6 +301,15 @@ func (r IssueAppCodeRequest) Validate() error {
 
 type IssueAppCodeResult struct {
 	Code string `json:"code"`
+	// Approval is the approval the code was issued under.
+	Approval string `json:"approval"`
+}
+
+// AppRemovalResult names what an uninstall or a revoke ended: the app and the
+// approval its access was issued under, both "" when there was none.
+type AppRemovalResult struct {
+	AppID    string `json:"appId"`
+	Approval string `json:"approval"`
 }
 
 type SetAppLauncherRequest struct {
@@ -343,6 +352,9 @@ type AppView struct {
 	NotForServer bool `json:"notForServer"`
 	// Offline: the app keeps its code in the browser and Econumo can reset it.
 	Offline bool `json:"offline"`
+	// Approval is the stored approval's id while IsApproved comes from it; ""
+	// otherwise, an operator's approval before its first code included.
+	Approval string `json:"approval"`
 }
 
 type AppPreviewResult struct {

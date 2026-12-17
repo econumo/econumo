@@ -9,7 +9,7 @@ const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f
 const app: AppDto = {
   id: '0193a1b2-0000-7000-8000-000000000001', name: 'Notes', description: 'Notes on money', logo: '', icon: 'note',
   origin: 'https://notes.example.test', page: '/', website: '', permissions: ['read', 'write', 'import'], granted: ['read', 'write', 'import'],
-  launcherText: '', isGlobal: false, isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true, status: true }, hasNotifications: false, offline: false,
+  launcherText: '', isGlobal: false, isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true, status: true }, hasNotifications: false, offline: false, approval: 'appr-1',
 }
 
 const ok = (data: unknown) => HttpResponse.json({ success: true, message: '', data })
@@ -41,9 +41,9 @@ beforeEach(() => {
 
 test('issueAppCode posts {id, codeChallenge, origin} with no Idempotency-Key', async () => {
   const seen: Seen[] = []
-  server.use(http.post('*/api/v1/apps/issue-app-code', record(seen, { code: 'c0de' })))
+  server.use(http.post('*/api/v1/apps/issue-app-code', record(seen, { code: 'c0de', approval: 'appr-1' })))
   const req = { id: app.id, codeChallenge: 'chal', origin: app.origin }
-  expect(await issueAppCode(req)).toEqual({ code: 'c0de' })
+  expect(await issueAppCode(req)).toEqual({ code: 'c0de', approval: 'appr-1' })
   expect(seen).toEqual([{ method: 'POST', path: '/api/v1/apps/issue-app-code', body: req, key: null }])
 })
 
@@ -52,7 +52,7 @@ test('approveApp, installApp, uninstallApp, setAppOrder send an Idempotency-Key'
   server.use(
     http.post('*/api/v1/apps/approve-app', record(seen, app)),
     http.post('*/api/v1/apps/install-app', record(seen, app)),
-    http.post('*/api/v1/apps/uninstall-app', record(seen, {})),
+    http.post('*/api/v1/apps/uninstall-app', record(seen, { appId: app.id, approval: 'appr-1' })),
     http.post('*/api/v1/apps/set-app-order', record(seen, {})),
   )
   await approveApp({ id: app.id, origin: app.origin, permissions: ['read'], grant: [] })
@@ -75,7 +75,7 @@ test('each function calls its exact method and path and unwraps data', async () 
     http.post('*/api/v1/apps/preview-app', record(seen, preview)),
     http.post('*/api/v1/apps/install-app', record(seen, app)),
     http.post('*/api/v1/apps/update-app', record(seen, app)),
-    http.post('*/api/v1/apps/uninstall-app', record(seen, {})),
+    http.post('*/api/v1/apps/uninstall-app', record(seen, { appId: app.id, approval: 'appr-1' })),
     http.post('*/api/v1/apps/approve-app', record(seen, app)),
     http.post('*/api/v1/apps/set-app-order', record(seen, {})),
     http.post('*/api/v1/apps/set-app-permissions', record(seen, app)),
@@ -84,7 +84,7 @@ test('each function calls its exact method and path and unwraps data', async () 
   expect(await previewApp('notes.example.test')).toEqual(preview)
   expect(await installApp({ url: app.origin, permissions: ['read', 'notifications'], grant: ['notifications'] })).toEqual(app)
   expect(await updateApp(app.id)).toEqual(app)
-  expect(await uninstallApp(app.id)).toBeUndefined()
+  expect(await uninstallApp(app.id)).toEqual({ appId: app.id, approval: 'appr-1' })
   expect(await approveApp({ id: app.id, origin: app.origin, permissions: ['read', 'write'], grant: [] })).toEqual(app)
   expect(await setAppOrder([app.id, 'other'])).toBeUndefined()
   expect(await setAppPermissions({ id: app.id, permissions: ['read', 'notifications'], permission: 'notifications', on: true })).toEqual(app)
