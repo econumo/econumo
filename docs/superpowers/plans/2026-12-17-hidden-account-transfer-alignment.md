@@ -11,12 +11,13 @@ left comes from the design review.
 File: `web/src/features/accounts/AccountPage.test.tsx`, test
 `compact: rows reserve no actions column`.
 
-1. Render the page on compact with the same hidden-transfer fixture as the desktop test
-   (`t-hidden`, `accountId: 'a-not-visible'`, `accountRecipientId: 'a1'`) plus
-   `fixtureTransactions`.
-2. Wait for `tx-t-hidden`, then assert no element with a `data-testid` starting with
-   `actions-placeholder-` exists (`document.querySelector('[data-testid^="actions-placeholder-"]')`
-   is null).
+1. Extract the hidden transfer (`t-hidden`, `accountId: 'a-not-visible'`,
+   `accountRecipientId: 'a1'`) into one `hiddenTransfer` constant used by the desktop and
+   the compact test.
+2. Render the page on compact with `[hiddenTransfer, ...fixtureTransactions]`; wait for
+   both `tx-t-hidden` and `tx-t1`; assert no element with a `data-testid` starting with
+   `actions-placeholder-` exists and that neither `actions t1` nor `actions t-hidden` is a
+   button on the page.
 3. Check it fails against a deliberately broken component (placeholder rendered on
    compact too), then restore the component.
 4. Run `pnpm exec vitest run src/features/accounts/AccountPage.test.tsx` and
