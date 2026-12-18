@@ -15,6 +15,8 @@ interface Queued {
 }
 
 const queued = new Map<string, Queued>()
+// The newest entry of each frame, also while it is being written.
+const newest = new Map<string, Queued>()
 
 // A drop takes the right to save away; what was queued before it never becomes eligible again.
 onDrop(() => {
@@ -58,13 +60,16 @@ async function flush(q: Queued): Promise<void> {
     return
   }
   queued.delete(q.pin.frameId)
-  if ((await put(q)) !== 'refused') {
-    return
+  if ((await put(q)) === 'refused') {
+    // An answer may have landed during the write. One more try, unless a newer string came
+    // meanwhile, which may be written already; any other reason refuses it again.
+    await q.settled()
+    if (newest.get(q.pin.frameId) === q) {
+      await put(q)
+    }
   }
-  // An answer may have landed during the write. One more try; any other reason refuses it again.
-  await q.settled()
-  if (!queued.has(q.pin.frameId)) {
-    await put(q)
+  if (newest.get(q.pin.frameId) === q) {
+    newest.delete(q.pin.frameId)
   }
 }
 
@@ -90,6 +95,7 @@ export function queueSave(pin: FramePin, launcher: SavedLauncher, data: string, 
   }
   const q: Queued = { pin, launcher, data, stillMay, settled, timer: setTimeout(() => void flush(q), SAVE_INTERVAL_MS) }
   queued.set(pin.frameId, q)
+  newest.set(pin.frameId, q)
 }
 
 export function cancelQueuedSave(frameId: string): void {
@@ -97,5 +103,6 @@ export function cancelQueuedSave(frameId: string): void {
   if (q !== undefined) {
     clearTimeout(q.timer)
     queued.delete(frameId)
+    newest.delete(frameId)
   }
 }

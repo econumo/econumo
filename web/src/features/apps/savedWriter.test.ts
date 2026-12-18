@@ -133,6 +133,36 @@ test('a write that waits: one put with the latest data and the confirmation rene
   expect(put.mock.calls[0][0]).toMatchObject({ data: 'two', confirmedAt: renewed })
 })
 
+test('a refused write is not tried again once a newer string was written', async () => {
+  const pin = await pinFor('a')
+  const put = vi.mocked(putRecord)
+  put.mockClear()
+  let refuse = () => {}
+  put.mockImplementationOnce(() => new Promise((r) => {
+    refuse = () => r('refused')
+  }))
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  queueSave(pin, LAUNCHER, 'one', () => true)
+  await elapse(SAVE_INTERVAL_MS)
+  queueSave(pin, LAUNCHER, 'two', () => true)
+  await elapse(SAVE_INTERVAL_MS)
+  await settle()
+  refuse()
+  await settle()
+  expect(put.mock.calls.map(([r]) => r.data)).toEqual(['one', 'two'])
+  expect(((await read('a')) as SavedRecord).data).toBe('two')
+})
+
+test('a refused write is tried once more when it is still the newest', async () => {
+  const pin = await pinFor('a')
+  const put = vi.mocked(putRecord)
+  put.mockClear()
+  put.mockResolvedValueOnce('refused')
+  queueSave(pin, LAUNCHER, 'one', () => true)
+  await vi.waitFor(async () => expect(((await read('a')) as SavedRecord | null)?.data).toBe('one'), { timeout: SAVE_INTERVAL_MS + 1_000 })
+  expect(put).toHaveBeenCalledTimes(2)
+})
+
 test('a drop while a write waits cancels it', async () => {
   const pin = await pinFor('a')
   const put = vi.mocked(putRecord)
