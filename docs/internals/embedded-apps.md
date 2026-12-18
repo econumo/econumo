@@ -527,8 +527,9 @@ a fresh answer establishes.
   and of the same access count, a missing entry speaks only for an app this tab holds
   something for, a revoked entry speaks outright. `lossOn` removes the key, clears T,
   invalidates pending writers, clears the launcher override and holds the launcher text,
-  moves the epoch and asks for a fresh answer (`requestFreshAnswer`). Nothing ever writes a
-  reduced or revoked value.
+  moves the epoch and asks for a fresh answer (`requestFreshAnswer`), also when nothing was
+  removed but the move voids an applicable result (a cancelled request from before an
+  approval answering late). Nothing ever writes a reduced or revoked value.
 - `applyAnswer` runs `establish` for every app of the answer, keyed or mounted: under the
   authority lock it acts only while the start still holds (token, no deletion pending for a
   grant, drop serial, still the selected answer, the epoch, the key's id, the repair key and T
@@ -551,7 +552,8 @@ a fresh answer establishes.
   never move it.
 - During an account deletion (`DeleteDataPage`: `removeAllStopKeys`, then
   `beginDeletionPending(token)` until the answer) no authority is written and nothing is saved
-  for that session; a refusal asks for a fresh list.
+  for that session; a refusal asks for a fresh list (through the client of the latest applied
+  answer when no answer was held back).
 
 **A frame** (`frameController.ts`, `savedFrame.ts`, `savedWriter.ts`, `AppFrameHost.tsx`):
 
@@ -559,7 +561,14 @@ a fresh answer establishes.
   mount (from the live entry online, the record offline) and never reads the grant; `ready`,
   `failed`, `init`, the offline `authorize` answer and `save(null)` need only it (plus the
   token, user, backend and the open app lock). Posting a code and a string save need the live
-  applicable entry and the stop key too.
+  applicable entry and the stop key too. A first `authorize` the host refuses (not applicable,
+  a refused materialization, a code no longer valid) fails the frame at once with Try again, as
+  a first code that never comes does; a refused renewal keeps the frame.
+- A `launcher` text is bound to the frame's stop key id (`launcherStopId`): the pin's, or a key
+  the frame wrote itself while it is current (its withdrawal, its materialization); a key moved
+  by anything else hides it.
+- A page refusal and a `manifest_changed` approval ask for a list request started after them
+  (`requestFreshAnswer`), also during recovery, so the gone check and Allow settle.
 - The pin (`pinFrame`): online from the applicable entry (`pinSlot` waits up to 10 s for one,
   asking for a fresh answer), creating missing keys (`ensureAppKeys`); without a hash, with
   the store off or the key not creatable the pin has `keys: null` (no saving, sign-in and
@@ -644,6 +653,7 @@ not global `APPS_USER_INSTALL` and `APPS_ALLOW_HTTP` when `originNeedsHttpAllowa
 | A frame mounted online is running and the connection drops (the 4 s fallback alone does not) | it stays; `online: false`; `authorize` answered `offline`; string saves stop; it ends with the notice at `confirmDeadline()` when it received saved data |
 | No frame, the list reads offline, `offlineOpenable(record)` | host in `offline` mode from `recordAsApp(record)`: the line above the frame once it shows, `init.online: false`, `init.saved`; no owed reset runs; recovery refetches run |
 | The same, not openable, or the read gave up | `OfflineNotice force` |
+| The offline state cleared by an answer started before the view's mount | the frame stays as it is until the view's own answer (`fresh`) decides, below |
 | An applicable answer after the latest drop showing the identity the frame was opened with | the same iframe, re-pinned from the live entry: `online: true`, the line goes, `authorize` answered again; saving needs that new code |
 | An applicable answer that differs, or the app `'absent'` | frame removed, the stop key removed when the authority was lost, the state the list gives |
 | An HTTP error while offline | offline view and record stay, recovery goes on; a 401 ends the session |
