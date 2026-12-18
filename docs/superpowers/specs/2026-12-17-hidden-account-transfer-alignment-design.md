@@ -25,10 +25,13 @@ target (the preview) is unchanged.
 
 - `AccountPage.test.tsx`: on desktop, a transfer from an account not in the viewer's list
   has no `actions <id>` button and has an `aria-hidden` placeholder carrying the menu
-  button's size classes; a row with a menu has no placeholder. On compact, no row has a
-  placeholder.
-- Manual (headless Chromium, two users, a shared account): the right edges of the amount
-  cells of the hidden-transfer row and a row with a menu are equal.
+  button's size classes, and the menu button carries `size-8` too, so a change to the
+  button's size fails the test instead of silently misaligning; a row with a menu has no
+  placeholder. On compact, the hidden transfer is in the list and no row has a placeholder.
+- jsdom has no layout, so alignment itself is checked in a browser. Done 2026-12-17 in
+  headless Chromium at 1280 px (two users, a shared account, a transfer into it from the
+  owner's unshared account): the row cells of the hidden transfer and of a row with a menu
+  both end at x = 1232, the placeholder ending at 1264 like the menu.
 - `docs/regression-test-plan.md`: a desktop item for the alignment.
 
 ## Out of scope
