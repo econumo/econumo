@@ -293,6 +293,11 @@ export function createFrameController(binding: TransportBinding, deps: FrameCont
         }
         if (verdict !== 'post' || Date.now() >= deadline || !deps.codeStillValid(result.approval)) {
           retire()
+          // A first code refused here would leave the app waiting for its own timeout: it fails
+          // now, with Try again, as a first code that never comes does. A renewal keeps the frame.
+          if (!renewal && bound()) {
+            deps.onRefusal('failed')
+          }
           return
         }
         deps.post({ econumo: 1, type: 'code', codeChallenge: challenge, code: result.code })

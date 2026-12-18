@@ -1095,16 +1095,38 @@ describe('code attempts', () => {
     expect(s.deps.onCodePosted).not.toHaveBeenCalled()
   })
 
-  test('onCode \'refuse\' posts nothing and the next authorize is answered', async () => {
-    const s = setup({ onCode: vi.fn().mockResolvedValueOnce('refuse').mockResolvedValue('post') })
+  test('a renewal onCode \'refuse\' posts nothing, keeps the frame, and the next authorize is answered', async () => {
+    const s = setup({ onCode: vi.fn().mockResolvedValueOnce('post').mockResolvedValueOnce('refuse').mockResolvedValue('post') })
+    await ready(s)
+    await codeFor(s, C3)
+    expect(s.codes()).toHaveLength(1)
+    s.controller.handleMessage(msg({ type: 'authorize', codeChallenge: C1 }))
+    s.pending[1].resolve({ code: 'k', approval: 'appr-1' })
+    await tick()
+    expect(s.codes()).toHaveLength(1)
+    expect(s.deps.onRefusal).not.toHaveBeenCalled()
+    await codeFor(s, C2)
+    expect(s.codes().at(-1)).toEqual({ econumo: 1, type: 'code', codeChallenge: C2, code: 'k-b' })
+  })
+
+  test('a first authorize the host refuses fails the frame at once, as a first code that never comes does', async () => {
+    const s = setup({ onCode: vi.fn().mockResolvedValue('refuse') })
     await ready(s)
     s.controller.handleMessage(msg({ type: 'authorize', codeChallenge: C1 }))
     s.pending[0].resolve({ code: 'k', approval: 'appr-1' })
     await tick()
     expect(s.codes()).toEqual([])
-    expect(s.deps.onCodePosted).not.toHaveBeenCalled()
-    await codeFor(s, C2)
-    expect(s.codes()).toEqual([{ econumo: 1, type: 'code', codeChallenge: C2, code: 'k-b' }])
+    expect(s.deps.onRefusal).toHaveBeenCalledWith('failed')
+  })
+
+  test('a first authorize whose code is no longer valid fails the frame', async () => {
+    const s = setup({ codeStillValid: vi.fn(() => false) })
+    await ready(s)
+    s.controller.handleMessage(msg({ type: 'authorize', codeChallenge: C1 }))
+    s.pending[0].resolve({ code: 'k', approval: 'appr-1' })
+    await tick()
+    expect(s.codes()).toEqual([])
+    expect(s.deps.onRefusal).toHaveBeenCalledWith('failed')
   })
 
   test('onCode still waiting at the attempt\'s deadline: nothing posted', async () => {
