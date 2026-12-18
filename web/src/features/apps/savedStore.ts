@@ -466,12 +466,14 @@ export async function renewConfirmedAt(rows: Array<{ key: RecordKey; approval: s
   if (savedStoreOff() || rows.length === 0) {
     return
   }
+  // Aged by the clock, not by `at`: a row saved after that answer arrived is not from the future.
+  const now = Math.max(at, Date.now())
   await run('readwrite', (tx) => {
     for (const { key, approval } of rows) {
       const req = tx.store.get(keyOf(key))
       req.onsuccess = () => {
         const r = asRecord(req.result)
-        if (!tx.alive() || r === null || r.approval !== approval || !recordCurrent(r, keysNow(r.appId)) || !withinAge(r, at) || at <= r.confirmedAt) {
+        if (!tx.alive() || r === null || r.approval !== approval || !recordCurrent(r, keysNow(r.appId)) || !withinAge(r, now) || at <= r.confirmedAt) {
           return
         }
         tx.store.put({ ...r, confirmedAt: at })

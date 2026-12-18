@@ -31,9 +31,9 @@ export function recordCurrent(r: SavedRecord, k: KeysNow): boolean {
   )
 }
 
-// A confirmation in the future proves nothing: the clock was set back, or a wrong one wrote it.
+// A time in the future proves nothing: the clock was set back, or a wrong one wrote it.
 export function withinAge(r: Pick<SavedRecord, 'confirmedAt' | 'savedAt'>, now: number): boolean {
-  return r.confirmedAt <= now && now - r.confirmedAt <= OFFLINE_CONFIRM_MAX_MS && now - r.savedAt <= SAVED_MAX_AGE_MS
+  return r.confirmedAt <= now && now - r.confirmedAt <= OFFLINE_CONFIRM_MAX_MS && r.savedAt <= now && now - r.savedAt <= SAVED_MAX_AGE_MS
 }
 
 export function offlineEndsAt(r: Pick<SavedRecord, 'confirmedAt' | 'savedAt'>): number {

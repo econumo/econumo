@@ -6423,6 +6423,7 @@ its list and the checklists opened on this device). DevTools > Application > Ind
       is still readable with the line.
 - [ ] 📱 Back online with Checklists open from saved data: the line goes without a reload
       (the same page, nothing flashes), and ticking an item works and stays after a reload.
+      Go offline again and reload: the item is still ticked (the app saved after coming back).
 - [ ] Sign out, sign back in as the same user, then go offline before opening Checklists:
       the offline notice shows, no app. After one online open it opens offline again.
 - [ ] Uninstall Checklists (Settings > Apps), go offline, open its address

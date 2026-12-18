@@ -32,7 +32,7 @@ import {
   type AuthorityFields,
   type KeySnapshot,
 } from './appKeys'
-import { requestFreshAnswer } from './connectivity'
+import { recoveryActive, requestFreshAnswer } from './connectivity'
 import type { AppRefusal } from './errors'
 import { clearLauncherOverride, resetLauncherOverrides } from './launcherStore'
 import { answerState, applicableEntry, bindAnswerApplied, lastAppliedAnswer, publishResults, type AppAnswerResult, type ListAnswer, type ListStart } from './listAnswer'
@@ -86,6 +86,18 @@ interface Concerns {
   key: (f: AuthorityFields) => boolean
   trusted: (f: AuthorityFields) => boolean
   writer: (f: AuthorityFields) => boolean
+}
+
+// The holders an answer asked under `snap` takes away. It must be a loss against what was held at
+// the start: an answer that only lacks a grant added since is older than the holder, which stays.
+// A real loss also takes a holder rewritten since under the same access (save(null)'s new key).
+// A waiting writer needs no such care: the epoch move refuses it anyway.
+function lossSince(snap: KeySnapshot, next: AuthorityFields | null): Concerns {
+  const lost = (f: AuthorityFields) => lossAgainst(f, next)
+  const since = (start: AuthorityFields | null) => (f: AuthorityFields) =>
+    start !== null && accessOf(f) === accessOf(start) && lost(start) && lost(f)
+  const atStart = [snap.stop, snap.trusted, ...snap.pending].filter(nonNull).map(accessOf)
+  return { key: since(snap.stop), trusted: since(snap.trusted), writer: (f) => atStart.includes(accessOf(f)) && lost(f) }
 }
 
 // `voidedAsks`: a list answer's loss, which no mutation's own refetch follows.
@@ -145,15 +157,7 @@ export function applyLosses(client: QueryClient, list: AppDto[], start: ListStar
     if (!said && !holders.some((h) => lossAgainst(h, next))) {
       continue
     }
-    const snap = start.keys.get(id) ?? NO_SNAPSHOT
-    const lost = (f: AuthorityFields) => lossAgainst(f, next)
-    // Only what was there at the start is judged: a holder written since is newer evidence.
-    const atStart = [snap.stop, snap.trusted, ...snap.pending].filter(nonNull).map(accessOf)
-    lossOn(client, id, start.token, {
-      key: (f) => snap.stop !== null && accessOf(f) === accessOf(snap.stop) && lost(f),
-      trusted: (f) => snap.trusted !== null && accessOf(f) === accessOf(snap.trusted) && lost(f),
-      writer: (f) => atStart.includes(accessOf(f)) && lost(f),
-    }, own, true, true)
+    lossOn(client, id, start.token, lossSince(start.keys.get(id) ?? NO_SNAPSHOT, next), own, true, true)
   }
 }
 
@@ -362,11 +366,13 @@ export function takeAppContext(entry: AppDto): AppMutationContext | null {
 }
 
 // `refetch: false` when the caller refetches the list itself right after: a fetch it starts then
-// begins after this move, so it is the fresh answer.
+// begins after this move, so it is the fresh answer. During recovery that refetch only marks the
+// list stale (requestAppsRefetch), so the fresh answer is asked for here either way.
 export async function applyMutationAnswer(client: QueryClient, entry: AppDto, ctx: AppMutationContext, opts: { refetch?: boolean } = {}): Promise<void> {
   if (getToken() !== ctx.token) {
     return
   }
+  const recovering = recoveryActive(client)
   const refetch = opts.refetch ?? true
   const id = entry.id
   const next = fieldsFor(entry)
@@ -377,7 +383,10 @@ export async function applyMutationAnswer(client: QueryClient, entry: AppDto, ct
   // A revocation or a reduction moves the epoch even with nothing held, so an older list in
   // flight cannot establish the grant it carries.
   if (next === null || [...now, ...then].some(lost)) {
-    lossOn(client, id, ctx.token, { key: lost, trusted: lost, writer: lost }, undefined, refetch)
+    lossOn(client, id, ctx.token, lossSince(snap, next), undefined, refetch && !recovering)
+    if (recovering) {
+      requestFreshAnswer(client, authorityEpoch(id))
+    }
     return
   }
   const base = savedStoreOff() ? snap.trusted : snap.stop
@@ -388,7 +397,7 @@ export async function applyMutationAnswer(client: QueryClient, entry: AppDto, ct
     await establish(id, next, { token: ctx.token, tick: ctx.tick, dropSerial: ctx.dropSerial, snap, stillSelected: () => true }, null, false)
   }
   // Written (the epoch moved) or refused: either way only a list started from here on can say more.
-  if (refetch && getToken() === ctx.token) {
+  if ((refetch || recoveryActive(client)) && getToken() === ctx.token) {
     requestFreshAnswer(client, Math.max(authorityEpoch(id), ctx.tick))
   }
 }

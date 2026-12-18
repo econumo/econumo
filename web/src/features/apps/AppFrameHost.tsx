@@ -73,6 +73,8 @@ interface FrameSlot {
   saved: SavedFrame | null
   ready: Promise<SavedFrame | null>
   candidate: DeliveryCandidate | null
+  // What the last posted init carried; undefined before the first one.
+  posted: DeliveryCandidate | null | undefined
   // The controller stopped (a refusal, a timeout, a failure) or the host retired the frame.
   ended: boolean
   // This frame's own code answer is being applied: its controller answers the app first.
@@ -447,13 +449,14 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
     }
     slot.offline = false
     const before = slot.saved
-    const candidate = slot.candidate
     slot.ready = pinSlot(slot).then((pin) => {
       if (pin === null || slot.closed) {
         return before
       }
       const next = openSaved(slot, pin, 'online')
-      next.commitDelivery(candidate)
+      if (slot.posted !== undefined) {
+        next.commitDelivery(slot.posted)
+      }
       before?.dispose()
       return next
     }, () => before)
@@ -652,7 +655,7 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
   function openSlot(binding: TransportBinding, autoReopen: boolean): FrameSlot {
     const offline = latest.current.mode === 'offline'
     const slot: FrameSlot = {
-      binding, saved: null, ready: Promise.resolve(null), candidate: null, ended: false, answering: false, closed: false, offline, openedOffline: offline, autoReopen,
+      binding, saved: null, ready: Promise.resolve(null), candidate: null, posted: undefined, ended: false, answering: false, closed: false, offline, openedOffline: offline, autoReopen,
     }
     slot.ready = pinSlot(slot).then((pin) => {
       if (pin === null || slot.closed) {
@@ -794,6 +797,7 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
       return { payload, candidate }
     },
     onInitPosted: (candidate) => {
+      slot.posted = candidate
       slot.saved?.commitDelivery(candidate)
       setDeliveries((n) => n + 1)
     },

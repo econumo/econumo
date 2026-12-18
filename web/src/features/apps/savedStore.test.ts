@@ -348,6 +348,13 @@ test('renewConfirmedAt does not revive an expired, foreign-session or other-appr
   expect(byApp).toEqual({ a: now, b: now - OFFLINE_CONFIRM_MAX_MS - 1, c: now - 1000, d: now - 1000 })
 })
 
+test('renewConfirmedAt moves a row saved after the answer arrived but before its renewal ran', async () => {
+  const now = Date.now()
+  await seed(rec('a', { savedAt: now - 10, confirmedAt: now - 5000 }))
+  await renewConfirmedAt([{ key: key('a'), approval: 'ap-1' }], now - 1000)
+  expect((await stored())[0].confirmedAt).toBe(now - 1000)
+})
+
 describe('eraseUnusable', () => {
   test('eraseUnusable deletes only unusable, expired or oversize rows', async () => {
     const now = Date.now()

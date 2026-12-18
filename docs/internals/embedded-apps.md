@@ -523,9 +523,12 @@ one above.
 a fresh answer establishes.
 
 - `applyLosses` (every received list answer) judges each app's key, T, pending writers and the
-  selected answer's applicable entry against the new entry; only holders present at the start
-  and of the same access count, a missing entry speaks only for an app this tab holds
-  something for, a revoked entry speaks outright. `lossOn` removes the key, clears T,
+  selected answer's applicable entry against the new entry; a missing entry speaks only for an
+  app this tab holds something for, a revoked entry speaks outright. Any such evidence moves the
+  epoch, but the key and T go only when the answer is a loss against the holder snapshotted when
+  its request started, of the same access (`lossSince`; mutation answers follow the same rule):
+  an old poll that only lacks a grant added since leaves the newer key, while a real loss also
+  removes a key rewritten meanwhile under the same access (a withdrawal's replacement). `lossOn` removes the key, clears T,
   invalidates pending writers, clears the launcher override and holds the launcher text,
   moves the epoch and asks for a fresh answer (`requestFreshAnswer`), also when nothing was
   removed but the move voids an applicable result (a cancelled request from before an
@@ -538,7 +541,8 @@ a fresh answer establishes.
   answer; while this session's deletion is pending it is deferred and asked for once the
   deletion is refused (`onDeletionRefused`).
 - Mutation answers: `applyMutationAnswer` (install, approve, update, permissions,
-  notifications: a loss as above, a gain through `establish`, then one fresh answer);
+  notifications: a loss as above, a gain through `establish`, then one fresh answer, which during
+  recovery it asks for itself, since the hook's own refetch then only marks the list stale);
   `applyRemoval` (uninstall, and revoke in Connected apps, matching the answered approval and,
   for uninstall, the cached origin; an answer with `appId: ""` says nothing);
   `applyRefusal` for `not_approved`, `manifest_changed`, `not_found`, `not_installed`,
@@ -565,8 +569,8 @@ a fresh answer establishes.
   a refused materialization, a code no longer valid) fails the frame at once with Try again, as
   a first code that never comes does; a refused renewal keeps the frame.
 - A `launcher` text is bound to the frame's stop key id (`launcherStopId`): the pin's, or a key
-  the frame wrote itself while it is current (its withdrawal, its materialization); a key moved
-  by anything else hides it.
+  the frame wrote itself while it is current (its withdrawal, its materialization, not a key it
+  found `'already'` materialized); a key moved by anything else hides it.
 - A page refusal and a `manifest_changed` approval ask for a list request started after them
   (`requestFreshAnswer`), also during recovery, so the gone check and Allow settle.
 - The pin (`pinFrame`): online from the applicable entry (`pinSlot` waits up to 10 s for one,
@@ -581,7 +585,10 @@ a fresh answer establishes.
   current and within age, and online match the entry (`matchesEntry`: installed, approved, the
   same non-empty approval, origin, allowed, permissions, granted, `offline` on both). A miss
   is `saved: null` online and the offline notice offline. A stop or repair key moved while
-  `init` was built sends `saved: null` online; offline the frame goes with the notice.
+  `init` was built sends `saved: null` online; offline the frame goes with the notice. The last
+  posted `init` decides what the frame holds: a document that reloads in the same iframe and gets
+  the row saves again, and a frame pinned again online before its first `init` counts nothing as
+  withheld yet. Neither `confirmedAt` nor `savedAt` may lie in the future (`withinAge`).
 - Saving (`canSave`): online, the save lock held, keys current, no deletion pending, the
   mount read finished and found no usable row it did not deliver, not opened under `""`, the
   applicable entry's grant equal to the pin's with `offline: true`, and a code posted since the
@@ -592,7 +599,8 @@ a fresh answer establishes.
   frame's access; `withdrawStop` registers the frame's exemption with a new id, removes the
   key (listeners fire now and see it), then writes the removed fields under that id with the
   authority lock while the key is still absent and the epoch unchanged; `deleteRecordIf`
-  deletes the row of that approval and origin. That frame never saves a string again.
+  deletes the row of that approval, origin and session (one a newer session saved while the lock
+  was waited on stays). That frame never saves a string again.
 - A stop move (`onAppKeysChanged`, and on `visibilitychange` / `pageshow`, `resumable`) ends
   saving and removes only a frame that received a non-null `saved` or saved a string, except
   the exempt withdrawing frame: online the `refused` state and a list refetch, offline the

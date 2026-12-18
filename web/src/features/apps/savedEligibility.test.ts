@@ -142,6 +142,11 @@ describe('offlineOpenable field by field', () => {
     expect(offlineOpenable(record({ confirmedAt: NOW + 1 }), ctx())).toBe(false)
   })
 
+  test('savedAt in the future (the clock was set back)', () => {
+    expect(offlineOpenable(record({ savedAt: NOW, confirmedAt: NOW }), ctx())).toBe(true)
+    expect(offlineOpenable(record({ savedAt: NOW + 1, confirmedAt: NOW - DAY }), ctx())).toBe(false)
+  })
+
   test('savedAt 30 d + 1 ms old', () => {
     expect(offlineOpenable(record({ savedAt: NOW - 30 * DAY, confirmedAt: NOW }), ctx())).toBe(true)
     expect(offlineOpenable(record({ savedAt: NOW - 30 * DAY - 1, confirmedAt: NOW }), ctx())).toBe(false)

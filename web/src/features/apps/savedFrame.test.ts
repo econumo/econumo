@@ -317,6 +317,30 @@ describe('delivery', () => {
     expect(m.frame.canSave()).toBe(false)
   })
 
+  test('the app document reloads in the same frame: the row it saved is delivered to it, and it goes on saving', async () => {
+    const m = await writer()
+    m.frame.save('first')
+    await vi.waitFor(async () => expect(await row()).toMatchObject({ data: 'first' }), { timeout: SAVE_INTERVAL_MS + 2000 })
+    expect(await init(m)).toMatchObject({ saved: { data: 'first' } })
+    expect(await code(m, 'X')).toBe('posted')
+    expect(m.frame.canSave()).toBe(true)
+  })
+
+  test('a reloaded document whose usable row is withheld does not save, also after an earlier delivery', async () => {
+    await answer([APP])
+    const first = await mount()
+    await seedRow(first.pin)
+    first.frame.dispose()
+    await wait(10)
+    const m = await mount()
+    expect(await init(m)).not.toBeNull()
+    moveDrop()
+    expect(await init(m)).toBeNull()
+    await answer([APP])
+    expect(await code(m, 'X')).toBe('posted')
+    expect(m.frame.canSave()).toBe(false)
+  })
+
   test('an app with offline false: saved null, never saves', async () => {
     const plain = { ...APP, offline: false }
     await answer([plain])
@@ -620,6 +644,24 @@ describe('withdrawal', () => {
     onlineManager.setOnline(true)
   })
 
+  test("a withdrawal waiting for the lock leaves the row a newer session saved meanwhile", async () => {
+    await answer([APP])
+    const m = await mount()
+    await seedRow(m.pin)
+    await init(m)
+    const release = locks.hold(AUTHORITY_LOCK)
+    const withdrawal = m.frame.withdraw()
+    await wait(10)
+    setToken(`-next`, 'u1')
+    const session = (await ensureSessionHash())!
+    expect(session).not.toBe(m.pin.sessionHash)
+    localStorage.setItem('econumo-app-stop:a1', JSON.stringify({ id: 'next', ...m.pin.fields }))
+    await seedRow(m.pin, { session, stop: 'next', data: 'of the next session' })
+    release()
+    await withdrawal
+    expect(await row()).toMatchObject({ data: 'of the next session' })
+  })
+
   test('the withdrawing frame is removed by a later write', async () => {
     await answer([APP])
     const first = await mount()
@@ -829,6 +871,26 @@ describe('launcherStopId: the stop key a launcher text is bound to', () => {
     expect(await code(m, 'Y')).toBe('posted')
     expect(m.frame.launcherStopId()).toBe(readStop('a1')!.id)
     expect(m.frame.launcherStopId()).not.toBe(m.pin.keys!.stop.id)
+  })
+
+  test('a key another writer materialized: the pin\'s own id, so the text stays hidden', async () => {
+    await answer([EMPTY])
+    const m = await mount(EMPTY)
+    await init(m)
+    const stop = readStop('a1')!
+    await writeAuthority('a1', stop, { ...stop, approval: 'Y' }, { token, epoch: authorityEpoch('a1') })
+    expect(await code(m, 'Y')).toBe('posted')
+    expect(m.frame.launcherStopId()).toBe(m.pin.keys!.stop.id)
+  })
+
+  test('its own materialization with the first code refused after it: the retry still knows the key', async () => {
+    await answer([EMPTY])
+    const m = await mount(EMPTY)
+    await init(m)
+    expect(await m.frame.noteCode('Y', attempt())).toBe('post')
+    // the controller never posted it (codeStillValid failed): the next code meets the key as it is
+    expect(await code(m, 'Y')).toBe('posted')
+    expect(m.frame.launcherStopId()).toBe(readStop('a1')!.id)
   })
 
   test('a key of another grant: the pin\'s own id, so the text stays hidden', async () => {

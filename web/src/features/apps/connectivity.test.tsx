@@ -6,7 +6,7 @@ import type { ReactNode } from 'react'
 import { getAppList, installApp, setAppPermissions, uninstallApp } from '@/api/apps'
 import type { AppDto } from '@/api/dto/apps'
 import { setToken } from '@/lib/storage'
-import { authorityTick, bumpAuthorityEpoch, resetAppKeysForTests } from './appKeys'
+import { authorityOf, authorityTick, bumpAuthorityEpoch, resetAppKeysForTests } from './appKeys'
 import { appListOptions, probeAppList } from './appListQuery'
 import {
   beginListAttempt,
@@ -25,7 +25,9 @@ import {
   useMountedAppView,
 } from './connectivity'
 import { answerState, freshSince, lastAppliedAnswer } from './listAnswer'
-import { useAppInstall, useAppUninstall, useAppUpdate, useSetAppNotify } from './queries'
+import { moveDrop } from './listState'
+import { useAppInstall, useAppUninstall, useAppUpdate, useSetAppNotify, useSetAppPermissions } from './queries'
+import { entryOf } from './savedEligibility'
 import { ensureSessionHash } from './sessionHash'
 
 vi.mock('@/api/apps', async (importOriginal) => ({
@@ -341,6 +343,31 @@ describe('the recovery schedule', () => {
     expect(recoveryActive(client)).toBe(false)
     await advance(120_000)
     expect(calls).toHaveLength(6)
+  })
+
+  test.each([['gain', ['read', 'notifications']], ['loss', []]] as const)('a permission %s during recovery asks for the list at once, not at the next schedule point', async (_name, granted) => {
+    const { wrapper, client } = setup()
+    renderHook(() => useView(), { wrapper })
+    const { result } = renderHook(() => useSetAppPermissions(), { wrapper })
+    await flush()
+    await answer(0)
+    act(() => moveDrop())
+    await flush()
+    expect(recoveryActive(client)).toBe(true)
+    // into the 60 s backoff, every attempt ended
+    for (const ms of [5_000, 10_000, 20_000]) {
+      await advance(ms)
+      calls[calls.length - 1].reject(networkError())
+      await flush()
+    }
+    const sent = calls.length
+    vi.mocked(setAppPermissions).mockResolvedValue({ ...APP, granted: [...granted] })
+    act(() => result.current.mutate({ id: APP.id, permissions: APP.permissions, permission: 'notifications', on: granted.length > 0 }))
+    await advance(1_000)
+    expect(calls).toHaveLength(sent + 1)
+    await answer(sent, [{ ...APP, granted: [...granted] }])
+    expect(answerState(lastAppliedAnswer(client), APP.id).state).toBe('applicable')
+    expect(recoveryActive(client)).toBe(false)
   })
 
   test('the page and the settings dialog mounted together run one schedule', async () => {
@@ -683,7 +710,8 @@ describe('mutation edits and a kept poll', () => {
     expect(edited(kind, client.getQueryData(['apps']))).toBe(true)
   })
 
-  test('invalidateAppsAndNotices during recovery starts no apps request', async () => {
+  test('invalidateAppsAndNotices during recovery starts no apps request when the mutation changed no grant', async () => {
+    localStorage.setItem('econumo-app-stop:a1', JSON.stringify({ id: 'same', ...authorityOf(entryOf(APP)) }))
     vi.mocked((await import('@/api/apps')).updateApp).mockResolvedValue(APP)
     const { wrapper, client } = setup()
     client.setQueryData(['apps'], [APP])

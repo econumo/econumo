@@ -17,7 +17,8 @@ import { authorityEpoch, authorityOf, ensureAppKeys, readStop, resetAppKeysForTe
 import { resetAuthorityForTests } from './authority'
 import { LIST_ATTEMPT_TIMEOUT_MS, OFFLINE_LIST_WAIT_MS } from './connectivity'
 import { entryOf, OFFLINE_CONFIRM_MAX_MS } from './savedEligibility'
-import { putRecord, resetSavedStoreForTests, type SavedRecord } from './savedStore'
+import { putRecord, readRecord, resetSavedStoreForTests, type SavedRecord } from './savedStore'
+import { SAVE_INTERVAL_MS } from './savedWriter'
 import { ensureSessionHash, sessionHashNow } from './sessionHash'
 import { useOfflineRecord } from './useOfflineRecord'
 
@@ -432,6 +433,33 @@ describe('back online', () => {
     await waitFor(() => expect(post).toHaveBeenCalledWith({ econumo: 1, type: 'online', online: true }, 'https://app.test'))
     expect(frameEl()).toBe(iframe)
     expect(line()).toBeNull()
+  })
+
+  test('brought online before its first init: the frame gets the saved data in init and saves', async () => {
+    await seedRecord()
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const held: Array<(r: Response) => void> = []
+    server.use(http.get(LIST, () => new Promise<Response>((resolve) => held.push(resolve))))
+    renderPage()
+    await advance(OFFLINE_LIST_WAIT_MS + 500)
+    await waitFor(() => expect(frameEl()).not.toBeNull())
+    const iframe = frameEl()!
+    const post = spy(iframe)
+    await act(async () => {
+      held.at(-1)!(ok([app]))
+    })
+    await waitFor(() => expect(line()).toBeNull())
+    await advance(100)
+    expect(frameEl()).toBe(iframe)
+    expect(types(post)).not.toContain('init')
+    await readyUntilInit(iframe, post)
+    const init = post.mock.calls.map((c) => c[0] as { type: string; online?: boolean; saved?: unknown }).find((m) => m.type === 'init')!
+    expect(init).toMatchObject({ online: true, saved: { data: 'lists' } })
+    fromFrame({ type: 'authorize', codeChallenge: C1 }, iframe)
+    await waitFor(() => expect(post).toHaveBeenLastCalledWith({ econumo: 1, type: 'code', codeChallenge: C1, code: 'k' }, 'https://app.test'))
+    fromFrame({ type: 'save', data: 'lists, edited' }, iframe)
+    await advance(SAVE_INTERVAL_MS + 500)
+    await waitFor(async () => expect(await readRecord({ userId: 'u1', issuer: appsIssuer(), appId: ID }, Date.now())).toMatchObject({ data: 'lists, edited' }))
   })
 
   test('a page-only change in the answer keeps the reconnecting iframe and sends no route', async () => {

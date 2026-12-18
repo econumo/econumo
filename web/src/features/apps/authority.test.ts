@@ -1515,3 +1515,71 @@ describe('fix round 2', () => {
     }
   })
 })
+
+describe('fix round 3: evidence older than the holder', () => {
+  test('a poll starts, a grant is added, the old poll answers: the new key stays, the epoch moves, a fresh answer settles it', async () => {
+    const c = makeClient()
+    await fetchList(c, [APP])
+    const stale = await beginCancelled(c)
+    await applyMutationAnswer(c, GAIN, mutationContext(['a1'])!, { refetch: false })
+    const gained = readStop('a1')!
+    expect(grantOf(gained)).toBe(grantOf(fieldsOf(GAIN)))
+    await fetchList(c, [GAIN])
+    expect(stateOf(lastAppliedAnswer(c))).toBe('applicable')
+    const before = authorityEpoch('a1')
+    const at = pending.length
+    await stale.answer([APP])
+    expect(readStop('a1')).toEqual(gained)
+    expect(authorityEpoch('a1')).toBeGreaterThan(before)
+    expect(stateOf(lastAppliedAnswer(c))).toBe('inconclusive')
+    const next = await trailing(at)
+    await next.answer([GAIN])
+    await act(async () => {
+      await appliedResults(lastAppliedAnswer(c)!)
+    })
+    expect(readStop('a1')).toEqual(gained)
+    expect(stateOf(lastAppliedAnswer(c))).toBe('applicable')
+  })
+
+  test('store off, the same sequence: T stays, the epoch moves', async () => {
+    removeLocks()
+    turnSavedStoreOff()
+    const c = makeClient()
+    await fetchList(c, [APP])
+    const stale = await beginCancelled(c)
+    await applyMutationAnswer(c, GAIN, mutationContext(['a1'])!, { refetch: false })
+    const before = authorityEpoch('a1')
+    await stale.answer([APP])
+    expect(trustedAuthority('a1')).toEqual(fieldsOf(GAIN))
+    expect(authorityEpoch('a1')).toBeGreaterThan(before)
+  })
+
+  test("a loss against the key held at the start also removes the key save(null) wrote in its place", async () => {
+    const c = makeClient()
+    const key = seedKey()
+    const t = await beginCancelled(c)
+    const w = await withdrawStop('a1', 'frame-1', { token: TOKEN, epoch: authorityEpoch('a1') })
+    expect(w.result).toBe('written')
+    expect(readStop('a1')!.id).not.toBe(key.id)
+    await t.answer([REDUCED])
+    expect(readStop('a1')).toBeNull()
+  })
+
+  test('a mutation answer that lost nothing since its own start leaves a key written meanwhile', async () => {
+    const c = makeClient()
+    seedKey()
+    const ctx = mutationContext(['a1'])!
+    const newer = seedKey(GAIN)
+    const before = authorityEpoch('a1')
+    await applyMutationAnswer(c, APP, ctx, { refetch: false })
+    expect(readStop('a1')).toEqual(newer)
+    expect(authorityEpoch('a1')).toBeGreaterThan(before)
+  })
+
+  test('a mutation answer that is a loss against the key at its start removes it', async () => {
+    const c = makeClient()
+    seedKey()
+    await applyMutationAnswer(c, REDUCED, mutationContext(['a1'])!, { refetch: false })
+    expect(readStop('a1')).toBeNull()
+  })
+})

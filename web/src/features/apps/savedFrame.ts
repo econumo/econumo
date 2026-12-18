@@ -378,6 +378,7 @@ export function createSavedFrame(pin: FramePin | null, opts: SavedFrameOptions):
         deliveredNothing = true
         return
       }
+      deliveredNothing = false
       delivered = c.observed
       receivedSaved = true
       confirmed = Math.max(confirmed ?? -Infinity, c.observed.confirmedAt)
@@ -432,7 +433,9 @@ export function createSavedFrame(pin: FramePin | null, opts: SavedFrameOptions):
           ownStop = readStop(appId)?.id ?? ownStop
         }
       }
-      await deleteRecordIf(recordKey, (r) => r.approval === approval && r.origin === pin.fields.origin)
+      // The lock may be waited on for a while: a row a newer session saved meanwhile is not this frame's.
+      const ours = (r: SavedRecord) => (pin.sessionHash === null ? getToken() === pin.token : r.session === pin.sessionHash)
+      await deleteRecordIf(recordKey, (r) => r.approval === approval && r.origin === pin.fields.origin && ours(r))
     },
 
     async noteCode(named, attempt) {
@@ -451,15 +454,15 @@ export function createSavedFrame(pin: FramePin | null, opts: SavedFrameOptions):
       }
       if (keys !== null) {
         const moved = await materializeApproval(appId, named, pin.fields, pin.token, { deadline: attempt.deadline, stillValid: attempt.stillValid, epoch: attempt.epoch })
+        // Noted before the checks below may refuse this code: the next one finds the key 'already' there.
+        if (moved === 'moved') {
+          ownStop = readStop(appId)?.id ?? ownStop
+        }
         if (!(await pendingRule(attempt.deadline))) {
           return 'refuse'
         }
         if (moved === 'refused') {
           return 'refuse'
-        }
-        const written = readStop(appId)
-        if (written !== null && grantOf(written) === grantOf({ ...pin.fields, approval: named })) {
-          ownStop = written.id
         }
         if (moved === 'unavailable') {
           keys = null
