@@ -29,7 +29,7 @@ func TestApproveApp_StoresTheNotifyChoiceWithTheGrant(t *testing.T) {
 		alerts := a.globalAlerts(t)
 		req := alertsApproval(alerts, true)
 		req.Notify = &c
-		v, err := a.s.ApproveApp(ctx, a.user, session, req)
+		v, err := approveApp(t, a.s, a.user, session, req)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -45,7 +45,7 @@ func TestApproveApp_NotifyWithoutTheGrantIsIgnored(t *testing.T) {
 	alerts := a.globalAlerts(t)
 	req := alertsApproval(alerts, false)
 	req.Notify = &model.AppNotifyChoice{Send: false, Dot: true}
-	if _, err := a.s.ApproveApp(ctx, a.user, session, req); err != nil {
+	if _, err := approveApp(t, a.s, a.user, session, req); err != nil {
 		t.Fatal(err)
 	}
 	if in := mustInstall(t, a.s, a.user, alerts); in.Granted.Has(model.PermissionNotifications) || !in.NotifySend || !in.NotifyDot {
@@ -62,11 +62,11 @@ func TestNotifyChoice_BothOffIsRefused(t *testing.T) {
 	if err := req.Validate(); !isNotifyChoiceRefusal(err) {
 		t.Fatalf("approve Validate: %v", err)
 	}
-	if _, err := a.s.ApproveApp(ctx, a.user, session, req); !isNotifyChoiceRefusal(err) {
+	if _, err := approveApp(t, a.s, a.user, session, req); !isNotifyChoiceRefusal(err) {
 		t.Fatalf("approve: %v", err)
 	}
-	if _, err := a.s.repo.GetInstall(ctx, a.user, alerts); !isNotFound(err) {
-		t.Fatalf("a refused approval wrote an install: %v", err)
+	if in, err := a.s.repo.GetInstall(ctx, a.user, alerts); err != nil || in.State != model.AppInstallConsentRequired {
+		t.Fatalf("a refused approval changed the install: %+v %v", in, err)
 	}
 	install := model.InstallAppRequest{URL: pingOrigin, Permissions: []string{"read", "notifications"}, Grant: []string{"notifications"}, Notify: off}
 	if err := install.Validate(); !isNotifyChoiceRefusal(err) {
@@ -133,7 +133,7 @@ func TestApproveApp_RepeatAppliesTheNotifyChoice(t *testing.T) {
 	approval := mustInstall(t, n.s, n.user, n.alerts).ApprovalID
 	req := alertsApproval(n.alerts, true)
 	req.Notify = &model.AppNotifyChoice{Send: false, Dot: true}
-	if _, err := n.s.ApproveApp(ctx, n.user, session, req); err != nil {
+	if _, err := approveApp(t, n.s, n.user, session, req); err != nil {
 		t.Fatal(err)
 	}
 	wantSwitches(t, n.s, n.user, n.alerts, false, true)

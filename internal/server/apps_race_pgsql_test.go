@@ -204,6 +204,9 @@ func TestIssueAppCode_ConcurrentUsersOfAGlobalApp_PostgreSQL(t *testing.T) {
 		email, password := fmt.Sprintf("issue-%d@example.test", i), fmt.Sprintf("issue-password-%d", i)
 		r.register(t, email, password)
 		principals[i] = r.principal(t, r.login(t, email, password))
+		if _, err := r.auth.InstallApp(ctx, principals[i].UserID, principals[i].TokenID, model.InstallAppRequest{ID: r.notes.String()}); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := r.auth.ApproveApp(ctx, principals[i].UserID, principals[i].TokenID,
 			model.ApproveAppRequest{ID: r.notes.String(), Origin: rigNotes, Permissions: []string{"read", "write", "import"}}); err != nil {
 			t.Fatal(err)

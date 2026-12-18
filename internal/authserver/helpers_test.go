@@ -172,3 +172,29 @@ func grantsNotifications(v *model.AppView) bool {
 func asksNotifications(v *model.AppView) bool {
 	return slices.Contains(v.Permissions, string(model.PermissionNotifications))
 }
+
+// optIn installs an official app for a user with no install row, as the
+// user's Install does: official apps are opt-in.
+func optIn(t *testing.T, s *Service, user, client vo.Id) {
+	t.Helper()
+	c, err := s.repo.GetClient(ctx, client)
+	if err != nil || !c.IsGlobal {
+		return
+	}
+	if _, err := s.repo.GetInstall(ctx, user, client); err == nil {
+		return
+	}
+	if _, err := s.repo.Reinstall(ctx, user, client, time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// approveApp is ApproveApp after the user installed the app, when it is an
+// official one they have no row for.
+func approveApp(t *testing.T, s *Service, user, token vo.Id, req model.ApproveAppRequest) (model.AppView, error) {
+	t.Helper()
+	if id, err := vo.ParseId(req.ID); err == nil {
+		optIn(t, s, user, id)
+	}
+	return s.ApproveApp(ctx, user, token, req)
+}

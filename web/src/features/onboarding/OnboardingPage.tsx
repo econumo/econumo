@@ -18,6 +18,7 @@ import { useIsCompact } from '@/hooks/useIsCompact'
 import { apiErrorMessage } from '@/lib/apiError'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { AccountsStepBody } from './AccountsStep'
+import { AppsStep } from './AppsStep'
 import { CategoriesStepBody } from './CategoriesStep'
 import { ConnectStep } from './ConnectStep'
 import { finishDraft } from './draft'
@@ -51,6 +52,7 @@ const STEP_BODIES: Record<OnboardingStepKey, ComponentType<StepBodyProps>> = {
   categories: CategoriesStepBody,
   accounts: AccountsStepBody,
   plan: PlanStep,
+  apps: AppsStep,
   notifications: NotificationsStep,
   connect: ConnectStep,
 }

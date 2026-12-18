@@ -114,7 +114,8 @@ function AppsSettings({ byAddress }: { byAddress: boolean }) {
   }
 
   const installed = orderByPreview(data.filter((app) => app.isInstalled), preview)
-  const available = data.filter((app) => app.isGlobal && !app.isInstalled)
+  // one that may not open on this server cannot be installed here either
+  const available = data.filter((app) => app.isGlobal && !app.isInstalled && app.notForServer !== true)
 
   const onReorder = (ids: string[]) => {
     if (!online) {
@@ -168,8 +169,8 @@ function AppsSettings({ byAddress }: { byAddress: boolean }) {
   return (
     <div className="flex flex-col gap-3">
       <InfoBox>{t('apps.settings.description')}</InfoBox>
-      {/* once for both ways in: the custom app button and the official apps' Install */}
-      {readonly && (byAddress || available.length > 0) && <p className="px-1 text-xs text-muted-foreground">{t('apps.settings.address.readonly')}</p>}
+      {/* a read-only account may still install an official app: only the custom app button is closed */}
+      {readonly && byAddress && <p className="px-1 text-xs text-muted-foreground">{t('apps.settings.address.readonly')}</p>}
       {installed.length === 0 ? (
         <p className="px-1 py-2 text-sm text-muted-foreground">{t('apps.settings.empty')}</p>
       ) : (
@@ -194,7 +195,7 @@ function AppsSettings({ byAddress }: { byAddress: boolean }) {
                 variant="secondary"
                 size="sm"
                 className="shrink-0"
-                disabled={!online || readonly || install.isPending}
+                disabled={!online || install.isPending}
                 onClick={() => install.mutate({ id: app.id }, { onError: toastWriteError })}
               >
                 {t('apps.settings.install')}

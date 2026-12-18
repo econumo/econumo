@@ -428,20 +428,27 @@ test('an uninstalled official app offers Install, which calls install-app with t
   vi.mocked(getAppList).mockResolvedValue([uninstalled])
   vi.mocked(installApp).mockResolvedValue(app)
   renderPage()
-  expect(await screen.findByText('You uninstalled this app. Install it again to open it.')).toBeInTheDocument()
+  expect(await screen.findByText("This app isn't installed. Install it to open it.")).toBeInTheDocument()
   vi.mocked(getAppList).mockResolvedValue([app])
   await userEvent.click(screen.getByRole('button', { name: 'Install' }))
   expect(installApp).toHaveBeenCalledWith({ id: ID })
   await findFrame()
 })
 
-test('a read-only user sees Install disabled with the read-only hint', async () => {
+test('a read-only user may install an official app', async () => {
   const client = makeClient()
   client.setQueryData(['user'], { ...user(), accessLevel: 'readonly', accessUntil: '' })
   vi.mocked(getAppList).mockResolvedValue([{ ...app, isInstalled: false, isApproved: false }])
   renderPage(`/apps/${ID}`, client)
-  expect(await screen.findByRole('button', { name: 'Install' })).toBeDisabled()
-  expect(screen.getByText("Installing apps isn't available on a read-only account.")).toBeInTheDocument()
+  expect(await screen.findByRole('button', { name: 'Install' })).toBeEnabled()
+  expect(screen.queryByText("Installing a custom app isn't available on a read-only account.")).not.toBeInTheDocument()
+})
+
+test('an official app that may not open on this server shows why, without Install', async () => {
+  vi.mocked(getAppList).mockResolvedValue([{ ...app, isInstalled: false, isApproved: false, notForServer: true }])
+  renderPage()
+  expect(await screen.findByText("This app doesn't work with this server. Its developer limits it to other Econumo servers.")).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Install' })).not.toBeInTheDocument()
 })
 
 test('an unapproved app shows the approval screen in place of the frame', async () => {

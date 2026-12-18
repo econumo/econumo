@@ -68,7 +68,7 @@ test('approveApp, installApp, uninstallApp, setAppOrder send an Idempotency-Key'
 test('each function calls its exact method and path and unwraps data', async () => {
   const seen: Seen[] = []
   const preview = {
-    origin: app.origin, name: 'Notes', description: '', logo: '', icon: '', website: '', permissions: ['read'], existingId: '',
+    origin: app.origin, name: 'Notes', description: '', logo: '', icon: '', website: '', permissions: ['read'], existingId: '', isGlobal: false,
   }
   server.use(
     http.get('*/api/v1/apps/get-app-list', record(seen, [app])),

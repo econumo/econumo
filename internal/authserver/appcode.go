@@ -75,11 +75,6 @@ func (s *Service) IssueAppCode(ctx context.Context, userID, tokenID vo.Id, req m
 		if err != nil {
 			return err
 		}
-		if in == nil {
-			if in, err = s.materializeOperatorApproval(ctx, userID, c, nil); err != nil {
-				return err
-			}
-		}
 		if in == nil || in.ApprovalID == nil || in.Approved == nil || in.Approved.Origin != req.Origin ||
 			!in.Covers(c.App.Manifest.Asks(c.App.Origin)) {
 			return appNotApproved()

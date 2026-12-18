@@ -129,6 +129,20 @@ func SeedEmbeddedApp(t *testing.T, h *Harness) {
 	}
 }
 
+// installedBy returns a Setup that installs the official app for the users, as
+// their Install would: official apps are opt-in.
+func installedBy(clientID string, users ...string) func(t *testing.T, h *Harness) {
+	return func(t *testing.T, h *Harness) {
+		t.Helper()
+		repo := authserverrepo.NewRepo(h.db.Engine, h.db.TX)
+		for _, u := range users {
+			if _, err := repo.Reinstall(context.Background(), vo.MustParseId(u), vo.MustParseId(clientID), ClockTime); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
 // SeedNotifyingApp adds the operator's global Alerts app (access read, asks
 // for notifications), installed by nobody.
 func SeedNotifyingApp(t *testing.T, h *Harness) {

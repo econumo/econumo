@@ -45,21 +45,43 @@ unless `ECONUMO_APPS=true` (see Configuration switches below).
   snapshot = origin + `requested_permissions`, what was granted in `granted_permissions`,
   and a fresh UUIDv7 `approval_id`),
   `uninstalled` or `consent_required` (an approval taken away by revoke, `app:disconnect --user`,
-  reclaim, deactivate or deletion mark, or a reinstall: never covered by the operator's
-  approval again). Checks read the stored snapshot, never the live manifest. A change of an
+  reclaim, deactivate or deletion mark, a client-wide invalidation, or a user's Install;
+  `app:install` never approves it). Checks read the stored snapshot, never the live manifest.
+- Official apps are opt-in (`installed`, `internal/authserver/operator_install.go`): a user
+  with no row does not have a global app; an app installed by address stays on its owner's.
+  Install by `id` (`Repo.Reinstall`) writes `consent_required` for no row or an `uninstalled`
+  mark and nothing for an app already installed, so an operator approval stays. `approve-app`
+  answers `authserver.app_not_installed` for an app not installed; the other routes need an
+  approved row. `install-app` is `LapsedOK`, so a read-only account can install an official app
+  by `id` and approve it; its handler answers 402 to one installing by address (a new client).
+  Install by the address of an official app the user has not installed resolves to that app:
+  preview reports no `existingId` (only an installed app is "already installed") and shows the
+  stored copy, not the live manifest, since the consent given on it approves the app against
+  that copy. Uninstalling an official app the user has no row for writes none, so an
+  `uninstalled` mark always means the user removed the app (and keeps `app:install` away). The upgrade keeps every launcher: command step `20261227000000`
+  (`migration:materialize-app-preinstalls`) turns each stored `app:preinstall` approval that
+  still covered the manifest into approved operator rows for the active users without one and
+  clears it (an unreadable app only loses its snapshot; a client-wide invalidation before the
+  boot clears it too), then `20261227000001.sql` gives every user a `consent_required` row for
+  each other global app. A user inactive at the upgrade gets a `consent_required` row, as
+  deactivation already takes approvals away. `app:install` (and the boot step) writes one
+  transaction that locks the users in id order and then the client, the order invalidation
+  uses, and installs nothing if the app changed meanwhile. Install by the address of an official app the user does not have puts it back and
+  approves it in one transaction. `app:make-global` gives an owner with no install row a
+  `consent_required` one, so the app stays on their launcher. A change of an
   approved snapshot (refresh, uninstall, `app:disconnect|delete`, reclaim, deactivate,
-  `revoke-connected-app` on its grant) runs ONE `invalidateApp`: codes, approvals, grants and
+  `revoke-connected-app` on its grant) runs ONE `invalidateApp`: codes, approvals (a client-wide
+  run turns them all into `consent_required`, so the app stays installed), grants and
   tokens in one transaction, users locked in id order, then the client. Attaching an app URL
   to a client that had none revokes nothing.
-- `app:preinstall <id> [--notifications] [--ai] | --off`: the operator's approval of a global
-  fetched app for every user with NO install row (later users too), stored on `oauth_apps`
-  as the same two sets (every required name granted, `notifications` and `ai` each only with
-  its flag and only when requested), created only by that command. `get-app-list` projects it
-  (`approvedByOperator`, `permissions`, `granted`) and writes nothing; `issue-app-code`,
-  `set-app-notifications` and `set-app-permissions` store the row (`approved_by_operator`,
-  granted permissions; `OAuthAppInstall.Covers`) under the user lock then the client share
-  lock. A permission-changing refresh or `--app-url`, and
-  a full `app:disconnect`, clear it; `--off` is prospective.
+- `app:install <id> [--notifications] [--ai]` (`InstallForUsers`): under the exclusive client
+  lock, ONE approved row (`approved_by_operator`, a fresh `approval_id`, every required name
+  granted, `notifications` and `ai` each only with its flag and only when requested) for each
+  active user not marked for deletion who has no install row (`ListUsersWithoutInstall`); the
+  insert skips a row written meanwhile. Nothing standing is stored: later users install the
+  app themselves, and a re-run reaches only users still without a row. The legacy
+  `oauth_apps.preinstall_*` columns are read only by the upgrade step above; they stay until
+  that step is removed.
 - User deletion: the mark drops the user's app notifications (`DeleteForUser`), approvals,
   codes and grants (`RevokeAllForUser`); the wipe deletes the apps the user owns (installed by
   address) through `invalidateApp` (`DeleteAppsOwnedBy`, skipping one made global or deleted
@@ -79,16 +101,16 @@ unless `ECONUMO_APPS=true` (see Configuration switches below).
   route takes only a live `session` token (`IsLiveSession`, checked before the
   disabled-server check); the five app-only routes take only an app grant's token.
 - The approval named to the SPA (its saved data is bound to it): `AppView.approval` is the
-  install's `approval_id` while `isApproved` comes from it, else `""` (an operator's approval
-  before its first code included); `issue-app-code` answers `{code, approval}` from the same
+  install's `approval_id` while `isApproved`, else `""` (`app:install` writes a real approved row,
+  so an operator's approval has its id from the start); `issue-app-code` answers `{code, approval}` from the same
   transaction; `uninstall-app` and `revoke-connected-app` answer `AppRemovalResult`
-  `{appId, approval}`, read inside the server's transaction, both `""` when nothing was
-  approved (a revoked client that is not an embedded app included).
+  `{appId, approval}`, read inside the server's transaction: `approval` is `""` when nothing was
+  approved (an official app the user never installed included), both are `""` for a revoked
+  client that is not an embedded app.
 - Optional permissions: `set-app-permissions` (`{id, permissions, permission, on}`:
   `permissions` the list the screen showed, refused as changed when it is not the
   manifest's; `permission` ONE optional name the manifest asks for, `on` its new state)
-  under the user lock then the client share lock materializes the row from an operator
-  approval if needed, keeps the `approval_id` and the tokens, and changes only that name in
+  under the user lock then the client share lock keeps the `approval_id` and the tokens, and changes only that name in
   `granted_permissions`, the others keeping their stored state. One name per call, not the
   whole optional set (part 1's `grant` body, replaced by part 2): a page holding a stale
   set could otherwise switch back on a permission withdrawn meanwhile in another tab or
@@ -605,7 +627,8 @@ a fresh answer establishes.
   saving and removes only a frame that received a non-null `saved` or saved a string, except
   the exempt withdrawing frame: online the `refused` state and a list refetch, offline the
   notice. Other frames stay, also on a return to the tab. A repair move only ends saving.
-- Under approval `""` (an operator-preinstalled app before its first code) the frame gets
+- A current server never lists an approved app under approval `""`, so this rule and the code
+  behind it are inert, kept until a follow-up removes them. Under approval `""` the frame gets
   `saved: null` and never saves; its first code is accepted against `""`, materializes the key
   (`materializeApproval`) and the named approval then stands in for `""`.
 - A drop (`noteDrop`): a pending `authorize` is answered `offline`, the right to save goes, the

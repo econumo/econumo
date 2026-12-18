@@ -38,7 +38,7 @@ func TestAllowHTTPOff_RefusesHTTPAddresses(t *testing.T) {
 		wantURLFieldError(t, "preview "+origin, err, "url")
 		_, err = a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{URL: origin, Permissions: []string{"read"}})
 		wantURLFieldError(t, "install "+origin, err, "url")
-		_, err = a.s.ApproveApp(ctx, a.user, session, model.ApproveAppRequest{ID: vo.NewId().String(), Origin: origin, Permissions: []string{"read"}})
+		_, err = approveApp(t, a.s, a.user, session, model.ApproveAppRequest{ID: vo.NewId().String(), Origin: origin, Permissions: []string{"read"}})
 		wantURLFieldError(t, "approve "+origin, err, "origin")
 		if a.f.callCount() != calls {
 			t.Errorf("%s was fetched", origin)
@@ -78,7 +78,7 @@ func TestAllowHTTPOn_InstallsEveryAddressKind(t *testing.T) {
 			t.Fatalf("%s: install %+v %v", origin, v, err)
 		}
 		id := vo.MustParseId(v.ID)
-		if _, err := a.s.ApproveApp(ctx, a.user, session, model.ApproveAppRequest{ID: v.ID, Origin: origin, Permissions: []string{"read"}}); err != nil {
+		if _, err := approveApp(t, a.s, a.user, session, model.ApproveAppRequest{ID: v.ID, Origin: origin, Permissions: []string{"read"}}); err != nil {
 			t.Errorf("%s: approve %v", origin, err)
 		}
 		if _, err := exchangeApp(a.s, id, origin, a.issue(t, id, origin)); err != nil {
@@ -246,7 +246,7 @@ func TestAllowHTTPOn_BadGrantAnswersTheGrantError(t *testing.T) {
 			return err
 		},
 		"approve": func() error {
-			_, err := a.s.ApproveApp(ctx, a.user, session, model.ApproveAppRequest{ID: vo.NewId().String(), Origin: httpPrivateOrigin, Permissions: []string{"read"}, Grant: []string{"read"}})
+			_, err := approveApp(t, a.s, a.user, session, model.ApproveAppRequest{ID: vo.NewId().String(), Origin: httpPrivateOrigin, Permissions: []string{"read"}, Grant: []string{"read"}})
 			return err
 		},
 	} {

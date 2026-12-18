@@ -161,10 +161,14 @@ meanwhile, and otherwise leaves the new session's state alone. Rows with another
 write and after a sign-in, as bytes only. After signing out and in again, an app opens offline only
 after one online open.
 
-### Cut 3: an operator-preinstalled app saves only under an approval it was opened with
+### Cut 3: an app listed without an approval id saves only under an approval it was opened with
 
-A frame created while the list shows `approval: ""` (an operator-preinstalled app before its first
-code) never saves a string and gets `saved: null` (so the client knows it may withdraw), also after
+**Inert since #645**: `app:preinstall`, whose standing approval had no id before the first code, is
+gone, and `app:install` writes approved rows with an `approval_id`. A current server never lists an
+approved app under `""`; what this cut describes (and every other mention of an empty approval in
+this spec) stays in the SPA until a follow-up removes it.
+
+A frame created while the list shows an approved app with `approval: ""` never saves a string and gets `saved: null` (so the client knows it may withdraw), also after
 its first code names an approval. Its first code is accepted against the empty grant it was opened
 with; the approval that code names then stands in for `""` in its authorization, reconnect and
 withdrawal (Cut 1); the next frame,
@@ -479,8 +483,8 @@ posted (Cut 1), never whether it was stored. `frame.init` still resolves once.
 
 - `AppManifest.Offline`, stored in the manifest copy already kept in `oauth_apps`. No migration.
 - `AppView` (`get-app-list`) has `offline` (since #635) and gains `approval: string`: the install's
-  `approval_id` while it is approved, else `""`. An operator-preinstalled app has no row before its
-  first code or a settings change, so it is `""` until the approval is materialized. `issue-app-code` therefore answers `approval` beside `code`,
+  `approval_id` while it is approved, else `""`. An app installed by the operator (`app:install`)
+  has its row, so its id, before its first code. `issue-app-code` answers `approval` beside `code`,
   from the same transaction. A code naming another approval than a non-empty one the frame was
 created with is not posted (Cut 3).
 - No new routes.

@@ -5,7 +5,7 @@ import { updateOnboarding } from '@/api/user'
 import { queryKeys } from '@/app/queryKeys'
 import { isOnboardingCompleted, userOption } from '@/features/user/queries'
 
-export type OnboardingStepKey = 'categories' | 'accounts' | 'plan' | 'notifications' | 'connect'
+export type OnboardingStepKey = 'categories' | 'accounts' | 'plan' | 'apps' | 'notifications' | 'connect'
 // `import` is no longer offered, but finish-import still answers it and saved progress keeps it
 export type StoredStepKey = OnboardingStepKey | 'import'
 // The notifications entry is written only by its own onboarding routes, never by update-onboarding.

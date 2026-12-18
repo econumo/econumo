@@ -623,8 +623,8 @@ func TestRepo_InstallLifecycle(t *testing.T) {
 	if n, err := e.r.DropClientApprovals(e.ctx, client, nil, e.now); err != nil || n != 1 {
 		t.Fatalf("DropClientApprovals = %d %v", n, err)
 	}
-	if _, err := e.r.GetInstall(e.ctx, user, client); !isNotFound(err) {
-		t.Fatalf("cleared approval: want NotFound, got %v", err)
+	if got, err := e.r.GetInstall(e.ctx, user, client); err != nil || got.State != model.AppInstallConsentRequired || got.ApprovalID != nil || got.LauncherText != "" {
+		t.Fatalf("a cleared approval stays on the launcher as consent_required, got %+v %v", got, err)
 	}
 
 	if err := e.r.SetInstallUninstalled(e.ctx, user, client, e.now); err != nil {
@@ -640,14 +640,29 @@ func TestRepo_InstallLifecycle(t *testing.T) {
 	if n, err := e.r.SetLauncherText(e.ctx, user, client, "x", e.now); err != nil || n != 0 {
 		t.Fatalf("SetLauncherText without approval = %d %v", n, err)
 	}
-	if n, err := e.r.ReinstallUninstalled(e.ctx, user, client, e.now); err != nil || n != 1 {
-		t.Fatalf("ReinstallUninstalled = %d %v", n, err)
+	if n, err := e.r.Reinstall(e.ctx, user, client, e.now); err != nil || n != 1 {
+		t.Fatalf("Reinstall = %d %v", n, err)
 	}
 	if got, err := e.r.GetInstall(e.ctx, user, client); err != nil || got.State != model.AppInstallConsentRequired || got.Approved != nil {
-		t.Fatalf("after ReinstallUninstalled: want consent_required, got %+v %v", got, err)
+		t.Fatalf("after Reinstall: want consent_required, got %+v %v", got, err)
 	}
-	if n, err := e.r.ReinstallUninstalled(e.ctx, user, client, e.now); err != nil || n != 0 {
-		t.Fatalf("ReinstallUninstalled of a row that is not uninstalled = %d %v", n, err)
+	if n, err := e.r.Reinstall(e.ctx, user, client, e.now); err != nil || n != 0 {
+		t.Fatalf("Reinstall of a row that is not uninstalled = %d %v", n, err)
+	}
+	e.approve(user, client, "https://reports.test")
+	if n, err := e.r.Reinstall(e.ctx, user, client, e.now); err != nil || n != 0 {
+		t.Fatalf("Reinstall over an approval = %d %v", n, err)
+	}
+	if got, _ := e.r.GetInstall(e.ctx, user, client); got.State != model.AppInstallApproved {
+		t.Fatalf("Reinstall must leave an approval alone: %+v", got)
+	}
+	other := vo.NewId()
+	e.f.User(fixture.User{ID: other.String(), Name: "other"})
+	if n, err := e.r.Reinstall(e.ctx, other, client, e.now); err != nil || n != 1 {
+		t.Fatalf("Reinstall of a user with no row = %d %v", n, err)
+	}
+	if got, err := e.r.GetInstall(e.ctx, other, client); err != nil || got.State != model.AppInstallConsentRequired || !got.CreatedAt.Equal(e.now) {
+		t.Fatalf("installed from no row: want consent_required, got %+v %v", got, err)
 	}
 
 	e.approve(user, client, "https://reports.test")
@@ -1224,16 +1239,15 @@ func TestRepo_ListGrantedClientIDs(t *testing.T) {
 	}
 }
 
-func TestRepo_PreinstallSetsRoundTrip(t *testing.T) {
+func TestRepo_LegacyPreinstallReadAndCleared(t *testing.T) {
 	e := newAppsEnv(t)
 	client := e.client(nil, true)
 	e.setApp(client, testApp("https://reports.test", nil, e.now), nil)
-	p := model.AppPreinstall{Origin: "https://reports.test", Requested: "notifications read", Granted: "read", At: e.now}
-	if n, err := e.r.SetAppPreinstall(e.ctx, client, p); err != nil || n != 1 {
-		t.Fatalf("SetAppPreinstall = %d %v", n, err)
-	}
+	e.db.Exec(t, e.db.Rebind(`UPDATE oauth_apps SET preinstall_origin = ?, preinstall_requested = ?, preinstall_granted = ?,
+		preinstalled_at = ? WHERE client_id = ?`), "https://reports.test", "notifications read", "read", e.now, client.String())
+	want := model.AppPreinstall{Origin: "https://reports.test", Requested: "notifications read", Granted: "read", At: e.now}
 	c, err := e.r.GetClient(e.ctx, client)
-	if err != nil || c.App.Preinstall == nil || *c.App.Preinstall != p {
+	if err != nil || c.App.Preinstall == nil || *c.App.Preinstall != want {
 		t.Fatalf("stored preinstall = %+v %v", c.App.Preinstall, err)
 	}
 	if n, err := e.r.ClearAppPreinstall(e.ctx, client); err != nil || n != 1 {
@@ -1241,6 +1255,24 @@ func TestRepo_PreinstallSetsRoundTrip(t *testing.T) {
 	}
 	if c, err := e.r.GetClient(e.ctx, client); err != nil || c.App.Preinstall != nil {
 		t.Fatalf("cleared preinstall = %+v %v", c.App.Preinstall, err)
+	}
+}
+
+func TestRepo_ListUsersWithoutInstall(t *testing.T) {
+	e := newAppsEnv(t)
+	client := e.client(nil, true)
+	e.setApp(client, testApp("https://reports.test", nil, e.now), nil)
+	without := vo.MustParseId(e.f.User(fixture.User{Email: "without@example.test"}))
+	with := vo.MustParseId(e.f.User(fixture.User{Email: "with@example.test"}))
+	e.approve(with, client, "https://reports.test")
+	inactive := vo.MustParseId(e.f.User(fixture.User{Email: "inactive@example.test"}))
+	e.db.Exec(t, e.db.Rebind(`UPDATE users SET is_active = false WHERE id = ?`), inactive.String())
+	got, err := e.r.ListUsersWithoutInstall(e.ctx, client)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(got, without.Equal) || slices.ContainsFunc(got, with.Equal) || slices.ContainsFunc(got, inactive.Equal) {
+		t.Fatalf("ListUsersWithoutInstall = %v", got)
 	}
 }
 

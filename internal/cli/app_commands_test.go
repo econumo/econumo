@@ -675,7 +675,7 @@ func TestAppUpdateRefreshAndNoAppURL(t *testing.T) {
 	}
 }
 
-func TestAppPreinstall(t *testing.T) {
+func TestAppInstall(t *testing.T) {
 	db := appDB(t, cliEnvDB(t))
 	t.Setenv("ECONUMO_APPS", "true")
 	origin, _ := serveManifest(t, "Notes")
@@ -683,62 +683,53 @@ func TestAppPreinstall(t *testing.T) {
 	id := clientID(t, stdout)
 	_, stdout, _ = runApp(t, "app:register", "Share", "https://share.example.test/cb")
 	plain := clientID(t, stdout)
+	first := createCLIUser(t, db, "first@example.test")
+	createCLIUser(t, db, "second@example.test")
 
-	if code, _, stderr := runApp(t, "app:preinstall", id, "--notifications"); code == 0 || !strings.Contains(stderr, "does not ask to send notifications") {
+	if code, _, stderr := runApp(t, "app:install", id, "--notifications"); code == 0 || !strings.Contains(stderr, "does not ask to send notifications") {
 		t.Fatalf("--notifications for a manifest that does not ask = %d %q", code, stderr)
 	}
-	if code, _, stderr := runApp(t, "app:preinstall", plain); code == 0 || !strings.Contains(stderr, "no app URL") {
+	if code, _, stderr := runApp(t, "app:install", plain); code == 0 || !strings.Contains(stderr, "no app URL") {
 		t.Fatalf("a plain client = %d %q", code, stderr)
 	}
-	if code, _, stderr := runApp(t, "app:preinstall", id, "--ai"); code == 0 || !strings.Contains(stderr, "--ai: the app's manifest does not ask to use AI") {
+	if code, _, stderr := runApp(t, "app:install", id, "--ai"); code == 0 || !strings.Contains(stderr, "--ai: the app's manifest does not ask to use AI") {
 		t.Fatalf("--ai for a manifest that does not ask = %d %q", code, stderr)
 	}
-	if code, _, stderr := runApp(t, "app:preinstall", id, "--off", "--notifications"); code != 1 || !strings.Contains(stderr, "app:preinstall") {
-		t.Fatalf("--off with --notifications = %d %q", code, stderr)
+	if code, _, stderr := runApp(t, "app:install", id, "--off"); code != 1 || !strings.Contains(stderr, "off") {
+		t.Fatalf("--off is gone = %d %q", code, stderr)
 	}
-	if code, _, stderr := runApp(t, "app:preinstall", id, "--ai", "--off"); code != 1 || !strings.Contains(stderr, "[--ai]") {
-		t.Fatalf("--ai with --off = %d %q", code, stderr)
+	code, stdout, stderr := runApp(t, "app:install", id)
+	if code != 0 || !strings.Contains(stdout, "Installed for 2 user(s): "+origin+", permissions read write import, granted read write import.") ||
+		!strings.Contains(stdout, "users created later install it themselves") || strings.Contains(stderr, "embedded apps are off") {
+		t.Fatalf("app:install = %d %q %q", code, stdout, stderr)
 	}
-	code, stdout, stderr := runApp(t, "app:preinstall", id)
-	if code != 0 || !strings.Contains(stdout, "Installed for everyone: "+origin+", permissions read write import, granted read write import.") ||
-		strings.Contains(stderr, "embedded apps are off") {
-		t.Fatalf("app:preinstall = %d %q %q", code, stdout, stderr)
+	var state string
+	var byOperator bool
+	if err := db.QueryRow(`SELECT state, approved_by_operator FROM oauth_app_installs WHERE client_id = ? AND user_id = ?`, id, first).Scan(&state, &byOperator); err != nil ||
+		state != "approved" || !byOperator {
+		t.Fatalf("install row %q %v %v", state, byOperator, err)
 	}
 	var at sql.NullString
-	if err := db.QueryRow(`SELECT preinstalled_at FROM oauth_apps WHERE client_id = ?`, id).Scan(&at); err != nil || !at.Valid {
-		t.Fatalf("preinstalled_at %v %v", at, err)
+	if err := db.QueryRow(`SELECT preinstalled_at FROM oauth_apps WHERE client_id = ?`, id).Scan(&at); err != nil || at.Valid {
+		t.Fatalf("nothing standing is stored: %v %v", at, err)
 	}
-	_, stdout, _ = runApp(t, "app:show", id)
-	if !strings.Contains(stdout, "Installed for everyone: yes (notifications not asked, AI not asked)") ||
-		!strings.Contains(stdout, "Permissions: read write import\n") {
-		t.Fatalf("app:show:\n%s", stdout)
+	if code, stdout, _ = runApp(t, "app:install", id); code != 0 || !strings.Contains(stdout, "Installed for 0 user(s)") {
+		t.Fatalf("a re-run = %d %q", code, stdout)
+	}
+	createCLIUser(t, db, "third@example.test")
+	if code, stdout, _ = runApp(t, "app:install", id); code != 0 || !strings.Contains(stdout, "Installed for 1 user(s)") {
+		t.Fatalf("a re-run after a new user = %d %q", code, stdout)
 	}
 	_, stdout, _ = runApp(t, "app:list")
-	lines := strings.Split(strings.TrimSpace(stdout), "\n")
-	if !strings.Contains(lines[0], "FOR EVERYONE") {
-		t.Fatalf("header: %q", lines[0])
+	if strings.Contains(stdout, "FOR EVERYONE") {
+		t.Fatalf("app:list:\n%s", stdout)
 	}
-	for _, l := range lines[1:] {
-		f := strings.Fields(l)
-		if f[0] == id && !strings.Contains(l, "yes (notifications not asked, AI not asked)") || f[0] == plain && !strings.Contains(l, " no ") {
-			t.Fatalf("row: %q", l)
-		}
-	}
-
-	code, stdout, _ = runApp(t, "app:preinstall", id, "--off")
-	if code != 0 || !strings.Contains(stdout, "Users who already opened it keep it") {
-		t.Fatalf("--off = %d %q", code, stdout)
-	}
-	if code, stdout, _ = runApp(t, "app:preinstall", id, "--off"); code != 0 || !strings.Contains(stdout, "was not installed for everyone") {
-		t.Fatalf("second --off = %d %q", code, stdout)
-	}
-	_, stdout, _ = runApp(t, "app:show", id)
-	if !strings.Contains(stdout, "Installed for everyone: no") {
-		t.Fatalf("app:show after --off:\n%s", stdout)
+	if _, stdout, _ = runApp(t, "app:show", id); strings.Contains(stdout, "Installed for everyone") {
+		t.Fatalf("app:show:\n%s", stdout)
 	}
 
 	t.Setenv("ECONUMO_APPS", "false")
-	if code, _, stderr := runApp(t, "app:preinstall", id); code != 0 || !strings.Contains(stderr, "embedded apps are off") {
+	if code, _, stderr := runApp(t, "app:install", id); code != 0 || !strings.Contains(stderr, "embedded apps are off") {
 		t.Fatalf("apps off = %d %q", code, stderr)
 	}
 }
@@ -785,8 +776,8 @@ func TestAppIssuers(t *testing.T) {
 	if _, stdout, _ = runApp(t, "app:show", id); !strings.Contains(stdout, "(not this server: users cannot open it)") {
 		t.Fatalf("app:show after refresh:\n%s", stdout)
 	}
-	if code, _, stderr := runApp(t, "app:preinstall", id); code == 0 || !strings.Contains(stderr, refusal) {
-		t.Fatalf("app:preinstall = %d %q", code, stderr)
+	if code, _, stderr := runApp(t, "app:install", id); code == 0 || !strings.Contains(stderr, refusal) {
+		t.Fatalf("app:install = %d %q", code, stderr)
 	}
 }
 
@@ -971,7 +962,7 @@ func TestAppCommands_RemoveNotifications(t *testing.T) {
 	}
 }
 
-func TestAppPreinstall_InvalidStoredManifestAsksForARefresh(t *testing.T) {
+func TestAppInstall_InvalidStoredManifestAsksForARefresh(t *testing.T) {
 	db := appDB(t, cliEnvDB(t))
 	t.Setenv("ECONUMO_APPS", "true")
 	origin, _ := serveManifest(t, "Notes")
@@ -980,36 +971,30 @@ func TestAppPreinstall_InvalidStoredManifestAsksForARefresh(t *testing.T) {
 	if _, err := db.Exec(`UPDATE oauth_apps SET manifest = '{"version":1,"name":"Notes","page":"/","permissions":["teleport"]}' WHERE client_id = ?`, id); err != nil {
 		t.Fatal(err)
 	}
-	code, _, stderr := runApp(t, "app:preinstall", id)
+	code, _, stderr := runApp(t, "app:install", id)
 	if code == 0 || !strings.Contains(stderr, "app:update "+id+" --refresh") {
-		t.Fatalf("app:preinstall of an invalid stored manifest = %d %q", code, stderr)
+		t.Fatalf("app:install of an invalid stored manifest = %d %q", code, stderr)
 	}
 }
 
-func TestAppPreinstall_Notifications(t *testing.T) {
+func TestAppInstall_Notifications(t *testing.T) {
 	appDB(t, cliEnvDB(t))
 	t.Setenv("ECONUMO_APPS", "true")
 	origin, _ := serveAccess(t)
 	_, stdout, _ := runApp(t, "app:register", "Alerts", "--app-url", origin)
 	id := clientID(t, stdout)
 
-	code, stdout, stderr := runApp(t, "app:preinstall", id)
-	if code != 0 || !strings.Contains(stdout, "Installed for everyone: "+origin+", permissions read write import notifications, granted read write import.") ||
+	code, stdout, stderr := runApp(t, "app:install", id)
+	if code != 0 || !strings.Contains(stdout, origin+", permissions read write import notifications, granted read write import.") ||
 		!strings.Contains(stdout, "without --notifications it may not") {
-		t.Fatalf("app:preinstall = %d %q %q", code, stdout, stderr)
+		t.Fatalf("app:install = %d %q %q", code, stdout, stderr)
 	}
-	if _, stdout, _ = runApp(t, "app:show", id); !strings.Contains(stdout, "Installed for everyone: yes (notifications withheld, AI not asked)") {
-		t.Fatalf("app:show:\n%s", stdout)
-	}
-	code, stdout, stderr = runApp(t, "app:preinstall", id, "--notifications")
+	code, stdout, stderr = runApp(t, "app:install", id, "--notifications")
 	if code != 0 || !strings.Contains(stdout, "permissions read write import notifications, granted read write import notifications.") ||
 		strings.Contains(stdout, "without --notifications") {
-		t.Fatalf("app:preinstall --notifications = %d %q %q", code, stdout, stderr)
+		t.Fatalf("app:install --notifications = %d %q %q", code, stdout, stderr)
 	}
-	if _, stdout, _ = runApp(t, "app:show", id); !strings.Contains(stdout, "Installed for everyone: yes (notifications allowed, AI not asked)") {
-		t.Fatalf("app:show:\n%s", stdout)
-	}
-	if code, _, stderr := runApp(t, "app:preinstall", id, "--notifications", "--ai"); code == 0 || !strings.Contains(stderr, "--ai: the app's manifest does not ask to use AI") {
+	if code, _, stderr := runApp(t, "app:install", id, "--notifications", "--ai"); code == 0 || !strings.Contains(stderr, "--ai: the app's manifest does not ask to use AI") {
 		t.Fatalf("--ai without ai in the manifest = %d %q", code, stderr)
 	}
 }
@@ -1028,40 +1013,60 @@ func serveAIManifest(t *testing.T) string {
 	return srv.URL
 }
 
-func TestAppPreinstall_AI(t *testing.T) {
+func TestAppInstall_AI(t *testing.T) {
 	appDB(t, cliEnvDB(t))
 	t.Setenv("ECONUMO_APPS", "true")
 	origin := serveAIManifest(t)
 	_, stdout, _ := runApp(t, "app:register", "Assistant", "--app-url", origin)
 	id := clientID(t, stdout)
 
-	if code, _, stderr := runApp(t, "app:preinstall", id, "--notifications", "--ai"); code == 0 || !strings.Contains(stderr, "--notifications: the app's manifest does not ask to send notifications") {
+	if code, _, stderr := runApp(t, "app:install", id, "--notifications", "--ai"); code == 0 || !strings.Contains(stderr, "--notifications: the app's manifest does not ask to send notifications") {
 		t.Fatalf("--notifications without notifications in the manifest = %d %q", code, stderr)
 	}
-	code, stdout, stderr := runApp(t, "app:preinstall", id)
+	code, stdout, stderr := runApp(t, "app:install", id)
 	if code != 0 || !strings.Contains(stdout, "permissions read ai, granted read.") || !strings.Contains(stdout, "The app asks to use AI; without --ai it may not.") {
-		t.Fatalf("app:preinstall = %d %q %q", code, stdout, stderr)
+		t.Fatalf("app:install = %d %q %q", code, stdout, stderr)
 	}
-	if _, stdout, _ = runApp(t, "app:show", id); !strings.Contains(stdout, "Installed for everyone: yes (notifications not asked, AI withheld)") {
-		t.Fatalf("app:show:\n%s", stdout)
-	}
-	code, stdout, stderr = runApp(t, "app:preinstall", id, "--ai")
+	code, stdout, stderr = runApp(t, "app:install", id, "--ai")
 	if code != 0 || !strings.Contains(stdout, "permissions read ai, granted read ai.") || strings.Contains(stdout, "without --ai") {
-		t.Fatalf("app:preinstall --ai = %d %q %q", code, stdout, stderr)
-	}
-	if _, stdout, _ = runApp(t, "app:show", id); !strings.Contains(stdout, "Installed for everyone: yes (notifications not asked, AI allowed)") {
-		t.Fatalf("app:show:\n%s", stdout)
+		t.Fatalf("app:install --ai = %d %q %q", code, stdout, stderr)
 	}
 }
 
-func TestPreinstallNotRequested_NamesTheFlag(t *testing.T) {
+func TestInstallNotRequested_NamesTheFlag(t *testing.T) {
 	for p, want := range map[model.Permission]string{
 		model.PermissionAI:            "--ai: ",
 		model.PermissionNotifications: "--notifications: ",
 		model.Permission("future"):    "--future: ",
 	} {
-		if got := preinstallNotRequested(p).Error(); !strings.HasPrefix(got, want) {
+		if got := installNotRequested(p).Error(); !strings.HasPrefix(got, want) {
 			t.Fatalf("%s: %q", p, got)
 		}
+	}
+}
+
+func TestMigrationMaterializeAppPreinstalls(t *testing.T) {
+	db := appDB(t, cliEnvDB(t))
+	t.Setenv("ECONUMO_APPS", "true")
+	origin, _ := serveManifest(t, "Notes")
+	_, stdout, _ := runApp(t, "app:register", "Notes", "--app-url", origin)
+	id := clientID(t, stdout)
+	user := createCLIUser(t, db, "user@example.test")
+	if _, err := db.Exec(`UPDATE oauth_apps SET preinstall_origin = ?, preinstall_requested = 'import read write',
+		preinstall_granted = 'import read write', preinstalled_at = '2026-12-10 00:00:00' WHERE client_id = ?`, origin, id); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if code, _, stderr := runApp(t, "migration:materialize-app-preinstalls"); code != 0 {
+			t.Fatalf("migration = %d %q", code, stderr)
+		}
+	}
+	var state string
+	if err := db.QueryRow(`SELECT state FROM oauth_app_installs WHERE client_id = ? AND user_id = ? AND approved_by_operator = true`, id, user).Scan(&state); err != nil || state != "approved" {
+		t.Fatalf("install %q %v", state, err)
+	}
+	var at sql.NullString
+	if err := db.QueryRow(`SELECT preinstalled_at FROM oauth_apps WHERE client_id = ?`, id).Scan(&at); err != nil || at.Valid {
+		t.Fatalf("the snapshot must be cleared: %v %v", at, err)
 	}
 }

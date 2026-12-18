@@ -1904,12 +1904,21 @@
       "categories": "Kategorien",
       "accounts": "Konten",
       "plan": "Budget & Plan",
+      "apps": "Apps",
       "notifications": "Benachrichtigungen",
       "connect": "Verbinden",
       "menu": "Menü",
       "finish": "Abschließen",
       "state_done": "erledigt",
       "state_skipped": "übersprungen"
+    },
+    "apps_step": {
+      "heading": "Apps hinzufügen",
+      "text": "Apps öffnen sich in Econumo und arbeiten mit Ihren Daten. Installieren Sie die gewünschten; sie erscheinen im Menü.",
+      "install_label": "{name} installieren",
+      "installed": "Installiert",
+      "later": "Sie können Apps jederzeit unter Einstellungen → Apps installieren oder entfernen.",
+      "continue": "Weiter"
     },
     "notifications_step": {
       "handoff_failed": "Dieser Schritt konnte nicht vorbereitet werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
@@ -3587,7 +3596,7 @@
     "page": {
       "settings": "App-Einstellungen",
       "missing": "Diese App ist nicht installiert.",
-      "uninstalled": "Sie haben diese App deinstalliert. Installieren Sie sie erneut, um sie zu öffnen.",
+      "uninstalled": "Diese App ist nicht installiert. Installieren Sie sie, um sie zu öffnen.",
       "notForServer": "Diese App funktioniert nicht mit diesem Server. Ihr Entwickler beschränkt sie auf andere Econumo-Server.",
       "install": "Installieren",
       "listFailed": "Ihre Apps konnten nicht geladen werden.",
@@ -3639,7 +3648,7 @@
         "placeholderLocal": "http://nas.local:8080",
         "existing": "Diese App ist bereits installiert.",
         "open": "Öffnen",
-        "readonly": "Mit einem schreibgeschützten Konto können keine Apps installiert werden."
+        "readonly": "Mit einem schreibgeschützten Konto können keine eigenen Apps installiert werden."
       }
     },
     "app": {

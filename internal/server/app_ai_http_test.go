@@ -116,6 +116,9 @@ func (r *aiRig) aiToken(t *testing.T, email string) string {
 	r.register(t, email, "ai-password-1")
 	session := r.login(t, email, "ai-password-1")
 	perms := append(rigPermissions(r.fetcher.writes(), false), "ai")
+	if status, out := r.json(t, "POST", "/api/v1/apps/install-app", session, map[string]any{"id": r.notes.String()}); status != 200 {
+		t.Fatalf("install-app: %d %v", status, out)
+	}
 	if status, out := r.json(t, "POST", "/api/v1/apps/approve-app", session, map[string]any{"id": r.notes.String(), "origin": rigNotes,
 		"permissions": perms, "grant": []string{"ai"}}); status != 200 {
 		t.Fatalf("approve-app: %d %v", status, out)

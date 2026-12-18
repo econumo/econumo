@@ -13,15 +13,17 @@ connection:connect-all      # link every active verified user to every other (wh
 token:purge [days]
 data:remove-salt            # decrypt legacy salted emails; run with the old salt still set
 data:import-sqlite [--force] <sqlite-path>   # copy a SQLite database into PostgreSQL
-app:register|list|show|update|make-global|rotate-secret|disconnect|delete|preinstall   # MCP OAuth clients
+app:register|list|show|update|make-global|rotate-secret|disconnect|delete|install   # MCP OAuth clients
 bridge:list|rename|delete   # import bridge connections; rename/delete with the server stopped (docs/import-bridges.md)
 icons:reassign --categories (<email>|--all) [--dry-run]   # AI re-picks category icons
 migration:*                 # idempotent boot steps, also runnable by hand
 ```
 
-`app:preinstall <id> [--notifications] [--ai]` grants each optional permission only with its
-flag and only when the manifest asks for it (else refused); `--ai` gives every user the app's
-AI without their own consent row (they can switch it off). `app:list` shows the optional
-state per permission under FOR EVERYONE (`yes (notifications allowed, AI withheld)`, or `not
-asked`). `user:change-password` is the account reclaim (see `authentication.md`). `app:register` creates a
+`app:install <id> [--notifications] [--ai]` installs and approves a global app once, for the
+active users who have no install row then; a user with a row (installed, uninstalled, owing an
+approval) keeps it, and users created later install the app themselves. It grants each
+optional permission only with its flag and only when the manifest asks for it (else refused);
+`--ai` gives those users the app's AI without their own consent (they can switch it off). It
+replaced `app:preinstall`, whose standing approval
+`migration:materialize-app-preinstalls` turns into install rows. `user:change-password` is the account reclaim (see `authentication.md`). `app:register` creates a
 global app and prints its secret once. CLI-created users never get a trial.

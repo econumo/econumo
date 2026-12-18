@@ -15,7 +15,7 @@ const ID = '0190c4c2-7a3b-7c8d-9e0f-123456789abc'
 
 const preview: AppPreviewDto = {
   origin: 'https://notes.test', name: 'Notes', description: 'Keeps notes.', logo: '', icon: 'apps', website: '',
-  permissions: ['read', 'write', 'import', 'notifications'], existingId: '',
+  permissions: ['read', 'write', 'import', 'notifications'], existingId: '', isGlobal: false,
 }
 const installed: AppDto = {
   id: ID, name: 'Notes', description: 'Keeps notes.', logo: '', icon: 'apps', origin: 'https://notes.test', page: '/', 
@@ -258,7 +258,7 @@ test('an install refusal stays on the confirmation step', async () => {
 
 test('a readonly account sees the readonly line and cannot continue', async () => {
   renderIt('readonly')
-  expect(screen.getByText("Installing apps isn't available on a read-only account.")).toBeInTheDocument()
+  expect(screen.getByText("Installing a custom app isn't available on a read-only account.")).toBeInTheDocument()
   expect(field()).toBeDisabled()
   expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled()
 })

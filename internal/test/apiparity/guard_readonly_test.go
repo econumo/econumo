@@ -61,9 +61,10 @@ func TestGuard_EveryRestrictedPostDocuments402(t *testing.T) {
 	}
 
 	public := publicPostRoutes(t)
-	// Allowlisted so a restricted owner can approve a read-scoped app,
-	// but the service still 402s a restricted caller's mcp approval.
-	allowlistedYet402 := map[string]bool{"/api/v1/authserver/approve-authorization": true}
+	// Allowlisted so a restricted owner can approve a read-scoped app, or
+	// install an official app by id, but the handler still 402s a restricted
+	// caller's mcp approval, or install by address.
+	allowlistedYet402 := map[string]bool{"/api/v1/authserver/approve-authorization": true, "/api/v1/apps/install-app": true}
 	var missing, unexpected, undocumented []string
 	for route := range registeredRoutes(t) {
 		method, path, ok := strings.Cut(route, " ")

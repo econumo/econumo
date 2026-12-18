@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"slices"
 	"strings"
@@ -56,9 +57,9 @@ type (
 	setUninstalledParams   = sqlitegen.SetOAuthAppInstallUninstalledParams
 	reinstallParams        = sqlitegen.ReinstallOAuthAppInstallParams
 	clientConsentParams    = sqlitegen.RequireClientUserOAuthAppConsentParams
+	allConsentParams       = sqlitegen.RequireClientOAuthAppConsentParams
 	userConsentParams      = sqlitegen.RequireUserOAuthAppConsentParams
 	insertOperatorParams   = sqlitegen.InsertOperatorOAuthAppInstallParams
-	setPreinstallParams    = sqlitegen.SetOAuthAppPreinstallParams
 	launcherTextParams     = sqlitegen.SetOAuthAppLauncherTextParams
 	notifySwitchesParams   = sqlitegen.SetOAuthAppNotifySwitchesParams
 	grantedPermsParams     = sqlitegen.SetOAuthAppGrantedPermissionsParams
@@ -101,12 +102,13 @@ type querier interface {
 	SetOAuthAppInstallUninstalled(ctx context.Context, db backend.DBTX, p setUninstalledParams) error
 	InsertOperatorOAuthAppInstall(ctx context.Context, db backend.DBTX, p insertOperatorParams) (int64, error)
 	ReinstallOAuthAppInstall(ctx context.Context, db backend.DBTX, p reinstallParams) (int64, error)
-	DeleteClientOAuthAppApprovals(ctx context.Context, db backend.DBTX, clientID string) (int64, error)
+	RequireClientOAuthAppConsent(ctx context.Context, db backend.DBTX, p allConsentParams) (int64, error)
 	RequireClientUserOAuthAppConsent(ctx context.Context, db backend.DBTX, p clientConsentParams) (int64, error)
 	RequireUserOAuthAppConsent(ctx context.Context, db backend.DBTX, p userConsentParams) (int64, error)
-	SetOAuthAppPreinstall(ctx context.Context, db backend.DBTX, p setPreinstallParams) (int64, error)
 	ClearOAuthAppPreinstall(ctx context.Context, db backend.DBTX, clientID string) (int64, error)
 	ListApprovedOAuthAppInstallUsers(ctx context.Context, db backend.DBTX, clientID string) ([]string, error)
+	ListUsersWithoutOAuthAppInstall(ctx context.Context, db backend.DBTX, clientID string) ([]string, error)
+	ListPreinstalledOAuthAppClientIDs(ctx context.Context, db backend.DBTX) ([]string, error)
 	SetOAuthAppLauncherText(ctx context.Context, db backend.DBTX, p launcherTextParams) (int64, error)
 	SetOAuthAppNotifySwitches(ctx context.Context, db backend.DBTX, p notifySwitchesParams) (int64, error)
 	SetOAuthAppGrantedPermissions(ctx context.Context, db backend.DBTX, p grantedPermsParams) (int64, error)
@@ -427,6 +429,14 @@ func (r *Repo) DeleteDeadGrants(ctx context.Context, cutoff time.Time) (int64, e
 }
 
 func hydrateClient(row clientRow) (*model.OAuthClient, error) {
+	c, err := decodeClient(row)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", model.ErrStoredClientUnreadable, err)
+	}
+	return c, nil
+}
+
+func decodeClient(row clientRow) (*model.OAuthClient, error) {
 	cid, err := vo.ParseId(row.ID)
 	if err != nil {
 		return nil, err
@@ -886,20 +896,12 @@ func (r *Repo) InsertOperatorInstall(ctx context.Context, in *model.OAuthAppInst
 	}
 	origin := in.Approved.Origin
 	n, err := r.q.InsertOperatorOAuthAppInstall(ctx, r.db(ctx), insertOperatorParams{
-		UserID: in.UserID.String(), ClientID: in.ClientID.String(), ApprovedOrigin: &origin,
+		ID: in.UserID.String(), ClientID: in.ClientID.String(), ApprovedOrigin: &origin,
 		RequestedPermissions: permissionSetPtr(in.Approved.Requested), GrantedPermissions: permissionSetPtr(in.Granted),
 		ApprovalID: idPtrString(in.ApprovalID), ApprovedAt: in.ApprovedAt,
 		CreatedAt: in.CreatedAt, UpdatedAt: in.UpdatedAt, NotifySendSince: in.NotifySendSince,
 	})
 	return n == 1, err
-}
-
-func (r *Repo) SetAppPreinstall(ctx context.Context, clientID vo.Id, p model.AppPreinstall) (int64, error) {
-	origin := p.Origin
-	return r.q.SetOAuthAppPreinstall(ctx, r.db(ctx), setPreinstallParams{
-		PreinstallOrigin: &origin, PreinstallRequested: permissionSetPtr(p.Requested),
-		PreinstallGranted: permissionSetPtr(p.Granted), PreinstalledAt: &p.At, ClientID: clientID.String(),
-	})
 }
 
 // ClearAppPreinstall reports how many snapshots it cleared (0 or 1).
@@ -913,16 +915,24 @@ func (r *Repo) SetInstallUninstalled(ctx context.Context, userID, clientID vo.Id
 	})
 }
 
-// ReinstallUninstalled puts an uninstalled app back as consent_required.
-func (r *Repo) ReinstallUninstalled(ctx context.Context, userID, clientID vo.Id, now time.Time) (int64, error) {
-	return r.q.ReinstallOAuthAppInstall(ctx, r.db(ctx), reinstallParams{UpdatedAt: now, UserID: userID.String(), ClientID: clientID.String()})
+// Reinstall puts an app the user has no row for, or uninstalled, onto the
+// launcher as consent_required.
+func (r *Repo) Reinstall(ctx context.Context, userID, clientID vo.Id, now time.Time) (int64, error) {
+	return r.q.ReinstallOAuthAppInstall(ctx, r.db(ctx), reinstallParams{UserID: userID.String(), ClientID: clientID.String(), CreatedAt: now, UpdatedAt: now})
 }
 
-// DropClientApprovals deletes every approval of the client, or, for one user,
-// turns theirs into consent_required so the operator's never applies again.
+// DropClientApprovals deletes the operator's approvals of the client and turns
+// the users' own into consent_required, which keeps the app on their launcher;
+// for one user, theirs becomes consent_required whoever gave it, so the
+// operator's never applies to them again.
 func (r *Repo) DropClientApprovals(ctx context.Context, clientID vo.Id, userID *vo.Id, now time.Time) (int64, error) {
 	if userID == nil {
-		return r.q.DeleteClientOAuthAppApprovals(ctx, r.db(ctx), clientID.String())
+		// A legacy app:preinstall snapshot that boot has not yet turned into
+		// rows (a CLI run against a database before the upgrade) goes too.
+		if _, err := r.q.ClearOAuthAppPreinstall(ctx, r.db(ctx), clientID.String()); err != nil {
+			return 0, err
+		}
+		return r.q.RequireClientOAuthAppConsent(ctx, r.db(ctx), allConsentParams{UpdatedAt: now, ClientID: clientID.String()})
 	}
 	return r.q.RequireClientUserOAuthAppConsent(ctx, r.db(ctx), clientConsentParams{UpdatedAt: now, ClientID: clientID.String(), UserID: userID.String()})
 }
@@ -930,6 +940,22 @@ func (r *Repo) DropClientApprovals(ctx context.Context, clientID vo.Id, userID *
 // RequireUserConsent turns every approval of the user into consent_required.
 func (r *Repo) RequireUserConsent(ctx context.Context, userID vo.Id, now time.Time) (int64, error) {
 	return r.q.RequireUserOAuthAppConsent(ctx, r.db(ctx), userConsentParams{UpdatedAt: now, UserID: userID.String()})
+}
+
+func (r *Repo) ListPreinstalledClientIDs(ctx context.Context) ([]vo.Id, error) {
+	rows, err := r.q.ListPreinstalledOAuthAppClientIDs(ctx, r.db(ctx))
+	if err != nil {
+		return nil, err
+	}
+	return parseIDs(rows)
+}
+
+func (r *Repo) ListUsersWithoutInstall(ctx context.Context, clientID vo.Id) ([]vo.Id, error) {
+	rows, err := r.q.ListUsersWithoutOAuthAppInstall(ctx, r.db(ctx), clientID.String())
+	if err != nil {
+		return nil, err
+	}
+	return parseIDs(rows)
 }
 
 func (r *Repo) ListApprovedInstallUsers(ctx context.Context, clientID vo.Id) ([]vo.Id, error) {

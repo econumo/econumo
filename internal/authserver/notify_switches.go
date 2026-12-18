@@ -41,12 +41,6 @@ func (s *Service) SetAppNotifySwitches(ctx context.Context, userID, tokenID vo.I
 		if err != nil {
 			return err
 		}
-		// The settings popup can be opened before the app's first launch.
-		if in == nil {
-			if in, err = s.materializeOperatorApproval(ctx, userID, c, nil); err != nil {
-				return err
-			}
-		}
 		if in == nil || !in.Covers(c.App.Manifest.Asks(c.App.Origin)) {
 			return appNotApproved()
 		}

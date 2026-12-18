@@ -165,7 +165,7 @@ func (a appsFixture) approveAI(t *testing.T, user, id vo.Id, origin string, gran
 	if grant {
 		r.Grant = []string{"ai"}
 	}
-	if _, err := a.s.ApproveApp(ctx, user, session, r); err != nil {
+	if _, err := approveApp(t, a.s, user, session, r); err != nil {
 		t.Fatal(err)
 	}
 }

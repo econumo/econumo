@@ -217,7 +217,7 @@ func TestListUserApps_LocalizedOrderedAndUninstalledListed(t *testing.T) {
 		t.Fatalf("order %v, want %v", ids, want)
 	}
 	n := views[1]
-	if n.Name != "Заметки" || !n.IsGlobal || !n.IsInstalled || n.IsApproved || !slices.Equal(n.Permissions, []string{"read", "write", "import"}) || len(n.Granted) != 0 || n.Origin != notesOrigin || n.Page != "/" {
+	if n.Name != "Заметки" || !n.IsGlobal || n.IsInstalled || n.IsApproved || !slices.Equal(n.Permissions, []string{"read", "write", "import"}) || len(n.Granted) != 0 || n.Origin != notesOrigin || n.Page != "/" {
 		t.Fatalf("notes %+v", n)
 	}
 	if !strings.HasPrefix(n.Logo, "data:image/png;base64,") {
@@ -370,8 +370,9 @@ func TestInstallApp_ExistingReturnedNoSecondClient(t *testing.T) {
 	if err := a.s.repo.SetInstallUninstalled(ctx, a.user, notes, time.Now()); err != nil {
 		t.Fatal(err)
 	}
+	// The consent given on the address approves the official app it resolves to.
 	v, err := a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{URL: notesOrigin, Permissions: []string{"read", "write", "import"}})
-	if err != nil || v.ID != notes.String() || !v.IsInstalled || v.IsApproved || clientCount(t, a.db) != 2 {
+	if err != nil || v.ID != notes.String() || !v.IsInstalled || !v.IsApproved || clientCount(t, a.db) != 2 {
 		t.Fatalf("%+v %v", v, err)
 	}
 }
@@ -449,7 +450,7 @@ func TestUninstallApp_GlobalRevokesOnlyThisUser(t *testing.T) {
 	other := newUser(t, a.db, fixture.User{})
 	now := a.s.clock.Now()
 	for _, u := range []vo.Id{a.user, other} {
-		if _, err := a.s.ApproveApp(ctx, u, session, approveReq(notes, notesApproval())); err != nil {
+		if _, err := approveApp(t, a.s, u, session, approveReq(notes, notesApproval())); err != nil {
 			t.Fatal(err)
 		}
 		in, err := a.s.repo.GetInstall(ctx, u, notes)
@@ -541,7 +542,7 @@ func TestUpdateUserApp_GlobalRefused(t *testing.T) {
 func TestApproveApp_StoresSnapshotAndIsIdempotent(t *testing.T) {
 	a := newAppsFixture(t)
 	notes := a.globalNotes(t)
-	v, err := a.s.ApproveApp(ctx, a.user, session, approveReq(notes, notesApproval()))
+	v, err := approveApp(t, a.s, a.user, session, approveReq(notes, notesApproval()))
 	if err != nil || !v.IsApproved || !v.IsInstalled {
 		t.Fatalf("%+v %v", v, err)
 	}
@@ -550,7 +551,7 @@ func TestApproveApp_StoresSnapshotAndIsIdempotent(t *testing.T) {
 		first.Granted != "import read write" {
 		t.Fatalf("%+v %v", first, err)
 	}
-	if _, err := a.s.ApproveApp(ctx, a.user, session, approveReq(notes, notesApproval())); err != nil {
+	if _, err := approveApp(t, a.s, a.user, session, approveReq(notes, notesApproval())); err != nil {
 		t.Fatal(err)
 	}
 	second, err := a.s.repo.GetInstall(ctx, a.user, notes)
@@ -568,7 +569,7 @@ func TestApproveApp_SnapshotMismatch(t *testing.T) {
 		{Origin: notesOrigin, Permissions: []string{"read", "write"}},
 		{Origin: calendarOrigin, Permissions: []string{"read", "write", "import"}},
 	} {
-		_, err := a.s.ApproveApp(ctx, a.user, session, approveReq(notes, r))
+		_, err := approveApp(t, a.s, a.user, session, approveReq(notes, r))
 		if !hasCode(err, errs.CodeAuthServerManifestChanged) {
 			t.Fatalf("%+v: %v", r, err)
 		}
@@ -584,12 +585,12 @@ func TestApproveApp_UninstalledGlobal(t *testing.T) {
 	if err := a.s.repo.SetInstallUninstalled(ctx, a.user, notes, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	_, err := a.s.ApproveApp(ctx, a.user, session, approveReq(notes, notesApproval()))
+	_, err := approveApp(t, a.s, a.user, session, approveReq(notes, notesApproval()))
 	if !hasCode(err, errs.CodeAuthServerAppNotInstalled) {
 		t.Fatalf("%v", err)
 	}
 	calendar := a.installCalendar(t, newUser(t, a.db, fixture.User{}))
-	_, err = a.s.ApproveApp(ctx, a.user, session, model.ApproveAppRequest{ID: calendar.String(), Origin: calendarOrigin, Permissions: []string{"read"}})
+	_, err = approveApp(t, a.s, a.user, session, model.ApproveAppRequest{ID: calendar.String(), Origin: calendarOrigin, Permissions: []string{"read"}})
 	if !hasCode(err, errs.CodeAuthServerAppNotFound) {
 		t.Fatalf("foreign: %v", err)
 	}
@@ -628,7 +629,7 @@ func TestAppWrites_RecheckSessionUnderTheLock(t *testing.T) {
 	a.creds.onLock = func(context.Context) { delete(a.creds.liveSessions, session) }
 	for name, call := range map[string]func() error{
 		"approve": func() error {
-			_, err := a.s.ApproveApp(ctx, a.user, session, model.ApproveAppRequest{ID: other.String(), Origin: "https://other.example.test", Permissions: []string{"read"}})
+			_, err := approveApp(t, a.s, a.user, session, model.ApproveAppRequest{ID: other.String(), Origin: "https://other.example.test", Permissions: []string{"read"}})
 			return err
 		},
 		"install-by-id": func() error {
@@ -695,7 +696,7 @@ func mustInstall(t *testing.T, s *Service, user, client vo.Id) *model.OAuthAppIn
 func TestApproveApp_WithheldNotificationsStillApproves(t *testing.T) {
 	a := newAppsFixture(t)
 	alerts := a.globalAlerts(t)
-	v, err := a.s.ApproveApp(ctx, a.user, session, alertsApproval(alerts, false))
+	v, err := approveApp(t, a.s, a.user, session, alertsApproval(alerts, false))
 	if err != nil || !v.IsApproved || !v.IsInstalled || !slices.Equal(v.Granted, []string{"read"}) {
 		t.Fatalf("%+v %v", v, err)
 	}
@@ -704,7 +705,7 @@ func TestApproveApp_WithheldNotificationsStillApproves(t *testing.T) {
 		first.Approved.Requested != "notifications read" {
 		t.Fatalf("stored %+v", first)
 	}
-	if _, err := a.s.ApproveApp(ctx, a.user, session, alertsApproval(alerts, false)); err != nil {
+	if _, err := approveApp(t, a.s, a.user, session, alertsApproval(alerts, false)); err != nil {
 		t.Fatal(err)
 	}
 	if again := mustInstall(t, a.s, a.user, alerts); !again.ApprovalID.Equal(*first.ApprovalID) || again.Granted.Has(model.PermissionNotifications) {
@@ -717,7 +718,7 @@ func TestApproveApp_GrantingNotifications(t *testing.T) {
 	alerts := a.globalAlerts(t)
 	a.s.clock.(*fixedClock).Advance(700 * time.Millisecond)
 	since := a.s.clock.Now().Truncate(time.Second)
-	v, err := a.s.ApproveApp(ctx, a.user, session, alertsApproval(alerts, true))
+	v, err := approveApp(t, a.s, a.user, session, alertsApproval(alerts, true))
 	if err != nil || !v.IsApproved {
 		t.Fatalf("%+v %v", v, err)
 	}
@@ -731,12 +732,12 @@ func TestApproveApp_GrantingNotifications(t *testing.T) {
 func TestApproveApp_GrantingNotificationsLaterIsANewApprovalKeepingGrants(t *testing.T) {
 	a := newAppsFixture(t)
 	alerts := a.globalAlerts(t)
-	if _, err := a.s.ApproveApp(ctx, a.user, session, alertsApproval(alerts, false)); err != nil {
+	if _, err := approveApp(t, a.s, a.user, session, alertsApproval(alerts, false)); err != nil {
 		t.Fatal(err)
 	}
 	plain := mustInstall(t, a.s, a.user, alerts)
 	grant := insertGrant(t, a.s, a.user, alerts, a.s.clock.Now(), nil)
-	v, err := a.s.ApproveApp(ctx, a.user, session, alertsApproval(alerts, true))
+	v, err := approveApp(t, a.s, a.user, session, alertsApproval(alerts, true))
 	if err != nil || !v.IsApproved {
 		t.Fatalf("%+v %v", v, err)
 	}
@@ -752,12 +753,12 @@ func TestApproveApp_GrantingNotificationsLaterIsANewApprovalKeepingGrants(t *tes
 func TestApproveApp_NewApprovalRevokesTheOldApprovalsAppGrants(t *testing.T) {
 	a := newAppsFixture(t)
 	alerts := a.globalAlerts(t)
-	if _, err := a.s.ApproveApp(ctx, a.user, session, alertsApproval(alerts, false)); err != nil {
+	if _, err := approveApp(t, a.s, a.user, session, alertsApproval(alerts, false)); err != nil {
 		t.Fatal(err)
 	}
 	old := insertAppGrant(t, a.s, a.user, alerts)
 	redirect := insertGrant(t, a.s, a.user, alerts, a.s.clock.Now(), nil)
-	if _, err := a.s.ApproveApp(ctx, a.user, session, alertsApproval(alerts, true)); err != nil {
+	if _, err := approveApp(t, a.s, a.user, session, alertsApproval(alerts, true)); err != nil {
 		t.Fatal(err)
 	}
 	if !isRevoked(t, a.s, old) {
@@ -780,11 +781,11 @@ func TestApproveApp_NewApprovalRevokesTheOldApprovalsAppGrants(t *testing.T) {
 func TestApproveApp_WithdrawingNotificationsIsANewApproval(t *testing.T) {
 	a := newAppsFixture(t)
 	alerts := a.globalAlerts(t)
-	if _, err := a.s.ApproveApp(ctx, a.user, session, alertsApproval(alerts, true)); err != nil {
+	if _, err := approveApp(t, a.s, a.user, session, alertsApproval(alerts, true)); err != nil {
 		t.Fatal(err)
 	}
 	granted := mustInstall(t, a.s, a.user, alerts)
-	v, err := a.s.ApproveApp(ctx, a.user, session, alertsApproval(alerts, false))
+	v, err := approveApp(t, a.s, a.user, session, alertsApproval(alerts, false))
 	if err != nil || !v.IsApproved {
 		t.Fatalf("%+v %v", v, err)
 	}
@@ -799,15 +800,15 @@ func TestApproveApp_GrantOfANameNotOptionalOrNotRequestedIsRefused(t *testing.T)
 	for _, grant := range [][]string{{"write"}, {"read"}, {"notifications"}, {"admin"}} {
 		req := approveReq(notes, notesApproval())
 		req.Grant = grant
-		_, err := a.s.ApproveApp(ctx, a.user, session, req)
+		_, err := approveApp(t, a.s, a.user, session, req)
 		v, ok := errs.AsValidation(err)
 		if !ok || len(v.Fields) != 1 || v.Fields[0].Key != "grant" || v.Fields[0].Code != errs.CodeInvalidChoice ||
 			v.Fields[0].Message != "The value you selected is not a valid choice." {
 			t.Fatalf("grant %v: %v", grant, err)
 		}
 	}
-	if _, err := a.s.repo.GetInstall(ctx, a.user, notes); !isNotFound(err) {
-		t.Fatalf("a refused approval wrote an install: %v", err)
+	if in, err := a.s.repo.GetInstall(ctx, a.user, notes); err != nil || in.State != model.AppInstallConsentRequired {
+		t.Fatalf("a refused approval changed the install: %+v %v", in, err)
 	}
 }
 
@@ -817,12 +818,12 @@ func TestApproveApp_StalePermissionsAreManifestChangedAndWriteNothing(t *testing
 	for _, grant := range []bool{false, true} {
 		req := alertsApproval(alerts, grant)
 		req.Permissions = []string{"read"}
-		if _, err := a.s.ApproveApp(ctx, a.user, session, req); !hasCode(err, errs.CodeAuthServerManifestChanged) {
+		if _, err := approveApp(t, a.s, a.user, session, req); !hasCode(err, errs.CodeAuthServerManifestChanged) {
 			t.Fatalf("granted %v: %v", grant, err)
 		}
 	}
-	if _, err := a.s.repo.GetInstall(ctx, a.user, alerts); !isNotFound(err) {
-		t.Fatalf("a stale approval wrote an install: %v", err)
+	if in, err := a.s.repo.GetInstall(ctx, a.user, alerts); err != nil || in.State != model.AppInstallConsentRequired {
+		t.Fatalf("a stale approval changed the install: %+v %v", in, err)
 	}
 }
 
@@ -832,7 +833,7 @@ func TestAppView_Approval(t *testing.T) {
 	if v := a.viewOf(t, a.user, notes); v.Approval != "" {
 		t.Fatalf("not installed: %+v", v)
 	}
-	if _, err := a.s.ApproveApp(ctx, a.user, session, approveReq(notes, notesApproval())); err != nil {
+	if _, err := approveApp(t, a.s, a.user, session, approveReq(notes, notesApproval())); err != nil {
 		t.Fatal(err)
 	}
 	in := mustInstall(t, a.s, a.user, notes)
@@ -845,21 +846,32 @@ func TestAppView_Approval(t *testing.T) {
 	if v := a.viewOf(t, a.user, notes); v.IsApproved || v.Approval != "" {
 		t.Fatalf("uninstalled: %+v", v)
 	}
-	pre := newAppsFixture(t)
-	operator := pre.preinstalledNotes(t, false, false)
-	if v := pre.viewOf(t, pre.user, operator); !v.IsApproved || v.Approval != "" {
-		t.Fatalf("operator-preinstalled before its first code: %+v", v)
+	if _, err := a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{ID: notes.String()}); err != nil {
+		t.Fatal(err)
+	}
+	if v := a.viewOf(t, a.user, notes); !v.IsInstalled || v.Approval != "" {
+		t.Fatalf("installed, not approved: %+v", v)
+	}
+	op := newAppsFixture(t)
+	operator := op.installedNotes(t, false, false)
+	in = mustInstall(t, op.s, op.user, operator)
+	if v := op.viewOf(t, op.user, operator); !v.ApprovedByOperator || v.Approval == "" || v.Approval != in.ApprovalID.String() {
+		t.Fatalf("installed by the operator, never opened: %+v want %s", v, in.ApprovalID)
 	}
 }
 
 func TestUninstallApp_AnswersRemovedApproval(t *testing.T) {
 	a := newAppsFixture(t)
 	notes := a.globalNotes(t)
-	if _, err := a.s.ApproveApp(ctx, a.user, session, approveReq(notes, notesApproval())); err != nil {
+	got, err := a.s.UninstallApp(ctx, a.user, session, model.AppIDRequest{ID: notes.String()})
+	if err != nil || got != (model.AppRemovalResult{AppID: notes.String()}) {
+		t.Fatalf("never installed: %+v %v", got, err)
+	}
+	if _, err := approveApp(t, a.s, a.user, session, approveReq(notes, notesApproval())); err != nil {
 		t.Fatal(err)
 	}
 	in := mustInstall(t, a.s, a.user, notes)
-	got, err := a.s.UninstallApp(ctx, a.user, session, model.AppIDRequest{ID: notes.String()})
+	got, err = a.s.UninstallApp(ctx, a.user, session, model.AppIDRequest{ID: notes.String()})
 	if err != nil || got != (model.AppRemovalResult{AppID: notes.String(), Approval: in.ApprovalID.String()}) {
 		t.Fatalf("%+v %v", got, err)
 	}
@@ -871,10 +883,11 @@ func TestUninstallApp_AnswersRemovedApproval(t *testing.T) {
 		t.Fatalf("user app: %+v %v", got, err)
 	}
 
-	pre := newAppsFixture(t)
-	operator := pre.preinstalledNotes(t, false, false)
-	got, err = pre.s.UninstallApp(ctx, pre.user, session, model.AppIDRequest{ID: operator.String()})
-	if err != nil || got != (model.AppRemovalResult{AppID: operator.String(), Approval: ""}) {
-		t.Fatalf("preinstalled never opened: %+v %v", got, err)
+	op := newAppsFixture(t)
+	operator := op.installedNotes(t, false, false)
+	in = mustInstall(t, op.s, op.user, operator)
+	got, err = op.s.UninstallApp(ctx, op.user, session, model.AppIDRequest{ID: operator.String()})
+	if err != nil || got != (model.AppRemovalResult{AppID: operator.String(), Approval: in.ApprovalID.String()}) {
+		t.Fatalf("installed by the operator, never opened: %+v %v", got, err)
 	}
 }

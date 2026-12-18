@@ -29,7 +29,7 @@ func newNotifyFixture(t *testing.T) notifyFixture {
 	t.Helper()
 	a := newAppsFixture(t)
 	alerts := a.globalAlerts(t)
-	if _, err := a.s.ApproveApp(ctx, a.user, session, alertsApproval(alerts, true)); err != nil {
+	if _, err := approveApp(t, a.s, a.user, session, alertsApproval(alerts, true)); err != nil {
 		t.Fatal(err)
 	}
 	n := notifyFixture{appsFixture: a, alerts: alerts}
@@ -218,7 +218,7 @@ func TestLockForNotify(t *testing.T) {
 		}, wantInvalidToken},
 		{"approved without notifications", func(t *testing.T, n notifyFixture) result {
 			other := newUser(t, n.db, fixture.User{})
-			if _, err := n.s.ApproveApp(ctx, other, session, alertsApproval(n.alerts, false)); err != nil {
+			if _, err := approveApp(t, n.s, other, session, alertsApproval(n.alerts, false)); err != nil {
 				t.Fatal(err)
 			}
 			_, token := n.oauthToken(t, other, n.alerts)
@@ -310,7 +310,7 @@ func TestNotifyEligibility(t *testing.T) {
 		},
 		"a snapshot without notifications": func(t *testing.T, n notifyFixture) (vo.Id, vo.Id) {
 			other := newUser(t, n.db, fixture.User{})
-			if _, err := n.s.ApproveApp(ctx, other, session, alertsApproval(n.alerts, false)); err != nil {
+			if _, err := approveApp(t, n.s, other, session, alertsApproval(n.alerts, false)); err != nil {
 				t.Fatal(err)
 			}
 			return other, n.alerts
@@ -335,7 +335,7 @@ func TestNotifyingApps(t *testing.T) {
 		t.Fatal(err)
 	}
 	setStoredManifest(t, n.s, bells.ID, func(m *model.AppManifest) { m.Icon = "notifications" })
-	if _, err := n.s.ApproveApp(ctx, n.user, session, model.ApproveAppRequest{ID: bells.ID.String(), Origin: bellsOrigin,
+	if _, err := approveApp(t, n.s, n.user, session, model.ApproveAppRequest{ID: bells.ID.String(), Origin: bellsOrigin,
 		Permissions: []string{"read", "notifications"}, Grant: []string{"notifications"}}); err != nil {
 		t.Fatal(err)
 	}

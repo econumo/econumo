@@ -61,16 +61,23 @@ type Repository interface {
 	// InsertOperatorInstall stores an approval made from the operator's only
 	// for a user with no install row; it reports whether it did.
 	InsertOperatorInstall(ctx context.Context, in *model.OAuthAppInstall) (bool, error)
-	// ReinstallUninstalled turns an uninstalled mark into consent_required.
-	ReinstallUninstalled(ctx context.Context, userID, clientID vo.Id, now time.Time) (int64, error)
-	// DropClientApprovals deletes the client's approved installs, or, when
-	// userID is set, turns that user's into consent_required; uninstalled
-	// marks stay.
+	// Reinstall writes consent_required for a user with no install row or an
+	// uninstalled mark, and leaves any other row as it is.
+	Reinstall(ctx context.Context, userID, clientID vo.Id, now time.Time) (int64, error)
+	// DropClientApprovals turns the client's approvals, only userID's when it
+	// is set, into consent_required. Uninstalled marks stay. Client-wide, it
+	// also clears a legacy app:preinstall snapshot.
 	DropClientApprovals(ctx context.Context, clientID vo.Id, userID *vo.Id, now time.Time) (int64, error)
 	// RequireUserConsent turns every approved install of the user into consent_required.
 	RequireUserConsent(ctx context.Context, userID vo.Id, now time.Time) (int64, error)
-	SetAppPreinstall(ctx context.Context, clientID vo.Id, p model.AppPreinstall) (int64, error)
+	// ClearAppPreinstall clears the legacy app:preinstall snapshot.
 	ClearAppPreinstall(ctx context.Context, clientID vo.Id) (int64, error)
+	// ListUsersWithoutInstall lists the active users, not marked for
+	// deletion, who have no install row for the client.
+	ListUsersWithoutInstall(ctx context.Context, clientID vo.Id) ([]vo.Id, error)
+	// ListPreinstalledClientIDs lists the clients holding a legacy
+	// app:preinstall snapshot, reading nothing else of them.
+	ListPreinstalledClientIDs(ctx context.Context) ([]vo.Id, error)
 	ListApprovedInstallUsers(ctx context.Context, clientID vo.Id) ([]vo.Id, error)
 	SetLauncherText(ctx context.Context, userID, clientID vo.Id, text string, now time.Time) (int64, error)
 	// SetNotifySwitches changes the switches of an approved install (0 rows

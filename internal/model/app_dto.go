@@ -346,14 +346,13 @@ type AppView struct {
 	IsGlobal         bool `json:"isGlobal"`
 	IsInstalled      bool `json:"isInstalled"`
 	IsApproved       bool `json:"isApproved"`
-	// ApprovedByOperator: the approval is the operator's (app:preinstall), not the user's.
+	// ApprovedByOperator: the approval is the operator's (app:install), not the user's.
 	ApprovedByOperator bool `json:"approvedByOperator"`
 	// NotForServer: the manifest's issuers leave this server out, so the app cannot be opened or allowed here.
 	NotForServer bool `json:"notForServer"`
 	// Offline: the app keeps its code in the browser and Econumo can reset it.
 	Offline bool `json:"offline"`
-	// Approval is the stored approval's id while IsApproved comes from it; ""
-	// otherwise, an operator's approval before its first code included.
+	// Approval is the stored approval's id while IsApproved; "" otherwise.
 	Approval string `json:"approval"`
 }
 
@@ -366,4 +365,5 @@ type AppPreviewResult struct {
 	Website     string   `json:"website"`
 	Permissions []string `json:"permissions"`
 	ExistingID  string   `json:"existingId"` // "" when the caller has no app at this origin
+	IsGlobal    bool     `json:"isGlobal"`   // the address is an official app's
 }

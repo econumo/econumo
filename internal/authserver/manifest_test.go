@@ -248,8 +248,8 @@ func TestRefreshApp_NotificationsChangeInvalidates(t *testing.T) {
 	if err != nil || !changed {
 		t.Fatalf("changed %v err %v", changed, err)
 	}
-	if _, err := n.s.repo.GetInstall(ctx, n.user, n.client); !isNotFound(err) {
-		t.Fatalf("install still there: %v", err)
+	if in, err := n.s.repo.GetInstall(ctx, n.user, n.client); err != nil || in.State != model.AppInstallConsentRequired {
+		t.Fatalf("the user's approval must turn into consent_required, keeping the app installed: %+v %v", in, err)
 	}
 	if !isRevoked(t, n.s, n.grant) {
 		t.Fatal("grant survived")

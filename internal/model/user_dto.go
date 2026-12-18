@@ -399,8 +399,8 @@ type UpdateAISuggestionsResult struct {
 
 // UpdateOnboardingRequest is the update-onboarding request body. Value is
 // "started" (nothing answered) or a comma-separated list of steps (import,
-// categories, accounts, plan, notifications, connect, and apple_wallet, which
-// clients before the connect step wrote), each at most once with an optional
+// categories, accounts, plan, apps, notifications, connect, and apple_wallet,
+// which clients before the connect step wrote), each at most once with an optional
 // "!" prefix meaning skipped ("~" pending, for notifications only).
 // "completed" is refused: completion goes through complete-onboarding. The
 // stored notifications entry is kept whatever this carries for it.
@@ -408,7 +408,7 @@ type UpdateOnboardingRequest struct {
 	Value *string `json:"value"`
 }
 
-var onboardingSteps = map[string]bool{"plan": true, "import": true, "apple_wallet": true, "connect": true, "categories": true, "accounts": true, OnboardingStepNotifications: true}
+var onboardingSteps = map[string]bool{"plan": true, "import": true, "apple_wallet": true, "connect": true, "categories": true, "accounts": true, "apps": true, OnboardingStepNotifications: true}
 
 func (r UpdateOnboardingRequest) Validate() error {
 	if r.Value == nil || *r.Value == "" {

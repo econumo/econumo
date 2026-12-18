@@ -480,6 +480,9 @@ export function AccountPage() {
                     )}
                   </DropdownMenuContent>
                 </DropdownMenu>
+              ) : !isCompact ? (
+                // keeps the kebab's column so this row's amount lines up with the others
+                <span data-testid={`actions-placeholder-${entry.transaction.id}`} className="mt-0.5 size-8 shrink-0" aria-hidden="true" />
               ) : null}
             </div>
               )}

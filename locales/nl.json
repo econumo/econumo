@@ -1904,12 +1904,21 @@
       "categories": "Categorieën",
       "accounts": "Rekeningen",
       "plan": "Budget & plan",
+      "apps": "Apps",
       "notifications": "Meldingen",
       "connect": "Koppelen",
       "menu": "Menu",
       "finish": "Afronden",
       "state_done": "klaar",
       "state_skipped": "overgeslagen"
+    },
+    "apps_step": {
+      "heading": "Apps toevoegen",
+      "text": "Apps openen binnen Econumo en werken met uw gegevens. Installeer de apps die u wilt; ze verschijnen in het menu.",
+      "install_label": "{name} installeren",
+      "installed": "Geïnstalleerd",
+      "later": "U kunt apps altijd installeren of verwijderen via Instellingen → Apps.",
+      "continue": "Doorgaan"
     },
     "notifications_step": {
       "handoff_failed": "Deze stap kon niet worden voorbereid. Controleer uw verbinding en probeer het opnieuw.",
@@ -3587,7 +3596,7 @@
     "page": {
       "settings": "App-instellingen",
       "missing": "Deze app is niet geïnstalleerd.",
-      "uninstalled": "U hebt deze app verwijderd. Installeer hem opnieuw om hem te openen.",
+      "uninstalled": "Deze app is niet geïnstalleerd. Installeer hem om hem te openen.",
       "notForServer": "Deze app werkt niet met deze server. De ontwikkelaar beperkt hem tot andere Econumo-servers.",
       "install": "Installeren",
       "listFailed": "Uw apps konden niet worden geladen.",
@@ -3639,7 +3648,7 @@
         "placeholderLocal": "http://nas.local:8080",
         "existing": "Deze app is al geïnstalleerd.",
         "open": "Openen",
-        "readonly": "Apps installeren is niet mogelijk met een alleen-lezen account."
+        "readonly": "Een eigen app installeren is niet mogelijk met een alleen-lezen account."
       }
     },
     "app": {
