@@ -429,9 +429,12 @@ pg-ensure:
 # Engine-comparison suite: runs each repo operation against BOTH sqlite and the
 # PostgreSQL at DATABASE_TEST_PGSQL_URL and asserts identical results. The pgsql
 # half SKIPS if the URL is empty/unreachable; the sqlite half still runs.
+# The other tagged tests run in test-repo-pgsql: outside this package a tagged
+# test either skips on SQLite or opens both engines itself, so ./... here only
+# repeated the SQLite suite.
 test-engines:
 	CGO_ENABLED=0 DATABASE_TEST_PGSQL_URL='$(DATABASE_TEST_PGSQL_URL)' \
-		go test -tags enginecompare ./...
+		go test -tags enginecompare -count=1 ./internal/test/enginecompare/
 
 # Run the SAME repo/unit test suite that the smoke gate runs against sqlite, but
 # against PostgreSQL: DBTEST_ENGINE=pgsql makes dbtest.New open Postgres (each
@@ -440,9 +443,27 @@ test-engines:
 # gate can't reach. Skips per-test when DATABASE_TEST_PGSQL_URL is unreachable.
 # Every test migrates a fresh schema, so internal/imports alone runs 4-9 minutes
 # on CI's PostgreSQL: the default 10m per-package timeout is too close.
+# PG_SHARD=1/4 runs every 4th package of the sorted list starting at the 1st; CI
+# runs the shards in parallel. Empty runs every package.
+PG_SHARD ?=
+
 test-repo-pgsql:
+	@pkgs=$$(CGO_ENABLED=0 go list -tags enginecompare ./internal/...) || exit 1; \
+	pkgs=$$(printf '%s\n' "$$pkgs" | grep -vE '/sqlc/gen/|/test/enginecompare$$' | sort); \
+	shard='$(PG_SHARD)'; \
+	if [ -n "$$shard" ]; then \
+		i=$${shard%%/*}; n=$${shard#*/}; \
+		if ! printf '%s\n' "$$shard" | grep -qE '^[1-9][0-9]*/[1-9][0-9]*$$' || [ "$$i" -gt "$$n" ]; then \
+			echo "test-repo-pgsql: PG_SHARD must be i/n with 1 <= i <= n, got '$$shard'" >&2; exit 2; \
+		fi; \
+		pkgs=$$(printf '%s\n' "$$pkgs" | awk -v i="$$i" -v n="$$n" '(NR-1) % n == i-1'); \
+	fi; \
+	if [ -z "$$pkgs" ]; then \
+		echo "test-repo-pgsql: no packages for PG_SHARD='$$shard'" >&2; exit 1; \
+	fi; \
+	echo "go test -tags enginecompare -count=1 -timeout 25m" $$pkgs; \
 	CGO_ENABLED=0 DBTEST_ENGINE=pgsql DATABASE_TEST_PGSQL_URL='$(DATABASE_TEST_PGSQL_URL)' \
-		go test -tags enginecompare -count=1 -timeout 25m $(shell go list ./internal/... | grep -vE '/sqlc/gen/|/test/enginecompare')
+		go test -tags enginecompare -count=1 -timeout 25m $$pkgs
 
 # Release upgrade suite: boots the newest patch of every minor line's published
 # linux binary on an empty database (SQLite, and PostgreSQL at
