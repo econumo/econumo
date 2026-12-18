@@ -951,6 +951,11 @@ navigation (single-pane vs sidebar).
       group above the fold. With no transactions today at all, the pinned rows
       still open a "today" group of their own.
 - [ ] Mobile: FAB adds a transaction; row tap opens the preview bottom sheet.
+- [ ] 📱 Preview headline on a 320 px phone: an amount in the billions (e.g.
+      +1 500 000 000,00 IDR) and its Make recurring button, or the recurring
+      glyph of a posted transaction, stay inside the sheet's side padding. The
+      amount first gets smaller; if it still does not fit, the button moves
+      under it. At 360 px and on desktop an ordinary amount looks as before.
 - [ ] Account page, desktop: hovering a transaction row shows a grip left of
       its icon, level with the icon's middle (no grip without hover, none on not-posted recurring rows,
       none while the search box has text, none on an account shared with you
