@@ -8,7 +8,7 @@ import { useOnline } from '@/hooks/useOnline'
 import { apiErrorMessage } from '@/lib/apiError'
 import { AppApproval, approvalIdentity, type AppApprovalFacts } from './AppApproval'
 import { authorityTick } from './appKeys'
-import { requestAppsRefetch, useListSettledSince } from './connectivity'
+import { requestAppsRefetch, requestFreshAnswer, useListSettledSince } from './connectivity'
 import { appRefusalOf } from './errors'
 import { appPermissions, useAppApprove } from './queries'
 
@@ -58,8 +58,12 @@ export function ApproveAppPanel({
   const listFailed = showingSentFacts && settled?.result === 'error'
 
   const refetchFacts = () => {
-    setAwaitingSince(authorityTick())
+    const tick = authorityTick()
+    setAwaitingSince(tick)
     void requestAppsRefetch(queryClient)
+    // During recovery the refetch above only marks the list stale: a request started after the
+    // tick must still follow, also after one already on the wire.
+    requestFreshAnswer(queryClient, tick)
   }
   const gone = refusal === 'not_found' || refusal === 'not_installed'
   const error = refusal && !changed && !gone ? apiErrorMessage(approve.error) : null
