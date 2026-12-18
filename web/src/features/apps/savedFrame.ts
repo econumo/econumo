@@ -453,6 +453,10 @@ export function createSavedFrame(pin: FramePin | null, opts: SavedFrameOptions):
       if (pin === null || named === '') {
         return 'refuse'
       }
+      // What no list answer can change is refused before waiting for one.
+      if (named !== approval && (approval !== '' || !pin.emptyApproval)) {
+        return 'refuse'
+      }
       if (!(await pendingRule(attempt))) {
         return 'refuse'
       }
@@ -460,7 +464,8 @@ export function createSavedFrame(pin: FramePin | null, opts: SavedFrameOptions):
         pending = named
         return 'post'
       }
-      if (approval !== '' || !pin.emptyApproval) {
+      // Again: the wait may have let another code through.
+      if (approval !== '') {
         return 'refuse'
       }
       if (keys !== null) {
@@ -469,10 +474,7 @@ export function createSavedFrame(pin: FramePin | null, opts: SavedFrameOptions):
         if (moved === 'moved') {
           ownStop = readStop(appId)?.id ?? ownStop
         }
-        if (!(await pendingRule(attempt))) {
-          return 'refuse'
-        }
-        if (moved === 'refused') {
+        if (moved === 'refused' || !(await pendingRule(attempt))) {
           return 'refuse'
         }
         if (moved === 'unavailable') {
