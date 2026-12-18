@@ -10,6 +10,7 @@ interface Queued {
   launcher: SavedLauncher
   data: string
   stillMay: () => boolean
+  settled: () => Promise<void>
   timer: ReturnType<typeof setTimeout>
 }
 
@@ -59,11 +60,12 @@ function flush(frameId: string): void {
   if (row === null) {
     return
   }
-  void putRecord(row, q.stillMay)
+  void q.settled().then(() => putRecord(row, q.stillMay))
 }
 
-// Last wins within the interval; the put itself rechecks stillMay inside its transaction.
-export function queueSave(pin: FramePin, launcher: SavedLauncher, data: string, stillMay: () => boolean): void {
+// Last wins within the interval. The put waits for `settled`, then rechecks stillMay inside its
+// transaction.
+export function queueSave(pin: FramePin, launcher: SavedLauncher, data: string, stillMay: () => boolean, settled: () => Promise<void> = () => Promise.resolve()): void {
   if (!pin.fields.offline) {
     return
   }
@@ -73,10 +75,11 @@ export function queueSave(pin: FramePin, launcher: SavedLauncher, data: string, 
     known.launcher = launcher
     known.data = data
     known.stillMay = stillMay
+    known.settled = settled
     return
   }
   const timer = setTimeout(() => flush(pin.frameId), SAVE_INTERVAL_MS)
-  queued.set(pin.frameId, { pin, launcher, data, stillMay, timer })
+  queued.set(pin.frameId, { pin, launcher, data, stillMay, settled, timer })
 }
 
 export function cancelQueuedSave(frameId: string): void {

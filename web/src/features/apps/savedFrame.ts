@@ -234,22 +234,33 @@ export function createSavedFrame(pin: FramePin | null, opts: SavedFrameOptions):
     return entry !== null && grantOf(liveFields(entry, own.approval)) === grantOf(own)
   }
 
-  function canSave(): boolean {
+  // 'pending': only a newer answer that has no results yet stands in the way.
+  function saveRight(): 'yes' | 'pending' | 'no' {
     if (!onlineManager.isOnline() || pin === null || keys === null || !mounted || writerOff || withdrawn || lock === null) {
-      return false
+      return 'no'
     }
     if (getToken() !== pin.token || deletionPending(pin.token) || !keysCurrent()) {
-      return false
+      return 'no'
     }
     // A usable row it did not get, also one the mount read finds later: saving would overwrite more than it has.
     if (!readFinished || readFailed || (deliveredNothing && usableSeen) || pin.emptyApproval) {
-      return false
+      return 'no'
     }
-    const entry = applicableEntry(lastAppliedAnswer(client), appId)
-    if (entry === null || !appOffline(entry) || grantOf(authorityOf(entryOf(entry))) !== grantOf(pin.fields)) {
-      return false
+    if (codeDrop === null || codeDrop !== dropSerial()) {
+      return 'no'
     }
-    return codeDrop !== null && codeDrop === dropSerial()
+    const s = answerState(lastAppliedAnswer(client), appId)
+    if (s.state === 'pending') {
+      return 'pending'
+    }
+    if (s.state !== 'applicable' || !appOffline(s.entry) || grantOf(authorityOf(entryOf(s.entry))) !== grantOf(pin.fields)) {
+      return 'no'
+    }
+    return 'yes'
+  }
+
+  function canSave(): boolean {
+    return saveRight() === 'yes'
   }
 
   // Waits out unpublished results until the deadline; 'absent' retires the frame, anything
@@ -341,6 +352,7 @@ export function createSavedFrame(pin: FramePin | null, opts: SavedFrameOptions):
       if (pin === null || recordKey === null) {
         return online ? null : 'gone'
       }
+      const deadline = Date.now() + DELIVERY_ALLOWANCE_MS
       if (online) {
         const s = await whenSettled(client, appId, DELIVERY_ALLOWANCE_MS)
         if (s.state !== 'applicable' || pin.emptyApproval) {
@@ -357,15 +369,16 @@ export function createSavedFrame(pin: FramePin | null, opts: SavedFrameOptions):
       if (r === 'unavailable' || r === null) {
         return miss
       }
-      const now = Date.now()
-      if (!usable(r, now)) {
-        return miss
-      }
       if (online) {
-        const entry = applicableEntry(lastAppliedAnswer(client), appId)
-        if (entry === null || !matchesEntry(r, entry)) {
+        // A newer answer may have landed during the read. Taken for a miss, its pending moment
+        // would open the app without its row and keep the frame from saving for good.
+        const s = await whenSettled(client, appId, Math.max(0, deadline - Date.now()))
+        if (s.state !== 'applicable' || !matchesEntry(r, s.entry)) {
           return null
         }
+      }
+      if (!usable(r, Date.now())) {
+        return miss
       }
       if (opts.autoReopen) {
         return null
@@ -410,12 +423,17 @@ export function createSavedFrame(pin: FramePin | null, opts: SavedFrameOptions):
     },
 
     save(data) {
-      if (pin === null || keys === null || !canSave()) {
+      // The app posts a string once, so one that meets a pending answer is queued, not dropped.
+      if (pin === null || keys === null || saveRight() === 'no') {
         return
       }
       const d = dropSerial()
       savedString = true
-      queueSave({ ...pin, keys }, opts.launcher, data, () => dropSerial() === d && canSave())
+      queueSave({ ...pin, keys }, opts.launcher, data, () => dropSerial() === d && canSave(), async () => {
+        if (saveRight() === 'pending') {
+          await whenSettled(client, appId, LOCK_DECISION_MS)
+        }
+      })
     },
 
     async withdraw() {
