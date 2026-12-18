@@ -40,8 +40,6 @@ The hero row steps through four renderings, the first that fits wins
   the debt headlines use).
 - The stacked control keeps its size and its place in the tab order (after the
   amount); only its position changes.
-- Without a control, levels 2 and 3 differ from 1 only in size: the spacer is
-  absent anyway.
 - The measured element is the hero row's wrapper. Today that row is an
   intrinsically sized flex item of the `items-center` hero column, so it gets
   `w-full` (and `justify-center` to keep short amounts centred): its width is
