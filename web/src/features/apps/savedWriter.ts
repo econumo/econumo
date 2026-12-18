@@ -50,17 +50,18 @@ function recordOf(q: Queued): SavedRecord | null {
   }
 }
 
-function flush(frameId: string): void {
-  const q = queued.get(frameId)
-  if (q === undefined) {
+// The entry stays queued while it waits, so a newer string replaces it and a drop cancels it. The
+// record is built after the wait: the awaited answer may have renewed the confirmation.
+async function flush(q: Queued): Promise<void> {
+  await q.settled()
+  if (queued.get(q.pin.frameId) !== q) {
     return
   }
-  queued.delete(frameId)
+  queued.delete(q.pin.frameId)
   const row = recordOf(q)
-  if (row === null) {
-    return
+  if (row !== null) {
+    await putRecord(row, q.stillMay)
   }
-  void q.settled().then(() => putRecord(row, q.stillMay))
 }
 
 // Last wins within the interval. The put waits for `settled`, then rechecks stillMay inside its
@@ -78,8 +79,8 @@ export function queueSave(pin: FramePin, launcher: SavedLauncher, data: string, 
     known.settled = settled
     return
   }
-  const timer = setTimeout(() => flush(pin.frameId), SAVE_INTERVAL_MS)
-  queued.set(pin.frameId, { pin, launcher, data, stillMay, settled, timer })
+  const q: Queued = { pin, launcher, data, stillMay, settled, timer: setTimeout(() => void flush(q), SAVE_INTERVAL_MS) }
+  queued.set(pin.frameId, q)
 }
 
 export function cancelQueuedSave(frameId: string): void {

@@ -243,7 +243,7 @@ export function createSavedFrame(pin: FramePin | null, opts: SavedFrameOptions):
       return 'no'
     }
     // A usable row it did not get, also one the mount read finds later: saving would overwrite more than it has.
-    if (!readFinished || readFailed || (deliveredNothing && usableSeen) || pin.emptyApproval) {
+    if (!readFinished || readFailed || (deliveredNothing && usableSeen) || pin.emptyApproval || !pin.fields.offline) {
       return 'no'
     }
     if (codeDrop === null || codeDrop !== dropSerial()) {
@@ -352,7 +352,6 @@ export function createSavedFrame(pin: FramePin | null, opts: SavedFrameOptions):
       if (pin === null || recordKey === null) {
         return online ? null : 'gone'
       }
-      const deadline = Date.now() + DELIVERY_ALLOWANCE_MS
       if (online) {
         const s = await whenSettled(client, appId, DELIVERY_ALLOWANCE_MS)
         if (s.state !== 'applicable' || pin.emptyApproval) {
@@ -372,7 +371,7 @@ export function createSavedFrame(pin: FramePin | null, opts: SavedFrameOptions):
       if (online) {
         // A newer answer may have landed during the read. Taken for a miss, its pending moment
         // would open the app without its row and keep the frame from saving for good.
-        const s = await whenSettled(client, appId, Math.max(0, deadline - Date.now()))
+        const s = await whenSettled(client, appId, LOCK_DECISION_MS)
         if (s.state !== 'applicable' || !matchesEntry(r, s.entry)) {
           return null
         }

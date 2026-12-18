@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { setToken } from '@/lib/storage'
 import { fakeLocks, installLocks, removeLocks } from '@/test/fakeLocks'
 import { authorityEpoch, authorityOf, ensureAppKeys, moveRepair, readRepair, readStop, removeStop, resetAppKeysForTests, type AuthorityFields } from './appKeys'
+import { renewConfirmations, resetAuthorityForTests } from './authority'
 import { moveDrop } from './listState'
 import type { FramePin } from './savedFrame'
 import { putRecord, readRecord, resetSavedStoreForTests, type SavedLauncher, type SavedRecord } from './savedStore'
@@ -41,6 +42,7 @@ beforeEach(async () => {
   globalThis.indexedDB = new IDBFactory()
   await resetSavedStoreForTests()
   resetAppKeysForTests()
+  resetAuthorityForTests()
   resetSessionHashForTests()
   installLocks(fakeLocks())
   tests += 1
@@ -108,6 +110,45 @@ function rowOf(pin: FramePin): SavedRecord {
     data: 'b-data', savedAt: now, confirmedAt: now, suspect: false,
   }
 }
+
+test('a write that waits: one put with the latest data and the confirmation renewed meanwhile', async () => {
+  const pin = await pinFor('a')
+  const put = vi.mocked(putRecord)
+  put.mockClear()
+  let publish = () => {}
+  const answer = new Promise<void>((r) => {
+    publish = r
+  })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  queueSave(pin, LAUNCHER, 'one', () => true, () => answer)
+  await elapse(SAVE_INTERVAL_MS + 100)
+  queueSave(pin, LAUNCHER, 'two', () => true, () => answer)
+  await elapse(SAVE_INTERVAL_MS + 100)
+  expect(put).not.toHaveBeenCalled()
+  const renewed = Date.now()
+  await renewConfirmations({ appId: 'a', approval: pin.fields.approval, token, at: renewed })
+  publish()
+  await settle()
+  expect(put).toHaveBeenCalledTimes(1)
+  expect(put.mock.calls[0][0]).toMatchObject({ data: 'two', confirmedAt: renewed })
+})
+
+test('a drop while a write waits cancels it', async () => {
+  const pin = await pinFor('a')
+  const put = vi.mocked(putRecord)
+  put.mockClear()
+  let publish = () => {}
+  const answer = new Promise<void>((r) => {
+    publish = r
+  })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  queueSave(pin, LAUNCHER, 'one', () => true, () => answer)
+  await elapse(SAVE_INTERVAL_MS + 100)
+  moveDrop()
+  publish()
+  await settle()
+  expect(put).not.toHaveBeenCalled()
+})
 
 test('a drop cancels the queued write', async () => {
   const pin = await pinFor('a')

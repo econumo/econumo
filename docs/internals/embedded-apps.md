@@ -606,7 +606,7 @@ a fresh answer establishes.
   decision; the row read again must carry the pin's origin, session, stop and repair, be
   current and within age, and online match the entry (`matchesEntry`: installed, approved, the
   same non-empty approval, origin, allowed, permissions, granted, `offline` on both). An
-  answer that lands during the read is waited for within the same 3 s: its `'pending'` moment is
+  answer that lands during the read is waited for too (at most 1.5 s): its `'pending'` moment is
   not a miss, which would also end saving for that frame. A miss
   is `saved: null` online and the offline notice offline. A stop or repair key moved while
   `init` was built sends `saved: null` online; offline the frame goes with the notice. The last
@@ -617,7 +617,8 @@ a fresh answer establishes.
   mount read finished and found no usable row it did not deliver, not opened under `""`, the
   applicable entry's grant equal to the pin's with `offline: true`, and a code posted since the
   latest drop. While the only obstacle is a `'pending'` answer the string is queued, and the
-  write waits for that answer (at most 1.5 s): the app posts a string once. `queueSave` writes at
+  write waits for that answer (at most 1.5 s), still one entry per frame; the record is built
+  after the wait, with the confirmation that answer renewed. The app posts a string once. `queueSave` writes at
   most once a second per frame, the last string wins; a drop cancels what is queued; `putRecord`
   checks again inside its transaction.
 - Withdrawal: the controller passes `save(null)` from any frame that ever posted a code,

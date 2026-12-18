@@ -428,6 +428,18 @@ describe('saving', () => {
     expect(await row()).toBeNull()
   })
 
+  test('an app with offline false that posts a string during a pending answer does not count as having saved', async () => {
+    const plain = { ...APP, offline: false }
+    await answer([plain])
+    const m = await mount(plain)
+    await init(m)
+    expect(await code(m, 'X')).toBe('posted')
+    const publish = await pendingAnswer([plain])
+    m.frame.save('x')
+    expect(m.frame.savedString).toBe(false)
+    await publish()
+  })
+
   test('a save at the moment the browser goes offline, before dropSerial moved, is refused', async () => {
     const m = await writer()
     vi.spyOn(onlineManager, 'isOnline').mockReturnValue(false)
