@@ -310,15 +310,20 @@ export function appliedResults(answer: ListAnswer): Promise<ReadonlyMap<string, 
   return applying.get(answer) ?? Promise.resolve(new Map())
 }
 
+// The client of the latest applied answer: a deletion refused before any answer was held back
+// still asks it for a fresh list, since every stop key went before the request.
+let answeringClient: QueryClient | null = null
+
 onDeletionRefused((token) => {
-  const client = deferredBy.get(token)
+  const client = deferredBy.get(token) ?? answeringClient
   deferredBy.delete(token)
-  if (client !== undefined && getToken() === token) {
+  if (client !== null && getToken() === token) {
     requestFreshAnswer(client, authorityTick())
   }
 })
 
 bindAnswerApplied((client, answer) => {
+  answeringClient = client
   applyAnswer(client, answer).catch(() => {})
 })
 
@@ -532,6 +537,7 @@ export function launcherTextHeld(appId: string): boolean {
 }
 
 export function resetAuthorityForTests(): void {
+  answeringClient = null
   held.clear()
   applicableStops.clear()
   deferredBy.clear()

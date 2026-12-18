@@ -1438,6 +1438,26 @@ describe('fix round 2', () => {
     expect(readStop('a1')).not.toBeNull()
   })
 
+  test('a deletion refused before any answer was held back still asks for the list again', async () => {
+    const c = makeClient()
+    const t = await begin(c)
+    await t.answer([APP])
+    await act(async () => {
+      await appliedResults(lastAppliedAnswer(c)!)
+    })
+    await flushAll()
+    expect(requests()).toBe(1)
+    // DeleteDataPage removed every stop key; the 400 or 429 came back at once
+    const end = beginDeletionPending(TOKEN)
+    act(() => end(false))
+    const next = await trailing(1)
+    await next.answer([APP])
+    await act(async () => {
+      await appliedResults(lastAppliedAnswer(c)!)
+    })
+    expect(readStop('a1')).not.toBeNull()
+  })
+
   test('a scheduled deletion asks for nothing', async () => {
     const c = makeClient()
     const end = beginDeletionPending(TOKEN)
