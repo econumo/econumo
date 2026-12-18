@@ -6373,6 +6373,9 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       whose address is Econumo's own shows "This app can't be opened: it uses
       Econumo's own address." and no Allow and no Uninstall (it is uninstalled
       from the row menu).
+- [ ] In a new browser profile, sign in and load an installed app's address
+      (`/apps/<id>`) directly, 10 times, each time in a new profile: the app opens
+      every time, never "The app couldn't be opened."
 - [ ] 📱 Offline, an app opened before on this device that saved its data opens from
       it, readable, with the line "Offline. Saved … ago. You can read but not change
       anything." above it; an app never opened here, or one that never saved, shows the

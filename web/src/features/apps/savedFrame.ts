@@ -8,7 +8,7 @@ import {
 } from './appKeys'
 import { applyCodeAnswer, confirmedAt, materializeApproval, onConfirmed, renewConfirmations } from './authority'
 import { requestFreshAnswer } from './connectivity'
-import { answerState, applicableEntry, lastAppliedAnswer, subscribeAnswers, whenSettled, type AnswerState, type ListAnswer } from './listAnswer'
+import { answerState, applicableEntry, lastAppliedAnswer, subscribeAnswers, whenSettled, type ListAnswer } from './listAnswer'
 import { dropSerial } from './listState'
 import { authorityOfRecord, entryOf, keysNow, matchesEntry, OFFLINE_CONFIRM_MAX_MS, recordCurrent, SAVED_MAX_AGE_MS, withinAge } from './savedEligibility'
 import { deleteRecordIf, readRecord, type RecordKey, type SavedLauncher, type SavedRecord } from './savedStore'
@@ -252,19 +252,30 @@ export function createSavedFrame(pin: FramePin | null, opts: SavedFrameOptions):
     return codeDrop !== null && codeDrop === dropSerial()
   }
 
-  // Waits out unpublished results until the deadline; 'absent' retires the frame, anything
-  // inconclusive asks for a fresh answer.
-  async function pendingRule(deadline: number): Promise<boolean> {
-    let s: AnswerState = answerState(lastAppliedAnswer(client), appId)
-    if (s.state === 'pending') {
-      s = await whenSettled(client, appId, Math.max(0, deadline - Date.now()))
-    }
+  // Waits for an answer that says something about the app, until the attempt ends. An
+  // 'inconclusive' one proves neither a right nor a loss, and is common on a first open (the open
+  // itself writes the stop key while a list is on its way): it asks once for a fresh answer, and
+  // an answer refused after that asks for the next one itself. 'absent' retires the frame.
+  async function pendingRule(attempt: CodeAttempt): Promise<boolean> {
+    let asked = false
+    const s = await whenSettled(client, appId, Math.max(0, attempt.deadline - Date.now()), (now) => {
+      if (now.state === 'applicable' || now.state === 'absent' || !attempt.stillValid()) {
+        return true
+      }
+      if (now.state === 'inconclusive' && !asked) {
+        asked = true
+        requestFreshAnswer(client, authorityTick())
+      }
+      return false
+    })
     if (s.state === 'absent') {
       opts.onRemove?.('absent')
       return false
     }
-    if (s.state !== 'applicable' || Date.now() >= deadline) {
-      requestFreshAnswer(client, authorityTick())
+    if (s.state !== 'applicable' || Date.now() >= attempt.deadline) {
+      if (!asked) {
+        requestFreshAnswer(client, authorityTick())
+      }
       return false
     }
     return true
@@ -442,7 +453,7 @@ export function createSavedFrame(pin: FramePin | null, opts: SavedFrameOptions):
       if (pin === null || named === '') {
         return 'refuse'
       }
-      if (!(await pendingRule(attempt.deadline))) {
+      if (!(await pendingRule(attempt))) {
         return 'refuse'
       }
       if (named === approval) {
@@ -458,7 +469,7 @@ export function createSavedFrame(pin: FramePin | null, opts: SavedFrameOptions):
         if (moved === 'moved') {
           ownStop = readStop(appId)?.id ?? ownStop
         }
-        if (!(await pendingRule(attempt.deadline))) {
+        if (!(await pendingRule(attempt))) {
           return 'refuse'
         }
         if (moved === 'refused') {

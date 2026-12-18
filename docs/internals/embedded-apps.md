@@ -587,7 +587,11 @@ a fresh answer establishes.
   mount (from the live entry online, the record offline) and never reads the grant; `ready`,
   `failed`, `init`, the offline `authorize` answer and `save(null)` need only it (plus the
   token, user, backend and the open app lock). Posting a code and a string save need the live
-  applicable entry and the stop key too. A first `authorize` the host refuses (not applicable,
+  applicable entry and the stop key too. A code that meets a `'pending'` or `'inconclusive'`
+  answer waits for one that is neither, until its attempt ends (15 s, or a drop), and asks once
+  for a fresh answer when inconclusive: on a first open the pin writes the stop key while a list
+  is on its way, so that list is always refused and the next one decides. A first `authorize` the
+  host refuses (the app absent or with another grant, no such answer in time,
   a refused materialization, a code no longer valid) fails the frame at once with Try again, as
   a first code that never comes does; a refused renewal keeps the frame.
 - A `launcher` text is bound to the frame's stop key id (`launcherStopId`): the pin's, or a key
