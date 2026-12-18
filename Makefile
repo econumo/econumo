@@ -442,8 +442,8 @@ test-engines:
 # repository/integration test exercises the real pgsql adapters + generated
 # pgsql queries — the code the sqlite-only smoke gate can't reach. Skips
 # per-test when DATABASE_TEST_PGSQL_URL is unreachable. The role needs CREATEDB.
-# PG_SHARD=1/4 runs every 4th package of the sorted list starting at the 1st
-# (to split the suite by hand); empty runs every package, as CI does.
+# PG_SHARD=1/2 runs every 2nd package of the sorted list starting at the 1st; CI
+# runs the shards in parallel. Empty runs every package.
 PG_SHARD ?=
 
 test-repo-pgsql:

@@ -168,11 +168,14 @@ jobs:
 
     # The whole repo/unit suite a second time, against PostgreSQL, so the pgsql
     # adapters and generated pgsql queries are exercised, not just the parity
-    # catalogue. One job: it finishes before the smoke job, so shards would add
-    # runner setup without shortening the run.
+    # catalogue. Two shards finish before the smoke job; one job would not.
     repo-pgsql:
-        name: Repo suite on PostgreSQL
+        name: Repo suite on PostgreSQL (${{ matrix.shard }}/2)
         runs-on: ubuntu-latest
+        strategy:
+            fail-fast: false
+            matrix:
+                shard: [1, 2]
         env:
             CGO_ENABLED: "0"
             # See smoke job: keep the toolchain locked to the SDK setup-go installs.
@@ -200,10 +203,10 @@ jobs:
                   cache-dependency-path: go.sum
             - name: Turn off PostgreSQL durability (throwaway database)
               run: sh .github/scripts/pg-durability-off.sh ${{ job.services.postgres.id }}
-            - name: Repo suite on PostgreSQL
+            - name: Repo suite on PostgreSQL (shard ${{ matrix.shard }}/2)
               env:
                   GOFLAGS: -v
-              run: make test-repo-pgsql
+              run: make test-repo-pgsql PG_SHARD=${{ matrix.shard }}/2
 
     # UPGRADE: upgrades databases written by the published release binaries
     # (the newest patch of every minor line, found from the tags) to this
