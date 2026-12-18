@@ -87,8 +87,12 @@ function renderView(overrides: ViewOverrides = {}) {
       />
     </QueryClientProvider>
   )
-  const result = render(tree(overrides))
-  const rerenderWith = (next: ViewOverrides) => result.rerender(tree({ ...overrides, ...next }))
+  let current = overrides
+  const result = render(tree(current))
+  const rerenderWith = (next: ViewOverrides) => {
+    current = { ...current, ...next }
+    result.rerender(tree(current))
+  }
   return { ...result, rerenderWith, onClose, onEdit, onDelete, onMakeRecurring }
 }
 
