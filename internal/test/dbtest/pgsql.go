@@ -180,12 +180,6 @@ func ensureTemplate(url string, admin *sql.DB) (string, error) {
 }
 
 func buildTemplate(ctx context.Context, url string, admin *sql.DB, files []migrations.File) (string, error) {
-	name := templatePrefix + templateFormat + "_" + migrationSetHash(files)
-	build, err := stampedName(name+"_b", time.Now())
-	if err != nil {
-		return "", err
-	}
-
 	// The advisory lock belongs to a session: lock and unlock on one pinned
 	// connection, not the pool.
 	conn, err := admin.Conn(ctx)
@@ -193,6 +187,17 @@ func buildTemplate(ctx context.Context, url string, admin *sql.DB, files []migra
 		return "", err
 	}
 	defer func() { _ = conn.Close() }()
+	// A clone keeps the template's object owners, so another role gets a
+	// template of its own.
+	var role string
+	if err := conn.QueryRowContext(ctx, `SELECT current_user`).Scan(&role); err != nil {
+		return "", err
+	}
+	name := templatePrefix + templateFormat + "_" + migrationSetHash(role, files)
+	build, err := stampedName(name+"_b", time.Now())
+	if err != nil {
+		return "", err
+	}
 	if _, err := conn.ExecContext(ctx, `SELECT pg_advisory_lock($1)`, templateLockKey); err != nil {
 		return "", fmt.Errorf("lock: %w", err)
 	}
@@ -224,18 +229,24 @@ func buildTemplate(ctx context.Context, url string, admin *sql.DB, files []migra
 	if err != nil {
 		return "", fmt.Errorf("migrate: %w", err)
 	}
+	// Configured before the rename publishes it, so a template is never seen
+	// half set up.
+	if _, err := conn.ExecContext(ctx, fmt.Sprintf(`ALTER DATABASE %q WITH ALLOW_CONNECTIONS false`, build)); err != nil {
+		return "", err
+	}
 	if _, err := conn.ExecContext(ctx, fmt.Sprintf(`ALTER DATABASE %q RENAME TO %q`, build, name)); err != nil {
 		// A process on another base database finished the same template first.
-		_, _ = conn.ExecContext(ctx, fmt.Sprintf(`DROP DATABASE IF EXISTS %q WITH (FORCE)`, build))
+		dropDatabase(ctx, conn, build)
 		if conn.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = $1)`, name).Scan(&exists) == nil && exists {
 			return name, nil
 		}
 		return "", err
 	}
-	if _, err := conn.ExecContext(ctx, fmt.Sprintf(`ALTER DATABASE %q WITH IS_TEMPLATE true ALLOW_CONNECTIONS false`, name)); err != nil {
-		return "", err
-	}
 	return name, nil
+}
+
+func dropDatabase(ctx context.Context, conn *sql.Conn, name string) {
+	_, _ = conn.ExecContext(ctx, fmt.Sprintf(`DROP DATABASE IF EXISTS %q WITH (FORCE)`, name))
 }
 
 // dropOrphans drops the test and build databases of runs killed before their
@@ -254,7 +265,7 @@ func dropOrphans(ctx context.Context, conn *sql.Conn, now time.Time) {
 	}
 	_ = rows.Close()
 	for _, name := range stale {
-		_, _ = conn.ExecContext(ctx, fmt.Sprintf(`DROP DATABASE IF EXISTS %q WITH (FORCE)`, name))
+		dropDatabase(ctx, conn, name)
 	}
 }
 
@@ -268,7 +279,7 @@ func stampedName(prefix string, now time.Time) (string, error) {
 	return prefix + strconv.FormatInt(now.Unix(), 10) + "_" + hex.EncodeToString(b[:]), nil
 }
 
-var stampedRE = regexp.MustCompile(`^(?:` + testDBPrefix + `|` + templatePrefix + `\w+_b)(\d+)_[0-9a-f]{12}$`)
+var stampedRE = regexp.MustCompile(`^(?:` + testDBPrefix + `|` + templatePrefix + `v\d+_[0-9a-f]{16}_b)(\d+)_[0-9a-f]{12}$`)
 
 func isOrphan(name string, now time.Time) bool {
 	m := stampedRE.FindStringSubmatch(name)
@@ -282,9 +293,11 @@ func isOrphan(name string, now time.Time) bool {
 	return now.Sub(time.Unix(sec, 0)) > orphanAge
 }
 
-// migrationSetHash identifies a migration set by every field the runner reads.
-func migrationSetHash(files []migrations.File) string {
+// migrationSetHash identifies a role's migration set by every field the
+// runner reads.
+func migrationSetHash(role string, files []migrations.File) string {
 	h := sha256.New()
+	fmt.Fprintf(h, "%d:%s\x00", len(role), role)
 	for _, f := range files {
 		fmt.Fprintf(h, "%d:%s\x00%d:%s\x00%d:%s\x00", len(f.Version), f.Version, len(f.SQL), f.SQL, len(f.Command), f.Command)
 	}
@@ -296,9 +309,10 @@ func withDatabase(dsn, database string) string {
 	if u, err := neturl.Parse(dsn); err == nil && (u.Scheme == "postgres" || u.Scheme == "postgresql") {
 		u.Path = "/" + database
 		u.RawPath = ""
-		// A dbname parameter would override the path.
+		// A dbname or database parameter would override the path.
 		q := u.Query()
 		q.Del("dbname")
+		q.Del("database")
 		u.RawQuery = q.Encode()
 		return u.String()
 	}
