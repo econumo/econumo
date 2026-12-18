@@ -272,6 +272,13 @@ export function DeleteDataPage() {
     // Set before sending: if this tab dies between the server's commit and the
     // response, the next 401 still clears what this browser holds.
     const ownStamp = stampDeletionCleanup()
+    // The flag speaks for the deleted session only: left for a session signed in meanwhile, its
+    // next ordinary 401 would sign that other user out as deleted.
+    const dropOwnFlag = () => {
+      if (ownStamp !== null) {
+        replaceDeletionCleanupIf(ownStamp, null)
+      }
+    }
     markInFlight()
     // The answer acts only on the session that sent the request: a sign-in
     // meanwhile (another tab) is not the one being deleted.
@@ -287,6 +294,7 @@ export function DeleteDataPage() {
     } catch (err) {
       if (isAxiosError(err) && err.response?.status === 401) {
         if (!stillThisSession()) {
+          dropOwnFlag()
           setScheduling(false)
           return
         }
@@ -342,6 +350,7 @@ export function DeleteDataPage() {
       }
     }
     if (!stillThisSession()) {
+      dropOwnFlag()
       clearInFlight()
       // this tab still holds the deleted user's lists in memory; the new session starts afresh
       window.location.assign('/')

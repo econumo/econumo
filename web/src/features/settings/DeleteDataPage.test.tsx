@@ -2696,6 +2696,8 @@ describe('the session around the schedule request', () => {
       expect(signOutGate.calls).toBe(0)
       expect(pushPass.calls).toEqual([])
       expect(localStorage.getItem(OWED_KEY)).toBeNull()
+      // the old session's flag would turn the new user's next ordinary 401 into a deletion clean-up
+      expect(localStorage.getItem(CLEANUP_KEY)).toBeNull()
       // expireSession would navigate here; finishDeletionCleanup would assign the deletion page
       expect(navigate).not.toHaveBeenCalled()
       expect(assign).not.toHaveBeenCalledWith('/login?reason=deletion-scheduled')
