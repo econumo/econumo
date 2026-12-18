@@ -58,8 +58,7 @@ func TestAppRaces_PostgreSQL(t *testing.T) {
 	if db.Engine != "postgresql" {
 		t.Skipf("the race needs real connections; engine is %q (run with DBTEST_ENGINE=pgsql)", db.Engine)
 	}
-	// search_path is a startup parameter of every connection of this pool, so
-	// more connections stay on the test's schema.
+	// Every connection of the pool opens the test's own database.
 	db.Raw.SetMaxOpenConns(12)
 	r := newAppRig(t, db)
 	ctx := context.Background()

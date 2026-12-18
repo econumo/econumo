@@ -31,6 +31,8 @@ type DB struct {
 	Raw    *sql.DB
 	TX     *backend.TxManager
 	Engine string // "sqlite" or "postgresql"
+	// DSN names the test's own PostgreSQL database; empty on SQLite.
+	DSN string
 }
 
 // Rebind converts a query written with sqlite-style '?' placeholders to the

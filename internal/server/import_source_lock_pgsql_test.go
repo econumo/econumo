@@ -6,12 +6,10 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"os"
 	"testing"
 	"time"
 
 	"github.com/econumo/econumo/internal/config"
-	"github.com/econumo/econumo/internal/infra/storage/pgsql"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/server"
 	"github.com/econumo/econumo/internal/shared/vo"
@@ -34,22 +32,6 @@ func TestCreateSource_SecondConnectWaitsForTheFirst(t *testing.T) {
 		t.Skipf("the race needs separate connections; engine is %q (run with DBTEST_ENGINE=pgsql)", db.Engine)
 	}
 	ctx := context.Background()
-	var schema string
-	if err := db.Raw.QueryRowContext(ctx, "SELECT current_schema()").Scan(&schema); err != nil {
-		t.Fatalf("read current_schema: %v", err)
-	}
-	open := func() *sql.DB {
-		raw, err := pgsql.OpenDB(os.Getenv(dbtest.PgsqlURLEnv))
-		if err != nil {
-			t.Fatalf("open pool: %v", err)
-		}
-		t.Cleanup(func() { _ = raw.Close() })
-		raw.SetMaxOpenConns(1)
-		if _, err := raw.ExecContext(ctx, fmt.Sprintf(`SET search_path TO %q`, schema)); err != nil {
-			t.Fatalf("set search_path: %v", err)
-		}
-		return raw
-	}
 	owner := fixture.New(t, db).User(fixture.User{Name: "Owner", Email: "owner@sourcelock.test"})
 
 	type caller struct {
@@ -58,7 +40,7 @@ func TestCreateSource_SecondConnectWaitsForTheFirst(t *testing.T) {
 	}
 	callers := make([]caller, 2)
 	for i := range callers {
-		raw := open()
+		raw := db.OpenPool(t)
 		cfg := config.Config{DatabaseDriver: db.Engine, CurrencyBase: "USD", RateLimitWindow: 15 * time.Minute}
 		built, err := server.BuildWithServices(cfg, raw, server.Seams{Avatars: appuser.FixedAvatarPicker(appuser.DefaultAvatar)})
 		if err != nil {
@@ -69,9 +51,9 @@ func TestCreateSource_SecondConnectWaitsForTheFirst(t *testing.T) {
 			t.Fatalf("backend pid: %v", err)
 		}
 	}
-	monitor := open()
+	monitor := db.OpenPool(t)
 
-	blocker, err := open().BeginTx(ctx, nil)
+	blocker, err := db.OpenPool(t).BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

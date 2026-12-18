@@ -8,6 +8,15 @@ The test suites and their guards. Commands are in the root `CLAUDE.md` (`make go
   through `dbtest` (the production opener), never a raw `sql.Open`. `dbtest.New(t)` picks the
   engine by `DBTEST_ENGINE`; raw SQL in tests uses `db.Rebind`, and decimals compare as
   normalized `vo.Decimal`.
+- On PostgreSQL (tag `enginecompare`) every `dbtest` test gets its own database, cloned with
+  `CREATE DATABASE ... TEMPLATE` from `econumo_tpl_<format>_<hash of the migration set>` and
+  dropped `WITH (FORCE)` at cleanup; the role in `DATABASE_TEST_PGSQL_URL` needs CREATEDB. The
+  first process to need a template builds it under an advisory lock, as `<name>_build` renamed
+  when complete, so a crashed build is never cloned; templates of older migration sets stay
+  until dropped by hand. Test databases are `econumo_t_<unix>_<random>`; ones older than six
+  hours (killed runs) are dropped by the next build check. `NewPostgresAt` migrates an empty
+  database instead. A test that needs a second session opens it with `db.OpenPool(t)`, never
+  from `DATABASE_TEST_PGSQL_URL`, which names the base database, not the test's.
 - `internal/test/apiparity/`: every registered route replayed against the real
   `server.BuildAPI` handler and diffed against goldens in `testdata/golden/`. Guards: every
   route has a scenario, counts never shrink, no orphan golden. If route files move, update

@@ -6,14 +6,11 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
-	"os"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"github.com/econumo/econumo/internal/infra/storage/pgsql"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/vo"
 	"github.com/econumo/econumo/internal/test/dbtest"
@@ -143,7 +140,7 @@ func lockDeliveryFirst(t *testing.T, e env, n *model.Notification, insert, op fu
 	go func() { done <- op(ctx) }()
 	finished := false
 	// On any early exit release op so it gives db.Raw's connection
-	// back before the schema cleanup needs it.
+	// back before the database cleanup needs it.
 	defer func() {
 		_ = held.Rollback()
 		if !finished {
@@ -191,14 +188,6 @@ func lockDeliveryFirst(t *testing.T, e env, n *model.Notification, insert, op fu
 
 func secondPool(ctx context.Context, t *testing.T, db *dbtest.DB) *sql.DB {
 	t.Helper()
-	var schema string
-	mustNoErr(t, db.Raw.QueryRowContext(ctx, "SELECT current_schema()").Scan(&schema))
-	raw, err := pgsql.OpenDB(os.Getenv(dbtest.PgsqlURLEnv))
-	mustNoErr(t, err)
-	t.Cleanup(func() { _ = raw.Close() })
-	raw.SetMaxOpenConns(1)
-	if _, err := raw.ExecContext(ctx, fmt.Sprintf(`SET search_path TO %q`, schema)); err != nil {
-		t.Fatal(err)
-	}
+	raw := db.OpenPool(t)
 	return raw
 }

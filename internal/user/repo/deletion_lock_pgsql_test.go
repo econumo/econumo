@@ -5,13 +5,10 @@ package repo_test
 import (
 	"context"
 	"database/sql"
-	"fmt"
-	"os"
 	"testing"
 	"time"
 
 	"github.com/econumo/econumo/internal/infra/storage/backend"
-	"github.com/econumo/econumo/internal/infra/storage/pgsql"
 	"github.com/econumo/econumo/internal/shared/vo"
 	"github.com/econumo/econumo/internal/test/dbtest"
 	"github.com/econumo/econumo/internal/test/fixture"
@@ -20,7 +17,7 @@ import (
 
 // secondWaits runs hold in a transaction on the test's pinned connection and,
 // while it is open, second in a transaction on a SECOND pool over the same
-// schema. It reports whether second was still blocked after 300 ms, then
+// database. It reports whether second was still blocked after 300 ms, then
 // commits the first and requires second to finish cleanly.
 func secondWaits(t *testing.T, db *dbtest.DB, hold func(ctx context.Context) error, second func(ctx context.Context, tx *backend.TxManager) error) bool {
 	t.Helper()
@@ -29,19 +26,7 @@ func secondWaits(t *testing.T, db *dbtest.DB, hold func(ctx context.Context) err
 	}
 	ctx := context.Background()
 
-	var schema string
-	if err := db.Raw.QueryRowContext(ctx, "SELECT current_schema()").Scan(&schema); err != nil {
-		t.Fatalf("read current_schema: %v", err)
-	}
-	raw2, err := pgsql.OpenDB(os.Getenv(dbtest.PgsqlURLEnv))
-	if err != nil {
-		t.Fatalf("open second pool: %v", err)
-	}
-	t.Cleanup(func() { _ = raw2.Close() })
-	raw2.SetMaxOpenConns(1)
-	if _, err := raw2.ExecContext(ctx, fmt.Sprintf(`SET search_path TO %q`, schema)); err != nil {
-		t.Fatalf("set search_path on the second pool: %v", err)
-	}
+	raw2 := db.OpenPool(t)
 	tx2 := backend.NewTxManager(raw2)
 
 	locked := make(chan struct{})

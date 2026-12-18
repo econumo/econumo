@@ -438,11 +438,12 @@ test-engines:
 
 # Run the SAME repo/unit test suite that the smoke gate runs against sqlite, but
 # against PostgreSQL: DBTEST_ENGINE=pgsql makes dbtest.New open Postgres (each
-# test in its own schema), so every repository/integration test exercises the
-# real pgsql adapters + generated pgsql queries — the code the sqlite-only smoke
-# gate can't reach. Skips per-test when DATABASE_TEST_PGSQL_URL is unreachable.
-# Every test migrates a fresh schema, so internal/imports alone runs 4-9 minutes
-# on CI's PostgreSQL: the default 10m per-package timeout is too close.
+# test in its own database, cloned from a pre-migrated template), so every
+# repository/integration test exercises the real pgsql adapters + generated
+# pgsql queries — the code the sqlite-only smoke gate can't reach. Skips
+# per-test when DATABASE_TEST_PGSQL_URL is unreachable. The role needs CREATEDB.
+# The longest packages come close to the default 10m per-package timeout on
+# CI's PostgreSQL.
 # PG_SHARD=1/4 runs every 4th package of the sorted list starting at the 1st; CI
 # runs the shards in parallel. Empty runs every package.
 PG_SHARD ?=

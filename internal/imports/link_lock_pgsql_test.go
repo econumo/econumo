@@ -6,7 +6,6 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"os"
 	"sync"
 	"testing"
 	"time"
@@ -14,7 +13,6 @@ import (
 	"github.com/econumo/econumo/internal/imports"
 	importsrepo "github.com/econumo/econumo/internal/imports/repo"
 	"github.com/econumo/econumo/internal/infra/storage/backend"
-	"github.com/econumo/econumo/internal/infra/storage/pgsql"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/vo"
@@ -42,26 +40,12 @@ func (r *parkAfterLinkWrite) UpdateLink(ctx context.Context, l *model.ImportTran
 	return nil
 }
 
-// onePool opens a one-connection pool over the test's schema: every other
+// onePool opens a one-connection pool over the test's database: every other
 // suite pins its database to one connection, so a second transaction could not
 // even begin there.
 func onePool(t *testing.T, h *harness) *sql.DB {
 	t.Helper()
-	ctx := context.Background()
-	var schema string
-	if err := h.db.Raw.QueryRowContext(ctx, "SELECT current_schema()").Scan(&schema); err != nil {
-		t.Fatalf("read current_schema: %v", err)
-	}
-	raw, err := pgsql.OpenDB(os.Getenv(dbtest.PgsqlURLEnv))
-	if err != nil {
-		t.Fatalf("open pool: %v", err)
-	}
-	t.Cleanup(func() { _ = raw.Close() })
-	raw.SetMaxOpenConns(1)
-	if _, err := raw.ExecContext(ctx, fmt.Sprintf(`SET search_path TO %q`, schema)); err != nil {
-		t.Fatalf("set search_path: %v", err)
-	}
-	return raw
+	return h.db.OpenPool(t)
 }
 
 // secondWriter is a service on its own pool, with that pool's backend pid.

@@ -4,8 +4,6 @@ package server_test
 
 import (
 	"context"
-	"fmt"
-	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -14,7 +12,6 @@ import (
 	accountrepo "github.com/econumo/econumo/internal/account/repo"
 	categoryrepo "github.com/econumo/econumo/internal/category/repo"
 	currencyrepo "github.com/econumo/econumo/internal/currency/repo"
-	"github.com/econumo/econumo/internal/infra/storage/pgsql"
 	"github.com/econumo/econumo/internal/infra/telegram"
 	"github.com/econumo/econumo/internal/model"
 	appnotification "github.com/econumo/econumo/internal/notification"
@@ -23,7 +20,6 @@ import (
 	recurringrepo "github.com/econumo/econumo/internal/recurring/repo"
 	"github.com/econumo/econumo/internal/server"
 	"github.com/econumo/econumo/internal/shared/vo"
-	"github.com/econumo/econumo/internal/test/dbtest"
 	"github.com/econumo/econumo/internal/test/fixture"
 	transactionrepo "github.com/econumo/econumo/internal/transaction/repo"
 	userrepo "github.com/econumo/econumo/internal/user/repo"
@@ -75,19 +71,7 @@ func TestNotificationDispatch_ProjectsFromOneSnapshot(t *testing.T) {
 		t.Fatalf("rows = %+v", rows)
 	}
 
-	var schema string
-	if err := e.db.Raw.QueryRowContext(ctx, "SELECT current_schema()").Scan(&schema); err != nil {
-		t.Fatal(err)
-	}
-	other, err := pgsql.OpenDB(os.Getenv(dbtest.PgsqlURLEnv))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = other.Close() })
-	other.SetMaxOpenConns(1)
-	if _, err := other.ExecContext(ctx, fmt.Sprintf(`SET search_path TO %q`, schema)); err != nil {
-		t.Fatal(err)
-	}
+	other := e.db.OpenPool(t)
 
 	accounts := accountrepo.NewRepo(e.db.Engine, e.db.TX)
 	visible := visibleAccounts{e.acct: true, savings: true}

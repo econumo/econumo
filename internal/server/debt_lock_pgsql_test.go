@@ -6,8 +6,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
-	"os"
 	"sync"
 	"testing"
 	"time"
@@ -23,7 +21,6 @@ import (
 	appdebt "github.com/econumo/econumo/internal/debt"
 	debtrepo "github.com/econumo/econumo/internal/debt/repo"
 	"github.com/econumo/econumo/internal/infra/storage/backend"
-	"github.com/econumo/econumo/internal/infra/storage/pgsql"
 	"github.com/econumo/econumo/internal/model"
 	payeerepo "github.com/econumo/econumo/internal/payee/repo"
 	"github.com/econumo/econumo/internal/server"
@@ -120,7 +117,7 @@ func newDebtLockPair(t *testing.T, tdb *dbtest.DB) *debtLockPair {
 	return p
 }
 
-// debtLockRig is two service pairs on two real connections to one schema,
+// debtLockRig is two service pairs on two real connections to one database,
 // plus a third connection that only watches pg_stat_activity. A single pool
 // would serialize the transactions and hide the race.
 type debtLockRig struct {
@@ -141,24 +138,7 @@ func newDebtLockRig(t *testing.T) *debtLockRig {
 	if db.Engine != "postgresql" {
 		t.Skipf("the race needs two real connections; engine is %q (run with DBTEST_ENGINE=pgsql)", db.Engine)
 	}
-	ctx := context.Background()
-	var schema string
-	if err := db.Raw.QueryRowContext(ctx, "SELECT current_schema()").Scan(&schema); err != nil {
-		t.Fatalf("read current_schema: %v", err)
-	}
-	open := func() *sql.DB {
-		raw, err := pgsql.OpenDB(os.Getenv(dbtest.PgsqlURLEnv))
-		if err != nil {
-			t.Fatalf("open pool: %v", err)
-		}
-		t.Cleanup(func() { _ = raw.Close() })
-		raw.SetMaxOpenConns(1)
-		if _, err := raw.ExecContext(ctx, fmt.Sprintf(`SET search_path TO %q`, schema)); err != nil {
-			t.Fatalf("set search_path: %v", err)
-		}
-		return raw
-	}
-	raw2 := open()
+	raw2 := db.OpenPool(t)
 	db2 := &dbtest.DB{Raw: raw2, TX: backend.NewTxManager(raw2), Engine: db.Engine}
 
 	f := fixture.New(t, db)
@@ -168,7 +148,7 @@ func newDebtLockRig(t *testing.T) *debtLockRig {
 	budgetID := f.Budget(fixture.Budget{UserID: owner, StartedAt: started})
 	f.BudgetAccount(budgetID, cash)
 	return &debtLockRig{
-		db: db, db2: db2, monitor: open(), one: newDebtLockPair(t, db), two: newDebtLockPair(t, db2),
+		db: db, db2: db2, monitor: db.OpenPool(t), one: newDebtLockPair(t, db), two: newDebtLockPair(t, db2),
 		owner: vo.MustParseId(owner), cash: cash, budgetID: budgetID,
 		loan: f.Category(fixture.Category{UserID: owner, Name: "Loan"}),
 		car:  f.Category(fixture.Category{UserID: owner, Name: "Car"}),

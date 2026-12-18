@@ -4,12 +4,7 @@ package backend_test
 
 import (
 	"context"
-	"fmt"
-	"os"
 	"testing"
-
-	"github.com/econumo/econumo/internal/infra/storage/pgsql"
-	"github.com/econumo/econumo/internal/test/dbtest"
 )
 
 func TestTxManager_ReadSnapshotIsolatedOnPostgres(t *testing.T) {
@@ -27,19 +22,7 @@ func TestTxManager_ReadSnapshotIsolatedOnPostgres(t *testing.T) {
 		t.Fatal("a write inside the read snapshot succeeded")
 	}
 
-	var schema string
-	if err := db.Raw.QueryRowContext(ctx, "SELECT current_schema()").Scan(&schema); err != nil {
-		t.Fatal(err)
-	}
-	other, err := pgsql.OpenDB(os.Getenv(dbtest.PgsqlURLEnv))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = other.Close() })
-	other.SetMaxOpenConns(1)
-	if _, err := other.ExecContext(ctx, fmt.Sprintf(`SET search_path TO %q`, schema)); err != nil {
-		t.Fatal(err)
-	}
+	other := db.OpenPool(t)
 
 	err = db.TX.WithReadSnapshot(ctx, func(ctx context.Context) error {
 		before := countProbe(t, ctx, db.TX.Querier(ctx))
