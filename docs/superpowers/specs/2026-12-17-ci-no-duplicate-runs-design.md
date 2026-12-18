@@ -52,20 +52,25 @@ and race tests) or opens both engines explicitly with `NewSQLite`/`NewPostgres` 
 - `pull_request` for every base branch, as now (hotfixes to `release/*` keep running).
 - `workflow_dispatch`, so a branch without a PR can still be tested by hand.
 
-A commit on a PR branch now runs once, on the PR's merge ref. Tradeoffs: a branch pushed
-without a PR gets no automatic run (open a draft PR or dispatch the workflow), and GitHub does
-not start `pull_request` runs while a PR has merge conflicts.
+A commit on a PR branch now runs once, on the PR's merge commit (the branch merged into its
+base) rather than on the bare branch head; path filters look at the whole PR diff. Tradeoffs:
+
+- a branch pushed without a PR gets no automatic run (open a draft PR or dispatch the
+  workflow; dispatch works only once the workflow with `workflow_dispatch` is on `main`);
+- GitHub does not start `pull_request` runs while a PR has merge conflicts.
 
 ### Concurrency (both test workflows)
 
 ```yaml
 concurrency:
-    group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+    group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
     cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 ```
 
-A new push to a PR cancels that PR's previous run. On `main` each commit has its own group
-(keyed by SHA, not ref), so a later merge never evicts the earlier commit's run.
+A new qualifying push to a PR cancels that PR's previous run. A `push` to `main` or a manual
+dispatch gets a group of its own (the run id), so a later merge or a dispatch at the same
+commit never cancels or replaces it. Known limit: re-running an older PR run cancels the
+newer one in the group; re-run the newest instead.
 
 ### Go workflow
 
@@ -75,25 +80,39 @@ A new push to a PR cancels that PR's previous run. On `main` each commit has its
   `./internal/test/enginecompare/` (the rest was the SQLite suite again; see above).
 - **`test-repo-pgsql` is sharded four ways** in a matrix job (`fail-fast: false`, so one
   failing shard does not hide the others). The Makefile takes `PG_SHARD=i/n` and keeps every
-  n-th package of the `go list` output starting at the i-th; empty means all packages, so a
-  local `make test` is unchanged and a new package can never fall out of every shard. A
-  malformed value, or a shard with no packages, fails the target instead of passing green.
+  n-th package of the sorted `go list -tags enginecompare ./internal/...` output (the tag, so
+  a package whose only files are tag-gated is listed) starting at the i-th; empty means all
+  packages, so a local `make test` is unchanged and a new package always lands in exactly one
+  shard. The list is built in the recipe, not in `$(shell)`: a failing `go list` fails the
+  target. The exclusions are anchored (`/sqlc/gen/`, `/test/enginecompare$`). A malformed
+  `PG_SHARD`, an out-of-range index or a shard with no packages fails the target instead of
+  passing green.
   Simulated on the measured package times, an index-modulo split over 4 shards keeps every
   shard's summed time / 3.5 (the observed package parallelism) under the slowest package
   (685 s), which is the floor; 3 shards would not (one shard ~880 s).
-- **PostgreSQL durability off** in the PostgreSQL jobs: a step runs `ALTER SYSTEM SET fsync =
-  off`, `synchronous_commit = off`, `full_page_writes = off` and `pg_reload_conf()` through
-  `docker exec` on the service container (all three are reloadable without a restart). A test
-  database is thrown away with the runner.
+- **PostgreSQL durability off** in the engine-comparison and repo-suite jobs: a step runs
+  `docker exec <service> psql -U econumo -d econumo_test -v ON_ERROR_STOP=1` with one `-c` per
+  statement (`ALTER SYSTEM` cannot run in a multi-statement string, which is one
+  transaction): `ALTER SYSTEM SET fsync = off`, `synchronous_commit = off`,
+  `full_page_writes = off`, `SELECT pg_reload_conf()`, then checks `SHOW fsync` reads `off`
+  from a new connection. All three settings reload without a restart; the database is thrown
+  away with the runner. The upgrade job keeps the defaults: it is off the critical path and
+  checks released binaries against an ordinary server.
 - Smoke stays one job: the coverage gate needs one merged profile. The Windows job (~2 min,
   in parallel) keeps running on every Go change; it is not on the critical path.
 
 Expected Go critical path: ~12–13 min (the slowest PostgreSQL shard: `internal/notification`
-plus compile), down from ~44.
+plus compile), down from ~44. This is an estimate to check on the PR's runs, not a bound.
+
+Cost: a change touching Go and the SPA now starts 8 Go jobs and 3 Web jobs at once instead of
+4 + 1 (twice that before, with the duplicate runs). Jobs queue when the organization's
+concurrent-job limit is reached; the PR run measures from creation to completion, queue
+included.
 
 ### Web workflow
 
-- vitest runs in a 3-way matrix (`vitest run --shard=i/3`, `fail-fast: false`). Lint and the
+- vitest runs in a 3-way matrix (`pnpm test --shard=i/3 --testTimeout=15000`, keeping the
+  existing timeout for load-sensitive jsdom tests; `fail-fast: false`). Lint and the
   type-check run in the first shard only. Expected: ~3–4 min, down from ~8.
 - `docs/apps/**` joins the path filters: `referenceClient.test.ts` imports
   `docs/apps/econumo-app.js` and another test reads `docs/apps/econumo-reset.html`, and a
@@ -118,6 +137,11 @@ across parallel package processes. Filed separately.
 - On this PR: each test workflow shows one run per push, event `pull_request`; a second quick
   push cancels the first run.
 - The union of the four shards' `ok` lines equals the packages of the pre-change
-  `test-repo-pgsql` step (120 `ok` + 13 `[no test files]` = 133 packages).
+  `test-repo-pgsql` step (120 `ok` + 13 `[no test files]` = 133 packages), and the `--- SKIP`
+  count is no higher than before (PostgreSQL tests really ran).
+- Locally: `PG_SHARD` values `0/4`, `5/4`, `x`, `1/0` fail; `1/4`…`4/4` together list every
+  package once.
+- `test-engines` keeps every test it still owns: the narrowed run's `--- PASS`/`--- SKIP`
+  lines for `internal/test/enginecompare` match the old log.
 - The three vitest shards together run all test files (the counts add up to the unsharded run).
 - Timings reported in the PR.
