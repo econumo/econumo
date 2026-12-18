@@ -42,22 +42,21 @@
 - [ ] **Step 1: Change `test-engines`** to `go test -tags enginecompare -count=1 ./internal/test/enginecompare/` (keep `CGO_ENABLED=0` and the URL env). Rewrite its comment in one or two lines: the rest of the tagged tests run in `test-repo-pgsql`; outside this package a tagged test either skips on SQLite or opens both engines explicitly, so running `./...` here repeated the SQLite suite.
 
 - [ ] **Step 2: Rewrite `test-repo-pgsql`** with `PG_SHARD ?=` declared above it. The recipe is one shell block:
-  1. `pkgs=$$(go list -tags enginecompare ./internal/...) || exit 1` (no `$(shell)`);
+  1. `pkgs=$$(CGO_ENABLED=0 go list -tags enginecompare ./internal/...) || exit 1` (no `$(shell)`; same build constraints as the test run);
   2. filter with `grep -vE '/sqlc/gen/|/test/enginecompare$$'`, `sort`;
   3. if `PG_SHARD` is non-empty it must match `^[1-9][0-9]*/[1-9][0-9]*$` with i ≤ n, else print `test-repo-pgsql: PG_SHARD must be i/n with 1 <= i <= n, got '<value>'` and exit 2; keep lines where `(NR-1) % n == i-1`;
   4. empty result → print `test-repo-pgsql: no packages for PG_SHARD='<value>'`, exit 1;
   5. run the existing `go test -tags enginecompare -count=1 -timeout 25m` with `DBTEST_ENGINE=pgsql` on `$$pkgs`.
   Add `PG_SHARD=1/4` usage to the comment (CI shards the suite; empty runs all).
 
-- [ ] **Step 3: Verify that bad values fail before any test runs:**
+- [ ] **Step 3: Verify through the real target with a `go` wrapper** (scratch dir outside the repo, not committed). The wrapper, first on `PATH`: for `go test ...` print `GOTEST <args>` and exit 0; for `go list -tags enginecompare ...` when `FAKE_LIST_FAIL=1`, print one package and exit 1; otherwise `exec /usr/local/go/bin/go "$@"`. With `GOTOOLCHAIN=go1.27.1`:
+  - `PG_SHARD` in `x 0/4 5/4 1/0 2/1 9999/9999`: make exits non-zero, stderr contains `PG_SHARD must be` (or `no packages for` for `9999/9999`), and no `GOTEST` line is printed.
+  - `FAKE_LIST_FAIL=1 make test-repo-pgsql`: non-zero, no `GOTEST` line.
+  - `PG_SHARD` unset: one `GOTEST` line whose package arguments, sorted, equal the baseline `CGO_ENABLED=0 go list ./internal/... | grep -vE '/sqlc/gen/|/test/enginecompare'` sorted (the pre-change list; a difference is acceptable only for a tag-only package: report it).
+  - `1/4` to `4/4`: union of the four `GOTEST` package lists = the unset list, `sort | uniq -d` empty.
+  - `make -n test-engines` shows `./internal/test/enginecompare/` only.
 
-```bash
-export PATH=/usr/local/go/bin:$PATH GOTOOLCHAIN=go1.27.1
-for s in x 0/4 5/4 1/0 2/1; do make test-repo-pgsql PG_SHARD=$s DATABASE_TEST_PGSQL_URL= >/dev/null 2>&1; echo "$s -> $?"; done
-```
-Expected: every line non-zero. Then confirm coverage by listing: copy the listing pipeline into a shell and print each shard for `1/4..4/4`; `cat` of all four sorted = the unsharded list, no duplicates (`sort | uniq -d` empty), and count = `go list -tags enginecompare ./internal/... | grep -vcE '/sqlc/gen/|/test/enginecompare$'`.
-
-- [ ] **Step 4: Smoke one real shard run quickly** with the URL empty so PG tests skip: `make test-repo-pgsql PG_SHARD=4/4 DATABASE_TEST_PGSQL_URL=` → exit 0 and `ok` lines only for that shard's packages. (Full PG runs happen in CI.)
+- [ ] **Step 4: One real shard run** with PG skipped: `make test-repo-pgsql PG_SHARD=4/4 DATABASE_TEST_PGSQL_URL=` exits 0; its lines are `ok` or `?` (no test files) for exactly that shard's packages. (PostgreSQL execution is checked in CI, Task 5.)
 
 - [ ] **Step 5: Commit** `ci: Narrow test-engines and shard the PostgreSQL repo suite`
 
@@ -73,7 +72,7 @@ Expected: every line non-zero. Then confirm coverage by listing: copy the listin
 
 - [ ] **Step 2: Jobs.**
   - `desktop-windows`, `smoke`: unchanged.
-  - `engines` (name `Engine comparison (sqlite vs PostgreSQL)`): the current regression job's env, postgres service, checkout, setup-go, then the durability step, then `make test-engines`. No `needs`.
+  - `engines` (name `Engine comparison (sqlite vs PostgreSQL)`): the current regression job's env, postgres service, checkout, setup-go, then the durability step, then `make test-engines` with `GOFLAGS: -v` (per-test lines in the log). No `needs`.
   - `repo-pgsql` (name `Repo suite on PostgreSQL (${{ matrix.shard }}/4)`): `strategy: { fail-fast: false, matrix: { shard: [1, 2, 3, 4] } }`, same env/service/setup, durability step, then `make test-repo-pgsql PG_SHARD=${{ matrix.shard }}/4` with `GOFLAGS: -v`. No `needs`.
   - `upgrade`: drop `needs: smoke`; no durability step.
   - Durability step (in `engines` and `repo-pgsql` only), named `Turn off PostgreSQL durability (throwaway database)`:
@@ -85,8 +84,8 @@ run: |
         -c "ALTER SYSTEM SET synchronous_commit = off" \
         -c "ALTER SYSTEM SET full_page_writes = off" \
         -c "SELECT pg_reload_conf()"
-    test "$(docker exec ${{ job.services.postgres.id }} psql -U econumo -d econumo_test -tAc 'SHOW fsync')" = off
 ```
+  then a bounded check (reload is asynchronous): up to 10 tries, 1 s apart, of a fresh `psql -tAc "SELECT current_setting('fsync') || current_setting('synchronous_commit') || current_setting('full_page_writes')"` until it equals `offoffoff`; fail the step after the last try.
   Comment: the settings cost per-test schema setup most of its time; reloadable without restart.
   Remove the "Runs after smoke passes" comments.
 
@@ -103,7 +102,7 @@ run: |
 
 - [ ] **Step 2: Matrix.** Job name `Lint + type-check + vitest (${{ matrix.shard }}/3)`, `strategy: { fail-fast: false, matrix: { shard: [1, 2, 3] } }`. Lint and type-check steps get `if: matrix.shard == 1`. Tests step: `pnpm test --shard=${{ matrix.shard }}/3 --testTimeout=15000` (keep the existing timeout comment).
 
-- [ ] **Step 3: Verify** actionlint clean; locally `cd web && pnpm exec vitest list --shard=1/3 --filesOnly | wc -l` (and 2/3, 3/3) sum equals `pnpm exec vitest list --filesOnly | wc -l` (if `list --filesOnly` is unsupported, skip and rely on the CI count check).
+- [ ] **Step 3: Verify** actionlint clean; locally in `web/` with `set -o pipefail`: `pnpm exec vitest list --filesOnly --shard=k/3` for k=1..3 each exits 0 and is non-empty; their sorted concatenation has no duplicates (`uniq -d` empty) and equals the sorted unsharded `vitest list --filesOnly`. If this vitest has no `list --filesOnly`, say so and leave the check to Task 5.
 
 - [ ] **Step 4: Commit** `ci: Run web tests once per PR and in three vitest shards`
 
@@ -112,6 +111,14 @@ run: |
 **Files:**
 - Modify: `docs/internals/testing.md` (append a `## CI` section)
 
-- [ ] **Step 1:** Add ≤12 lines: Go tests and Web tests run on `pull_request` and on pushes to `main` (a branch without a PR: open a draft PR or dispatch the workflow); a new PR push cancels the previous run; Go jobs: smoke (coverage gate, one job), engine comparison (`make test-engines`), repo suite on PostgreSQL in 4 shards (`make test-repo-pgsql PG_SHARD=i/4`), upgrade, Windows desktop, all in parallel; PostgreSQL jobs turn durability off; vitest runs in 3 shards; tag-gated (`enginecompare`) tests run only in the PostgreSQL repo suite and the engine comparison, so keep them under `internal/`.
+- [ ] **Step 1:** Add ≤12 lines: Go tests and Web tests run on `pull_request` and on pushes to `main` (a branch without a PR: open a draft PR or dispatch the workflow from the Actions tab); a new PR run (a push that matches the path filters) cancels that PR's previous run; Go jobs: smoke (coverage gate, one job), engine comparison (`make test-engines`), repo suite on PostgreSQL in 4 shards (`make test-repo-pgsql PG_SHARD=i/4`), upgrade, Windows desktop, all in parallel; the engine-comparison and repo-suite jobs turn PostgreSQL durability off (upgrade keeps the defaults); vitest runs in 3 shards; tag-gated (`enginecompare`) tests run only in the PostgreSQL repo suite and the engine comparison, so keep them under `internal/`.
 
 - [ ] **Step 2: Commit** `docs: Describe the CI layout in the testing internals`
+
+### Task 5: Verify on the PR's CI (done by the controller after the push, not a subagent)
+
+- [ ] Each test workflow has exactly one run per push, event `pull_request`; pushing again while it runs cancels the earlier run.
+- [ ] The four `Repo suite on PostgreSQL` shards together report `ok`/`?` for the 133 packages of the old step, and their total `--- SKIP` count is not above the old log's (PostgreSQL tests ran).
+- [ ] `Engine comparison` reports `ok` for `internal/test/enginecompare`.
+- [ ] The three vitest shards' `Test Files` counts add up to the 449 files of the unsharded run.
+- [ ] Record wall time per workflow, creation to completion, queue included, for the PR body.
