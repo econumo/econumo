@@ -624,18 +624,15 @@ it('a transfer with no recipient account still offers delete', async () => {
   expect(await screen.findByRole('menuitem', { name: 'Delete' })).toBeInTheDocument()
 })
 
+const hiddenTransfer = {
+  id: 't-hidden', author: fixtureOwner, type: 'transfer', accountId: 'a-not-visible', accountRecipientId: 'a1',
+  amount: '500', amountRecipient: '500', categoryId: null, description: '', payeeId: null, tagId: null,
+  labelIds: [], date: '2026-07-02 09:30:00',
+}
+
 it('desktop: a transfer from a hidden account has no kebab but keeps its column, so amounts stay aligned', async () => {
   mockViewport(false)
-  server.use(...coreHandlers({
-    transactions: [
-      {
-        id: 't-hidden', author: fixtureOwner, type: 'transfer', accountId: 'a-not-visible', accountRecipientId: 'a1',
-        amount: '500', amountRecipient: '500', categoryId: null, description: '', payeeId: null, tagId: null,
-        labelIds: [], date: '2026-07-02 09:30:00',
-      },
-      ...fixtureTransactions,
-    ],
-  }))
+  server.use(...coreHandlers({ transactions: [hiddenTransfer, ...fixtureTransactions] }))
   renderPage()
   await screen.findByTestId('tx-t-hidden')
   expect(screen.queryByRole('button', { name: 'actions t-hidden' })).not.toBeInTheDocument()
@@ -651,9 +648,13 @@ it('desktop: a transfer from a hidden account has no kebab but keeps its column,
 
 it('compact: rows reserve no actions column', async () => {
   mockViewport(true)
+  server.use(...coreHandlers({ transactions: [hiddenTransfer, ...fixtureTransactions] }))
   renderPage()
+  await screen.findByTestId('tx-t-hidden')
   await screen.findByTestId('tx-t1')
-  expect(screen.queryByTestId('actions-placeholder-t1')).not.toBeInTheDocument()
+  expect(document.querySelector('[data-testid^="actions-placeholder-"]')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'actions t1' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'actions t-hidden' })).not.toBeInTheDocument()
 })
 
 describe('drag to reorder', () => {
