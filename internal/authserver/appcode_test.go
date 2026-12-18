@@ -23,7 +23,7 @@ func appCodeReq(id vo.Id, origin string) model.IssueAppCodeRequest {
 func (a appsFixture) approvedNotes(t *testing.T) vo.Id {
 	t.Helper()
 	notes := a.globalNotes(t)
-	if _, err := a.s.ApproveApp(ctx, a.user, session, approveReq(notes, notesApproval())); err != nil {
+	if _, err := approveApp(t, a.s, a.user, session, approveReq(notes, notesApproval())); err != nil {
 		t.Fatal(err)
 	}
 	return notes
@@ -275,7 +275,7 @@ func TestExchange_RefusesCodeAfterReapproval(t *testing.T) {
 	if _, err := a.s.repo.DropClientApprovals(ctx, notes, &a.user, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.s.ApproveApp(ctx, a.user, session, approveReq(notes, notesApproval())); err != nil {
+	if _, err := approveApp(t, a.s, a.user, session, approveReq(notes, notesApproval())); err != nil {
 		t.Fatal(err)
 	}
 	_, err := exchangeApp(a.s, notes, notesOrigin, old)

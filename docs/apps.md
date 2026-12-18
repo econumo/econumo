@@ -299,7 +299,7 @@ instance (or a few) can say so in its manifest:
 An Econumo whose own origin (`ECONUMO_URL`) is not in the list refuses the app cleanly:
 preview, install, approval and sign-in answer "This app isn't available on this server."
 (`authserver.app_not_for_server`), and the operator's `app:register --app-url`,
-`app:update --app-url` and `app:preinstall` refuse it too. An Econumo with the OAuth
+`app:update --app-url` and `app:install` refuse it too. An Econumo with the OAuth
 server off counts as not listed. When a refreshed manifest drops an instance that already
 has the app, the app stays in its users' lists but cannot be opened or approved there: the
 page shows "This app doesn't work with this server.", its tokens get the frozen 401, the
@@ -599,8 +599,8 @@ model; the request has no model field. The app needs no AI account of its own.
 `ai` is optional: it starts switched on on the approval screen, under the
 row "Use AI with your data" and its hint "It will be able to send your data, including
 amounts and transaction descriptions, to the AI provider.", and the user can switch it on or
-off at any time in the app's settings popup. The operator can grant it for everyone with
-`app:preinstall <id> --ai` (see [Installing](#installing)).
+off at any time in the app's settings popup. The operator can grant it when installing the app
+for users with `app:install <id> --ai` (see [Installing](#installing)).
 
 Econumo's own AI features send the provider only an allowlist of names and types, never
 amounts, dates or descriptions. That allowlist does not apply to what an app sends: the app
@@ -762,23 +762,23 @@ operator can register apps before turning them on.
 
 - **Official apps**, by the operator:
   `econumo app:register "Savings goals" --app-url https://goals.example.com` (add
-  `--confidential` for a client secret, printed once). Every user sees the app and approves
-  it before first use. The address is trusted, so a private or loopback address works,
+  `--confidential` for a client secret, printed once). Each user installs it (Getting
+  started's Apps step, or Settings > Apps > Available apps) and approves it before first use. The address is trusted, so a private or loopback address works,
   which is how you develop locally (see [Developing locally](#developing-locally)).
   `econumo app:update <id> --refresh` fetches the manifest at once.
-- **Installed for everyone**, by the operator: `econumo app:preinstall <id>` approves an
-  official app for every user, so it opens with no approval screen, for users created later
-  too. It grants every required permission the manifest lists. Add `--notifications` to
+- **Installed for the current users**, by the operator: `econumo app:install <id>` installs
+  and approves an official app, once, for every user who does not have it yet, so it is in
+  their menu and opens with no approval screen. Users created later install it themselves;
+  run the command again to install it for them too. A user who already has the app, uninstalled
+  it or must approve it again keeps that as it is. It grants every required permission the manifest lists. Add `--notifications` to
   grant `notifications` too (refused when the manifest does not list it); without it the app
   opens but may not notify. Add `--ai` to grant `ai` the same way (refused when the
   manifest does not list it; without it the command prints "The app asks to use AI; without
   --ai it may not."): every user then gets the app's AI without seeing the AI row of the
   approval screen, so use it only for an app you would allow for everyone. Each user can
-  still switch `notifications` and `ai` on or off in the app's settings popup. A user who uninstalled the app, or revoked it, keeps that choice and
-  approves again on the next install. A change of the app's address or permissions ends it
-  until you run the command again. `app:preinstall <id> --off` stops it
-  for users who have not opened the app yet; users who did keep it (`app:disconnect` revokes
-  them).
+  still switch `notifications` and `ai` on or off in the app's settings popup. A change of
+  the app's address or permissions keeps it installed and asks each user to approve it
+  again; running the command again does not approve it for them.
 - **By address**, by a user: Settings > Apps > Install a custom app, with the app's https
   address. Off by default (`ECONUMO_APPS_USER_INSTALL=true` turns it on) and needs a public
   address; at most 50 installed apps per user. The user approves in the same popup, after the

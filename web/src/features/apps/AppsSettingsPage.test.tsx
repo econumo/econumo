@@ -198,16 +198,22 @@ test('Install is disabled offline', async () => {
   expect(screen.getByRole('button', { name: 'Install' })).toBeDisabled()
 })
 
-test('a read-only user sees Install disabled with the read-only hint', async () => {
+test('a read-only user may install an official app, not a custom one', async () => {
   const client = renderPage()
   act(() => {
     client.setQueryData(queryKeys.user, { id: 'u1', accessLevel: 'readonly', accessUntil: '', options: [] })
   })
   await screen.findByText('Available apps')
-  expect(screen.getByRole('button', { name: 'Install' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Install' })).toBeEnabled()
   expect(screen.getByRole('button', { name: 'Install a custom app' })).toBeDisabled()
-  // one hint for both ways in
-  expect(screen.getAllByText("Installing apps isn't available on a read-only account.")).toHaveLength(1)
+  expect(screen.getAllByText("Installing a custom app isn't available on a read-only account.")).toHaveLength(1)
+})
+
+test('an official app that may not open on this server is not offered', async () => {
+  vi.mocked(getAppList).mockResolvedValue([{ ...offer, notForServer: true }])
+  renderPage()
+  expect(await screen.findByText('No apps are installed.')).toBeInTheDocument()
+  expect(screen.queryByText('Available apps')).not.toBeInTheDocument()
 })
 
 test('no installed apps shows the empty line', async () => {

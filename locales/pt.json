@@ -1904,12 +1904,21 @@
       "categories": "Categorias",
       "accounts": "Contas",
       "plan": "Orçamento e plano",
+      "apps": "Aplicações",
       "notifications": "Notificações",
       "connect": "Ligar",
       "menu": "Menu",
       "finish": "Concluir",
       "state_done": "concluído",
       "state_skipped": "ignorado"
+    },
+    "apps_step": {
+      "heading": "Adicione aplicações",
+      "text": "As aplicações abrem dentro do Econumo e trabalham com os seus dados. Instale as que quiser; aparecem no menu.",
+      "install_label": "Instalar {name}",
+      "installed": "Instalada",
+      "later": "Pode instalar ou remover aplicações a qualquer momento em Definições → Aplicações.",
+      "continue": "Continuar"
     },
     "notifications_step": {
       "handoff_failed": "Não foi possível preparar este passo. Verifique a sua ligação e tente novamente.",
@@ -3587,7 +3596,7 @@
     "page": {
       "settings": "Definições da aplicação",
       "missing": "Esta aplicação não está instalada.",
-      "uninstalled": "Desinstalou esta aplicação. Instale-a novamente para a abrir.",
+      "uninstalled": "Esta aplicação não está instalada. Instale-a para a abrir.",
       "notForServer": "Esta aplicação não funciona com este servidor. O seu programador limita-a a outros servidores Econumo.",
       "install": "Instalar",
       "listFailed": "Não foi possível carregar as suas aplicações.",
@@ -3638,7 +3647,7 @@
         "placeholderLocal": "http://nas.local:8080",
         "existing": "Esta aplicação já está instalada.",
         "open": "Abrir",
-        "readonly": "Não é possível instalar aplicações numa conta só de leitura."
+        "readonly": "Não é possível instalar aplicações personalizadas numa conta só de leitura."
       }
     },
     "app": {

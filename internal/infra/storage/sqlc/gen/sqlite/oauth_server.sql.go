@@ -53,6 +53,7 @@ UPDATE oauth_apps SET preinstall_origin = NULL, preinstall_requested = NULL, pre
 WHERE client_id = ? AND preinstalled_at IS NOT NULL
 `
 
+// Only migration:materialize-app-preinstalls reads and clears the snapshot.
 func (q *Queries) ClearOAuthAppPreinstall(ctx context.Context, clientID string) (int64, error) {
 	result, err := q.db.ExecContext(ctx, clearOAuthAppPreinstall, clientID)
 	if err != nil {
@@ -108,18 +109,6 @@ func (q *Queries) CountUserInstalledOAuthApps(ctx context.Context, ownerUserID *
 	var count int64
 	err := row.Scan(&count)
 	return count, err
-}
-
-const deleteClientOAuthAppApprovals = `-- name: DeleteClientOAuthAppApprovals :execrows
-DELETE FROM oauth_app_installs WHERE client_id = ? AND state = 'approved'
-`
-
-func (q *Queries) DeleteClientOAuthAppApprovals(ctx context.Context, clientID string) (int64, error) {
-	result, err := q.db.ExecContext(ctx, deleteClientOAuthAppApprovals, clientID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
 }
 
 const deleteClientOAuthCodes = `-- name: DeleteClientOAuthCodes :execrows
@@ -725,12 +714,13 @@ func (q *Queries) InsertOAuthSpentRefreshHash(ctx context.Context, arg InsertOAu
 
 const insertOperatorOAuthAppInstall = `-- name: InsertOperatorOAuthAppInstall :execrows
 INSERT INTO oauth_app_installs (user_id, client_id, state, approved_origin, requested_permissions, granted_permissions, approval_id, approved_at, launcher_text, created_at, updated_at, notify_send_since, approved_by_operator)
-VALUES (?, ?, 'approved', ?, ?, ?, ?, ?, '', ?, ?, ?, true)
+SELECT u.id, ?, 'approved', ?, ?, ?, ?, ?, '', ?, ?, ?, true
+FROM users u
+WHERE u.id = ? AND u.is_active = true AND u.deletion_marked_at IS NULL
 ON CONFLICT (user_id, client_id) DO NOTHING
 `
 
 type InsertOperatorOAuthAppInstallParams struct {
-	UserID               string
 	ClientID             string
 	ApprovedOrigin       *string
 	RequestedPermissions *string
@@ -740,13 +730,15 @@ type InsertOperatorOAuthAppInstallParams struct {
 	CreatedAt            time.Time
 	UpdatedAt            time.Time
 	NotifySendSince      *time.Time
+	ID                   string
 }
 
-// An approval from the operator's, only for a user with no install row: one
-// the user uninstalled or must approve again is never overwritten.
+// An approval from the operator's, only for an active user not marked for
+// deletion (re-checked here: a user app:install listed may have changed before
+// its lock, or be gone) with no install
+// row: one the user uninstalled or must approve again is never overwritten.
 func (q *Queries) InsertOperatorOAuthAppInstall(ctx context.Context, arg InsertOperatorOAuthAppInstallParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, insertOperatorOAuthAppInstall,
-		arg.UserID,
 		arg.ClientID,
 		arg.ApprovedOrigin,
 		arg.RequestedPermissions,
@@ -756,6 +748,7 @@ func (q *Queries) InsertOperatorOAuthAppInstall(ctx context.Context, arg InsertO
 		arg.CreatedAt,
 		arg.UpdatedAt,
 		arg.NotifySendSince,
+		arg.ID,
 	)
 	if err != nil {
 		return 0, err
@@ -1071,6 +1064,33 @@ func (q *Queries) ListOAuthClients(ctx context.Context) ([]ListOAuthClientsRow, 
 	return items, nil
 }
 
+const listPreinstalledOAuthAppClientIDs = `-- name: ListPreinstalledOAuthAppClientIDs :many
+SELECT client_id FROM oauth_apps WHERE preinstalled_at IS NOT NULL ORDER BY client_id
+`
+
+func (q *Queries) ListPreinstalledOAuthAppClientIDs(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listPreinstalledOAuthAppClientIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var client_id string
+		if err := rows.Scan(&client_id); err != nil {
+			return nil, err
+		}
+		items = append(items, client_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUnrevokedOAuthGrants = `-- name: ListUnrevokedOAuthGrants :many
 SELECT g.id, g.user_id, g.client_id, g.refresh_token_hash, g.prev_refresh_token_hash, g.rotated_at,
        g.created_at, g.last_used_at, g.expires_at, g.revoked_at, g.scope, g.approval_id, c.name, c.redirect_uris, c.is_global, c.app_origin
@@ -1129,6 +1149,36 @@ func (q *Queries) ListUnrevokedOAuthGrants(ctx context.Context, userID string) (
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUsersWithoutOAuthAppInstall = `-- name: ListUsersWithoutOAuthAppInstall :many
+SELECT u.id FROM users u
+LEFT JOIN oauth_app_installs i ON i.user_id = u.id AND i.client_id = ?
+WHERE i.user_id IS NULL AND u.is_active = true AND u.deletion_marked_at IS NULL
+ORDER BY u.created_at, u.id
+`
+
+func (q *Queries) ListUsersWithoutOAuthAppInstall(ctx context.Context, clientID string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listUsersWithoutOAuthAppInstall, clientID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err
@@ -1386,19 +1436,61 @@ func (q *Queries) PurgeUnusedOAuthClients(ctx context.Context, createdAt time.Ti
 }
 
 const reinstallOAuthAppInstall = `-- name: ReinstallOAuthAppInstall :execrows
-UPDATE oauth_app_installs SET state = 'consent_required', updated_at = ?
-WHERE user_id = ? AND client_id = ? AND state = 'uninstalled'
+INSERT INTO oauth_app_installs (user_id, client_id, state, launcher_text, created_at, updated_at)
+VALUES (?, ?, 'consent_required', '', ?, ?)
+ON CONFLICT (user_id, client_id) DO UPDATE SET state = 'consent_required', updated_at = excluded.updated_at
+WHERE oauth_app_installs.state = 'uninstalled'
 `
 
 type ReinstallOAuthAppInstallParams struct {
-	UpdatedAt time.Time
 	UserID    string
+	ClientID  string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+// Onto the launcher, approved by the user only: never again by the operator.
+// Writes a row only for a user with none (an official app is opt-in) or with
+// an uninstalled mark; one on the launcher already is left as it is.
+func (q *Queries) ReinstallOAuthAppInstall(ctx context.Context, arg ReinstallOAuthAppInstallParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, reinstallOAuthAppInstall,
+		arg.UserID,
+		arg.ClientID,
+		arg.CreatedAt,
+		arg.UpdatedAt,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const requireClientOAuthAppConsent = `-- name: RequireClientOAuthAppConsent :execrows
+UPDATE oauth_app_installs SET state = 'consent_required',
+    approved_origin = NULL,
+    requested_permissions = NULL,
+    granted_permissions = NULL,
+    approval_id = NULL,
+    approved_at = NULL,
+    launcher_text = '',
+    notify_send = true,
+    notify_dot = true,
+    notify_status = true,
+    notify_send_since = NULL,
+    approved_by_operator = false,
+    updated_at = ?
+WHERE client_id = ? AND state = 'approved'
+`
+
+type RequireClientOAuthAppConsentParams struct {
+	UpdatedAt time.Time
 	ClientID  string
 }
 
-// Back on the launcher, approved by the user only: never again by the operator.
-func (q *Queries) ReinstallOAuthAppInstall(ctx context.Context, arg ReinstallOAuthAppInstallParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, reinstallOAuthAppInstall, arg.UpdatedAt, arg.UserID, arg.ClientID)
+// Every approval, the operator's too, keeps the app on the user's launcher: an
+// official app is opt-in, so a deleted row would take it off.
+func (q *Queries) RequireClientOAuthAppConsent(ctx context.Context, arg RequireClientOAuthAppConsentParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, requireClientOAuthAppConsent, arg.UpdatedAt, arg.ClientID)
 	if err != nil {
 		return 0, err
 	}
@@ -1736,34 +1828,6 @@ func (q *Queries) SetOAuthAppNotifySwitches(ctx context.Context, arg SetOAuthApp
 		arg.Status,
 		arg.Now,
 		arg.UserID,
-		arg.ClientID,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
-}
-
-const setOAuthAppPreinstall = `-- name: SetOAuthAppPreinstall :execrows
-UPDATE oauth_apps SET preinstall_origin = ?, preinstall_requested = ?, preinstall_granted = ?,
-    preinstalled_at = ?
-WHERE client_id = ?
-`
-
-type SetOAuthAppPreinstallParams struct {
-	PreinstallOrigin    *string
-	PreinstallRequested *string
-	PreinstallGranted   *string
-	PreinstalledAt      *time.Time
-	ClientID            string
-}
-
-func (q *Queries) SetOAuthAppPreinstall(ctx context.Context, arg SetOAuthAppPreinstallParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, setOAuthAppPreinstall,
-		arg.PreinstallOrigin,
-		arg.PreinstallRequested,
-		arg.PreinstallGranted,
-		arg.PreinstalledAt,
 		arg.ClientID,
 	)
 	if err != nil {

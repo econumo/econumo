@@ -1904,12 +1904,21 @@
       "categories": "Catégories",
       "accounts": "Comptes",
       "plan": "Budget et plan",
+      "apps": "Applications",
       "notifications": "Notifications",
       "connect": "Connecter",
       "menu": "Menu",
       "finish": "Terminer",
       "state_done": "terminé",
       "state_skipped": "ignoré"
+    },
+    "apps_step": {
+      "heading": "Ajoutez des applications",
+      "text": "Les applications s’ouvrent dans Econumo et utilisent vos données. Installez celles que vous voulez ; elles apparaissent dans le menu.",
+      "install_label": "Installer {name}",
+      "installed": "Installée",
+      "later": "Vous pouvez installer ou supprimer des applications à tout moment dans Paramètres → Applications.",
+      "continue": "Continuer"
     },
     "notifications_step": {
       "handoff_failed": "Impossible de préparer cette étape. Vérifiez votre connexion et réessayez.",
@@ -3587,7 +3596,7 @@
     "page": {
       "settings": "Paramètres de l'application",
       "missing": "Cette application n'est pas installée.",
-      "uninstalled": "Vous avez désinstallé cette application. Installez-la à nouveau pour l'ouvrir.",
+      "uninstalled": "Cette application n'est pas installée. Installez-la pour l'ouvrir.",
       "notForServer": "Cette application ne fonctionne pas avec ce serveur. Son développeur la limite à d'autres serveurs Econumo.",
       "install": "Installer",
       "listFailed": "Vos applications n'ont pas pu être chargées.",
@@ -3638,7 +3647,7 @@
         "placeholderLocal": "http://nas.local:8080",
         "existing": "Cette application est déjà installée.",
         "open": "Ouvrir",
-        "readonly": "L'installation d'applications n'est pas disponible sur un compte en lecture seule."
+        "readonly": "L'installation d'une application personnalisée n'est pas disponible sur un compte en lecture seule."
       }
     },
     "app": {

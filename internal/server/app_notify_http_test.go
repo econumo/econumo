@@ -121,6 +121,9 @@ func (r *notifyRig) userWithEmail(t *testing.T) (session, email string, id vo.Id
 // app code for a new token; every call adds one more grant.
 func (r *notifyRig) grant(t *testing.T, session string, client vo.Id, origin string) string {
 	t.Helper()
+	if status, out := r.json(t, "POST", "/api/v1/apps/install-app", session, map[string]any{"id": client.String()}); status != 200 {
+		t.Fatalf("install-app: %d %v", status, out)
+	}
 	if status, out := r.json(t, "POST", "/api/v1/apps/approve-app", session, map[string]any{"id": client.String(), "origin": origin,
 		"permissions": []string{"read", "write", "import", "notifications"}, "grant": []string{"notifications"}}); status != 200 {
 		t.Fatalf("approve-app: %d %v", status, out)

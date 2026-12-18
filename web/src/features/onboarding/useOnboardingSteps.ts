@@ -1,9 +1,12 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import type { AppDto } from '@/api/dto/apps'
+import { useAppList } from '@/features/apps/queries'
 import { useImportSources } from '@/features/imports/queries'
 import { useUserData } from '@/features/user/queries'
+import { useOnline } from '@/hooks/useOnline'
 import { METRICS, trackEvent } from '@/lib/metrics'
-import { isAppleWalletImportEnabled, isDesktop, isSimpleFINImportEnabled, mcpUrl } from '@/lib/config'
+import { appsAvailable, isAppleWalletImportEnabled, isDesktop, isSimpleFINImportEnabled, mcpUrl } from '@/lib/config'
 import { isIPhone, isMac, isPhone } from '@/lib/platform'
 import { handoffPending, onboardingProgress, storedStepState, writeStepState, type OnboardingStepKey, type OnboardingStepState } from './onboardingProgress'
 import { useNotificationsStep } from './useNotificationsStep'
@@ -45,21 +48,47 @@ export function connectOptions(): ConnectOption[] {
   ]
 }
 
+// The official apps the Apps step offers: those the user has not installed and
+// that may open on this server. One installed by the operator (app:install) is
+// installed already.
+export function offeredApps(apps: AppDto[] | undefined): AppDto[] {
+  return (apps ?? []).filter((app) => app.isGlobal && !app.isInstalled && app.notForServer !== true)
+}
+
 export function useOnboardingSteps(): OnboardingSteps {
   const queryClient = useQueryClient()
   const { data: user } = useUserData()
   const sources = useImportSources()
   const notifications = useNotificationsStep().status
 
+  const apps = useAppList()
+
   const option = onboardingProgress(user)
   const handoff = handoffPending(option)
   const hasSource = (sources.data ?? []).length > 0
+  const online = useOnline()
+  // A list restored from the persisted cache is stale until the server answers this visit; offline,
+  // or once a fetch failed, no answer is waited for.
+  const appsAnswered = !appsAvailable() || !online || apps.failureCount > 0 || apps.isAnsweredAfterMount
+  // An answer stored on another visit lists the step only while the server offers apps at all and
+  // the list loaded: a failed list leaves the step out, answered or not.
+  const appsNow = appsAvailable() && apps.data !== undefined && apps.failureCount === 0
+    && (offeredApps(apps.data).length > 0 || storedStepState(option, 'apps') !== 'open')
   // Once the notifications check has settled, a Try again on the step reads afresh: the page must
   // not blank out under it, so only the first check is waited for.
   const [notificationsSettled, setNotificationsSettled] = useState(false)
   if (!notificationsSettled && notifications !== 'pending') setNotificationsSettled(true)
   // A failed source list only loses the automatic Connect tick, so its retries are not waited for.
+  // The app list is disabled without apps on the server and paused offline: only this visit's
+  // first answer is waited for, and a failed one only leaves the step out.
   const ready = user !== undefined && (!sources.isPending || sources.failureCount > 0) && (notificationsSettled || notifications !== 'pending')
+    && appsAnswered
+  // Settled for the visit once the page is ready: installing the last offered app must not take the
+  // step away under the user's tap, and a list that loads late must not push it in ahead of the
+  // step the user is on.
+  const [appsSettled, setAppsSettled] = useState<boolean | null>(null)
+  if (appsSettled === null && ready) setAppsSettled(appsNow)
+  const showApps = appsSettled ?? appsNow
   // the phone check comes first: no stored entry lists the step on a desktop
   const showNotifications = isPhone() && !isDesktop() && notifications !== 'hidden'
 
@@ -68,6 +97,7 @@ export function useOnboardingSteps(): OnboardingSteps {
       'categories',
       'accounts',
       'plan',
+      ...(showApps ? ['apps' as const] : []),
       ...(showNotifications ? ['notifications' as const] : []),
       ...(connectOptions().length > 0 ? ['connect' as const] : []),
     ]
@@ -75,7 +105,7 @@ export function useOnboardingSteps(): OnboardingSteps {
       if (key === 'connect' && hasSource) return { key, state: 'done' }
       return { key, state: storedStepState(option, key) }
     })
-  }, [option, hasSource, showNotifications])
+  }, [option, hasSource, showApps, showNotifications])
 
   const current = steps.find((s) => s.state === 'open')?.key ?? null
 

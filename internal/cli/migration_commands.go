@@ -44,6 +44,18 @@ func migrationCommands() []command {
 			},
 		},
 		{
+			name:    "migration:materialize-app-preinstalls",
+			summary: "turn each app:preinstall approval into approved installs for the users it covered, then clear it (idempotent)",
+			run: func(ctx context.Context, c *container, args []string) error {
+				n, err := c.apps.MaterializePreinstalls(ctx)
+				if err != nil {
+					return err
+				}
+				fmt.Printf("installed %d app(s) for users\n", n)
+				return nil
+			},
+		},
+		{
 			name:    "migration:seed-lifetime-inactivity",
 			summary: "give lifetime accounts (full access, no end date) without an inactivity period 36 months (idempotent)",
 			run: func(ctx context.Context, c *container, args []string) error {

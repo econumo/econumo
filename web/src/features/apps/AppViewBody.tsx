@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next'
 import type { AppPermission } from '@/api/dto/apps'
 import { CoinLoader } from '@/components/CoinLoader'
 import { Button } from '@/components/ui/button'
-import { useAccessState } from '@/features/user/queries'
 import { useOnline } from '@/hooks/useOnline'
 import { apiErrorMessage } from '@/lib/apiError'
 import { AppFrameHost, type AppFrameHostProps } from './AppFrameHost'
@@ -33,7 +32,6 @@ interface AppViewBodyProps {
 export function AppViewBody({ view, path, onAppRoute, routeSync, onNotNow, offline, frameClassName, withFrame = true, frozenGranted = null, holdFrame, resetRef }: AppViewBodyProps): ReactNode {
   const { t } = useTranslation()
   const online = useOnline()
-  const readonly = useAccessState().state === 'readonly'
   const install = useAppInstall()
   const { query, available, fresh, listError, listFetching, forcedApproval, notForServer, gone, counts } = view
   const app = view.app && frozenGranted !== null ? { ...view.app, granted: frozenGranted } : view.app
@@ -82,14 +80,16 @@ export function AppViewBody({ view, path, onAppRoute, routeSync, onNotNow, offli
   if (!app) {
     return <AppNotice text={t('apps.page.missing')} />
   }
+  if (!app.isInstalled && (notForServer || app.notForServer === true)) {
+    return <AppNotice text={t('apps.page.notForServer')} />
+  }
   if (!app.isInstalled) {
     return (
       <AppNotice text={t('apps.page.uninstalled')}>
         <>
-          <Button variant="outline" disabled={!online || readonly || install.isPending} onClick={() => onInstall(app.id)}>
+          <Button variant="outline" disabled={!online || install.isPending} onClick={() => onInstall(app.id)}>
             {t('apps.page.install')}
           </Button>
-          {readonly && <p className="text-sm text-muted-foreground">{t('apps.settings.address.readonly')}</p>}
           {install.error ? <p className="text-sm text-destructive">{apiErrorMessage(install.error)}</p> : null}
         </>
       </AppNotice>

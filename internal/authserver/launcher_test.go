@@ -162,7 +162,7 @@ func TestSetAppLauncher_ClearedByUninstall(t *testing.T) {
 	if _, err := a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{ID: notes.String()}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.s.ApproveApp(ctx, a.user, session, approveReq(notes, notesApproval())); err != nil {
+	if _, err := approveApp(t, a.s, a.user, session, approveReq(notes, notesApproval())); err != nil {
 		t.Fatal(err)
 	}
 	if got := launcherText(t, a, notes); got != "" {
@@ -175,11 +175,11 @@ func TestSetAppLauncher_ClearedByUninstall(t *testing.T) {
 func TestSetAppLauncher_ReplacedApprovalIsRefused(t *testing.T) {
 	a := newAppsFixture(t)
 	alerts := a.globalAlerts(t)
-	if _, err := a.s.ApproveApp(ctx, a.user, session, alertsApproval(alerts, false)); err != nil {
+	if _, err := approveApp(t, a.s, a.user, session, alertsApproval(alerts, false)); err != nil {
 		t.Fatal(err)
 	}
 	before := *mustInstall(t, a.s, a.user, alerts).ApprovalID
-	if _, err := a.s.ApproveApp(ctx, a.user, session, alertsApproval(alerts, true)); err != nil {
+	if _, err := approveApp(t, a.s, a.user, session, alertsApproval(alerts, true)); err != nil {
 		t.Fatal(err)
 	}
 	if after := mustInstall(t, a.s, a.user, alerts).ApprovalID; after.Equal(before) {

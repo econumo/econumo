@@ -198,17 +198,36 @@ func (s *Service) MakeAppGlobal(ctx context.Context, id vo.Id) error {
 	if c.IsGlobal {
 		return ErrAppAlreadyGlobal
 	}
-	n, err := s.repo.MakeClientGlobal(ctx, id)
-	if err != nil {
-		return err
-	}
-	if n == 0 {
-		if _, err := s.getApp(ctx, id); err != nil {
+	return s.tx.WithTx(ctx, func(ctx context.Context) error {
+		if c.OwnerUserID != nil {
+			if _, err := s.creds.LockForOAuth(ctx, *c.OwnerUserID); err != nil && !isNotFound(err) {
+				return err
+			}
+		}
+		if err := s.repo.LockClient(ctx, id); err != nil {
 			return err
 		}
-		return ErrAppAlreadyGlobal
-	}
-	return nil
+		n, err := s.repo.MakeClientGlobal(ctx, id)
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			if _, err := s.getApp(ctx, id); err != nil {
+				return err
+			}
+			return ErrAppAlreadyGlobal
+		}
+		if c.OwnerUserID == nil {
+			return nil
+		}
+		// A user app is installed for its owner with no row; an official app
+		// is not, so an owner with none keeps it, to approve again.
+		_, err = s.repo.GetInstall(ctx, *c.OwnerUserID, id)
+		if isNotFound(err) {
+			_, err = s.repo.Reinstall(ctx, *c.OwnerUserID, id, s.clock.Now().UTC())
+		}
+		return err
+	})
 }
 
 // RotateAppSecret returns the new raw secret; the old one stops working at once.
@@ -240,20 +259,12 @@ func (s *Service) RotateAppSecret(ctx context.Context, id vo.Id) (string, error)
 // DisconnectApp revokes the app's grants and drops its outstanding
 // authorization codes and approvals, only userID's when it is set, and returns
 // how many live grants it revoked. A consent given after this commits is a new
-// connection. Disconnecting every user also clears the operator's approval;
-// one user's approval becomes consent_required.
+// connection. The app stays installed: each approval becomes consent_required.
 func (s *Service) DisconnectApp(ctx context.Context, id vo.Id, userID *vo.Id) (int, error) {
 	if _, err := s.getApp(ctx, id); err != nil {
 		return 0, err
 	}
-	inv := invalidation{scope: userID}
-	if userID == nil {
-		inv.after = func(ctx context.Context) error {
-			_, err := s.repo.ClearAppPreinstall(ctx, id)
-			return err
-		}
-	}
-	return s.invalidateApp(ctx, id, inv)
+	return s.invalidateApp(ctx, id, invalidation{scope: userID})
 }
 
 // DeleteApp revokes every grant and its access tokens, then deletes the client.

@@ -75,7 +75,7 @@ func TestUserInstallOff_UserAppIsInert(t *testing.T) {
 	if got := r.listed(t); !slices.Equal(got, []vo.Id{r.notes}) {
 		t.Fatalf("listed %v, want only the global app", got)
 	}
-	if _, err := r.s.ApproveApp(ctx, r.user, session, model.ApproveAppRequest{ID: r.calendar.String(), Origin: calendarOrigin, Permissions: []string{"read"}}); !hasCode(err, errs.CodeAuthServerAppNotFound) {
+	if _, err := approveApp(t, r.s, r.user, session, model.ApproveAppRequest{ID: r.calendar.String(), Origin: calendarOrigin, Permissions: []string{"read"}}); !hasCode(err, errs.CodeAuthServerAppNotFound) {
 		t.Errorf("approve-app: %v", err)
 	}
 	if _, err := r.s.IssueAppCode(ctx, r.user, session, appCodeReq(r.calendar, calendarOrigin)); !hasCode(err, errs.CodeAuthServerAppNotFound) {
@@ -267,7 +267,7 @@ func TestAppRoutes_AnotherUsersAppIsNotFound(t *testing.T) {
 	id := model.AppIDRequest{ID: foreign.String()}
 	for name, call := range map[string]func() error{
 		"approve-app": func() error {
-			_, err := a.s.ApproveApp(ctx, a.user, session, model.ApproveAppRequest{ID: foreign.String(), Origin: calendarOrigin, Permissions: []string{"read"}})
+			_, err := approveApp(t, a.s, a.user, session, model.ApproveAppRequest{ID: foreign.String(), Origin: calendarOrigin, Permissions: []string{"read"}})
 			return err
 		},
 		"issue-app-code": func() error {

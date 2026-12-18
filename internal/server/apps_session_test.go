@@ -233,6 +233,9 @@ func (r *appRig) codeRequest() map[string]any {
 // writeToken approves Notes and exchanges an app code for a real OAuth token.
 func (r *appRig) writeToken(t *testing.T, session string) string {
 	t.Helper()
+	if status, out := r.json(t, "POST", "/api/v1/apps/install-app", session, map[string]any{"id": r.notes.String()}); status != 200 {
+		t.Fatalf("install-app: %d %v", status, out)
+	}
 	if status, out := r.json(t, "POST", "/api/v1/apps/approve-app", session, r.notesApproval()); status != 200 {
 		t.Fatalf("approve-app: %d %v", status, out)
 	}

@@ -277,10 +277,14 @@ ON CONFLICT (user_id, client_id) DO UPDATE SET
     updated_at = excluded.updated_at;
 
 -- name: InsertOperatorOAuthAppInstall :execrows
--- An approval from the operator's, only for a user with no install row: one
--- the user uninstalled or must approve again is never overwritten.
+-- An approval from the operator's, only for an active user not marked for
+-- deletion (re-checked here: a user app:install listed may have changed before
+-- its lock, or be gone) with no install
+-- row: one the user uninstalled or must approve again is never overwritten.
 INSERT INTO oauth_app_installs (user_id, client_id, state, approved_origin, requested_permissions, granted_permissions, approval_id, approved_at, launcher_text, created_at, updated_at, notify_send_since, approved_by_operator)
-VALUES (?, ?, 'approved', ?, ?, ?, ?, ?, '', ?, ?, ?, true)
+SELECT u.id, ?, 'approved', ?, ?, ?, ?, ?, '', ?, ?, ?, true
+FROM users u
+WHERE u.id = ? AND u.is_active = true AND u.deletion_marked_at IS NULL
 ON CONFLICT (user_id, client_id) DO NOTHING;
 
 -- name: SetOAuthAppInstallUninstalled :exec
@@ -302,12 +306,31 @@ ON CONFLICT (user_id, client_id) DO UPDATE SET
     updated_at = excluded.updated_at;
 
 -- name: ReinstallOAuthAppInstall :execrows
--- Back on the launcher, approved by the user only: never again by the operator.
-UPDATE oauth_app_installs SET state = 'consent_required', updated_at = ?
-WHERE user_id = ? AND client_id = ? AND state = 'uninstalled';
+-- Onto the launcher, approved by the user only: never again by the operator.
+-- Writes a row only for a user with none (an official app is opt-in) or with
+-- an uninstalled mark; one on the launcher already is left as it is.
+INSERT INTO oauth_app_installs (user_id, client_id, state, launcher_text, created_at, updated_at)
+VALUES (?, ?, 'consent_required', '', ?, ?)
+ON CONFLICT (user_id, client_id) DO UPDATE SET state = 'consent_required', updated_at = excluded.updated_at
+WHERE oauth_app_installs.state = 'uninstalled';
 
--- name: DeleteClientOAuthAppApprovals :execrows
-DELETE FROM oauth_app_installs WHERE client_id = ? AND state = 'approved';
+-- name: RequireClientOAuthAppConsent :execrows
+-- Every approval, the operator's too, keeps the app on the user's launcher: an
+-- official app is opt-in, so a deleted row would take it off.
+UPDATE oauth_app_installs SET state = 'consent_required',
+    approved_origin = NULL,
+    requested_permissions = NULL,
+    granted_permissions = NULL,
+    approval_id = NULL,
+    approved_at = NULL,
+    launcher_text = '',
+    notify_send = true,
+    notify_dot = true,
+    notify_status = true,
+    notify_send_since = NULL,
+    approved_by_operator = false,
+    updated_at = ?
+WHERE client_id = ? AND state = 'approved';
 
 -- name: RequireClientUserOAuthAppConsent :execrows
 UPDATE oauth_app_installs SET state = 'consent_required',
@@ -341,15 +364,20 @@ UPDATE oauth_app_installs SET state = 'consent_required',
     updated_at = ?
 WHERE user_id = ? AND state = 'approved';
 
--- name: SetOAuthAppPreinstall :execrows
-UPDATE oauth_apps SET preinstall_origin = ?, preinstall_requested = ?, preinstall_granted = ?,
-    preinstalled_at = ?
-WHERE client_id = ?;
+-- name: ListPreinstalledOAuthAppClientIDs :many
+SELECT client_id FROM oauth_apps WHERE preinstalled_at IS NOT NULL ORDER BY client_id;
 
 -- name: ClearOAuthAppPreinstall :execrows
+-- Only migration:materialize-app-preinstalls reads and clears the snapshot.
 UPDATE oauth_apps SET preinstall_origin = NULL, preinstall_requested = NULL, preinstall_granted = NULL,
     preinstalled_at = NULL
 WHERE client_id = ? AND preinstalled_at IS NOT NULL;
+
+-- name: ListUsersWithoutOAuthAppInstall :many
+SELECT u.id FROM users u
+LEFT JOIN oauth_app_installs i ON i.user_id = u.id AND i.client_id = ?
+WHERE i.user_id IS NULL AND u.is_active = true AND u.deletion_marked_at IS NULL
+ORDER BY u.created_at, u.id;
 
 -- name: ListApprovedOAuthAppInstallUsers :many
 SELECT user_id FROM oauth_app_installs WHERE client_id = ? AND state = 'approved' ORDER BY user_id;

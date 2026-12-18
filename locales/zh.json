@@ -1904,12 +1904,21 @@
       "categories": "分类",
       "accounts": "账户",
       "plan": "预算与计划",
+      "apps": "应用",
       "notifications": "通知",
       "connect": "连接",
       "menu": "菜单",
       "finish": "完成",
       "state_done": "已完成",
       "state_skipped": "已跳过"
+    },
+    "apps_step": {
+      "heading": "添加应用",
+      "text": "应用在 Econumo 内打开，并使用你的数据。安装你需要的应用，它们会出现在菜单中。",
+      "install_label": "安装 {name}",
+      "installed": "已安装",
+      "later": "你可以随时在“设置 → 应用”中安装或移除应用。",
+      "continue": "继续"
     },
     "notifications_step": {
       "handoff_failed": "无法准备此步骤。请检查网络连接后重试。",
@@ -3587,7 +3596,7 @@
     "page": {
       "settings": "应用设置",
       "missing": "此应用未安装。",
-      "uninstalled": "您已卸载此应用。请重新安装后再打开。",
+      "uninstalled": "此应用尚未安装。请安装后再打开。",
       "notForServer": "此应用不适用于此服务器。其开发者将其限定在其他 Econumo 服务器上使用。",
       "install": "安装",
       "listFailed": "无法加载您的应用。",
@@ -3638,7 +3647,7 @@
         "placeholderLocal": "http://nas.local:8080",
         "existing": "此应用已安装。",
         "open": "打开",
-        "readonly": "只读账户无法安装应用。"
+        "readonly": "只读账户无法安装自定义应用。"
       }
     },
     "app": {

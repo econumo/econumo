@@ -71,6 +71,7 @@ export interface AppPreviewDto {
   permissions: AppPermission[]
   // '' when the caller has no app at this origin
   existingId: string
+  isGlobal: boolean
 }
 
 // permissions: the list the screen showed (the server refuses it once the
