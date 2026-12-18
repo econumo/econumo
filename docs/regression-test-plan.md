@@ -4127,7 +4127,8 @@ a second budget member account in USD, before running these.
       start date, or a start date after today shows the error next to its field. A partner who may plan
       edits the shared debt the same way.
 - [ ] 📱 **Balance tab** (set-up debts only; a debt not set up has no such
-      tab): ONE card: "Balance today" with the amount, one short muted line ("Compare
+      tab): ONE card: "Balance today" with the amount (on a phone with a large amount the amount
+      moves under the label, right-aligned, rather than squeezing it), one short muted line ("Compare
       it with your bank statement."; a Return-by-a-date debt reads "Compare it
       with what you agreed.") (just the hint, no button) and below a divider the table of the amount
       borrowed and every statement (date, statement, Econumo, difference, e.g.
@@ -4170,7 +4171,8 @@ a second budget member account in USD, before running these.
 - [ ] 📱 **Rate changes** (Balance tab, one card under the balance card, no heading; set-up
       debts only): with no change recorded the table has one row, "From the
       start" with the rate implied by the loan's terms and the payment,
-      captioned "from your loan's terms", and no delete button. The card's top
+      captioned "from your loan's terms" on its own line under it (as "Amount borrowed" and
+      "Marked paid off" sit under their dates in the statements table), and no delete button. The card's top
       row shows "Rate today" with the rate and payment in force; "+ Add a
       rate change" (last line of the table; hidden read-only, disabled
       offline) expands the form in place, prefilled with them, and Cancel or
@@ -4290,6 +4292,22 @@ a second budget member account in USD, before running these.
       the progress moves by one when the payment lands in a new due window
       (several payments in one window count once; payments from before setup
       count).
+- [ ] 📱 **Large amounts on a phone** (a mortgage of 438,250.00 CA$ with the number format
+      "3 456,78 CA$", and one in IDR in the billions; 402, 360 and 320 px wide, light and dark):
+      the PAYMENTS heading names the currency once ("PAYMENTS · CA$", the code when the currency
+      has no symbol) and no payment cell carries a symbol; the Loan card keeps it on every
+      figure. No two figures touch and nothing is wider than the screen. A table that does not
+      fit steps down, the whole table at once: amounts from 1,000 up lose their decimals, then
+      each payment's date moves to its own line above its amounts (the Date column heading goes
+      away), then amounts shorten ("4.3B"); at worst the table scrolls sideways inside its card,
+      never the page. Below 1,000 an amount keeps its decimals. Hovering a shortened amount on
+      desktop shows the exact one (on a phone the exact amount is not available: known limit).
+      The same applies to the Balance tab's statements and rate changes tables. "Show future
+      payments" and "Show N more payments" re-fit the table to the rows now shown. A Loan card
+      row too long for one line puts its second part ("· Apr 1, 2026", "· 3.89%") on the next
+      line, right-aligned; a Return-by headline ("… left · return by …") wraps at words, and an
+      amount too wide for the card (a not-set-up debt's "Paid so far", the Balance tab's
+      balance) shrinks its font instead of running off the card.
 - [ ] 📱 **Guest review**: a guest of the budget opens the debt's Details (row debt line or
       item sheet) and gets a read-only screen: the Overview and,
       for a set-up debt, the Balance tab with the summary and the history but no

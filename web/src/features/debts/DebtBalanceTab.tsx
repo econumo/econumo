@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { Fragment, useId, useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
@@ -8,12 +8,15 @@ import { useOnline } from '@/hooks/useOnline'
 import { apiErrorMessage, apiFieldErrors } from '@/lib/apiError'
 import { formatDate } from '@/lib/datetime'
 import { add } from '@/lib/decimal'
+import type { CurrencyDto } from '@/api/dto/currency'
 import type { DebtDetailsDto, DebtSnapshotDto } from '@/api/dto/debt'
 import { useCurrencies } from '@/features/currencies/queries'
 import { debtDay, shiftDay } from './debtDates'
 import { AmountField, DateField } from './debtFields'
 import { useDeleteDebtReconciliation, useReconcileDebt } from './queries'
+import { FitText } from './FitText'
 import { RateChangesCard } from './RateChangesCard'
+import { debtCell, useDebtTableFit } from './useDebtTableFit'
 import { amountEcho, amountError, isNoFixed, plainAmount } from './useDebtForm'
 import { useNumberRecipe } from '@/features/numberFormat/useNumberFormat'
 import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
@@ -29,6 +32,123 @@ const paidOffMark = (s: DebtSnapshotDto) => s.isOrigin !== 1 && Number(s.balance
 /** what the statement says less what Econumo had worked out for its date */
 function statementDifference(snapshot: DebtSnapshotDto): string {
   return add(snapshot.balance, negate(snapshot.computedBalance))
+}
+
+const BALANCE_SIZES = ['text-2xl', 'text-xl', 'text-lg']
+
+/** The origin (the amount borrowed) and every statement with how far Econumo
+ *  was off. A narrow table puts each date, with its note, on a row of its own
+ *  above the amounts; the delete button stays on the amounts row. */
+function StatementsTable({ snapshots, currency, lang, readOnly, deleteDisabled, onDelete }: {
+  snapshots: DebtSnapshotDto[]
+  /** undefined until the currency list loads */
+  currency: CurrencyDto | undefined
+  lang: string
+  readOnly: boolean
+  deleteDisabled: boolean
+  onDelete: (snapshot: DebtSnapshotDto) => void
+}) {
+  const { t } = useTranslation()
+  const money = useMoneyFormat()
+  const exact = (value: string) => debtCell(value, currency, 0, money)
+  const computed = (s: DebtSnapshotDto) => (s.isOrigin === 1 ? null : s.computedBalance)
+  const difference = (s: DebtSnapshotDto) => (s.isOrigin === 1 || paidOffMark(s) ? null : statementDifference(s))
+  const contentKey = [
+    readOnly ? 'readOnly' : '',
+    ...snapshots.map((s) =>
+      [debtDay(s.asOf, lang), s.isOrigin === 1 ? 'o' : '', paidOffMark(s) ? 'p' : '', exact(s.balance), ...[computed(s), difference(s)].map((v) => (v === null ? '—' : exact(v)))].join(' '),
+    ),
+  ].join('|')
+  const fit = useDebtTableFit(currency, contentKey)
+  const amountColumns = 3
+  const head = 'py-1 pl-2 text-right font-normal'
+  const amount = 'whitespace-nowrap py-1.5 pl-2 text-right'
+  const cell = (value: string | null, className = amount) => (
+    <td className={className} title={value === null ? undefined : fit.title(value)}>
+      {value === null ? '—' : fit.cell(value)}
+    </td>
+  )
+
+  const date = (s: DebtSnapshotDto) => (
+    <>
+      <span className="whitespace-nowrap">{debtDay(s.asOf, lang)}</span>
+      {s.isOrigin === 1 ? <span className="block whitespace-normal text-xs text-muted-foreground">{t('debts.balance.origin')}</span> : null}
+      {paidOffMark(s) ? <span className="block whitespace-normal text-xs text-muted-foreground">{t('debts.balance.paid_off')}</span> : null}
+    </>
+  )
+  const amounts = (s: DebtSnapshotDto) => (
+    <>
+      {cell(s.balance)}
+      {cell(computed(s), `${amount} hidden sm:table-cell`)}
+      {cell(difference(s))}
+      {readOnly ? null : (
+        <td className="w-10 py-1.5 text-right">
+          {s.isOrigin === 1 ? null : (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="size-8"
+              disabled={deleteDisabled}
+              aria-label={t('debts.balance.delete', { date: debtDay(s.asOf, lang) })}
+              onClick={() => onDelete(s)}
+            >
+              <Trash2 className="size-4" />
+            </Button>
+          )}
+        </td>
+      )}
+    </>
+  )
+
+  return (
+    <div ref={fit.ref} data-fit={fit.level} className="overflow-x-auto border-t border-border">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="text-xs text-muted-foreground">
+            {fit.stacked ? null : (
+              <th scope="col" className="py-1 text-left font-normal">
+                {t('debts.balance.column.date')}
+              </th>
+            )}
+            <th scope="col" className={head}>
+              {t('debts.balance.column.statement')}
+            </th>
+            <th scope="col" className={`${head} hidden sm:table-cell`}>
+              {t('debts.balance.column.econumo')}
+            </th>
+            <th scope="col" className={head}>
+              {t('debts.balance.column.difference')}
+            </th>
+            {readOnly ? null : (
+              <th scope="col" className="w-10 py-1">
+                <span className="sr-only">{t('common.button.delete.label')}</span>
+              </th>
+            )}
+          </tr>
+        </thead>
+        <tbody>
+          {snapshots.map((s) =>
+            fit.stacked ? (
+              <Fragment key={s.id}>
+                <tr data-testid="debt-reconciliation" className="border-t border-border">
+                  <td colSpan={amountColumns} className="pt-1.5 text-left">
+                    {date(s)}
+                  </td>
+                </tr>
+                <tr data-testid="debt-reconciliation-amounts">{amounts(s)}</tr>
+              </Fragment>
+            ) : (
+              <tr key={s.id} data-testid="debt-reconciliation" className="border-t border-border">
+                <td className="py-1.5 text-left">{date(s)}</td>
+                {amounts(s)}
+              </tr>
+            ),
+          )}
+        </tbody>
+      </table>
+    </div>
+  )
 }
 
 /**
@@ -52,13 +172,13 @@ export function DebtBalanceTab({ details, amount, lang, readOnly = false }: { de
   const reconcile = useReconcileDebt()
   const deleteReconciliation = useDeleteDebtReconciliation()
   const today = formatDate(new Date())
+  const balanceText = amount(item.currentBalance)
   const [formOpen, setFormOpen] = useState(false)
   const [balance, setBalance] = useState('')
   const [date, setDate] = useState(today)
   const [errors, setErrors] = useState<{ balance?: string; date?: string }>({})
   const [serverError, setServerError] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<DebtSnapshotDto | null>(null)
-
 
   const closeForm = () => {
     setFormOpen(false)
@@ -95,69 +215,18 @@ export function DebtBalanceTab({ details, amount, lang, readOnly = false }: { de
     <div className="flex flex-col gap-5">
       {readOnly ? null : <OfflineNotice />}
       <div data-testid="debt-balance-card" className="rounded-lg bg-econumo-card px-4 py-1.5">
-        <div data-testid="debt-balance-summary" className="flex items-center justify-between gap-3 pb-3 pt-1.5">
-          <div className="flex min-w-0 flex-col gap-0.5">
+        <div data-testid="debt-balance-summary" className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pb-3 pt-1.5">
+          <div className="flex min-w-0 flex-1 basis-40 flex-col gap-0.5">
             <span className="text-sm text-muted-foreground">{t('debts.balance.econumo')}</span>
             <p data-testid="debt-balance-hint" className="text-sm text-muted-foreground">
               {t(isNoFixed(item.schedule) ? 'debts.balance.hint_none' : 'debts.balance.hint')}
             </p>
           </div>
-          <span className="shrink-0 text-right text-2xl tabular-nums">{amount(item.currentBalance)}</span>
+          <FitText as="span" nowrap sizes={BALANCE_SIZES} contentKey={balanceText} className="flex-auto text-right tabular-nums">
+            {balanceText}
+          </FitText>
         </div>
-        <table className="w-full border-t border-border text-sm">
-        <thead>
-          <tr className="text-xs text-muted-foreground">
-            <th scope="col" className="py-1 text-left font-normal">
-              {t('debts.balance.column.date')}
-            </th>
-            <th scope="col" className="py-1 pl-2 text-right font-normal">
-              {t('debts.balance.column.statement')}
-            </th>
-            <th scope="col" className="hidden py-1 pl-2 text-right font-normal sm:table-cell">
-              {t('debts.balance.column.econumo')}
-            </th>
-            <th scope="col" className="py-1 pl-2 text-right font-normal">
-              {t('debts.balance.column.difference')}
-            </th>
-            {readOnly ? null : (
-              <th scope="col" className="w-10 py-1">
-                <span className="sr-only">{t('common.button.delete.label')}</span>
-              </th>
-            )}
-          </tr>
-        </thead>
-        <tbody>
-          {snapshots.map((s) => (
-            <tr key={s.id} data-testid="debt-reconciliation" className="border-t border-border">
-              <td className="py-1.5 text-left">
-                {debtDay(s.asOf, lang)}
-                {s.isOrigin === 1 ? <span className="ml-1.5 text-xs text-muted-foreground">{t('debts.balance.origin')}</span> : null}
-                {paidOffMark(s) ? <span className="ml-1.5 text-xs text-muted-foreground">{t('debts.balance.paid_off')}</span> : null}
-              </td>
-              <td className="whitespace-nowrap py-1.5 pl-2 text-right">{amount(s.balance)}</td>
-              <td className="hidden whitespace-nowrap py-1.5 pl-2 text-right sm:table-cell">{s.isOrigin === 1 ? '—' : amount(s.computedBalance)}</td>
-              <td className="whitespace-nowrap py-1.5 pl-2 text-right">{s.isOrigin === 1 || paidOffMark(s) ? '—' : amount(statementDifference(s))}</td>
-              {readOnly ? null : (
-                <td className="w-10 py-1.5 text-right">
-                  {s.isOrigin === 1 ? null : (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="size-8"
-                      disabled={!online || deleteReconciliation.isPending}
-                      aria-label={t('debts.balance.delete', { date: debtDay(s.asOf, lang) })}
-                      onClick={() => setDeleting(s)}
-                    >
-                      <Trash2 className="size-4" />
-                    </Button>
-                  )}
-                </td>
-              )}
-            </tr>
-          ))}
-        </tbody>
-        </table>
+        <StatementsTable snapshots={snapshots} currency={currency} lang={lang} readOnly={readOnly} deleteDisabled={!online || deleteReconciliation.isPending} onDelete={setDeleting} />
         {readOnly ? null : formOpen ? (
           <section aria-label={t('debts.balance.enter')} className="border-t border-border py-3">
             <form

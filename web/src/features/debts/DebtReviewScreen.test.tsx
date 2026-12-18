@@ -4,13 +4,23 @@ import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
-import { clipboardData, coreHandlers } from '@/test/fixtures'
+import { clipboardData, coreHandlers, fixtureUsd } from '@/test/fixtures'
 import { useUiStore } from '@/app/uiStore'
 import { queryKeys } from '@/app/queryKeys'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import type { DebtDetailsDto } from '@/api/dto/debt'
 import { DebtReviewScreen } from './DebtReviewScreen'
 import { wireDebt, wireDebtNotSetUp } from './testDebt'
+import { DEBT_FIT_LEVELS } from './useDebtTableFit'
+
+// jsdom has no layout: the debt tables' level is set by the test
+const fit = vi.hoisted(() => ({ level: 0, spy: vi.fn() }))
+vi.mock('@/hooks/useFitLevel', () => ({
+  useFitLevel: (count: number, floor: number, contentKey: string) => {
+    fit.spy(count, floor, contentKey)
+    return [count === DEBT_FIT_LEVELS ? fit.level : 0, () => {}]
+  },
+}))
 
 vi.mock('@/lib/metrics', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/metrics')>()
@@ -105,6 +115,8 @@ beforeEach(() => {
   )
   mockMatchMedia()
   vi.mocked(trackEvent).mockClear()
+  fit.level = 0
+  fit.spy.mockClear()
   useUiStore.setState({ debtDetailsId: null, debtDetailsTab: 'overview', debtModal: null })
 })
 
@@ -247,6 +259,40 @@ it('the Loan card holds the loan\'s figures and nothing to edit', async () => {
     expect(within(loan).queryByText(gone)).toBeNull()
   }
   expect(within(loan).queryByRole('button')).toBeNull()
+})
+
+it('Loan figures break at the separator', async () => {
+  renderScreen()
+  await openScreen()
+
+  const loan = screen.getByRole('region', { name: 'Loan' })
+  const figure = (label: string) => within(loan).getByText(label).nextElementSibling as HTMLElement
+  const parts = (label: string) => [...figure(label).querySelectorAll('span[data-part]')].map((s) => s.textContent)
+  // a part's own spaces do not break: the line breaks at " · " first
+  expect(parts('Borrowed')).toEqual(['$1,200.00', 'Oct\u00a01,\u00a02026'])
+  expect(figure('Borrowed')).toHaveTextContent('$1,200.00 · Oct 1, 2026')
+  expect(parts('Balance today')).toEqual(['$1,090.00', '0.00%'])
+  expect(parts('Payment')).toEqual(['$100.00', 'Monthly'])
+  // a part wider than the card breaks rather than paint past it: nowrap would stop that
+  expect(figure('Borrowed').className).toContain('[overflow-wrap:anywhere]')
+  expect(figure('Borrowed').querySelector('.whitespace-nowrap')).toBeNull()
+  // the line breaks before "·", never after it
+  expect(figure('Borrowed').textContent).toBe('$1,200.00 ·\u00a0Oct\u00a01,\u00a02026')
+  expect(figure('Borrowed').className).toContain('min-w-0')
+})
+
+it('the headline steps its size down to fit', async () => {
+  renderScreen()
+  await openScreen()
+
+  const headline = screen.getByTestId('debt-review-payments-left')
+  expect(headline.tagName).toBe('P')
+  expect(headline).toHaveAttribute('data-fit', '0')
+  expect(headline.className).toContain('text-3xl')
+  expect(headline.className).toContain('leading-tight')
+  // a sentence wraps at its words: only a word wider than the card steps the size down
+  expect(headline.className).not.toContain('whitespace-nowrap')
+  expect(fit.spy).toHaveBeenCalledWith(3, 0, '283 payments left')
 })
 
 it('the paid totals count payments up to today, like the other Loan figures; the table keeps the future one', async () => {
@@ -498,8 +544,8 @@ it('shows interest, principal and the balance left after each payment, newest fi
   expect(screen.getByRole('columnheader', { name: 'Balance' })).toBeInTheDocument()
   const rows = screen.getAllByTestId('debt-payment')
   expect(rows).toHaveLength(2)
-  expect(within(rows[0]).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Nov 5, 2026', '$100.00', '$10.00', '$90.00', '$1,090.00'])
-  expect(within(rows[1]).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Oct 5, 2026', '$100.00', '$5.50', '$94.50', '$1,180.00'])
+  expect(within(rows[0]).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Nov 5, 2026', '100.00', '10.00', '90.00', '1,090.00'])
+  expect(within(rows[1]).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Oct 5, 2026', '100.00', '5.50', '94.50', '1,180.00'])
 })
 
 it('not-set-up debt shows Finish setup and no balance', async () => {
@@ -510,6 +556,10 @@ it('not-set-up debt shows Finish setup and no balance', async () => {
   const top = screen.getByTestId('debt-review-top')
   expect(top).toHaveTextContent('Paid so far')
   expect(top).toHaveTextContent('$150.50')
+  const paidSoFar = within(top).getByText('$150.50')
+  expect(paidSoFar).toHaveAttribute('data-fit', '0')
+  expect(paidSoFar.className).toContain('text-3xl')
+  expect(paidSoFar.className).toContain('whitespace-nowrap')
   expect(within(top).getByRole('button', { name: 'Finish setup' })).toBeInTheDocument()
   expect(top).toHaveTextContent("Add the amount borrowed and the loan's dates to see payments left")
   expect(screen.queryByText(/\d+ payments? left/)).toBeNull()
@@ -518,9 +568,94 @@ it('not-set-up debt shows Finish setup and no balance', async () => {
   // the payments carry no split before the terms exist
   expect(screen.queryByRole('columnheader', { name: 'Interest' })).toBeNull()
   expect(screen.queryByRole('columnheader', { name: 'Balance' })).toBeNull()
-  expect(within(screen.getAllByTestId('debt-payment')[0]).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Nov 5, 2026', '$100.00'])
+  expect(within(screen.getAllByTestId('debt-payment')[0]).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Nov 5, 2026', '100.00'])
   // no terms, no projection
   expect(screen.queryByRole('button', { name: 'Show future payments' })).toBeNull()
+})
+
+describe('the payments table fits a phone', () => {
+  const paymentsTable = () => within(screen.getByRole('region', { name: /^Payments/ })).getByRole('table')
+
+  it('names the currency once in the Payments heading', async () => {
+    renderScreen()
+    await openScreen()
+
+    expect(screen.getByRole('heading', { name: /Payments\s*·\s*\$/ })).toBeInTheDocument()
+    for (const row of screen.getAllByTestId('debt-payment')) {
+      expect(row.textContent).not.toContain('$')
+    }
+  })
+
+  it('a currency with no symbol is named by its code', async () => {
+    server.use(http.get('*/api/v1/currency/get-currency-list', () => ok({ items: [{ ...fixtureUsd, symbol: '' }] })))
+    renderScreen()
+    await openScreen()
+
+    expect(await screen.findByRole('heading', { name: /Payments\s*·\s*USD/ })).toBeInTheDocument()
+  })
+
+  it('stacks dates over amounts when the table is narrow', async () => {
+    fit.level = 2
+    renderScreen()
+    await openScreen()
+
+    const table = paymentsTable()
+    expect(table.parentElement).toHaveAttribute('data-fit', '2')
+    expect(table.parentElement?.className).toContain('overflow-x-auto')
+    expect(within(table).queryByRole('columnheader', { name: 'Date' })).toBeNull()
+    expect(within(table).getAllByRole('columnheader').map((c) => c.textContent)).toEqual(['Payment', 'Interest', 'Principal', 'Balance'])
+    const rows = screen.getAllByTestId('debt-payment')
+    expect(rows).toHaveLength(2)
+    for (const row of rows) {
+      // the date heads its entry, not the Payment column
+      expect(within(row).queryByRole('cell')).toBeNull()
+      const date = within(row).getByRole('rowheader')
+      expect(date).toHaveAttribute('scope', 'row')
+      expect(date).toHaveAttribute('colSpan', '4')
+      expect(date.className).toContain('font-normal')
+      expect(date.className).toContain('text-left')
+      const amounts = row.nextElementSibling as HTMLElement
+      expect(amounts).toHaveAttribute('data-testid', 'debt-payment-amounts')
+      expect(within(amounts).getAllByRole('cell')).toHaveLength(4)
+      expect(amounts.className).not.toContain('border-t')
+    }
+    expect(within(rows[0]).getByRole('rowheader')).toHaveTextContent(/^Nov 5, 2026$/)
+    // level 2 writes whole units: an amount under a thousand stays exact
+    expect(within(rows[0].nextElementSibling as HTMLElement).getAllByRole('cell').map((c) => c.textContent)).toEqual(['100.00', '10.00', '90.00', '1,090'])
+    expect(within(rows[0].nextElementSibling as HTMLElement).getAllByRole('cell')[3]).toHaveAttribute('title', '1,090.00')
+    expect(within(rows[0].nextElementSibling as HTMLElement).getAllByRole('cell')[0]).not.toHaveAttribute('title')
+  })
+
+  it('stacked, a debt not set up spans one column', async () => {
+    fit.level = 2
+    server.use(http.get('*/api/v1/debt/get-debt', () => ok(notSetUp)))
+    renderScreen()
+    await openScreen()
+
+    expect(within(paymentsTable()).queryByRole('columnheader', { name: 'Date' })).toBeNull()
+    for (const row of screen.getAllByTestId('debt-payment')) {
+      expect(within(row).getByRole('rowheader')).toHaveAttribute('colSpan', '1')
+      expect(within(row.nextElementSibling as HTMLElement).getAllByRole('cell')).toHaveLength(1)
+    }
+    expect(within(screen.getAllByTestId('debt-payment-amounts')[1]).getByRole('cell')).toHaveTextContent(/^50\.50$/)
+  })
+
+  it('level 3 shortens and keeps the exact amount in a title', async () => {
+    fit.level = 3
+    server.use(
+      http.get('*/api/v1/debt/get-debt', () =>
+        ok({ ...details, payments: [{ ...details.payments[0], balance: '4321098765.43' }, details.payments[1]] }),
+      ),
+    )
+    renderScreen()
+    await openScreen()
+
+    const cells = within(screen.getAllByTestId('debt-payment-amounts')[0]).getAllByRole('cell')
+    expect(cells[3]).toHaveTextContent(/^4\.3B$/)
+    expect(cells[3]).toHaveAttribute('title', '4,321,098,765.43')
+    expect(cells[0]).toHaveTextContent(/^100\.00$/)
+    expect(cells[0]).not.toHaveAttribute('title')
+  })
 })
 
 it('Paid so far counts only payments dated up to today; the list keeps the future one', async () => {
@@ -967,8 +1102,8 @@ describe('future payments', () => {
     // the next due, a Recorded line, then the booked payments
     expect(screen.getAllByRole('table')).toHaveLength(1)
     expect(screen.queryByRole('heading', { name: 'Future payments' })).toBeNull()
-    expect(within(rows[0]).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Jan 5, 2027', '$100.00', '$5.83', '$94.17', '$604.91'])
-    expect(within(rows[1]).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Dec 5, 2026', '$400.00', '$9.08', '$390.92', '$699.08'])
+    expect(within(rows[0]).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Jan 5, 2027', '100.00', '5.83', '94.17', '604.91'])
+    expect(within(rows[1]).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Dec 5, 2026', '400.00', '9.08', '390.92', '699.08'])
     const today = screen.getByTestId('debt-payments-recorded')
     expect(today).toHaveTextContent('Recorded')
     const booked = screen.getAllByTestId('debt-payment')
@@ -1018,6 +1153,37 @@ describe('future payments', () => {
     await user.click(more)
     expect(screen.getAllByTestId('debt-forecast-payment')).toHaveLength(30)
     expect(screen.queryByRole('button', { name: /more payments/ })).toBeNull()
+  })
+
+  it('stacked, the Recorded and Show more rows span the amount columns; unfolding changes the fit key', async () => {
+    fit.level = 2
+    const items = Array.from({ length: 30 }, (_, i) => {
+      const d = new Date(Date.UTC(2026, 11 + i, 5)).toISOString().slice(0, 10)
+      // a folded-away row with a wider amount than the rest
+      return { date: d, payment: i === 20 ? '123456.78' : '100', interest: '1', principal: '99', balance: String(3000 - 99 * (i + 1)) }
+    })
+    captureForecast({ ...forecast, items, budgetId: '', budgetName: '' })
+    const user = userEvent.setup()
+    renderScreen()
+    await openScreen()
+
+    await user.click(screen.getByRole('button', { name: 'Show future payments' }))
+    await screen.findAllByTestId('debt-forecast-payment')
+    expect(within(screen.getByTestId('debt-payments-recorded')).getByRole('cell')).toHaveAttribute('colSpan', '4')
+    const more = screen.getByRole('button', { name: 'Show 15 more payments' })
+    expect(more.closest('td')).toHaveAttribute('colSpan', '4')
+    const projected = screen.getAllByTestId('debt-forecast-payment')[0]
+    expect(projected.className).toContain('italic')
+    expect(projected.nextElementSibling?.className).toContain('italic')
+    expect(projected.nextElementSibling?.className).toContain('text-muted-foreground')
+
+    const keys = () => fit.spy.mock.calls.filter(([count, , key]) => count === DEBT_FIT_LEVELS && String(key).includes('Dec 5, 2026')).map(([, , key]) => String(key))
+    const before = keys().at(-1)
+    expect(before).not.toContain('123,456.78')
+    await user.click(more)
+    const after = keys().at(-1)
+    expect(after).not.toBe(before)
+    expect(after).toContain('123,456.78')
   })
 
   it('each opening counts once; the list shares the Overview\'s forecast, refetched when a plan changes', async () => {
@@ -1121,7 +1287,7 @@ it('the Balance tab is one card: balance today, a hint with the button, and the 
   expect(rows[0]).toHaveTextContent('Oct 1, 2026')
   expect(rows[0]).toHaveTextContent('Amount borrowed')
   expect(within(rows[0]).queryByRole('button')).toBeNull()
-  expect(within(rows[1]).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Oct 31, 2026', '$1,000.00', '$1,120.00', '\u2212$120.00', ''])
+  expect(within(rows[1]).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Oct 31, 2026', '1,000.00', '1,120.00', '\u2212120.00', ''])
 })
 
 it('the statements table values, dashes included, align like their headers', async () => {
@@ -1280,7 +1446,8 @@ describe('Rate changes on the Balance tab', () => {
     expect(rows).toHaveLength(1)
     expect(rows[0]).toHaveTextContent('From the start')
     expect(rows[0]).toHaveTextContent('3.44%')
-    expect(rows[0]).toHaveTextContent('$100.00')
+    expect(rows[0]).toHaveTextContent('100.00')
+    expect(rows[0]).not.toHaveTextContent('$')
     expect(rows[0]).toHaveTextContent("from your loan's terms")
     expect(within(rows[0]).queryByRole('button')).toBeNull()
   })
@@ -1409,6 +1576,167 @@ describe('Rate changes on the Balance tab', () => {
     onTestFinished(() => act(() => onlineManager.setOnline(true)))
     expect(await within(panel).findByRole('button', { name: 'Add a rate change' })).toBeDisabled()
     expect(within(panel).getByRole('button', { name: 'Delete the rate change of Nov 1, 2026' })).toBeDisabled()
+  })
+})
+
+describe('the Balance tab fits a phone', () => {
+  const balanceView: DebtDetailsDto = {
+    ...details,
+    item: { ...details.item, startDate: '2026-04-01', currentBalance: '432109.87', annualRate: '4.25', impliedAnnualRate: '3.9' },
+    snapshots: [
+      { id: 's0', isOrigin: 1, computedBalance: '', asOf: '2026-04-01', balance: '600000', payment: '3100', schedule: 'monthly', lastPaymentDate: '2050-07-05' },
+      { id: 's1', isOrigin: 0, computedBalance: '432100', asOf: '2026-10-31', balance: '432109.87', payment: '3100', schedule: 'monthly', lastPaymentDate: '2050-07-05' },
+    ],
+    // none on the start date: the derived "From the start" row leads
+    rateChanges: [{ id: 'rc1', date: '2026-07-01', annualRate: '4.25', payment: '3250.5' }],
+  }
+  let served = balanceView
+  beforeEach(() => {
+    served = balanceView
+    server.use(http.get('*/api/v1/debt/get-debt', () => ok(served)))
+  })
+
+  const statements = (panel: HTMLElement) => within(panel).getAllByTestId('debt-reconciliation')
+  const rates = (panel: HTMLElement) => within(panel).getAllByTestId('debt-rate-change')
+  const fitKeys = (date: string) =>
+    fit.spy.mock.calls.filter(([count, , key]) => count === DEBT_FIT_LEVELS && String(key).includes(date)).map(([, , key]) => String(key))
+
+  it('statement cells carry no symbol; the summary still names it', async () => {
+    const user = userEvent.setup()
+    renderScreen()
+    await openScreen()
+    const panel = await openBalance(user)
+
+    const summary = within(panel).getByTestId('debt-balance-summary')
+    expect(summary).toHaveTextContent('$432,109.87')
+    const figure = within(summary).getByText('$432,109.87')
+    expect(figure.tagName).toBe('SPAN')
+    expect(figure).toHaveAttribute('data-fit', '0')
+    expect(figure.className).toContain('max-w-full')
+    expect(figure.className).not.toContain('shrink-0')
+    expect(summary.className).toContain('flex-wrap')
+    const row = statements(panel)[1]
+    expect(within(row).getAllByRole('cell')[1]).toHaveTextContent(/^432,109\.87$/)
+    for (const r of statements(panel)) {
+      expect(r.textContent).not.toContain('$')
+    }
+  })
+
+  it('the origin note sits under the date', async () => {
+    const user = userEvent.setup()
+    renderScreen()
+    await openScreen()
+    const panel = await openBalance(user)
+
+    const dateCell = within(statements(panel)[0]).getAllByRole('cell')[0]
+    expect(within(dateCell).getByText('Apr 1, 2026').className).toContain('whitespace-nowrap')
+    const note = within(dateCell).getByText('Amount borrowed')
+    expect(note.className).toContain('block')
+    expect(note.className).toContain('whitespace-normal')
+    expect(within(statements(panel)[0]).getAllByRole('cell').slice(1, 4).map((c) => c.textContent)).toEqual(['600,000.00', '—', '—'])
+  })
+
+  it('stacked, each date sits on a row above its amounts, the delete button on the amounts row', async () => {
+    fit.level = 2
+    const user = userEvent.setup()
+    renderScreen()
+    await openScreen()
+    const panel = await openBalance(user)
+
+    const card = within(panel).getByTestId('debt-balance-card')
+    const table = within(card).getByRole('table')
+    expect(table.parentElement).toHaveAttribute('data-fit', '2')
+    expect(table.parentElement?.className).toContain('overflow-x-auto')
+    expect(within(table).queryByRole('columnheader', { name: 'Date' })).toBeNull()
+    for (const row of statements(panel)) {
+      const cells = within(row).getAllByRole('cell')
+      expect(cells).toHaveLength(1)
+      expect(cells[0]).toHaveAttribute('colSpan', '3')
+      expect(within(row).queryByRole('button')).toBeNull()
+    }
+    const amounts = statements(panel)[1].nextElementSibling as HTMLElement
+    expect(amounts).toHaveAttribute('data-testid', 'debt-reconciliation-amounts')
+    expect(within(amounts).getByRole('button', { name: 'Delete the statement of Oct 31, 2026' })).toBeInTheDocument()
+    const cells = within(amounts).getAllByRole('cell')
+    expect(cells).toHaveLength(4)
+    expect(cells[0]).toHaveTextContent(/^432,110$/)
+    expect(cells[0]).toHaveAttribute('title', '432,109.87')
+
+    const rateRows = rates(panel)
+    expect(rateRows).toHaveLength(2)
+    for (const row of rateRows) {
+      expect(within(row).getAllByRole('cell')).toHaveLength(1)
+      expect(within(row).getByRole('cell')).toHaveAttribute('colSpan', '2')
+    }
+    const rateAmounts = rateRows[1].nextElementSibling as HTMLElement
+    expect(within(rateAmounts).getAllByRole('cell')).toHaveLength(3)
+    expect(within(rateAmounts).getByRole('button', { name: 'Delete the rate change of Jul 1, 2026' })).toBeInTheDocument()
+  })
+
+  it('stacked, read-only: no delete column, the date spans the amount columns only', async () => {
+    fit.level = 2
+    served = { ...balanceView, item: { ...balanceView.item, canEdit: 0 } }
+    const user = userEvent.setup()
+    renderScreen()
+    await openScreen()
+    const panel = await openBalance(user)
+
+    for (const row of statements(panel)) {
+      expect(within(row).getByRole('cell')).toHaveAttribute('colSpan', '3')
+      expect(within(row.nextElementSibling as HTMLElement).getAllByRole('cell')).toHaveLength(3)
+    }
+    for (const row of rates(panel)) {
+      expect(within(row).getByRole('cell')).toHaveAttribute('colSpan', '2')
+      expect(within(row.nextElementSibling as HTMLElement).getAllByRole('cell')).toHaveLength(2)
+    }
+    expect(within(panel).queryByRole('button', { name: /^Delete/ })).toBeNull()
+    expect(fitKeys('Oct 31, 2026').at(-1)).toContain('readOnly')
+  })
+
+  it('rate changes: the from-the-start note under the label, cells without symbol, Rate today keeps its "a month"', async () => {
+    const user = userEvent.setup()
+    renderScreen()
+    await openScreen()
+    const panel = await openBalance(user)
+
+    expect(within(panel).getByTestId('debt-rate-summary')).toHaveTextContent('$3,250.50 a month')
+    expect(within(panel).getByTestId('debt-rate-summary').className).toContain('flex-wrap')
+    const [start, stored] = rates(panel)
+    const label = within(start).getAllByRole('cell')[0]
+    expect(label).toHaveTextContent('From the start')
+    expect(label.className).not.toContain('whitespace-nowrap')
+    const note = within(label).getByText("from your loan's terms")
+    expect(note.className).toContain('block')
+    expect(within(start).getAllByRole('cell').slice(1, 3).map((c) => c.textContent)).toEqual(['3.90%', '3,100.00'])
+    expect(within(stored).getAllByRole('cell').slice(0, 3).map((c) => c.textContent)).toEqual(['Jul 1, 2026', '4.25%', '3,250.50'])
+    for (const row of rates(panel)) {
+      expect(row.textContent).not.toContain('$')
+    }
+  })
+
+  it('a statement replaced on the same date, or a rate changed, restarts the fit', async () => {
+    const user = userEvent.setup()
+    const { queryClient } = renderScreenWithClient()
+    await openScreen()
+    const panel = await openBalance(user)
+
+    const statementKey = fitKeys('Oct 31, 2026').at(-1)
+    const rateKey = fitKeys('Jul 1, 2026').at(-1)
+    expect(statementKey).toContain('432,109.87')
+    expect(rateKey).toContain('4.25%')
+
+    served = { ...balanceView, snapshots: [balanceView.snapshots[0], { ...balanceView.snapshots[1], balance: '1432109.87' }] }
+    await act(() => queryClient.invalidateQueries())
+    await waitFor(() => expect(within(statements(panel)[1]).getAllByRole('cell')[1]).toHaveTextContent('1,432,109.87'))
+    expect(statements(panel)).toHaveLength(2)
+    expect(fitKeys('Oct 31, 2026').at(-1)).not.toBe(statementKey)
+    expect(fitKeys('Oct 31, 2026').at(-1)).toContain('1,432,109.87')
+
+    served = { ...served, rateChanges: [{ ...balanceView.rateChanges[0], annualRate: '12.5' }] }
+    await act(() => queryClient.invalidateQueries())
+    await waitFor(() => expect(rates(panel)[1]).toHaveTextContent('12.50%'))
+    expect(fitKeys('Jul 1, 2026').at(-1)).not.toBe(rateKey)
+    expect(fitKeys('Jul 1, 2026').at(-1)).toContain('12.50%')
   })
 })
 

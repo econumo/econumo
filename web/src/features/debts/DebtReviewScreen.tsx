@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
@@ -13,10 +13,12 @@ import { useOnline } from '@/hooks/useOnline'
 import { apiErrorMessage } from '@/lib/apiError'
 import { formatDate } from '@/lib/datetime'
 import { pluralPick } from '@/lib/plural'
+import { currencyLabel } from '@/lib/numberFormat/recipe'
 import { add, cmp, isNegative, sub } from '@/lib/decimal'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { useUiStore } from '@/app/uiStore'
 import type { DebtDetailsTab } from '@/app/uiStore'
+import type { CurrencyDto } from '@/api/dto/currency'
 import type { DebtDetailsDto, DebtDto } from '@/api/dto/debt'
 import { useCurrencies } from '@/features/currencies/queries'
 import { debtDay, debtMonth } from './debtDates'
@@ -28,6 +30,10 @@ import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
 import { useDebt, useDebtForecast, useFetchDebtForEdit } from './queries'
 import { useDebtDangerActions } from './useDebtDangerActions'
 import { useDebtMoney, usePaymentsLeft } from './useDebtMoney'
+import { debtCell, useDebtTableFit } from './useDebtTableFit'
+import { FitText } from './FitText'
+
+const HEADLINE_SIZES = ['text-3xl', 'text-2xl', 'text-xl']
 
 function SectionHeading({ id, children }: { id?: string; children: ReactNode }) {
   return (
@@ -37,11 +43,25 @@ function SectionHeading({ id, children }: { id?: string; children: ReactNode }) 
   )
 }
 
-function Figure({ label, children }: { label: string; children: ReactNode }) {
+/** A label and its value; a value that cannot sit beside the label moves
+ *  under it. `parts` are joined by " · " and break before a separator first
+ *  (the "·" stays with the part after it):
+ *  their own spaces do not break, and only a part wider than the card breaks
+ *  inside it (overflow-wrap) rather than paint past the card */
+function Figure({ label, parts, children }: { label: string; parts?: string[]; children?: ReactNode }) {
   return (
-    <div className="flex items-baseline justify-between gap-3 py-1.5">
-      <dt className="text-sm text-muted-foreground">{label}</dt>
-      <dd className="text-right text-sm">{children}</dd>
+    <div className="flex flex-wrap items-baseline justify-between gap-x-3 py-1.5">
+      <dt className="shrink-0 text-sm text-muted-foreground">{label}</dt>
+      <dd className="ml-auto min-w-0 text-right text-sm [overflow-wrap:anywhere]">
+        {parts
+          ? parts.map((part, i) => (
+              <Fragment key={i}>
+                {i > 0 ? ' ·\u00a0' : null}
+                <span data-part="">{part.replace(/ /g, '\u00a0')}</span>
+              </Fragment>
+            ))
+          : children}
+      </dd>
     </div>
   )
 }
@@ -338,20 +358,31 @@ const FORECAST_FOLD_ABOVE = 24
 const FORECAST_KEEP_END = 3
 const FORECAST_KEEP_NEAR = 12
 
-function PaymentCells({ row, splits, amount, lang, overdue }: { row: PaymentRow; splits: boolean; amount: (value: string) => string; lang: string; overdue?: boolean }) {
+function PaymentDate({ row, lang, overdue }: { row: PaymentRow; lang: string; overdue?: boolean }) {
   const { t } = useTranslation()
   return (
     <>
-      <td className="py-1.5 text-left">
-        {debtDay(row.date, lang)}
-        {overdue ? <span className="ml-1.5 text-xs text-muted-foreground">{t('debts.details.forecast.overdue')}</span> : null}
-      </td>
-      <td className="py-1.5 text-right">{amount(row.payment)}</td>
+      {debtDay(row.date, lang)}
+      {overdue ? <span className="ml-1.5 text-xs text-muted-foreground">{t('debts.details.forecast.overdue')}</span> : null}
+    </>
+  )
+}
+
+function PaymentAmounts({ row, splits, fit }: { row: PaymentRow; splits: boolean; fit: ReturnType<typeof useDebtTableFit> }) {
+  const amount = 'whitespace-nowrap py-1.5 pl-3 text-right'
+  const cell = (value: string, className = amount) => (
+    <td className={className} title={fit.title(value)}>
+      {fit.cell(value)}
+    </td>
+  )
+  return (
+    <>
+      {cell(row.payment)}
       {splits ? (
         <>
-          <td className="py-1.5 text-right">{amount(row.interest)}</td>
-          <td className="hidden py-1.5 text-right sm:table-cell">{amount(row.principal)}</td>
-          <td className="py-1.5 text-right">{row.balance === '' ? '—' : amount(row.balance)}</td>
+          {cell(row.interest)}
+          {cell(row.principal, `${amount} hidden sm:table-cell`)}
+          {row.balance === '' ? <td className={amount}>—</td> : cell(row.balance)}
         </>
       ) : null}
     </>
@@ -363,85 +394,112 @@ function PaymentCells({ row, splits, amount, lang, overdue }: { row: PaymentRow;
  *  the booked payments (not "Today": a booked payment may be dated ahead, and
  *  an overdue projected due behind). `splits` adds the interest, principal and balance columns,
  *  which need the terms; Principal (payment less interest) is left out on a
- *  phone, where five amounts do not fit */
-function PaymentsTable({ booked, projected, splits, amount, lang, today }: {
+ *  phone, where five amounts do not fit. A narrow table puts each date on a
+ *  row of its own above the amounts */
+function PaymentsTable({ booked, projected, splits, currency, lang, today }: {
   booked: PaymentRow[]
   /** soonest first, as the server sends them; null while not shown */
   projected: PaymentRow[] | null
   splits: boolean
-  amount: (value: string) => string
+  currency: CurrencyDto | undefined
   lang: string
   /** "YYYY-MM-DD": a projected due before it is still unpaid */
   today: string
 }) {
   const { t, i18n } = useTranslation()
+  const money = useMoneyFormat()
   const [unfolded, setUnfolded] = useState(false)
-  const columns = splits ? 5 : 2
-  const head = 'py-1 text-right font-normal'
+  const head = 'py-1 pl-3 text-right font-normal'
   const latestFirst = projected ? [...projected].reverse() : []
   const folded = !unfolded && latestFirst.length > FORECAST_FOLD_ABOVE
   const hidden = folded ? latestFirst.length - FORECAST_KEEP_END - FORECAST_KEEP_NEAR : 0
-  const projectedRow = (row: PaymentRow) => (
-    <tr key={row.key} data-testid="debt-forecast-payment" className="border-t border-border text-muted-foreground italic">
-      <PaymentCells row={row} splits={splits} amount={amount} lang={lang} overdue={row.date.slice(0, 10) < today} />
-    </tr>
-  )
+  const projectedEnd = folded ? latestFirst.slice(0, FORECAST_KEEP_END) : latestFirst
+  const projectedNear = folded ? latestFirst.slice(latestFirst.length - FORECAST_KEEP_NEAR) : []
+  const shownProjected = [...projectedEnd, ...projectedNear]
+  const isOverdue = (row: PaymentRow) => row.date.slice(0, 10) < today
+  const exact = (value: string) => debtCell(value, currency, 0, money)
+  const rowKey = (row: PaymentRow, overdue: boolean) =>
+    [debtDay(row.date, lang), overdue ? 'o' : '', exact(row.payment), ...(splits ? [exact(row.interest), exact(row.principal), row.balance === '' ? '—' : exact(row.balance)] : [])].join(' ')
+  const contentKey = [splits ? 'splits' : '', ...shownProjected.map((row) => rowKey(row, isOverdue(row))), ...booked.map((row) => rowKey(row, false))].join('|')
+  const fit = useDebtTableFit(currency, contentKey)
+  const amountColumns = splits ? 4 : 1
+  const columns = amountColumns + (fit.stacked ? 0 : 1)
+
+  const entry = (row: PaymentRow, testId: string, className: string, overdue?: boolean) =>
+    fit.stacked ? (
+      <Fragment key={row.key}>
+        <tr data-testid={testId} className={`border-t border-border ${className}`}>
+          <th scope="row" colSpan={amountColumns} className="pt-1.5 text-left font-normal">
+            <PaymentDate row={row} lang={lang} overdue={overdue} />
+          </th>
+        </tr>
+        <tr data-testid="debt-payment-amounts" className={className}>
+          <PaymentAmounts row={row} splits={splits} fit={fit} />
+        </tr>
+      </Fragment>
+    ) : (
+      <tr key={row.key} data-testid={testId} className={`border-t border-border ${className}`}>
+        <td className="whitespace-nowrap py-1.5 text-left">
+          <PaymentDate row={row} lang={lang} overdue={overdue} />
+        </td>
+        <PaymentAmounts row={row} splits={splits} fit={fit} />
+      </tr>
+    )
+  const projectedRow = (row: PaymentRow) => entry(row, 'debt-forecast-payment', 'text-muted-foreground italic', isOverdue(row))
   return (
     <div className="rounded-lg bg-econumo-card px-4 py-1.5">
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="text-xs text-muted-foreground">
-            <th scope="col" className="py-1 text-left font-normal">
-              {t('debts.details.column.date')}
-            </th>
-            <th scope="col" className={head}>
-              {t('debts.details.column.amount')}
-            </th>
-            {splits ? (
+      <div ref={fit.ref} data-fit={fit.level} className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="text-xs text-muted-foreground">
+              {fit.stacked ? null : (
+                <th scope="col" className="py-1 text-left font-normal">
+                  {t('debts.details.column.date')}
+                </th>
+              )}
+              <th scope="col" className={head}>
+                {t('debts.details.column.amount')}
+              </th>
+              {splits ? (
+                <>
+                  <th scope="col" className={head}>
+                    {t('debts.details.column.interest')}
+                  </th>
+                  <th scope="col" className={`${head} hidden sm:table-cell`}>
+                    {t('debts.details.column.principal')}
+                  </th>
+                  <th scope="col" className={head}>
+                    {t('debts.details.column.balance')}
+                  </th>
+                </>
+              ) : null}
+            </tr>
+          </thead>
+          <tbody>
+            {projectedEnd.map(projectedRow)}
+            {folded ? (
               <>
-                <th scope="col" className={head}>
-                  {t('debts.details.column.interest')}
-                </th>
-                <th scope="col" className={`${head} hidden sm:table-cell`}>
-                  {t('debts.details.column.principal')}
-                </th>
-                <th scope="col" className={head}>
-                  {t('debts.details.column.balance')}
-                </th>
+                <tr className="border-t border-border">
+                  <td colSpan={columns} className="py-1 text-center">
+                    <button type="button" className="text-xs text-econumo-link hover:underline" onClick={() => setUnfolded(true)}>
+                      {pluralPick(t('debts.details.forecast.more'), hidden, i18n.language)}
+                    </button>
+                  </td>
+                </tr>
+                {projectedNear.map(projectedRow)}
               </>
             ) : null}
-          </tr>
-        </thead>
-        <tbody>
-          {folded ? (
-            <>
-              {latestFirst.slice(0, FORECAST_KEEP_END).map(projectedRow)}
-              <tr className="border-t border-border">
-                <td colSpan={columns} className="py-1 text-center">
-                  <button type="button" className="text-xs text-econumo-link hover:underline" onClick={() => setUnfolded(true)}>
-                    {pluralPick(t('debts.details.forecast.more'), hidden, i18n.language)}
-                  </button>
+            {projected ? (
+              <tr data-testid="debt-payments-recorded" className="border-t border-foreground/30">
+                <td colSpan={columns} className="pt-1 pb-0.5 text-xs uppercase tracking-wide text-muted-foreground">
+                  {t('debts.details.forecast.recorded')}
                 </td>
               </tr>
-              {latestFirst.slice(latestFirst.length - FORECAST_KEEP_NEAR).map(projectedRow)}
-            </>
-          ) : (
-            latestFirst.map(projectedRow)
-          )}
-          {projected ? (
-            <tr data-testid="debt-payments-recorded" className="border-t border-foreground/30">
-              <td colSpan={columns} className="pt-1 pb-0.5 text-xs uppercase tracking-wide text-muted-foreground">
-                {t('debts.details.forecast.recorded')}
-              </td>
-            </tr>
-          ) : null}
-          {booked.map((row) => (
-            <tr key={row.key} data-testid="debt-payment" className="border-t border-border">
-              <PaymentCells row={row} splits={splits} amount={amount} lang={lang} />
-            </tr>
-          ))}
-        </tbody>
-      </table>
+            ) : null}
+            {booked.map((row) => entry(row, 'debt-payment', ''))}
+          </tbody>
+        </table>
+      </div>
     </div>
   )
 }
@@ -449,14 +507,15 @@ function PaymentsTable({ booked, projected, splits, amount, lang, today }: {
 /** The Payments heading with, for a set-up debt that is not paid off, the
  *  future-payments toggle beside it and the note of which plan they follow
  *  under it: the projected rows join the top of the table */
-function PaymentsSection({ payments, splits, canForecast, forecast, amount, lang }: {
+function PaymentsSection({ payments, splits, canForecast, forecast, currency, lang }: {
   payments: DebtDetailsDto['payments']
   splits: boolean
   canForecast: boolean
   /** the Overview's forecast, already loading for its figures: opening the
    *  list fetches nothing more */
   forecast: Pick<ReturnType<typeof useDebtForecast>, 'data' | 'error' | 'isPending'>
-  amount: (value: string) => string
+  /** undefined until the currency list loads */
+  currency: CurrencyDto | undefined
   lang: string
 }) {
   const { t } = useTranslation()
@@ -478,6 +537,12 @@ function PaymentsSection({ payments, splits, canForecast, forecast, amount, lang
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h3 id={headingId} className="text-sm uppercase tracking-wide text-muted-foreground">
           {t('debts.details.payments')}
+          {currency ? (
+            <>
+              {' '}
+              <span className="normal-case">· {currencyLabel(currency.symbol, currency.code)}</span>
+            </>
+          ) : null}
         </h3>
         {canForecast ? (
           <button type="button" className="text-sm text-econumo-link hover:underline" aria-expanded={open} onClick={toggle}>
@@ -509,7 +574,7 @@ function PaymentsSection({ payments, splits, canForecast, forecast, amount, lang
           booked={booked}
           projected={shown ? shown.items.map((p, i) => ({ key: `f${i}-${p.date}`, ...p })) : null}
           splits={splits}
-          amount={amount}
+          currency={currency}
           lang={lang}
           today={formatDate(new Date())}
         />
@@ -557,6 +622,14 @@ function ReviewContent({ details, lang, onFinishSetup }: { details: DebtDetailsD
   // the bar counts payments; the caption adds the principal repaid of the
   // amount borrowed (a balance above it, from a statement, repaid nothing)
   const repaid = sub(item.amountBorrowed || '0', item.currentBalance || '0')
+  const headline =
+    item.isPaidOff === 1
+      ? t('debts.list.paid_off')
+      : noFixed
+        ? lastPayment
+          ? t('debts.review.left_return_by', { amount: amount(item.currentBalance), date: debtMonth(lastPayment, lang) })
+          : t('debts.review.left', { amount: amount(item.currentBalance) })
+        : paymentsLeft(left)
   const caption =
     item.isPaidOff === 0
       ? t('debts.review.progress_repaid', { paid: item.periodsPaid, total, repaid: amount(isNegative(repaid) ? '0' : repaid), borrowed: amount(item.amountBorrowed) })
@@ -567,15 +640,9 @@ function ReviewContent({ details, lang, onFinishSetup }: { details: DebtDetailsD
       <section data-testid="debt-review-top" className="flex flex-col gap-3 rounded-lg bg-econumo-card px-4 py-4">
         {setUp ? (
           <>
-            <p data-testid="debt-review-payments-left" className="text-3xl leading-tight">
-              {item.isPaidOff === 1
-                ? t('debts.list.paid_off')
-                : noFixed
-                  ? lastPayment
-                    ? t('debts.review.left_return_by', { amount: amount(item.currentBalance), date: debtMonth(lastPayment, lang) })
-                    : t('debts.review.left', { amount: amount(item.currentBalance) })
-                  : paymentsLeft(left)}
-            </p>
+            <FitText as="p" data-testid="debt-review-payments-left" sizes={HEADLINE_SIZES} contentKey={headline} className="leading-tight">
+              {headline}
+            </FitText>
             {noFixed && item.isPaidOff === 0 && item.monthlyToFinish ? (
               <p data-testid="debt-review-monthly" className="text-sm text-muted-foreground">
                 {t('debts.review.monthly_to_finish', { amount: amount(item.monthlyToFinish) })}
@@ -599,7 +666,9 @@ function ReviewContent({ details, lang, onFinishSetup }: { details: DebtDetailsD
           <>
             <div className="flex flex-col gap-0.5">
               <span className="text-sm text-muted-foreground">{t('debts.review.paid_so_far')}</span>
-              <span className="text-3xl leading-tight">{amount(paidSoFar)}</span>
+              <FitText as="span" nowrap sizes={HEADLINE_SIZES} contentKey={amount(paidSoFar)} className="leading-tight">
+                {amount(paidSoFar)}
+              </FitText>
             </div>
             <p className="text-sm text-muted-foreground">{t('debts.review.not_set_up')}</p>
             {item.canEdit === 1 && item.status === 'active' ? (
@@ -616,17 +685,18 @@ function ReviewContent({ details, lang, onFinishSetup }: { details: DebtDetailsD
         <dl className="divide-y divide-border rounded-lg bg-econumo-card px-4 py-1.5">
           {/* a paid-off debt's balance is the top card's "Owed now" */}
           {setUp && item.status === 'active' ? (
-            <Figure label={t('debts.balance.econumo')}>
-              {noFixed || item.annualRate === '' ? amount(item.currentBalance) : `${amount(item.currentBalance)} · ${ratePercent(format, item.annualRate)}`}
-            </Figure>
+            <Figure
+              label={t('debts.balance.econumo')}
+              parts={noFixed || item.annualRate === '' ? [amount(item.currentBalance)] : [amount(item.currentBalance), ratePercent(format, item.annualRate)]}
+            />
           ) : null}
           {setUp ? (
-            <Figure label={t('debts.review.borrowed')}>{`${amount(item.amountBorrowed)} · ${debtDay(item.startDate, lang)}`}</Figure>
+            <Figure label={t('debts.review.borrowed')} parts={[amount(item.amountBorrowed), debtDay(item.startDate, lang)]} />
           ) : null}
           {noFixed ? (
             <Figure label={t('debts.form.schedule.label')}>{schedule}</Figure>
           ) : (
-            <Figure label={t('debts.form.payment.label')}>{`${amount(paymentInForce(details.rateChanges, today, item.payment))} · ${schedule}`}</Figure>
+            <Figure label={t('debts.form.payment.label')} parts={[amount(paymentInForce(details.rateChanges, today, item.payment)), schedule]} />
           )}
           {setUp ? (
             <>
@@ -665,7 +735,7 @@ function ReviewContent({ details, lang, onFinishSetup }: { details: DebtDetailsD
         </dl>
       </section>
 
-      <PaymentsSection payments={payments} splits={setUp} canForecast={canForecast} forecast={forecast} amount={amount} lang={lang} />
+      <PaymentsSection payments={payments} splits={setUp} canForecast={canForecast} forecast={forecast} currency={currency} lang={lang} />
 
     </>
   )
