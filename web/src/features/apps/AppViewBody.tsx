@@ -81,9 +81,11 @@ export function AppViewBody({ view, path, onAppRoute, routeSync, onNotNow, offli
     }
   } else if (host.mode === 'offline') {
     // Offline the record decides; back online only an answer showing the same identity keeps the frame.
+    // An answer started before this view's mount may clear the offline state without being
+    // fresh: the frame waits for the view's own answer instead of being torn down.
     if (!framing) {
       setHost(removed(host))
-    } else if (!listOffline) {
+    } else if (!listOffline && fresh) {
       if (mountable && liveIdentity === identity) {
         setHost({ ...host, app, mode: 'online', record: null })
       } else {

@@ -12,6 +12,7 @@ import { removeToken, setToken } from '@/lib/storage'
 import { server } from '@/test/msw'
 import { fakeLocks, installLocks, removeLocks } from '@/test/fakeLocks'
 import { AppPage } from './AppPage'
+import { appListOptions } from './appListQuery'
 import { authorityEpoch, authorityOf, ensureAppKeys, readStop, resetAppKeysForTests } from './appKeys'
 import { resetAuthorityForTests } from './authority'
 import { LIST_ATTEMPT_TIMEOUT_MS, OFFLINE_LIST_WAIT_MS } from './connectivity'
@@ -395,6 +396,39 @@ describe('back online', () => {
 
     serveList([app])
     await advance(10_500)
+    await waitFor(() => expect(post).toHaveBeenCalledWith({ econumo: 1, type: 'online', online: true }, 'https://app.test'))
+    expect(frameEl()).toBe(iframe)
+    expect(line()).toBeNull()
+  })
+
+  test('a slow answer to a request started before the view mounted keeps the offline iframe until a fresh answer, then it goes online', async () => {
+    await seedRecord()
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const held: Array<(r: Response) => void> = []
+    server.use(http.get(LIST, () => {
+      calls.push({ at: Date.now(), abortedAt: null })
+      return new Promise<Response>((resolve) => held.push(resolve))
+    }))
+    const client = makeClient()
+    // the sidebar's poll, already on the wire
+    void client.prefetchQuery(appListOptions(client))
+    await waitFor(() => expect(calls).toHaveLength(1))
+    renderPage(client)
+    await advance(OFFLINE_LIST_WAIT_MS + 500)
+    await waitFor(() => expect(frameEl()).not.toBeNull())
+    const iframe = frameEl()!
+    const post = spy(iframe)
+    await readyUntilInit(iframe, post)
+    await act(async () => {
+      held[0](ok([app]))
+    })
+    await advance(100)
+    expect(frameEl()).toBe(iframe)
+    // the view's own fresh answer brings the same iframe online
+    await waitFor(() => expect(held.length).toBeGreaterThan(1))
+    await act(async () => {
+      held.at(-1)!(ok([app]))
+    })
     await waitFor(() => expect(post).toHaveBeenCalledWith({ econumo: 1, type: 'online', online: true }, 'https://app.test'))
     expect(frameEl()).toBe(iframe)
     expect(line()).toBeNull()
