@@ -88,7 +88,8 @@ interface Concerns {
   writer: (f: AuthorityFields) => boolean
 }
 
-function lossOn(client: QueryClient, appId: string, token: string, c: Concerns, own?: ListAnswer, refetch = true): void {
+// `voidedAsks`: a list answer's loss, which no mutation's own refetch follows.
+function lossOn(client: QueryClient, appId: string, token: string, c: Concerns, own?: ListAnswer, refetch = true, voidedAsks = false): void {
   if (getToken() !== token) {
     return
   }
@@ -108,8 +109,11 @@ function lossOn(client: QueryClient, appId: string, token: string, c: Concerns, 
   }
   held.set(appId, token)
   clearLauncherOverride(appId)
+  // The move voids an applicable result even when every holder is newer than the evidence (a
+  // cancelled request from before an approval answering late): only a fresh answer restores it.
+  const voided = voidedAsks && applicableEntry(lastAppliedAnswer(client), appId) !== null
   const moved = bumpAuthorityEpoch(appId, (m) => own?.ownMoves.set(appId, m))
-  if (removed && refetch) {
+  if ((removed || voided) && refetch) {
     requestFreshAnswer(client, moved)
   }
 }
@@ -149,7 +153,7 @@ export function applyLosses(client: QueryClient, list: AppDto[], start: ListStar
       key: (f) => snap.stop !== null && accessOf(f) === accessOf(snap.stop) && lost(f),
       trusted: (f) => snap.trusted !== null && accessOf(f) === accessOf(snap.trusted) && lost(f),
       writer: (f) => atStart.includes(accessOf(f)) && lost(f),
-    }, own)
+    }, own, true, true)
   }
 }
 

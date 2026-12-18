@@ -1458,6 +1458,28 @@ describe('fix round 2', () => {
     expect(readStop('a1')).not.toBeNull()
   })
 
+  test('a cancelled request from before the approval answering after the approved answer: a fresh list is asked for, and the app is applicable again', async () => {
+    const c = makeClient()
+    // started while the app was not yet approved; a refetch cancels it, its transport goes on
+    const stale = await beginCancelled(c)
+    const fresh = await begin(c)
+    await fresh.answer([APP])
+    await act(async () => {
+      await appliedResults(lastAppliedAnswer(c)!)
+    })
+    expect(stateOf(lastAppliedAnswer(c))).toBe('applicable')
+    const before = pending.length
+    await stale.answer([{ ...APP, isApproved: false, granted: [], approval: '' }])
+    await flushAll()
+    expect(stateOf(lastAppliedAnswer(c))).toBe('inconclusive')
+    const next = await trailing(before)
+    await next.answer([APP])
+    await act(async () => {
+      await appliedResults(lastAppliedAnswer(c)!)
+    })
+    expect(stateOf(lastAppliedAnswer(c))).toBe('applicable')
+  })
+
   test('a scheduled deletion asks for nothing', async () => {
     const c = makeClient()
     const end = beginDeletionPending(TOKEN)
