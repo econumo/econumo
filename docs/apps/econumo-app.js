@@ -2,7 +2,8 @@
 // Copy it into your app; docs/apps.md explains the protocol it speaks.
 
 const READY_RETRY_MS = 2000
-const CODE_TIMEOUT_MS = 5000
+const CODE_TIMEOUT_MS = 20_000
+const SAVE_MAX_BYTES = 1_048_576
 const INIT_TIMEOUT_MS = 10_000
 const LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '[::1]']
 
@@ -59,7 +60,19 @@ function readInit(data) {
     return null
   }
   const { issuer, clientId, userId, path, language, theme, timezone } = data
-  return { issuer, clientId, userId, path, language, theme, timezone, permissions: [...permissions], ai: readAi(data.ai) }
+  const info = {
+    issuer, clientId, userId, path, language, theme, timezone,
+    permissions: [...permissions],
+    ai: readAi(data.ai),
+    online: data.online !== false,
+  }
+  // An older shell sends no saved and takes no save, so absent stays absent;
+  // anything malformed that a shell did send reads as nothing saved.
+  if ('saved' in data) {
+    const s = data.saved
+    info.saved = isRecord(s) && typeof s.data === 'string' && typeof s.savedAt === 'string' ? { data: s.data, savedAt: s.savedAt } : null
+  }
+  return info
 }
 
 // A malformed ai does not make the init unacceptable: it reads as no AI.
@@ -89,12 +102,13 @@ export function connectEconumoFrame(opts = {}) {
     )
   }
   const win = opts.window ?? window
-  const listeners = { route: new Set(), theme: new Set(), language: new Set() }
+  const listeners = { route: new Set(), theme: new Set(), language: new Set(), online: new Set() }
   let shellOrigin = null
   let initSettled = false
   let readyTimer = null
   let initTimer = null
   let current = null
+  let canSave = false
   let pending = null
   let resolveInit
   let rejectInit
@@ -136,6 +150,7 @@ export function connectEconumoFrame(opts = {}) {
       return
     }
     shellOrigin = origin
+    canSave = 'saved' in info
     initSettled = true
     clearTimeout(readyTimer)
     clearTimeout(initTimer)
@@ -148,8 +163,8 @@ export function connectEconumoFrame(opts = {}) {
     }
     if (typeof data.code === 'string' && data.code !== '') {
       current.done(data.codeChallenge, data.code)
-    } else if (data.error === 'not_approved') {
-      current.fail('not_approved')
+    } else if (data.error === 'not_approved' || data.error === 'offline') {
+      current.fail(data.error)
     }
   }
 
@@ -180,6 +195,11 @@ export function connectEconumoFrame(opts = {}) {
         emit('theme', data.theme)
       } else if (data.type === 'language' && typeof data.language === 'string') {
         emit('language', data.language)
+      } else if (data.type === 'online' && typeof data.online === 'boolean') {
+        if (!data.online && current !== null) {
+          current.fail('offline')
+        }
+        emit('online', data.online)
       }
     })
 
@@ -235,14 +255,13 @@ export function connectEconumoFrame(opts = {}) {
     return isRecord(json) ? json.data : undefined
   }
 
-  // Both attempts stay open until the call settles: the shell ignores a second
-  // authorize while the first is still in flight, so the first one's code may
-  // be the only answer. Each code is bound to its own verifier, which never
-  // leaves this document's memory.
+  // The shell answers each challenge once and forgets a request lost to a
+  // reload of the frame, so one attempt is all there is: a second would only
+  // add a code to the rate limit. Each code is bound to its own verifier,
+  // which never leaves this document's memory.
   function requestCode(info, timeoutMs) {
     return new Promise((resolve, reject) => {
       let timer = null
-      let tries = 0
       const self = {
         verifiers: new Map(),
         done(challenge, code) {
@@ -261,10 +280,7 @@ export function connectEconumoFrame(opts = {}) {
           current = null
         }
       }
-      // A request lost to a reload of the frame is never answered; the retry
-      // needs a new challenge, the shell answers each one once.
       const attempt = async () => {
-        tries++
         let pair
         try {
           pair = await pkcePair()
@@ -282,13 +298,7 @@ export function connectEconumoFrame(opts = {}) {
         const { verifier, challenge } = pair
         self.verifiers.set(challenge, verifier)
         send({ type: 'authorize', codeChallenge: challenge })
-        timer = setTimeout(() => {
-          if (tries < 2) {
-            void attempt()
-          } else {
-            self.fail('timeout')
-          }
-        }, timeoutMs)
+        timer = setTimeout(() => self.fail('timeout'), timeoutMs)
       }
       current = self
       void attempt()
@@ -318,6 +328,13 @@ export function connectEconumoFrame(opts = {}) {
     },
     failed() {
       send({ type: 'failed' })
+    },
+    save(data) {
+      if (!canSave || (data !== null && (typeof data !== 'string' || new TextEncoder().encode(data).length > SAVE_MAX_BYTES))) {
+        return false
+      }
+      send({ type: 'save', data })
+      return true
     },
     async setLauncherText(tokens, text) {
       await appCall(tokens, 'set-app-launcher', { text })

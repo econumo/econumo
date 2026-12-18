@@ -274,7 +274,7 @@ func TestRevokeAllForUser_ClearsApprovalsAndCodes(t *testing.T) {
 func TestRevokeConnectedApp_EmbeddableClearsApprovalAndCodes(t *testing.T) {
 	f := newAppFixture(t)
 	second := insertGrant(t, f.s, f.a, f.client, f.s.clock.Now(), nil)
-	if err := f.s.RevokeConnectedApp(ctx, f.a, f.grantA); err != nil {
+	if _, err := f.s.RevokeConnectedApp(ctx, f.a, f.grantA); err != nil {
 		t.Fatal(err)
 	}
 	if isApproved(t, f.s, f.a, f.client) || codeCount(t, f.db, f.a) != 0 {
@@ -288,7 +288,7 @@ func TestRevokeConnectedApp_EmbeddableClearsApprovalAndCodes(t *testing.T) {
 	if !isApproved(t, f.s, f.b, f.client) || codeCount(t, f.db, f.b) != 1 || isRevoked(t, f.s, f.grantB) {
 		t.Fatal("B must be untouched")
 	}
-	if err := f.s.RevokeConnectedApp(ctx, f.a, f.grantA); !hasCode(err, errs.CodeAuthServerGrantNotFound) {
+	if _, err := f.s.RevokeConnectedApp(ctx, f.a, f.grantA); !hasCode(err, errs.CodeAuthServerGrantNotFound) {
 		t.Fatalf("again: %v", err)
 	}
 }
@@ -301,7 +301,7 @@ func TestRevokeConnectedApp_PlainClientUnchanged(t *testing.T) {
 	}
 	first := insertGrant(t, s, user, c.ID, clock.Now(), nil)
 	second := insertGrant(t, s, user, c.ID, clock.Now(), nil)
-	if err := s.RevokeConnectedApp(ctx, user, first); err != nil {
+	if _, err := s.RevokeConnectedApp(ctx, user, first); err != nil {
 		t.Fatal(err)
 	}
 	if !isRevoked(t, s, first) || isRevoked(t, s, second) {
@@ -332,7 +332,7 @@ func TestRevokeConnectedApp_BecomesEmbeddableBeforeTheLock(t *testing.T) {
 			t.Errorf("SetClientApp = %d %v", n, err)
 		}
 	}
-	if err := s.RevokeConnectedApp(ctx, user, grant); err != nil {
+	if _, err := s.RevokeConnectedApp(ctx, user, grant); err != nil {
 		t.Fatal(err)
 	}
 	if isApproved(t, s, user, c.ID) || codeCount(t, db, user) != 0 {
@@ -480,7 +480,7 @@ func TestInvalidation_DeletesNotificationsBeforeTheApproval(t *testing.T) {
 			return n.alerts, func() error { _, err := n.s.ClearAppURL(ctx, n.alerts); return err }, false, n.alerts, nil
 		}},
 		{"revoke the embedded grant", func(t *testing.T, n notifyFixture) (vo.Id, func() error, bool, vo.Id, *vo.Id) {
-			return n.alerts, func() error { return n.s.RevokeConnectedApp(ctx, n.user, n.grant) }, false, n.alerts, &n.user
+			return n.alerts, func() error { _, err := n.s.RevokeConnectedApp(ctx, n.user, n.grant); return err }, false, n.alerts, &n.user
 		}},
 		{"revoke everything of the user", func(t *testing.T, n notifyFixture) (vo.Id, func() error, bool, vo.Id, *vo.Id) {
 			return n.alerts, func() error {

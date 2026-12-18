@@ -12,6 +12,7 @@ import { accessDaysLeft, deriveAccessState, isFutureUtc, isRenewing } from '@/li
 import { toastWriteError } from '@/lib/apiError'
 import { fetchUser, writeUser } from './userCache'
 import type { AccessState } from '@/lib/access'
+import { notAppsDuringRecovery } from '@/features/apps/connectivity'
 
 export function useUserData() {
   const queryClient = useQueryClient()
@@ -121,7 +122,7 @@ export function useUpdateAvatar() {
       // The avatar is denormalized into other payloads (transaction authors,
       // connections, account access), so every cached list may hold the old
       // value — refetch them all; avatar changes are rare enough.
-      void queryClient.invalidateQueries()
+      void queryClient.invalidateQueries({ predicate: notAppsDuringRecovery(queryClient) })
       trackEvent(METRICS.USER_UPDATE_AVATAR)
     },
   })

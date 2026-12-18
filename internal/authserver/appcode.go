@@ -49,6 +49,7 @@ func (s *Service) IssueAppCode(ctx context.Context, userID, tokenID vo.Id, req m
 	if err != nil {
 		return model.IssueAppCodeResult{}, err
 	}
+	var approval string
 	err = s.tx.WithTx(ctx, func(ctx context.Context) error {
 		gen, err := s.lockLiveSession(ctx, userID, tokenID)
 		if err != nil {
@@ -78,6 +79,7 @@ func (s *Service) IssueAppCode(ctx context.Context, userID, tokenID vo.Id, req m
 			!in.Covers(c.App.Manifest.Asks(c.App.Origin)) {
 			return appNotApproved()
 		}
+		approval = in.ApprovalID.String()
 		now := s.clock.Now().UTC()
 		return s.repo.InsertCode(ctx, &model.OAuthAuthorizationCode{
 			CodeHash: hash, ClientID: id, UserID: userID, RedirectURI: in.Approved.Origin, CodeChallenge: req.CodeChallenge,
@@ -88,5 +90,5 @@ func (s *Service) IssueAppCode(ctx context.Context, userID, tokenID vo.Id, req m
 	if err != nil {
 		return model.IssueAppCodeResult{}, err
 	}
-	return model.IssueAppCodeResult{Code: raw}, nil
+	return model.IssueAppCodeResult{Code: raw, Approval: approval}, nil
 }

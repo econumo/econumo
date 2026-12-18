@@ -1,11 +1,9 @@
 import { useEffect, useRef } from 'react'
 import { useLocation } from 'react-router'
-import { logout } from '@/api/user'
+import { LOGOUT_TIMEOUT_MS, logout } from '@/api/user'
 import { METRICS, trackEvent } from '@/lib/metrics'
-import { getSessionUserId, getToken, hasToken } from '@/lib/storage'
-import { queryClient } from '@/app/queryClient'
-import { queryKeys } from '@/app/queryKeys'
-import type { CurrentUserDto } from '@/api/dto/user'
+import { noNewSession, retireSession } from '@/lib/retiredSession'
+import { startSignOutBudget } from '@/lib/signOutBudget'
 import { signOutPush, signOutPushLocal } from '@/features/notifications/push/operations'
 import { hasDesktopProfiles } from '@/lib/desktopKey'
 import { RouterPage } from '@/app/router-pages'
@@ -13,6 +11,9 @@ import { inDesktopShell } from '@/lib/desktopShell'
 import { openInBrowser } from '@/lib/desktopBridge'
 import { signOutLocally } from './localSignOut'
 import { rememberDesktopLogoutUrl } from './oauthQueries'
+
+const PUSH_STEP_MS = 3_000
+const LOCAL_PUSH_STEP_MS = 1_000
 
 export function LogoutPage() {
   // Latches the effect body to a single run so a re-render cannot slip in a
@@ -36,38 +37,39 @@ export function LogoutPage() {
     started.current = true
     const opts = { keepPendingWrites: keepQueue, keepAppLock }
     const run = async () => {
-      let logoutUrl = ''
-      if (hasToken()) {
-        // before anything is cleared: push cleanup needs both
-        const token = getToken()
-        const userId = getSessionUserId() ?? queryClient.getQueryData<CurrentUserDto>(queryKeys.user)?.id ?? null
-        const hashes = token && userId ? await signOutPush({ userId, token }) : []
-        const res = await logout().catch(() => undefined)
-        if (res) {
-          logoutUrl = res.logoutUrl
+      // One synchronous block: no saved app data or request of this session
+      // outlives this line, and its logout is counted while the analytics
+      // identity is still the outgoing user's.
+      const retired = retireSession()
+      if (!retired) {
+        await signOutLocally({ ...opts, retired })
+        window.location.assign(profiles ? RouterPage.PROFILES : RouterPage.LOGIN)
+        return
+      }
+      trackEvent(METRICS.USER_LOGOUT, undefined, { asSession: retired })
+      const budget = startSignOutBudget()
+      const userId = retired.userId
+      const hashes = userId ? ((await budget.bounded(signOutPush({ ...retired, userId }), PUSH_STEP_MS)) ?? []) : []
+      const logoutUrl = (await budget.bounded(logout(retired), LOGOUT_TIMEOUT_MS))?.logoutUrl ?? ''
+      await budget.bounded(signOutLocally({ ...opts, retired }), budget.left())
+      if (userId) {
+        await budget.bounded(signOutPushLocal(userId, hashes, noNewSession), LOCAL_PUSH_STEP_MS)
+      }
+      // A provider that publishes no end-session endpoint (Google, Apple)
+      // yields no url, so the local logout above is the whole exit.
+      if (logoutUrl && inDesktopShell()) {
+        // The provider's session lives in the system browser, not in this window.
+        const url = new URL(logoutUrl, window.location.href).href
+        const opened = await budget.bounded(openInBrowser(url).then(() => true), budget.left())
+        if (!opened) {
+          rememberDesktopLogoutUrl(url)
         }
-        // the tail flush rides the visibilitychange beacon across the redirect
-        trackEvent(METRICS.USER_LOGOUT)
-        // must run after the logout event above, so the event still carries the outgoing identity
-        await signOutLocally(opts)
-        if (userId) {
-          await Promise.race([signOutPushLocal(userId, hashes), new Promise((resolve) => setTimeout(resolve, 1000))])
-        }
-        // A provider that publishes no end-session endpoint (Google, Apple)
-        // yields no url, so the local logout above is the whole exit.
-        if (logoutUrl && inDesktopShell()) {
-          // The provider's session lives in the system browser, not in this window.
-          const url = new URL(logoutUrl, window.location.href).href
-          await openInBrowser(url).catch(() => rememberDesktopLogoutUrl(url))
-          window.location.assign(RouterPage.LOGIN)
-          return
-        }
-        if (logoutUrl) {
-          window.location.assign(logoutUrl)
-          return
-        }
-      } else {
-        await signOutLocally(opts)
+        window.location.assign(RouterPage.LOGIN)
+        return
+      }
+      if (logoutUrl) {
+        window.location.assign(logoutUrl)
+        return
       }
       window.location.assign(profiles ? RouterPage.PROFILES : RouterPage.LOGIN)
     }

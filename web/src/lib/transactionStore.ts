@@ -310,10 +310,14 @@ export async function markForReload(userId: string | null): Promise<void> {
 
 // Attempted even while the store is disabled: a logout must not leave data on disk.
 // After the time limit the caller (logout, sign-in) goes on; the clear still
-// runs once the database opens, before any write started after it.
-export async function clearTransactions(): Promise<void> {
+// runs once the database opens, before any write started after it, and only
+// while `stillRetired` holds: a sign-in meanwhile owns what is on disk by then.
+export async function clearTransactions(stillRetired: () => boolean = () => true): Promise<void> {
   epoch++
   await within(guarded(undefined, () => dbTransaction([STORE_ACCOUNT_TRANSACTIONS, STORE_META], 'readwrite', (t) => {
+    if (!stillRetired()) {
+      return
+    }
     t.objectStore(STORE_ACCOUNT_TRANSACTIONS).clear()
     t.objectStore(STORE_META).clear()
   }), true))

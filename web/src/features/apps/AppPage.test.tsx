@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { hydrate, IsRestoringProvider, onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
@@ -16,9 +16,22 @@ import { METRICS, trackEvent } from '@/lib/metrics'
 import { recordPathname, resetNavTracking } from '@/lib/navigation'
 import { removeToken, setToken } from '@/lib/storage'
 import { AppPage } from './AppPage'
+import { recoveryActive, requestFreshAnswer } from './connectivity'
+import { moveDrop } from './listState'
+import { useAppView } from './useAppView'
 import { isResetOwed, resetCodeResetForTests } from './codeReset'
 import { APPS_REFETCH_MS, oweResetOfListedApps } from './queries'
 import { installAppsSessionListener, uninstallAppsSessionListenerForTests } from './session'
+import { IDBFactory } from 'fake-indexeddb'
+import { fakeLocks, installLocks, removeLocks } from '@/test/fakeLocks'
+import { authorityEpoch, authorityOf, authorityTick, ensureAppKeys, readRepair, readStop, resetAppKeysForTests } from './appKeys'
+import { entryOf } from './savedEligibility'
+import { ensureSessionHash } from './sessionHash'
+import { holdSavedStore, savedRowCount } from '@/test/savedRows'
+import { resetAuthorityForTests } from './authority'
+import { CODE_REQUEST_TIMEOUT_MS } from './protocol'
+import { readRecord, resetSavedStoreForTests } from './savedStore'
+import { appsIssuer } from '@/lib/config'
 
 vi.mock('@/api/apps')
 vi.mock('@/api/user', () => ({ getUserData: () => new Promise(() => {}), getBillingAccess: () => new Promise(() => {}) }))
@@ -35,7 +48,7 @@ const C1 = 'a'.repeat(43)
 const app: AppDto = {
   id: ID, name: 'Splitter', description: 'Split bills.', logo: '', icon: 'apps', origin: 'https://app.test', page: '/embed',
   website: '', permissions: ['read'], granted: ['read'], launcherText: '', isGlobal: true,
-  isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true, status: true }, hasNotifications: false, offline: false,
+  isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true, status: true }, hasNotifications: false, offline: false, approval: 'appr-1',
 }
 
 let compact = false
@@ -52,6 +65,12 @@ function refusal(data: Record<string, unknown>): AxiosError {
     data: { success: false, message: 'Translated text', code: 400, errors: {}, ...data },
   } as AxiosResponse
   return new AxiosError('refused', 'ERR_BAD_REQUEST', undefined, undefined, response)
+}
+
+// An HTTP answer: never opens offline. A plain Error is a request that got no response.
+function serverError(): AxiosError {
+  const response = { status: 500, statusText: '', headers: {}, config: { headers: new AxiosHeaders() }, data: {} } as AxiosResponse
+  return new AxiosError('Server Error', 'ERR_BAD_RESPONSE', undefined, undefined, response)
 }
 
 function user(onboarding: 'completed' | 'started' = 'completed') {
@@ -135,10 +154,20 @@ function fromFrame(data: object, iframe: HTMLIFrameElement): void {
   })
 }
 
+// The frame's init is posted once its payload settles, a few microtasks after ready.
+async function sendReady(iframe: HTMLIFrameElement): Promise<void> {
+  fromFrame({ type: 'ready' }, iframe)
+  await act(async () => {
+    for (let i = 0; i < 10; i++) {
+      await Promise.resolve()
+    }
+  })
+}
+
 async function readyFrame() {
   const iframe = await findFrame()
   const post = vi.spyOn(iframe.contentWindow!, 'postMessage').mockImplementation(() => {})
-  fromFrame({ type: 'ready' }, iframe)
+  await sendReady(iframe)
   return { iframe, post }
 }
 
@@ -195,6 +224,15 @@ test('unavailable when the server has no apps', async () => {
   expect(await screen.findByText("Apps aren't available on this server.")).toBeInTheDocument()
   expect(frameEl()).toBeNull()
   expect(getAppList).not.toHaveBeenCalled()
+})
+
+test('an installed, approved app this page\'s config does not allow (installs by address turned off since load): a notice with Reload, not a loader', async () => {
+  vi.mocked(getAppList).mockResolvedValue([{ ...app, isGlobal: false }])
+  renderPage()
+  expect(await screen.findByText("The app couldn't be opened.")).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument()
+  expect(screen.queryByRole('status')).toBeNull()
+  expect(frameEl()).toBeNull()
 })
 
 test('offline shows the offline notice and no frame', async () => {
@@ -262,8 +300,40 @@ test('a snapshot restored after the mount does not mount the frame before a fres
   await findFrame()
 })
 
+test('a setQueryData success after the mount does not start a frame; only a non-manual success fetched after the mount does', async () => {
+  let release: (apps: AppDto[]) => void = () => {}
+  vi.mocked(getAppList).mockImplementation(() => new Promise((resolve) => { release = resolve }))
+  const { client } = renderPage()
+  await waitFor(() => expect(getAppList).toHaveBeenCalledTimes(1))
+  act(() => {
+    client.setQueryData(queryKeys.apps, [app])
+  })
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 20))
+  })
+  expect(frameEl()).toBeNull()
+  await act(async () => {
+    release([app])
+  })
+  await findFrame()
+})
+
+test('an unapproved fetch, an approval through setQueryData, then a failed refetch: no frame', async () => {
+  vi.mocked(getAppList).mockResolvedValue([{ ...app, isApproved: false }])
+  const { client } = renderPage()
+  expect(await screen.findByRole('button', { name: 'Allow' })).toBeInTheDocument()
+  act(() => {
+    client.setQueryData(queryKeys.apps, [app])
+  })
+  vi.mocked(getAppList).mockRejectedValue(serverError())
+  await act(() => client.invalidateQueries({ queryKey: queryKeys.apps }))
+  await waitFor(() => expect(client.getQueryState(queryKeys.apps)?.status).toBe('error'))
+  expect(frameEl()).toBeNull()
+  expect(await screen.findByText("Your apps couldn't be loaded.")).toBeInTheDocument()
+})
+
 test('a list error shows Try again, which refetches', async () => {
-  vi.mocked(getAppList).mockRejectedValue(new Error('down'))
+  vi.mocked(getAppList).mockRejectedValue(serverError())
   renderPage()
   expect(await screen.findByText("Your apps couldn't be loaded.")).toBeInTheDocument()
   const calls = vi.mocked(getAppList).mock.calls.length
@@ -276,7 +346,7 @@ test('a list error shows Try again, which refetches', async () => {
 test('a failed background refetch after a fresh list keeps the same frame', async () => {
   const { client } = renderPage()
   const iframe = await findFrame()
-  vi.mocked(getAppList).mockRejectedValue(new Error('down'))
+  vi.mocked(getAppList).mockRejectedValue(serverError())
   await act(() => client.invalidateQueries({ queryKey: queryKeys.apps }))
   await waitFor(() => expect(client.getQueryState(queryKeys.apps)?.status).toBe('error'))
   expect(screen.queryByText("Your apps couldn't be loaded.")).not.toBeInTheDocument()
@@ -286,16 +356,31 @@ test('a failed background refetch after a fresh list keeps the same frame', asyn
 test('a failed first fetch with only a cached list shows the failed state', async () => {
   const client = makeClient()
   client.setQueryData(queryKeys.apps, [app])
-  vi.mocked(getAppList).mockRejectedValue(new Error('down'))
+  vi.mocked(getAppList).mockRejectedValue(serverError())
   renderPage(undefined, client)
   expect(await screen.findByText("Your apps couldn't be loaded.")).toBeInTheDocument()
+  expect(frameEl()).toBeNull()
+})
+
+test.each([
+  ['no cached list', false],
+  ['a cached list', true],
+])('a list request ending without a response opens offline at once (%s): no record, the offline notice', async (_name, cached) => {
+  const client = makeClient()
+  if (cached) {
+    client.setQueryData(queryKeys.apps, [app])
+  }
+  vi.mocked(getAppList).mockRejectedValue(new Error('down'))
+  renderPage(undefined, client)
+  expect(await screen.findByTestId('offline-notice')).toBeInTheDocument()
+  expect(screen.queryByText("Your apps couldn't be loaded.")).not.toBeInTheDocument()
   expect(frameEl()).toBeNull()
 })
 
 test('after a kept frame, a successful refetch showing the app unapproved swaps in the approval screen', async () => {
   const { client } = renderPage()
   const iframe = await findFrame()
-  vi.mocked(getAppList).mockRejectedValue(new Error('down'))
+  vi.mocked(getAppList).mockRejectedValue(serverError())
   await act(() => client.invalidateQueries({ queryKey: queryKeys.apps }))
   await waitFor(() => expect(client.getQueryState(queryKeys.apps)?.status).toBe('error'))
   expect(frameEl()).toBe(iframe)
@@ -460,16 +545,20 @@ test('approving after a not_approved refusal brings a new frame back', async () 
   expect(screen.queryByText('Open an app in Econumo')).not.toBeInTheDocument()
 })
 
-test('approving opens the app even when the list refetch after it fails', async () => {
+test('approving opens the app only once an answer shows the approval: a failed refetch after it leaves the failed state', async () => {
   vi.spyOn(document, 'hasFocus').mockReturnValue(true)
   vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
   vi.mocked(getAppList).mockResolvedValue([{ ...app, isApproved: false }])
   vi.mocked(approveApp).mockResolvedValue(app)
   renderPage()
   const allow = await screen.findByRole('button', { name: 'Allow' })
-  vi.mocked(getAppList).mockRejectedValue(new Error('down'))
+  vi.mocked(getAppList).mockRejectedValue(serverError())
   pointerMove(4)
   await userEvent.click(allow)
+  expect(await screen.findByText("Your apps couldn't be loaded.")).toBeInTheDocument()
+  expect(frameEl()).toBeNull()
+  vi.mocked(getAppList).mockResolvedValue([app])
+  await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
   expect((await findFrame()).getAttribute('src')).toBe('https://app.test/embed')
   expect(screen.queryByText('Open an app in Econumo')).not.toBeInTheDocument()
 })
@@ -546,7 +635,7 @@ test('a not_installed refusal the refetched list contradicts shows Try again ins
 test('a not_found refusal while the list keeps failing ends in Try again, not a loader', async () => {
   const { client } = renderPage()
   const { iframe } = await readyFrame()
-  vi.mocked(getAppList).mockRejectedValue(new Error('down'))
+  vi.mocked(getAppList).mockRejectedValue(serverError())
   await act(() => client.invalidateQueries({ queryKey: queryKeys.apps }))
   await waitFor(() => expect(client.getQueryState(queryKeys.apps)?.status).toBe('error'))
   expect(frameEl()).toBe(iframe)
@@ -583,7 +672,7 @@ test('a refetch with isApproved false, or a changed origin or permissions, remov
   expect(frameEl()).not.toBeNull()
 })
 
-test('a refetch with changed grants or page path remounts the frame; a new name or an equal list does not', async () => {
+test('a refetch with changed grants remounts the frame; a new name, an equal list or a changed page does not', async () => {
   const { client } = renderPage()
   let iframe = await findFrame()
   await refetchApps(client, [{ ...app, name: 'Renamed' }])
@@ -599,9 +688,17 @@ test('a refetch with changed grants or page path remounts the frame; a new name 
   await refetchApps(client, [{ ...app, permissions: ['read', 'notifications'], granted: ['read'] }])
   await waitFor(() => expect(iframe).not.toBeInTheDocument())
   iframe = frameEl()!
+  const post = vi.spyOn(iframe.contentWindow!, 'postMessage').mockImplementation(() => {})
+  await sendReady(iframe)
+  post.mockClear()
+  // a page change applies on the next open: the running frame neither remounts nor gets a route
   await refetchApps(client, [{ ...app, permissions: ['read', 'notifications'], granted: ['read'], page: '/home' }])
-  await waitFor(() => expect(iframe).not.toBeInTheDocument())
-  expect(frameEl()!.getAttribute('src')).toBe('https://app.test/home')
+  await act(async () => {
+    await Promise.resolve()
+  })
+  expect(frameEl()).toBe(iframe)
+  expect(iframe.getAttribute('src')).toBe('https://app.test/embed')
+  expect(post.mock.calls.map((c) => (c[0] as { type: string }).type)).not.toContain('route')
 })
 
 test('opening another app carries no approval state from the previous one', async () => {
@@ -848,7 +945,7 @@ describe('the settings popup inside the app', () => {
       await waitFor(() => expect(iframe).not.toBeInTheDocument())
       const next = await findFrame()
       const nextPost = vi.spyOn(next.contentWindow!, 'postMessage').mockImplementation(() => {})
-      fromFrame({ type: 'ready' }, next)
+      await sendReady(next)
       expect(nextPost.mock.calls[0][0]).toMatchObject({ type: 'init', permissions: ['read', 'notifications'] })
     })
 
@@ -887,7 +984,7 @@ describe('the settings popup inside the app', () => {
       }
       const next = await findFrame()
       const nextPost = vi.spyOn(next.contentWindow!, 'postMessage').mockImplementation(() => {})
-      fromFrame({ type: 'ready' }, next)
+      await sendReady(next)
       expect(nextPost.mock.calls[0][0]).toMatchObject({ type: 'init', permissions: ['read', 'notifications'] })
       watch.stop()
       expect(watch.frames).toEqual([next])
@@ -896,8 +993,8 @@ describe('the settings popup inside the app', () => {
         expect(screen.getAllByText('The app was reset.')).toHaveLength(1)
         expect(resets).toEqual([[METRICS.APP_RESET, { source: 'settings' }]])
       } else {
-        // A host remounted for the new grant finishes the reset as owed: the auto event is lost (accepted).
-        expect(resets).toEqual(answerFirst ? [[METRICS.APP_RESET, { source: 'auto' }]] : [])
+        // Counted when the automatic reset starts, whichever host finishes it.
+        expect(resets).toEqual([[METRICS.APP_RESET, { source: 'auto' }]])
       }
     })
 
@@ -912,7 +1009,7 @@ describe('the settings popup inside the app', () => {
       await toggle(dialog)
       expect(setAppPermissions).toHaveBeenLastCalledWith({ id: ID, permissions: NOTIFY, permission: 'notifications', on: false })
       await act(async () => {
-        codes[0].resolve({ code: 'k' })
+        codes[0].resolve({ code: 'k', approval: 'appr-1' })
       })
       await waitFor(() => expect(post).toHaveBeenLastCalledWith({ econumo: 1, type: 'code', codeChallenge: C1, code: 'k' }, 'https://app.test'))
       await act(() => router.navigate(-1))
@@ -987,7 +1084,7 @@ describe('the settings popup inside the app', () => {
     const next = await findFrame()
     expect(next.getAttribute('src')).toBe('https://app.test/a')
     const post = vi.spyOn(next.contentWindow!, 'postMessage').mockImplementation(() => {})
-    fromFrame({ type: 'ready' }, next)
+    await sendReady(next)
     expect(post.mock.calls[0][0]).toMatchObject({ type: 'init', path: '/a' })
     expect(router.state.location.search).toBe('?p=%2Fa')
     await act(() => router.navigate(-1))
@@ -1052,6 +1149,24 @@ describe('the settings popup inside the app', () => {
       await act(() => router.navigate(-1))
       expect(router.state.location.pathname).toBe(`/apps/${ID}`)
       expect(router.state.location.search).toBe(below)
+    })
+
+    test('a page change while the popup holds a reported route: the comparison uses the pinned default, no history entry, no route sent', async () => {
+      const { router, client } = renderPage(['/budget', `/apps/${ID}`])
+      const { iframe, post } = await readyFrame()
+      await userEvent.click(screen.getByRole('button', { name: 'App settings' }))
+      await screen.findByRole('dialog')
+      // the app goes elsewhere and back to its default page under the popup
+      fromFrame({ type: 'route', path: '/a' }, iframe)
+      fromFrame({ type: 'route', path: '/embed' }, iframe)
+      await refetchApps(client, [{ ...app, page: '/home' }])
+      post.mockClear()
+      await closePopup(router)
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      expect(router.state.historyAction).toBe('POP')
+      expect(router.state.location.search).toBe('')
+      expect(frameEl()).toBe(iframe)
+      expect(routedPosts(post)).toEqual([])
     })
 
     test('with no route reported, closing steps back to the page it was opened on', async () => {
@@ -1231,6 +1346,36 @@ describe('Reset app in the popup over the app', () => {
     expect(isResetOwed('https://app.test')).toBe(false)
   })
 
+  test('with no host mounted, a row deletion that stalls moves the repair key and the popup reports failure', async () => {
+    globalThis.indexedDB = new IDBFactory()
+    await resetSavedStoreForTests()
+    resetAppKeysForTests()
+    resetAuthorityForTests()
+    installLocks(fakeLocks())
+    onTestFinished(() => removeLocks())
+    await ensureSessionHash()
+    expect(await ensureAppKeys(ID, authorityOf(entryOf({ ...app, offline: true })), { token: 't1', epoch: authorityEpoch(ID) })).not.toBe('unavailable')
+    const repair = readRepair(ID)
+    expect(repair).not.toBeNull()
+    renderPage()
+    const { iframe, post } = await readyFrame()
+    await waitFor(() => expect(post).toHaveBeenCalledWith(expect.objectContaining({ type: 'init' }), 'https://app.test'))
+    await refuseCode(iframe, refusal({ messageCode: 'authserver.app_not_installed' }))
+    expect(await screen.findByText("The app couldn't be opened.")).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'App settings' }))
+    const dialog = await screen.findByRole('dialog')
+    const button = await within(dialog).findByRole('button', { name: 'Reset app' })
+    await waitFor(() => expect(button).toBeEnabled())
+    await savedRowCount()
+    const release = await holdSavedStore()
+    onTestFinished(release)
+    await userEvent.click(button)
+    await answerReset()
+    expect(await within(dialog).findByRole('alert', {}, { timeout: 4000 })).toHaveTextContent('Could not reset the app.')
+    expect(readRepair(ID)).not.toBe(repair)
+    expect(screen.queryByText(DONE)).toBeNull()
+  })
+
   test('Clear the cache and reload leaves a running app alone and only owes its reset', async () => {
     const { client } = renderPage()
     const { iframe } = await readyFrame()
@@ -1251,10 +1396,178 @@ describe('Reset app in the popup over the app', () => {
     await waitFor(() => expect(resetFrames()).toHaveLength(1))
     await act(() => vi.advanceTimersByTimeAsync(10_000))
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('Could not reset the app.')
-    expect(resetEvents('settings')).toHaveLength(0)
+    expect(resetEvents('settings')).toHaveLength(1)
     await act(() => router.navigate(-1))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(await screen.findByText(/Could not reset the app/)).toBeInTheDocument()
     expect(frameEl()).toBeNull()
   })
+})
+
+let identityTests = 0
+
+describe('saved data identity', () => {
+  const preinstalled: AppDto = { ...app, approval: '', approvedByOperator: true, offline: true }
+
+  beforeEach(async () => {
+    globalThis.indexedDB = new IDBFactory()
+    await resetSavedStoreForTests()
+    resetAppKeysForTests()
+    resetAuthorityForTests()
+    installLocks(fakeLocks())
+    // Work an earlier test left waiting belongs to its own session.
+    identityTests += 1
+    setToken('t-identity-' + identityTests, 'u1')
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    removeLocks()
+  })
+
+  test('a preinstalled app\'s first code, then the list answer naming the approval: the same iframe element stays', async () => {
+    vi.mocked(getAppList).mockResolvedValue([preinstalled])
+    const { client } = renderPage()
+    const { iframe, post } = await readyFrame()
+    await waitFor(() => expect(readStop(ID)?.approval).toBe(''))
+    fromFrame({ type: 'authorize', codeChallenge: C1 }, iframe)
+    await waitFor(() => expect(codes).toHaveLength(1))
+    await act(async () => {
+      codes[0].resolve({ code: 'k', approval: 'Y' })
+    })
+    await waitFor(() => expect(post).toHaveBeenCalledWith({ econumo: 1, type: 'code', codeChallenge: C1, code: 'k' }, 'https://app.test'))
+    expect(readStop(ID)?.approval).toBe('Y')
+    await refetchApps(client, [{ ...preinstalled, approval: 'Y' }])
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20))
+    })
+    expect(frameEl()).toBe(iframe)
+  })
+
+  test('a refusal for a code asked online that arrives after the connection dropped removes the frame and the key', async () => {
+    const offlineApp = { ...app, offline: true }
+    vi.mocked(getAppList).mockResolvedValue([offlineApp])
+    renderPage()
+    const { iframe, post } = await readyFrame()
+    await waitFor(() => {
+      if (!post.mock.calls.some((c) => (c[0] as { type: string }).type === 'init')) {
+        fromFrame({ type: 'ready' }, iframe)
+      }
+      expect(post).toHaveBeenCalledWith(expect.objectContaining({ type: 'init' }), 'https://app.test')
+    }, { timeout: 3000 })
+    await waitFor(() => expect(readStop(ID)).not.toBeNull())
+    fromFrame({ type: 'authorize', codeChallenge: C1 }, iframe)
+    await waitFor(() => expect(codes).toHaveLength(1), { timeout: 3000 })
+    vi.mocked(getAppList).mockRejectedValue(new Error('down'))
+    act(() => onlineManager.setOnline(false))
+    expect(frameEl()).toBe(iframe)
+    await act(async () => {
+      codes[0].reject(refusal({ messageCode: 'authserver.app_not_found' }))
+    })
+    await waitFor(() => expect(frameEl()).toBeNull())
+    expect(readStop(ID)).toBeNull()
+  })
+
+  test('a list answer whose results publish late: the frame mounts once they do, with its keys: it saves', async () => {
+    const locks = fakeLocks()
+    installLocks(locks)
+    const offlineApp = { ...app, offline: true }
+    vi.mocked(getAppList).mockResolvedValue([offlineApp])
+    const release = locks.hold('econumo-app-authority:' + ID)
+    renderPage()
+    await waitFor(() => expect(getAppList).toHaveBeenCalled())
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20))
+    })
+    expect(frameEl()).toBeNull()
+    release()
+    const iframe = await findFrame()
+    const post = vi.spyOn(iframe.contentWindow!, 'postMessage').mockImplementation(() => {})
+    fromFrame({ type: 'ready' }, iframe)
+    await waitFor(() => expect(post).toHaveBeenCalledWith(expect.objectContaining({ type: 'init' }), 'https://app.test'))
+    fromFrame({ type: 'authorize', codeChallenge: C1 }, iframe)
+    await waitFor(() => expect(codes).toHaveLength(1))
+    await act(async () => {
+      codes[0].resolve({ code: 'k', approval: 'appr-1' })
+    })
+    await waitFor(() => expect(post).toHaveBeenCalledWith({ econumo: 1, type: 'code', codeChallenge: C1, code: 'k' }, 'https://app.test'))
+    fromFrame({ type: 'save', data: 'mine' }, iframe)
+    await waitFor(async () => {
+      const row = await readRecord({ userId: 'u1', issuer: appsIssuer(), appId: ID }, Date.now())
+      expect(row !== null && row !== 'unavailable' ? row.data : null).toBe('mine')
+    }, { timeout: 3000 })
+  })
+
+  test('a materialization past the deadline: key still \'\', frame approval unchanged', async () => {
+    vi.mocked(getAppList).mockResolvedValue([preinstalled])
+    const locks = fakeLocks()
+    installLocks(locks)
+    renderPage()
+    const { iframe, post } = await readyFrame()
+    await waitFor(() => expect(readStop(ID)?.approval).toBe(''))
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    fromFrame({ type: 'authorize', codeChallenge: C1 }, iframe)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(CODE_REQUEST_TIMEOUT_MS - 100)
+    })
+    const release = locks.hold('econumo-app-authority:' + ID)
+    await act(async () => {
+      codes[0].resolve({ code: 'k', approval: 'Y' })
+      await vi.advanceTimersByTimeAsync(200)
+    })
+    release()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10)
+    })
+    expect(readStop(ID)?.approval).toBe('')
+    expect(post).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'code', code: 'k' }), 'https://app.test')
+  })
+
+  test('two consecutive online failures: one automatic repair only, one opening event (the host survives attempts)', async () => {
+    vi.mocked(getAppList).mockResolvedValue([{ ...app, offline: true }])
+    renderPage()
+    const first = await readyFrame()
+    await waitFor(() => expect(first.post).toHaveBeenCalledWith(expect.objectContaining({ type: 'init' }), 'https://app.test'))
+    fromFrame({ type: 'failed' }, first.iframe)
+    await answerReset()
+    const second = await readyFrame()
+    await waitFor(() => expect(second.post).toHaveBeenCalledWith(expect.objectContaining({ type: 'init' }), 'https://app.test'))
+    expect(second.iframe).not.toBe(first.iframe)
+    fromFrame({ type: 'failed' }, second.iframe)
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument()
+    expect(resetFrames()).toHaveLength(0)
+    const resets = vi.mocked(trackEvent).mock.calls.filter((c) => c[0] === METRICS.APP_RESET)
+    expect(resets).toEqual([[METRICS.APP_RESET, { source: 'auto' }]])
+    expect(vi.mocked(trackEvent).mock.calls.filter((c) => c[0] === METRICS.APP_OPEN)).toHaveLength(1)
+  })
+
+  test('an installed, approved app with notForServer: true in a fresh answer shows the server-exclusion notice without any code request', async () => {
+    vi.mocked(getAppList).mockResolvedValue([{ ...app, notForServer: true }])
+    renderPage()
+    expect(await screen.findByText("This app doesn't work with this server. Its developer limits it to other Econumo servers.")).toBeInTheDocument()
+    expect(frameEl()).toBeNull()
+    expect(issueAppCode).not.toHaveBeenCalled()
+  })
+})
+
+test('a refusal during list recovery with a request from before it on the wire: a newer request follows, so the gone check settles', async () => {
+  const client = makeClient()
+  const releases: Array<(apps: AppDto[]) => void> = []
+  vi.mocked(getAppList).mockImplementation(() => new Promise((resolve) => { releases.push(resolve) }))
+  const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  const { result } = renderHook(() => useAppView(ID), { wrapper })
+  await waitFor(() => expect(releases.length).toBeGreaterThan(0))
+  await act(async () => {
+    releases.at(-1)!([app])
+  })
+  act(() => moveDrop())
+  expect(recoveryActive(client)).toBe(true)
+  // the refusal's own loss already started a request, before the view noted it
+  act(() => requestFreshAnswer(client, authorityTick()))
+  await waitFor(() => expect(releases).toHaveLength(2))
+  act(() => result.current.onRefusal('not_found'))
+  await act(async () => {
+    releases[1]([app])
+  })
+  await waitFor(() => expect(releases).toHaveLength(3))
 })

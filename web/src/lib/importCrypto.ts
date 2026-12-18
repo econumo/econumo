@@ -13,7 +13,7 @@
 //   wrappedDataKey: v1:<b64 iv 12B>:<b64 AES-GCM(raw 32B data key)>
 //   credential:     v1:<b64 iv 12B>:<b64 AES-GCM(utf8 plaintext)>
 
-import { STORE_IMPORT_KEYS, dbRequest } from '@/lib/db'
+import { STORE_IMPORT_KEYS, dbRequest, dbTransaction } from '@/lib/db'
 
 export interface WrappedKey {
   wrappedDataKey: string
@@ -173,10 +173,23 @@ async function storeKey(key: CryptoKey, tag: string): Promise<void> {
   }
 }
 
-export async function forgetKey(): Promise<void> {
+// `stillRetired`: a sign-out's forget, which leaves the key (and the marker as it
+// found it) to a session stored before the database opened.
+export async function forgetKey(stillRetired: () => boolean = () => true): Promise<void> {
+  const pendingBefore = forgetPending()
   setForgetPending(true)
-  await dbRequest(STORE_IMPORT_KEYS, 'readwrite', (s) => s.delete(RECORD))
-  setForgetPending(false)
+  let skipped = false
+  await dbTransaction([STORE_IMPORT_KEYS], 'readwrite', (t) => {
+    if (stillRetired()) {
+      t.objectStore(STORE_IMPORT_KEYS).delete(RECORD)
+    } else {
+      skipped = true
+    }
+  })
+  // Skipped, a marker found set stays as it is now: a key stored meanwhile may have cleared it.
+  if (!skipped || !pendingBefore) {
+    setForgetPending(false)
+  }
 }
 
 async function wrap(rawDataKey: ArrayBuffer, passphrase: string, params: KdfParams): Promise<WrappedKey> {

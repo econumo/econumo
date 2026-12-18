@@ -209,6 +209,20 @@ describe('identity', () => {
   })
 })
 
+describe('resetAnalyticsIdentity onlyIf', () => {
+  it('forgets the auth methods only while onlyIf holds; the identity is reset either way', () => {
+    localStorage.setItem('authMethods', '{"auth_password":"on"}')
+    analytics.setAnalyticsUser(USER)
+    loadSdkAfterFirstCapture()
+    instance.log.length = 0
+    analytics.resetAnalyticsIdentity({ onlyIf: () => false })
+    expect(localStorage.getItem('authMethods')).toBe('{"auth_password":"on"}')
+    expect(instance.log).toContainEqual(['reset'])
+    analytics.resetAnalyticsIdentity({ onlyIf: () => true })
+    expect(localStorage.getItem('authMethods')).toBeNull()
+  })
+})
+
 // Loads the SDK through the only path that injects it: a first capture.
 function loadSdkAfterFirstCapture(): void {
   analytics.capture('first')

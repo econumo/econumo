@@ -65,6 +65,7 @@ import { DescriptionStep } from './steps/DescriptionStep'
 import { ExtrasStep } from './steps/ExtrasStep'
 import { FileStep, type FileError } from './steps/FileStep'
 import { PreviewStep } from './steps/PreviewStep'
+import { notAppsDuringRecovery } from '@/features/apps/connectivity'
 
 /** sends the chunks that failed again and answers the whole import's result so far */
 export type RetryFailedChunks = () => Promise<ImportResult>
@@ -431,7 +432,7 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
     // a replayed chunk landed in an earlier attempt, so its rows count as landed
     const landed = result.imported > 0 || (result.unconfirmed ?? 0) > 0
     await finalizeForOnboarding(uploadId, result.createdAccountIds ?? [], landed)
-    await queryClient.invalidateQueries()
+    await queryClient.invalidateQueries({ predicate: notAppsDuringRecovery(queryClient) })
   }
 
   const retryFailed: RetryFailedChunks = async () => {

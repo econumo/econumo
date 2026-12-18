@@ -663,7 +663,8 @@ func TestSendAfterTheTokenWasRevokedBehindTheMiddleware(t *testing.T) {
 	t.Run("revoked", func(t *testing.T) {
 		r := newNotifyRaceRig(t)
 		out, release := parked(t, r)
-		wantNoErr(t, "revoke", r.two.auth.RevokeConnectedApp(context.Background(), r.user, r.grantID))
+		_, err := r.two.auth.RevokeConnectedApp(context.Background(), r.user, r.grantID)
+		wantNoErr(t, "revoke", err)
 		release()
 		finish(t, r, out)
 	})

@@ -15,6 +15,7 @@ import { APP_LOCK_ATTEMPTS_KEY, APP_LOCK_CONFIG_KEY } from '@/features/appLock/k
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { installFakeShell } from '@/test/fakeDesktopShell'
 import { queryClient } from '@/app/queryClient'
+import { readStop } from '@/features/apps/appKeys'
 import { setLauncherOverride, useLauncherOverrides } from '@/features/apps/launcherStore'
 import { LogoutPage } from './LogoutPage'
 import { LoginPage } from './LoginPage'
@@ -41,9 +42,9 @@ vi.mock('@/lib/analytics', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/analytics')>()
   return {
     ...actual,
-    resetAnalyticsIdentity: vi.fn(() => {
+    resetAnalyticsIdentity: vi.fn((opts?: Parameters<typeof actual.resetAnalyticsIdentity>[0]) => {
       order.push('resetAnalyticsIdentity')
-      return actual.resetAnalyticsIdentity()
+      return actual.resetAnalyticsIdentity(opts)
     }),
   }
 })
@@ -88,14 +89,14 @@ beforeEach(() => {
   vi.mocked(navigateTo).mockClear()
 })
 
-it('cleans push up before logout with the captured user and token, and again after the token is gone', async () => {
+it('cleans push up before logout with the captured user and token, and again after the local sign-out', async () => {
   const calls: string[] = []
-  vi.mocked(signOutPush).mockImplementation(async (ctx) => {
-    calls.push(['signOutPush', ctx.userId, ctx.token, localStorage.getItem('token')].join(':'))
+  vi.mocked(signOutPush).mockImplementation(async (retired) => {
+    calls.push(['signOutPush', retired.userId, retired.token, localStorage.getItem('token')].join(':'))
     return ['h1']
   })
-  vi.mocked(signOutPushLocal).mockImplementation(async (userId, hashes) => {
-    calls.push(['local', userId, hashes.join(), localStorage.getItem('token')].join(':'))
+  vi.mocked(signOutPushLocal).mockImplementation(async (userId, hashes, stillValid) => {
+    calls.push(['local', userId, hashes.join(), localStorage.getItem('token'), stillValid()].join(':'))
   })
   server.use(http.post('*/api/v1/user/logout-user', () => {
     calls.push('logout')
@@ -104,12 +105,12 @@ it('cleans push up before logout with the captured user and token, and again aft
   setToken('tok', 'u1')
   renderPage()
   await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login'))
-  expect(calls).toEqual(['signOutPush:u1:tok:tok', 'logout', 'local:u1:h1:'])
+  expect(calls).toEqual(['signOutPush:u1:tok:', 'logout', 'local:u1:h1::true'])
 })
 
 it('a dead session: a 401 on the push removal does not hijack the sign-out', async () => {
   const actual = await vi.importActual<typeof import('@/features/notifications/push/operations')>('@/features/notifications/push/operations')
-  vi.mocked(signOutPush).mockImplementationOnce((ctx) => actual.signOutPush(ctx))
+  vi.mocked(signOutPush).mockImplementationOnce((retired) => actual.signOutPush(retired))
   const removes: string[] = []
   const dead = () => HttpResponse.json({ success: false, message: 'Invalid access token', code: 0, errors: {} }, { status: 401 })
   server.use(
@@ -125,13 +126,13 @@ it('a dead session: a 401 on the push removal does not hijack the sign-out', asy
   await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login'))
   expect(removes).toEqual(['d1'])
   expect(navigateTo).not.toHaveBeenCalled()
-  expect(order).toEqual(['trackEvent', 'resetAnalyticsIdentity', 'removeToken'])
+  expect(order).toEqual(['removeToken', 'trackEvent', 'resetAnalyticsIdentity'])
   expect(localStorage.getItem('token')).toBeNull()
 })
 
 it('still logs out when the push cleanup never answers', async () => {
   const actual = await vi.importActual<typeof import('@/features/notifications/push/operations')>('@/features/notifications/push/operations')
-  vi.mocked(signOutPush).mockImplementationOnce((ctx) => actual.signOutPush(ctx, 50))
+  vi.mocked(signOutPush).mockImplementationOnce((retired) => actual.signOutPush(retired, 50))
   vi.mocked(signOutPushLocal).mockImplementationOnce(() => new Promise(() => {}))
   server.use(http.post('*/api/v1/user/logout-user', () => HttpResponse.json({ success: true, message: '', data: {} })))
   setToken('tok', 'u1')
@@ -155,17 +156,16 @@ it('calls logout, purges the token and redirects to /login', async () => {
   expect(called).toBe(true)
   expect(localStorage.getItem('token')).toBeNull()
   expect(localStorage.getItem('econumo.query-cache')).toBeNull()
-  // The logout event must flush under the outgoing user's identity, so the
-  // identity reset has to land strictly between the tracked event and the
-  // token removal that follows it.
-  expect(order).toEqual(['trackEvent', 'resetAnalyticsIdentity', 'removeToken'])
+  // The session is retired first; the logout event is tracked for it at once,
+  // under the outgoing identity, and only then is the identity reset.
+  expect(order).toEqual(['removeToken', 'trackEvent', 'resetAnalyticsIdentity'])
 })
 
 it('ends the apps session: the apps queries and launcher overrides are gone', async () => {
   server.use(http.post('*/api/v1/user/logout-user', () => HttpResponse.json({ success: true, message: '', data: {} })))
   setToken('tok')
   queryClient.setQueryData(['apps'], [{ id: 'a1' }])
-  setLauncherOverride('a1', '3 new')
+  setLauncherOverride('a1', '3 new', readStop('a1')?.id ?? null)
   renderPage()
   await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login'))
   expect(queryClient.getQueryCache().findAll({ queryKey: ['apps'] })).toEqual([])
@@ -404,13 +404,50 @@ describe('switching profile in the desktop app', () => {
     renderPage()
     await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/profiles'))
     expect(localStorage.getItem('token')).toBeNull()
-    expect(trackEvent).toHaveBeenCalledWith(METRICS.USER_LOGOUT)
-    expect(order).toEqual(['trackEvent', 'resetAnalyticsIdentity', 'removeToken'])
+    expect(trackEvent).toHaveBeenCalledWith(METRICS.USER_LOGOUT, undefined, { asSession: expect.objectContaining({ token: 'tok' }) })
+    expect(order).toEqual(['removeToken', 'trackEvent', 'resetAnalyticsIdentity'])
   })
 
   it('a window without the desktop key goes to the sign-in page', async () => {
     sessionStorage.clear()
     renderPage()
     await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login'))
+  })
+})
+
+describe('every step hanging (push, logout, local push, desktop hand-off)', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+    sessionStorage.clear()
+  })
+
+  it('still ends within 10 s of retirement', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    vi.mocked(signOutPush).mockImplementationOnce(() => new Promise(() => {}))
+    vi.mocked(signOutPushLocal).mockImplementationOnce(() => new Promise(() => {}))
+    server.use(http.post('*/api/v1/user/logout-user', () => new Promise<Response>(() => {})))
+    setToken('tok', 'u1')
+    renderPage()
+    await vi.advanceTimersByTimeAsync(7_000)
+    expect(assign).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(3_000)
+    expect(assign).toHaveBeenCalledWith('/login')
+  })
+
+  it('with a desktop hand-off that never answers, still ends within 10 s of retirement', async () => {
+    const shell = installFakeShell({ open: 'silent' })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    try {
+      vi.mocked(signOutPush).mockImplementationOnce(() => new Promise(() => {}))
+      vi.mocked(signOutPushLocal).mockImplementationOnce(() => new Promise(() => {}))
+      server.use(http.post('*/api/v1/user/logout-user', () =>
+        HttpResponse.json({ success: true, message: '', data: { result: 'test', logoutUrl: 'https://idp/end', provider: 'oidc' } })))
+      setToken('tok', 'u1')
+      renderPage()
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(assign).toHaveBeenCalledWith('/login')
+    } finally {
+      shell.uninstall()
+    }
   })
 })

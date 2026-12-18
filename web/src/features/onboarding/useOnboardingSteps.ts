@@ -78,15 +78,16 @@ export function useOnboardingSteps(): OnboardingSteps {
   // not blank out under it, so only the first check is waited for.
   const [notificationsSettled, setNotificationsSettled] = useState(false)
   if (!notificationsSettled && notifications !== 'pending') setNotificationsSettled(true)
+  const [appsSettled, setAppsSettled] = useState<boolean | null>(null)
   // A failed source list only loses the automatic Connect tick, so its retries are not waited for.
   // The app list is disabled without apps on the server and paused offline: only this visit's
-  // first answer is waited for, and a failed one only leaves the step out.
+  // first answer is waited for, and a failed one only leaves the step out. A later request, which
+  // may wait long for its answer or its turn, must not blank the page again.
   const ready = user !== undefined && (!sources.isPending || sources.failureCount > 0) && (notificationsSettled || notifications !== 'pending')
-    && appsAnswered
+    && (appsSettled !== null || appsAnswered)
   // Settled for the visit once the page is ready: installing the last offered app must not take the
   // step away under the user's tap, and a list that loads late must not push it in ahead of the
   // step the user is on.
-  const [appsSettled, setAppsSettled] = useState<boolean | null>(null)
   if (appsSettled === null && ready) setAppsSettled(appsNow)
   const showApps = appsSettled ?? appsNow
   // the phone check comes first: no stored entry lists the step on a desktop

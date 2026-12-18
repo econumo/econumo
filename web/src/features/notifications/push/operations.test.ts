@@ -11,10 +11,17 @@ import { endpointHash, forgetPushState, readPushState, writePushState, type Push
 import {
   fetchPushChannel, repairPush, signOutPush, signOutPushDevice, signOutPushLocal, turnOffPush, turnOnPush, type PushContext,
 } from './operations'
+import { noNewSession, type RetiredSession } from '@/lib/retiredSession'
 
 const KEY1 = Buffer.alloc(65, 1).toString('base64url')
 const KEY2 = Buffer.alloc(65, 2).toString('base64url')
 const ctx: PushContext = { userId: 'u1', token: 't1' }
+
+// The sign-out retires the fixture's session before its push clean-up runs.
+function retire(): RetiredSession & { userId: string } {
+  localStorage.removeItem('token')
+  return { token: 't1', userId: 'u1', base: backendHost() }
+}
 const USERS: Record<string, string> = { t1: 'u1', t2: 'u1', t9: 'u9' }
 
 function define(target: object, name: string, value: unknown) {
@@ -814,6 +821,25 @@ describe('repairPush', () => {
     expect(srv.adds).toHaveLength(2)
   })
 
+  test('a replacedGone answer after the session changed writes no push state and unsubscribes nothing', async () => {
+    await enrolled()
+    srv.devices[0].state = 'signedOut'
+    srv.forced = ['replacedGone']
+    const real = pm.getSubscription.bind(pm)
+    pm.getSubscription = async () => {
+      // the first read after the answer: another session is stored meanwhile
+      if (srv.adds.length === 2) {
+        localStorage.setItem('token', 't9')
+      }
+      return real()
+    }
+    await repairPush(ctx)
+    expect(srv.adds).toHaveLength(2)
+    expect(pm.current).not.toBeNull()
+    expect(pm.unsubscribed).not.toContain(pm.current!.endpoint)
+    expect(state().remembered?.deviceId).toBe('d1')
+  })
+
   test.each([
     ['permission not granted', () => permission('default')],
     ['a worker without push', () => {
@@ -849,7 +875,7 @@ describe('signOutPush', () => {
   test('online: removes with the outgoing token, unsubscribes, closes notifications, forgets', async () => {
     await enrolled()
     notes = [{ close: vi.fn() }, { close: vi.fn() }]
-    const hashes = await signOutPush(ctx, 1000)
+    const hashes = await signOutPush(retire(), 1000)
     expect(hashes).toEqual([await endpointHash('https://push.example/ep1')])
     expect(srv.removes).toEqual([expect.objectContaining({ deviceId: 'd1', auth: 'Bearer t1' })])
     expect(pm.unsubscribed).toEqual(['https://push.example/ep1'])
@@ -861,7 +887,7 @@ describe('signOutPush', () => {
     await enrolled()
     const gate = deferred()
     srv.removeGate = gate.promise
-    await signOutPush(ctx, 300)
+    await signOutPush(retire(), 300)
     await until(() => srv.removes.length === 1)
     expect(pm.current).toBeNull()
     expect(state()).toEqual({})
@@ -871,7 +897,7 @@ describe('signOutPush', () => {
   test('offline: no request, still unsubscribed and forgotten', async () => {
     await enrolled()
     onlineManager.setOnline(false)
-    await signOutPush(ctx, 1000)
+    await signOutPush(retire(), 1000)
     expect(srv.removes).toEqual([])
     expect(pm.current).toBeNull()
     expect(state()).toEqual({})
@@ -879,7 +905,7 @@ describe('signOutPush', () => {
 
   test('a live subscription that is not this user\'s stays subscribed', async () => {
     pm.adopt('https://push.example/someone-else')
-    await signOutPush(ctx, 1000)
+    await signOutPush(retire(), 1000)
     expect(pm.unsubscribed).toEqual([])
     expect(srv.removes).toEqual([])
   })
@@ -887,7 +913,7 @@ describe('signOutPush', () => {
   test('only a pending enrolment with a hash: that subscription is unsubscribed', async () => {
     pm.adopt('https://push.example/pending')
     writePushState('u1', { pending: { opId: 'o', endpointHash: await endpointHash('https://push.example/pending'), startedAt: Date.now() } })
-    await signOutPush(ctx, 1000)
+    await signOutPush(retire(), 1000)
     expect(pm.unsubscribed).toEqual(['https://push.example/pending'])
     expect(srv.removes).toEqual([])
     expect(state()).toEqual({})
@@ -897,7 +923,7 @@ describe('signOutPush', () => {
     await enrolled()
     const gate = deferred()
     srv.removeGate = gate.promise
-    const op = signOutPush(ctx, 5000)
+    const op = signOutPush(retire(), 5000)
     await until(() => srv.removes.length === 1)
     const other = 'https://push.example/other-tab'
     const otherHash = await endpointHash(other)
@@ -907,8 +933,7 @@ describe('signOutPush', () => {
     const hashes = await op
     expect(hashes).toEqual([await endpointHash('https://push.example/ep1'), otherHash])
     expect(state()).toEqual({})
-    localStorage.removeItem('token')
-    await signOutPushLocal('u1', hashes)
+    await signOutPushLocal('u1', hashes, noNewSession)
     expect(pm.unsubscribed).toContain(other)
   })
 
@@ -917,7 +942,7 @@ describe('signOutPush', () => {
     srv.addGate = gate.promise
     const op = turnOnPush(ctx, granted())
     await until(() => srv.adds.length === 1)
-    await signOutPush(ctx, 300)
+    await signOutPush(retire(), 300)
     expect(pm.current).toBeNull()
     expect(state()).toEqual({})
     gate.release()
@@ -930,7 +955,7 @@ describe('signOutPush', () => {
     window.econumoConfig = { ALLOW_CUSTOM_API: true }
     selfHosted(true)
     backendHost('https://other.example')
-    await signOutPush(ctx, 1000)
+    await signOutPush(retire(), 1000)
     expect(srv.removes).toEqual([])
     expect(pm.current).toBeNull()
     expect(state()).toEqual({})
@@ -943,7 +968,7 @@ describe('signOutPushLocal', () => {
     const hashes = [await endpointHash(endpoint)]
     forgetPushState('u1')
     localStorage.removeItem('token')
-    await signOutPushLocal('u1', hashes)
+    await signOutPushLocal('u1', hashes, noNewSession)
     expect(pm.unsubscribed).toEqual([endpoint])
     expect(srv.removes).toEqual([])
   })
@@ -951,7 +976,7 @@ describe('signOutPushLocal', () => {
   test('unsubscribes one matching the stored state and forgets it', async () => {
     const endpoint = await enrolled()
     localStorage.removeItem('token')
-    await signOutPushLocal('u1', [])
+    await signOutPushLocal('u1', [], noNewSession)
     expect(pm.unsubscribed).toEqual([endpoint])
     expect(state()).toEqual({})
     expect(srv.removes).toEqual([])
@@ -959,7 +984,7 @@ describe('signOutPushLocal', () => {
 
   test('leaves a foreign subscription', async () => {
     pm.adopt('https://push.example/foreign')
-    await signOutPushLocal('u1', [await endpointHash('https://push.example/mine')])
+    await signOutPushLocal('u1', [await endpointHash('https://push.example/mine')], () => true)
     expect(pm.unsubscribed).toEqual([])
   })
 })
@@ -969,7 +994,7 @@ describe('signOutPushDevice', () => {
     const endpoint = await enrolled()
     notes = [{ close: vi.fn() }, { close: vi.fn() }]
     localStorage.removeItem('token')
-    await signOutPushDevice('u1')
+    await signOutPushDevice('u1', noNewSession)
     expect(pm.unsubscribed).toEqual([endpoint])
     expect(notes.every((n) => n.close.mock.calls.length === 1)).toBe(true)
     expect(state()).toEqual({})
@@ -979,7 +1004,8 @@ describe('signOutPushDevice', () => {
   test('a pending enrolment\'s subscription is unsubscribed too', async () => {
     pm.adopt('https://push.example/pending')
     writePushState('u1', { pending: { opId: 'o', endpointHash: await endpointHash('https://push.example/pending'), startedAt: Date.now() } })
-    await signOutPushDevice('u1')
+    localStorage.removeItem('token')
+    await signOutPushDevice('u1', noNewSession)
     expect(pm.unsubscribed).toEqual(['https://push.example/pending'])
     expect(state()).toEqual({})
   })
@@ -987,7 +1013,7 @@ describe('signOutPushDevice', () => {
   test('leaves a foreign subscription and another user\'s state', async () => {
     pm.adopt('https://push.example/foreign')
     writePushState('u9', { remembered: { deviceId: 'd9', endpointHash: await endpointHash('https://push.example/foreign') } })
-    await signOutPushDevice('u1')
+    await signOutPushDevice('u1', noNewSession)
     expect(pm.unsubscribed).toEqual([])
     expect(readPushState('u9').remembered?.deviceId).toBe('d9')
   })
@@ -995,7 +1021,8 @@ describe('signOutPushDevice', () => {
   test('without push APIs: resolves and still forgets the state', async () => {
     writePushState('u1', { remembered: { deviceId: 'd1', endpointHash: 'h' } })
     removeBrowser()
-    await expect(signOutPushDevice('u1')).resolves.toBeUndefined()
+    localStorage.removeItem('token')
+    await expect(signOutPushDevice('u1', noNewSession)).resolves.toBeUndefined()
     expect(state()).toEqual({})
   })
 })
@@ -1042,10 +1069,54 @@ test('plain HTTP: every function resolves without push APIs', async () => {
     await expect(turnOnPush(ctx, granted())).resolves.toBe('failed')
     await expect(turnOffPush(ctx)).resolves.toBeUndefined()
     await expect(repairPush(ctx)).resolves.toBeUndefined()
-    await expect(signOutPush(ctx, 200)).resolves.toEqual(['h'])
-    await expect(signOutPushLocal('u1', ['h'])).resolves.toBeUndefined()
+    await expect(signOutPush(retire(), 200)).resolves.toEqual(['h'])
+    await expect(signOutPushLocal('u1', ['h'], noNewSession)).resolves.toBeUndefined()
     expect(state()).toEqual({})
   } finally {
     define(window, 'isSecureContext', true)
   }
+})
+
+describe('a sign-in landing during the sign-out\'s local push steps', () => {
+  const signIn = () => localStorage.setItem('token', 't2')
+
+  test('signOutPushLocal leaves the new session\'s subscription and state alone', async () => {
+    const endpoint = await enrolled()
+    localStorage.removeItem('token')
+    const op = signOutPushLocal('u1', [await endpointHash(endpoint)], noNewSession)
+    signIn()
+    await op
+    expect(pm.unsubscribed).toEqual([])
+    expect(state().remembered?.deviceId).toBe('d1')
+  })
+
+  test('signOutPushDevice leaves the subscription, the state and the notifications alone', async () => {
+    await enrolled()
+    notes = [{ close: vi.fn() }]
+    localStorage.removeItem('token')
+    const op = signOutPushDevice('u1', noNewSession)
+    signIn()
+    await op
+    expect(pm.unsubscribed).toEqual([])
+    expect(state().remembered?.deviceId).toBe('d1')
+    expect(notes[0].close).not.toHaveBeenCalled()
+  })
+
+  test('signOutPush\'s local steps and its forget stop once a session is back', async () => {
+    await enrolled()
+    notes = [{ close: vi.fn() }]
+    const op = signOutPush(retire(), 1000)
+    signIn()
+    await op
+    expect(pm.unsubscribed).toEqual([])
+    expect(state().remembered?.deviceId).toBe('d1')
+    expect(notes[0].close).not.toHaveBeenCalled()
+  })
+
+  test('turnOffPush still unsubscribes while signed in', async () => {
+    const endpoint = await enrolled()
+    await turnOffPush(ctx)
+    expect(pm.unsubscribed).toEqual([endpoint])
+    expect(state().remembered).toBeUndefined()
+  })
 })

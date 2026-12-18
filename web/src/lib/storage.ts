@@ -1,6 +1,6 @@
 import { APP_LOCK_ATTEMPTS_KEY, APP_LOCK_CONFIG_KEY, APP_LOCK_FRESH_KEY, APP_LOCK_SEEN_KEY } from '@/features/appLock/keys'
 
-const TOKEN_KEY = 'token'
+export const TOKEN_KEY = 'token'
 // The user the stored token was issued to. The transaction store's owner is
 // checked against it: the clear at sign-in may not have reached a stalled
 // IndexedDB, so the store cannot vouch for the session by itself.
@@ -55,6 +55,15 @@ let signInListener: (() => void) | null = null
 // The app lock registers here rather than being imported: it reads this module.
 export function setSignInListener(listener: (() => void) | null): void {
   signInListener = listener
+}
+
+const signedInListeners = new Set<() => void>()
+
+export function onSignedIn(fn: () => void): () => void {
+  signedInListeners.add(fn)
+  return () => {
+    signedInListeners.delete(fn)
+  }
 }
 
 function lockOwner(): string | null {
@@ -115,6 +124,13 @@ export function setToken(token: string, userId?: string): void {
   recordTabSession(token, userId ?? null)
   // After the session is stored, so the app lock sees who is signed in.
   signInListener?.()
+  for (const fn of [...signedInListeners]) {
+    try {
+      fn()
+    } catch {
+      // a subscriber's failure does not undo the sign-in
+    }
+  }
 }
 
 export function removeToken(): void {

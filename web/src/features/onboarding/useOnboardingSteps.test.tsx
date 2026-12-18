@@ -370,7 +370,7 @@ describe('the Apps step', () => {
   const app = (id: string, over: Partial<AppDto> = {}): AppDto => ({
     id, name: `App ${id}`, description: '', logo: '', icon: 'apps', origin: `https://${id}.test`, page: '/', website: '',
     permissions: ['read'], granted: [], launcherText: '', isGlobal: true, isInstalled: false, isApproved: false, approvedByOperator: false,
-    notForServer: false, notificationSettings: { send: true, dot: true, status: true }, hasNotifications: false, offline: false, ...over,
+    notForServer: false, notificationSettings: { send: true, dot: true, status: true }, hasNotifications: false, offline: false, approval: '', ...over,
   })
   let listCalls = 0
   const serveApps = (apps: AppDto[] | 'error') => {
@@ -457,6 +457,19 @@ describe('the Apps step', () => {
     act(() => queryClient.setQueryData(queryKeys.apps, [app('a')]))
     expect(keys(result.current.steps)).not.toContain('apps')
   })
+
+  it('stays ready while a later list request waits for its answer', async () => {
+    appsOn()
+    serveApps('error')
+    const { result, queryClient } = setup(userWith(''))
+    await waitFor(() => expect(result.current.ready).toBe(true))
+    await waitFor(() => expect(queryClient.getQueryState(queryKeys.apps)).toMatchObject({ status: 'error', fetchStatus: 'idle' }), { timeout: 10_000 })
+    // the next poll, or one held back for the recovery schedule: the failure count starts over
+    server.use(http.get('*/api/v1/apps/get-app-list', () => delay('infinite')))
+    act(() => void queryClient.refetchQueries({ queryKey: queryKeys.apps }))
+    await waitFor(() => expect(queryClient.getQueryState(queryKeys.apps)).toMatchObject({ fetchStatus: 'fetching', fetchFailureCount: 0 }))
+    expect(result.current.ready).toBe(true)
+  }, 15_000)
 
   it('leaves an answered step out with apps off on the server', async () => {
     setToken('t1', fixtureUser.id)

@@ -112,6 +112,10 @@ navigation (single-pane vs sidebar).
       settings or drafts; an `econumo.query-cache` the login page wrote again holds no
       account, budget or user data. The login form still shows the email, in the same
       language and theme. With "Remember email" off, the email is gone too.
+- [ ] Logout with the server unreachable: in devtools block `logout-user` (request blocking), then
+      Log out: the login page appears within 10 s. While the request is pending, localStorage
+      holds no `token` and no `econumo-app-stop:` key; after it, no `econumo-app-repair:` key
+      either.
 - [ ] Another tab signing in as another user leaves none of the first user's data: sign in as
       user A in tab 1 and open Accounts and Plan; in tab 2 (same browser) log out and sign in
       as user B, then in tab 1 open the app launcher or switch pages for a few seconds. In
@@ -5332,6 +5336,14 @@ User C sees none of it.
       step with "The code is expired" and asks for the password again in an empty field (typing
       does not append to the earlier password, and no earlier password error shows); nothing is
       marked, and the new code's steps start over (the download is needed again).
+- [ ] Delete my data, the app keys around the final tap: with an embedded app opened once, reach
+      "Confirm deletion" and block `schedule-user-deletion` in devtools, then press Schedule
+      deletion: while the request is pending, localStorage holds no `econumo-app-stop:` key and
+      still holds the `token`. Unblocked and answered with a wrong code (400), the page returns
+      to the first step, still signed in; answered 429, it stays on "Confirm deletion", still
+      signed in.
+      If another tab signs in (as anyone) while the request is pending, a successful answer signs
+      nothing out: this tab reloads into the new session, which stays signed in.
 - [ ] Delete my data, session revoked meanwhile: reach "Confirm deletion", download, revoke
       this session from the Sessions list on another device, then press Schedule deletion:
       the sign-in page says the session expired (not that the data will be deleted), signing
@@ -6355,12 +6367,16 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       replaces its settings with this state; an approval given meanwhile (another
       tab) turns it into the settings above.
       Until the app list has been checked with the server the popup shows a
-      loader (never Open); when that check fails it shows "Your apps couldn't
-      be loaded." and Try again, still without Open. An app not allowed yet
+      loader (never Open); when the server answers that check with an error (a 500) it
+      shows "Your apps couldn't be loaded." and Try again, still without Open; when it
+      does not answer at all (the browser online), neither that text nor Open shows. An app not allowed yet
       whose address is Econumo's own shows "This app can't be opened: it uses
       Econumo's own address." and no Allow and no Uninstall (it is uninstalled
       from the row menu).
-- [ ] 📱 Offline, an app page opened offline shows the offline notice and no app;
+- [ ] 📱 Offline, an app opened before on this device that saved its data opens from
+      it, readable, with the line "Offline. Saved … ago. You can read but not change
+      anything." above it; an app never opened here, or one that never saved, shows the
+      offline notice and no app;
       an app already open when the connection drops stays as it was (same page,
       nothing reloads) under the offline notice, which goes away when the
       connection is back. The
@@ -6391,8 +6407,9 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       about 10 seconds after an open app's frame goes to a page that never
       answers (for example a server error page after the app reloaded itself).
 - [ ] An open app stays open when a later refresh of the apps list fails (for
-      example a short network drop); an app page whose list never loaded shows
-      "Your apps couldn't be loaded." with Try again.
+      example a short network drop); an app page whose list never loaded because the
+      server answered with an error (a 500) shows "Your apps couldn't be loaded." with
+      Try again (no answer at all is the offline case below).
 
 The next items need an app with `"offline": true` in its manifest that keeps its code with a
 service worker and serves the reset page (`docs/apps.md`, "Keeping the app's code in the
@@ -6403,8 +6420,10 @@ service workers and Cache Storage.
 - [ ] 📱 Reset app: the app's settings popup has a "Reset app" button with the hint
       "Downloads the app again. Changes you have not saved in the app are lost. Nothing in
       your account is deleted." under it, only for an allowed app with `offline: true`
-      (not for an app without it, not for an app not allowed yet). It is greyed out
-      offline. Pressed over the app, the app goes away at once, "The app was reset." shows,
+      (not for an app without it, not for an app not allowed yet); with data the app
+      saved on this device it adds "The data this app saved on this device is deleted
+      too." It is greyed out offline, and also while Econumo's server does not answer
+      with the browser online. Pressed over the app, the app goes away at once, "The app was reset." shows,
       and once the popup is closed the app loads again at the page it was on and works.
       With a permission switched in the same popup, the app starts once, after the popup
       closes, with the new permission. From Settings > Apps the same button shows the same
@@ -6440,10 +6459,60 @@ service workers and Cache Storage.
       as above.
 - [ ] Clear the cache and reload (Settings) with the app closed: the next open of the app
       runs the reset first (a short loader), then the app opens working, and its worker is
-      registered again. An app already open in another tab is left alone.
+      registered again. An app already open in another tab is left alone. DevTools >
+      Application > IndexedDB > `econumo-apps` > `saved` is empty afterwards. With
+      Econumo's server hanging (the browser online, an app page open so the list is
+      checked), it only shows the offline message and deletes nothing. 📱 On a phone with no
+      app open, airplane mode on and off, then Clear the cache and reload at once: the first
+      press reloads (it waits up to 4 seconds for the app list), no offline message.
 - [ ] 📱 Uninstall an app with `offline: true` (Settings > Apps or Connected apps): the app
       origin's service worker and Cache Storage are gone (best effort; nothing shows to
       the user).
+
+Saved data and opening offline: Checklists from `econumo-apps` as a production build (it saves
+its list and the checklists opened on this device). DevTools > Application > IndexedDB >
+`econumo-apps` > `saved` shows one row per app; Local Storage shows `econumo-app-stop:<id>` and
+`econumo-app-repair:<id>`.
+
+- [ ] 📱 Open Checklists online twice and open a checklist, then go offline (airplane mode on
+      the phone, DevTools > Network > Offline on a computer) and open it again: the checklist
+      shows, readable, with "Offline. Saved … ago. You can read but not change anything."
+      above it, and its controls that write are disabled. Reload the page while offline: it
+      is still readable with the line.
+- [ ] 📱 Back online with Checklists open from saved data: the line goes without a reload
+      (the same page, nothing flashes), and ticking an item works and stays after a reload.
+      Go offline again and reload: the item is still ticked (the app saved after coming back).
+- [ ] Sign out, sign back in as the same user, then go offline before opening Checklists:
+      the offline notice shows, no app. After one online open it opens offline again.
+- [ ] Uninstall Checklists (Settings > Apps), go offline, open its address
+      (`/apps/<id>`): the offline notice shows, no app, and the sidebar no longer lists it.
+- [ ] With the browser online but Econumo's server hanging (stop it with `kill -STOP`),
+      open Checklists: after about 4 seconds it opens from its saved data with the line.
+      Resume the server (`kill -CONT`): within a minute the line goes and the app works as
+      online. With every `get-app-list` answer delayed 6 seconds (a proxy delay or DevTools
+      throttling), Checklists opens offline after 4 seconds and goes online when that answer
+      arrives; it does not stay offline.
+- [ ] With Econumo behind a reverse proxy, stop the Econumo server so the proxy answers
+      `get-app-list` with 502 (DevTools > Network shows it), and open Checklists: it opens
+      at once from its saved data with the line, not "Your apps couldn't be loaded.". Start
+      the server again: within a minute the line goes and the app works as online.
+- [ ] With `ECONUMO_APPS_USER_INSTALL` off, open the address of an app installed by address
+      (`/apps/<id>`; the app is hidden, the page shows it is not installed). Turn the setting
+      on and restart the server, and leave the page open without reloading: once the list is
+      asked again (within a minute, or switch tabs away and back) it shows "The app couldn't
+      be opened." with Reload, not an endless loader; Reload opens the app.
+- [ ] Reset app on Checklists from Settings > Apps: right after, the `econumo-apps` row of
+      Checklists is gone, and going offline and opening Checklists shows the offline notice.
+      Repeat with Checklists open in a second tab: that tab keeps working (it stays on its
+      page and ticking still works; it may save its data again).
+- [ ] Checklists installed by the operator (`app:install <id>`, never opened by this user): its
+      first online open signs in with no approval screen and leaves an `econumo-apps` row once it
+      loaded; going offline then opens it from its saved data.
+- [ ] 📱 A worker the browser dropped: with Checklists saved and closed, remove only its
+      service worker and its Cache Storage in DevTools > Application (not Reset app, which
+      deletes the row), check that the `econumo-apps` row is still there, go offline and
+      open Checklists: the offline notice replaces the loader within about 10 seconds of
+      the app's frame appearing. Run it in Safari, Firefox and the installed iPhone app.
 
 ## 12e. App activity
 

@@ -1,4 +1,5 @@
 import { api, apiUrl } from './client'
+import type { RetiredSession } from '@/lib/retiredSession'
 import type { Id } from './types'
 import type { BillingAccessDto, CreatedPersonalTokenDto, CurrentUserDto, CurrentUserResponseDto, LogoutResultDto, RequestUserDeletionResultDto, PersonalTokenDto, SessionDto, UserLoginItemDto } from './dto/user'
 import { primeSessionAnalytics } from '@/lib/sessionAnalytics'
@@ -27,8 +28,13 @@ export async function resendVerificationCode(username: string): Promise<number> 
   return Number.isFinite(seconds) && seconds > 0 ? seconds : 0
 }
 
-export async function logout(): Promise<LogoutResultDto> {
-  const response = await api.post<Envelope<LogoutResultDto>>(apiUrl('/api/v1/user/logout-user'))
+export const LOGOUT_TIMEOUT_MS = 5_000
+
+export async function logout(retired: RetiredSession): Promise<LogoutResultDto> {
+  const response = await api.post<Envelope<LogoutResultDto>>(`${retired.base}/api/v1/user/logout-user`, undefined, {
+    retired: { token: retired.token, base: retired.base, push: false },
+    timeout: LOGOUT_TIMEOUT_MS,
+  })
   return response.data.data
 }
 

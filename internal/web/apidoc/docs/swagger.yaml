@@ -376,8 +376,18 @@ definitions:
       website:
         type: string
     type: object
+  model.AppRemovalResult:
+    properties:
+      appId:
+        type: string
+      approval:
+        type: string
+    type: object
   model.AppView:
     properties:
+      approval:
+        description: Approval is the stored approval's id while IsApproved; "" otherwise.
+        type: string
       approvedByOperator:
         description: 'ApprovedByOperator: the approval is the operator''s (app:install),
           not the user''s.'
@@ -2847,6 +2857,9 @@ definitions:
     type: object
   model.IssueAppCodeResult:
     properties:
+      approval:
+        description: Approval is the approval the code was issued under.
+        type: string
       code:
         type: string
     type: object
@@ -4147,8 +4160,6 @@ definitions:
     properties:
       id:
         type: string
-    type: object
-  model.RevokeConnectedAppResult:
     type: object
   model.RevokeOtherSessionsResult:
     type: object
@@ -6775,7 +6786,7 @@ paths:
             - $ref: '#/definitions/apidoc.JsonResponseOk'
             - properties:
                 data:
-                  $ref: '#/definitions/model.AppEmptyResult'
+                  $ref: '#/definitions/model.AppRemovalResult'
               type: object
         "400":
           description: Bad Request
@@ -7084,7 +7095,8 @@ paths:
       consumes:
       - application/json
       description: Revokes one connected app's grant and every access token issued
-        under it. Returns an empty success envelope.
+        under it. For an embedded app it also ends the approval; the answer names
+        the app and that approval ("" for any other client).
       parameters:
       - description: Revoke connected app request
         in: body
@@ -7102,7 +7114,7 @@ paths:
             - $ref: '#/definitions/apidoc.JsonResponseOk'
             - properties:
                 data:
-                  $ref: '#/definitions/model.RevokeConnectedAppResult'
+                  $ref: '#/definitions/model.AppRemovalResult'
               type: object
         "400":
           description: Bad Request

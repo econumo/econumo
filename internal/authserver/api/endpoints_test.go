@@ -235,7 +235,7 @@ func TestConnectedAppEndpoints(t *testing.T) {
 		t.Fatalf("foreign revoke: %d %s", status, env.raw)
 	}
 	status, env = h.do(t, "POST", "/api/v1/authserver/revoke-connected-app", h.user, map[string]any{"id": grantID})
-	if status != 200 || string(env.Data) != "{}" {
+	if status != 200 || string(env.Data) != `{"appId":"","approval":""}` {
 		t.Fatalf("revoke: %d %s", status, env.raw)
 	}
 	status, env = h.do(t, "GET", "/api/v1/authserver/get-connected-app-list", h.user, nil)
@@ -271,8 +271,8 @@ func TestRevokeConnectedApp_EmbeddableEndpoint(t *testing.T) {
 	}
 
 	status, env := h.do(t, "POST", "/api/v1/authserver/revoke-connected-app", h.user, map[string]any{"id": grantID})
-	if status != 200 || string(env.Data) != "{}" {
-		t.Fatalf("revoke: %d %s", status, env.raw)
+	if want := `{"appId":"` + grant.ClientID.String() + `","approval":"` + approval.String() + `"}`; status != 200 || string(env.Data) != want {
+		t.Fatalf("revoke: %d %s, want %s", status, env.raw, want)
 	}
 	status, env = h.do(t, "GET", "/api/v1/authserver/get-connected-app-list", h.user, nil)
 	if status != 200 || string(env.Data) != "[]" {

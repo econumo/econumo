@@ -19,7 +19,7 @@ onlineManager.subscribe(() => {
   connectivityFloor = serial
 })
 
-function watchAnswers(client: QueryClient): void {
+export function watchAnswers(client: QueryClient): void {
   if (watched.has(client)) {
     return
   }

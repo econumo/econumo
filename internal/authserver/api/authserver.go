@@ -114,19 +114,19 @@ func (h *Handlers) GetConnectedAppList(w http.ResponseWriter, r *http.Request) {
 // foreign, unknown or already revoked grant is the coded 400 grant_not_found.
 //
 // @Summary     Revoke a connected app
-// @Description Revokes one connected app's grant and every access token issued under it. Returns an empty success envelope.
+// @Description Revokes one connected app's grant and every access token issued under it. For an embedded app it also ends the approval; the answer names the app and that approval ("" for any other client).
 // @Tags        AuthServer
 // @Accept      json
 // @Produce     json
 // @Param       request body     model.RevokeConnectedAppRequest true "Revoke connected app request"
-// @Success     200     {object} apidoc.JsonResponseOk{data=model.RevokeConnectedAppResult}
+// @Success     200     {object} apidoc.JsonResponseOk{data=model.AppRemovalResult}
 // @Failure     400     {object} apidoc.JsonResponseError
 // @Failure     401     {object} apidoc.JsonResponseUnauthorized
 // @Failure     500     {object} apidoc.JsonResponseException
 // @Security    Bearer
 // @Router      /api/v1/authserver/revoke-connected-app [post]
 func (h *Handlers) RevokeConnectedApp(w http.ResponseWriter, r *http.Request) {
-	endpoint.Handle(w, r, func(ctx context.Context, userID vo.Id, req model.RevokeConnectedAppRequest) (model.RevokeConnectedAppResult, error) {
-		return model.RevokeConnectedAppResult{}, h.svc.RevokeConnectedApp(ctx, userID, vo.MustParseId(req.ID))
+	endpoint.Handle(w, r, func(ctx context.Context, userID vo.Id, req model.RevokeConnectedAppRequest) (model.AppRemovalResult, error) {
+		return h.svc.RevokeConnectedApp(ctx, userID, vo.MustParseId(req.ID))
 	})
 }

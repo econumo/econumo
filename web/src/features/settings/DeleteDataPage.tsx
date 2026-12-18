@@ -25,6 +25,9 @@ import type { Id } from '@/api/types'
 import { RouterPage } from '@/app/router-pages'
 import i18n from '@/app/i18n'
 import { signOutLocally } from '@/features/auth/localSignOut'
+import { beginDeletionPending, removeAllStopKeys } from '@/features/apps/appKeys'
+import { retireSession } from '@/lib/retiredSession'
+import { getToken } from '@/lib/storage'
 import { usePasswordLoginAvailable } from '@/features/auth/oauthQueries'
 import { useConnections } from '@/features/connections/queries'
 import { useStoredQueueSettled, useWaitingCount } from '@/features/pendingWrites/hooks'
@@ -269,13 +272,32 @@ export function DeleteDataPage() {
     // Set before sending: if this tab dies between the server's commit and the
     // response, the next 401 still clears what this browser holds.
     const ownStamp = stampDeletionCleanup()
+    // The flag speaks for the deleted session only: left for a session signed in meanwhile, its
+    // next ordinary 401 would sign that other user out as deleted.
+    const dropOwnFlag = () => {
+      if (ownStamp !== null) {
+        replaceDeletionCleanupIf(ownStamp, null)
+      }
+    }
     markInFlight()
+    // The answer acts only on the session that sent the request: a sign-in
+    // meanwhile (another tab) is not the one being deleted.
+    const sessionToken = getToken()
+    const stillThisSession = () => sessionToken !== null && getToken() === sessionToken
+    // No app keeps or saves data for a session whose deletion may commit any moment.
+    removeAllStopKeys()
+    const endPending = sessionToken !== null ? beginDeletionPending(sessionToken) : () => {}
     let scheduled = false
     try {
       await scheduleDeletion.mutateAsync({ code: confirmedCode, timeout: immediate ? IMMEDIATE_SCHEDULE_TIMEOUT_MS : SCHEDULE_TIMEOUT_MS })
       scheduled = true
     } catch (err) {
       if (isAxiosError(err) && err.response?.status === 401) {
+        if (!stillThisSession()) {
+          dropOwnFlag()
+          setScheduling(false)
+          return
+        }
         if (earlierAttemptPending) {
           finishDeletionCleanup()
           return
@@ -320,19 +342,28 @@ export function DeleteDataPage() {
       setScheduleError(apiErrorMessage(err))
       return
     } finally {
+      endPending(scheduled)
       // on success the marker stays until this page's own clean-up is done,
       // so a sibling 401 cannot start a second one meanwhile
       if (!scheduled) {
         clearInFlight()
       }
     }
+    if (!stillThisSession()) {
+      dropOwnFlag()
+      clearInFlight()
+      // this tab still holds the deleted user's lists in memory; the new session starts afresh
+      window.location.assign('/')
+      return
+    }
     // the server has revoked every session: a closed tab must not leave the data
     // behind, so the next start finishes a sign-out cut short here. This
     // device's push pass runs beside the sign-out, for the user read before it,
     // and is bounded, so it holds the markers and the redirect at most a second.
-    const push = signOutDevicePush(markDeletionCleanupOwed())
+    const retired = retireSession()
+    const push = signOutDevicePush(markDeletionCleanupOwed(retired?.userId ?? null))
     try {
-      await signOutLocally()
+      await signOutLocally({ retired })
       await push
     } catch {
       // the owed clean-up and the flag stay; the page stays as it is

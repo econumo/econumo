@@ -8,6 +8,9 @@ import { useAccessState } from '@/features/user/queries'
 import { removeToken, setToken } from '@/lib/storage'
 import { ApproveAppPanel } from './ApproveAppPanel'
 import { useApp } from './queries'
+import { authorityTick } from './appKeys'
+import { listRecovery, recoveryActive, requestFreshAnswer } from './connectivity'
+import { moveDrop } from './listState'
 
 vi.mock('@/api/apps')
 vi.mock('@/features/user/queries', async (importOriginal) => ({
@@ -18,7 +21,7 @@ vi.mock('@/features/user/queries', async (importOriginal) => ({
 const app: AppDto = {
   id: '0193a1b2-0000-7000-8000-000000000001', name: 'Notes', description: 'Notes next to your money.', logo: '', icon: 'note',
   origin: 'https://notes.example.test', page: '/', website: '', permissions: ['read'], granted: [],
-  launcherText: '', isGlobal: false, isInstalled: true, isApproved: false, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true, status: true }, hasNotifications: false, offline: false,
+  launcherText: '', isGlobal: false, isInstalled: true, isApproved: false, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true, status: true }, hasNotifications: false, offline: false, approval: '',
 }
 
 function refusal(status: number, data: Record<string, unknown>) {
@@ -310,4 +313,72 @@ test('a list refetch that fails after manifest_changed offers Try again instead 
   await screen.findByText('Add and change transactions')
   pointerMove(4)
   expect(allowButton()).toBeEnabled()
+})
+
+test('approve: manifest_changed, the refetch fails, Try again, the next fetch succeeds with identical facts: Allow is enabled', async () => {
+  vi.mocked(approveApp).mockRejectedValueOnce(coded('authserver.manifest_changed'))
+  renderPanel()
+  await screen.findByText('Notes')
+  vi.mocked(getAppList).mockRejectedValue(new Error('down'))
+  pointerMove(4)
+  await userEvent.click(allowButton())
+  expect(await screen.findByText("Your apps couldn't be loaded.")).toBeInTheDocument()
+
+  vi.mocked(getAppList).mockResolvedValue([app])
+  await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  await screen.findByRole('button', { name: 'Allow' })
+  pointerMove(4)
+  await waitFor(() => expect(allowButton()).toBeEnabled())
+})
+
+test('a manual cache edit while awaiting the answer does not count', async () => {
+  vi.mocked(approveApp).mockRejectedValueOnce(coded('authserver.manifest_changed'))
+  const { queryClient } = renderPanel()
+  await screen.findByText('Notes')
+  let release: (apps: AppDto[]) => void = () => {}
+  vi.mocked(getAppList).mockImplementation(() => new Promise((resolve) => { release = resolve }))
+  pointerMove(4)
+  await userEvent.click(allowButton())
+  await screen.findByText(/This app changed since you looked at it/)
+  await waitFor(() => expect(getAppList).toHaveBeenCalledTimes(2))
+
+  act(() => queryClient.setQueryData<AppDto[]>(['apps'], [{ ...app }]))
+  pointerMove(4)
+  expect(allowButton()).toBeDisabled()
+
+  await act(async () => {
+    release([app])
+  })
+  pointerMove(4)
+  await waitFor(() => expect(allowButton()).toBeEnabled())
+})
+
+test('manifest_changed during list recovery, with a request from before the refusal on the wire: a newer request follows and Allow re-arms', async () => {
+  vi.mocked(approveApp).mockRejectedValueOnce(coded('authserver.manifest_changed'))
+  const { queryClient } = renderPanel()
+  await screen.findByText('Notes')
+  const releases: Array<(apps: AppDto[]) => void> = []
+  vi.mocked(getAppList).mockImplementation(() => new Promise((resolve) => { releases.push(resolve) }))
+  // an app view retained offline: recovery owns every list request
+  const release = listRecovery(queryClient).retain(app.id)
+  onTestFinished(release)
+  act(() => moveDrop())
+  expect(recoveryActive(queryClient)).toBe(true)
+  // a recovery request goes out before the refusal
+  act(() => requestFreshAnswer(queryClient, authorityTick()))
+  await waitFor(() => expect(releases).toHaveLength(1))
+  pointerMove(4)
+  await userEvent.click(allowButton())
+  await screen.findByText(/This app changed since you looked at it/)
+  const changedApp: AppDto = { ...app, permissions: ['read', 'write'] }
+  await act(async () => {
+    releases[0]([changedApp])
+  })
+  // that answer started before the refusal: a newer one is asked for
+  await waitFor(() => expect(releases).toHaveLength(2))
+  await act(async () => {
+    releases[1]([changedApp])
+  })
+  pointerMove(4)
+  await waitFor(() => expect(allowButton()).toBeEnabled())
 })

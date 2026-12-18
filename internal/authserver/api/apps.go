@@ -131,14 +131,14 @@ func (h *Handlers) UpdateApp(w http.ResponseWriter, r *http.Request) {
 // @Accept      json
 // @Produce     json
 // @Param       request body     model.AppIDRequest true "App id"
-// @Success     200     {object} apidoc.JsonResponseOk{data=model.AppEmptyResult}
+// @Success     200     {object} apidoc.JsonResponseOk{data=model.AppRemovalResult}
 // @Failure     400     {object} apidoc.JsonResponseError
 // @Failure     401     {object} apidoc.JsonResponseUnauthorized
 // @Failure     500     {object} apidoc.JsonResponseException
 // @Security    Bearer
 // @Router      /api/v1/apps/uninstall-app [post]
 func (h *Handlers) UninstallApp(w http.ResponseWriter, r *http.Request) {
-	endpoint.Handle(w, r, func(ctx context.Context, userID vo.Id, req model.AppIDRequest) (model.AppEmptyResult, error) {
+	endpoint.Handle(w, r, func(ctx context.Context, userID vo.Id, req model.AppIDRequest) (model.AppRemovalResult, error) {
 		v, err := h.svc.UninstallApp(ctx, userID, tokenID(ctx), req)
 		return v, appBusy(err)
 	})

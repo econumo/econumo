@@ -6,6 +6,7 @@ import { profileAttributes } from './analyticsProfile'
 import { storedThemePreference } from './theme'
 import { getInstanceId, getVersion, isDesktop, isProductAnalyticsBuild, locale } from './config'
 import { hasToken } from './storage'
+import type { RetiredSession } from './retiredSession'
 
 // Collector event names derive from these via analyticsEventName(), so a
 // renamed value is a new event in the dashboards, cut off from its history.
@@ -91,6 +92,7 @@ export const METRICS = {
   APP_UNINSTALL: 'appAppUninstall',
   APP_APPROVE: 'appAppApprove',
   APP_OPEN: 'appAppOpen',
+  APP_OPEN_OFFLINE: 'appAppOpenOffline',
   APP_RESET: 'appAppReset',
   APP_UPDATE: 'appAppUpdate',
   APP_REORDER: 'appAppReorder',
@@ -396,7 +398,8 @@ export function billingAnalyticsFragment(userId: string | undefined, analyticsOp
   return `a=${encoded}`
 }
 
-export function trackEvent(metric: Metric, eventData: Record<string, unknown> = {}) {
+// `asSession`: a session already retired by a sign-out, whose own last event this is.
+export function trackEvent(metric: Metric, eventData: Record<string, unknown> = {}, opts?: { asSession?: RetiredSession | null }) {
   if (!metric) {
     return
   }
@@ -407,7 +410,7 @@ export function trackEvent(metric: Metric, eventData: Record<string, unknown> = 
   // pre-login auth events): the collector project is identified-only, and a
   // visitor who never signs in would otherwise show up as a one-day person
   // who can never return, dragging retention down for no product signal.
-  if (!hasToken()) {
+  if (!(opts?.asSession ? !!opts.asSession.token : hasToken())) {
     return
   }
   const instanceId = getInstanceId()

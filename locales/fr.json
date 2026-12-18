@@ -3610,7 +3610,8 @@
       "reload": "Recharger",
       "sameOrigin": "Cette application ne peut pas être ouverte : elle utilise l'adresse d'Econumo elle-même.",
       "resetFailed": "Impossible de réinitialiser l'application. Vérifiez votre connexion et réessayez.",
-      "openAnyway": "Ouvrir quand même"
+      "openAnyway": "Ouvrir quand même",
+      "offlineSaved": "Hors ligne. Enregistré {ago}. Vous pouvez lire, mais ne rien modifier."
     },
     "approval": {
       "title": "Ouvrir une application dans Econumo",
@@ -3658,6 +3659,7 @@
       "updated": "Mises à jour recherchées.",
       "reset": "Réinitialiser l'application",
       "resetHint": "Télécharge de nouveau l'application. Les modifications que vous n'avez pas enregistrées dans l'application sont perdues. Rien n'est supprimé de votre compte.",
+      "resetSavedHint": "Les données que l'application a enregistrées sur cet appareil sont aussi supprimées.",
       "resetDone": "L'application a été réinitialisée."
     },
     "permission": {

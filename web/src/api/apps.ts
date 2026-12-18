@@ -3,6 +3,7 @@ import type { Id } from './types'
 import type {
   AppDto,
   AppPreviewDto,
+  AppRemovalDto,
   ApproveAppDto,
   InstallAppDto,
   IssueAppCodeDto,
@@ -17,8 +18,8 @@ interface Envelope<T> {
   data: T
 }
 
-export async function getAppList(): Promise<AppDto[]> {
-  const response = await api.get<Envelope<AppDto[]>>(apiUrl('/api/v1/apps/get-app-list'))
+export async function getAppList(opts: { timeout: number; signal: AbortSignal }): Promise<AppDto[]> {
+  const response = await api.get<Envelope<AppDto[]>>(apiUrl('/api/v1/apps/get-app-list'), { timeout: opts.timeout, signal: opts.signal })
   return response.data.data
 }
 
@@ -37,8 +38,9 @@ export async function updateApp(id: Id): Promise<AppDto> {
   return response.data.data
 }
 
-export async function uninstallApp(id: Id): Promise<void> {
-  await api.post(apiUrl('/api/v1/apps/uninstall-app'), { id })
+export async function uninstallApp(id: Id): Promise<AppRemovalDto> {
+  const response = await api.post<Envelope<AppRemovalDto>>(apiUrl('/api/v1/apps/uninstall-app'), { id })
+  return response.data.data
 }
 
 export async function approveApp(req: ApproveAppDto): Promise<AppDto> {

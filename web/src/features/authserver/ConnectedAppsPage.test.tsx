@@ -37,7 +37,7 @@ const embedded = [
 const plannerApp: AppDto = {
   id: 'app1', name: 'Planner', description: '', logo: '', icon: 'apps', origin: 'https://planner.example.test',
   page: '/', website: '', permissions: ['read', 'write', 'import'], granted: ['read', 'write', 'import'], launcherText: '',
-  isGlobal: true, isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true, status: true }, hasNotifications: false, offline: false,
+  isGlobal: true, isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true, status: true }, hasNotifications: false, offline: false, approval: 'appr-1',
 }
 
 function renderPage() {
@@ -54,9 +54,9 @@ function renderPage() {
 
 beforeEach(() => {
   vi.mocked(getConnectedApps).mockReset()
-  vi.mocked(revokeConnectedApp).mockReset().mockResolvedValue(undefined)
+  vi.mocked(revokeConnectedApp).mockReset().mockResolvedValue({ appId: 'a1', approval: 'appr-1' })
   vi.mocked(getAppList).mockReset().mockResolvedValue([])
-  vi.mocked(uninstallApp).mockReset().mockResolvedValue(undefined)
+  vi.mocked(uninstallApp).mockReset().mockResolvedValue({ appId: 'a1', approval: 'appr-1' })
   vi.mocked(trackEvent).mockClear()
   localStorage.clear()
   window.econumoConfig = { MCP_URL: 'https://money.example.test/mcp' }

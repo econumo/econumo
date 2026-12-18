@@ -9,9 +9,11 @@ import { toast } from 'sonner'
 import { removeToken, setToken } from '@/lib/storage'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { SessionChangedError } from './errors'
+import { authorityEpoch, authorityOf, ensureAppKeys, readRepair, readStop, resetAppKeysForTests } from './appKeys'
 import { setLauncherOverride, useLauncherOverrides } from './launcherStore'
 import {
   APPS_REFETCH_MS,
+  appApproval,
   appOffline,
   endAppsSession,
   isUsableNow,
@@ -26,10 +28,20 @@ import {
   useDismissAppNotification,
   useSetAppNotify,
   oweResetOfListedApps,
+  resetAppAndRows,
   useSetAppPermissions,
   useResetApp,
 } from './queries'
 import { isResetOwed, resetCodeResetForTests } from './codeReset'
+import { useConnectedApps, useRevokeConnectedApp } from '@/features/authserver/queries'
+import { dropSerial, LIST_ATTEMPT_TIMEOUT_MS } from './connectivity'
+import { IDBFactory } from 'fake-indexeddb'
+import { appsIssuer } from '@/lib/config'
+import { fakeLocks, installLocks, removeLocks } from '@/test/fakeLocks'
+import { answerResetPage, holdSavedStore, resetPageFrames, savedRowCount } from '@/test/savedRows'
+import { entryOf } from './savedEligibility'
+import { putRecord, resetSavedStoreForTests, type SavedRecord } from './savedStore'
+import { ensureSessionHash, sessionHashNow } from './sessionHash'
 
 vi.mock('@/lib/metrics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/metrics')>()),
@@ -40,7 +52,7 @@ const app: AppDto = {
   id: '0193a1b2-0000-7000-8000-000000000001', name: 'Notes', description: '', logo: '', icon: 'note',
   origin: 'https://notes.example.test', page: '/', website: '', permissions: ['read', 'write', 'import'], granted: ['read', 'write', 'import'],
   launcherText: '', isGlobal: true, isInstalled: true, isApproved: true,
-  approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true, status: true }, hasNotifications: false, offline: false,
+  approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true, status: true }, hasNotifications: false, offline: false, approval: 'appr-1',
 }
 
 const ok = (data: unknown) => HttpResponse.json({ success: true, message: '', data })
@@ -81,6 +93,12 @@ test('appOffline reads the flag and a restored list without it as false', () => 
   expect(appOffline(app)).toBe(false)
   const { offline: _omitted, ...restored } = app
   expect(appOffline(restored as AppDto)).toBe(false)
+})
+
+test('appApproval reads the id and a restored list without it as empty', () => {
+  expect(appApproval({ ...app, approval: 'appr-9' })).toBe('appr-9')
+  const { approval: _omitted, ...restored } = app
+  expect(appApproval(restored as AppDto)).toBe('')
 })
 
 test('useAppList does not fetch while apps are unavailable', async () => {
@@ -150,12 +168,12 @@ test('a failure that lands after sign-out is a SessionChangedError and is not re
   expect(calls).toBe(1)
 })
 
-test('useApp with fresh refetches on mount over a cached list and finds the app', async () => {
+test('useApp with freshAfter refetches on mount over a cached list and finds the app', async () => {
   let calls = 0
   server.use(http.get('*/api/v1/apps/get-app-list', () => { calls++; return ok([app]) }))
   const { queryClient, wrapper } = makeWrapper()
   queryClient.setQueryData(['apps'], [{ ...app, isApproved: false }])
-  const { result } = renderHook(() => useApp(app.id, { fresh: true }), { wrapper })
+  const { result } = renderHook(() => useApp(app.id, { freshAfter: 0 }), { wrapper })
   expect(result.current.app?.isApproved).toBe(false)
   expect(result.current.query.isFetchedAfterMount).toBe(false)
   await waitFor(() => expect(result.current.query.isFetchedAfterMount).toBe(true))
@@ -216,11 +234,11 @@ test('installing with ai switched on fires the AI event', async () => {
 })
 
 test('uninstall invalidates apps and connected apps, clears the launcher override, fires appAppUninstall', async () => {
-  server.use(http.post('*/api/v1/apps/uninstall-app', () => ok({})))
+  server.use(http.post('*/api/v1/apps/uninstall-app', () => ok({ appId: 'a1', approval: 'appr-1' })))
   const { queryClient, wrapper } = makeWrapper()
   const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
-  setLauncherOverride(app.id, '3 new')
-  setLauncherOverride('other', 'kept')
+  setLauncherOverride(app.id, '3 new', readStop(app.id)?.id ?? null)
+  setLauncherOverride('other', 'kept', readStop('other')?.id ?? null)
   const { result } = renderHook(() => useAppUninstall(), { wrapper })
   result.current.mutate(app)
   await waitFor(() => expect(result.current.isSuccess).toBe(true))
@@ -260,7 +278,7 @@ test('endAppsSession cancels and removes the apps queries and clears launcher ov
   const { queryClient, wrapper } = makeWrapper()
   renderHook(() => useAppList(), { wrapper })
   await waitFor(() => expect(list.calls()).toBe(1))
-  setLauncherOverride(app.id, '3 new')
+  setLauncherOverride(app.id, '3 new', readStop(app.id)?.id ?? null)
   endAppsSession(queryClient)
   expect(queryClient.getQueryCache().findAll({ queryKey: ['apps'] })).toEqual([])
   expect(useLauncherOverrides.getState().texts).toEqual({})
@@ -310,7 +328,7 @@ test('update writes the returned app into the list even when the refetch fails',
 })
 
 test('uninstall drops a user app and marks an official one not installed even when the refetch fails', async () => {
-  server.use(http.post('*/api/v1/apps/uninstall-app', () => ok({})))
+  server.use(http.post('*/api/v1/apps/uninstall-app', () => ok({ appId: 'a1', approval: 'appr-1' })))
   const { wrapper, list } = failingListWith([app, userApp])
   await waitFor(() => expect(list.current.isError).toBe(true))
   const uninstall = renderHook(() => useAppUninstall(), { wrapper }).result
@@ -339,7 +357,7 @@ function useAppWrite(name: AppWrite, perCall: { onSuccess: () => void; onError: 
 const WRITES: [AppWrite, string, unknown][] = [
   ['install', '*/api/v1/apps/install-app', app],
   ['update', '*/api/v1/apps/update-app', { ...app, permissions: ['read'] }],
-  ['uninstall', '*/api/v1/apps/uninstall-app', {}],
+  ['uninstall', '*/api/v1/apps/uninstall-app', { appId: 'a1', approval: 'appr-1' }],
   ['approve', '*/api/v1/apps/approve-app', { ...app, permissions: ['read'] }],
   ['order', '*/api/v1/apps/set-app-order', {}],
 ]
@@ -374,7 +392,7 @@ describe('an answer that lands after the session changed', () => {
     await waitFor(() => expect(w.result.current.isPending).toBe(true))
     await new Promise((r) => setTimeout(r, 20))
     setToken('another', 'u2')
-    setLauncherOverride(app.id, 'new session text')
+    setLauncherOverride(app.id, 'new session text', readStop(app.id)?.id ?? null)
     w.answer()
     await waitFor(() => expect(w.result.current.isPending).toBe(false))
     await new Promise((r) => setTimeout(r, 20))
@@ -401,7 +419,7 @@ describe('an answer that lands after the session changed', () => {
   })
 
   test('the same user signing in again with a new token is another session too', async () => {
-    const w = startHeldWrite('uninstall', '*/api/v1/apps/uninstall-app', () => ok({}))
+    const w = startHeldWrite('uninstall', '*/api/v1/apps/uninstall-app', () => ok({ appId: 'a1', approval: 'appr-1' }))
     await waitFor(() => expect(w.result.current.isPending).toBe(true))
     setToken('tok2', 'u1')
     w.answer()
@@ -996,7 +1014,7 @@ test('approve, install, uninstall and update invalidate the notification list', 
   server.use(
     http.post('*/api/v1/apps/approve-app', () => ok(app)),
     http.post('*/api/v1/apps/install-app', () => ok(app)),
-    http.post('*/api/v1/apps/uninstall-app', () => ok({})),
+    http.post('*/api/v1/apps/uninstall-app', () => ok({ appId: 'a1', approval: 'appr-1' })),
     http.post('*/api/v1/apps/update-app', () => ok(app)),
   )
   const { queryClient, wrapper } = makeWrapper()
@@ -1028,7 +1046,7 @@ describe('uninstalling an app that keeps its code in the browser', () => {
   })
 
   test('owes and starts a reset, without waiting for it, from the list as it was before the uninstall', async () => {
-    server.use(http.post('*/api/v1/apps/uninstall-app', () => ok({})))
+    server.use(http.post('*/api/v1/apps/uninstall-app', () => ok({ appId: 'a1', approval: 'appr-1' })))
     const { queryClient, wrapper } = makeWrapper()
     const byAddress = { ...app, isGlobal: false, offline: true }
     queryClient.setQueryData(['apps'], [byAddress])
@@ -1042,7 +1060,7 @@ describe('uninstalling an app that keeps its code in the browser', () => {
   })
 
   test('with offline: false nothing is owed or started', async () => {
-    server.use(http.post('*/api/v1/apps/uninstall-app', () => ok({})))
+    server.use(http.post('*/api/v1/apps/uninstall-app', () => ok({ appId: 'a1', approval: 'appr-1' })))
     const { queryClient, wrapper } = makeWrapper()
     queryClient.setQueryData(['apps'], [app])
     const { result } = renderHook(() => useAppUninstall(), { wrapper })
@@ -1053,7 +1071,7 @@ describe('uninstalling an app that keeps its code in the browser', () => {
   })
 
   test("an app at Econumo's own origin owes nothing", async () => {
-    server.use(http.post('*/api/v1/apps/uninstall-app', () => ok({})))
+    server.use(http.post('*/api/v1/apps/uninstall-app', () => ok({ appId: 'a1', approval: 'appr-1' })))
     const { queryClient, wrapper } = makeWrapper()
     const shell = { ...app, offline: true, origin: window.location.origin }
     queryClient.setQueryData(['apps'], [shell])
@@ -1108,9 +1126,99 @@ describe('useResetApp', () => {
     act(() => result.current.reset({ ...app, offline: true }))
     await waitFor(() => expect(result.current.failed).toBe(true))
     expect(result.current.pending).toBe(false)
-    expect(trackEvent).not.toHaveBeenCalled()
+    // counted when it starts, not when it succeeds
+    expect(trackEvent).toHaveBeenCalledTimes(1)
+    expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_RESET, { source: 'settings' })
     act(() => result.current.reset({ ...app, offline: true }))
     expect(fn).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('Reset app and the saved rows', () => {
+  const offline: AppDto = { ...app, offline: true }
+
+  beforeEach(async () => {
+    globalThis.indexedDB = new IDBFactory()
+    await resetSavedStoreForTests()
+    resetAppKeysForTests()
+    installLocks(fakeLocks())
+    await ensureSessionHash()
+    const keys = await ensureAppKeys(app.id, authorityOf(entryOf(offline)), { token: 'tok', epoch: authorityEpoch(app.id) })
+    if (typeof keys === 'string') {
+      throw new Error(keys)
+    }
+    const now = Date.now()
+    const r: SavedRecord = {
+      userId: 'u1', issuer: appsIssuer(), appId: app.id, origin: app.origin, approval: 'appr-1', permissions: [...app.permissions].sort(), granted: [...app.granted].sort(),
+      offline: true, session: sessionHashNow()!, stop: keys.stop.id, repair: keys.repair,
+      launcher: { name: app.name, icon: app.icon, origin: app.origin, page: app.page, isGlobal: true, notForServer: false, logo: '' },
+      data: 'kept', savedAt: now - 1000, confirmedAt: now - 1000, suspect: false,
+    }
+    expect(await putRecord(r, () => true)).toBe('stored')
+  })
+
+  afterEach(() => {
+    resetPageFrames(app.origin).forEach((f) => f.remove())
+    resetCodeResetForTests()
+    removeLocks()
+  })
+
+  async function answered(ok = true): Promise<void> {
+    await waitFor(() => expect(resetPageFrames(app.origin)).toHaveLength(1))
+    await answerResetPage(app.origin, ok)
+  }
+
+  test('success only when both the row deletion and the code reset succeeded; both keys stay, one owed-reset id', async () => {
+    const stop = readStop(app.id)
+    const repair = readRepair(app.id)
+    const setItem = vi.spyOn(Storage.prototype, 'setItem')
+    onTestFinished(() => setItem.mockRestore())
+    const success = vi.spyOn(toast, 'success').mockImplementation(() => '')
+    onTestFinished(() => success.mockRestore())
+    const { wrapper } = makeWrapper()
+    const { result } = renderHook(() => useResetApp(), { wrapper })
+    act(() => result.current.reset(offline))
+    expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_RESET, { source: 'settings' })
+    await answered()
+    await waitFor(() => expect(result.current.pending).toBe(false))
+    expect(result.current.failed).toBe(false)
+    expect(success).toHaveBeenCalledTimes(1)
+    expect(await savedRowCount()).toBe(0)
+    expect(readStop(app.id)).toEqual(stop)
+    expect(readRepair(app.id)).toBe(repair)
+    expect(setItem.mock.calls.filter((c) => c[0] === `econumo-app-reset:${app.origin}`)).toHaveLength(1)
+  })
+
+  test('the code reset failing with the rows deleted reports failure', async () => {
+    const { wrapper } = makeWrapper()
+    const { result } = renderHook(() => useResetApp(), { wrapper })
+    act(() => result.current.reset(offline))
+    await answered(false)
+    await waitFor(() => expect(result.current.failed).toBe(true))
+    expect(await savedRowCount()).toBe(0)
+  })
+
+  test('rows not deleted within 1.5 s: the repair key moves and the reset reports failure, the code reset done', async () => {
+    const repair = readRepair(app.id)
+    const release = await holdSavedStore()
+    const run = resetAppAndRows(offline)
+    await answered()
+    const outcome = await run
+    release()
+    expect(outcome).toEqual({ code: 'done', rows: false })
+    expect(readRepair(app.id)).not.toBe(repair)
+    expect(await savedRowCount()).toBe(1)
+  })
+
+  test('a sign-in while the deletion stalls moves no repair key', async () => {
+    const repair = readRepair(app.id)
+    const release = await holdSavedStore()
+    const run = resetAppAndRows(offline)
+    setToken('tok2', 'u2')
+    await answered()
+    expect((await run).rows).toBe(false)
+    release()
+    expect(readRepair(app.id)).toBe(repair)
   })
 })
 
@@ -1320,5 +1428,92 @@ describe('useSetAppNotify', () => {
     result.current.mutate({ id: app.id, permissions: asks, send: true, dot: false, status: true })
     await waitFor(() => expect(result.current.isError).toBe(true))
     expect(calls).toEqual([])
+  })
+})
+
+describe('a server that hangs', () => {
+  // Honours the abort, as a real server connection does.
+  const hang = ({ request }: { request: Request }) => new Promise<Response>((resolve) => {
+    request.signal.addEventListener('abort', () => resolve(HttpResponse.error()))
+  })
+
+  afterEach(() => vi.useRealTimers())
+
+  test.each(['install', 'uninstall', 'revoke'] as const)('a pending %s awaiting its invalidations settles within 15 s', async (kind) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    server.use(
+      http.get('*/api/v1/apps/get-app-list', hang),
+      http.get('*/api/v1/apps/get-app-notification-list', hang),
+      http.get('*/api/v1/authserver/get-connected-app-list', hang),
+      http.post('*/api/v1/apps/install-app', () => ok(app)),
+      http.post('*/api/v1/apps/uninstall-app', () => ok({ appId: app.id, approval: 'appr-1' })),
+      http.post('*/api/v1/authserver/revoke-connected-app', () => ok({ appId: app.id, approval: 'appr-1' })),
+    )
+    const { wrapper } = makeWrapper()
+    const { result } = renderHook(() => {
+      useAppList()
+      useAppNotificationList()
+      useConnectedApps()
+      return { install: useAppInstall(), uninstall: useAppUninstall(), revoke: useRevokeConnectedApp() }
+    }, { wrapper })
+    act(() => {
+      if (kind === 'install') {
+        result.current.install.mutate({ id: app.id })
+      } else if (kind === 'uninstall') {
+        result.current.uninstall.mutate({ id: app.id, isGlobal: false })
+      } else {
+        result.current.revoke.mutate(app.id)
+      }
+    })
+    await act(() => vi.advanceTimersByTimeAsync(1_000))
+    expect(result.current[kind].isPending).toBe(true)
+    await act(() => vi.advanceTimersByTimeAsync(14_000))
+    await waitFor(() => expect(result.current[kind].isSuccess).toBe(true))
+  })
+
+  test('appsRetry stays finite: an attempt aborted at 15 s is retried twice, then the list fails', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    let calls = 0
+    server.use(http.get('*/api/v1/apps/get-app-list', (info) => {
+      calls++
+      return hang(info)
+    }))
+    const { queryClient, wrapper } = makeWrapper()
+    queryClient.setQueryDefaults(['apps'], { retryDelay: 0 })
+    renderHook(() => useAppList(), { wrapper })
+    for (let i = 0; i < 3; i++) {
+      await act(() => vi.advanceTimersByTimeAsync(LIST_ATTEMPT_TIMEOUT_MS))
+    }
+    await waitFor(() => expect(queryClient.getQueryState(['apps'])?.status).toBe('error'))
+    expect(calls).toBe(3)
+  })
+
+  test('a received answer is processed even when the query is cancelled', async () => {
+    let aborted = false
+    let release: () => void = () => {}
+    server.use(http.get('*/api/v1/apps/get-app-list', async ({ request }) => {
+      await new Promise<void>((resolve) => { release = resolve })
+      aborted = request.signal.aborted
+      return ok([app])
+    }))
+    // a key from before, with a permission the answer no longer grants
+    const key = { id: 'kept-from-before', approval: 'appr-1', origin: app.origin, permissions: ['import', 'read', 'write'], granted: ['import', 'read', 'write'], offline: true, allowed: true, revoked: false }
+    localStorage.setItem(`econumo-app-stop:${app.id}`, JSON.stringify(key))
+    const { queryClient, wrapper } = makeWrapper()
+    renderHook(() => useAppList(), { wrapper })
+    await waitFor(() => expect(queryClient.getQueryState(['apps'])?.fetchStatus).toBe('fetching'))
+    await new Promise((r) => setTimeout(r, 20))
+    const drops = dropSerial()
+    const epoch = authorityEpoch(app.id)
+    await act(() => queryClient.cancelQueries({ queryKey: ['apps'] }))
+    release()
+    await new Promise((r) => setTimeout(r, 50))
+    // the transport is not the query's signal: the answer arrived, and counts as a response
+    expect(aborted).toBe(false)
+    expect(dropSerial()).toBe(drops)
+    expect(queryClient.getQueryData(['apps'])).toBeUndefined()
+    // and its negative evidence was processed: the offline grant it no longer carries is withdrawn
+    expect(readStop(app.id)).toBeNull()
+    expect(authorityEpoch(app.id)).toBeGreaterThan(epoch)
   })
 })

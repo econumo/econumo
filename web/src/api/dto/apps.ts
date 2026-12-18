@@ -45,6 +45,16 @@ export interface AppDto {
   hasNotifications: boolean
   // The manifest says the app keeps its code in the browser and serves the reset page.
   offline: boolean
+  // The id of the stored approval this access was issued under; "" while there is none
+  // (an operator's approval before its first code).
+  approval: string
+}
+
+// What an uninstall or a revoke ended: the app and the approval, both "" for a client
+// that is not an embedded app.
+export interface AppRemovalDto {
+  appId: Id
+  approval: string
 }
 
 // The switches under Allow notifications; status shows the app's launcher text.
@@ -107,4 +117,5 @@ export interface IssueAppCodeDto {
 
 export interface IssueAppCodeResultDto {
   code: string
+  approval: string
 }

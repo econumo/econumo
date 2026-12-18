@@ -3610,7 +3610,8 @@
       "reload": "Opnieuw laden",
       "sameOrigin": "Deze app kan niet worden geopend: hij gebruikt het adres van Econumo zelf.",
       "resetFailed": "De app kon niet worden gereset. Controleer uw verbinding en probeer het opnieuw.",
-      "openAnyway": "Toch openen"
+      "openAnyway": "Toch openen",
+      "offlineSaved": "Offline. Opgeslagen {ago}. U kunt lezen, maar niets wijzigen."
     },
     "approval": {
       "title": "Een app openen in Econumo",
@@ -3658,6 +3659,7 @@
       "updated": "Gecontroleerd op updates.",
       "reset": "App resetten",
       "resetHint": "Downloadt de app opnieuw. Wijzigingen die u niet in de app hebt opgeslagen, gaan verloren. Er wordt niets uit uw account verwijderd.",
+      "resetSavedHint": "De gegevens die de app op dit apparaat heeft opgeslagen, worden ook verwijderd.",
       "resetDone": "De app is gereset."
     },
     "permission": {

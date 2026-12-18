@@ -13,6 +13,7 @@ import { getSessionUserId } from '@/lib/storage'
 import { emptyDraft, loadDraft, saveDraft } from './draft'
 import { notUser, scheduleAiRefresh, StepSessionChangedError } from './finishImport'
 import { onboardingProgress } from './onboardingProgress'
+import { notAppsDuringRecovery } from '@/features/apps/connectivity'
 
 export type FinalizeState = 'pending' | 'failed' | 'done'
 
@@ -228,12 +229,12 @@ async function run(queryClient: QueryClient, key: string): Promise<void> {
       draft.budgetId = result.budgetId || draft.budgetId
       saveDraft(userId, draft)
     }
-    void queryClient.invalidateQueries({ predicate: notUser })
+    void queryClient.invalidateQueries({ predicate: (q) => notUser(q) && notAppsDuringRecovery(queryClient)(q) })
     trackEvent(METRICS.ONBOARDING_IMPORT_FINISHED, { budget: result.budgetId !== '' })
     scheduleAiRefresh(queryClient)
   } catch (err) {
     // the call may have committed with its answer lost: the lists and the user are read again
-    void queryClient.invalidateQueries()
+    void queryClient.invalidateQueries({ predicate: notAppsDuringRecovery(queryClient) })
     // a replay is this upload's finalisation, committed earlier
     if (classify(err) !== 'replay') {
       update(key, { state: 'failed' })

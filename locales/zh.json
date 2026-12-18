@@ -3610,7 +3610,8 @@
       "reload": "重新加载",
       "sameOrigin": "无法打开此应用：它使用的是 Econumo 自己的地址。",
       "resetFailed": "无法重置该应用。请检查网络连接后重试。",
-      "openAnyway": "仍然打开"
+      "openAnyway": "仍然打开",
+      "offlineSaved": "离线。保存于{ago}。可以查看，但无法更改任何内容。"
     },
     "approval": {
       "title": "在 Econumo 中打开应用",
@@ -3658,6 +3659,7 @@
       "updated": "已检查更新。",
       "reset": "重置应用",
       "resetHint": "重新下载该应用。在应用中未保存的更改将会丢失。您账户中的任何内容都不会被删除。",
+      "resetSavedHint": "该应用在本设备上保存的数据也会被删除。",
       "resetDone": "应用已重置。"
     },
     "permission": {

@@ -3610,7 +3610,8 @@
       "reload": "Recargar",
       "sameOrigin": "Esta aplicación no se puede abrir: usa la propia dirección de Econumo.",
       "resetFailed": "No se pudo restablecer la aplicación. Comprueba tu conexión e inténtalo de nuevo.",
-      "openAnyway": "Abrir de todos modos"
+      "openAnyway": "Abrir de todos modos",
+      "offlineSaved": "Sin conexión. Guardado {ago}. Puedes leer, pero no cambiar nada."
     },
     "approval": {
       "title": "Abrir una aplicación en Econumo",
@@ -3658,6 +3659,7 @@
       "updated": "Actualizaciones comprobadas.",
       "reset": "Restablecer aplicación",
       "resetHint": "Vuelve a descargar la aplicación. Se pierden los cambios que no hayas guardado en la aplicación. No se elimina nada de tu cuenta.",
+      "resetSavedHint": "También se eliminan los datos que la aplicación guardó en este dispositivo.",
       "resetDone": "La aplicación se ha restablecido."
     },
     "permission": {

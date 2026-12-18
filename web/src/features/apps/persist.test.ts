@@ -3,7 +3,7 @@ import type { PersistedClient } from '@tanstack/react-query-persist-client'
 import type { AppDto } from '@/api/dto/apps'
 import { PERSISTED_LOGOS_BUDGET_CHARS, PERSISTED_LOGO_MAX_CHARS, trimPersistedApps } from './persist'
 
-const session = { queuedToken: 't1', currentToken: 't1' }
+const session = { queuedToken: 't1', currentToken: 't1', listSession: 'h1' }
 
 function logo(chars: number): string {
   const prefix = 'data:image/png;base64,'
@@ -14,7 +14,7 @@ function app(i: number, logoChars: number): AppDto {
   return {
     id: `a${i}`, name: `App ${i}`, description: '', logo: logo(logoChars), icon: 'apps', origin: `https://a${i}.example.test`,
     page: '/', website: '', permissions: ['read'], granted: ['read'], launcherText: '',
-    isGlobal: false, isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true, status: true }, hasNotifications: false, offline: false,
+    isGlobal: false, isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true, status: true }, hasNotifications: false, offline: false, approval: 'appr-1',
   }
 }
 
@@ -74,13 +74,14 @@ test('leaves every other query and the in-memory list untouched', () => {
   expect(outApps).not.toBe(input.clientState.queries[1])
 })
 
-test('drops the apps query without a token or when the snapshot was queued under another one', () => {
+test('drops the apps query without a token, without the list\'s session, or when the snapshot was queued under another one', () => {
   const input = client([app(0, 100)])
   for (const s of [
-    { queuedToken: 't1', currentToken: null },
-    { queuedToken: null, currentToken: null },
-    { queuedToken: 't1', currentToken: 't2' },
-    { queuedToken: null, currentToken: 't1' },
+    { queuedToken: 't1', currentToken: null, listSession: 'h1' },
+    { queuedToken: null, currentToken: null, listSession: 'h1' },
+    { queuedToken: 't1', currentToken: 't2', listSession: 'h1' },
+    { queuedToken: null, currentToken: 't1', listSession: 'h1' },
+    { queuedToken: 't1', currentToken: 't1', listSession: null },
   ]) {
     const out = trimPersistedApps(input, s)
     expect(out.clientState.queries.map((q) => q.queryKey[0])).toEqual(['accounts', 'user'])

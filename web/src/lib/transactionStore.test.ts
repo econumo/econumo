@@ -337,3 +337,65 @@ describe('tryLoadStored', () => {
     restore()
   })
 })
+
+describe('acceptance: each bucket write site delayed past a sign-in as another user', () => {
+  const snap = { buster: 'b', timestamp: 1, clientState: { queries: [], mutations: [] } }
+
+  // B's store is on disk; this tab's write for u1 is held at the database open
+  // and B signs in meanwhile.
+  async function delayedPastSignIn(write: () => Promise<unknown>) {
+    signedInAs('u2')
+    await putBuckets('u2', [bucket('b', 4)])
+    await putSnapshot('u2', snap)
+    signedInAs('u1')
+    resetDbForTests()
+    const restore = delayOpen(30)
+    try {
+      const pending = write()
+      signedInAs('u2')
+      await pending
+    } finally {
+      restore()
+    }
+    const stored = await tryLoadStored()
+    expect(stored?.userId).toBe('u2')
+    expect([...stored!.buckets.keys()]).toEqual(['b'])
+    expect(stored!.buckets.get('b')?.revision).toBe(4)
+    expect(stored?.snapshot).toEqual(snap)
+    // the store is still on: B's own write lands
+    await putBuckets('u2', [bucket('c', 1)])
+    expect([...(await loadBuckets('u2')).keys()].sort()).toEqual(['b', 'c'])
+  }
+
+  it('putBuckets (flushWriteThrough, transactionsQueryFn)', () => delayedPastSignIn(() => putBuckets('u1', [bucket('a')])))
+  it('deleteBuckets (transactionsQueryFn, loadSeed)', () => delayedPastSignIn(() => deleteBuckets('u1', ['b'])))
+  it('putSnapshot (copyToStore)', () => delayedPastSignIn(() => putSnapshot('u1', { ...snap, timestamp: 2 })))
+  it('markForReload', () => delayedPastSignIn(() => markForReload('u1')))
+  it('the adopt after a foreign read in readBuckets', () => delayedPastSignIn(async () => {
+    await loadBuckets('u1')
+    await new Promise((r) => setTimeout(r, 20))
+  }))
+})
+
+describe('clearTransactions for a sign-out', () => {
+  it('a stillRetired that turns false before the database opens leaves the store alone', async () => {
+    await putBuckets('u1', [bucket('a')])
+    resetDbForTests()
+    let retired = true
+    const restore = delayOpen(30)
+    try {
+      const clear = clearTransactions(() => retired)
+      retired = false
+      await clear
+    } finally {
+      restore()
+    }
+    expect([...(await loadBuckets('u1')).keys()]).toEqual(['a'])
+  })
+
+  it('clears while still retired', async () => {
+    await putBuckets('u1', [bucket('a')])
+    await clearTransactions(() => true)
+    expect(await tryLoadStored()).toBeNull()
+  })
+})

@@ -826,3 +826,68 @@ func TestApproveApp_StalePermissionsAreManifestChangedAndWriteNothing(t *testing
 		t.Fatalf("a stale approval changed the install: %+v %v", in, err)
 	}
 }
+
+func TestAppView_Approval(t *testing.T) {
+	a := newAppsFixture(t)
+	notes := a.globalNotes(t)
+	if v := a.viewOf(t, a.user, notes); v.Approval != "" {
+		t.Fatalf("not installed: %+v", v)
+	}
+	if _, err := approveApp(t, a.s, a.user, session, approveReq(notes, notesApproval())); err != nil {
+		t.Fatal(err)
+	}
+	in := mustInstall(t, a.s, a.user, notes)
+	if v := a.viewOf(t, a.user, notes); v.Approval != in.ApprovalID.String() || v.Approval == "" {
+		t.Fatalf("approved: %+v want %s", v, in.ApprovalID)
+	}
+	if _, err := a.s.UninstallApp(ctx, a.user, session, model.AppIDRequest{ID: notes.String()}); err != nil {
+		t.Fatal(err)
+	}
+	if v := a.viewOf(t, a.user, notes); v.IsApproved || v.Approval != "" {
+		t.Fatalf("uninstalled: %+v", v)
+	}
+	if _, err := a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{ID: notes.String()}); err != nil {
+		t.Fatal(err)
+	}
+	if v := a.viewOf(t, a.user, notes); !v.IsInstalled || v.Approval != "" {
+		t.Fatalf("installed, not approved: %+v", v)
+	}
+	op := newAppsFixture(t)
+	operator := op.installedNotes(t, false, false)
+	in = mustInstall(t, op.s, op.user, operator)
+	if v := op.viewOf(t, op.user, operator); !v.ApprovedByOperator || v.Approval == "" || v.Approval != in.ApprovalID.String() {
+		t.Fatalf("installed by the operator, never opened: %+v want %s", v, in.ApprovalID)
+	}
+}
+
+func TestUninstallApp_AnswersRemovedApproval(t *testing.T) {
+	a := newAppsFixture(t)
+	notes := a.globalNotes(t)
+	got, err := a.s.UninstallApp(ctx, a.user, session, model.AppIDRequest{ID: notes.String()})
+	if err != nil || got != (model.AppRemovalResult{AppID: notes.String()}) {
+		t.Fatalf("never installed: %+v %v", got, err)
+	}
+	if _, err := approveApp(t, a.s, a.user, session, approveReq(notes, notesApproval())); err != nil {
+		t.Fatal(err)
+	}
+	in := mustInstall(t, a.s, a.user, notes)
+	got, err = a.s.UninstallApp(ctx, a.user, session, model.AppIDRequest{ID: notes.String()})
+	if err != nil || got != (model.AppRemovalResult{AppID: notes.String(), Approval: in.ApprovalID.String()}) {
+		t.Fatalf("%+v %v", got, err)
+	}
+
+	calendar := a.installCalendar(t, a.user)
+	in = mustInstall(t, a.s, a.user, calendar)
+	got, err = a.s.UninstallApp(ctx, a.user, session, model.AppIDRequest{ID: calendar.String()})
+	if err != nil || got != (model.AppRemovalResult{AppID: calendar.String(), Approval: in.ApprovalID.String()}) {
+		t.Fatalf("user app: %+v %v", got, err)
+	}
+
+	op := newAppsFixture(t)
+	operator := op.installedNotes(t, false, false)
+	in = mustInstall(t, op.s, op.user, operator)
+	got, err = op.s.UninstallApp(ctx, op.user, session, model.AppIDRequest{ID: operator.String()})
+	if err != nil || got != (model.AppRemovalResult{AppID: operator.String(), Approval: in.ApprovalID.String()}) {
+		t.Fatalf("installed by the operator, never opened: %+v %v", got, err)
+	}
+}

@@ -11,6 +11,7 @@ import {
   navigateTarget,
   parseAppMessage,
   readAppPath,
+  SAVE_MAX_BYTES,
 } from './protocol'
 
 // The vectors of TestValidAppPath in internal/model/app_test.go, plus a multibyte path over the byte limit.
@@ -230,4 +231,24 @@ test('isSafeLogo accepts only base64 png or svg data URLs', () => {
   const prefix = 'data:image/png;base64,'
   expect(isSafeLogo(prefix + 'A'.repeat(90_000 - prefix.length))).toBe(true)
   expect(isSafeLogo(prefix + 'A'.repeat(90_001 - prefix.length))).toBe(false)
+})
+
+test('save carries a string up to 1 MB of UTF-8, or null', () => {
+  expect(parseAppMessage({ econumo: 1, type: 'save', data: null })).toEqual({ type: 'save', data: null })
+  expect(parseAppMessage({ econumo: 1, type: 'save', data: '' })).toEqual({ type: 'save', data: '' })
+  const full = 'x'.repeat(SAVE_MAX_BYTES)
+  expect(parseAppMessage({ econumo: 1, type: 'save', data: full })).toEqual({ type: 'save', data: full })
+  const multibyte = 'é'.repeat(SAVE_MAX_BYTES / 2)
+  expect(parseAppMessage({ econumo: 1, type: 'save', data: multibyte })).toEqual({ type: 'save', data: multibyte })
+})
+
+test.each<[string, unknown]>([
+  ['over 1 MB', 'x'.repeat(SAVE_MAX_BYTES + 1)],
+  ['over 1 MB in UTF-8 bytes', 'é'.repeat(SAVE_MAX_BYTES / 2 + 1)],
+  ['a number', 1],
+  ['an object', { a: 1 }],
+  ['missing', undefined],
+])('save with data %s is refused', (_name, data) => {
+  const message = data === undefined ? { econumo: 1, type: 'save' } : { econumo: 1, type: 'save', data }
+  expect(parseAppMessage(message)).toBeNull()
 })

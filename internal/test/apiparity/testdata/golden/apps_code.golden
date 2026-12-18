@@ -1,11 +1,11 @@
 == issue-app-code POST /api/v1/apps/issue-app-code [owner] -> 200
-{"success":true,"message":"","data":{"code":"<app-code>"}}
+{"success":true,"message":"","data":{"code":"<app-code>","approval":"e3000000-0000-0000-0000-000000000001"}}
 
 == issue-app-code-replay POST /api/v1/apps/issue-app-code [owner] -> 200
-{"success":true,"message":"","data":{"code":"<app-code>"}}
+{"success":true,"message":"","data":{"code":"<app-code>","approval":"e3000000-0000-0000-0000-000000000001"}}
 
 == issue-app-code-readonly POST /api/v1/apps/issue-app-code [readonly] -> 200
-{"success":true,"message":"","data":{"code":"<app-code>"}}
+{"success":true,"message":"","data":{"code":"<app-code>","approval":"e3000000-0000-0000-0000-000000000002"}}
 
 == err:issue-app-code-not-approved POST /api/v1/apps/issue-app-code [guest] -> 400
 {"success":false,"message":"This app needs your approval before it can open.","code":400,"errors":{},"messageCode":"authserver.app_not_approved"}

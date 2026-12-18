@@ -13,7 +13,8 @@ import { AppViewBody } from './AppViewBody'
 import { useAppView } from './useAppView'
 import { appSearchParams, readAppPath } from './protocol'
 import type { ResetResult } from './codeReset'
-import { appGranted, resetAppCode, useLauncherListPath } from './queries'
+import { appGranted, resetAppAndRows, resetAppReported, useLauncherListPath } from './queries'
+import { recordAsApp } from './savedEligibility'
 
 export function AppPage(): JSX.Element {
   const { appId = '' } = useParams()
@@ -26,7 +27,7 @@ function AppPageView({ appId }: { appId: string }): JSX.Element {
   const launcherList = useLauncherListPath()
   const [searchParams, setSearchParams] = useSearchParams()
   const view = useAppView(appId)
-  const { app, available, sessionChanged } = view
+  const { app, available, sessionChanged, pinnedPage } = view
 
   const p = readAppPath(searchParams)
   const dropP = p === null && searchParams.has('p')
@@ -72,12 +73,13 @@ function AppPageView({ appId }: { appId: string }): JSX.Element {
       return
     }
     pendingRoute.current = null
-    if (pending.path !== (p ?? app?.page)) {
+    // The running frame's default is the page it was opened at, not a page changed since.
+    if (pending.path !== (p ?? pinnedPage)) {
       setSearchParams(appSearchParams(pending.path), { replace: pending.replace })
     } else {
       setRouteSync((n) => n + 1)
     }
-  }, [settingsOpen, p, app?.page, setSearchParams])
+  }, [settingsOpen, p, pinnedPage, setSearchParams])
   const onAppRoute = (path: string, replace: boolean) => {
     if (settingsOpen) {
       const prior = pendingRoute.current
@@ -95,7 +97,7 @@ function AppPageView({ appId }: { appId: string }): JSX.Element {
     if (host !== null) {
       return host()
     }
-    return app === undefined ? Promise.resolve('failed') : resetAppCode(app.origin)
+    return app === undefined ? Promise.resolve('failed') : resetAppAndRows(app).then(resetAppReported)
   }
 
   // Not navigate(-1): the app's own route reports push entries for this page.
@@ -104,7 +106,9 @@ function AppPageView({ appId }: { appId: string }): JSX.Element {
     void navigate(previous !== null && previous !== RouterPage.APP(appId) ? previous : launcherList)
   }
 
-  const headerApp = available && !sessionChanged ? (app ?? null) : null
+  // Offline the saved record names the app the list may not have.
+  const offlineApp = view.listOffline && view.record !== null ? recordAsApp(view.record) : null
+  const headerApp = available && !sessionChanged ? (app ?? offlineApp) : null
   return (
     <div className={cn('flex h-full flex-col', isCompact && 'pb-[env(safe-area-inset-bottom)]')}>
       <AppHeader app={headerApp} onSettings={headerApp !== null && app?.isInstalled === true ? openSettings : undefined} />

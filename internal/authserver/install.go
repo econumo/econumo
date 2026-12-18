@@ -137,6 +137,9 @@ func (s *Service) appView(c model.OAuthClient, logo *model.AppLogo, in *model.OA
 	}
 	if v.IsApproved {
 		v.ApprovedByOperator, v.Granted = in.ApprovedByOperator, in.Granted.Names()
+		if in.ApprovalID != nil {
+			v.Approval = in.ApprovalID.String()
+		}
 	}
 	if logo != nil {
 		v.Logo = logo.DataURL()
@@ -533,16 +536,17 @@ func (s *Service) UpdateUserApp(ctx context.Context, userID, tokenID vo.Id, req 
 // global one is marked uninstalled for this user only. Which of the two is
 // decided again under the locks, since the operator can make an app global
 // meanwhile.
-func (s *Service) UninstallApp(ctx context.Context, userID, tokenID vo.Id, req model.AppIDRequest) (model.AppEmptyResult, error) {
+func (s *Service) UninstallApp(ctx context.Context, userID, tokenID vo.Id, req model.AppIDRequest) (model.AppRemovalResult, error) {
 	if err := s.appRoute(ctx, userID, tokenID); err != nil {
-		return model.AppEmptyResult{}, err
+		return model.AppRemovalResult{}, err
 	}
 	id := vo.MustParseId(req.ID)
 	reqctx.AddLogAttr(ctx, "client_id", id.String())
 	for range deleteAppAttempts {
+		approval := ""
 		c, err := s.ownApp(ctx, userID, id)
 		if err != nil {
-			return model.AppEmptyResult{}, err
+			return model.AppRemovalResult{}, err
 		}
 		global := c.IsGlobal
 		inv := invalidation{actor: &userID, before: func(ctx context.Context) error {
@@ -555,6 +559,14 @@ func (s *Service) UninstallApp(ctx context.Context, userID, tokenID vo.Id, req m
 			}
 			if cur.IsGlobal != global {
 				return errSkipInvalidation
+			}
+			in, err := s.repo.GetInstall(ctx, userID, id)
+			if err != nil && !isNotFound(err) {
+				return err
+			}
+			approval = ""
+			if err == nil && in.ApprovalID != nil {
+				approval = in.ApprovalID.String()
 			}
 			return nil
 		}}
@@ -584,11 +596,14 @@ func (s *Service) UninstallApp(ctx context.Context, userID, tokenID vo.Id, req m
 			continue
 		}
 		if isNotFound(err) {
-			return model.AppEmptyResult{}, userAppNotFound()
+			return model.AppRemovalResult{}, userAppNotFound()
 		}
-		return model.AppEmptyResult{}, err
+		if err != nil {
+			return model.AppRemovalResult{}, err
+		}
+		return model.AppRemovalResult{AppID: id.String(), Approval: approval}, nil
 	}
-	return model.AppEmptyResult{}, ErrAppBusy
+	return model.AppRemovalResult{}, ErrAppBusy
 }
 
 // ApproveApp records the user's consent to the snapshot they were shown. It

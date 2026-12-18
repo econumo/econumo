@@ -1,4 +1,5 @@
 import { useId } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useMatch, useNavigate } from 'react-router'
@@ -10,9 +11,12 @@ import { useIsCompact } from '@/hooks/useIsCompact'
 import { useOnline } from '@/hooks/useOnline'
 import { appsAvailable } from '@/lib/config'
 import { AppLogo } from './AppLogo'
-import { useLauncherText } from './launcherStore'
+import { launcherTextHeld } from './authority'
+import { useLauncherText, useStopId } from './launcherStore'
+import { applicableEntry, lastAppliedAnswer, useAnswerSerial } from './listAnswer'
 import { isShellOrigin, shellOrigins } from './protocol'
 import { appHasNotifications, isUsableNow, useAppList } from './queries'
+import { useOfflineLaunchers } from './useOfflineRecord'
 
 const SELECTED = 'bg-gradient-to-r from-econumo-magenta to-econumo-magenta-dark'
 
@@ -36,9 +40,21 @@ function needsAction(app: AppDto): boolean {
   return app.isInstalled && !app.isApproved && app.notForServer !== true && !isShellOrigin(app.origin, shellOrigins())
 }
 
+// The list's own text only from an answer that still holds for the app: a restored list, an edit
+// or a stop moved since may describe an app the user can no longer rely on.
+function useListedText(appId: string): string {
+  const client = useQueryClient()
+  useAnswerSerial(client)
+  useStopId(appId)
+  if (launcherTextHeld(appId)) {
+    return ''
+  }
+  return applicableEntry(lastAppliedAnswer(client), appId)?.launcherText ?? ''
+}
+
 function useShownText(app: AppDto, action: boolean): string {
   const { t } = useTranslation()
-  const text = useLauncherText(app)
+  const text = useLauncherText({ ...app, launcherText: useListedText(app.id) })
   return action ? t('apps.sidebar.actionRequired') : text
 }
 
@@ -168,7 +184,9 @@ export function SidebarApps({ collapsed }: { collapsed: boolean }) {
   const online = useOnline()
   const { appsOpen, toggleApps } = useSidebarStore()
 
-  const apps = query.data?.filter((app) => app.isInstalled) ?? []
+  // Beside the list it has, every app a saved record can open offline that the list lacks.
+  const fromRecords = useOfflineLaunchers()
+  const apps = [...(query.data?.filter((app) => app.isInstalled) ?? []), ...fromRecords]
   const live = isUsableNow(query, online)
   if (!appsAvailable() || apps.length === 0) {
     return null

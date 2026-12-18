@@ -32,6 +32,7 @@ import {
   type Day0Forms,
   type Day0Step,
 } from './draft'
+import { notAppsDuringRecovery } from '@/features/apps/connectivity'
 
 export type CategoryReview = { archive: Id[]; restore: Id[]; icons?: IconChange[] }
 export type AccountReview = {
@@ -132,7 +133,7 @@ export function useDay0() {
         } catch (err) {
           // the step may have committed with its answer lost: every list it writes is refetched,
           // and the refetched user shows the step done
-          void queryClient.invalidateQueries()
+          void queryClient.invalidateQueries({ predicate: notAppsDuringRecovery(queryClient) })
           throw err
         }
         writeUser(queryClient, result.user, 'mutation')
@@ -241,7 +242,7 @@ export function useDay0() {
         return
       }
       // accounts, folders, visible currencies, the profile currency and the budget all moved
-      void queryClient.invalidateQueries({ predicate: notUser })
+      void queryClient.invalidateQueries({ predicate: (q) => notUser(q) && notAppsDuringRecovery(queryClient)(q) })
       if (fresh.some((r) => r.icon === placeholderIcon)) scheduleIconRefresh(queryClient, 'account', placeholderIcon)
       const selected = new Set([mainCurrencyId, ...extraCurrencyIds, ...rows.map((r) => r.currencyId)])
       trackEvent(METRICS.ONBOARDING_ACCOUNTS_COMPLETE, {

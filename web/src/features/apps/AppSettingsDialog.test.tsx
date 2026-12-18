@@ -15,6 +15,15 @@ import { AppSettingsDialog } from './AppSettingsDialog'
 import { resetCodeResetForTests, type ResetResult } from './codeReset'
 import { APPS_REFETCH_MS } from './queries'
 import { installAppsSessionListener, uninstallAppsSessionListenerForTests } from './session'
+import { IDBFactory } from 'fake-indexeddb'
+import { appsIssuer } from '@/lib/config'
+import { fakeLocks, installLocks, removeLocks } from '@/test/fakeLocks'
+import { savedRowCount } from '@/test/savedRows'
+import { authorityEpoch, authorityOf, ensureAppKeys, resetAppKeysForTests } from './appKeys'
+import { beginListAttempt, endListAttempt } from './connectivity'
+import { entryOf } from './savedEligibility'
+import { putRecord, resetSavedStoreForTests, type SavedRecord } from './savedStore'
+import { ensureSessionHash, sessionHashNow } from './sessionHash'
 
 vi.mock('@/api/apps')
 vi.mock('@/api/user', () => ({ getUserData: () => new Promise(() => {}), getBillingAccess: () => new Promise(() => {}) }))
@@ -29,7 +38,7 @@ const ID = '0190c4c2-7a3b-7c8d-9e0f-123456789abc'
 const app: AppDto = {
   id: ID, name: 'Splitter', description: 'Split bills.', logo: '', icon: 'apps', origin: 'https://app.test', page: '/embed',
   website: '', permissions: ['read'], granted: ['read'], launcherText: '', isGlobal: true,
-  isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true, status: true }, hasNotifications: false, offline: false,
+  isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true, status: true }, hasNotifications: false, offline: false, approval: 'appr-1',
 }
 const byAddress: AppDto = { ...app, isGlobal: false, permissions: ['read', 'write'], granted: ['read', 'write'] }
 const NOTIFY: AppDto['permissions'] = ['read', 'notifications']
@@ -440,10 +449,16 @@ test.each([
   expect(screen.getAllByRole('button', CLOSE)).toHaveLength(over.isApproved ? 2 : 1)
 })
 
+// An HTTP answer; a plain Error is a request that got no response, which opens the view offline.
+function serverError(): AxiosError {
+  const response = { status: 500, statusText: '', headers: {}, config: { headers: new AxiosHeaders() }, data: {} } as AxiosResponse
+  return new AxiosError('Server Error', 'ERR_BAD_RESPONSE', undefined, undefined, response)
+}
+
 test('a cached app that is not allowed yet shows neither settings nor a footer when the fresh list fails', async () => {
   const client = makeClient(TEN_MINUTES)
   client.setQueryData(queryKeys.apps, [{ ...app, isApproved: false }])
-  vi.mocked(getAppList).mockRejectedValue(new Error('down'))
+  vi.mocked(getAppList).mockRejectedValue(serverError())
   renderPage(client, { inApp: true })
   expect(await screen.findByText("Your apps couldn't be loaded.")).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Allow' })).not.toBeInTheDocument()
@@ -520,11 +535,11 @@ describe('an app that is not allowed yet', () => {
 
 test('loading, list error with Try again, missing and uninstalled states', async () => {
   let fail: (e: unknown) => void = () => {}
-  vi.mocked(getAppList).mockRejectedValue(new Error('down')).mockImplementationOnce(() => new Promise((_resolve, reject) => { fail = reject }))
+  vi.mocked(getAppList).mockRejectedValue(serverError()).mockImplementationOnce(() => new Promise((_resolve, reject) => { fail = reject }))
   const { client } = renderPage()
   expect(await screen.findByRole('status')).toBeInTheDocument()
   await act(async () => {
-    fail(new Error('down'))
+    fail(serverError())
   })
   expect(await screen.findByText("Your apps couldn't be loaded.")).toBeInTheDocument()
 
@@ -1053,7 +1068,7 @@ describe('Reset app', () => {
     expect(screen.queryByRole('dialog')).toBeInTheDocument()
   })
 
-  test('a failure shows the message as an alert, without a toast or an event, and the button works again', async () => {
+  test('a failure shows the message as an alert, without a toast, and the button works again; the event came at the start', async () => {
     renderPage()
     const button = await resetButton()
     await waitFor(() => expect(button).toBeEnabled())
@@ -1062,7 +1077,7 @@ describe('Reset app', () => {
     const dialog = screen.getByRole('dialog')
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(FAILED)
     expect(screen.getAllByText(FAILED)).toHaveLength(1)
-    expect(resetEvents()).toEqual([])
+    expect(resetEvents()).toEqual([[METRICS.APP_RESET, { source: 'settings' }]])
     await waitFor(() => expect(button).toBeEnabled())
     await userEvent.click(button)
     await waitFor(() => expect(resetFrames()).toHaveLength(1))
@@ -1094,7 +1109,7 @@ describe('Reset app', () => {
     expect(resetFrames()).toHaveLength(0)
     await act(async () => run.resolve('failed'))
     expect(await screen.findByRole('alert')).toHaveTextContent(FAILED)
-    expect(resetEvents()).toEqual([])
+    expect(resetEvents()).toEqual([[METRICS.APP_RESET, { source: 'settings' }]])
   })
 
   test('closed while its own reset runs, the toast and the event still come once', async () => {
@@ -1118,7 +1133,7 @@ describe('Reset app', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/settings/apps'))
     await answerReset(false)
     expect(await screen.findByText(FAILED)).toBeInTheDocument()
-    expect(resetEvents()).toEqual([])
+    expect(resetEvents()).toEqual([[METRICS.APP_RESET, { source: 'settings' }]])
   })
 
   test("closed while the host's reset runs, a failure is left to the host's notice", async () => {
@@ -1134,7 +1149,7 @@ describe('Reset app', () => {
     expect(screen.queryByText(FAILED)).toBeNull()
   })
 
-  test('a reset that ends after the session changed says nothing', async () => {
+  test('a reset that ends after the session changed says nothing; its event came at the start', async () => {
     const run = deferred()
     renderPage(makeClient(), { onReset: () => run.promise })
     const button = await resetButton()
@@ -1144,6 +1159,57 @@ describe('Reset app', () => {
     await act(async () => run.resolve('done'))
     await act(async () => {})
     expect(screen.queryByText(DONE)).toBeNull()
-    expect(resetEvents()).toEqual([])
+    expect(resetEvents()).toEqual([[METRICS.APP_RESET, { source: 'settings' }]])
+  })
+
+  describe('with saved data', () => {
+    const SAVED_HINT = 'The data this app saved on this device is deleted too.'
+
+    beforeEach(async () => {
+      globalThis.indexedDB = new IDBFactory()
+      await resetSavedStoreForTests()
+      resetAppKeysForTests()
+      installLocks(fakeLocks())
+      await ensureSessionHash()
+      const keys = await ensureAppKeys(ID, authorityOf(entryOf(offlineApp)), { token: 't1', epoch: authorityEpoch(ID) })
+      if (typeof keys === 'string') {
+        throw new Error(keys)
+      }
+      const now = Date.now()
+      const r: SavedRecord = {
+        userId: 'u1', issuer: appsIssuer(), appId: ID, origin: app.origin, approval: 'appr-1', permissions: ['read'], granted: ['read'],
+        offline: true, session: sessionHashNow()!, stop: keys.stop.id, repair: keys.repair,
+        launcher: { name: app.name, icon: app.icon, origin: app.origin, page: app.page, isGlobal: true, notForServer: false, logo: '' },
+        data: 'kept', savedAt: now - 1000, confirmedAt: now - 1000, suspect: false,
+      }
+      expect(await putRecord(r, () => true)).toBe('stored')
+    })
+
+    afterEach(() => {
+      removeLocks()
+    })
+
+    test('shows resetSavedHint when a record exists, and deletes it with the reset', async () => {
+      renderPage()
+      const button = await resetButton()
+      expect(await screen.findByText(SAVED_HINT)).toBeInTheDocument()
+      await waitFor(() => expect(button).toBeEnabled())
+      await userEvent.click(button)
+      await answerReset(true)
+      expect(await screen.findByText(DONE)).toBeInTheDocument()
+      expect(await savedRowCount()).toBe(0)
+    })
+
+    test('with the list hanging and the browser online, Reset app is held and the saved row stays', async () => {
+      const { client } = renderPage()
+      const button = await resetButton()
+      await waitFor(() => expect(button).toBeEnabled())
+      act(() => endListAttempt(client, beginListAttempt(client), false))
+      expect(onlineManager.isOnline()).toBe(true)
+      await waitFor(() => expect(button).toBeDisabled())
+      await userEvent.click(button)
+      expect(resetFrames()).toHaveLength(0)
+      expect(await savedRowCount()).toBe(1)
+    })
   })
 })

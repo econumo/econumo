@@ -1,4 +1,5 @@
 import { api, apiUrl } from './client'
+import type { RetiredSession } from '@/lib/retiredSession'
 import type { Id } from './types'
 import type { AddChannelDeviceBody, AddChannelDeviceResult, AppNotificationListDto, ChannelLinkDto, NotificationListDto, NotificationSettingsDto, SendTestNotificationBody, SendTestNotificationResult, UpdateNotificationSettingsDto, UpdateReminderDto } from './dto/notification'
 
@@ -68,6 +69,13 @@ export async function addChannelDevice(auth: PushAuth, body: AddChannelDeviceBod
 
 export async function removeChannelDevice(auth: PushAuth, body: { provider: 'webpush'; deviceId: Id }): Promise<void> {
   await api.post(apiUrl('/api/v1/notification/remove-channel-device'), body, { pushToken: auth.token, timeout: PUSH_TIMEOUT_MS })
+}
+
+export async function removeChannelDeviceRetired(retired: RetiredSession, deviceId: Id): Promise<void> {
+  await api.post(`${retired.base}/api/v1/notification/remove-channel-device`, { provider: 'webpush', deviceId }, {
+    retired: { token: retired.token, base: retired.base, push: true },
+    timeout: PUSH_TIMEOUT_MS,
+  })
 }
 
 export async function getPushSettings(auth: PushAuth): Promise<NotificationSettingsDto> {

@@ -4,7 +4,8 @@ An OAuth client with an app URL, shown inside Econumo in a frame: server rules, 
 `ECONUMO_APPS*` switches, app notifications and the SPA side. Fuller sources: spec
 `2026-11-29-embedded-apps-design.md` (app notifications: its section "App notification rules"),
 spec `2026-12-13-app-permissions-and-ai-design.md` (the permission list and app AI), plan
-`2026-12-14-app-ai.md`, guide `docs/apps.md`. The OAuth server underneath is in `mcp-oauth-server.md`, the record of
+`2026-12-14-app-ai.md`, spec `2026-12-15-embedded-apps-offline-design.md` (code reset, saved
+data, opening offline), guide `docs/apps.md`. The OAuth server underneath is in `mcp-oauth-server.md`, the record of
 what apps did in `audit-log.md`.
 
 ## Server
@@ -99,6 +100,13 @@ unless `ECONUMO_APPS=true` (see Configuration switches below).
   every request, so `set-app-permissions` acts at once with no new token. Every session app
   route takes only a live `session` token (`IsLiveSession`, checked before the
   disabled-server check); the five app-only routes take only an app grant's token.
+- The approval named to the SPA (its saved data is bound to it): `AppView.approval` is the
+  install's `approval_id` while `isApproved`, else `""` (`app:install` writes a real approved row,
+  so an operator's approval has its id from the start); `issue-app-code` answers `{code, approval}` from the same
+  transaction; `uninstall-app` and `revoke-connected-app` answer `AppRemovalResult`
+  `{appId, approval}`, read inside the server's transaction: `approval` is `""` when nothing was
+  approved (an official app the user never installed included), both are `""` for a revoked
+  client that is not an embedded app.
 - Optional permissions: `set-app-permissions` (`{id, permissions, permission, on}`:
   `permissions` the list the screen showed, refused as changed when it is not the
   manifest's; `permission` ONE optional name the manifest asks for, `on` its new state)
@@ -206,7 +214,7 @@ unless `ECONUMO_APPS=true` (see Configuration switches below).
   starts, so for an app granted `ai` on a server with AI the host shows its loader instead
   of mounting the frame until the user query has data (after a cache-busting release the
   user may load after the frame would start); a failed or paused (offline) user load, or one still retrying after 5 s (`USER_WAIT_MS`), starts it with AI off, and
-  the wait is latched so a later refetch never unmounts a started frame: a grant change restarts the frame (`liveBinding` compares the granted set), a
+  the wait is latched so a later refetch never unmounts a started frame: a grant change restarts the frame (`appFrameKey` compares the granted set), a
   change of the user's AI option or of the server does not. Switching `ai` on fires
   `appAppAiAllowed`.
 
@@ -293,12 +301,16 @@ migration `20261218000000`; guide `docs/apps.md` Notifications):
   `AppsOnly`; the activity page is not an apps page: its code is in
   `web/src/features/audit`) and in a tab at the issuer's origin (`appsAvailable()`; elsewhere nothing about
   apps shows). The
-  `['apps']` query is persisted with logos trimmed (`trimPersistedApps`); a frame mounts only
-  from a list fetched after mount (`useAppView`). `frameController.ts` binds each handshake to
+  `['apps']` query is persisted with logos trimmed and its session stamp (`trimPersistedApps`);
+  an online frame mounts only when the app is `'applicable'` in an answer to a request started
+  after the view's mount (`useAppView`, `freshSince` plus `liveApp`; see Saved data and opening
+  offline). `frameController.ts` binds each handshake to
   a generation (a repeated `ready` or a later frame `load` starts one, with 10 s for its `ready`;
-  the first `ready` is due 20 s after the controller is created however often the frame loads;
-  `failed` stops it for good; one authorize in flight;
-  session, user, app and origin re-checked around `issue-app-code`, sent without an
+  the first `ready` is due 20 s after the controller is created however often the frame loads,
+  10 s for a frame opened offline;
+  `failed` stops it for good; one authorize in flight; every message checked against the
+  frame's transport binding, `route`, `navigate` and `launcher` against the live grant too;
+  `issue-app-code` sent without an
   `Idempotency-Key`). `protocol.ts` holds the validator, path rules and `navigate` allowlist;
   refusals map by `appRefusalOf`, never by message. Every session end runs `endAppsSession` (and `endAuditSession` for the audit page);
   a session change in another tab is final for an open app view (notice with Reload, or the
@@ -361,16 +373,17 @@ without running any of it (spec `2026-12-15-embedded-apps-offline-design.md`, pl
   new id for `auto` and `settings`, for `retry` only when nothing is owed, so Try again keeps
   the failure count; none for `owed`) and runs it; a result counts only for the current attempt
   of a mounted host. Session changes, the app lock's reload, a page refusal and a connection
-  drop during a reset end the attempt too; the drop only while the app still has
+  drop during a reset (the browser going offline, or a list attempt ending without a
+  response) end the attempt too; the drop only while the app still has
   `offline: true` (otherwise the run's failure opens the frame). A break is no `ready` in
   time or `failed`; only online breaks of an app with `offline: true` count.
 
-  | Event | App with `offline: true`, online | App without it, or offline |
+  | Event | App with `offline: true`, online | App without it, or offline (the browser, or the list read offline) |
   |---|---|---|
-  | A new frame (mount, Try again, reconnect) while `resetBeforeOpen` (owed, fewer than three failed runs of its id), except Open anyway | `startReset('owed')`, then the frame | the frame |
-  | First counted break in this host | `startReset('auto')`, reopen at the same path; `appAppReset` `auto` | today's notice; `failed` from an app with `offline: true` while offline owes a reset |
+  | A new frame (mount, Try again, reconnect) while `resetBeforeOpen` (owed, fewer than three failed runs of its id), except Open anyway | `startReset('owed')`, then the frame | the frame; the reset stays owed (an open from saved data runs none) |
+  | First counted break in this host | the row the frame observed is marked suspect; `appAppReset` `auto` as the reset starts; `startReset('auto')`, reopen at the same path with `saved: null`, a frame that never saves | today's notice; `failed` from an app with `offline: true` while offline marks the row suspect and owes a reset, then shows the offline notice for a frame opened from saved data, the `failed` notice for one mounted online |
   | Broken again | the `timeout` or `failed` notice; Try again is `startReset('retry')`, and every attempt from here opens `app.page` (also reported through `onAppRoute`) | today's Try again |
-  | `resetRef` called (Reset app over the app) | `startReset('settings')`, reopen at the address's path; routes the old frame reported under the popup are dropped; the break count drops to at most 1, so the next break is broken again (the notice), not another automatic reset | not offered |
+  | `resetRef` called (Reset app over the app) | `startReset('settings')`, which also deletes the app's saved rows (`resetAppAndRows`), reopen at the address's path; routes the old frame reported under the popup are dropped; the break count drops to at most 1, so the next break is broken again (the notice), not another automatic reset | not offered |
   | Reset failed, or the connection dropped during it | `reset_failed`: "Could not reset the app" with Try again (`startReset('retry')`, same owed id) and Open anyway, both disabled offline | |
   | Open anyway | the frame for one attempt, the reset still owed; its break shows the notice, no automatic reset | |
   | A refusal the page handles | `gone` and the page's state | same |
@@ -381,17 +394,341 @@ without running any of it (spec `2026-12-15-embedded-apps-offline-design.md`, pl
   new frame and runs no timers; a frame that exists stays. The frame comes on release.
 - Reset app (`AppSettingsDialog`, `useResetApp` in `queries.ts`): shown for an installed,
   approved app for this server with `appCodeResettable` (`offline: true` and not a shell
-  origin), disabled offline, before a fresh list, while it runs and while a permission save
-  runs. Over the app it calls the host's `resetRef`; with no host mounted, and in Settings >
-  Apps, it runs `resetAppCode` itself. A run that throws or rejects counts as `failed`. `done`
-  toasts and fires `appAppReset` `settings` once per click, also after the popup closed; a
+  origin), disabled offline and while the list reads offline for the app (`view.listOffline`,
+  also with the browser online: it would delete the only readable copy), before a fresh list,
+  while it runs and while a permission save runs. With a saved record it adds "The data this
+  app saved on this device is deleted too." Over the app it calls the host's `resetRef`; with
+  no host mounted, and in Settings > Apps, it runs `resetAppAndRows` itself: one owed code
+  reset and `deleteAppRows(appId)` together, reported `done` only when both went
+  (`resetAppReported`). A deletion not committed within 1.5 s moves the app's repair key
+  instead (the rows become unusable, saving ends in every tab), before the reopen. The stop key
+  stays, so frames in other tabs keep working and may save again. A run that throws or rejects
+  counts as `failed`. `appAppReset` `settings` fires once per click as the reset starts; `done`
+  toasts, also after the popup closed; a
   failure shows the text as an alert in the popup, as an error toast when the popup of Settings
   > Apps closed meanwhile, and over the app as the host's notice. Nothing is reported after a
   session change.
 - Uninstall reads the app's origin from the cached list before the request and, on success,
-  runs `resetAppCode` without awaiting it. Clear the cache and reload (`useFullReload`) owes,
-  online only, a reset for every listed `appCodeResettable` app, installed or not, before it
-  reloads; each runs on that app's next open. An app at Econumo's own origin is never offered
-  or owed a reset.
-- Owed and retry resets fire no event; an `auto` reset finished by a new host (the popup
-  closed with a switched permission) is not tracked.
+  runs `resetAppCode` without awaiting it (its saved data goes through the removal answer,
+  below). Clear the cache and reload (`useFullReload`) is refused, with the offline toast,
+  while the browser is offline or, with apps available and a session, while the app list is
+  not resolved (`listResolved`, client-wide: a browser drop, an attempt without a response or
+  4 s without one, until a later successful answer); outside recovery, with the browser online,
+  it first asks for the list (`probeAppList`, the phone layout may have nothing watching it)
+  and waits up to 4 s, then decides. Otherwise it owes a reset for every listed `appCodeResettable` app,
+  installed or not, which runs on that app's next open, and deletes every saved row
+  (`deleteAllSavedRows`), moving every repair key when that does not commit within 1.5 s
+  (`common.app.error` toast). An app at Econumo's own origin is never offered or owed a reset.
+- Owed and retry resets fire no event.
+
+## Saved data and opening offline
+
+An app with `offline: true` may keep one opaque string in Econumo's browser storage, delivered in
+`init.saved`, so it opens offline with what it last showed (spec
+`2026-12-15-embedded-apps-offline-design.md`, its amendment and "Calls made here"; plan
+`2026-12-16-app-saved-data.md`; guide `docs/apps.md` "Saved data"). Everything is in
+`web/src/features/apps`; the server only names the approval (Server, above). Econumo never reads
+inside the string and never persists a token, code or verifier.
+
+**The record** (`savedStore.ts`): IndexedDB database `econumo-apps` (version 1, store `saved`,
+key `[userId, issuer, appId]`), never a store in `econumo`: raising that database's version
+would leave a rolled-back build unable to open its transactions. A row holds `origin`,
+`approval`, `permissions`, `granted`, `offline`, `session` (the session hash it was written
+under), `stop` and `repair` (the app's key values then), `launcher` (name, icon, origin, page,
+`isGlobal`, `notForServer`, the logo when at most 16,384 characters), `data`, `savedAt`,
+`confirmedAt` (epoch ms) and `suspect`.
+
+- Every transaction is bounded at 1.5 s (`run`); given up, it is aborted and reads as
+  `'unavailable'`. Only an IndexedDB error, not a stall, turns the store off for the tab
+  (`turnSavedStoreOff`); deletions still run while it is off, a failed write (a full disk)
+  included, unless the database cannot be opened at all. A
+  `putRecord` that gave up may still have committed.
+- `readRecord` and `listRecords` delete malformed and expired rows (confirmation over 7 days,
+  save over 30 days) and return the rest, oversize ones included: every reader filters with
+  `recordCurrent`, `withinAge` and the size, plus `matchesEntry` online or `offlineOpenable`
+  offline (`savedEligibility.ts`).
+- `putRecord` first sweeps the unusable rows in the same transaction (another user or
+  session, a key value not current, expired, over 1 MB), then writes only while the session
+  is current with no deletion pending, the row's user is the session's, `recordCurrent` holds
+  on keys read inside the transaction and the frame's `stillMay()` holds; the least recently
+  saved other rows go until all rows fit in 10 MB.
+- Bytes are erased at start (`eraseAtStart` in `main.tsx`, before the router, at most 1.5 s),
+  on every new session hash (`installAppsSessionListener`), and by each write's sweep.
+  Signed out, every row goes; a token whose hash is unknown erases nothing.
+
+**Two keys per app** (`appKeys.ts`), both in `localStorage`, replaced whole, never allowlisted
+in `signOutStorage.ts`:
+
+- `econumo-app-stop:<appId>`, the authority: JSON `{id, approval, origin, permissions,
+  granted, offline, allowed, revoked}`, `id` random per write, the sets sorted. The fields are
+  not secrets (the list's own data). `grantOf` (every field) and `accessOf` (approval and
+  origin, or `revoked`) are the comparisons; `classify(key, next)` names a loss (a permission or
+  grant gone, another approval or origin, `offline` or `allowed` turned off, revoked) against
+  the key itself, also after a restart with no list. A stored key always has `revoked: false`:
+  every writer refuses revoked fields, and an absent key already matches nothing.
+- `econumo-app-repair:<appId>`, the repair generation: a random string.
+- A record is usable (`recordCurrent`) only while its `session`, `stop` and `repair` equal the
+  current hash and key values and it is not suspect. A missing or unreadable key matches
+  nothing.
+
+| Key | Written by | Removed or moved by |
+|---|---|---|
+| Stop | `ensureAppKeys` at an online pin, when missing, from the applicable entry; `writeAuthority` from `establish` (an applicable answer or a mutation answer with a new grant); `materializeStop` (`""` to the approval a first code named, only while the key still holds `""`); `withdrawStop` (the same fields under a new id) | `removeStop` on any loss (`lossOn`), an `'absent'` answer, a refusal, a removal answer, a code naming another approval, `save(null)`; `removeStopsWhere` for `disabled`; `removeAllStopKeys` at sign-out (`retireSession`) and before an account deletion request; a write that fails removes the key |
+| Repair | `ensureAppKeys` when missing | `moveRepair` by `markSuspect`, by a Reset app whose row deletion did not commit; `moveAllRepairKeys` by Clear the cache and reload in the same case; the sign-out clear of local data |
+
+- Removing is synchronous and lock-free, so a record is unusable at once in every tab, also if
+  this tab closes right after. Writing is a read, check and write under the Web Lock
+  `econumo-app-authority:<appId>` (`runUnderLock`, decided within 1.5 s): `underAuthorityLock`
+  refuses unless the token is the one the work started under, no deletion is pending for it,
+  the app's epoch is unchanged and the writer was not invalidated meanwhile, and each write
+  states the value it replaces. A lock not decided in time, no `navigator.locks`, or a
+  `setItem` that throws (storage full) turns the store off for the tab; removals still run.
+- Other tabs hear the keys through the `storage` event; `onAppKeysChanged` delivers both
+  this tab's writes and those.
+- `authorityTick()` is one monotonic counter for epochs, list starts, drops and mounts. Each
+  app has an epoch (`bumpAuthorityEpoch`), the issuer one more (`bumpIssuerEpoch`,
+  `authorityEpoch` is the larger); `endSessionAuthority` (every `setToken`, through
+  `onSignedIn`, and `retireSession`) clears the in-memory authority and exemptions and moves
+  the issuer epoch, voiding any work of the old session still waiting.
+- With the store off (no session hash, no locks, storage full, an IndexedDB error), saving is
+  off and the authority rule runs against an in-memory trusted authority per tab
+  (`trustedAuthority`, T) instead of the key; a surviving key that differs from a fresh answer
+  is removed. Signing in and withdrawing still work.
+
+**Session hash** (`sessionHash.ts`): SHA-256 of the session token, hex, through `crypto.subtle`,
+computed once per token (at load, after every `setToken`, on a `storage` event for the token)
+and read synchronously by `sessionHashNow()`, which compares the token string first. Without
+`crypto.subtle` there is no hash and the store is off; a digest that resolves after the token
+changed is dropped. A new hash erases the rows of other sessions.
+
+**Locks** (`webLocks.ts`): the save lock `econumo-app-save:<appId>` is asked for with
+`ifAvailable` by a frame that may save (online, keyed, not under approval `""`, not the
+automatic reopen); the decision is the callback within 1.5 s (`holdLockIfAvailable`; a grant
+after that is released at once), and the lock lives as long as the frame. A frame that did not
+get it never replaces the data, also after the holder closes. The authority lock is the short
+one above.
+
+**The list answer** (`appListQuery.ts`, `listAnswer.ts`):
+
+- The query function is the single dispatch point (`fetchAppsForSession`). It takes a
+  `ListStart` (token, tick, drop serial, a snapshot of the keys, T and pending writers of every
+  keyed, pending or mounted app), opens a list attempt, and sends with its own 15 s abort
+  (`ListAttemptTimeoutError`), apart from the query's signal. On a response that is an app list,
+  `applyLosses` runs
+  at once, so negative evidence counts also from an answer the query then cancels or does not
+  apply; the array, with cache edits replayed (below), carries a `ListAnswer` in a
+  `WeakMap` keyed by that very array. The query runs with `structuralSharing: false`; a
+  `setQueryData` array or a restored one carries no answer.
+- `installAnswerWatch`: a non-manual success whose array carries an answer becomes
+  `lastAppliedAnswer(client)` (kept per `QueryClient`, so mutation edits do not lose it) and
+  runs `applyAnswer`. A `ListAnswer` holds the frozen entries, the session hash, the start, and
+  the per-app results once `publishResults` accepts them (same selected answer, token and drop
+  serial).
+- `answerState(answer, appId)`, in this order: `'inconclusive'` when the answer started before
+  the latest drop, or the app's epoch moved after the result's `since` (a move the answer made
+  itself, `ownMoves`, does not count); `'pending'` before results; an app without a result is
+  `'absent'` unless the entry is installed, approved and allowed (then `'inconclusive'`); else
+  the result. `applicableEntry`, `whenSettled(client, appId, ms)`, `freshSince(client, tick)`
+  (a non-manual success started after the tick) and `useAnswerSerial` (every result, epoch
+  move and drop notifies) are the readers. A new online frame needs `freshSince` since the
+  view's mount and the app `'applicable'` (`AppView.liveApp`).
+- Persisted lists carry the session stamp of the data: `listSessionOf` reads the answer's
+  session or the stamp registered at restore (`registerRestoredStamp`); `updateCachedApps`
+  carries it (`carryStamp`). `trimPersistedApps` writes the apps query only while the token is the
+  one the snapshot was queued under and the list has a stamp, without `launcherText` and dots; `restorePersistedApps` keeps only a
+  list stamped with the current session hash, so without `crypto.subtle` (plain HTTP) the list
+  is never persisted (spec: a missing stamp drops it). A restored list fills the launcher and
+  authorizes nothing. `appsEpoch` (`dropQueuedPersistedApps`) still drops a queued snapshot at
+  a session end.
+
+**The authority rule** (`authority.ts`): one epoch per app; any received loss invalidates, only
+a fresh answer establishes.
+
+- `applyLosses` (every received list answer) judges each app's key, T, pending writers and the
+  selected answer's applicable entry against the new entry; a missing entry speaks only for an
+  app this tab holds something for, a revoked entry speaks outright. Any such evidence moves the
+  epoch, but the key and T go only when the answer is a loss against the holder snapshotted when
+  its request started, of the same access (`lossSince`; mutation answers follow the same rule):
+  an old poll that only lacks a grant added since leaves the newer key, while a real loss also
+  removes a key rewritten meanwhile under the same access (a withdrawal's replacement). `lossOn` removes the key, clears T,
+  invalidates pending writers, clears the launcher override and holds the launcher text,
+  moves the epoch and asks for a fresh answer (`requestFreshAnswer`), also when nothing was
+  removed but the move voids an applicable result (a cancelled request from before an
+  approval answering late). Nothing ever writes a reduced or revoked value.
+- `applyAnswer` runs `establish` for every app of the answer, keyed or mounted: under the
+  authority lock it acts only while the start still holds (token, no deletion pending for a
+  grant, drop serial, still the selected answer, the epoch, the key's id, the repair key and T
+  as at the start). Absence removes the key and T; a new grant writes a new key and moves the
+  epoch; an equal grant keeps it. A refused app reads `'inconclusive'` and asks for a fresh
+  answer; while this session's deletion is pending it is deferred and asked for once the
+  deletion is refused (`onDeletionRefused`).
+- Mutation answers: `applyMutationAnswer` (install, approve, update, permissions,
+  notifications: a loss as above, a gain through `establish`, then one fresh answer, which during
+  recovery it asks for itself, since the hook's own refetch then only marks the list stale);
+  `applyRemoval` (uninstall, and revoke in Connected apps, matching the answered approval and,
+  for uninstall, the cached origin; an answer with `appId: ""` says nothing);
+  `applyRefusal` for `not_approved`, `manifest_changed`, `not_found`, `not_installed`,
+  `not_for_server` (the frame's access) and `disabled` (every stop key, T, writer and launcher
+  override of the issuer, the issuer epoch); `applyCodeAnswer` (a code naming another approval
+  than the frame's non-empty one).
+- `confirmedAt`: kept per tab and token for each app and approval, moved by an applicable
+  answer (its receive time) and by a posted code (`renewConfirmations`), and written forward
+  into matching current rows still within age (`renewConfirmedAt`, only forward). A save
+  stores the confirmation known in memory, or its own time. Cache edits and restored lists
+  never move it.
+- During an account deletion (`DeleteDataPage`: `removeAllStopKeys`, then
+  `beginDeletionPending(token)` until the answer) no authority is written and nothing is saved
+  for that session; a refusal asks for a fresh list (through the client of the latest applied
+  answer when no answer was held back).
+
+**A frame** (`frameController.ts`, `savedFrame.ts`, `savedWriter.ts`, `AppFrameHost.tsx`):
+
+- The transport binding `{frameId, appId, origin, source, token, userId, backend}` is taken at
+  mount (from the live entry online, the record offline) and never reads the grant; `ready`,
+  `failed`, `init`, the offline `authorize` answer and `save(null)` need only it (plus the
+  token, user, backend and the open app lock). Posting a code and a string save need the live
+  applicable entry and the stop key too. A first `authorize` the host refuses (not applicable,
+  a refused materialization, a code no longer valid) fails the frame at once with Try again, as
+  a first code that never comes does; a refused renewal keeps the frame.
+- A `launcher` text is bound to the frame's stop key id (`launcherStopId`): the pin's, or a key
+  the frame wrote itself while it is current (its withdrawal, its materialization, not a key it
+  found `'already'` materialized); a key moved by anything else hides it.
+- A page refusal and a `manifest_changed` approval ask for a list request started after them
+  (`requestFreshAnswer`), also during recovery, so the gone check and Allow settle.
+- The pin (`pinFrame`): online from the applicable entry (`pinSlot` waits up to 10 s for one,
+  asking for a fresh answer), creating missing keys (`ensureAppKeys`); without a hash, with
+  the store off or the key not creatable the pin has `keys: null` (no saving, sign-in and
+  withdrawal still work). Offline from the record, whose session and keys must still be the
+  current ones; nothing is created. A frame never takes a pin, saved data, a route, a
+  `navigate` or a `launcher` from an entry or record of another origin than its binding.
+- Delivery (`deliver`, just before `init`): online, after the app reads `'applicable'` (at
+  most 3 s) and never for a frame opened under `""` or the automatic reopen; after the save lock
+  decision; the row read again must carry the pin's origin, session, stop and repair, be
+  current and within age, and online match the entry (`matchesEntry`: installed, approved, the
+  same non-empty approval, origin, allowed, permissions, granted, `offline` on both). A miss
+  is `saved: null` online and the offline notice offline. A stop or repair key moved while
+  `init` was built sends `saved: null` online; offline the frame goes with the notice. The last
+  posted `init` decides what the frame holds: a document that reloads in the same iframe and gets
+  the row saves again, and a frame pinned again online before its first `init` counts nothing as
+  withheld yet. Neither `confirmedAt` nor `savedAt` may lie in the future (`withinAge`).
+- Saving (`canSave`): online, the save lock held, keys current, no deletion pending, the
+  mount read finished and found no usable row it did not deliver, not opened under `""`, the
+  applicable entry's grant equal to the pin's with `offline: true`, and a code posted since the
+  latest drop. `queueSave` writes at most once a second per frame, the last string wins; a drop
+  cancels what is queued; `putRecord` checks again inside its transaction.
+- Withdrawal: the controller passes `save(null)` from any frame that ever posted a code,
+  online or offline. `canWithdraw` needs the session and a stop key that is absent or of the
+  frame's access; `withdrawStop` registers the frame's exemption with a new id, removes the
+  key (listeners fire now and see it), then writes the removed fields under that id with the
+  authority lock while the key is still absent and the epoch unchanged; `deleteRecordIf`
+  deletes the row of that approval, origin and session (one a newer session saved while the lock
+  was waited on stays). That frame never saves a string again.
+- A stop move (`onAppKeysChanged`, and on `visibilitychange` / `pageshow`, `resumable`) ends
+  saving and removes only a frame that received a non-null `saved` or saved a string, except
+  the exempt withdrawing frame: online the `refused` state and a list refetch, offline the
+  notice. Other frames stay, also on a return to the tab. A repair move only ends saving.
+- A current server never lists an approved app under approval `""`, so this rule and the code
+  behind it are inert, kept until a follow-up removes them. Under approval `""` the frame gets
+  `saved: null` and never saves; its first code is accepted against `""`, materializes the key
+  (`materializeApproval`) and the named approval then stands in for `""`.
+- A drop (`noteDrop`): a pending `authorize` is answered `offline`, the right to save goes, the
+  queued string is dropped, and `online: false` follows; `online: true` comes once an
+  applicable answer after the drop shows the identity the frame holds.
+- The host is keyed by `appFrameKey` (id, origin, sets, approval, `offline`, token; not
+  `page`): a page change applies on the next open, the default path is pinned at mount
+  (`AppView.pinnedPage`).
+
+**Connectivity and recovery** (`listState.ts`, `connectivity.ts`):
+
+- `dropSerial()` moves when the browser goes offline and when a list attempt ends without an
+  HTTP response. A gateway status (502, 503, 504: a proxy in front of a stopped server) or a 2xx
+  whose body is not the app list (`isAppList`, `ListAnswerMalformedError`: an array whose every
+  entry has `id`, `origin` and `approval` strings, `permissions` and `granted` string arrays,
+  and `offline`, `isInstalled`, `isApproved`, `isGlobal` and `notForServer` booleans, every
+  field the authority rule reads) counts as no response, applies no losses and withdraws
+  nothing. Any other HTTP error, a 500 included, is
+  an answer: it never opens offline, and a 401 ends the session.
+- Each attempt arms a 4 s fallback. `listResolved(client)` is false from a drop or that
+  fallback until a successful answer started after it; the fallback counts from just before
+  its attempt's start, so that attempt's own late answer resolves it (a slow server); it is client state and survives the
+  last view leaving. Each app view retains its app (`useListRecovery`): a retained app is
+  offline from that moment until an answer started after it shows it `'applicable'` or
+  `'absent'` with the browser online (`useListOffline`, `AppView.listOffline`); a client-wide
+  success that leaves it `'inconclusive'` clears nothing. The 4 s fallback decides only how a
+  view opens; a running frame goes offline only on a drop.
+- While some retained app is offline (`recoveryActive`), one scheduler per `QueryClient` owns
+  every list request: at 5, 10, 20, then every 60 s it grants one permit when no list request
+  is on the wire; any other dispatch (a TanStack retry, focus, polling, a mount, a refetch)
+  waits for a permit without sending, and the query's `retry` is off. Global invalidations
+  pass `notAppsDuringRecovery(client)`, and `requestAppsRefetch` only marks the list stale.
+- Outside recovery the list behaves as before: invalidations cancel an in-flight fetch with
+  data, polling every 60 s, `appsRetry`. Cache edits made while a request is on the wire
+  (`recordCacheEdit`) are replayed onto its answer. `listSettledSince(client, tick)` is what
+  `ApproveAppPanel` and the `gone` check count (never a `setQueryData`), and
+  `requestFreshAnswer(client, tick)` joins a request started after the tick or starts one
+  trailing fetch once the one in flight settles. Every invalidation an app mutation awaits is
+  bounded at 15 s. With apps unavailable nothing is retained and the browser alone decides.
+
+**Opening offline** (`AppViewBody.tsx`, `useOfflineRecord.ts`): one host element in both
+modes, so the iframe survives going back online. Online, an installed, approved app that this
+page's config (read at load) does not allow (`allowedHere`; a switch turned on since) is never
+applicable: the page shows "The app couldn't be opened." with Reload instead of the loader.
+`useOfflineRecord` reads the app's row (given up after 1.5 s, dropped when the session or keys moved during the read). The offline gate
+(`offlineOpenable`): the app lock open, the record `offline`, current (session, stop, repair,
+not suspect), within age (`confirmedAt` at most 7 days old and not in the future, `savedAt` at
+most 30 days), and the app allowed by this launch's config (`allowedHere`: `APPS`, for an app
+not global `APPS_USER_INSTALL` and `APPS_ALLOW_HTTP` when `originNeedsHttpAllowance`).
+
+| Event | Result |
+|---|---|
+| A frame mounted online is running and the connection drops (the 4 s fallback alone does not) | it stays; `online: false`; `authorize` answered `offline`; string saves stop; it ends with the notice at `confirmDeadline()` when it received saved data |
+| No frame, the list reads offline, `offlineOpenable(record)` | host in `offline` mode from `recordAsApp(record)`: the line above the frame once it shows, `init.online: false`, `init.saved`; no owed reset runs; recovery refetches run |
+| The same, not openable, or the read gave up | `OfflineNotice force` |
+| The offline state cleared by an answer started before the view's mount | the frame stays as it is until the view's own answer (`fresh`) decides, below |
+| An applicable answer after the latest drop showing the identity the frame was opened with | the same iframe, re-pinned from the live entry: `online: true`, the line goes, `authorize` answered again; saving needs that new code |
+| An applicable answer that differs, or the app `'absent'` | frame removed, the stop key removed when the authority was lost, the state the list gives |
+| An HTTP error while offline | offline view and record stay, recovery goes on; a 401 ends the session |
+| `confirmDeadline()` reached (7 days from the confirmation, 30 from the save, whichever comes first) | frame closed, the notice |
+| No `ready` within 10 s of the offline frame's creation (with or without a `load`) | the notice; the record stays |
+| `failed` from the frame opened offline | the notice; the row is marked suspect and a code reset owed for the next online open |
+| A stop move for this app | the frame goes with the notice if it received saved data or saved a string; others stay |
+
+The line (`OfflineSavedLine`): "Offline. Saved {ago}. You can read but not change anything.",
+`ago` from `Intl.RelativeTimeFormat`. `appAppOpenOffline` fires at the first `ready` of a frame
+opened offline. The launcher adds, from `useOfflineLaunchers`, every app with an offline-openable
+record that the list's installed entries lack (an entry marked uninstalled in a restored list
+does not hide it), with no launcher text. Code resets wait while the list reads offline, also
+with the browser online (Code reset, above).
+
+**Suspect records**: an online break of an app with `offline: true` (level 2) and any `failed`
+of one mark the row the frame observed (`readSettled`, also a row its mount read finds later)
+suspect, only while the frame's session and keys are still current: `markSuspect` compares the
+row's `savedAt`, moves the repair key and marks it in one transaction (1.5 s, never awaited by
+the reopen). A suspect row is not delivered until a newer frame saves.
+
+**When saved data goes**
+
+| Event | Wired in | What happens |
+|---|---|---|
+| Sign-out | `retireSession` (`lib/retiredSession.ts`) from `LogoutPage`, `signOutLocally`, `api/client.ts` | every stop key and the token removed synchronously, before any request; bytes at the next erase |
+| Expired session (401), deletion confirmed by a 401 | `expireSession`, `finishDeletionCleanup` (`api/client.ts`) | the same |
+| Account deletion | `DeleteDataPage` | every stop key removed before `schedule-user-deletion`, nothing written or saved while it is pending; the token after the answer |
+| Sign-in (any `setToken`), another user | `onSignedIn` → `endSessionAuthority`; the new hash → `eraseUnusable` | other sessions' rows unusable (`session` differs), erased |
+| Sign-out or user change in another tab | `storage` events on the token and keys; `installAppsSessionListener` | the same, seen through the token and the stop keys |
+| A received list answer with the app lost (missing, uninstalled, not approved, not allowed, another approval or origin, fewer permissions or grants, `offline: false`) | `applyLosses`, `establish` | its stop key removed (unusable at once); bytes at the next erase |
+| `authorize` refused as not approved, changed, not found, not installed, not for this server | `applyRefusal` from the host's `issueCode` | that app's stop key |
+| `authorize` refused as `disabled` | `applyRefusal` | every app's stop key |
+| A code naming another approval | `codeAnswerRetires` → `applyCodeAnswer` | that app's stop key; the frame goes |
+| Uninstall; revoke in Connected apps | `applyRemoval` (`apps/queries.ts`, `authserver/queries.ts`) | that approval's stop key, without waiting for the list |
+| A mutation answer with a loss | `applyMutationAnswer` | that app's stop key |
+| `save(null)` | `savedFrame.withdraw` | stop key replaced under a new id, the row deleted |
+| Reset app | `resetAppAndRows` | the app's rows deleted (or its repair key moved); keys stay |
+| Clear the cache and reload | `deleteAllSavedRows` | every row deleted (or every repair key moved) |
+| A broken open (level 2, `failed`) | `markSuspect` | the row kept, never delivered, until a newer save |
+| 7 days without a confirmation, 30 days since the save | `withinAge`; `readRecord`, `listRecords`, the sweep | unusable when read, deleted |
+| Start of the app | `eraseAtStart` | rows of another user or session, unusable, expired or oversize; all when signed out |
+
+**Operator withdrawal**: an operator sets the manifest's `offline` to false and runs
+`app:update <id> --refresh`; the next list answer on each device is a loss (`offline` turned
+off) and removes the stop key at once, and the bytes go at the next erase. There is no command
+of its own.

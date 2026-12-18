@@ -3610,7 +3610,8 @@
       "reload": "Ricarica",
       "sameOrigin": "Questa app non può essere aperta: usa l'indirizzo stesso di Econumo.",
       "resetFailed": "Non è stato possibile reimpostare l'app. Controlla la connessione e riprova.",
-      "openAnyway": "Apri comunque"
+      "openAnyway": "Apri comunque",
+      "offlineSaved": "Offline. Salvato {ago}. Puoi leggere, ma non modificare nulla."
     },
     "approval": {
       "title": "Apri un'app in Econumo",
@@ -3658,6 +3659,7 @@
       "updated": "Aggiornamenti controllati.",
       "reset": "Reimposta app",
       "resetHint": "Scarica di nuovo l'app. Le modifiche che non hai salvato nell'app vanno perse. Non viene eliminato nulla dal tuo account.",
+      "resetSavedHint": "Vengono eliminati anche i dati che l'app ha salvato su questo dispositivo.",
       "resetDone": "L'app è stata reimpostata."
     },
     "permission": {

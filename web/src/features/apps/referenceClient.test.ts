@@ -115,7 +115,46 @@ describe('connectEconumoFrame', () => {
       timezone: 'Europe/Berlin',
       permissions: ['read', 'notifications'],
       ai: { ask: false, decisions: false },
+      online: true,
     })
+  })
+
+  test('init without online reads true, and online false is kept', async () => {
+    const f = fakeFrame()
+    const frame = connectEconumoFrame({ window: f.window })
+    f.send({ ...INIT, online: false })
+    await expect(frame.init).resolves.toMatchObject({ online: false })
+    const g = fakeFrame()
+    const other = connectEconumoFrame({ window: g.window })
+    g.send({ ...INIT, online: 'no' })
+    await expect(other.init).resolves.toMatchObject({ online: true })
+  })
+
+  test('init keeps saved absent apart from null', async () => {
+    const old = fakeFrame()
+    const oldInfo = await (async () => {
+      const frame = connectEconumoFrame({ window: old.window })
+      old.send(INIT)
+      return frame.init
+    })()
+    expect('saved' in oldInfo).toBe(false)
+
+    const cases: [unknown, unknown][] = [
+      [null, null],
+      [{ data: 'x', savedAt: '2026-12-16T10:00:00Z' }, { data: 'x', savedAt: '2026-12-16T10:00:00Z' }],
+      [{ data: 'x' }, null],
+      [{ data: 1, savedAt: 'a' }, null],
+      ['x', null],
+      [[], null],
+    ]
+    for (const [sent, read] of cases) {
+      const f = fakeFrame()
+      const frame = connectEconumoFrame({ window: f.window })
+      f.send({ ...INIT, saved: sent })
+      const info = await frame.init
+      expect('saved' in info).toBe(true)
+      expect(info.saved).toEqual(read)
+    }
   })
 
   test('init copies the ai flags the shell sent', async () => {
@@ -495,72 +534,117 @@ describe('connectEconumoFrame', () => {
     await vi.waitFor(() => expect(f.postedOfType('authorize')).toHaveLength(1))
   })
 
-  async function twoAttempts(f: ReturnType<typeof fakeFrame>, frame: ReturnType<typeof connectEconumoFrame>) {
-    f.send(INIT)
-    const result = frame.authorize()
-    await vi.waitFor(() => expect(f.postedOfType('authorize')).toHaveLength(1))
-    await vi.advanceTimersByTimeAsync(5000)
-    await vi.waitFor(() => expect(f.postedOfType('authorize')).toHaveLength(2))
-    const [first, second] = f.postedOfType('authorize').map(([m]) => m.codeChallenge as string)
-    return { result, first, second }
-  }
-
-  test('without a code in 5 s it retries once with a new challenge; its code resolves with its own verifier', async () => {
+  test('authorize waits 20 s, one attempt, then rejects with timeout; a late code changes nothing', async () => {
     const f = fakeFrame()
     const frame = connectEconumoFrame({ window: f.window })
-    const { result, first, second } = await twoAttempts(f, frame)
-    expect(second).not.toBe(first)
-    f.send({ econumo: 1, type: 'code', codeChallenge: second, code: 'fresh' })
-    const auth = await result
-    expect(auth.code).toBe('fresh')
+    f.send(INIT)
+    const result = frame.authorize()
+    const failed = expect(result).rejects.toThrow('timeout')
+    await vi.waitFor(() => expect(f.postedOfType('authorize')).toHaveLength(1))
+    const first = f.postedOfType('authorize')[0][0].codeChallenge as string
+    await vi.advanceTimersByTimeAsync(19_999)
+    expect(f.postedOfType('authorize')).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(1)
+    await failed
+    expect(f.postedOfType('authorize')).toHaveLength(1)
+
+    const next = frame.authorize()
+    const settled = vi.fn()
+    void next.then(settled)
+    await vi.waitFor(() => expect(f.postedOfType('authorize')).toHaveLength(2))
+    f.send({ econumo: 1, type: 'code', codeChallenge: first, code: 'late' })
+    await Promise.resolve()
+    expect(settled).not.toHaveBeenCalled()
+    const second = f.postedOfType('authorize')[1][0].codeChallenge
+    f.send({ econumo: 1, type: 'code', codeChallenge: second, code: 'second' })
+    const auth = await next
+    expect(auth.code).toBe('second')
     expect(await sha256url(auth.verifier)).toBe(second)
   })
 
-  test('a slow first attempt whose code arrives after the retry resolves with the first verifier', async () => {
+  test('authorize rejects offline on the shell answer', async () => {
     const f = fakeFrame()
     const frame = connectEconumoFrame({ window: f.window })
-    const { result, first, second } = await twoAttempts(f, frame)
-    f.send({ econumo: 1, type: 'code', codeChallenge: 'y'.repeat(43), code: 'unknown' })
-    f.send({ econumo: 1, type: 'code', codeChallenge: first, code: 'slow' })
-    const auth = await result
-    expect(auth.code).toBe('slow')
-    expect(await sha256url(auth.verifier)).toBe(first)
-
-    const next = frame.authorize()
-    const settled = vi.fn()
-    void next.then(settled)
-    await vi.waitFor(() => expect(f.postedOfType('authorize')).toHaveLength(3))
-    f.send({ econumo: 1, type: 'code', codeChallenge: second, code: 'late' })
-    f.send({ econumo: 1, type: 'code', codeChallenge: first, code: 'again' })
-    await Promise.resolve()
-    expect(settled).not.toHaveBeenCalled()
-    const third = f.postedOfType('authorize')[2][0].codeChallenge
-    f.send({ econumo: 1, type: 'code', codeChallenge: third, code: 'third' })
-    expect((await next).code).toBe('third')
+    f.send(INIT)
+    const result = frame.authorize()
+    await vi.waitFor(() => expect(f.postedOfType('authorize')).toHaveLength(1))
+    const challenge = f.postedOfType('authorize')[0][0].codeChallenge
+    f.send({ econumo: 1, type: 'code', codeChallenge: challenge, error: 'offline' })
+    await expect(result).rejects.toThrow('offline')
   })
 
-  test('authorize rejects with timeout after the second attempt, and a late code changes nothing', async () => {
+  test('an authorize waiting when online goes false rejects at once, and the next call posts a new challenge', async () => {
     const f = fakeFrame()
     const frame = connectEconumoFrame({ window: f.window })
-    const { result, first, second } = await twoAttempts(f, frame)
-    const failed = expect(result).rejects.toThrow('timeout')
-    await vi.advanceTimersByTimeAsync(5000)
+    f.send(INIT)
+    const result = frame.authorize()
+    const failed = expect(result).rejects.toThrow('offline')
+    await vi.waitFor(() => expect(f.postedOfType('authorize')).toHaveLength(1))
+    f.send({ econumo: 1, type: 'online', online: false })
     await failed
-    expect(f.postedOfType('authorize')).toHaveLength(2)
 
     const next = frame.authorize()
-    const settled = vi.fn()
-    void next.then(settled)
-    await vi.waitFor(() => expect(f.postedOfType('authorize')).toHaveLength(3))
-    f.send({ econumo: 1, type: 'code', codeChallenge: first, code: 'late1' })
-    f.send({ econumo: 1, type: 'code', codeChallenge: second, code: 'late2' })
-    await Promise.resolve()
-    expect(settled).not.toHaveBeenCalled()
-    const third = f.postedOfType('authorize')[2][0].codeChallenge
-    f.send({ econumo: 1, type: 'code', codeChallenge: third, code: 'third' })
-    const auth = await next
-    expect(auth.code).toBe('third')
-    expect(await sha256url(auth.verifier)).toBe(third)
+    await vi.waitFor(() => expect(f.postedOfType('authorize')).toHaveLength(2))
+    const [a, b] = f.postedOfType('authorize').map(([m]) => m.codeChallenge)
+    expect(b).not.toBe(a)
+    f.send({ econumo: 1, type: 'code', codeChallenge: b, code: 'back' })
+    await expect(next).resolves.toMatchObject({ code: 'back' })
+  })
+
+  test("on('online') fires on a boolean and ignores anything else", async () => {
+    const f = fakeFrame()
+    const frame = connectEconumoFrame({ window: f.window })
+    const seen: boolean[] = []
+    frame.on('online', (v) => seen.push(v))
+    f.send(INIT)
+    await frame.init
+    f.send({ econumo: 1, type: 'online', online: false })
+    f.send({ econumo: 1, type: 'online', online: true })
+    f.send({ econumo: 1, type: 'online', online: 'yes' })
+    f.send({ econumo: 1, type: 'online' })
+    f.send({ econumo: 1, type: 'online', online: false }, 'https://evil.test')
+    expect(seen).toEqual([false, true])
+  })
+
+  describe('save', () => {
+    async function framed(extra: Record<string, unknown> = { saved: null }) {
+      const f = fakeFrame()
+      const frame = connectEconumoFrame({ window: f.window })
+      f.send({ ...INIT, ...extra })
+      await frame.init
+      return { f, frame }
+    }
+
+    test('posts a string and null', async () => {
+      const { f, frame } = await framed()
+      expect(frame.save('x')).toBe(true)
+      expect(f.posted().at(-1)).toEqual({ message: { econumo: 1, type: 'save', data: 'x' }, target: ISSUER })
+      expect(frame.save(null)).toBe(true)
+      expect(f.posted().at(-1)).toEqual({ message: { econumo: 1, type: 'save', data: null }, target: ISSUER })
+    })
+
+    test('refuses without a shell that announced saving', async () => {
+      const f = fakeFrame()
+      const frame = connectEconumoFrame({ window: f.window })
+      expect(frame.save('x')).toBe(false)
+      expect(frame.save(null)).toBe(false)
+      f.send(INIT)
+      await frame.init
+      expect(frame.save('x')).toBe(false)
+      expect(frame.save(null)).toBe(false)
+      expect(f.postedOfType('save')).toHaveLength(0)
+    })
+
+    test('refuses over 1 MB of UTF-8 and anything that is not a string or null', async () => {
+      const { f, frame } = await framed()
+      expect(frame.save('é'.repeat(524_289))).toBe(false)
+      expect(f.postedOfType('save')).toHaveLength(0)
+      expect(frame.save('é'.repeat(524_288))).toBe(true)
+      expect(f.postedOfType('save')).toHaveLength(1)
+      expect(frame.save(5 as unknown as string)).toBe(false)
+      expect(frame.save(undefined as unknown as string)).toBe(false)
+      expect(f.postedOfType('save')).toHaveLength(1)
+    })
   })
 
   test('authorize rejects with not_approved on the error reply', async () => {

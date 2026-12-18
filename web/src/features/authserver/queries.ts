@@ -3,6 +3,8 @@ import * as authserverApi from '@/api/authserver'
 import type { AuthorizationRequestDto } from '@/api/dto/authserver'
 import type { Id } from '@/api/types'
 import { queryKeys } from '@/app/queryKeys'
+import { applyRemoval, mutationContext } from '@/features/apps/authority'
+import { bounded, boundedInvalidate, requestAppsRefetch } from '@/features/apps/connectivity'
 import { currentSession, isSameSession } from '@/features/apps/session'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { clearPostLoginRedirect } from './postLoginRedirect'
@@ -71,15 +73,23 @@ export function useConnectedApps() {
 export function useRevokeConnectedApp() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (id: Id) => authserverApi.revokeConnectedApp(id),
+    // The id is a client's, not an app's: every key is snapshot, and the answer names the app.
+    mutationFn: async (id: Id) => {
+      const ctx = mutationContext('all')
+      const removed = await authserverApi.revokeConnectedApp(id)
+      if (ctx !== null) {
+        applyRemoval(queryClient, removed, null, ctx)
+      }
+      return removed
+    },
     onMutate: currentSession,
     onSuccess: (_data, _id, started) => {
       trackEvent(METRICS.CONNECTED_APP_REVOKE, {})
       // an embedded app's grant carries its approval, its notices and its dot
       const appLists = isSameSession(started)
-        ? [queryClient.invalidateQueries({ queryKey: queryKeys.apps }), queryClient.invalidateQueries({ queryKey: queryKeys.appNotifications })]
+        ? [bounded(requestAppsRefetch(queryClient)), boundedInvalidate(queryClient, { queryKey: queryKeys.appNotifications })]
         : []
-      return Promise.all([queryClient.invalidateQueries({ queryKey: connectedAppsKey }), ...appLists])
+      return Promise.all([boundedInvalidate(queryClient, { queryKey: connectedAppsKey }), ...appLists])
     },
   })
 }

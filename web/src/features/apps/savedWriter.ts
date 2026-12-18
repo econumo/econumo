@@ -1,0 +1,88 @@
+import { confirmedAt } from './authority'
+import { onDrop } from './listState'
+import type { FramePin } from './savedFrame'
+import { putRecord, type SavedLauncher, type SavedRecord } from './savedStore'
+
+export const SAVE_INTERVAL_MS = 1_000
+
+interface Queued {
+  pin: FramePin
+  launcher: SavedLauncher
+  data: string
+  stillMay: () => boolean
+  timer: ReturnType<typeof setTimeout>
+}
+
+const queued = new Map<string, Queued>()
+
+// A drop takes the right to save away; what was queued before it never becomes eligible again.
+onDrop(() => {
+  for (const frameId of [...queued.keys()]) {
+    cancelQueuedSave(frameId)
+  }
+})
+
+function recordOf(q: Queued): SavedRecord | null {
+  const { pin } = q
+  if (pin.keys === null || pin.sessionHash === null || !pin.fields.offline || pin.fields.approval === '') {
+    return null
+  }
+  const now = Date.now()
+  const confirmed = confirmedAt(pin.appId, pin.fields.approval)
+  return {
+    userId: pin.userId,
+    issuer: pin.issuer,
+    appId: pin.appId,
+    origin: pin.fields.origin,
+    approval: pin.fields.approval,
+    permissions: [...pin.fields.permissions],
+    granted: [...pin.fields.granted],
+    offline: true,
+    session: pin.sessionHash,
+    stop: pin.keys.stop.id,
+    repair: pin.keys.repair,
+    launcher: q.launcher,
+    data: q.data,
+    savedAt: now,
+    confirmedAt: confirmed !== null && confirmed <= now ? confirmed : now,
+    suspect: false,
+  }
+}
+
+function flush(frameId: string): void {
+  const q = queued.get(frameId)
+  if (q === undefined) {
+    return
+  }
+  queued.delete(frameId)
+  const row = recordOf(q)
+  if (row === null) {
+    return
+  }
+  void putRecord(row, q.stillMay)
+}
+
+// Last wins within the interval; the put itself rechecks stillMay inside its transaction.
+export function queueSave(pin: FramePin, launcher: SavedLauncher, data: string, stillMay: () => boolean): void {
+  if (!pin.fields.offline) {
+    return
+  }
+  const known = queued.get(pin.frameId)
+  if (known !== undefined) {
+    known.pin = pin
+    known.launcher = launcher
+    known.data = data
+    known.stillMay = stillMay
+    return
+  }
+  const timer = setTimeout(() => flush(pin.frameId), SAVE_INTERVAL_MS)
+  queued.set(pin.frameId, { pin, launcher, data, stillMay, timer })
+}
+
+export function cancelQueuedSave(frameId: string): void {
+  const q = queued.get(frameId)
+  if (q !== undefined) {
+    clearTimeout(q.timer)
+    queued.delete(frameId)
+  }
+}
