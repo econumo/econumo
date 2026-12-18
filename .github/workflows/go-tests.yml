@@ -3,6 +3,8 @@ name: Go tests
 # Runs on pull requests and on pushes to main, not on other branch pushes, so a
 # commit on a PR branch is tested once. A branch without a PR can be tested by
 # dispatching the workflow from the Actions tab. All jobs run in parallel.
+# docs/apps/ is included because the authserver tests read the reference reset
+# page there.
 on:
     push:
         branches: [main]
@@ -11,6 +13,7 @@ on:
             - "internal/**"
             - "icons/**"
             - "prompts/**"
+            - "docs/apps/**"
             - "go.mod"
             - "go.sum"
             - "Makefile"
@@ -24,6 +27,7 @@ on:
             - "internal/**"
             - "icons/**"
             - "prompts/**"
+            - "docs/apps/**"
             - "go.mod"
             - "go.sum"
             - "Makefile"
