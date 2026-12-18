@@ -145,3 +145,13 @@ across parallel package processes. Filed separately.
   lines for `internal/test/enginecompare` match the old log.
 - The three vitest shards together run all test files (the counts add up to the unsharded run).
 - Timings reported in the PR.
+
+### Result (first PR run)
+
+- Go tests: 10.7 min from creation to completion, queue included (was 37–56 min). Jobs: smoke
+  6.1, engine comparison 4.1, PostgreSQL shards 9.4 / 10.5 / 5.4 / 6.4, upgrade 2.0, Windows
+  1.8 min.
+- Web tests: 3.7 min (was 6–10 min); shards 3.1 / 2.5 / 3.7 min, 151 test files each.
+- The four shards reported the same 133 packages as the old step, with the same 7,982
+  `=== RUN` lines and the same one `--- SKIP`.
+- One `pull_request` run per workflow per push, no `push` run.
