@@ -6,9 +6,10 @@ The transaction preview (the phone sheet that opens on a tap on a transaction
 row, and the desktop dialog) centres the amount in a row with one control
 beside it:
 
-- a hand-entered transaction: the 44 px **Make recurring** button (a two-arrow
-  icon), with a 44 px spacer on the opposite side that keeps the amount
-  optically centred;
+- the 44 px **Make recurring** button (a two-arrow icon), with a 44 px spacer
+  on the opposite side that keeps the amount optically centred. It shows when
+  the caller offers the action, the transaction has no template behind it, no
+  write is waiting for it and the app is online (`showMakeRecurring`);
 - a transaction posted from a template: a 24 px recurring glyph with a 24 px
   spacer;
 - otherwise nothing.
@@ -41,15 +42,33 @@ The hero row steps through four renderings, the first that fits wins
   amount); only its position changes.
 - Without a control, levels 2 and 3 differ from 1 only in size: the spacer is
   absent anyway.
-- The measured element is the hero row's wrapper, whose width is the body's
-  and does not change between levels. Measuring the amount itself would make
-  it wider when it stacks, which `useFitLevel` reads as "the box grew" and
-  restarts the pass: a loop. The overflow check reads the amount span inside
-  the wrapper (`scrollWidth > clientWidth + 1`); the amount is `min-w-0
-  whitespace-nowrap` (until level 3) so a figure too wide shows as overflow
-  instead of widening the row.
-- `contentKey` is the formatted headline plus which control is present, so a
-  different transaction or a control appearing starts a new pass.
+- The measured element is the hero row's wrapper. Today that row is an
+  intrinsically sized flex item of the `items-center` hero column, so it gets
+  `w-full` (and `justify-center` to keep short amounts centred): its width is
+  then the body's and does not change between levels. Measuring the amount
+  itself would make it wider when it stacks, which `useFitLevel` reads as "the
+  box grew" and restarts the pass: a loop.
+- The overflow check (a custom `overflows` for the hook) reads the amount span
+  inside the wrapper: `scrollWidth > clientWidth + 1`. For that to report a
+  figure too wide instead of letting it widen the row, the amount is
+  `min-w-0 max-w-full whitespace-nowrap` at levels 0-2, in the row (where it
+  may shrink as a flex item) and stacked (where `max-w-full` caps it at the
+  wrapper's width; the stacked wrapper is `flex-col items-center`).
+- Level 3 is never measured (the hook stops at the last level), so CSS alone
+  keeps it inside: `whitespace-normal` plus `[overflow-wrap:anywhere]` within
+  `max-w-full`. Amounts are formatted with non-breaking spaces, so only
+  `anywhere` lets them break.
+- `contentKey` is the formatted headline plus which control is rendered
+  (`showMakeRecurring`, `isPostedFromRecurring`): a control appearing or going
+  (going offline, a write settling) changes the width the amount has without
+  resizing the wrapper, so it must start a new pass. Two transactions with the
+  same headline and control lay out the same, so sharing a key is fine.
+- The hook restarts from level 0 only when the wrapper grows by more than
+  24 px (or on new content or a font load). A sheet stacked at 320 px and then
+  widened by less than that stays stacked until reopened; accepted, as for the
+  debt tables.
+- Without a control, level 2 renders like level 1 (there is nothing to move);
+  the extra pass costs one layout and is not special-cased.
 
 Normal amounts at 360 px and wider, and on the desktop dialog, render exactly
 as today (level 0).
@@ -67,15 +86,23 @@ as today (level 0).
 ## Scope
 
 `web/src/features/transactions/ViewTransactionDialog.tsx` only (the recurring
-dialog and budget rows reuse this body, so they get the same behaviour).
+dialog and budget rows reuse this body, so they get the same behaviour). The
+account cards under the hero repeat the amount at `text-sm` beside a
+truncating account name; at 320 px they fit a billions-sized amount, so they
+are not changed here.
 
 ## Tests
 
 - Unit (jsdom has no layout, so widths are stubbed as in
   `useFitLevel.test.tsx`): level 0 renders the row with the spacer and
-  `text-2xl`; an amount that overflows at levels 0 and 1 renders stacked with
-  no spacer, and the Make recurring button still works; the posted-from-template
-  glyph stacks the same way.
-- Browser: 320 px and 360 px with a billions-sized IDR amount and an ordinary
-  one, hand-entered and posted-from-template.
+  `text-2xl`; level 1 keeps the row and spacer at `text-xl`; an amount that
+  overflows at levels 0 and 1 renders stacked with no spacer, and the Make
+  recurring button still works (and stays disabled when `canChange` is false);
+  the posted-from-template glyph stacks the same way; an amount that overflows
+  everywhere ends at level 3 with the break-anywhere class.
+- Browser: 320 px and 360 px, and the desktop dialog, with a billions-sized IDR
+  amount and an ordinary one, with the button and with the template glyph;
+  check from bounding boxes that the amount and the control stay inside the
+  sheet body's padding. An amount long enough to reach level 3 (a long
+  custom currency code) is checked to wrap inside.
 - Regression plan: a line under the transaction preview item.
