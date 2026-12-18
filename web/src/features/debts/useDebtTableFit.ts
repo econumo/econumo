@@ -14,8 +14,12 @@ export const DEBT_FIT_LEVELS = 4
 // fractions of a percent, and a one-decimal short form would make them read the same
 const FIT: Record<DebtFitLevel, 0 | 1 | 2> = { 0: 0, 1: 1, 2: 1, 3: 2 }
 
+// the currency list may not have answered yet: amounts keep two decimals meanwhile,
+// rather than "100" turning into "100.00" when it does
+const UNKNOWN_CURRENCY: CurrencyDto = { id: '', code: '', name: '', symbol: '', fractionDigits: 2 }
+
 export function debtCell(amount: string, currency: CurrencyDto | undefined, level: DebtFitLevel, money: MoneyFormatter): string {
-  return cellMoney(amount, currency, FIT[level], money)
+  return cellMoney(amount, currency ?? UNKNOWN_CURRENCY, FIT[level], money)
 }
 
 export function useDebtTableFit(currency: CurrencyDto | undefined, contentKey: string) {

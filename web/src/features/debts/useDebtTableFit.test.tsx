@@ -30,6 +30,8 @@ it('debtCell keeps a zero-decimal currency whole and rounds to two decimals with
   expect(debtCell('1234', jpy, 0, en)).toBe('1,234')
   expect(debtCell('1234', jpy, 1, en)).toBe('1,234')
   expect(debtCell('12.345', undefined, 0, en)).toBe('12.35')
+  expect(debtCell('100', undefined, 0, en)).toBe('100.00')
+  expect(debtCell('12.5', undefined, 0, en)).toBe('12.50')
 })
 
 it('debtCell never carries the symbol', () => {

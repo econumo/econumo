@@ -276,6 +276,8 @@ it('Loan figures break at the separator', async () => {
   // a part wider than the card breaks rather than paint past it: nowrap would stop that
   expect(figure('Borrowed').className).toContain('[overflow-wrap:anywhere]')
   expect(figure('Borrowed').querySelector('.whitespace-nowrap')).toBeNull()
+  // the line breaks before "·", never after it
+  expect(figure('Borrowed').textContent).toBe('$1,200.00 ·\u00a0Oct\u00a01,\u00a02026')
   expect(figure('Borrowed').className).toContain('min-w-0')
 })
 
