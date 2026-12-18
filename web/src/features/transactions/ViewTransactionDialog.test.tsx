@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { http, HttpResponse } from 'msw'
@@ -57,35 +57,39 @@ const categorylessTx = {
   isInFuture: false,
 } as unknown as ViewTransaction
 
-function renderView(overrides: {
+type ViewOverrides = {
   transaction?: ViewTransaction
   onMakeRecurring?: () => void
   canChange?: boolean
   recurringSchedule?: 'monthly' | 'weekly'
   onOpenRecurring?: () => void
-} = {}) {
+}
+
+function renderView(overrides: ViewOverrides = {}) {
   server.use(...coreHandlers())
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   const onClose = vi.fn()
   const onEdit = vi.fn()
   const onDelete = vi.fn()
   const onMakeRecurring = overrides.onMakeRecurring
-  render(
+  const tree = (props: ViewOverrides) => (
     <QueryClientProvider client={queryClient}>
       <ViewTransactionDialog
-        transaction={overrides.transaction ?? fixtureTransaction}
+        transaction={props.transaction ?? fixtureTransaction}
         onClose={onClose}
         onEdit={onEdit}
         onDelete={onDelete}
-        onMakeRecurring={onMakeRecurring}
-        recurringSchedule={overrides.recurringSchedule}
-        onOpenRecurring={overrides.onOpenRecurring}
-        canChange={overrides.canChange ?? true}
+        onMakeRecurring={props.onMakeRecurring}
+        recurringSchedule={props.recurringSchedule}
+        onOpenRecurring={props.onOpenRecurring}
+        canChange={props.canChange ?? true}
         isShared={false}
       />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   )
-  return { onClose, onEdit, onDelete, onMakeRecurring }
+  const result = render(tree(overrides))
+  const rerenderWith = (next: ViewOverrides) => result.rerender(tree({ ...overrides, ...next }))
+  return { ...result, rerenderWith, onClose, onEdit, onDelete, onMakeRecurring }
 }
 
 beforeEach(() => {
@@ -315,5 +319,165 @@ describe('waiting change', () => {
     await screen.findByRole('button', { name: 'Edit' })
     expect(screen.queryByText('Not saved')).toBeNull()
     expect(screen.getByRole('button', { name: 'Make recurring' })).toBeInTheDocument()
+  })
+})
+
+describe('hero amount fit', () => {
+  // jsdom has no layout: only the amount is modelled. The row is the 288 px body
+  // of a 320 px sheet; beside it the button takes 104 px (44 + spacer 44 + two
+  // 8 px gaps) and the template glyph 64 px (24 + 24 + 16). Stacked, the amount
+  // has the whole row.
+  let wide = 0
+  let mid = 0
+  let small = 0
+  const originals = {
+    clientWidth: Object.getOwnPropertyDescriptor(Element.prototype, 'clientWidth')!,
+    scrollWidth: Object.getOwnPropertyDescriptor(Element.prototype, 'scrollWidth')!,
+  }
+
+  function amountBox(el: Element) {
+    const row = el.closest('[data-testid="tx-hero-amount-row"]')
+    const fit = row?.getAttribute('data-fit')
+    if (!row || fit == null) throw new Error('the amount is not inside a fit row')
+    let available = 288
+    if (Number(fit) < 2) {
+      if (row.querySelector('button[aria-label="Make recurring"]')) available -= 104
+      else if (row.querySelector('[aria-label="Recurring transaction"]')) available -= 64
+    }
+    const intrinsic = el.classList.contains('text-2xl') ? wide : el.classList.contains('text-xl') ? mid : small
+    return { available, intrinsic }
+  }
+
+  beforeEach(() => {
+    wide = 0
+    mid = 0
+    small = 0
+    Object.defineProperty(Element.prototype, 'clientWidth', {
+      configurable: true,
+      get: function (this: Element) {
+        if (this.getAttribute('data-testid') !== 'tx-hero-amount') return originals.clientWidth.get!.call(this)
+        return amountBox(this).available
+      },
+    })
+    Object.defineProperty(Element.prototype, 'scrollWidth', {
+      configurable: true,
+      get: function (this: Element) {
+        if (this.getAttribute('data-testid') !== 'tx-hero-amount') return originals.scrollWidth.get!.call(this)
+        const { available, intrinsic } = amountBox(this)
+        return Math.max(available, intrinsic)
+      },
+    })
+  })
+
+  afterEach(() => {
+    Object.defineProperty(Element.prototype, 'clientWidth', originals.clientWidth)
+    Object.defineProperty(Element.prototype, 'scrollWidth', originals.scrollWidth)
+  })
+
+  const posted = { ...fixtureTransaction, recurringId: 'r1' } as ViewTransaction
+  const row = () => screen.getByTestId('tx-hero-amount-row')
+  const amount = () => screen.getByTestId('tx-hero-amount')
+  const spacers = () => screen.queryAllByTestId('tx-hero-spacer')
+
+  it('keeps the row at text-2xl while the amount fits', async () => {
+    wide = 150
+    renderView({ onMakeRecurring: vi.fn() })
+    const button = await screen.findByRole('button', { name: 'Make recurring' })
+    expect(row()).toHaveAttribute('data-fit', '0')
+    expect(row()).toHaveClass('w-full', 'justify-center', 'gap-2')
+    expect(row()).not.toHaveClass('flex-col')
+    expect(amount()).toHaveClass('text-2xl', 'min-w-0', 'max-w-full', 'whitespace-nowrap')
+    expect(spacers()).toHaveLength(1)
+    expect(amount().compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('steps the font down before stacking', async () => {
+    wide = 250
+    mid = 170
+    renderView({ onMakeRecurring: vi.fn() })
+    await screen.findByRole('button', { name: 'Make recurring' })
+    expect(row()).toHaveAttribute('data-fit', '1')
+    expect(amount()).toHaveClass('text-xl', 'whitespace-nowrap')
+    expect(spacers()).toHaveLength(1)
+    expect(row()).not.toHaveClass('flex-col')
+  })
+
+  it('stacks Make recurring under an amount that does not fit in the row', async () => {
+    wide = 250
+    mid = 220
+    const onMakeRecurring = vi.fn()
+    renderView({ onMakeRecurring })
+    const button = await screen.findByRole('button', { name: 'Make recurring' })
+    expect(row()).toHaveAttribute('data-fit', '2')
+    expect(spacers()).toHaveLength(0)
+    expect(row()).toHaveClass('flex-col', 'gap-1', 'items-center')
+    expect(row()).not.toHaveClass('gap-2')
+    expect(amount()).toHaveClass('text-xl', 'whitespace-nowrap')
+    await userEvent.setup().click(button)
+    expect(onMakeRecurring).toHaveBeenCalled()
+  })
+
+  it('keeps a disabled Make recurring when stacked', async () => {
+    wide = 250
+    mid = 220
+    renderView({ onMakeRecurring: vi.fn(), canChange: false })
+    const button = await screen.findByRole('button', { name: 'Make recurring' })
+    expect(row()).toHaveAttribute('data-fit', '2')
+    expect(button).toBeDisabled()
+  })
+
+  it('keeps the template glyph in the row where the button would stack', async () => {
+    wide = 250
+    mid = 210
+    renderView({ transaction: posted })
+    await screen.findByRole('button', { name: 'Edit' })
+    expect(row()).toHaveAttribute('data-fit', '1')
+    expect(spacers()).toHaveLength(1)
+  })
+
+  it('stacks the template glyph when it does not fit beside it', async () => {
+    wide = 260
+    mid = 240
+    renderView({ transaction: posted })
+    await screen.findByRole('button', { name: 'Edit' })
+    expect(row()).toHaveAttribute('data-fit', '2')
+    expect(spacers()).toHaveLength(0)
+    const glyph = row().querySelector('[aria-label="Recurring transaction"]')
+    expect(glyph).not.toBeNull()
+    expect(glyph!.closest('button')).toBeNull()
+  })
+
+  it('ends at the break-anywhere level when the stacked amount is still too wide', async () => {
+    wide = 400
+    mid = 400
+    renderView({ onMakeRecurring: vi.fn() })
+    await screen.findByRole('button', { name: 'Make recurring' })
+    expect(row()).toHaveAttribute('data-fit', '3')
+    expect(amount()).toHaveClass('text-lg', 'max-w-full', 'whitespace-normal', '[overflow-wrap:anywhere]')
+    expect(amount()).not.toHaveClass('whitespace-nowrap')
+  })
+
+  it('restarts the fit when Make recurring appears or goes', async () => {
+    wide = 300
+    mid = 220
+    const { rerenderWith } = renderView()
+    await screen.findByRole('button', { name: 'Edit' })
+    expect(row()).toHaveAttribute('data-fit', '1')
+    act(() => rerenderWith({ onMakeRecurring: vi.fn() }))
+    expect(screen.getByRole('button', { name: 'Make recurring' })).toBeInTheDocument()
+    expect(row()).toHaveAttribute('data-fit', '2')
+    act(() => rerenderWith({ onMakeRecurring: undefined }))
+    expect(screen.queryByRole('button', { name: 'Make recurring' })).toBeNull()
+    expect(row()).toHaveAttribute('data-fit', '1')
+  })
+
+  it('steps a figure without a control down to the last size without a spacer', async () => {
+    wide = 400
+    mid = 400
+    renderView()
+    await screen.findByRole('button', { name: 'Edit' })
+    expect(row()).toHaveAttribute('data-fit', '3')
+    expect(spacers()).toHaveLength(0)
+    expect(screen.queryByRole('button', { name: 'Make recurring' })).toBeNull()
   })
 })
