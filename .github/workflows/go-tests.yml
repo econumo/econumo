@@ -1,15 +1,11 @@
 name: Go tests
 
-# Guards the Go backend on every push + PR with two tiers:
-#   - smoke:      unit + sqlite + lint + coverage gate (fast, no dependencies)
-#   - regression: the sqlite-vs-PostgreSQL engine comparison against a real
-#                 Postgres service container
+# Runs on pull requests and on pushes to main, not on other branch pushes, so a
+# commit on a PR branch is tested once. A branch without a PR can be tested by
+# dispatching the workflow from the Actions tab. All jobs run in parallel.
 on:
     push:
-        # release/* branches are cut by the publish workflow at already-tested
-        # commits; hotfix changes reach them via pull_request, which still runs.
-        branches-ignore:
-            - "release/**"
+        branches: [main]
         paths:
             - "cmd/**"
             - "internal/**"
@@ -33,6 +29,13 @@ on:
             - "deploy/desktop/**"
             - ".github/workflows/go-tests.yml"
             - ".github/scripts/upload-release-asset*.sh"
+    workflow_dispatch:
+
+# A new run of a PR cancels that PR's previous one; runs on main and dispatched
+# runs each get their own group, so every main commit is tested.
+concurrency:
+    group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
     contents: read
@@ -120,12 +123,9 @@ jobs:
                   path: coverage.html
                   if-no-files-found: ignore
 
-    # REGRESSION: the sqlite-vs-PostgreSQL engine comparison against a real
-    # Postgres. Runs after smoke passes (smoke is the cheaper gate).
-    regression:
-        name: Regression (sqlite vs PostgreSQL)
+    engines:
+        name: Engine comparison (sqlite vs PostgreSQL)
         runs-on: ubuntu-latest
-        needs: smoke
         env:
             CGO_ENABLED: "0"
             # See smoke job: keep the toolchain locked to the SDK setup-go installs.
@@ -151,17 +151,92 @@ jobs:
               with:
                   go-version-file: go.mod
                   cache-dependency-path: go.sum
+            # The database is thrown away with the job; these settings cost the
+            # per-test schema setup most of its time and reload without a restart.
+            - name: Turn off PostgreSQL durability (throwaway database)
+              run: |
+                  docker exec ${{ job.services.postgres.id }} psql -U econumo -d econumo_test -v ON_ERROR_STOP=1 \
+                      -c "ALTER SYSTEM SET fsync = off" \
+                      -c "ALTER SYSTEM SET synchronous_commit = off" \
+                      -c "ALTER SYSTEM SET full_page_writes = off" \
+                      -c "SELECT pg_reload_conf()"
+                  # pg_reload_conf only signals the reload; wait until a new session sees it.
+                  for try in 1 2 3 4 5 6 7 8 9 10; do
+                      got=$(docker exec ${{ job.services.postgres.id }} psql -U econumo -d econumo_test -tAc \
+                          "SELECT current_setting('fsync') || current_setting('synchronous_commit') || current_setting('full_page_writes')") || true
+                      if [ "$got" = "offoffoff" ]; then
+                          exit 0
+                      fi
+                      echo "try $try: settings are '$got', waiting"
+                      sleep 1
+                  done
+                  echo "PostgreSQL durability settings did not take effect" >&2
+                  exit 1
             # The Postgres service container already provisions econumo_test, so call
-            # the engine suites directly (skip pg-ensure, which expects compose).
+            # the suite directly (skip pg-ensure, which expects compose).
             - name: Engine-comparison suite
-              run: make test-engines
-            # Run the whole repo/unit suite a second time against PostgreSQL so the
-            # pgsql adapters + generated pgsql queries are exercised, not just the
-            # sqlite-vs-pgsql parity catalogue.
-            - name: Repo suite on PostgreSQL
               env:
                   GOFLAGS: -v
-              run: make test-repo-pgsql
+              run: make test-engines
+
+    # The whole repo/unit suite a second time, against PostgreSQL, so the pgsql
+    # adapters and generated pgsql queries are exercised, not just the parity
+    # catalogue. Split into shards that run in parallel.
+    repo-pgsql:
+        name: Repo suite on PostgreSQL (${{ matrix.shard }}/4)
+        runs-on: ubuntu-latest
+        strategy:
+            fail-fast: false
+            matrix:
+                shard: [1, 2, 3, 4]
+        env:
+            CGO_ENABLED: "0"
+            # See smoke job: keep the toolchain locked to the SDK setup-go installs.
+            GOTOOLCHAIN: local
+            DATABASE_TEST_PGSQL_URL: postgres://econumo:econumo@localhost:5432/econumo_test?sslmode=disable
+        services:
+            postgres:
+                image: postgres:17-alpine
+                env:
+                    POSTGRES_USER: econumo
+                    POSTGRES_PASSWORD: econumo
+                    POSTGRES_DB: econumo_test
+                ports:
+                    - 5432:5432
+                options: >-
+                    --health-cmd "pg_isready -U econumo"
+                    --health-interval 5s
+                    --health-timeout 5s
+                    --health-retries 10
+        steps:
+            - uses: actions/checkout@v7
+            - uses: actions/setup-go@v7
+              with:
+                  go-version-file: go.mod
+                  cache-dependency-path: go.sum
+            # See the engines job.
+            - name: Turn off PostgreSQL durability (throwaway database)
+              run: |
+                  docker exec ${{ job.services.postgres.id }} psql -U econumo -d econumo_test -v ON_ERROR_STOP=1 \
+                      -c "ALTER SYSTEM SET fsync = off" \
+                      -c "ALTER SYSTEM SET synchronous_commit = off" \
+                      -c "ALTER SYSTEM SET full_page_writes = off" \
+                      -c "SELECT pg_reload_conf()"
+                  for try in 1 2 3 4 5 6 7 8 9 10; do
+                      got=$(docker exec ${{ job.services.postgres.id }} psql -U econumo -d econumo_test -tAc \
+                          "SELECT current_setting('fsync') || current_setting('synchronous_commit') || current_setting('full_page_writes')") || true
+                      if [ "$got" = "offoffoff" ]; then
+                          exit 0
+                      fi
+                      echo "try $try: settings are '$got', waiting"
+                      sleep 1
+                  done
+                  echo "PostgreSQL durability settings did not take effect" >&2
+                  exit 1
+            - name: Repo suite on PostgreSQL (shard ${{ matrix.shard }}/4)
+              env:
+                  GOFLAGS: -v
+              run: make test-repo-pgsql PG_SHARD=${{ matrix.shard }}/4
 
     # UPGRADE: upgrades databases written by the published release binaries
     # (the newest patch of every minor line, found from the tags) to this
@@ -171,7 +246,6 @@ jobs:
     upgrade:
         name: Upgrade from published releases
         runs-on: ubuntu-latest
-        needs: smoke
         timeout-minutes: 40
         env:
             CGO_ENABLED: "0"
