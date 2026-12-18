@@ -63,8 +63,8 @@ export interface SavedFrame {
   withdraw(): Promise<void>
   noteCode(approval: string, attempt: CodeAttempt): Promise<'post' | 'refuse'>
   codeStillValid(approval: string): boolean
-  // The stop key id a launcher text is bound to: the current one while it still carries this
-  // frame's own grant (after its own withdrawal or materialization), else the pin's.
+  // The stop key id a launcher text is bound to: the one this frame wrote itself while it is
+  // still current (its withdrawal, its materialization), else the pin's.
   launcherStopId(): string | null
   noteCodePosted(approval: string, receivedAt: number): void
   noteAnswer(answer: ListAnswer): void
@@ -146,6 +146,8 @@ export function createSavedFrame(pin: FramePin | null, opts: SavedFrameOptions):
   const recordKey: RecordKey | null = pin === null ? null : { userId: pin.userId, issuer: pin.issuer, appId }
   let mounted = true
   let keys = pin?.keys ?? null
+  // The stop key this frame wrote itself (its withdrawal, its first code's materialization).
+  let ownStop: string | null = null
   let approval = pin?.fields.approval ?? ''
   let pending: string | null = null
   let lock: HeldLock | null = null
@@ -426,6 +428,9 @@ export function createSavedFrame(pin: FramePin | null, opts: SavedFrameOptions):
       const stop = readStop(appId)
       if (stop !== null && accessOf(stop) === access) {
         await withdrawStop(appId, pin.frameId, { token: pin.token, epoch: authorityEpoch(appId), check: () => mounted })
+        if (exemptFrame(appId) === pin.frameId) {
+          ownStop = readStop(appId)?.id ?? ownStop
+        }
       }
       await deleteRecordIf(recordKey, (r) => r.approval === approval && r.origin === pin.fields.origin)
     },
@@ -452,6 +457,10 @@ export function createSavedFrame(pin: FramePin | null, opts: SavedFrameOptions):
         if (moved === 'refused') {
           return 'refuse'
         }
+        const written = readStop(appId)
+        if (written !== null && grantOf(written) === grantOf({ ...pin.fields, approval: named })) {
+          ownStop = written.id
+        }
         if (moved === 'unavailable') {
           keys = null
           retireWriter()
@@ -465,9 +474,7 @@ export function createSavedFrame(pin: FramePin | null, opts: SavedFrameOptions):
       if (keys === null) {
         return null
       }
-      const own = effective()
-      const stop = readStop(appId)
-      return own !== null && stop !== null && grantOf(stop) === grantOf(own) ? stop.id : keys.stop.id
+      return ownStop !== null && readStop(appId)?.id === ownStop ? ownStop : keys.stop.id
     },
 
     codeStillValid(named) {
