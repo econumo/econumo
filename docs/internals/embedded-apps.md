@@ -620,7 +620,7 @@ a fresh answer establishes.
   write waits for that answer (at most 1.5 s), still one entry per frame; the record is built
   after the wait, with the confirmation that answer renewed. The app posts a string once. `queueSave` writes at
   most once a second per frame, the last string wins; a drop cancels what is queued; `putRecord`
-  checks again inside its transaction.
+  checks again inside its transaction, and a refused write is tried once more after the wait.
 - Withdrawal: the controller passes `save(null)` from any frame that ever posted a code,
   online or offline. `canWithdraw` needs the session and a stop key that is absent or of the
   frame's access; `withdrawStop` registers the frame's exemption with a new id, removes the

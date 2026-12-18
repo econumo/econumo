@@ -58,10 +58,19 @@ async function flush(q: Queued): Promise<void> {
     return
   }
   queued.delete(q.pin.frameId)
-  const row = recordOf(q)
-  if (row !== null) {
-    await putRecord(row, q.stillMay)
+  if ((await put(q)) !== 'refused') {
+    return
   }
+  // An answer may have landed during the write. One more try; any other reason refuses it again.
+  await q.settled()
+  if (!queued.has(q.pin.frameId)) {
+    await put(q)
+  }
+}
+
+async function put(q: Queued): Promise<Awaited<ReturnType<typeof putRecord>>> {
+  const row = recordOf(q)
+  return row === null ? 'unavailable' : putRecord(row, q.stillMay)
 }
 
 // Last wins within the interval. The put waits for `settled`, then rechecks stillMay inside its

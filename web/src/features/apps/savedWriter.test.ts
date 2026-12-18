@@ -217,7 +217,7 @@ test('stillMay false inside a delayed transaction (the frame disposed, or a drop
   held = false
   await new Promise((r) => setTimeout(r, 200))
   db.close()
-  expect(calls).toEqual([false])
+  expect(new Set(calls)).toEqual(new Set([false]))
   expect(await read('a')).toBeNull()
 })
 

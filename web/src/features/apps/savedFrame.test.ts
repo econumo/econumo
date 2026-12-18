@@ -419,6 +419,18 @@ describe('saving', () => {
     await vi.waitFor(async () => expect(await row()).toMatchObject({ data: 'queued' }), { timeout: 2000 })
   })
 
+  test('a newer answer that lands while the write waits for the store: the string is stored once it settles', async () => {
+    const m = await writer()
+    const releaseStore = await holdStore()
+    m.frame.save('writing')
+    await vi.waitFor(() => expect(putRecord).toHaveBeenCalledTimes(1), { timeout: SAVE_INTERVAL_MS + 1000 })
+    const publish = await pendingAnswer([APP])
+    releaseStore()
+    await wait(50)
+    await publish()
+    await vi.waitFor(async () => expect(await row()).toMatchObject({ data: 'writing' }), { timeout: 2000 })
+  })
+
   test('a save that arrives while the answer that loses the approval is pending is never stored', async () => {
     const m = await writer()
     const publish = await pendingAnswer([{ ...APP, isApproved: false, approval: '' }])
