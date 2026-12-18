@@ -17,6 +17,7 @@ on:
             - "deploy/desktop/**"
             - ".github/workflows/go-tests.yml"
             - ".github/scripts/upload-release-asset*.sh"
+            - ".github/scripts/pg-durability-off.sh"
     pull_request:
         paths:
             - "cmd/**"
@@ -29,6 +30,7 @@ on:
             - "deploy/desktop/**"
             - ".github/workflows/go-tests.yml"
             - ".github/scripts/upload-release-asset*.sh"
+            - ".github/scripts/pg-durability-off.sh"
     workflow_dispatch:
 
 # A new run of a PR cancels that PR's previous one; runs on main and dispatched
@@ -151,27 +153,8 @@ jobs:
               with:
                   go-version-file: go.mod
                   cache-dependency-path: go.sum
-            # The database is thrown away with the job; these settings cost the
-            # per-test schema setup most of its time and reload without a restart.
             - name: Turn off PostgreSQL durability (throwaway database)
-              run: |
-                  docker exec ${{ job.services.postgres.id }} psql -U econumo -d econumo_test -v ON_ERROR_STOP=1 \
-                      -c "ALTER SYSTEM SET fsync = off" \
-                      -c "ALTER SYSTEM SET synchronous_commit = off" \
-                      -c "ALTER SYSTEM SET full_page_writes = off" \
-                      -c "SELECT pg_reload_conf()"
-                  # pg_reload_conf only signals the reload; wait until a new session sees it.
-                  for try in 1 2 3 4 5 6 7 8 9 10; do
-                      got=$(docker exec ${{ job.services.postgres.id }} psql -U econumo -d econumo_test -tAc \
-                          "SELECT current_setting('fsync') || current_setting('synchronous_commit') || current_setting('full_page_writes')") || true
-                      if [ "$got" = "offoffoff" ]; then
-                          exit 0
-                      fi
-                      echo "try $try: settings are '$got', waiting"
-                      sleep 1
-                  done
-                  echo "PostgreSQL durability settings did not take effect" >&2
-                  exit 1
+              run: sh .github/scripts/pg-durability-off.sh ${{ job.services.postgres.id }}
             # The Postgres service container already provisions econumo_test, so call
             # the suite directly (skip pg-ensure, which expects compose).
             - name: Engine-comparison suite
@@ -214,25 +197,8 @@ jobs:
               with:
                   go-version-file: go.mod
                   cache-dependency-path: go.sum
-            # See the engines job.
             - name: Turn off PostgreSQL durability (throwaway database)
-              run: |
-                  docker exec ${{ job.services.postgres.id }} psql -U econumo -d econumo_test -v ON_ERROR_STOP=1 \
-                      -c "ALTER SYSTEM SET fsync = off" \
-                      -c "ALTER SYSTEM SET synchronous_commit = off" \
-                      -c "ALTER SYSTEM SET full_page_writes = off" \
-                      -c "SELECT pg_reload_conf()"
-                  for try in 1 2 3 4 5 6 7 8 9 10; do
-                      got=$(docker exec ${{ job.services.postgres.id }} psql -U econumo -d econumo_test -tAc \
-                          "SELECT current_setting('fsync') || current_setting('synchronous_commit') || current_setting('full_page_writes')") || true
-                      if [ "$got" = "offoffoff" ]; then
-                          exit 0
-                      fi
-                      echo "try $try: settings are '$got', waiting"
-                      sleep 1
-                  done
-                  echo "PostgreSQL durability settings did not take effect" >&2
-                  exit 1
+              run: sh .github/scripts/pg-durability-off.sh ${{ job.services.postgres.id }}
             - name: Repo suite on PostgreSQL (shard ${{ matrix.shard }}/4)
               env:
                   GOFLAGS: -v
