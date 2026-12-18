@@ -4,14 +4,11 @@ package user_test
 
 import (
 	"context"
-	"fmt"
-	"os"
 	"testing"
 	"time"
 
 	"github.com/econumo/econumo/internal/infra/clock"
 	"github.com/econumo/econumo/internal/infra/storage/backend"
-	"github.com/econumo/econumo/internal/infra/storage/pgsql"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/server"
 	"github.com/econumo/econumo/internal/shared/vo"
@@ -44,19 +41,7 @@ func TestUpdateName_ClearActiveBudgetBetweenTheReadAndTheSaveStaysCleared(t *tes
 		t.Fatalf("UpdateBudget: %v", err)
 	}
 
-	var schema string
-	if err := db.Raw.QueryRowContext(ctx, "SELECT current_schema()").Scan(&schema); err != nil {
-		t.Fatalf("read current_schema: %v", err)
-	}
-	raw2, err := pgsql.OpenDB(os.Getenv(dbtest.PgsqlURLEnv))
-	if err != nil {
-		t.Fatalf("open second pool: %v", err)
-	}
-	t.Cleanup(func() { _ = raw2.Close() })
-	raw2.SetMaxOpenConns(1)
-	if _, err := raw2.ExecContext(ctx, fmt.Sprintf(`SET search_path TO %q`, schema)); err != nil {
-		t.Fatalf("set search_path on the second pool: %v", err)
-	}
+	raw2 := db.OpenPool(t)
 	tx2 := backend.NewTxManager(raw2)
 	lookup2 := server.NewBudgetUserLookup(userrepo.NewRepo(db.Engine, tx2), clock.New())
 

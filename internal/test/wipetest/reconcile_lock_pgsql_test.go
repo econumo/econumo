@@ -6,8 +6,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -15,7 +13,6 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/econumo/econumo/internal/infra/storage/backend"
-	"github.com/econumo/econumo/internal/infra/storage/pgsql"
 	"github.com/econumo/econumo/internal/infra/telegram"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/notification"
@@ -114,23 +111,11 @@ func (r *lockRig) reconcileIn(ctx context.Context, d time.Duration, svc *notific
 	return out
 }
 
-// pool opens one more connection to the rig's schema.
+// pool opens one more connection to the rig's database.
 func (r *lockRig) pool(t *testing.T) (*sql.DB, int) {
 	t.Helper()
 	ctx := context.Background()
-	var schema string
-	if err := r.monitor.QueryRowContext(ctx, "SELECT current_schema()").Scan(&schema); err != nil {
-		t.Fatal(err)
-	}
-	raw, err := pgsql.OpenDB(os.Getenv("DATABASE_TEST_PGSQL_URL"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = raw.Close() })
-	raw.SetMaxOpenConns(1)
-	if _, err := raw.ExecContext(ctx, fmt.Sprintf(`SET search_path TO %q`, schema)); err != nil {
-		t.Fatal(err)
-	}
+	raw := r.db.OpenPool(t)
 	var pid int
 	if err := raw.QueryRowContext(ctx, "SELECT pg_backend_pid()").Scan(&pid); err != nil {
 		t.Fatal(err)

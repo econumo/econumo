@@ -4,13 +4,10 @@ package user_test
 
 import (
 	"context"
-	"fmt"
-	"os"
 	"testing"
 	"time"
 
 	"github.com/econumo/econumo/internal/infra/storage/backend"
-	"github.com/econumo/econumo/internal/infra/storage/pgsql"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/vo"
 	"github.com/econumo/econumo/internal/test/dbtest"
@@ -43,7 +40,7 @@ func (h *hookedVerifications) GetByUser(ctx context.Context, userID vo.Id) (*mod
 // suite pins its test database to one, where the resend nests inside the
 // confirmation's own transaction and neither the lock nor its absence changes
 // the interleaving. So this opens a SECOND pool against the same Postgres
-// schema and runs the real ResendVerificationCode on it while the confirmation
+// database and runs the real ResendVerificationCode on it while the confirmation
 // holds its row read: with the user row lock the resend waits and re-issues
 // after the confirmation committed; without it, it commits inside the window
 // and the confirmation's sweep takes the fresh code with it.
@@ -78,21 +75,9 @@ func TestConfirmEmail_ResendDuringTheConfirmKeepsTheFreshCode(t *testing.T) {
 		t.Fatalf("GetByEmail: %v", err)
 	}
 
-	// The second pool: same schema, its own connection, so its transaction can
+	// The second pool: same database, its own connection, so its transaction can
 	// be in flight while the confirmation holds its read.
-	var schema string
-	if err := db.Raw.QueryRowContext(ctx, "SELECT current_schema()").Scan(&schema); err != nil {
-		t.Fatalf("read current_schema: %v", err)
-	}
-	raw2, err := pgsql.OpenDB(os.Getenv(dbtest.PgsqlURLEnv))
-	if err != nil {
-		t.Fatalf("open second pool: %v", err)
-	}
-	t.Cleanup(func() { _ = raw2.Close() })
-	raw2.SetMaxOpenConns(1)
-	if _, err := raw2.ExecContext(ctx, fmt.Sprintf(`SET search_path TO %q`, schema)); err != nil {
-		t.Fatalf("set search_path on the second pool: %v", err)
-	}
+	raw2 := db.OpenPool(t)
 	db2 := &dbtest.DB{Raw: raw2, TX: backend.NewTxManager(raw2), Engine: db.Engine}
 	resendMail := &captureMailer{}
 	svc2, clk2 := newVerifySvcStore(t, db2, resendMail, userrepo.NewEmailVerificationRepo(db2.Engine, db2.TX), true)

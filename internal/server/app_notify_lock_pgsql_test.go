@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -18,7 +17,6 @@ import (
 	appauthserver "github.com/econumo/econumo/internal/authserver"
 	"github.com/econumo/econumo/internal/config"
 	"github.com/econumo/econumo/internal/infra/storage/backend"
-	"github.com/econumo/econumo/internal/infra/storage/pgsql"
 	"github.com/econumo/econumo/internal/infra/telegram"
 	"github.com/econumo/econumo/internal/model"
 	appnotification "github.com/econumo/econumo/internal/notification"
@@ -44,23 +42,7 @@ func TestUninstallWaitsForTheUserRowThenLeavesNothing(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	var schema string
-	if err := db.Raw.QueryRowContext(ctx, "SELECT current_schema()").Scan(&schema); err != nil {
-		t.Fatal(err)
-	}
-	open := func() *sql.DB {
-		raw, err := pgsql.OpenDB(os.Getenv(dbtest.PgsqlURLEnv))
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = raw.Close() })
-		raw.SetMaxOpenConns(1)
-		if _, err := raw.ExecContext(ctx, fmt.Sprintf(`SET search_path TO %q`, schema)); err != nil {
-			t.Fatal(err)
-		}
-		return raw
-	}
-	sender, monitor := open(), open()
+	sender, monitor := db.OpenPool(t), db.OpenPool(t)
 	db.Raw.SetMaxOpenConns(4)
 
 	r := newAppRig(t, db)
@@ -377,31 +359,14 @@ func newNotifyRaceRig(t *testing.T) *notifyRaceRig {
 		t.Skipf("row locks need real connections; engine is %q (run with DBTEST_ENGINE=pgsql)", db.Engine)
 	}
 	db.Raw.SetMaxOpenConns(4)
-	ctx := context.Background()
-	var schema string
-	if err := db.Raw.QueryRowContext(ctx, "SELECT current_schema()").Scan(&schema); err != nil {
-		t.Fatal(err)
-	}
-	open := func() *sql.DB {
-		raw, err := pgsql.OpenDB(os.Getenv(dbtest.PgsqlURLEnv))
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = raw.Close() })
-		raw.SetMaxOpenConns(1)
-		if _, err := raw.ExecContext(ctx, fmt.Sprintf(`SET search_path TO %q`, schema)); err != nil {
-			t.Fatal(err)
-		}
-		return raw
-	}
-	r := &notifyRaceRig{notifyRig: newNotifyRigOn(t, db), monitor: open()}
+	r := &notifyRaceRig{notifyRig: newNotifyRigOn(t, db), monitor: db.OpenPool(t)}
 	r.session, r.email, r.user = r.userWithEmail(t)
 	r.sessID = r.principal(t, r.session).TokenID
 	r.connectTelegram(t, r.user, "4242")
 	r.token = r.grant(t, r.session, r.notes, rigNotes)
 	p := r.principal(t, r.token)
 	r.tokenID, r.grantID = p.TokenID, *p.GrantID
-	r.one, r.two = r.side(t, open()), r.side(t, open())
+	r.one, r.two = r.side(t, db.OpenPool(t)), r.side(t, db.OpenPool(t))
 	return r
 }
 

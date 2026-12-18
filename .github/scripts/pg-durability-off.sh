@@ -1,6 +1,6 @@
 #!/bin/sh
 # Turns off durability on a throwaway CI PostgreSQL service container. These
-# settings cost the per-test schema setup most of its time and reload without a
+# settings cost the per-test database setup most of its time and reload without a
 # restart. Usage: pg-durability-off.sh <container-id>
 set -eu
 

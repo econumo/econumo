@@ -10,14 +10,11 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/econumo/econumo/internal/infra/storage/pgsql"
 	"github.com/econumo/econumo/internal/server"
-	"github.com/econumo/econumo/internal/test/dbtest"
 	"github.com/econumo/econumo/internal/test/fixture"
 	appuser "github.com/econumo/econumo/internal/user"
 )
@@ -67,24 +64,8 @@ func TestOnboardingConcurrentTabs_SaveAccounts(t *testing.T) {
 		t.Skipf("the race needs two real connections; engine is %q (run with DBTEST_ENGINE=pgsql)", e.db.Engine)
 	}
 	ctx := context.Background()
-	var schema string
-	if err := e.db.Raw.QueryRowContext(ctx, "SELECT current_schema()").Scan(&schema); err != nil {
-		t.Fatalf("read current_schema: %v", err)
-	}
-	open := func() *sql.DB {
-		raw, err := pgsql.OpenDB(os.Getenv(dbtest.PgsqlURLEnv))
-		if err != nil {
-			t.Fatalf("open pool: %v", err)
-		}
-		t.Cleanup(func() { _ = raw.Close() })
-		raw.SetMaxOpenConns(1)
-		if _, err := raw.ExecContext(ctx, fmt.Sprintf(`SET search_path TO %q`, schema)); err != nil {
-			t.Fatalf("set search_path: %v", err)
-		}
-		return raw
-	}
-	raw2 := open()
-	holder, monitor := open(), open()
+	raw2 := e.db.OpenPool(t)
+	holder, monitor := e.db.OpenPool(t), e.db.OpenPool(t)
 	seams := server.Seams{
 		Clock:   stepClock{t: stepNow},
 		Avatars: appuser.FixedAvatarPicker(appuser.DefaultAvatar),

@@ -4,15 +4,12 @@ package payee_test
 
 import (
 	"context"
-	"fmt"
-	"os"
 	"testing"
 	"time"
 
 	connectionrepo "github.com/econumo/econumo/internal/connection/repo"
 	"github.com/econumo/econumo/internal/infra/clock"
 	"github.com/econumo/econumo/internal/infra/storage/backend"
-	"github.com/econumo/econumo/internal/infra/storage/pgsql"
 	"github.com/econumo/econumo/internal/model"
 	apppayee "github.com/econumo/econumo/internal/payee"
 	payeerepo "github.com/econumo/econumo/internal/payee/repo"
@@ -56,19 +53,7 @@ func TestCreatePayee_ConcurrentSameNameLeavesOnePayee(t *testing.T) {
 	owner := vo.NewId()
 	fixture.New(t, db).User(fixture.User{ID: owner.String(), Name: "Owner"})
 
-	var schema string
-	if err := db.Raw.QueryRowContext(ctx, "SELECT current_schema()").Scan(&schema); err != nil {
-		t.Fatalf("read current_schema: %v", err)
-	}
-	raw2, err := pgsql.OpenDB(os.Getenv(dbtest.PgsqlURLEnv))
-	if err != nil {
-		t.Fatalf("open second pool: %v", err)
-	}
-	t.Cleanup(func() { _ = raw2.Close() })
-	raw2.SetMaxOpenConns(1)
-	if _, err := raw2.ExecContext(ctx, fmt.Sprintf(`SET search_path TO %q`, schema)); err != nil {
-		t.Fatalf("set search_path on the second pool: %v", err)
-	}
+	raw2 := db.OpenPool(t)
 	db2 := &dbtest.DB{Raw: raw2, TX: backend.NewTxManager(raw2), Engine: db.Engine}
 	svc2 := newPayeeService(db2, payeerepo.NewRepo(db2.Engine, db2.TX))
 

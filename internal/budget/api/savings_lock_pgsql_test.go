@@ -6,8 +6,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
-	"os"
 	"sync"
 	"testing"
 	"time"
@@ -20,7 +18,6 @@ import (
 	domcurrency "github.com/econumo/econumo/internal/currency"
 	currencyrepo "github.com/econumo/econumo/internal/currency/repo"
 	"github.com/econumo/econumo/internal/infra/storage/backend"
-	"github.com/econumo/econumo/internal/infra/storage/pgsql"
 	"github.com/econumo/econumo/internal/model"
 	payeerepo "github.com/econumo/econumo/internal/payee/repo"
 	"github.com/econumo/econumo/internal/server"
@@ -93,7 +90,7 @@ func newBudgetServiceOn(tdb *dbtest.DB, repo *hookedBudgetRepo) *appbudget.Servi
 	)
 }
 
-// savingsLockRig is two services on two real connections to one schema, plus
+// savingsLockRig is two services on two real connections to one database, plus
 // a third connection that only watches pg_stat_activity. A single pool would
 // serialize the transactions and hide the race.
 type savingsLockRig struct {
@@ -112,26 +109,10 @@ func newSavingsLockRig(t *testing.T) *savingsLockRig {
 		t.Skipf("the race needs two real connections; engine is %q (run with DBTEST_ENGINE=pgsql)", db.Engine)
 	}
 	ctx := context.Background()
-	var schema string
-	if err := db.Raw.QueryRowContext(ctx, "SELECT current_schema()").Scan(&schema); err != nil {
-		t.Fatalf("read current_schema: %v", err)
-	}
-	open := func() *sql.DB {
-		raw, err := pgsql.OpenDB(os.Getenv(dbtest.PgsqlURLEnv))
-		if err != nil {
-			t.Fatalf("open pool: %v", err)
-		}
-		t.Cleanup(func() { _ = raw.Close() })
-		raw.SetMaxOpenConns(1)
-		if _, err := raw.ExecContext(ctx, fmt.Sprintf(`SET search_path TO %q`, schema)); err != nil {
-			t.Fatalf("set search_path: %v", err)
-		}
-		return raw
-	}
-	raw2 := open()
+	raw2 := db.OpenPool(t)
 	r := &savingsLockRig{
 		db1: db, db2: &dbtest.DB{Raw: raw2, TX: backend.NewTxManager(raw2), Engine: db.Engine},
-		monitor: open(), repo1: &hookedBudgetRepo{}, repo2: &hookedBudgetRepo{},
+		monitor: db.OpenPool(t), repo1: &hookedBudgetRepo{}, repo2: &hookedBudgetRepo{},
 		userID: vo.MustParseId(seedUserID), budgetID: vo.MustParseId(budgetID1),
 	}
 	r.svc1 = newBudgetServiceOn(r.db1, r.repo1)
@@ -161,7 +142,7 @@ func newSavingsLockRig(t *testing.T) *savingsLockRig {
 
 // gate is a one-shot release. It is also closed at cleanup, so a failed
 // assertion never leaves a paused transaction holding its pool's only
-// connection while the schema drop waits on it.
+// connection while the database drop waits on it.
 func gate(t *testing.T) (wait <-chan struct{}, unblock func()) {
 	ch := make(chan struct{})
 	var once sync.Once

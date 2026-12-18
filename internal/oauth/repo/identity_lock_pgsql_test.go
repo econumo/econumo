@@ -5,15 +5,12 @@ package repo
 import (
 	"context"
 	"errors"
-	"fmt"
-	"os"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/econumo/econumo/internal/infra/storage/backend"
-	"github.com/econumo/econumo/internal/infra/storage/pgsql"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/vo"
 	"github.com/econumo/econumo/internal/test/dbtest"
@@ -38,24 +35,12 @@ func TestIdentityRepo_WipeReadLocksTheRowAgainstATokenUpdate(t *testing.T) {
 		t.Fatalf("insert %d %v", n, err)
 	}
 
-	var schema string
-	if err := db.Raw.QueryRowContext(ctx, "SELECT current_schema()").Scan(&schema); err != nil {
-		t.Fatal(err)
-	}
-	raw2, err := pgsql.OpenDB(os.Getenv(dbtest.PgsqlURLEnv))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = raw2.Close() })
-	raw2.SetMaxOpenConns(1)
-	if _, err := raw2.ExecContext(ctx, fmt.Sprintf(`SET search_path TO %q`, schema)); err != nil {
-		t.Fatal(err)
-	}
+	raw2 := db.OpenPool(t)
 	tx2 := backend.NewTxManager(raw2)
 	r2 := NewIdentityRepo(db.Engine, tx2)
 
 	var updateErr error
-	err = db.TX.WithTx(ctx, func(ctx context.Context) error {
+	err := db.TX.WithTx(ctx, func(ctx context.Context) error {
 		if _, err := r.GetRefreshToken(ctx, uid, model.OAuthProviderApple); err != nil {
 			return err
 		}

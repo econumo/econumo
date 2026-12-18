@@ -4,8 +4,6 @@ package oauth_test
 
 import (
 	"context"
-	"fmt"
-	"os"
 	"testing"
 	"time"
 
@@ -14,7 +12,6 @@ import (
 	"github.com/econumo/econumo/internal/infra/clock"
 	"github.com/econumo/econumo/internal/infra/oidc"
 	"github.com/econumo/econumo/internal/infra/storage/backend"
-	"github.com/econumo/econumo/internal/infra/storage/pgsql"
 	"github.com/econumo/econumo/internal/model"
 	appoauth "github.com/econumo/econumo/internal/oauth"
 	oauthrepo "github.com/econumo/econumo/internal/oauth/repo"
@@ -67,7 +64,7 @@ func (r *hookedReclaimer) ReclaimAccount(ctx context.Context, userID vo.Id, prov
 // transaction is still open, so an unlocked insert passes the fence, lands
 // behind the reclaim's identity sweep, and leaves the recovered account with a
 // sign-in method its owner just revoked. The user row lock is what orders the
-// two. Two real connections are required — one schema, two pools — because a
+// two. Two real connections are required — one database, two pools — because a
 // single pool serializes the transactions regardless.
 func TestCompleteLink_InsertCannotLandInsideAnOpenReclaim(t *testing.T) {
 	db := dbtest.New(t)
@@ -77,21 +74,9 @@ func TestCompleteLink_InsertCannotLandInsideAnOpenReclaim(t *testing.T) {
 	ctx := context.Background()
 	const email = "reclaim-race@econumo.test"
 
-	// The second pool: same schema, its own connection, so its reset can be in
+	// The second pool: same database, its own connection, so its reset can be in
 	// flight while the redemption runs on the first.
-	var schema string
-	if err := db.Raw.QueryRowContext(ctx, "SELECT current_schema()").Scan(&schema); err != nil {
-		t.Fatalf("read current_schema: %v", err)
-	}
-	raw2, err := pgsql.OpenDB(os.Getenv(dbtest.PgsqlURLEnv))
-	if err != nil {
-		t.Fatalf("open second pool: %v", err)
-	}
-	t.Cleanup(func() { _ = raw2.Close() })
-	raw2.SetMaxOpenConns(1)
-	if _, err := raw2.ExecContext(ctx, fmt.Sprintf(`SET search_path TO %q`, schema)); err != nil {
-		t.Fatalf("set search_path on the second pool: %v", err)
-	}
+	raw2 := db.OpenPool(t)
 	db2 := &dbtest.DB{Raw: raw2, TX: backend.NewTxManager(raw2), Engine: db.Engine}
 
 	// Pool 2 runs the owner's password reset, with the real oauth reclaim

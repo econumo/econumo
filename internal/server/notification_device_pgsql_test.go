@@ -8,13 +8,10 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"database/sql"
-	"fmt"
-	"os"
 	"testing"
 	"time"
 
 	"github.com/econumo/econumo/internal/infra/storage/backend"
-	"github.com/econumo/econumo/internal/infra/storage/pgsql"
 	"github.com/econumo/econumo/internal/infra/webpush"
 	"github.com/econumo/econumo/internal/model"
 	appnotification "github.com/econumo/econumo/internal/notification"
@@ -120,23 +117,7 @@ func newDeviceLockRig(t *testing.T) *deviceLockRig {
 		t.Skipf("the race needs two real connections; engine is %q (run with DBTEST_ENGINE=pgsql)", db.Engine)
 	}
 	ctx := context.Background()
-	var schema string
-	if err := db.Raw.QueryRowContext(ctx, "SELECT current_schema()").Scan(&schema); err != nil {
-		t.Fatalf("read current_schema: %v", err)
-	}
-	open := func() *sql.DB {
-		raw, err := pgsql.OpenDB(os.Getenv(dbtest.PgsqlURLEnv))
-		if err != nil {
-			t.Fatalf("open pool: %v", err)
-		}
-		t.Cleanup(func() { _ = raw.Close() })
-		raw.SetMaxOpenConns(1)
-		if _, err := raw.ExecContext(ctx, fmt.Sprintf(`SET search_path TO %q`, schema)); err != nil {
-			t.Fatalf("set search_path: %v", err)
-		}
-		return raw
-	}
-	raw2 := open()
+	raw2 := db.OpenPool(t)
 	db2 := &dbtest.DB{Raw: raw2, TX: backend.NewTxManager(raw2), Engine: db.Engine}
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -144,7 +125,7 @@ func newDeviceLockRig(t *testing.T) *deviceLockRig {
 	}
 	f := fixture.New(t, db)
 	r := &deviceLockRig{
-		db: db, monitor: open(), repo: notificationrepo.NewDestinationRepo(db.Engine, db.TX), pub: webpush.PublicKeyB64(key),
+		db: db, monitor: db.OpenPool(t), repo: notificationrepo.NewDestinationRepo(db.Engine, db.TX), pub: webpush.PublicKeyB64(key),
 		alice: vo.MustParseId(f.User(fixture.User{Email: "alice@devicelock.test"})),
 		bob:   vo.MustParseId(f.User(fixture.User{Email: "bob@devicelock.test"})),
 	}

@@ -9,14 +9,12 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/econumo/econumo/internal/infra/storage/backend"
-	"github.com/econumo/econumo/internal/infra/storage/pgsql"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/server"
 	"github.com/econumo/econumo/internal/shared/errs"
@@ -54,7 +52,7 @@ func (w *hookedWiper) Erase(ctx context.Context, userID vo.Id) error {
 }
 
 // lockRig is the production graph twice, on two real connections to one
-// schema (one runs the wipe, the other the competing request), plus a third
+// database (one runs the wipe, the other the competing request), plus a third
 // connection that only watches pg_stat_activity.
 type lockRig struct {
 	db      *dbtest.DB
@@ -73,25 +71,9 @@ func newLockRig(t *testing.T) *lockRig {
 		t.Skipf("the interleavings need two real connections; engine is %q (run with DBTEST_ENGINE=pgsql)", db.Engine)
 	}
 	ctx := context.Background()
-	var schema string
-	if err := db.Raw.QueryRowContext(ctx, "SELECT current_schema()").Scan(&schema); err != nil {
-		t.Fatalf("read current_schema: %v", err)
-	}
-	open := func() *sql.DB {
-		raw, err := pgsql.OpenDB(os.Getenv(dbtest.PgsqlURLEnv))
-		if err != nil {
-			t.Fatalf("open pool: %v", err)
-		}
-		t.Cleanup(func() { _ = raw.Close() })
-		raw.SetMaxOpenConns(1)
-		if _, err := raw.ExecContext(ctx, fmt.Sprintf(`SET search_path TO %q`, schema)); err != nil {
-			t.Fatalf("set search_path: %v", err)
-		}
-		return raw
-	}
-	raw2 := open()
+	raw2 := db.OpenPool(t)
 	tx2 := backend.NewTxManager(raw2)
-	r := &lockRig{db: db, monitor: open(), one: Build(t, db), tx2: tx2,
+	r := &lockRig{db: db, monitor: db.OpenPool(t), one: Build(t, db), tx2: tx2,
 		two: Build(t, &dbtest.DB{Raw: raw2, TX: tx2, Engine: db.Engine})}
 	// The order tests run the wipe that does not yield: with bounded waits and
 	// retries an inverted lock order would end in a silent retry, not the
@@ -116,7 +98,7 @@ func (unboundedDeletion) WipeLockWaitsBounded() bool               { return fals
 func (unboundedDeletion) BoundWipeLockWaits(context.Context) error { return nil }
 
 // gate is a pause the test releases; the cleanup releases it too, and runs
-// before the schema drop registered earlier, so a failing test never leaves
+// before the database drop registered earlier, so a failing test never leaves
 // the wipe parked on its locks.
 func gate(t *testing.T) (wait func(), release func()) {
 	ch := make(chan struct{})
