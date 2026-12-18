@@ -1,4 +1,5 @@
 import { ChevronDown, ChevronRight, Repeat, Sparkles, Trash2 } from 'lucide-react'
+import { useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { RecurringSchedule } from '@/api/dto/recurring'
 import { Badge } from '@/components/ui/badge'
@@ -9,6 +10,7 @@ import { ResponsiveDialog } from '@/components/ResponsiveDialog'
 import { UserAvatar } from '@/components/UserAvatar'
 import { useLabels } from '@/features/classifications/queries'
 import { useTransactionImportLinks } from '@/features/imports/queries'
+import { useFitLevel } from '@/hooks/useFitLevel'
 import { useOnline } from '@/hooks/useOnline'
 import { usePendingOpForTransaction } from '@/features/pendingWrites/hooks'
 import { formatDateTime, formatShortDay, formatShortInstantDay, parseDateTime } from '@/lib/datetime'
@@ -103,6 +105,16 @@ export function ViewTransactionDialog({ transaction: tx, onClose, onEdit, onDele
   const headline =
     tx.type === 'expense' ? exactAmount(sub('0', tx.amount)) : tx.type === 'income' ? money.signed(tx.amount, exactAmount) : exactAmount(tx.amount)
   const amountClass = tx.type === 'expense' ? 'text-expense' : tx.type === 'income' ? 'text-income' : ''
+  const amountRef = useRef<HTMLSpanElement>(null)
+  // the wrapper, not the amount, is measured: the amount widens when it stacks,
+  // which the hook would read as its box growing and start the pass over
+  const [fit, fitRef] = useFitLevel(4, 0, `${headline}|${showMakeRecurring}|${isPostedFromRecurring}`, undefined, () => {
+    const a = amountRef.current
+    return a !== null && a.scrollWidth > a.clientWidth + 1
+  })
+  const stacked = fit >= 2
+  const amountSize = ['text-2xl', 'text-xl', 'text-xl', 'text-lg'][fit]
+  const amountWrap = fit === 3 ? 'whitespace-normal [overflow-wrap:anywhere]' : 'whitespace-nowrap'
 
   const accountRow = (account: ViewTransaction['account'], amount: string | null) => (
     <span className="flex items-center gap-2 text-sm">
@@ -255,10 +267,19 @@ export function ViewTransactionDialog({ transaction: tx, onClose, onEdit, onDele
             the amount optically centred. The two are mutually exclusive: only a
             hand-entered transaction offers the action, only a posted one carries
             the indicator (a plain glyph — there is nothing to press). */}
-        <span className="flex items-center gap-2">
-          {showMakeRecurring ? <span aria-hidden="true" className="size-11 shrink-0" /> : null}
-          {isPostedFromRecurring ? <span aria-hidden="true" className="size-6 shrink-0" /> : null}
-          <span className={`text-2xl font-semibold tabular-nums ${amountClass}`}>
+        <span
+          ref={fitRef}
+          data-testid="tx-hero-amount-row"
+          data-fit={fit}
+          className={`flex w-full items-center justify-center ${stacked ? 'flex-col gap-1' : 'gap-2'}`}
+        >
+          {showMakeRecurring && !stacked ? <span aria-hidden="true" data-testid="tx-hero-spacer" className="size-11 shrink-0" /> : null}
+          {isPostedFromRecurring && !stacked ? <span aria-hidden="true" data-testid="tx-hero-spacer" className="size-6 shrink-0" /> : null}
+          <span
+            ref={amountRef}
+            data-testid="tx-hero-amount"
+            className={`min-w-0 max-w-full font-semibold tabular-nums ${amountSize} ${amountWrap} ${amountClass}`}
+          >
             {headline}
           </span>
           {showMakeRecurring ? (
