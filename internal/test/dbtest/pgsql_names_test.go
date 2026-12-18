@@ -11,9 +11,10 @@ import (
 
 func TestWithDatabase(t *testing.T) {
 	for in, want := range map[string]string{
-		"postgres://u:p@localhost:5432/base?sslmode=disable": "postgres://u:p@localhost:5432/econumo_t_1?sslmode=disable",
-		"postgresql://localhost/base":                        "postgresql://localhost/econumo_t_1",
-		"host=localhost dbname=base user=u":                  "host=localhost dbname=base user=u dbname='econumo_t_1'",
+		"postgres://u:p@localhost:5432/base?sslmode=disable":    "postgres://u:p@localhost:5432/econumo_t_1?sslmode=disable",
+		"postgresql://localhost/base":                           "postgresql://localhost/econumo_t_1",
+		"postgres://localhost/base?dbname=base&sslmode=disable": "postgres://localhost/econumo_t_1?sslmode=disable",
+		"host=localhost dbname=base user=u":                     "host=localhost dbname=base user=u dbname='econumo_t_1'",
 	} {
 		if got := withDatabase(in, "econumo_t_1"); got != want {
 			t.Errorf("withDatabase(%q) = %q, want %q", in, got, want)
@@ -23,20 +24,22 @@ func TestWithDatabase(t *testing.T) {
 
 func TestTestDBNamesAgeIntoOrphans(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0)
-	name, err := testDBName(now)
-	if err != nil {
-		t.Fatal(err)
+	for _, prefix := range []string{testDBPrefix, templatePrefix + templateFormat + "_" + migrationSetHash(migrations.Pgsql()) + "_b"} {
+		name, err := stampedName(prefix, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(name) > 63 {
+			t.Fatalf("%q is over the 63-char identifier limit", name)
+		}
+		if isOrphan(name, now.Add(orphanAge-time.Minute)) {
+			t.Fatalf("%q is an orphan before %s", name, orphanAge)
+		}
+		if !isOrphan(name, now.Add(orphanAge+time.Minute)) {
+			t.Fatalf("%q is not an orphan after %s", name, orphanAge)
+		}
 	}
-	if len(name) > 63 {
-		t.Fatalf("%q is over the 63-char identifier limit", name)
-	}
-	if isOrphan(name, now.Add(orphanAge-time.Minute)) {
-		t.Fatalf("%q is an orphan before %s", name, orphanAge)
-	}
-	if !isOrphan(name, now.Add(orphanAge+time.Minute)) {
-		t.Fatalf("%q is not an orphan after %s", name, orphanAge)
-	}
-	for _, other := range []string{"econumo_test", "econumo_tpl_v1_abc", "econumo_t_x_y", "econumo_t_123"} {
+	for _, other := range []string{"econumo_test", "econumo_tpl_v1_0123456789abcdef", "econumo_t_x_y", "econumo_t_123", "econumo_t_1700000000_backup", "econumo_test_1700000000_0123456789ab"} {
 		if isOrphan(other, now) {
 			t.Errorf("%q counted as an orphan", other)
 		}

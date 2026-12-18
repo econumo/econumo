@@ -22,8 +22,8 @@ import (
 	"fmt"
 	neturl "net/url"
 	"os"
+	"regexp"
 	"strconv"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -44,10 +44,12 @@ const (
 	templateFormat = "v1"
 	templatePrefix = "econumo_tpl_"
 	testDBPrefix   = "econumo_t_"
-	// A test database this old belongs to a run that was killed before its
-	// cleanup; no live test runs this long.
+	// A test or build database this old belongs to a run that was killed
+	// before its cleanup; no live test runs this long.
 	orphanAge = 6 * time.Hour
-	// templateLockKey serializes template builds across test processes.
+	// templateLockKey serializes template builds across test processes on
+	// one base database. Advisory locks are per database, so processes on
+	// different base databases can still build at once (see buildTemplate).
 	templateLockKey = int64(0x65636f6e756d6f) // "econumo"
 )
 
@@ -85,7 +87,7 @@ func newPostgres(t testing.TB, upTo string) *DB {
 			t.Fatalf("dbtest: postgres template: %v", err)
 		}
 	}
-	name, err := testDBName(time.Now())
+	name, err := stampedName(testDBPrefix, time.Now())
 	if err != nil {
 		t.Fatalf("dbtest: %v", err)
 	}
@@ -168,7 +170,7 @@ func adminPool(url string) (*sql.DB, error) {
 
 // ensureTemplate returns the template for the current migration set, building
 // it if no process has yet. Its name carries a hash of the set, so a changed
-// migration gets a new template; it is built under a temporary name and
+// migration gets a new template; it is built under a name of its own and
 // renamed only when complete, so a crashed build is never cloned.
 func ensureTemplate(url string, admin *sql.DB) (string, error) {
 	templateOnce.Do(func() {
@@ -179,7 +181,10 @@ func ensureTemplate(url string, admin *sql.DB) (string, error) {
 
 func buildTemplate(ctx context.Context, url string, admin *sql.DB, files []migrations.File) (string, error) {
 	name := templatePrefix + templateFormat + "_" + migrationSetHash(files)
-	build := name + "_build"
+	build, err := stampedName(name+"_b", time.Now())
+	if err != nil {
+		return "", err
+	}
 
 	// The advisory lock belongs to a session: lock and unlock on one pinned
 	// connection, not the pool.
@@ -204,11 +209,6 @@ func buildTemplate(ctx context.Context, url string, admin *sql.DB, files []migra
 	if exists {
 		return name, nil
 	}
-	// Under the lock no other process is building: a build database left over
-	// is a crashed build.
-	if _, err := conn.ExecContext(ctx, fmt.Sprintf(`DROP DATABASE IF EXISTS %q WITH (FORCE)`, build)); err != nil {
-		return "", err
-	}
 	if _, err := conn.ExecContext(ctx, fmt.Sprintf(`CREATE DATABASE %q TEMPLATE template0`, build)); err != nil {
 		return "", err
 	}
@@ -225,18 +225,23 @@ func buildTemplate(ctx context.Context, url string, admin *sql.DB, files []migra
 		return "", fmt.Errorf("migrate: %w", err)
 	}
 	if _, err := conn.ExecContext(ctx, fmt.Sprintf(`ALTER DATABASE %q RENAME TO %q`, build, name)); err != nil {
+		// A process on another base database finished the same template first.
+		_, _ = conn.ExecContext(ctx, fmt.Sprintf(`DROP DATABASE IF EXISTS %q WITH (FORCE)`, build))
+		if conn.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = $1)`, name).Scan(&exists) == nil && exists {
+			return name, nil
+		}
 		return "", err
 	}
-	if _, err := conn.ExecContext(ctx, fmt.Sprintf(`ALTER DATABASE %q WITH ALLOW_CONNECTIONS false`, name)); err != nil {
+	if _, err := conn.ExecContext(ctx, fmt.Sprintf(`ALTER DATABASE %q WITH IS_TEMPLATE true ALLOW_CONNECTIONS false`, name)); err != nil {
 		return "", err
 	}
 	return name, nil
 }
 
-// dropOrphans drops the test databases of runs killed before their cleanup.
-// Best effort: a failure leaves them for the next run.
+// dropOrphans drops the test and build databases of runs killed before their
+// cleanup. Best effort: a failure leaves them for the next run.
 func dropOrphans(ctx context.Context, conn *sql.Conn, now time.Time) {
-	rows, err := conn.QueryContext(ctx, `SELECT datname FROM pg_database WHERE datname LIKE $1`, testDBPrefix+"%")
+	rows, err := conn.QueryContext(ctx, `SELECT datname FROM pg_database WHERE datname LIKE 'econumo\_t%'`)
 	if err != nil {
 		return
 	}
@@ -253,26 +258,24 @@ func dropOrphans(ctx context.Context, conn *sql.Conn, now time.Time) {
 	}
 }
 
-// testDBName is econumo_t_<unix seconds>_<random>, so an orphan's age is
+// stampedName is <prefix><unix seconds>_<random>, so an orphan's age is
 // readable from its name.
-func testDBName(now time.Time) (string, error) {
+func stampedName(prefix string, now time.Time) (string, error) {
 	var b [6]byte
 	if _, err := rand.Read(b[:]); err != nil {
 		return "", err
 	}
-	return testDBPrefix + strconv.FormatInt(now.Unix(), 10) + "_" + hex.EncodeToString(b[:]), nil
+	return prefix + strconv.FormatInt(now.Unix(), 10) + "_" + hex.EncodeToString(b[:]), nil
 }
 
+var stampedRE = regexp.MustCompile(`^(?:` + testDBPrefix + `|` + templatePrefix + `\w+_b)(\d+)_[0-9a-f]{12}$`)
+
 func isOrphan(name string, now time.Time) bool {
-	rest, ok := strings.CutPrefix(name, testDBPrefix)
-	if !ok {
+	m := stampedRE.FindStringSubmatch(name)
+	if m == nil {
 		return false
 	}
-	stamp, _, ok := strings.Cut(rest, "_")
-	if !ok {
-		return false
-	}
-	sec, err := strconv.ParseInt(stamp, 10, 64)
+	sec, err := strconv.ParseInt(m[1], 10, 64)
 	if err != nil {
 		return false
 	}
@@ -293,6 +296,10 @@ func withDatabase(dsn, database string) string {
 	if u, err := neturl.Parse(dsn); err == nil && (u.Scheme == "postgres" || u.Scheme == "postgresql") {
 		u.Path = "/" + database
 		u.RawPath = ""
+		// A dbname parameter would override the path.
+		q := u.Query()
+		q.Del("dbname")
+		u.RawQuery = q.Encode()
 		return u.String()
 	}
 	// A later keyword overrides an earlier one.

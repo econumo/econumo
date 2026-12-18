@@ -13,7 +13,7 @@ The test suites and their guards. Commands are in the root `CLAUDE.md` (`make go
   dropped `WITH (FORCE)` at cleanup; the role in `DATABASE_TEST_PGSQL_URL` needs CREATEDB. The
   first process to need a template builds it under an advisory lock, as `<name>_build` renamed
   when complete, so a crashed build is never cloned; templates of older migration sets stay
-  until dropped by hand. Test databases are `econumo_t_<unix>_<random>`; ones older than six
+  until dropped by hand (`ALTER DATABASE ... IS_TEMPLATE false`, then `DROP DATABASE`). Test databases are `econumo_t_<unix>_<random>`; ones older than six
   hours (killed runs) are dropped by the next build check. `NewPostgresAt` migrates an empty
   database instead. A test that needs a second session opens it with `db.OpenPool(t)`, never
   from `DATABASE_TEST_PGSQL_URL`, which names the base database, not the test's.
