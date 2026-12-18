@@ -442,9 +442,7 @@ test-engines:
 # repository/integration test exercises the real pgsql adapters + generated
 # pgsql queries — the code the sqlite-only smoke gate can't reach. Skips
 # per-test when DATABASE_TEST_PGSQL_URL is unreachable. The role needs CREATEDB.
-# The longest packages come close to the default 10m per-package timeout on
-# CI's PostgreSQL.
-# PG_SHARD=1/4 runs every 4th package of the sorted list starting at the 1st; CI
+# PG_SHARD=1/2 runs every 2nd package of the sorted list starting at the 1st; CI
 # runs the shards in parallel. Empty runs every package.
 PG_SHARD ?=
 
@@ -462,9 +460,9 @@ test-repo-pgsql:
 	if [ -z "$$pkgs" ]; then \
 		echo "test-repo-pgsql: no packages for PG_SHARD='$$shard'" >&2; exit 1; \
 	fi; \
-	echo "go test -tags enginecompare -count=1 -timeout 25m" $$pkgs; \
+	echo "go test -tags enginecompare -count=1" $$pkgs; \
 	CGO_ENABLED=0 DBTEST_ENGINE=pgsql DATABASE_TEST_PGSQL_URL='$(DATABASE_TEST_PGSQL_URL)' \
-		go test -tags enginecompare -count=1 -timeout 25m $$pkgs
+		go test -tags enginecompare -count=1 $$pkgs
 
 # Release upgrade suite: boots the newest patch of every minor line's published
 # linux binary on an empty database (SQLite, and PostgreSQL at
