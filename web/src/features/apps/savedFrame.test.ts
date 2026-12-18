@@ -73,6 +73,15 @@ async function pendingAnswer(list: AppDto[]): Promise<() => Promise<void>> {
   }
 }
 
+// List requests stay unanswered until the test ends: one left open would time out 15 s later and
+// count as a drop in another test.
+const endListRequests: (() => void)[] = []
+function noListAnswer(): void {
+  vi.mocked(getAppList).mockImplementation(() => new Promise((resolve) => {
+    endListRequests.push(() => resolve([]))
+  }))
+}
+
 interface Mounted {
   frame: SavedFrame
   pin: FramePin
@@ -157,6 +166,10 @@ beforeEach(async () => {
 afterEach(async () => {
   for (const f of frames) {
     f.dispose()
+  }
+  vi.mocked(getAppList).mockResolvedValue([])
+  for (const end of endListRequests.splice(0)) {
+    end()
   }
   vi.useRealTimers()
   vi.restoreAllMocks()
@@ -390,7 +403,7 @@ describe('saving', () => {
     m.frame.noteDrop()
     expect(m.frame.canSave()).toBe(false)
     // No fresh answer comes: the code waits for one and is refused, the edit standing in for none.
-    vi.mocked(getAppList).mockReturnValue(new Promise(() => {}))
+    noListAnswer()
     expect(await code(m, 'X', Date.now() + 100)).toBe('refused')
     client.setQueryData(['apps'], [{ ...APP }])
     expect(await code(m, 'X', Date.now() + 100)).toBe('refused')
@@ -553,7 +566,7 @@ describe('codes', () => {
     const m = await mount()
     await init(m)
     vi.mocked(getAppList).mockReset()
-    vi.mocked(getAppList).mockReturnValue(new Promise(() => {}))
+    noListAnswer()
     bumpAuthorityEpoch('a1')
     const started = Date.now()
     expect(await m.frame.noteCode('X', attempt(Date.now() + 200))).toBe('refuse')
@@ -565,7 +578,7 @@ describe('codes', () => {
     await answer([APP])
     const m = await mount()
     await init(m)
-    vi.mocked(getAppList).mockReturnValue(new Promise(() => {}))
+    noListAnswer()
     bumpAuthorityEpoch('a1')
     const serial = dropSerial()
     const started = Date.now()
