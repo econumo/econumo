@@ -45,8 +45,8 @@ The test suites and their guards. Commands are in the root `CLAUDE.md` (`make go
   pushes. To test a branch without a PR, open a draft PR or dispatch the workflow from the
   Actions tab. A new run of a PR (a push that matches the path filters) cancels its previous run.
 - Go jobs, all in parallel: smoke (`make go-test` with the coverage gate, one job), engine
-  comparison (`make test-engines`), the repo suite on PostgreSQL in 4 shards
-  (`make test-repo-pgsql PG_SHARD=i/4`), upgrade, and the Windows desktop unit tests. The
+  comparison (`make test-engines`), the repo suite on PostgreSQL (`make test-repo-pgsql`,
+  one job), upgrade, and the Windows desktop unit tests. The
   engine-comparison and repo-suite jobs turn PostgreSQL durability off; upgrade keeps the defaults.
 - Web: lint and type-check run once, vitest in 3 shards (`--shard=i/3`).
 - Tag-gated (`enginecompare`) tests run only in the PostgreSQL repo suite and the engine
