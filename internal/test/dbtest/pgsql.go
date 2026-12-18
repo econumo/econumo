@@ -217,6 +217,12 @@ func buildTemplate(ctx context.Context, url string, admin *sql.DB, files []migra
 	if _, err := conn.ExecContext(ctx, fmt.Sprintf(`CREATE DATABASE %q TEMPLATE template0`, build)); err != nil {
 		return "", err
 	}
+	settled := false
+	defer func() {
+		if !settled {
+			dropDatabase(context.Background(), conn, build)
+		}
+	}()
 	raw, err := openPing(ctx, withDatabase(url, build))
 	if err != nil {
 		return "", err
@@ -237,11 +243,13 @@ func buildTemplate(ctx context.Context, url string, admin *sql.DB, files []migra
 	if _, err := conn.ExecContext(ctx, fmt.Sprintf(`ALTER DATABASE %q RENAME TO %q`, build, name)); err != nil {
 		// A process on another base database finished the same template first.
 		dropDatabase(ctx, conn, build)
+		settled = true
 		if conn.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = $1)`, name).Scan(&exists) == nil && exists {
 			return name, nil
 		}
 		return "", err
 	}
+	settled = true
 	return name, nil
 }
 
@@ -309,10 +317,12 @@ func withDatabase(dsn, database string) string {
 	if u, err := neturl.Parse(dsn); err == nil && (u.Scheme == "postgres" || u.Scheme == "postgresql") {
 		u.Path = "/" + database
 		u.RawPath = ""
-		// A dbname or database parameter would override the path.
+		// A dbname or database parameter would override the path, and a
+		// search_path of the base database's schemas is wrong in a fresh one.
 		q := u.Query()
 		q.Del("dbname")
 		q.Del("database")
+		q.Del("search_path")
 		u.RawQuery = q.Encode()
 		return u.String()
 	}

@@ -14,6 +14,7 @@ func TestWithDatabase(t *testing.T) {
 		"postgres://u:p@localhost:5432/base?sslmode=disable":    "postgres://u:p@localhost:5432/econumo_t_1?sslmode=disable",
 		"postgresql://localhost/base":                           "postgresql://localhost/econumo_t_1",
 		"postgres://localhost/base?dbname=base&sslmode=disable": "postgres://localhost/econumo_t_1?sslmode=disable",
+		"postgres://localhost/base?search_path=custom":          "postgres://localhost/econumo_t_1",
 		"postgres://localhost/base?database=base":               "postgres://localhost/econumo_t_1",
 		"host=localhost dbname=base user=u":                     "host=localhost dbname=base user=u dbname='econumo_t_1'",
 	} {
