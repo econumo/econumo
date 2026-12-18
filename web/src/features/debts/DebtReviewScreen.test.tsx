@@ -267,13 +267,15 @@ it('Loan figures break at the separator', async () => {
 
   const loan = screen.getByRole('region', { name: 'Loan' })
   const figure = (label: string) => within(loan).getByText(label).nextElementSibling as HTMLElement
-  const parts = (label: string) => [...figure(label).querySelectorAll('span.whitespace-nowrap')].map((s) => s.textContent)
-  expect(parts('Borrowed')).toEqual(['$1,200.00', 'Oct 1, 2026'])
+  const parts = (label: string) => [...figure(label).querySelectorAll('span[data-part]')].map((s) => s.textContent)
+  // a part's own spaces do not break: the line breaks at " · " first
+  expect(parts('Borrowed')).toEqual(['$1,200.00', 'Oct\u00a01,\u00a02026'])
   expect(figure('Borrowed')).toHaveTextContent('$1,200.00 · Oct 1, 2026')
   expect(parts('Balance today')).toEqual(['$1,090.00', '0.00%'])
   expect(parts('Payment')).toEqual(['$100.00', 'Monthly'])
-  // a part wider than the card breaks rather than paint past it
+  // a part wider than the card breaks rather than paint past it: nowrap would stop that
   expect(figure('Borrowed').className).toContain('[overflow-wrap:anywhere]')
+  expect(figure('Borrowed').querySelector('.whitespace-nowrap')).toBeNull()
   expect(figure('Borrowed').className).toContain('min-w-0')
 })
 

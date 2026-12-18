@@ -44,7 +44,9 @@ function SectionHeading({ id, children }: { id?: string; children: ReactNode }) 
 }
 
 /** A label and its value; a value that cannot sit beside the label moves
- *  under it. `parts` are joined by " · " and break only at the separators */
+ *  under it. `parts` are joined by " · " and break at the separators first:
+ *  their own spaces do not break, and only a part wider than the card breaks
+ *  inside it (overflow-wrap) rather than paint past the card */
 function Figure({ label, parts, children }: { label: string; parts?: string[]; children?: ReactNode }) {
   return (
     <div className="flex flex-wrap items-baseline justify-between gap-x-3 py-1.5">
@@ -54,7 +56,7 @@ function Figure({ label, parts, children }: { label: string; parts?: string[]; c
           ? parts.map((part, i) => (
               <Fragment key={i}>
                 {i > 0 ? ' · ' : null}
-                <span className="whitespace-nowrap">{part}</span>
+                <span data-part="">{part.replace(/ /g, '\u00a0')}</span>
               </Fragment>
             ))
           : children}
