@@ -1,21 +1,22 @@
 name: Web tests
 
-# Guards the React SPA on every push + PR: oxlint, the tsc type-check
-# (neither oxlint nor vitest type-checks), and the vitest suite.
-# locales/ and icons/ are included because the SPA imports the shared catalogues.
+# Guards the React SPA on pull requests and pushes to main (not on other branch
+# pushes, so a commit on a PR branch is tested once; dispatch the workflow for a
+# branch without a PR): oxlint, the tsc type-check (neither oxlint nor vitest
+# type-checks), and the vitest suite in parallel shards.
+# locales/ and icons/ are included because the SPA imports the shared catalogues;
+# docs/apps/ because tests import and read the app standard files there.
 # Backend paths are included too: the SPA talks to the API the backend
 # serves, so backend changes also run the frontend suite (the reverse is
 # not true — frontend changes never trigger the Go tests).
 on:
     push:
-        # release/* branches are cut by the publish workflow at already-tested
-        # commits; hotfix changes reach them via pull_request, which still runs.
-        branches-ignore:
-            - "release/**"
+        branches: [main]
         paths:
             - "web/**"
             - "locales/**"
             - "icons/**"
+            - "docs/apps/**"
             - "cmd/**"
             - "internal/**"
             - "go.mod"
@@ -26,19 +27,31 @@ on:
             - "web/**"
             - "locales/**"
             - "icons/**"
+            - "docs/apps/**"
             - "cmd/**"
             - "internal/**"
             - "go.mod"
             - "go.sum"
             - ".github/workflows/web-tests.yml"
+    workflow_dispatch:
+
+# A new run of a PR cancels that PR's previous one; runs on main and dispatched
+# runs each get their own group, so every main commit is tested.
+concurrency:
+    group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
     contents: read
 
 jobs:
     test:
-        name: Lint + type-check + vitest
+        name: Lint + type-check + vitest (${{ matrix.shard }}/3)
         runs-on: ubuntu-latest
+        strategy:
+            fail-fast: false
+            matrix:
+                shard: [1, 2, 3]
         defaults:
             run:
                 working-directory: web
@@ -54,11 +67,14 @@ jobs:
                   cache-dependency-path: web/pnpm-lock.yaml
             - name: Install dependencies
               run: pnpm install --frozen-lockfile
+            # Lint and type-check cover the whole tree, so one shard runs them.
             - name: Lint (oxlint)
+              if: matrix.shard == 1
               run: pnpm lint
             - name: Type-check (tsc -b)
+              if: matrix.shard == 1
               run: pnpm exec tsc -b
             # jsdom tests are load-sensitive on shared runners; give them
             # headroom over vitest's 5s default so CI doesn't flake.
             - name: Tests (vitest)
-              run: pnpm test --testTimeout=15000
+              run: pnpm test --shard=${{ matrix.shard }}/3 --testTimeout=15000
