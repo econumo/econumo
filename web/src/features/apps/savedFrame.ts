@@ -63,6 +63,9 @@ export interface SavedFrame {
   withdraw(): Promise<void>
   noteCode(approval: string, attempt: CodeAttempt): Promise<'post' | 'refuse'>
   codeStillValid(approval: string): boolean
+  // The stop key id a launcher text is bound to: the current one while it still carries this
+  // frame's own grant (after its own withdrawal or materialization), else the pin's.
+  launcherStopId(): string | null
   noteCodePosted(approval: string, receivedAt: number): void
   noteAnswer(answer: ListAnswer): void
   noteDrop(): void
@@ -456,6 +459,15 @@ export function createSavedFrame(pin: FramePin | null, opts: SavedFrameOptions):
       }
       pending = named
       return 'post'
+    },
+
+    launcherStopId() {
+      if (keys === null) {
+        return null
+      }
+      const own = effective()
+      const stop = readStop(appId)
+      return own !== null && stop !== null && grantOf(stop) === grantOf(own) ? stop.id : keys.stop.id
     },
 
     codeStillValid(named) {

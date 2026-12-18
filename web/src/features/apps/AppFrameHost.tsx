@@ -831,7 +831,7 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
     onNavigate: (to) => {
       void navigate(to)
     },
-    onLauncher: (text) => setLauncherOverride(latest.current.app.id, text, slot.saved?.pin?.keys?.stop.id ?? null),
+    onLauncher: (text) => setLauncherOverride(latest.current.app.id, text, slot.saved?.launcherStopId() ?? null),
     onFirstReady: () => {
       if (slot.openedOffline) {
         if (!offlineOpenTrackedRef.current) {

@@ -807,6 +807,40 @@ async function holdStore(): Promise<() => void> {
   }
 }
 
+describe('launcherStopId: the stop key a launcher text is bound to', () => {
+  test('after the frame\'s own withdrawal: the new key id', async () => {
+    await answer([APP])
+    const m = await mount()
+    await init(m)
+    await code(m, 'X')
+    const before = readStop('a1')!.id
+    await m.frame.withdraw()
+    await wait(10)
+    const after = readStop('a1')
+    expect(after).not.toBeNull()
+    expect(after!.id).not.toBe(before)
+    expect(m.frame.launcherStopId()).toBe(after!.id)
+  })
+
+  test('after its first code materialized the approval: the new key id', async () => {
+    await answer([EMPTY])
+    const m = await mount(EMPTY)
+    await init(m)
+    expect(await code(m, 'Y')).toBe('posted')
+    expect(m.frame.launcherStopId()).toBe(readStop('a1')!.id)
+    expect(m.frame.launcherStopId()).not.toBe(m.pin.keys!.stop.id)
+  })
+
+  test('a key of another grant: the pin\'s own id, so the text stays hidden', async () => {
+    await answer([APP])
+    const m = await mount()
+    await init(m)
+    await code(m, 'X')
+    localStorage.setItem('econumo-app-stop:a1', JSON.stringify({ ...readStop('a1')!, id: 'other', granted: [] }))
+    expect(m.frame.launcherStopId()).toBe(m.pin.keys!.stop.id)
+  })
+})
+
 describe('initCheck: keys moved while init was built', () => {
   const pinKeys = () => {
     const stop = readStop('a1')
