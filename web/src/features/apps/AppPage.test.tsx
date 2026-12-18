@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { hydrate, IsRestoringProvider, onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
@@ -16,12 +16,15 @@ import { METRICS, trackEvent } from '@/lib/metrics'
 import { recordPathname, resetNavTracking } from '@/lib/navigation'
 import { removeToken, setToken } from '@/lib/storage'
 import { AppPage } from './AppPage'
+import { recoveryActive, requestFreshAnswer } from './connectivity'
+import { moveDrop } from './listState'
+import { useAppView } from './useAppView'
 import { isResetOwed, resetCodeResetForTests } from './codeReset'
 import { APPS_REFETCH_MS, oweResetOfListedApps } from './queries'
 import { installAppsSessionListener, uninstallAppsSessionListenerForTests } from './session'
 import { IDBFactory } from 'fake-indexeddb'
 import { fakeLocks, installLocks, removeLocks } from '@/test/fakeLocks'
-import { authorityEpoch, authorityOf, ensureAppKeys, readRepair, readStop, resetAppKeysForTests } from './appKeys'
+import { authorityEpoch, authorityOf, authorityTick, ensureAppKeys, readRepair, readStop, resetAppKeysForTests } from './appKeys'
 import { entryOf } from './savedEligibility'
 import { ensureSessionHash } from './sessionHash'
 import { holdSavedStore, savedRowCount } from '@/test/savedRows'
@@ -1538,4 +1541,26 @@ describe('saved data identity', () => {
     expect(frameEl()).toBeNull()
     expect(issueAppCode).not.toHaveBeenCalled()
   })
+})
+
+test('a refusal during list recovery with a request from before it on the wire: a newer request follows, so the gone check settles', async () => {
+  const client = makeClient()
+  const releases: Array<(apps: AppDto[]) => void> = []
+  vi.mocked(getAppList).mockImplementation(() => new Promise((resolve) => { releases.push(resolve) }))
+  const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  const { result } = renderHook(() => useAppView(ID), { wrapper })
+  await waitFor(() => expect(releases.length).toBeGreaterThan(0))
+  await act(async () => {
+    releases.at(-1)!([app])
+  })
+  act(() => moveDrop())
+  expect(recoveryActive(client)).toBe(true)
+  // the refusal's own loss already started a request, before the view noted it
+  act(() => requestFreshAnswer(client, authorityTick()))
+  await waitFor(() => expect(releases).toHaveLength(2))
+  act(() => result.current.onRefusal('not_found'))
+  await act(async () => {
+    releases[1]([app])
+  })
+  await waitFor(() => expect(releases).toHaveLength(3))
 })

@@ -8,7 +8,7 @@ import { getSessionUserId, getToken } from '@/lib/storage'
 import type { AnsweredQueryResult } from './answers'
 import type { AppFrameHostProps } from './AppFrameHost'
 import { authorityTick } from './appKeys'
-import { requestAppsRefetch, useListOffline, useListRecovery } from './connectivity'
+import { requestAppsRefetch, requestFreshAnswer, useListOffline, useListRecovery } from './connectivity'
 import { applicableEntry, freshSince, lastAppliedAnswer, useAnswerSerial } from './listAnswer'
 import { isShellOrigin, shellOrigins } from './protocol'
 import { appApproval, appGranted, appOffline, appPermissions, useApp } from './queries'
@@ -116,14 +116,18 @@ export function useAppView(appId: string): AppView {
     pinnedPage: pinned ?? app?.page ?? '',
     pinPage: setPinned,
     onRefusal: (refusal) => {
+      const tick = authorityTick()
       if (refusal === 'not_approved' || refusal === 'manifest_changed') {
         setForcedApproval(true)
       } else if (refusal === 'not_for_server') {
         setNotForServer(true)
       } else {
-        setGone(authorityTick())
+        setGone(tick)
       }
       refetchApps()
+      // The refusal's own loss may already have started a request, before this tick; during
+      // recovery the refetch above only marks the list stale. One started after must follow.
+      requestFreshAnswer(queryClient, tick)
     },
     clearRefusals: () => {
       setForcedApproval(false)
