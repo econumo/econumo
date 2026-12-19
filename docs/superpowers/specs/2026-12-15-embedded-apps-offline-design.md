@@ -556,6 +556,11 @@ false`.
 
 ### Online opening
 
+Amended on 2026-12-18 by `2026-12-18-apps-open-from-saved-at-once-design.md`: while this view's
+answer is pending, an app with a usable record opens at once in the offline mode below (no code,
+nothing saved), and the answer then hands it over or removes it. The gate below still holds for a
+frame that asks for a code.
+
 Unchanged gate: a frame mounts only from a list fetched by this view. Mounting from a list under a
 minute old would save a round trip but could start an app revoked seconds earlier; left out. `saved`
 goes into `init`, so the app paints before its sign-in finishes.
