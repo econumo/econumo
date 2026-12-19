@@ -107,7 +107,7 @@ export function AppViewBody({ view, path, onAppRoute, routeSync, onNotNow, offli
     } else if (!listOffline && fresh) {
       if (mountable && liveIdentity === identity && !(host.early && resetBeforeOpen(app.origin))) {
         setHost({ ...host, app, mode: 'online', record: null })
-      } else if (!(host.early && gate && liveIdentity === identity && undecided(answerState(lastAppliedAnswer(queryClient), app.id).state))) {
+      } else if (!(host.early && !(listError && !host.earlyOffline) && gate && liveIdentity === identity && undecided(answerState(lastAppliedAnswer(queryClient), app.id).state))) {
         // An early frame waits while the answer's per-app results are still being settled.
         setHost(removed(host))
       }
@@ -155,7 +155,7 @@ export function AppViewBody({ view, path, onAppRoute, routeSync, onNotNow, offli
     return (
       <>
         {host.mode === 'online' && !online ? offline : null}
-        {host.mode === 'offline' && listOffline && host.record !== null && frameShown ? <OfflineSavedLine savedAt={host.record.savedAt} /> : null}
+        {host.mode === 'offline' && (listOffline || !host.early || host.earlyOffline) && host.record !== null && frameShown ? <OfflineSavedLine savedAt={host.record.savedAt} /> : null}
         <AppFrameHost
           key={host.key}
           app={host.mode === 'offline' ? host.app : (app ?? host.app)}

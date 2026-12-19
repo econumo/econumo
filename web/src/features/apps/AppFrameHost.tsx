@@ -865,7 +865,8 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
       latest.current.attempts.show('refused')
     },
     initStillValid: () => initCheck({ appId: slot.binding.appId, offline: slot.offline, delivering: slot.candidate !== null, keys: slot.saved?.pin?.keys ?? null }),
-    offlineMode: () => !onlineRef.current,
+    // An early frame waits for an answer that usually hands it over online: its first ready gets the online limit.
+    offlineMode: () => !onlineRef.current && !(latest.current.early && !latest.current.listOffline),
     isOnline: () => onlineRef.current,
     // After a reconnect the frame is pinned again: the code is noted on the frame that may save.
     onCode: async (approval, attempt) => {

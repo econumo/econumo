@@ -330,6 +330,40 @@ describe('an online open from the record while the list is pending', () => {
     expect(frameEl()).toBe(iframe)
   })
 
+  test('waiting for the results, then the list in error: the early frame gives way to the list error', async () => {
+    const locks = fakeLocks()
+    installLocks(locks)
+    const { client, held, iframe, post } = await openEarly()
+    await readyUntilInit(iframe, post)
+    const release = locks.hold(`econumo-app-authority:${ID}`)
+    await answerHeld(held, ok([app]))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    expect(frameEl()).toBe(iframe)
+    serveList('500')
+    await act(async () => {
+      await client.refetchQueries({ queryKey: queryKeys.apps, exact: true }).catch(() => undefined)
+    })
+    expect(await screen.findByText("Your apps couldn't be loaded.")).toBeInTheDocument()
+    expect(frameEl()).toBeNull()
+    act(() => release())
+  })
+
+  test('an early frame handed over before its first ready keeps the online first-ready limit', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const { held, iframe } = await openEarly()
+    const load = () => act(() => {
+      iframe.dispatchEvent(new Event('load'))
+    })
+    await answerHeld(held, ok([app]))
+    await advance(500)
+    load()
+    await advance(7_500)
+    load()
+    await advance(7_000)
+    expect(frameEl()).toBe(iframe)
+    expect(document.querySelector(`iframe[src="${RESET_SRC}"]`)).toBeNull()
+  })
+
   test('the matching answer before ready: the same iframe, its first init online, a code for authorize', async () => {
     const { held, iframe, post } = await openEarly()
     await answerHeld(held, ok([app]))
