@@ -116,6 +116,13 @@ export interface EconumoFrame {
    */
   failed(): void
   /**
+   * Tells the shell the app has drawn what init gave it, so the frame can be shown. Only with
+   * connectEconumoFrame({ paints: true }), which asks the shell to keep the frame hidden until
+   * then (at most 3 seconds after init). Call it once, after the first render from init; it posts
+   * after the next frame. A call before init, and any after the first, is dropped.
+   */
+  painted(): void
+  /**
    * Waits for init, stores the text with set-app-launcher using the app's own access
    * token (every device, on the shell's next list refresh) and, once it is stored, posts
    * the launcher message (this tab, at once). Rejects with Error('issuer_mismatch'), sending nothing, when the
@@ -150,6 +157,11 @@ export interface EconumoFrame {
 
 export interface EconumoFrameOptions {
   window?: Window
+  /**
+   * The app calls painted() once it has drawn its init: the shell keeps the frame hidden until
+   * then, so the user never sees it empty. Left out, the frame shows as soon as init is sent.
+   */
+  paints?: boolean
   /**
    * The Econumo origins the app accepts an init from; any other issuer is ignored. 'any'
    * accepts every canonical issuer, for an app that serves many instances. Left out, every

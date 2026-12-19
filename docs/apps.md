@@ -197,7 +197,8 @@ From the app to the shell:
 
 | Type | Fields | Effect |
 |---|---|---|
-| `ready` | none | the shell sends `init`. May be posted to `"*"`: it carries nothing. |
+| `ready` | optional `paints: true` | the shell sends `init`. May be posted to `"*"`: it carries nothing secret. With `paints: true` the shell keeps the frame hidden after `init` until `painted` (see [Showing the frame](#showing-the-frame)). |
+| `painted` | none | the app has drawn what `init` gave it: the shell shows the frame. Only after `ready` with `paints: true`; anything else ignores it. |
 | `authorize` | `codeChallenge`: base64url SHA-256 of a PKCE verifier, 43 characters | the shell asks the server for a code and answers with `code` |
 | `route` | `path`, optional `replace` (boolean) | Econumo records the app's path in its URL; a new history entry, or a replacement with `replace: true`. The path follows the manifest's path rules. |
 | `navigate` | `to` | Econumo goes to one of exactly `/`, `/budget`, `/plan`, `/reports`, `/inbox`, `/account/<uuid>` (no query, no fragment, no trailing slash). Anything else is ignored. |
@@ -254,6 +255,25 @@ when the page cannot compute a PKCE challenge (`crypto.subtle` exists only in a 
 context, so not when Econumo frames the app over plain http on a host other than
 `localhost`). Calling `authorize()` again is
 safe; each request that reaches the server costs one code from the rate limit.
+
+### Showing the frame
+
+The shell shows the frame once it has sent `init`. The app draws that `init` a frame or a few
+later, so for a moment the user sees the frame empty: the page's background between Econumo's
+loader and the app. An app can close that gap:
+
+1. Connect with `connectEconumoFrame({ paints: true })`: its `ready` carries `paints: true`.
+2. Draw from `init` (the saved data, or a skeleton of your own), then call `frame.painted()`
+   once. It posts `painted` after the next frame, or after 100 ms when the browser runs none.
+
+The shell then keeps the frame transparent (not hidden: a hidden cross-origin frame runs about
+one animation frame a second in Firefox) and out of reach of clicks and focus until `painted`,
+and at most 3 seconds after the first `init`. Past Econumo's own half-second delay its loader
+covers the wait. Once shown, a frame stays shown, also when its document reloads; a new
+document without `paints: true` is shown at its `init`. An Econumo without this support shows
+the frame at `init` and ignores `painted`, and an app without the flag is shown at `init` as
+before, so either side can come first. A `painted` before `init` is dropped: the client knows
+no shell to post it to yet.
 
 `init` rejects with `not_in_econumo` at once when the page is not in a frame
 (`window.parent === window`) and after 10 seconds without an acceptable `init`; show
@@ -1031,6 +1051,7 @@ would keep its old code.
 | Paths | 200 bytes |
 | Launcher text | 40 characters (`launcher` messages over 1000 characters are ignored) |
 | `ready` after the frame is created or reloaded | 10 s; the first `ready` 20 s after the frame is created, however often it reloads |
+| `painted` after the first `init` (only with `paints: true`) | 3 s, then the frame is shown anyway |
 | Reset page | 64 KB; answers within 10 s |
 | Saved data | 1 MB per app (UTF-8), 10 MB in all; one string a second per app |
 | Codes (each `authorize` that reaches the server) | 120 per user per rate-limit window |

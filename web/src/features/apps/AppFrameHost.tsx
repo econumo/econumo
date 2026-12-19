@@ -111,6 +111,9 @@ interface FrameInstanceProps {
   title: string
   visible: boolean
   autoReopen: boolean
+  // Ready, but held transparent while the app draws its init: an invisible cross-origin frame
+  // gets one animation frame a second in Firefox, so it would draw late.
+  drawing: boolean
   deps: (slot: FrameSlot) => HostDeps
   openSlot: (binding: TransportBinding, autoReopen: boolean) => FrameSlot
   closeSlot: (slot: FrameSlot) => void
@@ -120,7 +123,7 @@ interface FrameInstanceProps {
   controllerRef: { current: FrameController | null }
 }
 
-function FrameInstance({ src, title, visible, autoReopen, deps, openSlot, closeSlot, mountBinding, sessionHolds, onUnbound, controllerRef }: FrameInstanceProps) {
+function FrameInstance({ src, title, visible, autoReopen, drawing, deps, openSlot, closeSlot, mountBinding, sessionHolds, onUnbound, controllerRef }: FrameInstanceProps) {
   const iframeRef = useRef<HTMLIFrameElement>(null)
   const depsRef = useRef(deps)
   depsRef.current = deps
@@ -162,6 +165,7 @@ function FrameInstance({ src, title, visible, autoReopen, deps, openSlot, closeS
       onNavigate: (to) => d().onNavigate(to),
       onLauncher: (text) => d().onLauncher(text),
       onFirstReady: () => d().onFirstReady(),
+      onReveal: () => d().onReveal(),
       onRefusal: (refusal) => {
         controller.dispose()
         d().onRefusal(refusal)
@@ -211,7 +215,8 @@ function FrameInstance({ src, title, visible, autoReopen, deps, openSlot, closeS
       sandbox={FRAME_SANDBOX}
       referrerPolicy="no-referrer"
       onLoad={() => controllerRef.current?.frameLoaded()}
-      className={cn('h-full w-full border-0', !visible && 'invisible')}
+      inert={drawing}
+      className={cn('h-full w-full border-0', drawing ? 'opacity-0' : !visible && 'invisible')}
     />
   )
 }
@@ -298,6 +303,8 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
   latest.current = { app, liveApp, path, theme, language: i18n.language, mountUserId, onAppRoute, onRefusal, onMaterialized, user: user.data, attempts, mode, record, early, listOffline }
   const slotRef = useRef<FrameSlot | null>(null)
   const [hidden, setHidden] = useState(false)
+  // The key of the frame whose controller said it may be shown.
+  const [revealedKey, setRevealedKey] = useState<number | null>(null)
 
   // Buttons and Reset app follow the browser, as a user's own retry should.
   const retryable = mode === 'online' && browserOnline
@@ -901,6 +908,11 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
       }
       latest.current.attempts.show('ready')
     },
+    onReveal: () => {
+      if (slotRef.current === slot) {
+        setRevealedKey(latest.current.attempts.frame?.key ?? null)
+      }
+    },
     onRefusal: (refusal) => {
       slot.ended = true
       if ((PAGE_REFUSALS as readonly string[]).includes(refusal)) {
@@ -983,13 +995,15 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
   if (frame === null || state === 'resetting' || mountUserId === null || mount.token === null || waitsForUser) {
     return <AppLoader since={since} className={cn('flex h-full w-full items-center justify-center', className)} />
   }
+  const drawing = state === 'ready' && revealedKey !== frame.key
   return (
     <div className={cn('relative h-full w-full', className)}>
       <FrameInstance
         key={frame.key}
         src={frame.src}
         title={app.name}
-        visible={state === 'ready' && !hidden}
+        visible={state === 'ready' && !drawing && !hidden}
+        drawing={drawing && !hidden}
         autoReopen={frame.autoReopen}
         deps={deps}
         openSlot={openSlot}
@@ -999,7 +1013,7 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
         onUnbound={() => attempts.show('refused')}
         controllerRef={controllerRef}
       />
-      {state === 'starting' && <AppLoader since={since} className="absolute inset-0 flex items-center justify-center" />}
+      {(state === 'starting' || drawing) && <AppLoader since={since} className="absolute inset-0 flex items-center justify-center" />}
     </div>
   )
 }

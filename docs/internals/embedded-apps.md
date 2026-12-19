@@ -308,7 +308,12 @@ migration `20261218000000`; guide `docs/apps.md` Notifications):
   a generation (a repeated `ready` or a later frame `load` starts one, with 10 s for its `ready`;
   the first `ready` is due 20 s after the controller is created however often the frame loads,
   10 s for a frame opened offline;
-  `failed` stops it for good; one authorize in flight; every message checked against the
+  `failed` stops it for good; one authorize in flight; the frame is shown (`onReveal`, once per
+  controller) at the first `init`, or for a document whose `ready` carried `paints: true` at its
+  `painted` and at most `FRAME_PAINT_WAIT_MS` (3 s) after that `init`, the wait never restarted;
+  meanwhile the host keeps the frame `opacity-0` and `inert` under the delayed loader, not
+  `invisible` (Firefox runs about one animation frame a second in an invisible cross-origin
+  frame); `HostState` `ready` and the open events stay at the `init`; every message checked against the
   frame's transport binding, `route`, `navigate` and `launcher` against the live grant too;
   `issue-app-code` sent without an
   `Idempotency-Key`). `protocol.ts` holds the validator, path rules and `navigate` allowlist;
@@ -585,7 +590,7 @@ a fresh answer establishes.
 
 - The transport binding `{frameId, appId, origin, source, token, userId, backend}` is taken at
   mount (from the live entry online, the record offline) and never reads the grant; `ready`,
-  `failed`, `init`, the offline `authorize` answer and `save(null)` need only it (plus the
+  `painted`, `failed`, `init`, the offline `authorize` answer and `save(null)` need only it (plus the
   token, user, backend and the open app lock). Posting a code and a string save need the live
   applicable entry and the stop key too. A code that meets a `'pending'` or `'inconclusive'`
   answer waits for one that is neither, until its attempt ends (15 s, or a drop), and asks once

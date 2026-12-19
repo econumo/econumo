@@ -115,7 +115,10 @@ test('isShellOrigin matches only a listed origin exactly', () => {
 
 test('accepts the six app types with valid payloads', () => {
   const challenge = 'a'.repeat(43)
-  expect(parseAppMessage({ econumo: 1, type: 'ready' })).toEqual({ type: 'ready' })
+  expect(parseAppMessage({ econumo: 1, type: 'ready' })).toEqual({ type: 'ready', paints: false })
+  expect(parseAppMessage({ econumo: 1, type: 'ready', paints: true })).toEqual({ type: 'ready', paints: true })
+  expect(parseAppMessage({ econumo: 1, type: 'ready', paints: 'yes' })).toEqual({ type: 'ready', paints: false })
+  expect(parseAppMessage({ econumo: 1, type: 'painted' })).toEqual({ type: 'painted' })
   expect(parseAppMessage({ econumo: 1, type: 'failed' })).toEqual({ type: 'failed' })
   expect(parseAppMessage({ econumo: 1, type: 'route', path: '/x' })).toEqual({ type: 'route', path: '/x', replace: false })
   expect(parseAppMessage({ econumo: 1, type: 'route', path: '/x', replace: true })).toEqual({ type: 'route', path: '/x', replace: true })
@@ -175,7 +178,7 @@ test('acceptAppMessage needs the expected origin and the same window', () => {
   const other = {} as MessageEventSource
   const data = { econumo: 1, type: 'ready' }
   const expected = { origin: 'https://app.test', source: frame }
-  expect(acceptAppMessage({ data, origin: 'https://app.test', source: frame }, expected)).toEqual({ type: 'ready' })
+  expect(acceptAppMessage({ data, origin: 'https://app.test', source: frame }, expected)).toEqual({ type: 'ready', paints: false })
   expect(acceptAppMessage({ data, origin: 'https://evil.test', source: frame }, expected)).toBeNull()
   expect(acceptAppMessage({ data, origin: 'https://app.test', source: other }, expected)).toBeNull()
   expect(acceptAppMessage({ data, origin: 'https://app.test', source: null }, { origin: 'https://app.test', source: null })).toBeNull()

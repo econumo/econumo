@@ -5,7 +5,7 @@ import { authorityEpoch, bumpAuthorityEpoch } from './appKeys'
 import type { AppRefusal } from './errors'
 import { moveDrop } from './listState'
 import { createFrameController, sameTransport, type FrameControllerDeps, type TransportBinding } from './frameController'
-import { CODE_REQUEST_TIMEOUT_MS, FRAME_FIRST_READY_LIMIT_MS, FRAME_READY_TIMEOUT_MS, type InitPayload, type ShellMessage } from './protocol'
+import { CODE_REQUEST_TIMEOUT_MS, FRAME_FIRST_READY_LIMIT_MS, FRAME_PAINT_WAIT_MS, FRAME_READY_TIMEOUT_MS, type InitPayload, type ShellMessage } from './protocol'
 import type { CodeAttempt, DeliveryCandidate } from './savedTypes'
 
 const frame = {} as MessageEventSource
@@ -85,6 +85,7 @@ function setup(over: Partial<FrameControllerDeps> = {}, opts: { manualInit?: boo
     onNavigate: vi.fn(),
     onLauncher: vi.fn(),
     onFirstReady: vi.fn(),
+    onReveal: vi.fn(),
     onRefusal: vi.fn<(r: AppRefusal) => void>(),
     onTimeout: vi.fn(),
     onFailed: vi.fn(),
@@ -723,6 +724,75 @@ test('onFirstReady fires once per controller, after the first init, not per gene
   await tick()
   expect(s.initsPosted()).toHaveLength(3)
   expect(s.deps.onFirstReady).toHaveBeenCalledTimes(1)
+})
+
+describe('reveal', () => {
+  test('an app without paints is revealed at its first init, once', async () => {
+    const s = setup()
+    await ready(s)
+    expect(s.deps.onReveal).toHaveBeenCalledTimes(1)
+    await ready(s)
+    s.controller.handleMessage(msg({ type: 'painted' }))
+    expect(s.deps.onReveal).toHaveBeenCalledTimes(1)
+  })
+
+  test('an app with paints is revealed at its painted, not before the init', async () => {
+    const s = setup({}, { manualInit: true })
+    s.controller.handleMessage(msg({ type: 'ready', paints: true }))
+    s.controller.handleMessage(msg({ type: 'painted' }))
+    expect(s.deps.onReveal).not.toHaveBeenCalled()
+    s.inits[0].resolve({ payload: initPayload, candidate: null })
+    await tick()
+    expect(s.deps.onFirstReady).toHaveBeenCalledTimes(1)
+    expect(s.deps.onReveal).not.toHaveBeenCalled()
+    s.controller.handleMessage(msg({ type: 'painted' }))
+    expect(s.deps.onReveal).toHaveBeenCalledTimes(1)
+    s.controller.handleMessage(msg({ type: 'painted' }))
+    expect(s.deps.onReveal).toHaveBeenCalledTimes(1)
+  })
+
+  test('painted from another origin or window reveals nothing', async () => {
+    const s = setup()
+    s.controller.handleMessage(msg({ type: 'ready', paints: true }))
+    await tick()
+    s.controller.handleMessage(msg({ type: 'painted' }, { origin: 'https://evil.test' }))
+    s.controller.handleMessage(msg({ type: 'painted' }, { source: {} as MessageEventSource }))
+    expect(s.deps.onReveal).not.toHaveBeenCalled()
+  })
+
+  test('without painted the frame is revealed FRAME_PAINT_WAIT_MS after the first init, not restarted by a reload', async () => {
+    vi.useFakeTimers()
+    const s = setup()
+    s.controller.handleMessage(msg({ type: 'ready', paints: true }))
+    await tick()
+    vi.advanceTimersByTime(FRAME_PAINT_WAIT_MS - 1000)
+    s.controller.frameLoaded()
+    s.controller.handleMessage(msg({ type: 'ready', paints: true }))
+    await tick()
+    vi.advanceTimersByTime(999)
+    expect(s.deps.onReveal).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1)
+    expect(s.deps.onReveal).toHaveBeenCalledTimes(1)
+  })
+
+  test('a new document without paints is revealed at its init', async () => {
+    const s = setup()
+    s.controller.handleMessage(msg({ type: 'ready', paints: true }))
+    await tick()
+    expect(s.deps.onReveal).not.toHaveBeenCalled()
+    await ready(s)
+    expect(s.deps.onReveal).toHaveBeenCalledTimes(1)
+  })
+
+  test('a disposed controller reveals nothing', async () => {
+    vi.useFakeTimers()
+    const s = setup()
+    s.controller.handleMessage(msg({ type: 'ready', paints: true }))
+    await tick()
+    s.controller.dispose()
+    vi.advanceTimersByTime(FRAME_PAINT_WAIT_MS)
+    expect(s.deps.onReveal).not.toHaveBeenCalled()
+  })
 })
 
 test('two controllers never share a generation', () => {

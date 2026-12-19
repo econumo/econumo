@@ -28,7 +28,7 @@ import { SAVE_INTERVAL_MS } from './savedWriter'
 import { LOCK_DECISION_MS } from './webLocks'
 import { appsIssuer } from '@/lib/config'
 import { isResetOwed, oweReset, resetCodeResetForTests, RESET_OPEN_ATTEMPTS, RESET_TIMEOUT_MS, runOwedReset, type ResetResult } from './codeReset'
-import { CODE_REQUEST_TIMEOUT_MS, FRAME_READY_TIMEOUT_MS, FRAME_SANDBOX, USER_WAIT_MS, type InitPayload } from './protocol'
+import { CODE_REQUEST_TIMEOUT_MS, FRAME_PAINT_WAIT_MS, FRAME_READY_TIMEOUT_MS, FRAME_SANDBOX, USER_WAIT_MS, type InitPayload } from './protocol'
 import { resetAppAndRows, resetAppReported } from './queries'
 import { beginListAttempt, endListAttempt } from './connectivity'
 import { answerResetPage, holdSavedStore, resetPageFrames, savedRowCount } from '@/test/savedRows'
@@ -239,6 +239,56 @@ test('shows the loader, then the timeout state after 10 s; Try again makes a new
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
   expect(frameEl()).not.toBe(first)
   expect(frameEl()).toBeInTheDocument()
+})
+
+test('an app that announced painted stays transparent and inert, under the loader, until painted', async () => {
+  renderHost({ loaderSince: 0 })
+  spyPost()
+  fromFrame({ type: 'ready', paints: true })
+  await settleInit()
+  expect(frameEl().className).toContain('opacity-0')
+  expect(frameEl().className).not.toContain('invisible')
+  expect(frameEl().hasAttribute('inert')).toBe(true)
+  expect(screen.getByRole('status')).toBeInTheDocument()
+  act(() => fromFrame({ type: 'painted' }))
+  expect(frameEl().className).not.toContain('opacity-0')
+  expect(frameEl().className).not.toContain('invisible')
+  expect(frameEl().hasAttribute('inert')).toBe(false)
+  expect(screen.queryByRole('status')).toBeNull()
+})
+
+test('an app that announced painted and never posts it is shown FRAME_PAINT_WAIT_MS after init', async () => {
+  vi.useFakeTimers()
+  renderHost()
+  spyPost()
+  fromFrame({ type: 'ready', paints: true })
+  await settleInit()
+  act(() => { vi.advanceTimersByTime(FRAME_PAINT_WAIT_MS - 1) })
+  expect(frameEl().className).toContain('opacity-0')
+  act(() => { vi.advanceTimersByTime(1) })
+  expect(frameEl().className).not.toContain('opacity-0')
+  expect(frameEl().className).not.toContain('invisible')
+})
+
+test('the frame after Try again waits for its own painted', async () => {
+  vi.useFakeTimers()
+  renderHost()
+  spyPost()
+  fromFrame({ type: 'ready', paints: true })
+  await settleInit()
+  act(() => fromFrame({ type: 'painted' }))
+  expect(frameEl().className).not.toContain('opacity-0')
+  fromFrame({ type: 'failed' })
+  await settleInit()
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  const second = frameEl()
+  spyPost(second)
+  expect(second.className).toContain('invisible')
+  fromFrame({ type: 'ready', paints: true }, second)
+  await settleInit()
+  expect(second.className).toContain('opacity-0')
+  act(() => fromFrame({ type: 'painted' }, second))
+  expect(second.className).not.toContain('opacity-0')
 })
 
 test('in StrictMode one authorize yields one issue-app-code call', async () => {

@@ -9,6 +9,8 @@ export const LAUNCHER_RAW_MAX = 1000
 export const FRAME_READY_TIMEOUT_MS = 10_000
 // However often the frame reloads itself, its first ready is due this long after it was created.
 export const FRAME_FIRST_READY_LIMIT_MS = 20_000
+// An app that announced `painted` stays hidden after its first init at most this long.
+export const FRAME_PAINT_WAIT_MS = 3_000
 export const USER_WAIT_MS = 5_000
 // The most UTF-8 bytes one app's save may carry.
 export const SAVE_MAX_BYTES = 1_048_576
@@ -46,7 +48,8 @@ export type ShellMessage =
   | { econumo: 1; type: 'online'; online: boolean }
 
 export type AppMessage =
-  | { type: 'ready' }
+  | { type: 'ready'; paints: boolean }
+  | { type: 'painted' }
   | { type: 'failed' }
   | { type: 'route'; path: string; replace: boolean }
   | { type: 'navigate'; to: string }
@@ -195,7 +198,9 @@ export function parseAppMessage(data: unknown): AppMessage | null {
   }
   switch (data.type) {
     case 'ready':
-      return { type: 'ready' }
+      return { type: 'ready', paints: data.paints === true }
+    case 'painted':
+      return { type: 'painted' }
     case 'failed':
       return { type: 'failed' }
     case 'route': {

@@ -5,6 +5,8 @@ const READY_RETRY_MS = 2000
 const CODE_TIMEOUT_MS = 20_000
 const SAVE_MAX_BYTES = 1_048_576
 const INIT_TIMEOUT_MS = 10_000
+// painted() waits for the next frame, or this long when the browser runs no frame for the page.
+const PAINT_FALLBACK_MS = 100
 const LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '[::1]']
 
 /**
@@ -87,7 +89,7 @@ function readAi(ai) {
  * Connects the app's document to the Econumo shell around it. init rejects
  * with Error('not_in_econumo') at once outside a frame, and after 10 seconds
  * without an acceptable init.
- * @param {{ window?: Window, trustedIssuers?: string[] | 'any', shellOrigin?: string, fetch?: typeof fetch }} [opts]
+ * @param {{ window?: Window, trustedIssuers?: string[] | 'any', shellOrigin?: string, fetch?: typeof fetch, paints?: boolean }} [opts]
  * @returns {import('./econumo-app').EconumoFrame}
  */
 export function connectEconumoFrame(opts = {}) {
@@ -110,6 +112,7 @@ export function connectEconumoFrame(opts = {}) {
   let current = null
   let canSave = false
   let pending = null
+  let paintedSent = false
   let resolveInit
   let rejectInit
   const init = new Promise((resolve, reject) => {
@@ -124,8 +127,9 @@ export function connectEconumoFrame(opts = {}) {
       win.parent.postMessage({ econumo: 1, ...message }, shellOrigin)
     }
   }
-  // ready carries nothing, so it may go out before the shell's origin is known.
-  const sendReady = () => win.parent.postMessage({ econumo: 1, type: 'ready' }, '*')
+  // ready carries nothing secret, so it may go out before the shell's origin is known. paints
+  // tells the shell to keep the frame hidden until painted() says the app drew its init.
+  const sendReady = () => win.parent.postMessage(opts.paints === true ? { econumo: 1, type: 'ready', paints: true } : { econumo: 1, type: 'ready' }, '*')
 
   function giveUpInit() {
     if (!initSettled) {
@@ -328,6 +332,22 @@ export function connectEconumoFrame(opts = {}) {
     },
     failed() {
       send({ type: 'failed' })
+    },
+    painted() {
+      if (paintedSent || shellOrigin === null) {
+        return
+      }
+      paintedSent = true
+      // After the next frame: what the app has just rendered is then on screen.
+      let timer = null
+      const post = () => {
+        clearTimeout(timer)
+        send({ type: 'painted' })
+      }
+      timer = setTimeout(post, PAINT_FALLBACK_MS)
+      if (typeof win.requestAnimationFrame === 'function') {
+        win.requestAnimationFrame(() => setTimeout(post, 0))
+      }
     },
     save(data) {
       if (!canSave || (data !== null && (typeof data !== 'string' || new TextEncoder().encode(data).length > SAVE_MAX_BYTES))) {
