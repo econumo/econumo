@@ -55,9 +55,10 @@ rule about what an offline frame may do stays.
 
 - the browser is online, the list is not offline for the app (`listOffline` false), and the view
   has no applied answer of its own yet (`fresh` false);
-- the apps query is not in error (`isError` false). An error left from before this view, or a Try
-  again after an error answer, takes today's path: a request still pending after an error never
-  brings the saved frame back;
+- the apps query is not in error (`isError` false), and has not been since this view mounted. An
+  error left from before this view, or a Try again after an error answer, takes today's path (the
+  loader, then the 4 s fallback as today): the early path is closed for the rest of the mount once
+  the view has seen an error;
 - no code reset is owed for the app's origin (`resetBeforeOpen` false). An owed reset runs only
   before an online frame (an open from saved data runs none), and an early frame becomes that
   frame's place by the hand-over, so the reset would never run: a build that broke stays broken.
@@ -79,10 +80,20 @@ rule about what an offline frame may do stays.
   after that gets an online `init` with a code; after `ready` the frame gets `online: true` and
   signs in again. Tests cover both.
 - Answer during the early frame's code reset: not possible, an early open never resets (above).
+  A reset owed meanwhile (by another tab) is checked again at the hand-over: then the early frame is
+  removed instead of handed over, and the online frame that follows resets first.
+- **The hand-over inside the host.** The slot's offline pin may still be running when the answer
+  arrives, and so may the `init` the frame's `ready` started. A pin generation per slot settles
+  both: the reconnect effect moves it, a pin that completes under an older generation installs
+  nothing, and `initPayload` starts over when the generation moved while it waited (for `slot.ready`
+  or for `deliver`), so the `init` posted is always built from the current saved frame. The same
+  race exists today after the 4 s fallback; the early open makes it the common path.
 
 **An HTTP error answer** (4xx, 500, 501) to this view's request is an answer, and the offline
-design says it never opens offline. An early frame therefore ends on it: removed, and the page shows
-today's "Could not load the app list" with Try again. A gateway status or a body that is not the
+design says it never opens offline. An early frame therefore ends on it while the list is not offline for
+the app: removed, and the page shows today's "Could not load the app list" with Try again. Once
+the 4 s fallback has turned it into an offline view, an error keeps it, as for any offline view
+today. A gateway status or a body that is not the
 list is no answer (offline design), so the early frame stays and becomes an offline view once
 `listOffline` holds. A 401 ends the session as today.
 
@@ -104,6 +115,13 @@ Accepted, for these reasons:
   the browser offline, for up to 7 days (the offline design's bound);
 - no code is asked for and nothing is saved before the answer: `issue-app-code` and every saving
   rule still need this view's answer.
+
+Besides the saved string, `init` carries the user id, the issuer, the path, the granted
+permissions, language, time zone, theme and the AI flags. Code at the record's origin gets them
+before the answer, as an offline open does today. If that origin changed hands since the record was
+saved, the new owner's code gets them for one round trip. Accepted as for offline opens: the
+origin is the one the user approved, and the server-side checks (`issue-app-code`) still stand
+between it and any data.
 
 Mounting an *online* frame (one that asks for a code) from a list older than this view stays out,
 as "Online opening" decided.
@@ -142,7 +160,10 @@ behaves as today, minus the loader for the first 500 ms.
 
 ### 3. Analytics
 
-Unit: one event per frame host, the first outcome decides and is never revised.
+Unit: one event per frame host, the first outcome decides and is never revised, also when the
+host opens another frame later (Try again, back online after an offline view ended). An early
+outcome waiting for the list belongs to the slot that said `ready`: a slot that ended or was
+replaced counts nothing.
 
 - A host mounted online: `appAppOpen` at its first `ready`, as today.
 - A host mounted offline because the list was unreachable: `appAppOpenOffline` at its first
@@ -171,8 +192,9 @@ Unit: one event per frame host, the first outcome decides and is never revised.
 - **A broken cached build.** An early frame whose code never says `ready` is normally handed
   over online by the answer first; its timeout is then an online break, which runs today's
   automatic reset. If the 10 s limit comes while it is still offline (the list unreachable), it
-  shows the offline notice and owes a reset, as an offline frame does; the next open then waits for
-  the list and resets first (no early open while a reset is owed).
+  shows the offline notice, as an offline frame does (an offline timeout owes no reset; an offline
+  `failed` does). The next open is early again, and is repaired once the answer hands it over and
+  its `ready` is late online.
 
 ## Testing
 
