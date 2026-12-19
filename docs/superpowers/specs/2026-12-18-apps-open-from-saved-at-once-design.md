@@ -51,20 +51,71 @@ from the record at once, exactly as an offline open does:
 Only the trigger moves: from "the list is unreachable" to "the list has not answered yet". Every
 rule about what an offline frame may do stays.
 
+**When it applies.** All of these, read at the moment the page would otherwise show the loader:
+
+- the browser is online, the list is not offline for the app (`listOffline` false), and the view
+  has no applied answer of its own yet (`fresh` false);
+- the apps query is not in error (`isError` false). An error left from before this view, or a Try
+  again after an error answer, takes today's path: a request still pending after an error never
+  brings the saved frame back;
+- no code reset is owed for the app's origin (`resetBeforeOpen` false). An owed reset runs only
+  before an online frame (an open from saved data runs none), and an early frame becomes that
+  frame's place by the hand-over, so the reset would never run: a build that broke stays broken.
+  With a reset owed, the page waits for the list and resets first, as today;
+- the view has not opened early before (one early frame per page mount). A frame the answer
+  removed is not brought back by a later pending request;
+- the record was read and passes `offlineOpenable` with the keys of now. A denial already applied
+  in this tab (another view's answer that withdrew the approval or removed the app) has moved the
+  app's stop key (`lossOn` in `authority.ts` removes it from `localStorage`, shared by the tabs),
+  so the record no longer matches `keysNow` and no early open happens. Storage cleanup that follows is not waited for.
+
+**Orderings.** The record read and the list request start together on mount.
+
+- Answer first, then the record: the frame mounts online as today; the late record changes
+  nothing (the host slot is taken).
+- Record first, answer before the frame says `ready`, or after: today's hand-over in
+  `AppViewBody` switches the host to `mode: 'online'` with the same key; the host's reconnect
+  effect turns the slot online (the slot exists from the iframe's mount, `openSlot`). A `ready`
+  after that gets an online `init` with a code; after `ready` the frame gets `online: true` and
+  signs in again. Tests cover both.
+- Answer during the early frame's code reset: not possible, an early open never resets (above).
+
 **An HTTP error answer** (4xx, 500, 501) to this view's request is an answer, and the offline
 design says it never opens offline. An early frame therefore ends on it: removed, and the page shows
 today's "Could not load the app list" with Try again. A gateway status or a body that is not the
 list is no answer (offline design), so the early frame stays and becomes an offline view once
 `listOffline` holds. A 401 ends the session as today.
 
-**What the early frame may show.** It shows what the same device would show with the network off
-for 4 seconds: the app's own saved string, to code at the origin the record was saved under. The
-offline design's reasoning for releasing `saved` holds unchanged (code at an approved origin could
-sign in and read the live data anyway). The exposure added is the one that design already accepted
-for offline opens: an approval withdrawn on another device shows its saved data here until this
-view's answer arrives (one round trip online, instead of up to 4 s on a slow network today).
+**What the early frame may show: a decision.** This moves the boundary of the offline design.
+There, on a healthy network, saved data reached the app only after this view's answer confirmed
+the approval. Here it reaches the app before. The case that differs: an approval withdrawn (or the
+app removed) on another device since this device last heard the list. The early frame then hands
+the app's saved string to the app's code at the record's origin, and shows it to the user, for one
+round trip, before the answer removes the frame. Removing the frame does not take back what was
+delivered.
+
+Accepted, for these reasons:
+
+- the string is the app's own: its code wrote it from what its server sent, and that server keeps
+  its copy whatever Econumo does. Delivering it back to the same origin gives the app nothing it
+  did not have; the withdrawal stops new Econumo data, which still needs a code;
+- the user it is shown to is the user who saved it, on the device it was saved on;
+- the same delivery already happens today whenever the list does not answer within 4 s, and with
+  the browser offline, for up to 7 days (the offline design's bound);
+- no code is asked for and nothing is saved before the answer: `issue-app-code` and every saving
+  rule still need this view's answer.
+
 Mounting an *online* frame (one that asks for a code) from a list older than this view stays out,
 as "Online opening" decided.
+
+**An error answer ends the display, not the delivery.** The offline design's "an HTTP error never
+opens offline" becomes: an HTTP error to this view's request ends an early frame. The saved string
+may have been delivered before it. A 401 ends the session as today, which deletes the saved data.
+
+**No age line while pending.** The record may be up to 30 days old, and during the wait (one round
+trip, at most 4 s) nothing says so. Accepted: the app's write controls are disabled meanwhile, and
+past 4 s the line appears. An app that wants to say how old its data is can draw that itself from
+its own saved string.
 
 ### 2. No Econumo loader for a quick open
 
@@ -72,8 +123,17 @@ The loader (`CoinLoader`) inside the app area appears only after the app area ha
 for 500 ms since the page opened. A quicker open shows the page's plain background until the app
 paints. This covers the loaders in `AppViewBody` (list pending, server's "gone" settling, offline
 record read) and the host's (before the frame, during a reset, while the hidden frame waits for
-`ready`). The delay is measured from the page's mount, not restarted by each loader, so a slow
-open still shows the loader after 500 ms in total, and the loader never shows twice.
+`ready`). The delay is one deadline from the page's mount, not restarted by each loader, so a
+slow open shows the loader 500 ms after the click in total. After that deadline any later loading
+state (a frame replaced by the answer, a reset, Try again) shows the loader at once, as today.
+
+**The blank between `ready` and the app's paint stays.** The frame is still revealed on `ready`,
+and the app paints its `init` a frame or a few later. Econumo cannot see a cross-origin paint
+without a protocol change. What the user saw as a blink was the loader giving way to that blank.
+Without the loader the area goes from the page background to the app. In the measurements the
+blank before the paint had the page's theme in both themes and with Econumo's theme set against
+the system's (the app takes its colours before `ready`). A new `painted` message would close the
+remaining gap; it is left for later, since it changes the app standard.
 
 With 1 and 2 an app with a saved record shows: blank background for the time it takes its cached
 code to say `ready` and paint (tens of milliseconds), then its saved screen, which turns live
@@ -82,11 +142,16 @@ behaves as today, minus the loader for the first 500 ms.
 
 ### 3. Analytics
 
-`appAppOpenOffline` counts opens that read the record because the list was unreachable. An early
-open is counted once its fate is known: `appAppOpen` when it is handed over online, or
-`appAppOpenOffline` when the list turns unreachable first. An early frame removed by a non-matching
-answer or an error answer counts neither (the page then shows consent or an error, and a frame
-mounted after it counts as today).
+Unit: one event per frame host, the first outcome decides and is never revised.
+
+- A host mounted online: `appAppOpen` at its first `ready`, as today.
+- A host mounted offline because the list was unreachable: `appAppOpenOffline` at its first
+  `ready`, as today.
+- An early host: after its first `ready`, `appAppOpen` when it is handed over online, or
+  `appAppOpenOffline` when the list turns unreachable while it is still offline, whichever comes
+  first. If the hand-over comes before `ready`, the host is an online one by then and counts at
+  `ready` as `appAppOpen`. A host removed (non-matching answer, error answer, the user leaving)
+  before either counts nothing; a frame mounted after it counts on its own.
 
 ## Not changed
 
@@ -103,9 +168,11 @@ mounted after it counts as today).
   app look writable while waiting would need a protocol change.
 - **An early frame that disagrees with the answer is removed.** The user sees the saved screen,
   then the consent or the error. Rare: approval changed on another device.
-- **The 10 s `ready` limit of an offline frame** applies to the early frame. On its timeout the
-  offline notice shows today even though the browser is online. Left as is: a cached build that
-  does not say `ready` within 10 s is broken, and the next online open repairs it (code reset).
+- **A broken cached build.** An early frame whose code never says `ready` is normally handed
+  over online by the answer first; its timeout is then an online break, which runs today's
+  automatic reset. If the 10 s limit comes while it is still offline (the list unreachable), it
+  shows the offline notice and owes a reset, as an offline frame does; the next open then waits for
+  the list and resets first (no early open while a reset is owed).
 
 ## Testing
 
@@ -113,10 +180,15 @@ mounted after it counts as today).
   the frame mounts in offline mode with no loader and no saved line. The matching answer hands it
   over (same iframe, `online: true`). A non-matching answer removes it. An error answer removes it
   and shows the list error. `listOffline` after 4 s shows the saved line on the same frame.
+  More cases: the answer before the record read; the answer before `ready` (first `init` online,
+  with a code); an error answer, then Try again with the record still there (no early frame); a
+  reset owed (no early frame, reset first); a stop key moved before the open (no early frame); the
+  session changing or the app lock closing while the record is read; leaving the page before the
+  answer.
 - Loader delay: no `CoinLoader` before 500 ms, one after, and not restarted when the view's
-  loader gives way to the host's.
-- Analytics: the early open fires `appAppOpen` on hand-over, `appAppOpenOffline` when the list
-  turns unreachable first.
+  loader gives way to the host's; after the deadline a replaced frame shows it at once.
+- Analytics: exact counts for: hand-over after `ready`, hand-over before `ready`, 4 s then a
+  matching answer (offline only), removed before either (none).
 - By hand: the probe above (screencast of the open at 0, 150 and 300 ms latency) shows no loader,
   saved data first, then the live screen.
 - Regression plan: the apps items on opening (online open, offline open) state the new first
