@@ -397,6 +397,62 @@ describe('an online open from the record while the list is pending', () => {
     expect(line()).toBeNull()
   })
 
+  describe('counting the open', () => {
+    const opens = () => vi.mocked(trackEvent).mock.calls.filter((c) => c[0] === METRICS.APP_OPEN).length
+    const offlineOpens = () => vi.mocked(trackEvent).mock.calls.filter((c) => c[0] === METRICS.APP_OPEN_OFFLINE).length
+
+    test('handed over after ready: one appAppOpen, no appAppOpenOffline', async () => {
+      const { held, iframe, post } = await openEarly()
+      await readyUntilInit(iframe, post)
+      expect(opens() + offlineOpens()).toBe(0)
+      await answerHeld(held, ok([app]))
+      await waitFor(() => expect(post).toHaveBeenCalledWith({ econumo: 1, type: 'online', online: true }, 'https://app.test'))
+      expect(opens()).toBe(1)
+      expect(offlineOpens()).toBe(0)
+    })
+
+    test('handed over before ready: one appAppOpen at ready', async () => {
+      const { held, iframe, post } = await openEarly()
+      await answerHeld(held, ok([app]))
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+      expect(opens()).toBe(0)
+      await readyUntilInit(iframe, post)
+      expect(opens()).toBe(1)
+      expect(offlineOpens()).toBe(0)
+    })
+
+    test('the list unreachable for 4 s after ready: one appAppOpenOffline; the matching answer later adds no appAppOpen', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      const { held, iframe, post } = await openEarly()
+      await readyUntilInit(iframe, post)
+      expect(offlineOpens()).toBe(0)
+      await advance(OFFLINE_LIST_WAIT_MS + 500)
+      await waitFor(() => expect(line()).not.toBeNull())
+      expect(offlineOpens()).toBe(1)
+      await answerHeld(held, ok([app]))
+      await waitFor(() => expect(post).toHaveBeenCalledWith({ econumo: 1, type: 'online', online: true }, 'https://app.test'))
+      expect(offlineOpens()).toBe(1)
+      expect(opens()).toBe(0)
+    })
+
+    test('an error answer after ready: none', async () => {
+      const { held, iframe, post } = await openEarly()
+      await readyUntilInit(iframe, post)
+      serveList('500')
+      await answerHeld(held, fail500())
+      await waitFor(() => expect(iframe).not.toBeInTheDocument())
+      expect(opens() + offlineOpens()).toBe(0)
+    })
+
+    test('leaving the page before the answer: none', async () => {
+      const { router, iframe, post } = await openEarly()
+      await readyUntilInit(iframe, post)
+      await act(() => router.navigate('/elsewhere'))
+      expect(await screen.findByText('ELSEWHERE')).toBeInTheDocument()
+      expect(opens() + offlineOpens()).toBe(0)
+    })
+  })
+
   test('a reset owed for the origin: no early frame; the answer runs the reset first', async () => {
     await seedRecord()
     oweReset('https://app.test')

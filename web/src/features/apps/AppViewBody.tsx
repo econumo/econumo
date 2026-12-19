@@ -68,8 +68,9 @@ export function AppViewBody({ view, path, onAppRoute, routeSync, onNotNow, offli
     && !forcedApproval && !notForServer && gone === null && !isShellOrigin(app.origin, shellOrigins())
   // A new online frame needs the app applicable in an answer this view's mount requested.
   const mountable = gate && view.liveApp !== null
+  const now = Date.now()
   const openable = framing && listOffline && view.recordLoaded && record !== null
-    && offlineOpenable(record, { now: Date.now(), locked, keys: keysNow(record.appId) })
+    && offlineOpenable(record, { now, locked, keys: keysNow(record.appId) })
   // One early frame per mount, never after an error this view saw (also one left from before it).
   // An owed reset runs only before an online frame, and an early frame would become that frame.
   // A query in error without data reads as pending on the first render: its own state still says error.
@@ -78,7 +79,7 @@ export function AppViewBody({ view, path, onAppRoute, routeSync, onNotNow, offli
     setEarlyUsed(true)
   }
   const early = framing && online && !listOffline && !fresh && !listError && !earlyUsed && view.recordLoaded && record !== null
-    && !resetBeforeOpen(record.origin) && offlineOpenable(record, { now: Date.now(), locked, keys: keysNow(record.appId) })
+    && !resetBeforeOpen(record.origin) && offlineOpenable(record, { now, locked, keys: keysNow(record.appId) })
   // The mounted host keeps its key while the live identity is the one its frame runs with (a
   // reported first-code approval standing in for ''): Try again and resets stay inside the host.
   const [host, setHost] = useState<HostSlot>({ key: 0, app: null, mode: 'online', record: null, page: null, early: false, earlyOffline: false })
@@ -169,6 +170,7 @@ export function AppViewBody({ view, path, onAppRoute, routeSync, onNotNow, offli
           record={host.record}
           onFrameShown={setFrameShown}
           loaderSince={since}
+          early={host.early}
         />
       </>
     )
