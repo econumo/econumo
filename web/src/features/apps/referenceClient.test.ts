@@ -737,6 +737,20 @@ describe('connectEconumoFrame', () => {
     expect(f.postedOfType('painted')).toHaveLength(1)
   })
 
+  test('painted posts once when the frame runs after the 100 ms fallback', async () => {
+    const f = fakeFrame()
+    const frames: Array<() => void> = []
+    ;(f.window as unknown as { requestAnimationFrame: (fn: () => void) => void }).requestAnimationFrame = (fn) => { frames.push(fn) }
+    const frame = connectEconumoFrame({ window: f.window, paints: true })
+    f.send(INIT)
+    await frame.init
+    frame.painted()
+    vi.advanceTimersByTime(100)
+    frames.forEach((fn) => fn())
+    vi.advanceTimersByTime(10)
+    expect(f.postedOfType('painted')).toHaveLength(1)
+  })
+
   test('painted before init reaches nobody, and a later call still posts', async () => {
     const f = fakeFrame()
     const frame = connectEconumoFrame({ window: f.window, paints: true })

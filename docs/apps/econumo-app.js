@@ -340,7 +340,12 @@ export function connectEconumoFrame(opts = {}) {
       paintedSent = true
       // After the next frame: what the app has just rendered is then on screen.
       let timer = null
+      let posted = false
       const post = () => {
+        if (posted) {
+          return
+        }
+        posted = true
         clearTimeout(timer)
         send({ type: 'painted' })
       }
