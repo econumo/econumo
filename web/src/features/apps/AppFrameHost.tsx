@@ -8,7 +8,6 @@ import { v7 as uuidv7 } from 'uuid'
 import { issueAppCode } from '@/api/apps'
 import type { AppDto } from '@/api/dto/apps'
 import type { CurrentUserDto } from '@/api/dto/user'
-import { CoinLoader } from '@/components/CoinLoader'
 import { OfflineNotice } from '@/components/OfflineNotice'
 import { Button } from '@/components/ui/button'
 import { onBeforeAppLockReload, useLockStore } from '@/features/appLock/lockStore'
@@ -18,6 +17,7 @@ import { appsIssuer, backendHost, isAiDecisionsEnabled, isAiEnabled } from '@/li
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { getSessionUserId, getToken } from '@/lib/storage'
 import { cn } from '@/lib/utils'
+import { AppLoader } from './AppLoader'
 import { oweReset, type ResetResult } from './codeReset'
 import { appRefusalOf, type AppRefusal } from './errors'
 import { createFrameController, type FrameController, type FrameControllerDeps, type TransportBinding } from './frameController'
@@ -65,6 +65,11 @@ export interface AppFrameHostProps {
   record: SavedRecord | null
   // Whether the app itself is shown (starting or running), not a notice in its place.
   onFrameShown?: (shown: boolean) => void
+  // When the page opened: the loader's one deadline. Defaults to the host's own mount.
+  loaderSince?: number
+  // Opened from the record while the view's own list answer was pending: the open counts once the
+  // list decides, online at the hand-over or offline once the list is unreachable.
+  early?: boolean
 }
 
 // One per iframe element: its transport binding and the saved-data state pinned at its mount.
@@ -86,6 +91,11 @@ interface FrameSlot {
   openedOffline: boolean
   // The reopen after an automatic reset.
   autoReopen: boolean
+  // Moved by the reconnect: a pin started under an older one installs nothing, and an init that
+  // waited across it starts over from the current saved frame.
+  pinGen: number
+  // Said ready as an early open: counted only while it is still the host's frame.
+  earlyReady: boolean
 }
 
 
@@ -232,7 +242,7 @@ function initAi(app: AppDto, user: CurrentUserDto | undefined): InitPayload['ai'
   return { ask: allowed && isAiEnabled(), decisions: allowed && isAiDecisionsEnabled() }
 }
 
-export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, className, resetRef, holdFrame = false, liveApp, onMaterialized, mode, record, onFrameShown }: AppFrameHostProps): JSX.Element {
+export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, className, resetRef, holdFrame = false, liveApp, onMaterialized, mode, record, onFrameShown, loaderSince, early = false }: AppFrameHostProps): JSX.Element {
   const { t, i18n } = useTranslation()
   const { resolvedTheme } = useTheme()
   const navigate = useNavigate()
@@ -240,6 +250,8 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
   const browserOnline = useOnline()
   const user = useUserData()
   const session = useSessionSnapshot()
+  const [mountedAt] = useState(() => Date.now())
+  const since = loaderSince ?? mountedAt
 
   const [mount] = useState(() => ({
     app,
@@ -270,8 +282,8 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
   const theme: AppTheme = resolvedTheme === 'dark' ? 'dark' : 'light'
   const controllerRef = useRef<FrameController | null>(null)
   const appRoutesRef = useRef<string[]>([])
-  const openTrackedRef = useRef(false)
-  const offlineOpenTrackedRef = useRef(false)
+  // One open event per host, whatever frames it opens later.
+  const openCountedRef = useRef(false)
   // A drop takes the frame offline until an answer after it shows the app as the frame holds it;
   // the 4 s opening fallback alone does not.
   const [dropped, setDropped] = useState(false)
@@ -282,8 +294,8 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
   const listOffline = useListOffline(queryClient, app.id)
   const attempts = useFrameAttempts({ app, path, online, listOffline, holdFrame, onAppRoute, controllerRef, appRoutesRef })
   const { frame, state } = attempts
-  const latest = useRef({ app, liveApp, path, theme, language: i18n.language, mountUserId, onAppRoute, onRefusal, onMaterialized, user: user.data, attempts, mode, record })
-  latest.current = { app, liveApp, path, theme, language: i18n.language, mountUserId, onAppRoute, onRefusal, onMaterialized, user: user.data, attempts, mode, record }
+  const latest = useRef({ app, liveApp, path, theme, language: i18n.language, mountUserId, onAppRoute, onRefusal, onMaterialized, user: user.data, attempts, mode, record, early, listOffline })
+  latest.current = { app, liveApp, path, theme, language: i18n.language, mountUserId, onAppRoute, onRefusal, onMaterialized, user: user.data, attempts, mode, record, early, listOffline }
   const slotRef = useRef<FrameSlot | null>(null)
   const [hidden, setHidden] = useState(false)
 
@@ -448,8 +460,12 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
       return
     }
     slot.offline = false
+    const gen = ++slot.pinGen
     const before = slot.saved
     slot.ready = pinSlot(slot).then((pin) => {
+      if (slot.pinGen !== gen) {
+        return slot.ready
+      }
       if (pin === null || slot.closed) {
         return before
       }
@@ -459,9 +475,17 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
       }
       before?.dispose()
       return next
-    }, () => before)
+    }, () => (slot.pinGen === gen ? before : slot.ready))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode])
+
+  useEffect(() => {
+    const slot = slotRef.current
+    if (slot !== null) {
+      settleEarlyOpen(slot)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, listOffline])
 
   // An offline view of saved data ends at the earlier of 7 days from its confirmation and 30 days
   // from the save; a frame that received nothing keeps running as it does online.
@@ -655,16 +679,42 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
   function openSlot(binding: TransportBinding, autoReopen: boolean): FrameSlot {
     const offline = latest.current.mode === 'offline'
     const slot: FrameSlot = {
-      binding, saved: null, ready: Promise.resolve(null), candidate: null, posted: undefined, ended: false, answering: false, closed: false, offline, openedOffline: offline, autoReopen,
+      binding, saved: null, ready: Promise.resolve(null), candidate: null, posted: undefined, ended: false, answering: false, closed: false, offline, openedOffline: offline, autoReopen, pinGen: 0, earlyReady: false,
     }
     slot.ready = pinSlot(slot).then((pin) => {
+      if (slot.pinGen !== 0) {
+        return slot.ready
+      }
       if (pin === null || slot.closed) {
         return null
       }
       return openSaved(slot, pin, offline ? 'offline' : 'online')
-    }, () => null)
+    }, () => (slot.pinGen === 0 ? null : slot.ready))
     slotRef.current = slot
     return slot
+  }
+
+  function countOpen(offline: boolean): void {
+    if (openCountedRef.current) {
+      return
+    }
+    openCountedRef.current = true
+    if (offline) {
+      trackEvent(METRICS.APP_OPEN_OFFLINE)
+    } else {
+      trackEvent(METRICS.APP_OPEN, { permissions: appPermissions(latest.current.app).join(' '), global: latest.current.app.isGlobal })
+    }
+  }
+
+  function settleEarlyOpen(slot: FrameSlot): void {
+    if (!slot.earlyReady || slot.ended || slot.closed || slotRef.current !== slot) {
+      return
+    }
+    if (latest.current.mode === 'online') {
+      countOpen(false)
+    } else if (latest.current.listOffline) {
+      countOpen(true)
+    }
   }
 
   // Level 2 and an offline `failed`: the row the frame observed (also one its mount read finds only
@@ -772,12 +822,17 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
       }
     },
     initPayload: async () => {
-      const saved = await slot.ready
-      if (saved === null) {
-        return 'abort'
+      let saved: SavedFrame | null
+      let delivered: Awaited<ReturnType<SavedFrame['deliver']>>
+      for (;;) {
+        const gen = slot.pinGen
+        saved = await slot.ready
+        delivered = saved === null ? 'gone' : await saved.deliver(lastAppliedAnswer(queryClient))
+        if (slot.pinGen === gen) {
+          break
+        }
       }
-      const delivered = await saved.deliver(lastAppliedAnswer(queryClient))
-      if (delivered === 'gone') {
+      if (saved === null || delivered === 'gone') {
         return 'abort'
       }
       const candidate = saved.pin?.fields.origin === slot.binding.origin ? delivered : null
@@ -810,7 +865,8 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
       latest.current.attempts.show('refused')
     },
     initStillValid: () => initCheck({ appId: slot.binding.appId, offline: slot.offline, delivering: slot.candidate !== null, keys: slot.saved?.pin?.keys ?? null }),
-    offlineMode: () => !onlineRef.current,
+    // An early frame waits for an answer that usually hands it over online: its first ready gets the online limit.
+    offlineMode: () => !onlineRef.current && !(latest.current.early && !latest.current.listOffline),
     isOnline: () => onlineRef.current,
     // After a reconnect the frame is pinned again: the code is noted on the frame that may save.
     onCode: async (approval, attempt) => {
@@ -837,14 +893,11 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
     },
     onLauncher: (text) => setLauncherOverride(latest.current.app.id, text, slot.saved?.launcherStopId() ?? null),
     onFirstReady: () => {
-      if (slot.openedOffline) {
-        if (!offlineOpenTrackedRef.current) {
-          offlineOpenTrackedRef.current = true
-          trackEvent(METRICS.APP_OPEN_OFFLINE)
-        }
-      } else if (!openTrackedRef.current) {
-        openTrackedRef.current = true
-        trackEvent(METRICS.APP_OPEN, { permissions: appPermissions(latest.current.app).join(' '), global: latest.current.app.isGlobal })
+      if (latest.current.early) {
+        slot.earlyReady = true
+        settleEarlyOpen(slot)
+      } else {
+        countOpen(slot.openedOffline)
       }
       latest.current.attempts.show('ready')
     },
@@ -928,11 +981,7 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
     )
   }
   if (frame === null || state === 'resetting' || mountUserId === null || mount.token === null || waitsForUser) {
-    return (
-      <div className={cn('flex h-full w-full items-center justify-center', className)}>
-        <CoinLoader />
-      </div>
-    )
+    return <AppLoader since={since} className={cn('flex h-full w-full items-center justify-center', className)} />
   }
   return (
     <div className={cn('relative h-full w-full', className)}>
@@ -950,11 +999,7 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
         onUnbound={() => attempts.show('refused')}
         controllerRef={controllerRef}
       />
-      {state === 'starting' && (
-        <div className="absolute inset-0 flex items-center justify-center">
-          <CoinLoader />
-        </div>
-      )}
+      {state === 'starting' && <AppLoader since={since} className="absolute inset-0 flex items-center justify-center" />}
     </div>
   )
 }

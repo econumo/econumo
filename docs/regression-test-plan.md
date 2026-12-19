@@ -6492,15 +6492,27 @@ its list and the checklists opened on this device). DevTools > Application > Ind
       the offline notice shows, no app. After one online open it opens offline again.
 - [ ] Uninstall Checklists (Settings > Apps), go offline, open its address
       (`/apps/<id>`): the offline notice shows, no app, and the sidebar no longer lists it.
+- [ ] 📱 Online, open Checklists (saved data present) from the sidebar, from another page of
+      Econumo and by reloading its address: its saved screen shows at once, with no Econumo
+      loader, no blank or white flash between them and no "Offline. Saved …" line; its write
+      controls turn on a moment later (one answer from the server) and ticking works. Repeat in
+      the dark theme. An app opened for the first time (no saved data) shows nothing for half a
+      second, then the loader, then the app.
 - [ ] With the browser online but Econumo's server hanging (stop it with `kill -STOP`),
-      open Checklists: after about 4 seconds it opens from its saved data with the line.
+      open Checklists: it opens at once from its saved data, read-only, and after about 4
+      seconds the line appears above it (the same frame, no reload).
       Resume the server (`kill -CONT`): within a minute the line goes and the app works as
       online. With every `get-app-list` answer delayed 6 seconds (a proxy delay or DevTools
-      throttling), Checklists opens offline after 4 seconds and goes online when that answer
-      arrives; it does not stay offline.
+      throttling), Checklists opens at once from its saved data, shows the line after 4
+      seconds and goes online when that answer arrives; it does not stay offline.
+- [ ] With `get-app-list` answering 500 (a proxy rule or DevTools > Network > override),
+      open Checklists: its saved screen may show for a moment, then "Your apps couldn't be
+      loaded." with Try again replaces it; Try again does not bring the saved screen back
+      before 4 seconds.
 - [ ] With Econumo behind a reverse proxy, stop the Econumo server so the proxy answers
       `get-app-list` with 502 (DevTools > Network shows it), and open Checklists: it opens
-      at once from its saved data with the line, not "Your apps couldn't be loaded.". Start
+      at once from its saved data, with the line as soon as the 502 arrives, not "Your apps
+      couldn't be loaded.". Start
       the server again: within a minute the line goes and the app works as online.
 - [ ] With `ECONUMO_APPS_USER_INSTALL` off, open the address of an app installed by address
       (`/apps/<id>`; the app is hidden, the page shows it is not installed). Turn the setting

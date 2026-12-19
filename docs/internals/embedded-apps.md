@@ -680,7 +680,15 @@ a fresh answer establishes.
   bounded at 15 s. With apps unavailable nothing is retained and the browser alone decides.
 
 **Opening offline** (`AppViewBody.tsx`, `useOfflineRecord.ts`): one host element in both
-modes, so the iframe survives going back online. Online, an installed, approved app that this
+modes, so the iframe survives going back online. The same path opens an app with a usable record
+at once online, while the view's own list answer is pending (the early open, table below): the
+page never shows Econumo's loader for it. Each slot carries a pin generation: the hand-over moves
+it, a pin finishing under an older one installs nothing, and `initPayload` starts again when it
+moved meanwhile. The loader in the app area (`AppLoader.tsx`) shows only 500 ms after the page's
+mount, one deadline shared by the view and the host, at once after it. Counting: one open event per
+host, never revised (a host that counted an offline open adds no `appAppOpen` for a later online
+frame); an early host counts `appAppOpen` at its hand-over or `appAppOpenOffline` when the list reads
+offline first, for the slot that said `ready`. Online, an installed, approved app that this
 page's config (read at load) does not allow (`allowedHere`; a switch turned on since) is never
 applicable: the page shows "The app couldn't be opened." with Reload instead of the loader.
 `useOfflineRecord` reads the app's row (given up after 1.5 s, dropped when the session or keys moved during the read). The offline gate
@@ -693,6 +701,9 @@ not global `APPS_USER_INSTALL` and `APPS_ALLOW_HTTP` when `originNeedsHttpAllowa
 |---|---|
 | A frame mounted online is running and the connection drops (the 4 s fallback alone does not) | it stays; `online: false`; `authorize` answered `offline`; string saves stop; it ends with the notice at `confirmDeadline()` when it received saved data |
 | No frame, the list reads offline, `offlineOpenable(record)` | host in `offline` mode from `recordAsApp(record)`: the line above the frame once it shows, `init.online: false`, `init.saved`; no owed reset runs; recovery refetches run |
+| No frame, online, the view's own answer not in yet (`fresh` false), no list error seen since the mount, no reset owed (`resetBeforeOpen`), no early frame yet in this mount, `offlineOpenable(record)` | the **early open** (spec `2026-12-18-apps-open-from-saved-at-once-design.md`): the same `offline` host, `early: true`, without the line until the list reads offline; the view's answer then hands it over or removes it as below |
+| An early frame that has not yet read the list offline (`earlyOffline` false), an HTTP error answer (after the query's own retries), or a reset owed when the answer arrives | frame removed: the list error, or the online frame that resets first. The error latch is seeded at mount from the query's cached status: a query in error without data reads as pending on its first render |
+| An early frame that sent `failed` before the answer | the offline notice, a reset owed; the answer brings it online through that reset |
 | The same, not openable, or the read gave up | `OfflineNotice force` |
 | The offline state cleared by an answer started before the view's mount | the frame stays as it is until the view's own answer (`fresh`) decides, below |
 | An applicable answer after the latest drop showing the identity the frame was opened with | the same iframe, re-pinned from the live entry: `online: true`, the line goes, `authorize` answered again; saving needs that new code |

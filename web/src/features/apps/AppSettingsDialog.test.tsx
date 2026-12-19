@@ -425,7 +425,7 @@ test('an app not allowed yet waits for a fresh list before its description and C
   vi.mocked(getAppList).mockImplementation(() => new Promise((resolve) => { release = resolve }))
   renderPage(client)
   await waitFor(() => expect(getAppList).toHaveBeenCalledTimes(1))
-  expect(screen.getByRole('status')).toBeInTheDocument()
+  expect(await screen.findByRole('status')).toBeInTheDocument()
   expect(screen.queryByText('Split bills.')).not.toBeInTheDocument()
   expect(screen.queryByRole('list', { name: 'Access' })).not.toBeInTheDocument()
   expect(screen.getAllByRole('button', CLOSE)).toHaveLength(1)
