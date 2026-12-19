@@ -264,12 +264,13 @@ export function createFrameController(binding: TransportBinding, deps: FrameCont
   }
 
   function onReady(win: MessageEventSource, paints: boolean): void {
+    // Also a ready while init waits: it may come from a document that replaced the one that asked.
+    readyPaints = paints
     // The reference client repeats its ready once while it waits for init.
     if (ready && pendingInit !== 0) {
       readyHere = true
       return
     }
-    readyPaints = paints
     // A second ready from the same window is a new document in the frame:
     // whatever the old one asked for must not reach it.
     if (ready) {

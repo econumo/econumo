@@ -784,6 +784,21 @@ describe('reveal', () => {
     expect(s.deps.onReveal).toHaveBeenCalledTimes(1)
   })
 
+  test('a ready while the init waits sets the flag for that init', async () => {
+    const s = setup({}, { manualInit: true })
+    s.controller.handleMessage(msg({ type: 'ready', paints: true }))
+    s.controller.handleMessage(msg({ type: 'ready' }))
+    s.inits[0].resolve({ payload: initPayload, candidate: null })
+    await tick()
+    expect(s.deps.onReveal).toHaveBeenCalledTimes(1)
+    const t = setup({}, { manualInit: true })
+    t.controller.handleMessage(msg({ type: 'ready' }))
+    t.controller.handleMessage(msg({ type: 'ready', paints: true }))
+    t.inits[0].resolve({ payload: initPayload, candidate: null })
+    await tick()
+    expect(t.deps.onReveal).not.toHaveBeenCalled()
+  })
+
   test('a disposed controller reveals nothing', async () => {
     vi.useFakeTimers()
     const s = setup()
