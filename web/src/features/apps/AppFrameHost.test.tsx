@@ -25,6 +25,7 @@ import { entryOf, offlineEndsAt, OFFLINE_CONFIRM_MAX_MS, recordAsApp, SAVED_MAX_
 import { moveDrop } from './listState'
 import { putRecord, readRecord, resetSavedStoreForTests, type SavedRecord } from './savedStore'
 import { SAVE_INTERVAL_MS } from './savedWriter'
+import { LOCK_DECISION_MS } from './webLocks'
 import { appsIssuer } from '@/lib/config'
 import { isResetOwed, oweReset, resetCodeResetForTests, RESET_OPEN_ATTEMPTS, RESET_TIMEOUT_MS, runOwedReset, type ResetResult } from './codeReset'
 import { CODE_REQUEST_TIMEOUT_MS, FRAME_READY_TIMEOUT_MS, FRAME_SANDBOX, USER_WAIT_MS, type InitPayload } from './protocol'
@@ -41,6 +42,21 @@ vi.mock('@/lib/metrics', async (importOriginal) => ({
   trackEvent: vi.fn(),
 }))
 const theme = vi.hoisted(() => ({ resolvedTheme: 'light' as string | undefined }))
+// Holds the pin of a frame opened from a record until opened: the late offline pin of a hand-over.
+const offlinePin = vi.hoisted(() => ({ gate: null as Promise<void> | null }))
+vi.mock('./savedFrame', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./savedFrame')>()
+  return {
+    ...real,
+    pinFrame: async (...args: Parameters<typeof real.pinFrame>) => {
+      const pin = await real.pinFrame(...args)
+      if (offlinePin.gate !== null && !('isInstalled' in args[0])) {
+        await offlinePin.gate
+      }
+      return pin
+    },
+  }
+})
 vi.mock('next-themes', () => ({ useTheme: () => ({ resolvedTheme: theme.resolvedTheme }) }))
 
 const C1 = 'a'.repeat(43)
@@ -78,6 +94,7 @@ beforeEach(async () => {
   resetAppKeysForTests()
   resetAuthorityForTests()
   seeding = Promise.resolve()
+  offlinePin.gate = null
   sessionStorage.clear()
   pending = []
   theme.resolvedTheme = 'light'
@@ -1984,6 +2001,52 @@ describe('offline mode, opened from the record', () => {
     await waitFor(async () => expect(await readRecord({ userId: 'u1', issuer: appsIssuer(), appId: 'a1' }, Date.now())).toBeNull())
     expect(readStop('a1')?.id).not.toBe('other-tab')
   })
+
+  test('an offline pin that completes after the hand-over installs nothing: the online saved frame saves', async () => {
+    const r = await seedRecord()
+    let open = () => {}
+    offlinePin.gate = new Promise((resolve) => { open = resolve })
+    const { rerender, client } = renderOffline(r)
+    const iframe = frameEl()
+    const post = spyPost()
+    act(() => onlineManager.setOnline(true))
+    await act(() => seedApplicableAnswer(client, [offlineApp]))
+    rerender({ mode: 'online', record: null, app: offlineApp })
+    for (let i = 0; i < 5; i++) {
+      await flush()
+    }
+    await act(async () => open())
+    await flush()
+    const init = await initOf(post)
+    expect(init).toMatchObject({ online: true, saved: { data: 'kept' } })
+    expect(frameEl()).toBe(iframe)
+    fromFrame({ type: 'authorize', codeChallenge: C1 })
+    await waitFor(() => expect(pending).toHaveLength(1))
+    pending[0].resolve({ code: 'k', approval: 'appr-1' })
+    await waitFor(() => expect(post).toHaveBeenLastCalledWith({ econumo: 1, type: 'code', codeChallenge: C1, code: 'k' }, 'https://app.test'))
+    fromFrame({ type: 'save', data: 'after the hand-over' })
+    await waitFor(async () => expect(((await readRecord({ userId: 'u1', issuer: appsIssuer(), appId: 'a1' }, Date.now())) as SavedRecord | null)?.data).toBe('after the hand-over'), { timeout: 3000 })
+  })
+
+  test('an init whose delivery is held across the hand-over is built from the online saved frame', async () => {
+    const r = await seedRecord()
+    const { rerender, client } = renderOffline(r)
+    const iframe = frameEl()
+    const post = spyPost()
+    act(() => onlineManager.setOnline(true))
+    await act(() => seedApplicableAnswer(client, [offlineApp]))
+    await flush()
+    const release = await holdSavedStore()
+    fromFrame({ type: 'ready' })
+    rerender({ mode: 'online', record: null, app: offlineApp })
+    // the offline delivery gives up on the held store: offline that is a miss, which would end the frame
+    await act(() => new Promise((resolve) => setTimeout(resolve, LOCK_DECISION_MS + 200)))
+    release()
+    await waitFor(() => expect(postedTypes(post)).toContain('init'), { timeout: 10_000 })
+    const init = post.mock.calls.find((c) => (c[0] as { type: string }).type === 'init')![0] as InitMessage
+    expect(init).toMatchObject({ online: true, saved: { data: 'kept' } })
+    expect(frameEl()).toBe(iframe)
+   }, 15_000)
 
   test('appAppOpenOffline once, at the first ready of a frame opened offline; no appAppOpen', async () => {
     const r = await seedRecord()

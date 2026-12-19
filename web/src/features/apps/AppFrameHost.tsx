@@ -88,6 +88,9 @@ interface FrameSlot {
   openedOffline: boolean
   // The reopen after an automatic reset.
   autoReopen: boolean
+  // Moved by the reconnect: a pin started under an older one installs nothing, and an init that
+  // waited across it starts over from the current saved frame.
+  pinGen: number
 }
 
 
@@ -452,8 +455,12 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
       return
     }
     slot.offline = false
+    const gen = ++slot.pinGen
     const before = slot.saved
     slot.ready = pinSlot(slot).then((pin) => {
+      if (slot.pinGen !== gen) {
+        return slot.ready
+      }
       if (pin === null || slot.closed) {
         return before
       }
@@ -463,7 +470,7 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
       }
       before?.dispose()
       return next
-    }, () => before)
+    }, () => (slot.pinGen === gen ? before : slot.ready))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode])
 
@@ -659,14 +666,17 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
   function openSlot(binding: TransportBinding, autoReopen: boolean): FrameSlot {
     const offline = latest.current.mode === 'offline'
     const slot: FrameSlot = {
-      binding, saved: null, ready: Promise.resolve(null), candidate: null, posted: undefined, ended: false, answering: false, closed: false, offline, openedOffline: offline, autoReopen,
+      binding, saved: null, ready: Promise.resolve(null), candidate: null, posted: undefined, ended: false, answering: false, closed: false, offline, openedOffline: offline, autoReopen, pinGen: 0,
     }
     slot.ready = pinSlot(slot).then((pin) => {
+      if (slot.pinGen !== 0) {
+        return slot.ready
+      }
       if (pin === null || slot.closed) {
         return null
       }
       return openSaved(slot, pin, offline ? 'offline' : 'online')
-    }, () => null)
+    }, () => (slot.pinGen === 0 ? null : slot.ready))
     slotRef.current = slot
     return slot
   }
@@ -776,12 +786,17 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
       }
     },
     initPayload: async () => {
-      const saved = await slot.ready
-      if (saved === null) {
-        return 'abort'
+      let saved: SavedFrame | null
+      let delivered: Awaited<ReturnType<SavedFrame['deliver']>>
+      for (;;) {
+        const gen = slot.pinGen
+        saved = await slot.ready
+        delivered = saved === null ? 'gone' : await saved.deliver(lastAppliedAnswer(queryClient))
+        if (slot.pinGen === gen) {
+          break
+        }
       }
-      const delivered = await saved.deliver(lastAppliedAnswer(queryClient))
-      if (delivered === 'gone') {
+      if (saved === null || delivered === 'gone') {
         return 'abort'
       }
       const candidate = saved.pin?.fields.origin === slot.binding.origin ? delivered : null
