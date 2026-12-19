@@ -212,7 +212,7 @@ test('refuses an app on the shell origin and renders no iframe', () => {
 
 test('shows the loader, then the timeout state after 10 s; Try again makes a new frame', () => {
   vi.useFakeTimers()
-  renderHost()
+  renderHost({ loaderSince: 0 })
   const first = frameEl()
   expect(screen.getByRole('status')).toBeInTheDocument()
   expect(first.className).toContain('invisible')
@@ -288,7 +288,7 @@ describe('init.ai', () => {
   test('with the user not loaded yet the frame waits; once it loads, init carries its ai', async () => {
     window.econumoConfig = AI_CONFIG
     const client = makeClient(false)
-    renderHost({ app: aiApp }, { client })
+    renderHost({ app: aiApp, loaderSince: 0 }, { client })
     expect(document.querySelector('iframe')).toBeNull()
     expect(screen.getByRole('status')).toBeInTheDocument()
     act(() => { client.setQueryData(['user'], { id: 'u1', accessLevel: 'full', options: [] }) })
@@ -916,7 +916,7 @@ describe('code reset', () => {
   describe('a new frame while a reset is owed', () => {
     test('an app with offline: true runs the owed reset before its frame', async () => {
       oweReset('https://app.test')
-      renderHost({ app: cached, path: '/x' })
+      renderHost({ app: cached, path: '/x', loaderSince: 0 })
       expect(appFrame()).toBeNull()
       expect(screen.getByRole('status')).toBeInTheDocument()
       await answerReset()
@@ -950,7 +950,7 @@ describe('code reset', () => {
       ['no ready in time', () => act(() => { vi.advanceTimersByTime(FRAME_READY_TIMEOUT_MS) })],
     ])('an app with offline: true online (%s) is reset and reopened at the same path, tracked as auto', async (_how, breakIt) => {
       vi.useFakeTimers()
-      const { onAppRoute } = renderHost({ app: cached, path: '/x' })
+      const { onAppRoute } = renderHost({ app: cached, path: '/x', loaderSince: 0 })
       const first = appFrame()
       breakIt()
       expect(appFrame()).toBeNull()
@@ -1440,7 +1440,7 @@ describe('code reset', () => {
 
   describe('holdFrame', () => {
     test('no frame is created while held, also at mount; one comes when released', () => {
-      const { rerender } = renderHost({ holdFrame: true })
+      const { rerender } = renderHost({ holdFrame: true, loaderSince: 0 })
       expect(appFrame()).toBeNull()
       expect(screen.getByRole('status')).toBeInTheDocument()
       rerender({ holdFrame: false })

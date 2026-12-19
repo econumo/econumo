@@ -2,13 +2,13 @@ import { useEffect, useState, type JSX, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import type { AppDto, AppPermission } from '@/api/dto/apps'
-import { CoinLoader } from '@/components/CoinLoader'
 import { OfflineNotice } from '@/components/OfflineNotice'
 import { Button } from '@/components/ui/button'
 import { useLockStore } from '@/features/appLock/lockStore'
 import { useOnline } from '@/hooks/useOnline'
 import { apiErrorMessage } from '@/lib/apiError'
 import { AppFrameHost, type AppFrameHostProps } from './AppFrameHost'
+import { AppLoader } from './AppLoader'
 import { ApproveAppPanel } from './ApproveAppPanel'
 import { requestAppsRefetch, useListSettledSince } from './connectivity'
 import { OfflineSavedLine } from './OfflineSavedLine'
@@ -53,6 +53,7 @@ export function AppViewBody({ view, path, onAppRoute, routeSync, onNotNow, offli
   const queryClient = useQueryClient()
   const goneSettled = useListSettledSince(queryClient, gone)
   const locked = useLockStore((st) => st.locked)
+  const [since] = useState(() => Date.now())
   const app = view.app && frozenGranted !== null ? { ...view.app, granted: frozenGranted } : view.app
   const framing = withFrame && available && !view.sessionChanged
   // A frame mounted online stays through a connectivity blip, under the
@@ -106,6 +107,8 @@ export function AppViewBody({ view, path, onAppRoute, routeSync, onNotNow, offli
     install.mutate({ id })
   }
 
+  const loader = <AppLoader since={since} className="flex flex-1 items-center justify-center" />
+
   if (view.reloading) {
     return null
   }
@@ -140,6 +143,7 @@ export function AppViewBody({ view, path, onAppRoute, routeSync, onNotNow, offli
           mode={host.mode}
           record={host.record}
           onFrameShown={setFrameShown}
+          loaderSince={since}
         />
       </>
     )
@@ -148,7 +152,7 @@ export function AppViewBody({ view, path, onAppRoute, routeSync, onNotNow, offli
     if (!withFrame) {
       return offline
     }
-    return view.recordLoaded ? <OfflineNotice force className="m-4" /> : <AppLoader />
+    return view.recordLoaded ? <OfflineNotice force className="m-4" /> : loader
   }
   if (!online) {
     return offline
@@ -163,7 +167,7 @@ export function AppViewBody({ view, path, onAppRoute, routeSync, onNotNow, offli
     )
   }
   if (!fresh) {
-    return <AppLoader />
+    return loader
   }
   if (!app) {
     return <AppNotice text={t('apps.page.missing')} />
@@ -204,7 +208,7 @@ export function AppViewBody({ view, path, onAppRoute, routeSync, onNotNow, offli
         <Button variant="outline" onClick={view.retryGone}>{t('apps.frame.retry')}</Button>
       </AppNotice>
     ) : (
-      <AppLoader />
+      loader
     )
   }
   if (!withFrame) {
@@ -227,15 +231,7 @@ export function AppViewBody({ view, path, onAppRoute, routeSync, onNotNow, offli
       </AppNotice>
     )
   }
-  return <AppLoader />
-}
-
-function AppLoader(): JSX.Element {
-  return (
-    <div className="flex flex-1 items-center justify-center">
-      <CoinLoader />
-    </div>
-  )
+  return loader
 }
 
 function AppNotice({ text, children }: { text: string; children?: JSX.Element }): JSX.Element {

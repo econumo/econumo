@@ -29,6 +29,7 @@ import { entryOf } from './savedEligibility'
 import { ensureSessionHash } from './sessionHash'
 import { holdSavedStore, savedRowCount } from '@/test/savedRows'
 import { resetAuthorityForTests } from './authority'
+import { APP_LOADER_DELAY_MS } from './AppLoader'
 import { CODE_REQUEST_TIMEOUT_MS } from './protocol'
 import { readRecord, resetSavedStoreForTests } from './savedStore'
 import { appsIssuer } from '@/lib/config'
@@ -264,7 +265,7 @@ test('a cached approved app does not mount the frame before a fresh fetch', asyn
   renderPage(`/apps/${ID}`, client)
   await waitFor(() => expect(getAppList).toHaveBeenCalledTimes(1))
   expect(screen.getByText('Splitter')).toBeInTheDocument()
-  expect(screen.getByRole('status')).toBeInTheDocument()
+  expect(await screen.findByRole('status')).toBeInTheDocument()
   expect(frameEl()).toBeNull()
   await act(async () => {
     release([app])
@@ -1570,4 +1571,90 @@ test('a refusal during list recovery with a request from before it on the wire: 
     releases[1]([app])
   })
   await waitFor(() => expect(releases).toHaveLength(3))
+})
+
+describe('the loader of a quick open', () => {
+  const loaders = () => screen.queryAllByRole('status')
+  const tick = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+
+  function holdList(): Array<(apps: AppDto[]) => void> {
+    const releases: Array<(apps: AppDto[]) => void> = []
+    vi.mocked(getAppList).mockImplementation(() => new Promise((resolve) => { releases.push(resolve) }))
+    return releases
+  }
+
+  async function answer(releases: Array<(apps: AppDto[]) => void>): Promise<void> {
+    await act(async () => {
+      releases.at(-1)!([app])
+    })
+    for (let i = 0; i < 5; i++) {
+      await tick(0)
+    }
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  test('none before 500 ms from the page mount, one at 500 ms', async () => {
+    holdList()
+    renderPage()
+    await tick(0)
+    expect(loaders()).toHaveLength(0)
+    await tick(APP_LOADER_DELAY_MS - 1)
+    expect(loaders()).toHaveLength(0)
+    await tick(1)
+    expect(loaders()).toHaveLength(1)
+  })
+
+  test("the view's loader giving way to the host's keeps the one deadline", async () => {
+    const releases = holdList()
+    renderPage()
+    await tick(400)
+    await answer(releases)
+    expect(frameEl()).not.toBeNull()
+    expect(loaders()).toHaveLength(0)
+    await tick(APP_LOADER_DELAY_MS - 400 - 1)
+    expect(loaders()).toHaveLength(0)
+    await tick(1)
+    expect(loaders()).toHaveLength(1)
+    await sendReady(frameEl()!)
+    expect(loaders()).toHaveLength(0)
+  })
+
+  test('a ready before 500 ms never shows one', async () => {
+    const releases = holdList()
+    renderPage()
+    await tick(100)
+    await answer(releases)
+    const iframe = frameEl()!
+    vi.spyOn(iframe.contentWindow!, 'postMessage').mockImplementation(() => {})
+    await tick(100)
+    expect(loaders()).toHaveLength(0)
+    await sendReady(iframe)
+    await tick(2_000)
+    expect(loaders()).toHaveLength(0)
+  })
+
+  test('after the deadline a frame replaced by the answer shows it at once', async () => {
+    const releases = holdList()
+    const { client } = renderPage()
+    await tick(100)
+    await answer(releases)
+    const iframe = frameEl()!
+    vi.spyOn(iframe.contentWindow!, 'postMessage').mockImplementation(() => {})
+    await sendReady(iframe)
+    await tick(1_000)
+    expect(loaders()).toHaveLength(0)
+    vi.mocked(getAppList).mockResolvedValue([{ ...app, approval: 'appr-2' }])
+    await act(() => client.invalidateQueries({ queryKey: queryKeys.apps }))
+    await tick(0)
+    expect(frameEl()).not.toBe(iframe)
+    expect(frameEl()).not.toBeNull()
+    expect(loaders()).toHaveLength(1)
+  })
 })

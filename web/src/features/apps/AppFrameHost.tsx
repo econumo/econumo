@@ -8,7 +8,6 @@ import { v7 as uuidv7 } from 'uuid'
 import { issueAppCode } from '@/api/apps'
 import type { AppDto } from '@/api/dto/apps'
 import type { CurrentUserDto } from '@/api/dto/user'
-import { CoinLoader } from '@/components/CoinLoader'
 import { OfflineNotice } from '@/components/OfflineNotice'
 import { Button } from '@/components/ui/button'
 import { onBeforeAppLockReload, useLockStore } from '@/features/appLock/lockStore'
@@ -18,6 +17,7 @@ import { appsIssuer, backendHost, isAiDecisionsEnabled, isAiEnabled } from '@/li
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { getSessionUserId, getToken } from '@/lib/storage'
 import { cn } from '@/lib/utils'
+import { AppLoader } from './AppLoader'
 import { oweReset, type ResetResult } from './codeReset'
 import { appRefusalOf, type AppRefusal } from './errors'
 import { createFrameController, type FrameController, type FrameControllerDeps, type TransportBinding } from './frameController'
@@ -65,6 +65,8 @@ export interface AppFrameHostProps {
   record: SavedRecord | null
   // Whether the app itself is shown (starting or running), not a notice in its place.
   onFrameShown?: (shown: boolean) => void
+  // When the page opened: the loader's one deadline. Defaults to the host's own mount.
+  loaderSince?: number
 }
 
 // One per iframe element: its transport binding and the saved-data state pinned at its mount.
@@ -232,7 +234,7 @@ function initAi(app: AppDto, user: CurrentUserDto | undefined): InitPayload['ai'
   return { ask: allowed && isAiEnabled(), decisions: allowed && isAiDecisionsEnabled() }
 }
 
-export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, className, resetRef, holdFrame = false, liveApp, onMaterialized, mode, record, onFrameShown }: AppFrameHostProps): JSX.Element {
+export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, className, resetRef, holdFrame = false, liveApp, onMaterialized, mode, record, onFrameShown, loaderSince }: AppFrameHostProps): JSX.Element {
   const { t, i18n } = useTranslation()
   const { resolvedTheme } = useTheme()
   const navigate = useNavigate()
@@ -240,6 +242,8 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
   const browserOnline = useOnline()
   const user = useUserData()
   const session = useSessionSnapshot()
+  const [mountedAt] = useState(() => Date.now())
+  const since = loaderSince ?? mountedAt
 
   const [mount] = useState(() => ({
     app,
@@ -928,11 +932,7 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
     )
   }
   if (frame === null || state === 'resetting' || mountUserId === null || mount.token === null || waitsForUser) {
-    return (
-      <div className={cn('flex h-full w-full items-center justify-center', className)}>
-        <CoinLoader />
-      </div>
-    )
+    return <AppLoader since={since} className={cn('flex h-full w-full items-center justify-center', className)} />
   }
   return (
     <div className={cn('relative h-full w-full', className)}>
@@ -950,11 +950,7 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
         onUnbound={() => attempts.show('refused')}
         controllerRef={controllerRef}
       />
-      {state === 'starting' && (
-        <div className="absolute inset-0 flex items-center justify-center">
-          <CoinLoader />
-        </div>
-      )}
+      {state === 'starting' && <AppLoader since={since} className="absolute inset-0 flex items-center justify-center" />}
     </div>
   )
 }
