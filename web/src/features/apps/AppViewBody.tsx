@@ -1,6 +1,7 @@
 import { useEffect, useState, type JSX, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
+import { queryKeys } from '@/app/queryKeys'
 import type { AppDto, AppPermission } from '@/api/dto/apps'
 import { OfflineNotice } from '@/components/OfflineNotice'
 import { Button } from '@/components/ui/button'
@@ -10,6 +11,7 @@ import { apiErrorMessage } from '@/lib/apiError'
 import { AppFrameHost, type AppFrameHostProps } from './AppFrameHost'
 import { AppLoader } from './AppLoader'
 import { ApproveAppPanel } from './ApproveAppPanel'
+import { resetBeforeOpen } from './codeReset'
 import { requestAppsRefetch, useListSettledSince } from './connectivity'
 import { OfflineSavedLine } from './OfflineSavedLine'
 import { isShellOrigin, shellOrigins } from './protocol'
@@ -25,6 +27,10 @@ interface HostSlot {
   mode: 'online' | 'offline'
   record: SavedRecord | null
   page: string | null
+  // Opened from the record while this view's own list answer was still pending.
+  early: boolean
+  // That early frame has since become an offline view: an error answer no longer ends it.
+  earlyOffline: boolean
 }
 
 interface AppViewBodyProps {
@@ -64,19 +70,31 @@ export function AppViewBody({ view, path, onAppRoute, routeSync, onNotNow, offli
   const mountable = gate && view.liveApp !== null
   const openable = framing && listOffline && view.recordLoaded && record !== null
     && offlineOpenable(record, { now: Date.now(), locked, keys: keysNow(record.appId) })
+  // One early frame per mount, never after an error this view saw (also one left from before it).
+  // An owed reset runs only before an online frame, and an early frame would become that frame.
+  // A query in error without data reads as pending on the first render: its own state still says error.
+  const [earlyUsed, setEarlyUsed] = useState(() => listError || queryClient.getQueryState(queryKeys.apps)?.status === 'error')
+  if (listError && !earlyUsed) {
+    setEarlyUsed(true)
+  }
+  const early = framing && online && !listOffline && !fresh && !listError && !earlyUsed && view.recordLoaded && record !== null
+    && !resetBeforeOpen(record.origin) && offlineOpenable(record, { now: Date.now(), locked, keys: keysNow(record.appId) })
   // The mounted host keeps its key while the live identity is the one its frame runs with (a
   // reported first-code approval standing in for ''): Try again and resets stay inside the host.
-  const [host, setHost] = useState<HostSlot>({ key: 0, app: null, mode: 'online', record: null, page: null })
+  const [host, setHost] = useState<HostSlot>({ key: 0, app: null, mode: 'online', record: null, page: null, early: false, earlyOffline: false })
   const identity = host.app === null ? null : appFrameKey(host.app, host.approval)
   const liveIdentity = gate ? appFrameKey(app, host.approval) : null
-  const removed = (h: HostSlot): HostSlot => ({ key: h.key + 1, app: null, mode: 'online', record: null, page: null })
+  const removed = (h: HostSlot): HostSlot => ({ key: h.key + 1, app: null, mode: 'online', record: null, page: null, early: false, earlyOffline: false })
   if (host.app === null) {
     if (listOffline) {
       if (openable) {
-        setHost({ key: host.key, app: recordAsApp(record), mode: 'offline', record, page: record.launcher.page })
+        setHost({ key: host.key, app: recordAsApp(record), mode: 'offline', record, page: record.launcher.page, early: false, earlyOffline: false })
       }
     } else if (mountable) {
-      setHost({ key: host.key, app, mode: 'online', record: null, page: app.page })
+      setHost({ key: host.key, app, mode: 'online', record: null, page: app.page, early: false, earlyOffline: false })
+    } else if (early) {
+      setEarlyUsed(true)
+      setHost({ key: host.key, app: recordAsApp(record), mode: 'offline', record, page: record.launcher.page, early: true, earlyOffline: false })
     }
   } else if (host.mode === 'offline') {
     // Offline the record decides; back online only an answer showing the same identity keeps the frame.
@@ -85,16 +103,23 @@ export function AppViewBody({ view, path, onAppRoute, routeSync, onNotNow, offli
     if (!framing) {
       setHost(removed(host))
     } else if (!listOffline && fresh) {
-      if (mountable && liveIdentity === identity) {
+      if (mountable && liveIdentity === identity && !(host.early && resetBeforeOpen(app.origin))) {
         setHost({ ...host, app, mode: 'online', record: null })
       } else {
+        setHost(removed(host))
+      }
+    } else if (host.early && !host.earlyOffline) {
+      if (listOffline) {
+        setHost({ ...host, earlyOffline: true })
+      } else if (listError) {
+        // An HTTP error is an answer, and an answer that is an error never opens offline.
         setHost(removed(host))
       }
     }
   } else if (!gate) {
     setHost(removed(host))
   } else if (liveIdentity !== identity) {
-    setHost(mountable ? { key: host.key + 1, app, mode: 'online', record: null, page: app.page } : removed(host))
+    setHost(mountable ? { key: host.key + 1, app, mode: 'online', record: null, page: app.page, early: false, earlyOffline: false } : removed(host))
   }
   const [frameShown, setFrameShown] = useState(false)
   const pinPage = view.pinPage
@@ -127,7 +152,7 @@ export function AppViewBody({ view, path, onAppRoute, routeSync, onNotNow, offli
     return (
       <>
         {host.mode === 'online' && !online ? offline : null}
-        {host.mode === 'offline' && host.record !== null && frameShown ? <OfflineSavedLine savedAt={host.record.savedAt} /> : null}
+        {host.mode === 'offline' && listOffline && host.record !== null && frameShown ? <OfflineSavedLine savedAt={host.record.savedAt} /> : null}
         <AppFrameHost
           key={host.key}
           app={host.mode === 'offline' ? host.app : (app ?? host.app)}

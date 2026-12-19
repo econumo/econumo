@@ -10,11 +10,13 @@ import { appsIssuer } from '@/lib/config'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { removeToken, setToken } from '@/lib/storage'
 import { server } from '@/test/msw'
+import { answerResetPage, holdSavedStore, resetPageFrames } from '@/test/savedRows'
 import { fakeLocks, installLocks, removeLocks } from '@/test/fakeLocks'
 import { AppPage } from './AppPage'
 import { appListOptions } from './appListQuery'
-import { authorityEpoch, authorityOf, ensureAppKeys, readStop, resetAppKeysForTests } from './appKeys'
+import { authorityEpoch, authorityOf, ensureAppKeys, readStop, removeStop, resetAppKeysForTests } from './appKeys'
 import { resetAuthorityForTests } from './authority'
+import { oweReset, resetCodeResetForTests } from './codeReset'
 import { LIST_ATTEMPT_TIMEOUT_MS, OFFLINE_LIST_WAIT_MS } from './connectivity'
 import { entryOf, OFFLINE_CONFIRM_MAX_MS } from './savedEligibility'
 import { putRecord, readRecord, resetSavedStoreForTests, type SavedRecord } from './savedStore'
@@ -141,8 +143,38 @@ function renderPage(client = makeClient()) {
   return { client, router }
 }
 
+const RESET_SRC = 'https://app.test/.well-known/econumo-reset.html'
+
 function frameEl(): HTMLIFrameElement | null {
-  return document.querySelector('iframe')
+  return document.querySelector<HTMLIFrameElement>(`iframe:not([src="${RESET_SRC}"])`)
+}
+
+// Each list request waits for its own answer.
+function holdList(): Array<(r: Response) => void> {
+  const held: Array<(r: Response) => void> = []
+  server.use(http.get(LIST, () => {
+    calls.push({ at: Date.now(), abortedAt: null })
+    return new Promise<Response>((resolve) => held.push(resolve))
+  }))
+  return held
+}
+
+async function answerHeld(held: Array<(r: Response) => void>, r: Response): Promise<void> {
+  await act(async () => {
+    held.at(-1)!(r)
+  })
+}
+
+async function findFrame(timeout = 1000): Promise<HTMLIFrameElement> {
+  return waitFor(() => {
+    const f = frameEl()
+    expect(f).not.toBeNull()
+    return f!
+  }, { timeout })
+}
+
+function initOf(post: ReturnType<typeof spy>): { type: string; online?: boolean; saved?: unknown } {
+  return post.mock.calls.map((c) => c[0] as { type: string; online?: boolean; saved?: unknown }).find((m) => m.type === 'init')!
 }
 
 function fromFrame(data: object, iframe: HTMLIFrameElement): void {
@@ -197,6 +229,8 @@ beforeEach(async () => {
 
 afterEach(() => {
   cleanup()
+  resetPageFrames('https://app.test').forEach((f) => f.remove())
+  resetCodeResetForTests()
   vi.useRealTimers()
   useLockStore.setState({ locked: false })
   onlineManager.setOnline(true)
@@ -208,17 +242,27 @@ describe('a server that hangs with the browser online', () => {
   test.each([
     ['no cached list', undefined],
     ['a cached list', [app]],
-  ])('opens offline after 4 s; the request is aborted at 15 s, never earlier, and the next one starts at the first recovery point after the abort (%s)', async (_name, cached) => {
-    await seedRecord()
+  ])('opens from the record at once, the line after 4 s; the request is aborted at 15 s, never earlier, and the next one starts at the first recovery point after the abort (%s)', async (_name, cached) => {
+    const r = await seedRecord()
     vi.useFakeTimers({ shouldAdvanceTime: true })
     serveList('hang')
     const t0 = Date.now()
     renderPage(makeClient(cached))
     await waitFor(() => expect(calls).toHaveLength(1))
-    await advance(OFFLINE_LIST_WAIT_MS - 500)
-    expect(frameEl()).toBeNull()
-    await advance(1000)
-    await waitFor(() => expect(frameEl()).not.toBeNull())
+    const iframe = await findFrame()
+    expect(Date.now() - t0).toBeLessThan(OFFLINE_LIST_WAIT_MS - 500)
+    expect(iframe.getAttribute('src')).toBe('https://app.test/embed')
+    expect(line()).toBeNull()
+    expect(screen.queryByRole('status')).toBeNull()
+    const post = spy(iframe)
+    await readyUntilInit(iframe, post)
+    expect(initOf(post)).toMatchObject({ online: false, saved: { data: 'lists', savedAt: new Date(r.savedAt).toISOString() } })
+    fromFrame({ type: 'authorize', codeChallenge: C1 }, iframe)
+    expect(post).toHaveBeenLastCalledWith({ econumo: 1, type: 'code', codeChallenge: C1, error: 'offline' }, 'https://app.test')
+    expect(line()).toBeNull()
+    await advance(OFFLINE_LIST_WAIT_MS - (Date.now() - t0) + 500)
+    await waitFor(() => expect(line()).not.toBeNull())
+    expect(frameEl()).toBe(iframe)
     expect(screen.queryByText("Your apps couldn't be loaded.")).toBeNull()
     // still the first request: the recovery point at 9 s joins it
     await advance(LIST_ATTEMPT_TIMEOUT_MS - OFFLINE_LIST_WAIT_MS - 1500)
@@ -234,6 +278,7 @@ describe('a server that hangs with the browser online', () => {
     await waitFor(() => expect(calls).toHaveLength(2))
     expect(calls[1].at - t0).toBeGreaterThanOrEqual(19_000)
     expect(calls[1].at - t0).toBeLessThan(21_000)
+    expect(frameEl()).toBe(iframe)
   })
 
   test('a 500 does not open offline before the fallback, and not after it either', async () => {
@@ -245,6 +290,200 @@ describe('a server that hangs with the browser online', () => {
     await advance(OFFLINE_LIST_WAIT_MS + 1000)
     expect(frameEl()).toBeNull()
     expect(screen.queryByTestId('offline-notice')).toBeNull()
+  })
+})
+
+describe('an online open from the record while the list is pending', () => {
+  async function openEarly(client = makeClient()) {
+    const r = await seedRecord()
+    const held = holdList()
+    const page = renderPage(client)
+    const iframe = await findFrame()
+    expect(held).toHaveLength(1)
+    const post = spy(iframe)
+    return { ...page, r, held, iframe, post }
+  }
+
+  test('the matching answer after ready: the same iframe goes online and signs in, the line never shows', async () => {
+    const { held, iframe, post } = await openEarly()
+    await readyUntilInit(iframe, post)
+    expect(initOf(post).online).toBe(false)
+    await answerHeld(held, ok([app]))
+    await waitFor(() => expect(post).toHaveBeenCalledWith({ econumo: 1, type: 'online', online: true }, 'https://app.test'))
+    expect(frameEl()).toBe(iframe)
+    expect(line()).toBeNull()
+    fromFrame({ type: 'authorize', codeChallenge: C1 }, iframe)
+    await waitFor(() => expect(post).toHaveBeenLastCalledWith({ econumo: 1, type: 'code', codeChallenge: C1, code: 'k' }, 'https://app.test'))
+  })
+
+  test('the matching answer before ready: the same iframe, its first init online, a code for authorize', async () => {
+    const { held, iframe, post } = await openEarly()
+    await answerHeld(held, ok([app]))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    expect(frameEl()).toBe(iframe)
+    expect(types(post)).not.toContain('init')
+    await readyUntilInit(iframe, post)
+    expect(initOf(post)).toMatchObject({ online: true, saved: { data: 'lists' } })
+    fromFrame({ type: 'authorize', codeChallenge: C1 }, iframe)
+    await waitFor(() => expect(post).toHaveBeenLastCalledWith({ econumo: 1, type: 'code', codeChallenge: C1, code: 'k' }, 'https://app.test'))
+  })
+
+  test('an answer with another approval removes the early frame; a new online one mounts', async () => {
+    const { held, iframe } = await openEarly()
+    // the new approval is a loss of the record's: the requests after it get the same answer
+    serveList([{ ...app, approval: 'appr-2' }])
+    await answerHeld(held, ok([{ ...app, approval: 'appr-2' }]))
+    await waitFor(() => expect(iframe).not.toBeInTheDocument())
+    const next = await findFrame()
+    expect(next).not.toBe(iframe)
+    expect(line()).toBeNull()
+  })
+
+  test('an answer withdrawing the approval removes the early frame; the consent shows', async () => {
+    const { held, iframe } = await openEarly()
+    await answerHeld(held, ok([{ ...app, isApproved: false }]))
+    await waitFor(() => expect(iframe).not.toBeInTheDocument())
+    expect(await screen.findByRole('button', { name: 'Allow' })).toBeInTheDocument()
+    expect(frameEl()).toBeNull()
+  })
+
+  test('a 500 removes the early frame and shows the list error; Try again with the list hanging opens no early frame', async () => {
+    const { held, iframe } = await openEarly()
+    // the query's retries get the same answer
+    serveList('500')
+    await answerHeld(held, fail500())
+    await waitFor(() => expect(iframe).not.toBeInTheDocument())
+    expect(await screen.findByText("Your apps couldn't be loaded.")).toBeInTheDocument()
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const again = holdList()
+    act(() => screen.getByRole('button', { name: 'Try again' }).click())
+    await waitFor(() => expect(again).toHaveLength(1))
+    await advance(OFFLINE_LIST_WAIT_MS - 1000)
+    expect(frameEl()).toBeNull()
+    // only the 4 s fallback opens it
+    await advance(1500)
+    await findFrame()
+    expect(line()).not.toBeNull()
+  })
+
+  test('a 500 before the record read finished: no early frame', async () => {
+    await seedRecord()
+    const release = await holdSavedStore()
+    serveList('500')
+    renderPage()
+    expect(await screen.findByText("Your apps couldn't be loaded.")).toBeInTheDocument()
+    holdList()
+    release()
+    await act(() => new Promise((resolve) => setTimeout(resolve, 300)))
+    expect(frameEl()).toBeNull()
+  })
+
+  test.each([
+    ['a network error', 'error'],
+    ['a 503', '503'],
+  ] as const)('%s after the early open keeps the same iframe, now an offline view with the line; a later answer hands it over', async (_name, failure) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const { held, iframe, post } = await openEarly()
+    await readyUntilInit(iframe, post)
+    serveList(failure)
+    await answerHeld(held, reply(failure))
+    await waitFor(() => expect(line()).not.toBeNull())
+    expect(frameEl()).toBe(iframe)
+    expect(screen.queryByText("Your apps couldn't be loaded.")).toBeNull()
+    serveList([app])
+    await advance(5_500)
+    await waitFor(() => expect(post).toHaveBeenCalledWith({ econumo: 1, type: 'online', online: true }, 'https://app.test'))
+    expect(frameEl()).toBe(iframe)
+    expect(line()).toBeNull()
+  })
+
+  test('a reset owed for the origin: no early frame; the answer runs the reset first', async () => {
+    await seedRecord()
+    oweReset('https://app.test')
+    const held = holdList()
+    renderPage()
+    await waitFor(() => expect(held).toHaveLength(1))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 300)))
+    expect(frameEl()).toBeNull()
+    await answerHeld(held, ok([app]))
+    await waitFor(() => expect(resetPageFrames('https://app.test')).toHaveLength(1))
+    expect(frameEl()).toBeNull()
+    await answerResetPage('https://app.test')
+    await findFrame()
+  })
+
+  test('a reset owed by another tab during the early frame: the answer removes it and the online frame resets first', async () => {
+    const { held, iframe } = await openEarly()
+    oweReset('https://app.test')
+    await answerHeld(held, ok([app]))
+    await waitFor(() => expect(iframe).not.toBeInTheDocument())
+    await waitFor(() => expect(resetPageFrames('https://app.test')).toHaveLength(1))
+    await answerResetPage('https://app.test')
+    expect(await findFrame()).not.toBe(iframe)
+  })
+
+  test('a stop key moved before the open: no early frame', async () => {
+    await seedRecord()
+    removeStop(ID)
+    const held = holdList()
+    renderPage()
+    await waitFor(() => expect(held).toHaveLength(1))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 300)))
+    expect(frameEl()).toBeNull()
+  })
+
+  test.each([
+    ['without', undefined],
+    ['with', [app]],
+  ])('the apps query in error from before the mount (%s a cached list): no early frame', async (_name, cached) => {
+    await seedRecord()
+    const client = makeClient(cached)
+    serveList('500')
+    await client.fetchQuery({ ...appListOptions(client), staleTime: 0 }).catch(() => undefined)
+    expect(client.getQueryState(queryKeys.apps)?.status).toBe('error')
+    const held = holdList()
+    renderPage(client)
+    await waitFor(() => expect(held.length).toBeGreaterThan(0))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 300)))
+    expect(frameEl()).toBeNull()
+  })
+
+  test('the answer before the record read: an online frame, no early one', async () => {
+    await seedRecord()
+    const release = await holdSavedStore()
+    serveList([app])
+    renderPage()
+    const iframe = await findFrame()
+    const post = spy(iframe)
+    release()
+    await act(() => new Promise((resolve) => setTimeout(resolve, 300)))
+    expect(frameEl()).toBe(iframe)
+    await readyUntilInit(iframe, post)
+    expect(initOf(post).online).toBe(true)
+  })
+
+  test('the app lock closing while the record is read: no early frame', async () => {
+    await seedRecord()
+    const release = await holdSavedStore()
+    const held = holdList()
+    renderPage()
+    await waitFor(() => expect(held).toHaveLength(1))
+    act(() => useLockStore.setState({ locked: true }))
+    release()
+    await act(() => new Promise((resolve) => setTimeout(resolve, 300)))
+    expect(frameEl()).toBeNull()
+  })
+
+  test('the session changing while the record is read: no early frame', async () => {
+    await seedRecord()
+    const release = await holdSavedStore()
+    const held = holdList()
+    renderPage()
+    await waitFor(() => expect(held).toHaveLength(1))
+    act(() => setToken('t2', 'u1'))
+    release()
+    await act(() => new Promise((resolve) => setTimeout(resolve, 300)))
+    expect(frameEl()).toBeNull()
   })
 })
 
