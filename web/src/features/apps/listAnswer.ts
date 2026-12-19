@@ -177,7 +177,12 @@ export function applicableEntry(a: ListAnswer | null, appId: string): AppDto | n
   return s.state === 'applicable' ? s.entry : null
 }
 
-export function whenSettled(client: QueryClient, appId: string, withinMs: number): Promise<AnswerState> {
+export function whenSettled(
+  client: QueryClient,
+  appId: string,
+  withinMs: number,
+  settled: (s: AnswerState) => boolean = (s) => s.state !== 'pending',
+): Promise<AnswerState> {
   installAnswerWatch(client)
   return new Promise((resolve) => {
     let done = false
@@ -194,7 +199,7 @@ export function whenSettled(client: QueryClient, appId: string, withinMs: number
     const timer = setTimeout(() => finish(answerState(lastAppliedAnswer(client), appId)), withinMs)
     const check = () => {
       const s = answerState(lastAppliedAnswer(client), appId)
-      if (s.state !== 'pending') {
+      if (settled(s)) {
         finish(s)
       }
     }

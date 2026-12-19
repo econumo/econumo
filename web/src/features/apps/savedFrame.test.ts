@@ -7,10 +7,10 @@ import { appsIssuer } from '@/lib/config'
 import { removeToken, setToken } from '@/lib/storage'
 import { fakeLocks, installLocks, removeLocks } from '@/test/fakeLocks'
 import { appListOptions } from './appListQuery'
-import { authorityEpoch, authorityOf, ensureAppKeys, grantOf, moveRepair, readRepair, readStop, removeStop, resetAppKeysForTests, writeAuthority } from './appKeys'
+import { authorityEpoch, authorityOf, bumpAuthorityEpoch, ensureAppKeys, grantOf, moveRepair, readRepair, readStop, removeStop, resetAppKeysForTests, writeAuthority } from './appKeys'
 import { appliedResults, renewConfirmations, resetAuthorityForTests } from './authority'
 import { answerState, lastAppliedAnswer, type ListAnswer } from './listAnswer'
-import { moveDrop } from './listState'
+import { dropSerial, moveDrop } from './listState'
 import { codeAnswerRetires, createSavedFrame, initCheck, pinFrame, type FramePin, type SavedFrame } from './savedFrame'
 import { putRecord, readRecord, resetSavedStoreForTests, type SavedLauncher, type SavedRecord } from './savedStore'
 import { entryOf, OFFLINE_CONFIRM_MAX_MS, SAVED_MAX_AGE_MS } from './savedEligibility'
@@ -71,6 +71,15 @@ async function pendingAnswer(list: AppDto[]): Promise<() => Promise<void>> {
     release()
     await appliedResults(lastAppliedAnswer(client)!)
   }
+}
+
+// List requests stay unanswered until the test ends: one left open would time out 15 s later and
+// count as a drop in another test.
+const endListRequests: (() => void)[] = []
+function noListAnswer(): void {
+  vi.mocked(getAppList).mockImplementation(() => new Promise((resolve) => {
+    endListRequests.push(() => resolve([]))
+  }))
 }
 
 interface Mounted {
@@ -157,6 +166,10 @@ beforeEach(async () => {
 afterEach(async () => {
   for (const f of frames) {
     f.dispose()
+  }
+  vi.mocked(getAppList).mockResolvedValue([])
+  for (const end of endListRequests.splice(0)) {
+    end()
   }
   vi.useRealTimers()
   vi.restoreAllMocks()
@@ -478,9 +491,11 @@ describe('saving', () => {
     moveDrop()
     m.frame.noteDrop()
     expect(m.frame.canSave()).toBe(false)
-    expect(await code(m, 'X')).toBe('refused')
+    // No fresh answer comes: the code waits for one and is refused, the edit standing in for none.
+    noListAnswer()
+    expect(await code(m, 'X', Date.now() + 100)).toBe('refused')
     client.setQueryData(['apps'], [{ ...APP }])
-    expect(await code(m, 'X')).toBe('refused')
+    expect(await code(m, 'X', Date.now() + 100)).toBe('refused')
     expect(m.frame.canSave()).toBe(false)
   })
 
@@ -599,6 +614,67 @@ describe('codes', () => {
     expect(await m.frame.noteCode('X', attempt(Date.now() + 200))).toBe('refuse')
     expect(Date.now() - started).toBeGreaterThanOrEqual(150)
     await release()
+  })
+
+  test('an \'inconclusive\' answer is waited out: the code is posted once a fresh one is applicable', async () => {
+    await answer([APP])
+    const m = await mount()
+    await init(m)
+    bumpAuthorityEpoch('a1')
+    expect(answerState(lastAppliedAnswer(client), 'a1').state).toBe('inconclusive')
+    const release = locks.hold(AUTHORITY_LOCK)
+    const verdict = m.frame.noteCode('X', attempt())
+    // The fresh answer passes through 'pending' before its results are out.
+    await vi.waitFor(() => expect(answerState(lastAppliedAnswer(client), 'a1').state).toBe('pending'))
+    release()
+    expect(await verdict).toBe('post')
+    expect(m.frame.codeStillValid('X')).toBe(true)
+  })
+
+  test('an \'inconclusive\' answer followed by a lost approval still refuses the code', async () => {
+    await answer([APP])
+    const m = await mount()
+    await init(m)
+    bumpAuthorityEpoch('a1')
+    vi.mocked(getAppList).mockResolvedValue([])
+    expect(await m.frame.noteCode('X', attempt())).toBe('refuse')
+    expect(m.removed).toContain('absent')
+  })
+
+  test('an \'inconclusive\' answer followed by another grant posts no code', async () => {
+    await answer([APP])
+    const m = await mount()
+    await init(m)
+    bumpAuthorityEpoch('a1')
+    vi.mocked(getAppList).mockResolvedValue([{ ...APP, granted: ['read', 'write'] }])
+    expect(await code(m, 'X')).toBe('refused')
+  })
+
+  test('an answer that stays \'inconclusive\' is refused at the deadline, after one request', async () => {
+    await answer([APP])
+    const m = await mount()
+    await init(m)
+    vi.mocked(getAppList).mockReset()
+    noListAnswer()
+    bumpAuthorityEpoch('a1')
+    const started = Date.now()
+    expect(await m.frame.noteCode('X', attempt(Date.now() + 200))).toBe('refuse')
+    expect(Date.now() - started).toBeGreaterThanOrEqual(150)
+    expect(getAppList).toHaveBeenCalledTimes(1)
+  })
+
+  test('the wait for a fresh answer ends with the attempt, on a drop', async () => {
+    await answer([APP])
+    const m = await mount()
+    await init(m)
+    noListAnswer()
+    bumpAuthorityEpoch('a1')
+    const serial = dropSerial()
+    const started = Date.now()
+    const verdict = m.frame.noteCode('X', { ...attempt(), stillValid: () => dropSerial() === serial })
+    moveDrop()
+    expect(await verdict).toBe('refuse')
+    expect(Date.now() - started).toBeLessThan(2_000)
   })
 
   test('an \'absent\' answer removes the running frame', async () => {
