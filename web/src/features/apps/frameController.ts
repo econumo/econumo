@@ -3,7 +3,7 @@ import { authorityEpoch } from './appKeys'
 import { appRefusalOf, type AppRefusal } from './errors'
 import { dropSerial } from './listState'
 import {
-  acceptAppMessage, CODE_REQUEST_TIMEOUT_MS, FRAME_FIRST_READY_LIMIT_MS, FRAME_READY_TIMEOUT_MS,
+  acceptAppMessage, CODE_REQUEST_TIMEOUT_MS, FRAME_FIRST_READY_LIMIT_MS, FRAME_PAINT_WAIT_MS, FRAME_READY_TIMEOUT_MS,
   type AppTheme, type InitPayload, type ShellMessage,
 } from './protocol'
 import type { CodeAttempt, DeliveryCandidate } from './savedTypes'
@@ -45,6 +45,9 @@ export interface FrameControllerDeps {
   onNavigate(to: string): void
   onLauncher(text: string): void
   onFirstReady(): void
+  // The frame may be shown: at the first init, or for an app that announced `painted`, at its
+  // `painted` or FRAME_PAINT_WAIT_MS after that init. Once per controller.
+  onReveal(): void
   onRefusal(refusal: AppRefusal): void
   onTimeout(): void
   // The app says it cannot run; the controller has stopped answering it.
@@ -100,6 +103,9 @@ export function createFrameController(binding: TransportBinding, deps: FrameCont
   let firstReadyTimer: ReturnType<typeof setTimeout> | null = null
   let initTimer: ReturnType<typeof setTimeout> | null = null
   let lastOnline: boolean | null = null
+  let readyPaints = false
+  let revealed = false
+  let paintTimer: ReturnType<typeof setTimeout> | null = null
   let attemptSeq = 0
   let outstanding: Outstanding | null = null
   let codePosted = false
@@ -127,6 +133,35 @@ export function createFrameController(binding: TransportBinding, deps: FrameCont
     }
   }
 
+  function stopPaintTimer(): void {
+    if (paintTimer !== null) {
+      clearTimeout(paintTimer)
+      paintTimer = null
+    }
+  }
+
+  function reveal(): void {
+    if (revealed || disposed) {
+      return
+    }
+    revealed = true
+    stopPaintTimer()
+    deps.onReveal()
+  }
+
+  // A document that did not announce `painted` (also one that replaced an announcing one) is
+  // shown at its init; the wait for an announced one runs from the first init and never restarts.
+  function afterInit(): void {
+    if (revealed) {
+      return
+    }
+    if (!readyPaints) {
+      reveal()
+    } else if (paintTimer === null) {
+      paintTimer = setTimeout(reveal, FRAME_PAINT_WAIT_MS)
+    }
+  }
+
   function retire(): void {
     if (outstanding !== null) {
       clearTimeout(outstanding.timer)
@@ -137,6 +172,7 @@ export function createFrameController(binding: TransportBinding, deps: FrameCont
 
   function stop(): void {
     disposed = true
+    stopPaintTimer()
     stopTimer()
     stopFirstReadyTimer()
     stopInitTimer()
@@ -212,6 +248,7 @@ export function createFrameController(binding: TransportBinding, deps: FrameCont
           firstReadyFired = true
           deps.onFirstReady()
         }
+        afterInit()
       },
       () => {
         if (current()) {
@@ -226,7 +263,9 @@ export function createFrameController(binding: TransportBinding, deps: FrameCont
     deps.onInitAborted()
   }
 
-  function onReady(win: MessageEventSource): void {
+  function onReady(win: MessageEventSource, paints: boolean): void {
+    // Also a ready while init waits: it may come from a document that replaced the one that asked.
+    readyPaints = paints
     // The reference client repeats its ready once while it waits for init.
     if (ready && pendingInit !== 0) {
       readyHere = true
@@ -371,7 +410,12 @@ export function createFrameController(binding: TransportBinding, deps: FrameCont
       }
       switch (message.type) {
         case 'ready':
-          onReady(win)
+          onReady(win, message.paints)
+          return
+        case 'painted':
+          if (initDone) {
+            reveal()
+          }
           return
         case 'failed':
           stop()

@@ -701,6 +701,69 @@ describe('connectEconumoFrame', () => {
     expect(f.posted().at(-1)).toEqual({ message: { econumo: 1, type: 'failed' }, target: ISSUER })
   })
 
+  test('paints rides on ready only when asked for', () => {
+    const f = fakeFrame()
+    connectEconumoFrame({ window: f.window, paints: true })
+    expect(f.posted()).toEqual([{ message: { econumo: 1, type: 'ready', paints: true }, target: '*' }])
+  })
+
+  test('painted posts once, after the next frame', async () => {
+    const f = fakeFrame()
+    const frames: Array<() => void> = []
+    ;(f.window as unknown as { requestAnimationFrame: (fn: () => void) => void }).requestAnimationFrame = (fn) => { frames.push(fn) }
+    const frame = connectEconumoFrame({ window: f.window, paints: true })
+    f.send(INIT)
+    await frame.init
+    frame.painted()
+    frame.painted()
+    expect(f.postedOfType('painted')).toHaveLength(0)
+    frames.forEach((fn) => fn())
+    vi.advanceTimersByTime(0)
+    expect(f.posted().at(-1)).toEqual({ message: { econumo: 1, type: 'painted' }, target: ISSUER })
+    vi.advanceTimersByTime(1000)
+    expect(f.postedOfType('painted')).toHaveLength(1)
+  })
+
+  test('painted posts after 100 ms when the browser runs no frame', async () => {
+    const f = fakeFrame()
+    ;(f.window as unknown as { requestAnimationFrame: () => void }).requestAnimationFrame = () => {}
+    const frame = connectEconumoFrame({ window: f.window, paints: true })
+    f.send(INIT)
+    await frame.init
+    frame.painted()
+    vi.advanceTimersByTime(99)
+    expect(f.postedOfType('painted')).toHaveLength(0)
+    vi.advanceTimersByTime(1)
+    expect(f.postedOfType('painted')).toHaveLength(1)
+  })
+
+  test('painted posts once when the frame runs after the 100 ms fallback', async () => {
+    const f = fakeFrame()
+    const frames: Array<() => void> = []
+    ;(f.window as unknown as { requestAnimationFrame: (fn: () => void) => void }).requestAnimationFrame = (fn) => { frames.push(fn) }
+    const frame = connectEconumoFrame({ window: f.window, paints: true })
+    f.send(INIT)
+    await frame.init
+    frame.painted()
+    vi.advanceTimersByTime(100)
+    frames.forEach((fn) => fn())
+    vi.advanceTimersByTime(10)
+    expect(f.postedOfType('painted')).toHaveLength(1)
+  })
+
+  test('painted before init reaches nobody, and a later call still posts', async () => {
+    const f = fakeFrame()
+    const frame = connectEconumoFrame({ window: f.window, paints: true })
+    frame.painted()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(f.postedOfType('painted')).toHaveLength(0)
+    f.send(INIT)
+    await frame.init
+    frame.painted()
+    vi.advanceTimersByTime(100)
+    expect(f.postedOfType('painted')).toHaveLength(1)
+  })
+
   test('failed before init reaches nobody', async () => {
     const f = fakeFrame()
     const frame = connectEconumoFrame({ window: f.window })

@@ -6498,6 +6498,11 @@ its list and the checklists opened on this device). DevTools > Application > Ind
       controls turn on a moment later (one answer from the server) and ticking works. Repeat in
       the dark theme. An app opened for the first time (no saved data) shows nothing for half a
       second, then the loader, then the app.
+- [ ] Open Checklists (a build that posts `painted`) a few times, with and without saved data,
+      in the light and the dark theme, on a phone and in Firefox: the page background goes
+      straight to the app's screen, never through an empty frame. With DevTools > Network
+      throttled to Slow 4G and the app's cache cleared, the open shows Econumo's loader until the
+      app has drawn (at most about 3 seconds after it said `ready`), then the app.
 - [ ] With the browser online but Econumo's server hanging (stop it with `kill -STOP`),
       open Checklists: it opens at once from its saved data, read-only, and after about 4
       seconds the line appears above it (the same frame, no reload).
