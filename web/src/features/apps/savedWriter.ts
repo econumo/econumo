@@ -10,10 +10,13 @@ interface Queued {
   launcher: SavedLauncher
   data: string
   stillMay: () => boolean
+  settled: () => Promise<void>
   timer: ReturnType<typeof setTimeout>
 }
 
 const queued = new Map<string, Queued>()
+// The newest entry of each frame, also while it is being written.
+const newest = new Map<string, Queued>()
 
 // A drop takes the right to save away; what was queued before it never becomes eligible again.
 onDrop(() => {
@@ -49,21 +52,35 @@ function recordOf(q: Queued): SavedRecord | null {
   }
 }
 
-function flush(frameId: string): void {
-  const q = queued.get(frameId)
-  if (q === undefined) {
+// The entry stays queued while it waits, so a newer string replaces it and a drop cancels it. The
+// record is built after the wait: the awaited answer may have renewed the confirmation.
+async function flush(q: Queued): Promise<void> {
+  await q.settled()
+  if (queued.get(q.pin.frameId) !== q) {
     return
   }
-  queued.delete(frameId)
-  const row = recordOf(q)
-  if (row === null) {
-    return
+  queued.delete(q.pin.frameId)
+  if ((await put(q)) === 'refused') {
+    // An answer may have landed during the write. One more try, unless a newer string came
+    // meanwhile, which may be written already; any other reason refuses it again.
+    await q.settled()
+    if (newest.get(q.pin.frameId) === q) {
+      await put(q)
+    }
   }
-  void putRecord(row, q.stillMay)
+  if (newest.get(q.pin.frameId) === q) {
+    newest.delete(q.pin.frameId)
+  }
 }
 
-// Last wins within the interval; the put itself rechecks stillMay inside its transaction.
-export function queueSave(pin: FramePin, launcher: SavedLauncher, data: string, stillMay: () => boolean): void {
+async function put(q: Queued): Promise<Awaited<ReturnType<typeof putRecord>>> {
+  const row = recordOf(q)
+  return row === null ? 'unavailable' : putRecord(row, q.stillMay)
+}
+
+// Last wins within the interval. The put waits for `settled`, then rechecks stillMay inside its
+// transaction.
+export function queueSave(pin: FramePin, launcher: SavedLauncher, data: string, stillMay: () => boolean, settled: () => Promise<void> = () => Promise.resolve()): void {
   if (!pin.fields.offline) {
     return
   }
@@ -73,10 +90,12 @@ export function queueSave(pin: FramePin, launcher: SavedLauncher, data: string, 
     known.launcher = launcher
     known.data = data
     known.stillMay = stillMay
+    known.settled = settled
     return
   }
-  const timer = setTimeout(() => flush(pin.frameId), SAVE_INTERVAL_MS)
-  queued.set(pin.frameId, { pin, launcher, data, stillMay, timer })
+  const q: Queued = { pin, launcher, data, stillMay, settled, timer: setTimeout(() => void flush(q), SAVE_INTERVAL_MS) }
+  queued.set(pin.frameId, q)
+  newest.set(pin.frameId, q)
 }
 
 export function cancelQueuedSave(frameId: string): void {
@@ -84,5 +103,6 @@ export function cancelQueuedSave(frameId: string): void {
   if (q !== undefined) {
     clearTimeout(q.timer)
     queued.delete(frameId)
+    newest.delete(frameId)
   }
 }

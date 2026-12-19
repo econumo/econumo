@@ -605,7 +605,9 @@ a fresh answer establishes.
   most 3 s) and never for a frame opened under `""` or the automatic reopen; after the save lock
   decision; the row read again must carry the pin's origin, session, stop and repair, be
   current and within age, and online match the entry (`matchesEntry`: installed, approved, the
-  same non-empty approval, origin, allowed, permissions, granted, `offline` on both). A miss
+  same non-empty approval, origin, allowed, permissions, granted, `offline` on both). An
+  answer that lands during the read is waited for too (at most 1.5 s): its `'pending'` moment is
+  not a miss, which would also end saving for that frame. A miss
   is `saved: null` online and the offline notice offline. A stop or repair key moved while
   `init` was built sends `saved: null` online; offline the frame goes with the notice. The last
   posted `init` decides what the frame holds: a document that reloads in the same iframe and gets
@@ -614,8 +616,12 @@ a fresh answer establishes.
 - Saving (`canSave`): online, the save lock held, keys current, no deletion pending, the
   mount read finished and found no usable row it did not deliver, not opened under `""`, the
   applicable entry's grant equal to the pin's with `offline: true`, and a code posted since the
-  latest drop. `queueSave` writes at most once a second per frame, the last string wins; a drop
-  cancels what is queued; `putRecord` checks again inside its transaction.
+  latest drop. While the only obstacle is a `'pending'` answer the string is queued, and the
+  write waits for that answer (at most 1.5 s), still one entry per frame; the record is built
+  after the wait, with the confirmation that answer renewed. The app posts a string once. `queueSave` writes at
+  most once a second per frame, the last string wins; a drop cancels what is queued; `putRecord`
+  checks again inside its transaction, and a refused write is tried once more after the wait, unless a
+  newer string came meanwhile.
 - Withdrawal: the controller passes `save(null)` from any frame that ever posted a code,
   online or offline. `canWithdraw` needs the session and a stop key that is absent or of the
   frame's access; `withdrawStop` registers the frame's exemption with a new id, removes the

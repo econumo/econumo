@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { setToken } from '@/lib/storage'
 import { fakeLocks, installLocks, removeLocks } from '@/test/fakeLocks'
 import { authorityEpoch, authorityOf, ensureAppKeys, moveRepair, readRepair, readStop, removeStop, resetAppKeysForTests, type AuthorityFields } from './appKeys'
+import { renewConfirmations, resetAuthorityForTests } from './authority'
 import { moveDrop } from './listState'
 import type { FramePin } from './savedFrame'
 import { putRecord, readRecord, resetSavedStoreForTests, type SavedLauncher, type SavedRecord } from './savedStore'
@@ -41,6 +42,7 @@ beforeEach(async () => {
   globalThis.indexedDB = new IDBFactory()
   await resetSavedStoreForTests()
   resetAppKeysForTests()
+  resetAuthorityForTests()
   resetSessionHashForTests()
   installLocks(fakeLocks())
   tests += 1
@@ -109,6 +111,75 @@ function rowOf(pin: FramePin): SavedRecord {
   }
 }
 
+test('a write that waits: one put with the latest data and the confirmation renewed meanwhile', async () => {
+  const pin = await pinFor('a')
+  const put = vi.mocked(putRecord)
+  put.mockClear()
+  let publish = () => {}
+  const answer = new Promise<void>((r) => {
+    publish = r
+  })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  queueSave(pin, LAUNCHER, 'one', () => true, () => answer)
+  await elapse(SAVE_INTERVAL_MS + 100)
+  queueSave(pin, LAUNCHER, 'two', () => true, () => answer)
+  await elapse(SAVE_INTERVAL_MS + 100)
+  expect(put).not.toHaveBeenCalled()
+  const renewed = Date.now()
+  await renewConfirmations({ appId: 'a', approval: pin.fields.approval, token, at: renewed })
+  publish()
+  await settle()
+  expect(put).toHaveBeenCalledTimes(1)
+  expect(put.mock.calls[0][0]).toMatchObject({ data: 'two', confirmedAt: renewed })
+})
+
+test('a refused write is not tried again once a newer string was written', async () => {
+  const pin = await pinFor('a')
+  const put = vi.mocked(putRecord)
+  put.mockClear()
+  let refuse = () => {}
+  put.mockImplementationOnce(() => new Promise((r) => {
+    refuse = () => r('refused')
+  }))
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  queueSave(pin, LAUNCHER, 'one', () => true)
+  await elapse(SAVE_INTERVAL_MS)
+  queueSave(pin, LAUNCHER, 'two', () => true)
+  await elapse(SAVE_INTERVAL_MS)
+  await settle()
+  refuse()
+  await settle()
+  expect(put.mock.calls.map(([r]) => r.data)).toEqual(['one', 'two'])
+  expect(((await read('a')) as SavedRecord).data).toBe('two')
+})
+
+test('a refused write is tried once more when it is still the newest', async () => {
+  const pin = await pinFor('a')
+  const put = vi.mocked(putRecord)
+  put.mockClear()
+  put.mockResolvedValueOnce('refused')
+  queueSave(pin, LAUNCHER, 'one', () => true)
+  await vi.waitFor(async () => expect(((await read('a')) as SavedRecord | null)?.data).toBe('one'), { timeout: SAVE_INTERVAL_MS + 1_000 })
+  expect(put).toHaveBeenCalledTimes(2)
+})
+
+test('a drop while a write waits cancels it', async () => {
+  const pin = await pinFor('a')
+  const put = vi.mocked(putRecord)
+  put.mockClear()
+  let publish = () => {}
+  const answer = new Promise<void>((r) => {
+    publish = r
+  })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  queueSave(pin, LAUNCHER, 'one', () => true, () => answer)
+  await elapse(SAVE_INTERVAL_MS + 100)
+  moveDrop()
+  publish()
+  await settle()
+  expect(put).not.toHaveBeenCalled()
+})
+
 test('a drop cancels the queued write', async () => {
   const pin = await pinFor('a')
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
@@ -176,7 +247,7 @@ test('stillMay false inside a delayed transaction (the frame disposed, or a drop
   held = false
   await new Promise((r) => setTimeout(r, 200))
   db.close()
-  expect(calls).toEqual([false])
+  expect(new Set(calls)).toEqual(new Set([false]))
   expect(await read('a')).toBeNull()
 })
 

@@ -303,6 +303,44 @@ describe('delivery', () => {
     expect(c).not.toBe('gone')
   })
 
+  test('a newer answer that lands during the row read: the row is still delivered, and the frame saves', async () => {
+    await answer([APP])
+    const first = await mount()
+    await seedRow(first.pin)
+    first.frame.dispose()
+    await wait(10)
+    const m = await mount()
+    await m.frame.readSettled()
+    const releaseStore = await holdStore()
+    const delivering = m.frame.deliver(lastAppliedAnswer(client))
+    await wait(20)
+    const publish = await pendingAnswer([APP])
+    releaseStore()
+    await wait(50)
+    await publish()
+    const c = await delivering
+    expect(c).toMatchObject({ saved: { data: 'saved data' } })
+    m.frame.commitDelivery(c as Exclude<typeof c, 'gone'>)
+    expect(await code(m, 'X')).toBe('posted')
+    expect(m.frame.canSave()).toBe(true)
+  })
+
+  test('a newer answer that lands during the row read and lost the approval: nothing is delivered', async () => {
+    await answer([APP])
+    const first = await mount()
+    await seedRow(first.pin)
+    first.frame.dispose()
+    await wait(10)
+    const m = await mount()
+    await m.frame.readSettled()
+    const releaseStore = await holdStore()
+    const delivering = m.frame.deliver(lastAppliedAnswer(client))
+    await wait(20)
+    await answer([{ ...APP, isApproved: false, approval: '' }])
+    releaseStore()
+    expect(await delivering).toBeNull()
+  })
+
   test('an inconclusive answer delivers nothing and withholds a usable row from saving', async () => {
     await answer([APP])
     const first = await mount()
@@ -361,6 +399,57 @@ describe('saving', () => {
     expect(r.data).toBe('latest')
     expect(r.stop).toBe(m.pin.keys!.stop.id)
     expect(r.approval).toBe('X')
+  })
+
+  test('a save that arrives while a newer answer is pending is stored once it settles', async () => {
+    const m = await writer()
+    const publish = await pendingAnswer([APP])
+    m.frame.save('during')
+    await publish()
+    await vi.waitFor(async () => expect(await row()).toMatchObject({ data: 'during' }), { timeout: SAVE_INTERVAL_MS + 2000 })
+  })
+
+  test('a queued save whose write falls on a pending answer waits for it', async () => {
+    const m = await writer()
+    m.frame.save('queued')
+    const publish = await pendingAnswer([APP])
+    await wait(SAVE_INTERVAL_MS + 100)
+    expect(await row()).toBeNull()
+    await publish()
+    await vi.waitFor(async () => expect(await row()).toMatchObject({ data: 'queued' }), { timeout: 2000 })
+  })
+
+  test('a newer answer that lands while the write waits for the store: the string is stored once it settles', async () => {
+    const m = await writer()
+    const releaseStore = await holdStore()
+    m.frame.save('writing')
+    await vi.waitFor(() => expect(putRecord).toHaveBeenCalledTimes(1), { timeout: SAVE_INTERVAL_MS + 1000 })
+    const publish = await pendingAnswer([APP])
+    releaseStore()
+    await wait(50)
+    await publish()
+    await vi.waitFor(async () => expect(await row()).toMatchObject({ data: 'writing' }), { timeout: 2000 })
+  })
+
+  test('a save that arrives while the answer that loses the approval is pending is never stored', async () => {
+    const m = await writer()
+    const publish = await pendingAnswer([{ ...APP, isApproved: false, approval: '' }])
+    m.frame.save('lost')
+    await publish()
+    await wait(SAVE_INTERVAL_MS + 200)
+    expect(await row()).toBeNull()
+  })
+
+  test('an app with offline false that posts a string during a pending answer does not count as having saved', async () => {
+    const plain = { ...APP, offline: false }
+    await answer([plain])
+    const m = await mount(plain)
+    await init(m)
+    expect(await code(m, 'X')).toBe('posted')
+    const publish = await pendingAnswer([plain])
+    m.frame.save('x')
+    expect(m.frame.savedString).toBe(false)
+    await publish()
   })
 
   test('a save at the moment the browser goes offline, before dropSerial moved, is refused', async () => {
