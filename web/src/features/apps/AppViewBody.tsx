@@ -13,6 +13,7 @@ import { AppLoader } from './AppLoader'
 import { ApproveAppPanel } from './ApproveAppPanel'
 import { resetBeforeOpen } from './codeReset'
 import { requestAppsRefetch, useListSettledSince } from './connectivity'
+import { answerState, lastAppliedAnswer } from './listAnswer'
 import { OfflineSavedLine } from './OfflineSavedLine'
 import { isShellOrigin, shellOrigins } from './protocol'
 import { useAppInstall } from './queries'
@@ -106,7 +107,8 @@ export function AppViewBody({ view, path, onAppRoute, routeSync, onNotNow, offli
     } else if (!listOffline && fresh) {
       if (mountable && liveIdentity === identity && !(host.early && resetBeforeOpen(app.origin))) {
         setHost({ ...host, app, mode: 'online', record: null })
-      } else {
+      } else if (!(host.early && gate && liveIdentity === identity && undecided(answerState(lastAppliedAnswer(queryClient), app.id).state))) {
+        // An early frame waits while the answer's per-app results are still being settled.
         setHost(removed(host))
       }
     } else if (host.early && !host.earlyOffline) {
@@ -259,6 +261,10 @@ export function AppViewBody({ view, path, onAppRoute, routeSync, onNotNow, offli
     )
   }
   return loader
+}
+
+function undecided(state: string): boolean {
+  return state === 'pending' || state === 'inconclusive'
 }
 
 function AppNotice({ text, children }: { text: string; children?: JSX.Element }): JSX.Element {

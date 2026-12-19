@@ -316,6 +316,20 @@ describe('an online open from the record while the list is pending', () => {
     await waitFor(() => expect(post).toHaveBeenLastCalledWith({ econumo: 1, type: 'code', codeChallenge: C1, code: 'k' }, 'https://app.test'))
   })
 
+  test('the matching answer applied before its results are published: the same iframe waits for them, then goes online', async () => {
+    const locks = fakeLocks()
+    installLocks(locks)
+    const { held, iframe, post } = await openEarly()
+    await readyUntilInit(iframe, post)
+    const release = locks.hold(`econumo-app-authority:${ID}`)
+    await answerHeld(held, ok([app]))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    expect(frameEl()).toBe(iframe)
+    act(() => release())
+    await waitFor(() => expect(post).toHaveBeenCalledWith({ econumo: 1, type: 'online', online: true }, 'https://app.test'))
+    expect(frameEl()).toBe(iframe)
+  })
+
   test('the matching answer before ready: the same iframe, its first init online, a code for authorize', async () => {
     const { held, iframe, post } = await openEarly()
     await answerHeld(held, ok([app]))
