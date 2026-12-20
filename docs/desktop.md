@@ -127,7 +127,7 @@ without one, add only that entitlement and record it here with the reason.
 ### Info.plist
 
 `deploy/desktop/macos/Info.plist` is a template: the build replaces `__VERSION__`,
-`__BUNDLE_ID__` (`com.econumo.desktop`, or `com.econumo.desktop.mas` for the store build) and
+`__BUNDLE_ID__` (`com.econumo.desktop`, or `com.econumo.app` for the store build) and
 `__BUILD__` (`CFBundleVersion`: the short version for the direct build, `DESKTOP_BUILD` for the
 store build).
 `NSAppTransportSecurity` → `NSAllowsLocalNetworking` is a guard so the web view may load the
@@ -360,7 +360,7 @@ Each build has its own data folder, and none reads another's:
 | Build | Data folder |
 | --- | --- |
 | Mac, direct (dmg) | `~/Library/Application Support/Econumo` |
-| Mac App Store | `~/Library/Containers/com.econumo.desktop.mas/Data/Library/Application Support/Econumo` |
+| Mac App Store | `~/Library/Containers/com.econumo.app/Data/Library/Application Support/Econumo` |
 | Windows, direct (installer) | `%LOCALAPPDATA%\Econumo` |
 | Microsoft Store | `%LOCALAPPDATA%\Packages\<package family>\LocalState\Econumo` (removed when the app is uninstalled) |
 
@@ -506,7 +506,14 @@ Deleting a Cloud account must revoke the user's Sign in with Apple authorization
 
 ### Mac App Store (`mas`)
 
-The bundle is `Econumo.app` with the id `com.econumo.desktop.mas`, macOS 13.0 or later
+**One App Store record.** The id `com.econumo.app` is also the iPhone/iPad app's
+(`econumo/mobile`): App Store names are unique, so both apps can be called "Econumo" only as
+two platforms of one record (a universal purchase). This app is the macOS version, so the
+mobile app must ship no Mac build. Each platform has its own version, description,
+screenshots and review; the name, category, price and privacy answers are shared. The id
+cannot change after the first upload.
+
+The bundle is `Econumo.app` with the id `com.econumo.app`, macOS 13.0 or later
 (both slices are checked for `minos 13.0`). `CFBundleShortVersionString` is the release
 version; `CFBundleVersion` is `DESKTOP_BUILD`: the days since 2026-01-01 plus 1, then the
 UTC hour and minute, read from one clock (for example `346.7.21`), so every upload of one
@@ -522,12 +529,12 @@ provisioning profile at signing time):
 | `com.apple.security.network.client` | The web view connects to that loopback server; SimpleFIN and exchange-rate requests go out. |
 | `com.apple.security.files.user-selected.read-only` | The CSV import's file picker. |
 | `com.apple.security.files.downloads.read-write` | Exports (CSV, the Delete my data download) are saved to Downloads. A refused or failed write shows "The download failed" on the window. |
-| `com.apple.application-identifier` | From the profile: `<team id>.com.econumo.desktop.mas`. `make desktop-mac-store` refuses a profile for another id. |
+| `com.apple.application-identifier` | From the profile: `<team id>.com.econumo.app`. `make desktop-mac-store` refuses a profile for another id. |
 | `com.apple.developer.team-identifier` | From the profile. |
 
 There is no `com.apple.security.cs.*` exception and no keychain group.
 
-**Data.** `~/Library/Containers/com.econumo.desktop.mas/Data/Library/Application Support/Econumo`,
+**Data.** `~/Library/Containers/com.econumo.app/Data/Library/Application Support/Econumo`,
 with the same files as the direct build. The CLI and the relay are the bundle's own binary,
 which carries the sandbox in its signature, so they find the same container, also with no
 `HOME` (the CI smoke checks this with `env -i`).
@@ -578,7 +585,7 @@ Repository secrets and variables for the store build:
 | --- | --- | --- |
 | `MAS_CERTIFICATES_P12` | secret | One `.p12` with both the Apple Distribution and the Mac Installer Distribution certificates and their keys, base64-encoded. |
 | `MAS_CERTIFICATES_PASSWORD` | secret | Its export password. |
-| `MAS_PROVISIONING_PROFILE` | secret | The Mac App Store provisioning profile for `com.econumo.desktop.mas`, base64-encoded. |
+| `MAS_PROVISIONING_PROFILE` | secret | The Mac App Store provisioning profile for `com.econumo.app`, base64-encoded. |
 | `MAS_APP_IDENTITY` | secret | The Apple Distribution identity's full name. |
 | `MAS_INSTALLER_IDENTITY` | secret | The installer identity's full name (`3rd Party Mac Developer Installer: …`). |
 | `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` | secret | The App Store Connect API key, as for notarization; for `upload` its role must allow uploads (App Manager or Admin). |
@@ -693,11 +700,12 @@ These are owner actions; nothing in CI does them.
 
 ### Mac App Store
 
-1. In the Apple Developer account: register the explicit id `com.econumo.desktop.mas`, create
+1. In the Apple Developer account: register the explicit id `com.econumo.app`, create
    the Apple Distribution and Mac Installer Distribution certificates and a Mac App Store
    provisioning profile for that id. Store them as the secrets above.
-2. Create the app record in App Store Connect (free, category Finance) and set
-   `MAS_APPLE_ID`.
+2. Create the app record in App Store Connect (name Econumo, platform macOS, id
+   `com.econumo.app`, free, category Finance) and set `MAS_APPLE_ID`. The iPhone/iPad app is
+   added to this record later with "Add Platform", never as a record of its own.
 3. Answer Apple's encryption questions before the first upload (the binary carries Go's TLS
    and AES; SimpleFIN uses WebCrypto AES-GCM). Then set `ITSAppUsesNonExemptEncryption` in
    `deploy/desktop/macos/Info.plist` for the mas flavour, with the value the answers give (a

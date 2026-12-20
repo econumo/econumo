@@ -29,7 +29,7 @@ WANT_EXECUTABLE="$6"
 INSPECTABLE="$7"
 
 BIN="$APP/Contents/MacOS/Econumo"
-ID="com.econumo.desktop.mas"
+ID="com.econumo.app"
 CONTAINER="$HOME/Library/Containers/$ID/Data/Library/Application Support/Econumo"
 REAL="$HOME/Library/Application Support/Econumo"
 FAKE_TOKEN="eco_pat_smoke-not-a-real-token"
