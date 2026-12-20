@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { AccountDto } from '@/api/types'
+import type { AccountDto } from '@/api/dto/account'
 import { canTouchTransaction } from './canTouchTransaction'
 import type { ViewTransaction } from './useAccountTransactions'
 
@@ -20,6 +20,11 @@ describe('canTouchTransaction', () => {
     expect(canTouchTransaction(transfer(account('a', 'user'), account('b', 'guest')), true, me)).toBe(false)
     expect(canTouchTransaction(transfer(account('a', 'guest'), account('b')), true, me)).toBe(false)
     expect(canTouchTransaction(transfer(account('a', 'user'), undefined), true, me)).toBe(false)
+  })
+
+  it('keeps a recurring transfer row to a read-only account changeable', () => {
+    const row = { ...transfer(account('a', 'user'), account('b', 'guest')), recurring: {} } as unknown as ViewTransaction
+    expect(canTouchTransaction(row, true, me)).toBe(true)
   })
 
   it('keeps a transfer stored without a recipient deletable', () => {
