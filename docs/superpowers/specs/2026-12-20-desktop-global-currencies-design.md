@@ -144,8 +144,9 @@ implementation per provider in `internal/currency/repo`, picked once in
   transport `*url.Error` (its text holds the request URL) and no provider body.
 
 Frankfurter and ECB: 30 s timeout, at most 4 MiB read (except the history zip), rates
-written with 8 places as today's column holds (`NUMERIC(16, 8)`); a rate that is not
-positive after that is dropped; the answer's base must equal the requested one; one row
+written with 8 places as today's column holds (PostgreSQL `NUMERIC(16, 8)`); a rate that
+is not finite, not positive after formatting, or not below 10^8 (the column's integer
+digits) is dropped; the answer's base must equal the requested one; one row
 per code (the newest wins); an answer with no usable rate is an error. Very small rates
 (BTC per USD) lose precision at 8 places, as they already do with Open Exchange Rates.
 
@@ -160,11 +161,14 @@ cron users keep `currency:update-rates`). The updater runs whenever the interval
 0, since a provider is always configured.
 
 Freshness is the time of the last successful fetch, `rates.last_fetch_at` in
-`instance_settings`, written by the updater and by `currency:update-rates` after a fetch
-that stored at least one rate, not the newest publication date (Frankfurter's dates differ
+`instance_settings`, written by the updater and by `currency:update-rates` (today's date) after a
+fetch that stored at least one rate, not the newest publication date (Frankfurter's dates differ
 per currency and can run a day ahead). The updater ticks hourly: it fetches when the last
-success is older than the interval minus one hour, so a failed attempt (offline at start,
-provider down) is retried within the hour rather than a day later. Without a stored
+success is at least the interval old, so a running instance keeps a daily cadence, and a
+failed attempt (offline at start, provider down) records nothing and is retried at the
+next hourly tick rather than a day later. Only a fetch for today marks success:
+`currency:update-rates <past date>` and `currency:backfill-rates` store history without
+touching `last_fetch_at`. Without a stored
 `last_fetch_at` (an upgraded instance) it fetches once at start. A failure is logged at
 WARN, as today.
 
@@ -227,7 +231,7 @@ Network: the request carries only the base code (Frankfurter, ECB) or today's re
 - Config: each DSN form; the token winning over a DSN; base conflicts; parse errors that
   never contain the key; interval default 1 and 0 off; desktop gets the default.
 - Loaders against `httptest` servers: request shape (Frankfurter `base`/`quotes`/`date`,
-  ECB file choice by date, OXR no `base` for USD), per-row dates, unknown rows dropped,
+  ECB file choice by date, OXR request unchanged incl. `base=USD`), per-row dates, unknown rows dropped,
   zero-after-format dropped, errors with no key in text or logs.
 - Updater: `last_fetch_at` drives freshness (a future-dated row does not skip a fetch);
   a failure is retried at the next hourly tick; an upgraded instance without

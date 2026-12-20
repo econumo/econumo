@@ -39,7 +39,7 @@ from `rates.last_fetch_at`. No UI change.
 1. A server that sets `OPEN_EXCHANGE_RATES_TOKEN`: provider, base, request (`base`,
    `symbols`, `show_alternative=1`) exactly as today, a DSN beside it ignored. Tasks 2, 3.
 2. A fresh database whose first Frankfurter answer has a row dated tomorrow: the next tick
-   still fetches when due. Task 5.
+   still fetches when due (real persistence test). Task 5.
 3. Upgrading a database with a user, a global `GBP` and that user's custom `EUR`: nothing
    of theirs changes, the new globals are hidden for them. Task 1.
 4. An instance configured with `ecb://` whose existing users had EUR hidden by the
@@ -65,8 +65,9 @@ from `rates.last_fetch_at`. No UI change.
   kept). Write the generator: reads `codes.txt` only, writes both files (insert-if-absent
   per code, the `CROSS JOIN … WHERE … ON CONFLICT DO NOTHING` hide statement, the
   `instance_settings` table), SQLite symbol `CAST(X'<hex>' AS TEXT)` when non-ASCII else a
-  quoted literal, PostgreSQL `U&'\XXXX'` (`\+XXXXXX` above U+FFFF); refuses to overwrite an
-  existing file unless `-force`. Run `go run ./internal/currency/seedgen`.
+  quoted literal, PostgreSQL `U&'\XXXX'` (`\+XXXXXX` above U+FFFF); `-out <dir>` (default
+  the repo's migrations folders); refuses to overwrite an existing file, no force switch.
+  Run `go run ./internal/currency/seedgen`.
 - [ ] **Step 2: Write the tests** (sqlite file; pgsql file skips without `DATABASE_TEST_PGSQL_URL`):
   - `TestMigration20261228_FreshDatabase`: 173 globals, codes equal `codes.txt`; USD keeps
     the id the earlier seed gave it; every global's symbol and digits equal the
@@ -78,9 +79,15 @@ from `rates.last_fetch_at`. No UI change.
     is hidden for A; every other new global is hidden for A; user B inserted afterwards has
     no hidden rows.
   - `TestSeedMigration_Files` (no database): both files ASCII; `(code, id)` pairs parsed
-    from each file equal `codes.txt`; each hide statement lists exactly those ids; running
-    the generator into a temp dir reproduces both files byte for byte.
-- [ ] **Step 3: Run** `go test ./internal/infra/storage/migrations/ -run '20261228|SeedMigration'` → PASS; then `go test ./internal/test/apiparity/ ./internal/test/mcpparity/ ./internal/test/wipeguard/`; a golden that lists currencies changes: `UPDATE_GOLDEN=1`, read the diff (only added currencies, hidden ones marked hidden).
+    from each file equal `codes.txt`; each hide statement lists exactly those ids; the
+    generator with `-out <tempdir>` reproduces both files byte for byte.
+  - `TestSeedCodes` (no database): the codes of `codes.txt` equal a literal copy of the
+    spec appendix in the test (173, unique), every id is a unique valid UUIDv7, every
+    symbol hex decodes to valid UTF-8, digits 0-4.
+  - Before refreshing goldens, grep tests that migrate a fresh database and then insert a
+    global currency (`EUR`, `GBP`, `JPY`, …) by code: switch them to look the seeded row
+    up, or they will hit the unique global-code index.
+- [ ] **Step 3: Run** `go test ./internal/infra/storage/migrations/ -run '20261228|SeedMigration|SeedCodes'` → PASS, and the PostgreSQL twin with `go test -tags enginecompare ./internal/infra/storage/migrations/ -run 20261228 -v` (with `DATABASE_TEST_PGSQL_URL`; check the output shows it ran, not skipped; else leave it to CI); then `go test ./internal/test/apiparity/ ./internal/test/mcpparity/ ./internal/test/wipeguard/`; a golden that lists currencies changes: `UPDATE_GOLDEN=1`, read the diff (only added currencies, hidden ones marked hidden).
 - [ ] **Step 4: Commit** `feat(currency): Seed the global currency list`.
 
 ### Task 2: Resolve the rates provider in config
@@ -98,7 +105,9 @@ from `rates.last_fetch_at`. No UI change.
   CurrencyAPIKey      string // the Open Exchange Rates App ID; never logged
   CurrencyBase        string // resolved base, 3-4 upper-case letters
   ```
-  `OpenExchangeRatesToken` stays (CLI and tests read it).
+  `OpenExchangeRatesToken` stays (CLI and tests read it). A zero `config.Config` (tests
+  build it as a struct literal) has an empty provider: wiring treats it as Open Exchange
+  Rates with `OpenExchangeRatesToken`, as today; `ECONUMO_CURRENCY_BASE=""` counts as unset.
   `func resolveCurrencyProvider(token, dsn, base string, baseSet bool) (provider, url, key, resolvedBase, warn string, err error)`.
 
 - [ ] **Step 1: Write failing tests**, one per row of the spec's resolution table, plus:
@@ -111,6 +120,10 @@ from `rates.last_fetch_at`. No UI change.
   `ecb://secretkey@host`, `openexchangerates://host` (no key), `frankfurter://?base=U1`,
   `ecb://?base=USD`, `ecb://` with `ECONUMO_CURRENCY_BASE=GBP`,
   `frankfurter://?base=EUR` with `ECONUMO_CURRENCY_BASE=GBP`, `openexchangerates://secretkey@%zz`;
+  more errors: `frankfurter://?base=` (empty), `frankfurter://?base=USD&base=EUR`,
+  `frankfurter://host/path`, `frankfurter://host#x`, `frankfurter://?insecure=maybe`,
+  `openexchangerates://user:secretkey@host`, `frankfurter://?base=%zz`;
+  token set + `openexchangerates://secretkey@%zz` → no error and the WARN does not contain `secretkey`;
   base `DOGE` accepted; `ECONUMO_CURRENCY_UPDATE_INTERVAL` unset → 1, `0` → 0, `32` → error;
   `Load` in desktop mode (only `DATABASE_URL`, `PORT`, `ECONUMO_MODE=desktop` set) → frankfurter, USD, interval 1.
 - [ ] **Step 2: Run** `go test ./internal/config/` → FAIL.
@@ -121,7 +134,7 @@ from `rates.last_fetch_at`. No UI change.
 ### Task 3: Loaders
 
 **Files:**
-- Modify: `internal/currency/repo/openexchangerates.go` (error sanitising only; base URL settable)
+- Modify: `internal/currency/repo/openexchangerates.go` (error sanitising only; `NewRateLoader` passes `<CurrencyProviderURL>/api` as its base URL)
 - Create: `internal/currency/repo/frankfurter.go`, `internal/currency/repo/ecb.go`, `internal/currency/repo/loader.go` (shared HTTP get with size cap, rate formatting and validation, `NewRateLoader`)
 - Test: `internal/currency/repo/frankfurter_test.go`, `ecb_test.go`, `openexchangerates_test.go` (extend), with `testdata/` fixtures (a small daily XML, a 90-day XML excerpt, a small zip holding a CSV of a few dates)
 
@@ -152,7 +165,22 @@ from `rates.last_fetch_at`. No UI change.
     error text has neither body nor key; a `RoundTripper` failing with an error whose text
     holds the key → error text without it; capture `slog` across these: no record holds
     the key.
-  - `NewRateLoader("nope", …)` → error.
+  - Open Exchange Rates through `NewRateLoader("openexchangerates", "https://<test host>", key, now)`
+    → requests `/api/latest.json` and `/api/historical/YYYY-MM-DD.json`; a non-USD base
+    sends `base=EUR`; a body reader failing with an error holding the key, and a 200 with
+    malformed JSON echoing the key → error text without it; `slog` captured at DEBUG.
+  - Frankfurter duplicates: rows `EUR` dated today and tomorrow, in both orders → the
+    tomorrow row wins (compared on the original dates), stored under today.
+  - Rate bounds (each loader): `100000000`, `NaN`, `Inf`, `0.000000001` dropped; an
+    answer with only those → error.
+  - Size and transport: ECB XML over 4 MiB, zip over 4 MiB, expanded CSV over 16 MiB, a
+    malformed zip, a truncated body → error (never a valid prefix); a cancelled context →
+    error; both new clients have a 30 s timeout.
+  - ECB fallback: a date 2 days after the 90-day file's first entry whose previous fix is
+    outside it → full history; no fix within 7 days → full history; `1999-01-04` → that
+    fix; a history download failing once then succeeding → the second call parses (a
+    failure is not cached).
+  - `NewRateLoader("nope", …)` → error; `NewRateLoader("", …)` → Open Exchange Rates.
 - [ ] **Step 2: Run** `go test ./internal/currency/repo/ -run 'Frankfurter|ECB|Loader|OpenExchange'` → FAIL.
 - [ ] **Step 3: Implement.** Parse rates with `strconv.ParseFloat`, write
   `FormatFloat(r, 'f', 8, 64)`, drop a result `<= 0`. ECB history parsed into
@@ -164,14 +192,18 @@ from `rates.last_fetch_at`. No UI change.
 ### Task 4: Wire the loader and the base
 
 **Files:**
-- Modify: `internal/server/services.go:400-420` (loader from `NewRateLoader(cfg.CurrencyProvider, cfg.CurrencyProviderURL, cfg.CurrencyAPIKey, clk.Now)`, updater enabled when `cfg.CurrencyUpdateIntervalDays > 0`, the old "interval without token" WARN removed), `internal/cli/container.go:150` (same loader), `internal/cli/currency_commands.go` (help text: "from the configured provider"); `cmd/desktop/main.go:70-76` unchanged
+- Modify: `internal/cli/container.go:44` (`loader currency.RateLoader`), `internal/server/services.go:400-420` (loader from `NewRateLoader(cfg.CurrencyProvider, cfg.CurrencyProviderURL, cfg.CurrencyAPIKey, clk.Now)`, updater enabled when `cfg.CurrencyUpdateIntervalDays > 0`, the old "interval without token" WARN removed), `internal/cli/container.go:150` (same loader), `internal/cli/currency_commands.go` (help text: "from the configured provider"); `cmd/desktop/main.go:70-76` unchanged
 - Test: `internal/server/rates_wiring_test.go`, an `internal/cli` test for update-rates against a fake provider URL, a `cmd/desktop` test that `ECONUMO_CURRENCY_DSN` is not passed to a terminal command
 
 - [ ] **Step 1: Write failing tests**: a server built with `CurrencyProviderURL` pointing at
   an `httptest` Frankfurter → `Workers.Rates` enabled with interval 1; interval 0 →
   disabled; base `EUR` with provider `ecb` on a migrated database → boot succeeds (EUR now
   exists); `currency:update-rates` with the fake Frankfurter stores rates and prints the
-  count.
+  count; `currency:backfill-rates` with a fake ECB over a month that spans a weekend stores
+  each fix under its publication date, fetches the zip once, and the daily gap report
+  still lists the weekend (fix its output text if it promises one request per date).
+  Before implementing, grep `config.Config{` across the repo: every literal that reaches
+  `BuildAPI` or the CLI container must still build (empty provider → Open Exchange Rates).
 - [ ] **Step 2: Run** `go test ./internal/server/ ./internal/cli/ ./cmd/desktop/ -run 'Rates|UpdateRates|Env'` → FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** the same → PASS.
@@ -180,7 +212,7 @@ from `rates.last_fetch_at`. No UI change.
 ### Task 5: Freshness from the last successful fetch
 
 **Files:**
-- Modify: `internal/infra/storage/sqlc/query/{sqlite,pgsql}/currency_write.sql` (`GetInstanceSetting :one`, `UpsertInstanceSetting :exec`), regenerate; the currency write repo (two methods); `internal/currency/admin.go` (`LastFetchAt`, `MarkFetched`); `internal/currency/rateupdater.go`; `internal/cli/currency_commands.go` (update-rates marks a fetch that stored at least one rate)
+- Modify: `internal/infra/storage/sqlc/query/{sqlite,pgsql}/currency_write.sql` (`GetInstanceSetting :one`, `UpsertInstanceSetting :exec`), regenerate; `internal/currency/repo/write.go` (querier interface, both adapters, two methods); `internal/currency/repo/write_integration_test.go` (`TestWriteRepo_LatestRateDate` replaced by the settings round trip if the method goes); `internal/currency/admin.go` (`LastFetchAt`, `MarkFetched`); `internal/currency/rateupdater.go`; `internal/cli/currency_commands.go` (update-rates marks a fetch that stored at least one rate)
 - Test: `internal/currency/rateupdater_test.go`, a repo test on both engines
 
 **Interfaces:**
@@ -196,10 +228,18 @@ from `rates.last_fetch_at`. No UI change.
   `StartPolling` ticks every hour (a `tick time.Duration` field, short in tests).
 
 - [ ] **Step 1: Write failing tests** (fake clock, loader, store): no `last_fetch_at` →
-  fetches at start and marks; marked 2 h ago, interval 1 day → no fetch; marked 23 h 30 m
-  ago → fetch (interval minus one hour); a loader error → no mark, the next tick fetches
-  again; `UpdateRates` returning 0 → no mark; repo: `MarkFetched` then `LastFetchAt`
-  round-trips on both engines; `currency:update-rates` marks after storing rates.
+  fetches at start and marks; marked 2 h ago, interval 1 day → no fetch; marked 23 h 59 m
+  ago → no fetch; marked exactly 24 h ago → fetch; interval 3 days, marked 2 days ago →
+  no fetch; a non-UTC clock gives the same results; a loader error → no mark, WARN, the
+  next tick fetches again; `UpdateRates` error or 0 → no mark; `MarkFetched` failing →
+  WARN, the next tick fetches again; `LastFetchAt` failing → fetch anyway; cancelling the
+  context stops the loop; an updater WARN for a loader error holding the key does not
+  carry it.
+  Real persistence (sqlite `dbtest`): a stored rate dated tomorrow and no `last_fetch_at`
+  → the updater fetches, marks; 24 h later fetches again.
+  Repo: `MarkFetched` then `LastFetchAt` round-trips on both engines.
+  CLI: `currency:update-rates` (today) marks; `currency:update-rates 2020-01-15` and
+  `currency:backfill-rates` store rates without marking.
 - [ ] **Step 2: Run** `go test ./internal/currency/... ./internal/cli/ -run 'RateUpdater|Fetch|UpdateRates'` → FAIL.
 - [ ] **Step 3: Implement**; keep `LatestRateDate` / `GetLatestRateDate` only if another caller uses it (grep), otherwise delete it and its queries.
 - [ ] **Step 4: Run** `go test -race ./internal/currency/...` → PASS.
@@ -208,11 +248,12 @@ from `rates.last_fetch_at`. No UI change.
 ### Task 6: The base is never hidden
 
 **Files:**
-- Modify: `internal/currency/read.go` (`GetCurrencyList`: the configured base's row gets `isHidden = 0`); the `ReadService` constructor if it does not yet know the base
+- Modify: `internal/currency/read.go` (`GetCurrencyList`: a row with `r.ID == s.base.ID` gets `isHidden = 0`; `ReadService` already holds `base`)
 - Test: `internal/currency/read_test.go`
 
 - [ ] **Step 1: Write the failing test**: a hidden row for the base id → the item's
-  `IsHidden` is 0; a hidden row for another global → 1.
+  `IsHidden` is 0; a hidden row for another global → 1; a user's own custom with the
+  base's code and its own hidden row is not exempted (the rule is by id).
 - [ ] **Step 2: Run** `go test ./internal/currency/ -run CurrencyList` → FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** `go test ./internal/currency/... ./internal/test/apiparity/` → PASS.
@@ -224,17 +265,26 @@ from `rates.last_fetch_at`. No UI change.
 - Test: `internal/server/currency_seed_test.go`
 - Modify: `docs/full.env.example`, `docs/internals/configuration.md`, `docs/desktop.md`, `docs/superpowers/specs/2026-12-01-desktop-app-design.md` §1b, `docs/regression-test-plan.md`
 
-- [ ] **Step 1: Write the tests** through the real API on a migrated database: a user's
-  custom `EUR` (inserted directly, `user_id` set, rate `0.9`) can be edited and deleted;
-  creating a custom `GBP` → field error `code` / `currency.already_exists`; showing the
-  global `EUR` through the existing visibility route makes both EURs visible in
-  `get-currency-list`.
+- [ ] **Step 1: Write the tests** through the real API, the user and their custom `EUR`
+  (rate `0.9`) created BEFORE the migration (pre-version runner, then `runThrough`, then
+  `BuildAPI` on that database):
+  - `get-currency-list`: the custom `EUR` visible (scope own), the global `EUR` hidden;
+    showing the global through the existing visibility route → both visible, distinct ids
+    and scopes;
+  - a rate update (fake loader returning `EUR`) → `get-currency-rate-list` has the
+    downloaded rate on the global's id and the custom keeps its typed `0.9`;
+  - the custom can be edited; creating a custom `GBP` → field error `code` /
+    `currency.already_exists`; deleting the custom last.
 - [ ] **Step 2: Run** them → PASS (fix code if not).
-- [ ] **Step 3: Write the docs** per the spec's Docs, Compatibility and Network sections;
+- [ ] **Step 3: Write the docs** per the spec's Docs, Compatibility and Network sections,
+  and a `## Upgrade note` section in the PR body for the release notes: tokenless servers
+  start downloading Frankfurter rates daily; `ECONUMO_CURRENCY_UPDATE_INTERVAL=0` keeps them
+  off;
   `full.env.example` shows the DSN forms, the token's precedence, interval default 1 and
   `0` to turn downloads off, and which provider covers what (ECB: 30 currencies).
 - [ ] **Step 4: Run** `make go-test` → PASS, and `go test -race ./internal/currency/...`.
 - [ ] **Step 5: Smoke test**: build, run `ECONUMO_MODE=desktop` on a fresh database with
-  network, wait for the first fetch, check `get-currency-rate-list` has today's Frankfurter
-  rates and a EUR account shows a converted USD total. Keep the output for the demo.
+  network, wait for the first fetch, check `rates.last_fetch_at` is now, `get-currency-rate-list`
+  has a EUR rate (its publication date may be a working day before today) and a EUR account
+  shows a converted USD total. Keep the output for the demo.
 - [ ] **Step 6: Commit** `docs(currency): Document the rates providers`.
