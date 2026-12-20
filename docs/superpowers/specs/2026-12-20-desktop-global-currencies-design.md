@@ -51,17 +51,29 @@ above every migration on `main` and every released one.
      code as symbol and 2 digits, as on the hosted instance.
    - A user's custom currency with the same code is not a global and is left alone: the
      new global sits next to it, hidden for that user.
-2. Hide the new rows for existing users:
+2. Hide the new rows for existing users (the `WHERE` keeps SQLite from reading the
+   upsert's `ON` as a join constraint):
    `INSERT INTO users_hidden_currencies (user_id, currency_id, created_at)
-   SELECT u.id, c.id, '<stamp>' FROM users u JOIN currencies c
-   ON c.id IN (<the fixed ids>) AND c.created_at = '<stamp>'
+   SELECT u.id, c.id, '<stamp>' FROM users u CROSS JOIN currencies c
+   WHERE c.id IN (<the fixed ids>) AND c.created_at = '<stamp>'
    ON CONFLICT (user_id, currency_id) DO NOTHING;`
+3. Create `instance_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at
+   <datetime> NOT NULL)`, no foreign key; the rates updater keeps `rates.last_fetch_at`
+   there (below).
+
+The configured base is never shown as hidden: the read side ignores a hidden row for the
+base currency (a new instance configured with `ecb://` gets EUR as its base, and EUR may
+have been hidden for its existing users by step 2; the base could never be hidden before
+either).
 
 The `.sql` files stay ASCII, so a non-ASCII symbol is an escaped literal: SQLite
 `CAST(X'E282AC' AS TEXT)`, PostgreSQL `U&'\20AC'`. A generator kept for provenance
 (`internal/currency/seedgen/main.go`, `package main`) writes both files from a frozen input
-`internal/currency/seedgen/codes.txt` (`CODE UUID` per line); it never makes ids and
-refuses to overwrite an existing file. Once released the migration is frozen; a later
+`internal/currency/seedgen/codes.txt` (`CODE UUID SYMBOL-HEX DIGITS` per line, the symbol
+as UTF-8 hex), filled once from today's `Symbol` and `FractionDigits`; it never makes ids
+or reads ICU data, so the same input always gives the same SQL, and it refuses to
+overwrite an existing file. The ids are not canonical: an instance that already had a code
+keeps its own id, so nothing may refer to a currency by these ids. Once released the migration is frozen; a later
 change to the list is a new migration.
 
 Cost: rows in `users_hidden_currencies` = existing users × codes the instance lacked. On
@@ -84,17 +96,23 @@ default), `base` is the base currency.
 | `openexchangerates://<appid>@[host][?base=XXX]` | Open Exchange Rates | default USD; another base needs a paid plan |
 
 Resolution, in `config.Load`, into `CurrencyProvider`, `CurrencyProviderURL`,
-`CurrencyAPIKey`, `CurrencyBase`:
+`CurrencyAPIKey`, `CurrencyBase`. `ECONUMO_CURRENCY_BASE` is read as set or unset (not
+defaulted first), and an empty DSN counts as unset.
 
-1. `OPEN_EXCHANGE_RATES_TOKEN` set: Open Exchange Rates with that token, base
-   `ECONUMO_CURRENCY_BASE` (default USD). A DSN set as well is ignored with a boot WARN
-   that names the variable (never the key).
-2. Otherwise the DSN, or the default row above when it is unset.
-3. `ECONUMO_CURRENCY_BASE` set and the DSN names a different `base`: boot error, so the
-   base cannot change by accident (a base change makes stored rates inert).
+| `OPEN_EXCHANGE_RATES_TOKEN` | DSN | DSN `base` | `ECONUMO_CURRENCY_BASE` | Result |
+|---|---|---|---|---|
+| set | any (ignored, boot WARN naming the variable, not parsed) | – | set / unset | Open Exchange Rates with the token, base `ECONUMO_CURRENCY_BASE` or USD: today's behaviour |
+| unset | unset | – | set / unset | Frankfurter, base `ECONUMO_CURRENCY_BASE` or USD |
+| unset | `frankfurter://` or `openexchangerates://` | given | unset, or equal | that provider, the DSN's base |
+| unset | `frankfurter://` or `openexchangerates://` | given | different | boot error |
+| unset | `frankfurter://` or `openexchangerates://` | absent | set / unset | that provider, base `ECONUMO_CURRENCY_BASE` or USD |
+| unset | `ecb://` | absent or `EUR` | unset or `EUR` | ECB, base EUR |
+| unset | `ecb://` | other | any | boot error |
+| unset | `ecb://` | – | other than `EUR` | boot error |
 
+A base is 3 or 4 letters, like the codes `currency:add` accepts (`DASH`, `DOGE`).
 Strict parsing like the other DSNs: unknown scheme, a key on `frankfurter://` or `ecb://`,
-a missing key on `openexchangerates://`, a base that is not three letters: boot errors. A
+a missing key on `openexchangerates://`, a malformed base: boot errors. A
 parse error never quotes the DSN (it may hold a key). Hosts are `https`; `?insecure=true`
 allows `http` for a local mirror.
 
@@ -107,22 +125,29 @@ every common base do.
 implementation per provider in `internal/currency/repo`, picked once in
 `internal/server/services.go` and `internal/cli/container.go`:
 
-- `frankfurter.go`: `GET /v2/rates?base=<base>&quotes=<symbols>` (plus `&date=YYYY-MM-DD`
-  for a past date). The answer is a list of `{date, base, quote, rate}`; each row keeps
-  its own date (quotes are published on different days). Rows for codes not asked are
-  dropped.
+- `frankfurter.go`: `GET /v2/rates?base=<base>` (plus `&date=YYYY-MM-DD` for a past
+  date), without a symbol list, so a code the provider does not know cannot fail the whole
+  request; rows for codes not asked are dropped locally. The answer is a list of
+  `{date, base, quote, rate}`; each row keeps its own publication date (quotes are
+  published on different days), capped at the requested date (a row dated after it, which
+  happens across time zones, is stored under the requested date).
 - `ecb.go`: today's rates from `eurofxref-daily.xml`; a past date within 90 days from
   `eurofxref-hist-90d.xml`, older ones from `eurofxref-hist.zip` (CSV), parsed once per
-  process and kept in memory for the backfill command's many dates. Rates are units per
-  EUR, base EUR. A date without a fix (weekend, TARGET holiday) takes the latest earlier
-  fix.
-- `openexchangerates.go`: today's loader, unchanged in behaviour.
+  process and kept in memory for the backfill command's many dates (only a successful
+  parse is kept). Rates are units per EUR, base EUR. A date without a fix (weekend, TARGET
+  holiday) returns the latest earlier fix under its own publication date, looking back at
+  most 7 days in the file that holds the date, else the full history; a date before the
+  history starts (1999-01-04) is an error. The zip is read up to 4 MiB compressed and
+  16 MiB uncompressed.
+- `openexchangerates.go`: today's loader and request, unchanged (it still sends `base`
+  and `show_alternative=1`), except that its errors and logs stop carrying the App ID: no
+  transport `*url.Error` (its text holds the request URL) and no provider body.
 
-All three: 30 s timeout, at most 4 MiB read, rates parsed as decimals and written with
-8 places, a rate that is not positive after formatting is dropped, an answer with no
-usable rate is an error. Errors and logs never carry a key: the Open Exchange Rates loader
-stops returning the transport's `*url.Error` (its text holds the request URL and the App
-ID) and the provider's body.
+Frankfurter and ECB: 30 s timeout, at most 4 MiB read (except the history zip), rates
+written with 8 places as today's column holds (`NUMERIC(16, 8)`); a rate that is not
+positive after that is dropped; the answer's base must equal the requested one; one row
+per code (the newest wins); an answer with no usable rate is an error. Very small rates
+(BTC per USD) lose precision at 8 places, as they already do with Open Exchange Rates.
 
 Every provider has some codes it does not price (the ECB has 30 currencies; Frankfurter
 lacks a few retired codes). Those keep no rate and convert 1:1, as a currency without a
@@ -132,12 +157,21 @@ rate does today; the docs say which provider covers what.
 
 `ECONUMO_CURRENCY_UPDATE_INTERVAL` now defaults to 1 day (0 turns the in-process update off;
 cron users keep `currency:update-rates`). The updater runs whenever the interval is above
-0, since a provider is always configured. Its freshness check reads the newest rate whose
-base is the configured base, so rates left from an earlier base do not hold back a refresh.
+0, since a provider is always configured.
 
-A failed fetch is logged and tried again at the next tick, as today. The first fetch on a
-new database stores today's rates; months before that convert at the first stored rates.
-`currency:backfill-rates` fills history from whichever provider is configured.
+Freshness is the time of the last successful fetch, `rates.last_fetch_at` in
+`instance_settings`, written by the updater and by `currency:update-rates` after a fetch
+that stored at least one rate, not the newest publication date (Frankfurter's dates differ
+per currency and can run a day ahead). The updater ticks hourly: it fetches when the last
+success is older than the interval minus one hour, so a failed attempt (offline at start,
+provider down) is retried within the hour rather than a day later. Without a stored
+`last_fetch_at` (an upgraded instance) it fetches once at start. A failure is logged at
+WARN, as today.
+
+The first fetch on a new database stores today's rates; months before that convert at the
+first stored rates. `currency:backfill-rates` fills history from whichever provider is
+configured; with ECB, weekends and holidays have no fix of their own, so its day-level gap
+report always lists them (the monthly report, which conversion uses, does not).
 
 ### Attribution
 
@@ -151,7 +185,26 @@ name the source of each provider, and nothing in the app republishes the rates.
 | Token set, interval set | Same: Open Exchange Rates, same base, same schedule |
 | Token set, interval unset (cron) | Same provider; the in-process update now also runs daily and skips when the cron already fetched |
 | No token | Starts fetching Frankfurter daily against its base (USD unless `ECONUMO_CURRENCY_BASE` says otherwise) |
-| Desktop | Frankfurter daily, base USD; `currency:*` commands run from a terminal still pass `OPEN_EXCHANGE_RATES_TOKEN` and now also `ECONUMO_CURRENCY_DSN` through |
+| Desktop | Frankfurter daily, base USD. `currency:*` commands from a terminal keep passing only `OPEN_EXCHANGE_RATES_TOKEN` through (Open Exchange Rates, base USD, the app's base); no DSN, so a terminal run cannot write rates against another base |
+| Token removed later | The instance moves to Frankfurter at the same base; dates both fetched keep the newer value, older Open Exchange Rates rows stay |
+| `ecb://` on an instance with USD-based rates | A base change: the boot WARN about the base already fires, old rates and custom currencies' typed rates (stored against the old base) no longer match. The docs recommend `ecb://` only for a new instance |
+
+Custom currencies: creating one already refuses a code that exists as a global
+(`currency.already_exists`), so after the migration a custom currency can no longer take
+one of the 173 codes; the user turns the global on in Settings › Currencies instead, which
+gets downloaded rates. Existing customs stay, keep their typed rates, and can be edited
+and deleted; deleting one and recreating it with the same code is refused for the same
+reason.
+
+Rates and their source: a provider switch overwrites the dates both providers fetched and
+keeps the rest; rates carry no provider. A tokenless server that maintains rates by hand
+or by import and wants nothing downloaded sets `ECONUMO_CURRENCY_UPDATE_INTERVAL=0`; the
+release notes say so, since upgrading starts the download.
+
+Network: the request carries only the base code (Frankfurter, ECB) or today's request
+(Open Exchange Rates); no instance data. The desktop app now contacts
+`api.frankfurter.dev` daily, as it already contacts `econumo.com` for the release feed;
+`docs/desktop.md` lists both.
 
 ## Docs
 
@@ -176,14 +229,21 @@ name the source of each provider, and nothing in the app republishes the rates.
 - Loaders against `httptest` servers: request shape (Frankfurter `base`/`quotes`/`date`,
   ECB file choice by date, OXR no `base` for USD), per-row dates, unknown rows dropped,
   zero-after-format dropped, errors with no key in text or logs.
-- Updater: freshness scoped to the configured base.
+- Updater: `last_fetch_at` drives freshness (a future-dated row does not skip a fetch);
+  a failure is retried at the next hourly tick; an upgraded instance without
+  `last_fetch_at` fetches at start; `currency:update-rates` writes it.
+- Read side: the base is never reported hidden.
+- Custom currencies after the migration: a user's custom `EUR` keeps working (edit,
+  delete) next to the hidden global `EUR`; enabling the global shows both.
 - A live smoke run in the demo: a fresh desktop-mode database gets today's Frankfurter
   rates and converts a EUR account into a USD total.
 
 ## Out of scope
 
 UI changes of any kind, typed rates, choosing a provider in the app, automatic history
-import, changing the base currency of an existing instance, converting customs to globals.
+import, changing the base currency of an existing instance, converting customs to globals,
+marking currencies a provider does not price (they convert 1:1 as today), debts in the
+rate-gap census (an existing gap, filed separately).
 
 ## Appendix: the 173 codes
 
