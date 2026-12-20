@@ -696,7 +696,8 @@ Store builds are never attached.
 
 ## Submission check-lists
 
-These are owner actions; nothing in CI does them.
+These are owner actions; nothing in CI does them. The live listing text, screenshots and store answers are
+kept in `docs/stores/`.
 
 ### Mac App Store
 
