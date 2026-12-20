@@ -178,9 +178,11 @@ and the sheet stays open on failure. The id is handed to the caller only after t
 list has been refetched (`await queryClient.refetchQueries(['currencies'])`), so chips and
 account rows never hold an id their options lack. Hooks in
 `features/currencies/queries.ts`: `useCurrencyCatalog` (enabled only on desktop),
-`useAddCurrency`, `useSetCurrencyRate`. A rate change invalidates what the existing
-`useUpdateCurrency` invalidates (currency list, rates, budgets and reports that convert),
-plus the catalogue.
+`useAddCurrency`, `useSetCurrencyRate`. A rate change invalidates the currency list,
+rates and catalogue, plus the budget and report queries, because the server converts
+those with the rate. (`useUpdateCurrency` invalidates only the first two today, so a
+custom's rate edit leaves budgets stale until the next refetch; the new helper is shared
+with it.)
 
 ### Onboarding (Accounts step)
 
