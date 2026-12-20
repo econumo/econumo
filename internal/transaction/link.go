@@ -16,8 +16,11 @@ func (s *Service) LinkTransactionToRecurring(ctx context.Context, userID, transa
 	if err != nil {
 		return err
 	}
-	if aerr := s.checkWriteAccess(ctx, userID, t.AccountID, "transaction.transaction.not_available"); aerr != nil {
+	if aerr := s.checkStoredWriteAccess(ctx, userID, t); aerr != nil {
 		return aerr
+	}
+	if _, err := s.lockAndReread(ctx, userID, transactionID); err != nil {
+		return err
 	}
 	return s.repo.LinkRecurring(ctx, transactionID, recurringID, s.clock.Now())
 }

@@ -26,8 +26,14 @@ func (s *Service) DeleteTransaction(ctx context.Context, userID vo.Id, req model
 		if gerr != nil {
 			return gerr
 		}
-		if aerr := s.checkWriteAccess(ctx, userID, t.AccountID, "transaction.transaction.not_available"); aerr != nil {
+		if aerr := s.checkStoredWriteAccess(ctx, userID, t); aerr != nil {
 			return aerr
+		}
+		// Read again under the row lock: an edit committed since the read
+		// above may have pointed the transfer at an account the caller cannot
+		// write to.
+		if t, gerr = s.lockAndReread(ctx, userID, id); gerr != nil {
+			return gerr
 		}
 		// Fetched BEFORE Delete: the transactions_labels rows cascade away with
 		// the transaction, so reading labels after the delete would always come

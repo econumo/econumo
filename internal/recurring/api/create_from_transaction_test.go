@@ -9,6 +9,10 @@ package api_test
 import (
 	"net/http"
 	"testing"
+
+	"github.com/econumo/econumo/internal/infra/storage/backend"
+	"github.com/econumo/econumo/internal/test/dbtest"
+	"github.com/econumo/econumo/internal/test/fixture"
 )
 
 type txListItem struct {
@@ -150,5 +154,29 @@ func TestCreateRecurringTransaction_FromTransaction_BumpsSourceAccountOnce(t *te
 
 	if got := h.revision(t, accountID); got != before+1 {
 		t.Fatalf("revision = %d, want %d (the link rewrites recurring_id on the source row)", got, before+1)
+	}
+}
+
+// Linking writes to the transaction, so a transfer needs what its edit needs:
+// write access to both of its accounts, not only the source.
+func TestCreateRecurringTransaction_FromTransferIntoUnsharedAccount_Denied(t *testing.T) {
+	h := newHarness(t)
+	h.shareAccount(t, 1, true)
+	const recipID = "aaaa9999-0000-7000-8000-0000000000f8"
+	f := fixture.New(t, &dbtest.DB{Raw: h.db, Engine: "sqlite", TX: backend.NewTxManager(h.db)}).WithCrypto(testDataSalt)
+	f.Account(fixture.Account{ID: recipID, UserID: recOwnerTwoID, CurrencyID: usdID, Name: "Owner Savings"})
+	transferID := f.Transaction(fixture.Transaction{
+		UserID: recOwnerTwoID, AccountID: recSharedAcctID, AccountRecipientID: recipID,
+		Type: 2, Amount: "50.00000000", AmountRecipient: "50.00000000", Description: "to savings",
+	})
+
+	tok := h.token(t)
+	req := sharedCreateRecurringReq("0197c400-0000-7000-8000-000000000009", "50")
+	req["sourceTransactionId"] = transferID
+	status, env := h.do(t, http.MethodPost, "/api/v1/recurring/create-recurring-transaction", tok, req)
+	assertValidationDenied(t, status, env, "This transaction is not available for this operation.")
+
+	if src := h.transactionByID(t, recOwnerTwoID, transferID); src.RecurringId != nil {
+		t.Fatalf("transfer was linked: recurringId=%q", *src.RecurringId)
 	}
 }

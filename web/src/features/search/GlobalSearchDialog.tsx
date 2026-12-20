@@ -288,7 +288,7 @@ export function GlobalSearchDialog() {
     const account = accounts?.find((a) => a.id === accountId)
     return !!account && canWriteToAccount(account, user?.id)
   }
-  const canChange = (tx: ViewTransaction) => canTouchTransaction(tx, !!tx.account && canWriteToAccount(tx.account, user?.id))
+  const canChange = (tx: ViewTransaction) => canTouchTransaction(tx, !!tx.account && canWriteToAccount(tx.account, user?.id), user?.id)
 
   return (
     <>

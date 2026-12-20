@@ -116,7 +116,7 @@ export function BudgetTransactionsDialog({ budget, element, onClose, periodStart
     budgetTransactionView(wireTx, { transactions: allTransactions, accounts, categories, payees, tags })
 
   const canChange = (tx: ViewTransaction): boolean =>
-    canTouchTransaction(tx, !!tx.account && canWriteToAccount(tx.account, user?.id))
+    canTouchTransaction(tx, !!tx.account && canWriteToAccount(tx.account, user?.id), user?.id)
 
   let currentDay: string | null = null
   const rows: { kind: 'sep' | 'tx'; key: string; label?: string; tx?: BudgetTransactionDto }[] = []

@@ -139,3 +139,84 @@ func TestUpdateTransaction_ForeignPayee_Denied(t *testing.T) {
 	})
 	assertValidationDenied(t, status, env, "This transaction is not available for this operation.")
 }
+
+// A transfer is in both of its accounts' books: write access to the source
+// alone must not let a caller take it out of the recipient's.
+func TestStoredTransfer_RecipientAccess_GatesUpdateAndDelete(t *testing.T) {
+	const recipID = "aaaa9999-0000-7000-8000-0000000000f9"
+	for _, tc := range []struct {
+		name    string
+		grant   func(f *fixture.Builder)
+		allowed bool
+	}{
+		{"recipient not shared", func(*fixture.Builder) {}, false},
+		{"recipient shared read-only", func(f *fixture.Builder) { f.AccountAccess(recipID, seedUserID, roleGuest) }, false},
+		{"recipient shared for writing", func(f *fixture.Builder) { f.AccountAccess(recipID, seedUserID, roleUser) }, true},
+	} {
+		for _, op := range []string{"update", "delete"} {
+			t.Run(tc.name+"/"+op, func(t *testing.T) {
+				h := newHarness(t)
+				h.shareAccount(t, roleUser, true)
+				f := fixture.New(t, &dbtest.DB{Raw: h.db, Engine: "sqlite", TX: backend.NewTxManager(h.db)}).WithCrypto(testDataSalt)
+				f.Account(fixture.Account{ID: recipID, UserID: ownerTwoID, CurrencyID: usdID, Name: "Owner Savings"})
+				tc.grant(f)
+				transferID := f.Transaction(fixture.Transaction{
+					UserID: ownerTwoID, AccountID: sharedAcctID, AccountRecipientID: recipID,
+					Type: 2, Amount: "50.00000000", AmountRecipient: "50.00000000", Description: "to savings",
+				})
+
+				tok := h.token(t)
+				var status int
+				var env envelope
+				if op == "update" {
+					status, env = h.do(t, http.MethodPost, "/api/v1/transaction/update-transaction", tok, map[string]any{
+						"id": transferID, "type": "expense", "amount": "50.00", "accountId": sharedAcctID,
+						"date": "2024-03-02 10:00:00", "description": "rewritten",
+					})
+				} else {
+					status, env = h.do(t, http.MethodPost, "/api/v1/transaction/delete-transaction", tok, map[string]any{"id": transferID})
+				}
+
+				var typ int
+				var recip *string
+				rowErr := h.db.QueryRow(`SELECT type, account_recipient_id FROM transactions WHERE id = ?`, transferID).Scan(&typ, &recip)
+				if tc.allowed {
+					if status != http.StatusOK {
+						t.Fatalf("status=%d want 200; body: %s", status, env.raw)
+					}
+					if op == "delete" && rowErr == nil {
+						t.Fatal("transfer still stored after an allowed delete")
+					}
+					if op == "update" && (rowErr != nil || typ == 2) {
+						t.Fatalf("transfer not rewritten: err=%v type=%d", rowErr, typ)
+					}
+					return
+				}
+				assertValidationDenied(t, status, env, "This transaction is not available for this operation.")
+				if rowErr != nil {
+					t.Fatalf("transfer row missing after a denied %s: %v", op, rowErr)
+				}
+				if typ != 2 || recip == nil || *recip != recipID {
+					t.Fatalf("transfer changed by a denied %s: type=%d recipient=%v", op, typ, recip)
+				}
+			})
+		}
+	}
+}
+
+func TestStoredTransfer_OwnDeletedRecipient_StaysDeletable(t *testing.T) {
+	const recipID = "aaaa9999-0000-7000-8000-0000000000fa"
+	h := newHarness(t)
+	h.shareAccount(t, roleUser, true)
+	f := fixture.New(t, &dbtest.DB{Raw: h.db, Engine: "sqlite", TX: backend.NewTxManager(h.db)}).WithCrypto(testDataSalt)
+	f.Account(fixture.Account{ID: recipID, UserID: seedUserID, CurrencyID: usdID, Name: "Closed", Deleted: true})
+	transferID := f.Transaction(fixture.Transaction{
+		UserID: seedUserID, AccountID: sharedAcctID, AccountRecipientID: recipID,
+		Type: 2, Amount: "50.00000000", AmountRecipient: "50.00000000", Description: "to closed",
+	})
+
+	status, env := h.do(t, http.MethodPost, "/api/v1/transaction/delete-transaction", h.token(t), map[string]any{"id": transferID})
+	if status != http.StatusOK {
+		t.Fatalf("status=%d want 200; body: %s", status, env.raw)
+	}
+}

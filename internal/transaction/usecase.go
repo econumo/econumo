@@ -86,7 +86,7 @@ func (s *Service) lockAndReread(ctx context.Context, userID, id vo.Id) (*model.T
 	if err != nil {
 		return nil, err
 	}
-	if err := s.checkWriteAccess(ctx, userID, t.AccountID, "transaction.transaction.not_available"); err != nil {
+	if err := s.checkStoredWriteAccess(ctx, userID, t); err != nil {
 		return nil, err
 	}
 	return t, nil
@@ -250,6 +250,22 @@ func (s *Service) checkWriteAccess(ctx context.Context, userID, accountID vo.Id,
 		return nil
 	}
 	return &errs.ValidationError{Msg: notAvailableMsg, MsgCode: notAvailableCode(notAvailableMsg)}
+}
+
+// checkStoredWriteAccess verifies the user may change or delete a stored
+// transaction: a transfer sits in both of its accounts' books, so write access
+// to the source alone must not be enough to take it out of the recipient's.
+// Only a transfer's recipient counts: an older non-transfer row may still
+// store one.
+func (s *Service) checkStoredWriteAccess(ctx context.Context, userID vo.Id, t *model.Transaction) error {
+	const msg = "transaction.transaction.not_available"
+	if err := s.checkWriteAccess(ctx, userID, t.AccountID, msg); err != nil {
+		return err
+	}
+	if t.Type.IsTransfer() && t.AccountRecipID != nil {
+		return s.checkWriteAccess(ctx, userID, *t.AccountRecipID, msg)
+	}
+	return nil
 }
 
 // notAvailableCode maps checkWriteAccess's two frozen notAvailableMsg literals
