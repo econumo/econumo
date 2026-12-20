@@ -244,7 +244,10 @@ desktop-mac-sandbox:
 # the pkg holds exactly what the smoke ran) and packages it for App Store
 # Connect. Reads only the environment: MAS_APP_IDENTITY ("Apple Distribution:
 # ..."), MAS_INSTALLER_IDENTITY ("3rd Party Mac Developer Installer: ..."),
-# MAS_PROFILE_PATH (the Mac App Store provisioning profile).
+# MAS_PROFILE_PATH (the Mac App Store provisioning profile). Extended
+# attributes are cleared before signing: a profile downloaded in a browser
+# carries com.apple.quarantine, and App Store Connect rejects a package with it
+# (ITMS-91109).
 desktop-mac-store:
 	$(DESKTOP_ON_MAC)
 	@if [ -z "$$MAS_APP_IDENTITY" ] || [ -z "$$MAS_INSTALLER_IDENTITY" ] || [ -z "$$MAS_PROFILE_PATH" ]; then echo "$@: export MAS_APP_IDENTITY, MAS_INSTALLER_IDENTITY and MAS_PROFILE_PATH; see docs/desktop.md"; exit 1; fi
@@ -263,8 +266,10 @@ desktop-mac-store:
 	cp $(DESKTOP_MAS_ENTITLEMENTS) "$$ent"; \
 	/usr/libexec/PlistBuddy -c "Add :com.apple.application-identifier string $$app_id" -c "Add :com.apple.developer.team-identifier string $$team_id" "$$ent"; \
 	cp "$$MAS_PROFILE_PATH" "$(DESKTOP_APP)/Contents/embedded.provisionprofile"; \
+	xattr -cr "$(DESKTOP_APP)"; \
 	codesign --force --options runtime --timestamp --entitlements "$$ent" --sign "$$MAS_APP_IDENTITY" "$(DESKTOP_APP)"
 	codesign --verify --deep --strict --verbose=2 "$(DESKTOP_APP)"
+	@! xattr -r "$(DESKTOP_APP)" | grep -q com.apple.quarantine || { echo "$@: a file in $(DESKTOP_APP) carries com.apple.quarantine, which App Store Connect rejects (ITMS-91109)"; exit 1; }
 	$(DESKTOP_CHECK_SLICES)
 	rm -f "$(DESKTOP_PKG)"
 	productbuild --sign "$$MAS_INSTALLER_IDENTITY" --component "$(DESKTOP_APP)" /Applications "$(DESKTOP_PKG)"
