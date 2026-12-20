@@ -1,324 +1,245 @@
-# Desktop world currencies Implementation Plan
+# Desktop currencies and downloaded rates Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** In desktop mode, users add currencies from a hard-coded ISO list (onboarding and
-Settings), shared by every profile, with an optional fixed rate per currency.
+**Goal:** Seed 173 global currencies on every instance (hidden for existing users), and let
+the desktop app download rates with the user's own Open Exchange Rates App ID entered in
+Settings › Currencies.
 
-**Architecture:** Three desktop-only routes in `internal/desktop/api` call a `Currencies`
-port, which a glue adapter in `internal/server` maps onto the currency feature's
-`ManageService`. Global rows reuse `currencies.rate` for a fixed rate, which now beats a
-dated rate in both the converter and the rate list. The SPA adds one shared picker sheet
-used by onboarding and a desktop variant of the Currencies page.
+**Architecture:** A frozen SQL migration (both engines) adds the currencies, their hidden
+rows and an `instance_settings` table. A `DesktopRates` service in `internal/currency` owns
+the App ID and an hourly schedule and reuses the OXR `Loader` (now token-per-call, typed
+and sanitised errors). Three desktop-only routes reach it through a port in
+`internal/desktop`. The SPA gets a desktop variant of the Currencies page.
 
-**Tech Stack:** Go (stdlib HTTP, sqlc for sqlite and pgsql), React 19 + TanStack Query,
-vitest.
+**Tech Stack:** Go (stdlib HTTP, sqlc sqlite + pgsql), React 19 + TanStack Query, vitest.
 
 **Spec:** `docs/superpowers/specs/2026-12-20-desktop-global-currencies-design.md`
 
 ## Global Constraints
 
-- Routes: `GET /api/v1/desktop/get-currency-catalog`, `POST /api/v1/desktop/add-currency`,
-  `POST /api/v1/desktop/set-currency-rate`; mounted only when `cfg.Desktop()`; wrapped
-  `keyed(authMw(...))`; `denied` in `middleware.AppAccessRoutes`. No MCP tool.
-- Error codes reused, no new ones: unknown code → field `code`, `errs.CodeCurrencyNotAvailable`;
-  caller owns a live custom with the code → field `code`, `errs.CodeCurrencyAlreadyExists`;
-  rate on the base → `errs.CodeCurrencyBaseImmutable`; custom id on set-rate → `errs.NewAccessDenied("")`;
-  bad rate → `validateRate` (existing).
-- Rates are stored and entered "X per 1 base unit"; the SPA does no rate arithmetic.
-- Every SPA change is behind `isDesktop()`; server builds keep today's screens.
-- `.sql` files ASCII only; run `sqlc generate` (config `internal/infra/storage/sqlc/sqlc.yaml`)
-  after query edits; both engines get the same queries.
-- Go via `/usr/local/go/bin/go` with `GOTOOLCHAIN=go1.27.1` if the default is refused.
-- New user-facing strings in all 11 `locales/*.json` (en is the reference; check each
-  catalogue's register before writing: de Sie, nl u, fr vous, pt European).
-- Comments only for non-obvious why; swag `// @…` blocks on new handlers.
-- Commit after each task; messages end with
+- Migration version `20261228000000` in both `migrations/sqlite` and `migrations/pgsql`
+  (above `20261227000001`, the newest on `main`; check again before committing and bump
+  if `main` moved).
+- Fixed migration stamp `2026-12-20 00:00:00` for `created_at` of every inserted row.
+- `.sql` files ASCII only; `sqlc generate -f internal/infra/storage/sqlc/sqlc.yaml` after
+  query edits; same queries for both engines (pgsql uses `$1..$n`).
+- Routes: `GET /api/v1/desktop/get-rates-settings`, `POST /api/v1/desktop/set-rates-token`,
+  `POST /api/v1/desktop/remove-rates-token`; mounted only in desktop mode with
+  `keyed(authMw(...))`; `denied` in `middleware.AppAccessRoutes`.
+- New error codes: `CodeCurrencyRatesTokenRejected = "currency.rates_token_rejected"`,
+  `CodeCurrencyRatesUnreachable = "currency.rates_unreachable"`, field `token`.
+- New env var `ECONUMO_RATE_LIMIT_RATES_TOKEN` (default 5), scope `"rates-token"`,
+  documented in `docs/full.env.example`.
+- `instance_settings` keys: `openexchangerates.token`, `openexchangerates.last_fetch_at`,
+  `openexchangerates.last_error` (`rejected` | `unreachable` | `""`).
+- The App ID never appears in a response, an error string or a log line.
+- Every SPA change is behind `isDesktop()`. New strings in all 11 `locales/*.json` (en
+  reference; registers: de Sie, nl u, fr vous, pt European).
+- Go: `/usr/local/go/bin/go`, `GOTOOLCHAIN=go1.27.1` if the default is refused.
+- Comments only for the non-obvious why; swag blocks on new handlers.
+- Commit after each task, messages ending with
   `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 
 ## Review Focus
 
-1. A profile that owns a custom EUR while another profile adds global EUR: the owner must
-   see one EUR (their custom) in every picker and list. Test in Task 6 and Task 8.
-2. Fresh database with no rate rows: the base currency is still known (from the catalogue
-   response) so the base row is locked and gets no rate action. Test in Task 8.
-3. Double click / retry on "Add": two `add-currency` calls return the same id, one row.
-   Test in Task 3 (service, both engines) and Task 6 (sheet ignores a second pick while pending).
-4. A hidden existing global (including a non-catalogue historic code) picked in the sheet
-   is shown with `show-currency`, never sent to `add-currency`. Test in Task 6.
-5. Clearing a fixed rate when a dated row exists returns the dated rate, not "no rate".
-   Test in Task 4.
+1. A desktop user who already owns a custom EUR: after the migration they must still see
+   one EUR (their custom) in every picker, and onboarding must not swap it. Tests in Task 7.
+2. A fresh desktop database with no rate rows: USD is locked in Settings (base id from
+   `get-rates-settings`). Test in Task 7.
+3. Remove pressed while a slow save is in flight: no App ID may remain stored. Test in Task 3.
+4. A provider error body or transport error that contains the App ID: nothing with it is
+   returned or logged. Test in Task 2.
+5. Upgrading a server whose users already exist: no new currency appears in their pickers.
+   Test in Task 1.
 
 ---
 
-### Task 1: The catalogue
+### Task 1: The seed migration
 
 **Files:**
-- Create: `internal/currency/catalog.go`
-- Test: `internal/currency/catalog_test.go`
+- Create: `internal/currency/seedgen/main.go` (`package main`), `internal/currency/seedgen/codes.txt` (the 173 codes from the spec appendix, one per line)
+- Create: `internal/infra/storage/migrations/sqlite/20261228000000.sql`, `internal/infra/storage/migrations/pgsql/20261228000000.sql` (generated, then committed)
+- Test: `internal/infra/storage/migrations/seed_currencies_test.go`
 
 **Interfaces:**
-- Produces: `func CatalogCodes() []string` (sorted copy), `func InCatalog(code string) bool`
-  (expects an upper-case code).
+- Produces: table `instance_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at <engine datetime> NOT NULL)`; 173 global currencies.
 
-- [ ] **Step 1: Write the failing tests**
+- [ ] **Step 1: Write the generator.** It reads `codes.txt`, gives each code a UUIDv7
+  (`vo.NewId`, generated once; the ids then live in the committed SQL), symbol
+  `currency.Symbol(code)`, digits `currency.FractionDigits(code)`, and writes both files
+  in the three steps of the spec (insert-if-absent, hide for existing users by id + stamp,
+  create `instance_settings`). Non-ASCII symbol bytes: SQLite `CAST(X'<hex>' AS TEXT)`,
+  PostgreSQL `U&'\<4 hex>'` (or `\+<6 hex>` above U+FFFF). Run it:
+  `go run ./internal/currency/seedgen`.
+- [ ] **Step 2: Write failing tests** (through `dbtest`, both engines):
+  `TestSeedCurrencies_FreshDatabase` (after migrations: 173 globals whose codes equal
+  `codes.txt`; USD keeps the id the earlier seed gave it; `EUR` symbol `€`, `JPY` digits 0,
+  `BTC` symbol `BTC`), `TestSeedCurrencies_ExistingUsersHidden` (run migrations up to the
+  previous version, insert a user and a global `EUR` with its own id, run the rest: EUR keeps
+  its id and is not hidden; every other new code is hidden for that user; a user created
+  afterwards has none hidden), `TestSeedCurrencies_ASCII` (the two files are ASCII).
+  Use the migration runner's "up to version" entry point if one exists; otherwise apply
+  the files directly in the test.
+- [ ] **Step 3: Run** `go test ./internal/infra/storage/migrations/ -run SeedCurrencies` → PASS
+  (sqlite; also `DBTEST_ENGINE=pgsql` when `DATABASE_TEST_PGSQL_URL` is set). Run
+  `go test ./internal/test/wipeguard/ ./internal/test/apiparity/` → PASS (goldens that list
+  currencies may change: `UPDATE_GOLDEN=1`, then read the diff).
+- [ ] **Step 4: Commit** `feat(currency): Seed the global currency list`.
 
-`TestCatalog_Wellformed`: every code matches `^[A-Z]{3}$`, no duplicates, sorted, and
-`currencyNames[code]`, `currencySymbols[code]` exist (the ICU maps in `names.go`; a code
-missing there fails with its name). `TestCatalog_ExpectedSet`: `CatalogCodes()` equals a
-literal expected slice in the test (the reviewed set, so an edit to the list shows up as a
-test diff). `TestCatalog_Excludes`: none of `XAU XAG XPT XPD XDR XSU XUA XTS XXX XBA XBB
-XBC XBD BOV CHE CHW CLF COU MXV USN UYI UYW` and no historic code (`DEM`, `FRF`, `HRK`,
-`SLL`, `ZWL`, `VEF`, `MRO`, `STD`) is in it; `XAF XOF XPF XCD` are.
-
-- [ ] **Step 2: Run** `go test ./internal/currency/ -run TestCatalog` → FAIL (undefined).
-
-- [ ] **Step 3: Implement** `catalogCodes` from ISO 4217 List One (fetch the current list
-  from the SIX maintenance agency page, `https://www.six-group.com/en/products-services/financial-information/data-standards.html`,
-  List One XML; if unreachable, use your knowledge of the list as of 2026 and say so in the
-  file comment). Header comment names the source and the date taken. Active codes only,
-  minus the exclusions above. If a needed code has no ICU entry in `names.go` (e.g. `XCG`,
-  `ZWG`), drop it from the list and note it in the comment rather than editing the
-  generated file.
-
-- [ ] **Step 4: Run** the tests → PASS.
-
-- [ ] **Step 5: Commit** `feat(currency): Add the ISO currency list the desktop app offers`.
-
-### Task 2: Storage queries
+### Task 2: Loader with a per-call App ID and safe errors
 
 **Files:**
-- Modify: `internal/infra/storage/sqlc/query/sqlite/currency_write.sql`,
-  `internal/infra/storage/sqlc/query/pgsql/currency_write.sql`, generated `gen/sqlite`, `gen/pgsql`
-- Modify: `internal/currency/repo/manage.go` (querier interface, both adapters, methods)
-- Modify: `internal/currency/manage.go` (`ManageModel` interface)
-- Test: `internal/currency/repo/manage_integration_test.go`
+- Modify: `internal/currency/repo/openexchangerates.go`, `internal/currency/rateupdater.go` (the `RateLoader` interface), `internal/server/services.go` (server passes its token)
+- Test: `internal/currency/repo/openexchangerates_test.go`, `internal/currency/rateupdater_test.go`
 
 **Interfaces:**
-- Produces on `ManageModel` / `*currencyrepo.ManageRepo`:
-  - `InsertGlobalCurrencyIfAbsent(ctx, c model.CurrencyRecord) error` — insert with
-    `ON CONFLICT (code) WHERE user_id IS NULL DO NOTHING`;
-  - `GetGlobalCurrencyByCode(ctx, code string) (model.CurrencyRecord, error)` — `errs.NotFound` when absent;
-  - `SetCurrencyRate(ctx, id string, rate *string) error` — `UPDATE currencies SET rate = ? WHERE id = ? AND user_id IS NULL`;
-  - `ListGlobalCurrencies(ctx) ([]model.CurrencyRecord, error)` — live globals (id, code, rate).
-- `ListUsedGlobalCurrencyCodes` gains `AND c.rate IS NULL` (both engines).
+- Produces: `type RateLoader interface { Load(ctx context.Context, token string, date time.Time, base string, symbols []string) ([]model.RateInput, error) }`;
+  `type ProviderError struct{ Status int }` with `Error() string` (`"open exchange rates answered <status>"`), in `internal/currency` so the service can `errors.As` it;
+  `NewLoader(now func() time.Time) *Loader`; `NewRateUpdater(enabled bool, intervalDays int, base, token string, loader RateLoader, svc rateStore, clock port.Clock)`.
 
-- [ ] **Step 1: Write failing integration tests** (through `dbtest.New(t)`):
-  `TestManageRepo_InsertGlobalIfAbsent` (second insert of `EUR` is a no-op; one row; a
-  custom `EUR` of some user does not conflict), `TestManageRepo_SetCurrencyRate` (set,
-  read back via `GetCurrencyRecord`, set `nil` clears; a custom id is untouched),
-  `TestWriteRepo_UsedCodesSkipFixedRate` (a used global with a rate is not listed).
-- [ ] **Step 2: Run** `go test ./internal/currency/repo/ -run 'InsertGlobalIfAbsent|SetCurrencyRate|UsedCodesSkipFixedRate'` → FAIL.
-- [ ] **Step 3: Write the queries** in both engines (ASCII, `;` at the end of the last line),
-  `sqlc generate`, then the querier methods and adapters following the existing
-  `InsertUserCurrency` pattern.
-- [ ] **Step 4: Run** the tests with `DBTEST_ENGINE=sqlite` and, if
-  `DATABASE_TEST_PGSQL_URL` is set, `DBTEST_ENGINE=pgsql` → PASS.
-- [ ] **Step 5: Commit** `feat(currency): Add queries for shared currencies and their rates`.
+- [ ] **Step 1: Write failing tests** against an `httptest` server:
+  `TestLoader_NoBaseParamForUSD` (query has no `base`, has `symbols`, `app_id`);
+  `TestLoader_ProviderError` (401 with a body containing the App ID → `errors.As` gives
+  `ProviderError{401}`, error string has no App ID); `TestLoader_TransportErrorHidesToken`
+  (closed server → error string has no App ID); `TestLoader_RejectsBadResponse` (timestamp
+  0, base other than requested, empty rates, a rate ≤ 0 → error);
+  `TestRateUpdater_PassesToken`.
+- [ ] **Step 2: Run** `go test ./internal/currency/... -run 'Loader_|RateUpdater_'` → FAIL.
+- [ ] **Step 3: Implement.** Transport errors: return
+  `fmt.Errorf("open exchange rates request failed: %w", unwrapURLError(err))` where the
+  `*url.Error` is replaced by its inner `Err`. Keep the existing debug line.
+- [ ] **Step 4: Run** `go test ./internal/currency/... ./internal/cli/...` → PASS.
+- [ ] **Step 5: Commit** `refactor(currency): Pass the rates App ID per call and keep it out of errors`.
 
-### Task 3: Use cases
+### Task 3: DesktopRates service and its store
 
 **Files:**
-- Create: `internal/currency/desktop.go`
-- Modify: `internal/model/currency_dto.go`
-- Test: `internal/currency/desktop_test.go` (fake `ManageModel`), plus one engine test in
-  `internal/currency/repo/manage_integration_test.go` for concurrent adds
+- Modify: `internal/infra/storage/sqlc/query/{sqlite,pgsql}/currency_write.sql` (queries `GetInstanceSetting`, `UpsertInstanceSetting`, `DeleteInstanceSetting`, `GetLatestRateDateForBase`), regenerate
+- Create: `internal/currency/repo/settings.go` (repo, engine-adapter pattern like `manage.go`)
+- Create: `internal/currency/desktoprates.go`
+- Modify: `internal/shared/errs/codes.go` (two codes)
+- Test: `internal/currency/desktoprates_test.go` (fakes), `internal/currency/repo/settings_integration_test.go`
 
 **Interfaces:**
-- Consumes: Task 1 `InCatalog`, `CatalogCodes`; Task 2 repo methods; existing
-  `DisplayName`, `Symbol`, `FractionDigits`, `validateRate`, `s.base`.
-- Produces (model):
-  ```go
-  type CurrencyCatalogItem struct { Code, Name, Symbol string; FractionDigits int; CurrencyId *string; Rate *string } // json: code,name,symbol,fractionDigits,currencyId,rate
-  type GetCurrencyCatalogResult struct { BaseCurrencyId string `json:"baseCurrencyId"`; Items []CurrencyCatalogItem `json:"items"` }
-  type AddCurrencyRequest struct { Code string `json:"code"` }        // Validate(): non-empty
-  type AddCurrencyResult struct { Item CurrencyListItem `json:"item"` }
-  type SetCurrencyRateRequest struct { Id string `json:"id"`; Rate *string `json:"rate"` } // Validate(): id is a UUID
-  type SetCurrencyRateResult struct{}
-  ```
-- Produces (service):
-  - `func (s *ManageService) CurrencyCatalog(ctx, userID vo.Id) (*model.GetCurrencyCatalogResult, error)`
-  - `func (s *ManageService) AddGlobalCurrency(ctx, userID vo.Id, req model.AddCurrencyRequest) (*model.AddCurrencyResult, error)`
-  - `func (s *ManageService) SetGlobalCurrencyRate(ctx, userID vo.Id, req model.SetCurrencyRateRequest) (*model.SetCurrencyRateResult, error)`
-
-- [ ] **Step 1: Write failing tests**
-  - `TestAddGlobalCurrency_Creates`: `{code:"eur"}` → one insert with code `EUR`, name
-    `DisplayName("EUR")`, symbol `Symbol("EUR")`, digits `FractionDigits("EUR")`, rate nil;
-    result item scope `global`, isHidden 0.
-  - `TestAddGlobalCurrency_Existing`: global exists → no new row, same id returned.
-  - `TestAddGlobalCurrency_NotInCatalog`: `DEM` → field error `code` / `CodeCurrencyNotAvailable`.
-  - `TestAddGlobalCurrency_OwnCustom`: caller owns live custom `EUR` → field error `code` /
-    `CodeCurrencyAlreadyExists`; another user's custom `EUR` → succeeds.
-  - `TestSetGlobalCurrencyRate`: `"0.92"` on a global → stored; `nil` → cleared; custom id →
-    AccessDenied; base id → `CodeCurrencyBaseImmutable`; `"0"` → `CodeCurrencyRateInvalid`.
-  - `TestCurrencyCatalog`: `BaseCurrencyId == base.ID`; EUR with a global row carries its id
-    and fixed rate, GBP without one has nil id; items sorted by code.
-  - Engine test `TestAddGlobalCurrency_Concurrent`: 8 goroutines add `JPY` → all return the
-    same id, one row (both engines).
-- [ ] **Step 2: Run** `go test ./internal/currency/ -run 'GlobalCurrency|CurrencyCatalog'` → FAIL.
-- [ ] **Step 3: Implement** in `desktop.go`. `AddGlobalCurrency`: upper-case, `InCatalog`,
-  own-custom check (`OwnerCodeExists`), then inside `s.tx.WithTx`:
-  `InsertGlobalCurrencyIfAbsent` + `GetGlobalCurrencyByCode`. Build the item with the read
-  side's naming (`DisplayName` fallback, as `read.go:currencyName`). `SetGlobalCurrencyRate`:
-  `GetCurrencyRecord`; custom → AccessDenied; `id == s.base.ID` → base immutable;
-  non-nil rate → `validateRate`; `SetCurrencyRate`.
-- [ ] **Step 4: Run** the tests → PASS.
-- [ ] **Step 5: Commit** `feat(currency): Add, list and rate shared currencies for the desktop`.
-
-### Task 4: Fixed rate beats a dated rate
-
-**Files:**
-- Modify: `internal/currency/read.go` (`rateList`)
-- Modify: `internal/currency/repo/convertor_provider.go` (`withFixedRates`)
-- Test: `internal/currency/read_test.go` or the existing `read_history_test.go`;
-  `internal/currency/repo/convertor_provider_test.go`
-
-**Interfaces:** none new.
-
-- [ ] **Step 1: Write failing tests**
-  - `TestRateList_GlobalFixedRateServed`: visible global with `Rate "0.9"` and no dated row →
-    one item rate `0.9`.
-  - `TestRateList_FixedRateReplacesDated`: global with dated `0.8` and fixed `0.9` → exactly
-    one item for it, rate `0.9`; ranged history the same, dated `from`.
-  - `TestRateList_ClearedFixedRateShowsDated`: fixed nil, dated `0.8` → `0.8`.
-  - `TestWithFixedRates_Replaces`: AVG row `0.8` and fixed `0.9` for the same id →
-    `AverageRates` and `StoredRates` return one entry `0.9`.
-- [ ] **Step 2: Run** `go test ./internal/currency/... -run 'RateList_|WithFixedRates'` → FAIL.
-- [ ] **Step 3: Implement**: in `rateList`, drop the `v.UserID == nil` skip and skip dated
-  rows whose currency has a fixed rate among `visible`; in `withFixedRates`, build the fixed
-  map first and omit AVG rows whose id is in it.
-- [ ] **Step 4: Run** `go test ./internal/currency/...` → PASS (existing tests stay green).
-- [ ] **Step 5: Commit** `feat(currency): Let a currency's fixed rate win over a published one`.
-
-### Task 5: Desktop routes
-
-**Files:**
-- Modify: `internal/desktop/ports.go` (add `Currencies` interface), `internal/desktop/api/handlers.go`
-  (new `Handlers` field + 3 handlers), `internal/desktop/api/routes.go`
-- Create: `internal/server/glue_desktop_currencies.go`
-- Modify: `internal/server/services.go` (pass the adapter to `handlerdesktop.NewHandlers`)
-- Modify: `internal/web/middleware/appaccess.go` (3 entries, `denied`)
-- Regenerate: swagger (`make swagger`)
-- Test: `internal/server/desktop_currencies_test.go`
-
-**Interfaces:**
-- Consumes: Task 3 service methods and DTOs.
-- Produces: `desktop.Currencies` with `CurrencyCatalog`, `AddCurrency`, `SetCurrencyRate`
-  (same signatures as Task 3 minus the `Global` naming); `NewHandlers(profiles desktop.Profiles, currencies desktop.Currencies)`.
-  Handlers: GET via `endpoint.HandleNoBody`-style require-user call, POSTs via `endpoint.Handle`.
-
-- [ ] **Step 1: Write failing tests** using the helpers in `desktop_profiles_test.go`
-  (`desktopServerDB`, `desktopCall`):
-  `TestDesktopCurrencies_NotMountedInServerMode` (404 each),
-  `TestDesktopCurrencies_NeedKeyAndBearer` (no key 401, key without bearer 401, bearer
-  without key 401), `TestDesktopCurrencies_Flow` (catalogue lists `EUR` with null id and a
-  `baseCurrencyId`; add `EUR` → 200 with item; catalogue now has its id; set rate `0.92` →
-  `get-currency-rate-list` carries it), `TestDesktopCurrencies_ReadonlyRefused` (402 on the
-  POSTs), `TestDesktopCurrencies_TwoProfilesCustomCode` (profile A custom `EUR`; A's add →
-  400 `currency.already_exists`; B's add → 200).
-  Plus `appaccess_test.go`'s guard passes with the new routes classified.
-- [ ] **Step 2: Run** `go test ./internal/server/ -run DesktopCurrencies` → FAIL.
-- [ ] **Step 3: Implement** port, adapter (glue only forwards), handlers with swag blocks
-  (`@Tags Desktop`, key header param), routes, appaccess entries; `make swagger`.
-- [ ] **Step 4: Run** `go test ./internal/server/ ./internal/desktop/... ./internal/web/... ./internal/test/apiparity/ ./internal/test/archtest/` → PASS; `make go-lint` → clean.
-- [ ] **Step 5: Commit** `feat(desktop): Add routes to add currencies and set their rates`.
-
-### Task 6: SPA data layer and the shared sheet
-
-**Files:**
-- Modify: `web/src/api/desktop.ts` (`getCurrencyCatalog`, `addCurrency(code)`, `setCurrencyRate(id, rate|null)`, all with the key header), types in the existing desktop types file
-- Modify: `web/src/features/currencies/queries.ts` (`useCurrencyCatalog`, `useAddCurrency`, `useSetCurrencyRate`; shared `invalidateConverted(queryClient)` also used by `useUpdateCurrency`)
-- Modify: `web/src/lib/metrics.ts` (`CURRENCY_ADD: 'appCurrencyAdd'`, `CURRENCY_RATE_SET: 'appCurrencyRateSet'`)
-- Create: `web/src/features/currencies/WorldCurrencySheet.tsx`, `web/src/features/currencies/desktopCurrencies.ts`
-- Test: `web/src/api/desktop.test.ts`, `web/src/features/currencies/WorldCurrencySheet.test.tsx`, `web/src/features/currencies/desktopCurrencies.test.ts`
-
-**Interfaces:**
+- Consumes: Task 2 `RateLoader`, `ProviderError`; `WriteService.AvailableCodes`, `UpdateRates`; `port.TxRunner`, `port.Clock`.
 - Produces:
-  - `useCurrencyCatalog()` → query (`enabled: isDesktop()`), key `queryKeys.currencyCatalog`.
-  - `useAddCurrency()` mutation `(vars: {code: string; source: 'onboarding' | 'settings'}) => Promise<CurrencyListItemDto>`; on success tracks `CURRENCY_ADD` with `{source}`, awaits `queryClient.refetchQueries({queryKey: queryKeys.currencies})`, invalidates the catalogue.
-  - `useSetCurrencyRate()` mutation `({id, rate}: {id: Id; rate: string | null})`; tracks `CURRENCY_RATE_SET`; calls `invalidateConverted`.
-  - `invalidateConverted(qc)`: invalidates `queryKeys.currencies`, `currencyRates`, `currencyCatalog`, and the budget and report key prefixes.
-  - `visibleCurrencies(list, isDesktopMode): CurrencyListItemDto[]` in `desktopCurrencies.ts`: drops `isDeleted`, and on desktop drops a `global` whose code equals an `own` live custom's code. Every desktop list and picker in Tasks 7–8 goes through it.
-  - `<WorldCurrencySheet open title exclude={Set<Id>} source onClose onPicked={(id: Id) => void} />`.
+  ```go
+  type RatesSettingsStore interface {
+      Get(ctx context.Context, key string) (string, bool, error)
+      Set(ctx context.Context, key, value string, now time.Time) error
+      Delete(ctx context.Context, key string) error
+      LatestRateDate(ctx context.Context, baseID string) (time.Time, bool, error)
+  }
+  type RatesSettings struct { TokenSet bool; LatestRateDate *string; LastError string; BaseCurrencyId string } // model, json: tokenSet, latestRateDate, lastError, baseCurrencyId
+  func NewDesktopRates(store RatesSettingsStore, loader RateLoader, rates rateStore, tx port.TxRunner, clock port.Clock, base model.BaseCurrency) *DesktopRates
+  func (d *DesktopRates) Settings(ctx context.Context) (*model.RatesSettings, error)
+  func (d *DesktopRates) SetToken(ctx context.Context, token string) (*model.RatesSettings, error)
+  func (d *DesktopRates) RemoveToken(ctx context.Context) (*model.RatesSettings, error)
+  func (d *DesktopRates) StartPolling(ctx context.Context) // hourly, plus once at start
+  ```
 
 - [ ] **Step 1: Write failing tests**
-  - api: the three calls send `X-Econumo-Desktop-Key` and the right paths/bodies.
-  - `visibleCurrencies`: own custom `EUR` hides global `EUR`; deleted rows dropped; server mode keeps both.
-  - sheet: groups "On this computer" (enabled globals, own customs, hidden ones) and "All
-    currencies" (catalogue items with `currencyId: null`); searching `pound` ranks by name;
-    picking a catalogue row calls `addCurrency('GBP')` then `onPicked(newId)`; picking a
-    hidden global calls `showCurrency(id)` (never `addCurrency`), including a code absent
-    from the catalogue; a second pick while one is pending does nothing; an API error shows
-    under the search field and keeps the sheet open; `exclude` ids are not listed.
+  - `TestDesktopRates_SetToken_Success`: loader returns 2 rates → token stored, `last_fetch_at`
+    = now, `last_error` empty, result `TokenSet` true and `LatestRateDate` set.
+  - `TestDesktopRates_SetToken_Rejected`: loader returns `ProviderError{401}` → field error
+    `token` / `CodeCurrencyRatesTokenRejected`; nothing stored, no rates written.
+  - `TestDesktopRates_SetToken_Unreachable`: other error or `UpdateRates` wrote 0 →
+    `CodeCurrencyRatesUnreachable`; nothing stored.
+  - `TestDesktopRates_SetToken_Validation`: `""`, 129 chars, non-printable → validation error on `token`.
+  - `TestDesktopRates_RemoveDuringSave`: loader blocks until released; start SetToken, call
+    RemoveToken from another goroutine, release → after both, no token stored.
+  - `TestDesktopRates_Tick`: no token → loader not called; `last_fetch_at` 2 h ago → not
+    called; 21 h ago → called with the stored token; a failure writes `last_error`.
+  - `TestDesktopRates_SettingsNeverReturnsToken`: JSON of `Settings` has no token value.
+  - Repo: `TestSettingsRepo_RoundTrip` on both engines.
+- [ ] **Step 2: Run** `go test ./internal/currency/... -run 'DesktopRates|SettingsRepo'` → FAIL.
+- [ ] **Step 3: Implement.** One `sync.Mutex` held by SetToken, RemoveToken and the tick
+  for their whole run; HTTP fetch outside `tx.WithTx`, rate upsert + settings writes inside
+  it. `LatestRateDate` reads the newest rate whose base is `base.ID`.
+- [ ] **Step 4: Run** `go test ./internal/currency/...` → PASS.
+- [ ] **Step 5: Commit** `feat(currency): Download rates with a stored App ID on the desktop`.
+
+### Task 4: Desktop config, routes and wiring
+
+**Files:**
+- Modify: `internal/config/desktop.go` (`CurrencyBase = "USD"`, `OpenExchangeRatesToken = ""`, `CurrencyUpdateIntervalDays = 0`), `internal/config/config.go` (`RateLimitRatesToken`, env `ECONUMO_RATE_LIMIT_RATES_TOKEN`, default 5)
+- Modify: `internal/desktop/ports.go` (`Rates` interface: `Settings`, `SetToken`, `RemoveToken` as Task 3), `internal/desktop/api/handlers.go`, `internal/desktop/api/routes.go`
+- Create: `internal/server/glue_desktop_rates.go` (adapter; applies the limiter with scope `"rates-token"` keyed by user id before `SetToken`)
+- Modify: `internal/server/services.go` (build `DesktopRates` in desktop mode, register the scope, pass to handlers), `internal/server/server.go` (start `DesktopRates.StartPolling` in desktop mode where `Rates.StartPolling` starts)
+- Modify: `internal/web/middleware/appaccess.go` (3 × `denied`)
+- Modify: `docs/full.env.example`; regenerate swagger (`make swagger`)
+- Test: `internal/server/desktop_rates_test.go`, `internal/config/desktop_test.go`
+
+**Interfaces:**
+- Consumes: Task 3.
+- Produces: `model.SetRatesTokenRequest{Token string \`json:"token"\`}` with `Validate()`; handlers `GetRatesSettings` (`endpoint.HandleNoBody`), `SetRatesToken`, `RemoveRatesToken` (`endpoint.Handle`). `NewHandlers(profiles desktop.Profiles, rates desktop.Rates)`.
+
+- [ ] **Step 1: Write failing tests** with the helpers in `desktop_profiles_test.go`
+  (inject a fake `RateLoader` through the server's test seams; add a seam if none fits):
+  not mounted in server mode (404 ×3); no key / key without bearer / bearer without key →
+  401; fake loader 401 → 400 `currency.rates_token_rejected` and `get-rates-settings` says
+  `tokenSet: false`; success → `tokenSet: true`, `latestRateDate` set, rates visible in
+  `get-currency-rate-list`, response body never contains the token; remove → `tokenSet:
+  false`; 6th set within the window → 429; read-only caller → 402 on the POSTs;
+  `ApplyDesktopMode` overrides `ECONUMO_CURRENCY_BASE=EUR` and a token in the environment.
+- [ ] **Step 2: Run** `go test ./internal/server/ ./internal/config/ -run 'DesktopRates|DesktopMode'` → FAIL.
+- [ ] **Step 3: Implement**, then `make swagger`.
+- [ ] **Step 4: Run** `go test ./internal/server/ ./internal/desktop/... ./internal/web/... ./internal/config/ ./internal/test/apiparity/ ./internal/test/archtest/` and `make go-lint` → PASS.
+- [ ] **Step 5: Commit** `feat(desktop): Add routes to set the rates App ID`.
+
+### Task 5: SPA data layer
+
+**Files:**
+- Modify: `web/src/api/desktop.ts` (`getRatesSettings`, `setRatesToken(token)`, `removeRatesToken()`, with the key header), its DTO types
+- Modify: `web/src/app/queryKeys.ts` (`ratesSettings: ['ratesSettings']`)
+- Modify: `web/src/features/currencies/queries.ts` (`useRatesSettings` with `enabled: isDesktop()`, `refetchInterval: 15 * 60_000`; `useSetRatesToken`; `useRemoveRatesToken`; `useInvalidateOnNewRates()` that invalidates `currencyRates`, `budget`, `budgetPlan`, `reportFlow`, `reportNetWorth` when `latestRateDate` changes)
+- Modify: `web/src/lib/metrics.ts` (`RATES_TOKEN_SET: 'appRatesTokenSet'`, `RATES_TOKEN_REMOVE: 'appRatesTokenRemove'`)
+- Modify: `web/src/features/currencies/selectable.ts` (desktop: drop a `global` whose code equals an `own` live custom's code, in both functions)
+- Test: `web/src/api/desktop.test.ts`, `web/src/features/currencies/selectable.test.ts`, `web/src/features/currencies/queries.test.tsx`
+
+- [ ] **Step 1: Write failing tests**: API calls send the key header and right paths; the
+  hooks track the metrics; `useInvalidateOnNewRates` invalidates the listed keys on a date
+  change and not on the first load; `selectableCurrencies`/`usableCurrencies` on desktop hide
+  global `EUR` when an own live custom `EUR` exists, keep it when the custom is deleted, and
+  keep both in server mode.
 - [ ] **Step 2: Run** `cd web && pnpm vitest run src/api/desktop.test.ts src/features/currencies` → FAIL.
-- [ ] **Step 3: Implement**; sheet built on `PickerSheet` + `rankByName` like
-  `CurrencyListSheet`; row label `CODE · Name`; disabled controls when `!useOnline()`.
-  New keys under `classifications.currencies.world_sheet.*` (title from the caller,
-  `on_this_computer`, `all_currencies`, `shared_hint` "Currencies you add are available to
-  every profile on this computer.") in all 11 catalogues.
-- [ ] **Step 4: Run** the tests plus `pnpm vitest run src/lib/metrics-coverage.test.ts src/lib/offline-coverage.test.ts` → PASS.
-- [ ] **Step 5: Commit** `feat(currencies): Add the desktop currency picker`.
+- [ ] **Step 3: Implement.**
+- [ ] **Step 4: Run** the tests and `pnpm vitest run src/lib/metrics-coverage.test.ts` → PASS.
+- [ ] **Step 5: Commit** `feat(currencies): Desktop rates settings queries`.
 
-### Task 7: Onboarding
+### Task 6: Desktop Currencies page
 
 **Files:**
-- Modify: `web/src/features/onboarding/CurrenciesBlock.tsx`, `web/src/features/onboarding/AccountsStep.tsx`
-- Test: `web/src/features/onboarding/CurrenciesBlock.test.tsx` (create if absent), existing AccountsStep tests
+- Create: `web/src/features/currencies/RatesCard.tsx`
+- Modify: `web/src/features/currencies/CurrenciesPage.tsx` (on desktop: no create button, rates card above the list, desktop info note, base id from `useRatesSettings().data.baseCurrencyId` when present, "My currencies" section only with live own customs plus the note on typed rates; call `useInvalidateOnNewRates()`)
+- Modify: `locales/*.json` (keys under `classifications.currencies.desktop.*`, errors `currency.rates_token_rejected` / `currency.rates_unreachable` under `errors`)
+- Test: `web/src/features/currencies/CurrenciesPage.test.tsx`, `web/src/features/currencies/RatesCard.test.tsx`
 
-**Interfaces:**
-- Consumes: Task 6 `WorldCurrencySheet`, `visibleCurrencies`.
-
-- [ ] **Step 1: Write failing tests**: on desktop (`window.econumoConfig.APP_MODE = 'desktop'`)
-  "Add currency" opens `WorldCurrencySheet` with `source="onboarding"` and `exclude` = main +
-  extras; picking adds the chip with the new currency's code; the main picker uses the same
-  sheet with no exclusion and sets main; with 2+ currencies chosen the hint reads
-  `onboarding.currencies.rates_later` ("Set exchange rates later in Settings › Currencies.");
-  in server mode the old `CurrencyListSheet` is used and the hint is absent.
-- [ ] **Step 2: Run** `pnpm vitest run src/features/onboarding` → FAIL.
-- [ ] **Step 3: Implement**; no change to the step's save path or draft shape; the region
-  guess code is left as is.
-- [ ] **Step 4: Run** → PASS.
-- [ ] **Step 5: Commit** `feat(onboarding): Add any currency during desktop onboarding`.
-
-### Task 8: Settings › Currencies on desktop
-
-**Files:**
-- Create: `web/src/features/currencies/DesktopCurrenciesPage.tsx`, `web/src/features/currencies/CurrencyRateDialog.tsx`
-- Modify: `web/src/features/currencies/CurrenciesPage.tsx` (render `DesktopCurrenciesPage` when `isDesktop()`)
-- Test: `web/src/features/currencies/DesktopCurrenciesPage.test.tsx`
-
-**Interfaces:**
-- Consumes: Task 6 hooks, sheet, `visibleCurrencies`; catalogue `baseCurrencyId` and per-item `rate`.
-
-- [ ] **Step 1: Write failing tests**
-  - Header button `classifications.currencies.desktop.add_currency` opens the sheet with
-    `source="settings"`; after a pick of a non-base currency the rate dialog opens for it.
-  - Globals list: caption `CODE · symbol · 1 USD = 0.92 EUR` for a fixed rate, `no_rate` text
-    otherwise; menu "Set rate…"/"Edit rate…"; no Delete; switch locks for base and main kept;
-    base row has no rate action even with zero rate rows (base id from the catalogue).
-  - Rate dialog reads `1 USD = [x] EUR`, prefilled with the stored string unchanged, "Remove
-    rate" when set (calls `setCurrencyRate(id, null)`), copy `rate_shared_hint` ("Used by
-    every profile on this computer, for past months too.").
-  - "My custom currencies" section only when the profile owns live customs, with Edit/Delete;
-    no "Create currency" anywhere.
-  - Notice `missing_rates` ("Totals across currencies are wrong until every currency has a
-    rate: {{codes}}") shown when 2+ enabled currencies and a non-base one lacks a rate; hidden otherwise.
-  - Info note uses `classifications.currencies.desktop.info` (shared on this computer, rates
-    not downloaded).
-  - A global whose code matches an own custom is not listed.
+- [ ] **Step 1: Write failing tests** (desktop mode): no "Create currency"; card without App
+  ID shows the sign-up link (`https://openexchangerates.org/signup/free`), input and Save,
+  plus the "not converted correctly" line only when 2+ enabled currencies are in use; Save
+  calls `setRatesToken`, shows a spinner, shows the server's field error under the input;
+  with App ID: last update date, Remove calls `removeRatesToken`, `lastError` texts for
+  `rejected` and `unreachable`; USD switch locked with an empty rate list; "My currencies"
+  hidden without live customs; server mode renders today's page (existing tests stay green).
 - [ ] **Step 2: Run** `pnpm vitest run src/features/currencies` → FAIL.
-- [ ] **Step 3: Implement**, reusing `ClassificationList` as `CurrenciesPage` does; all new
-  keys in all 11 catalogues; writes read `useOnline`.
-- [ ] **Step 4: Run** `pnpm vitest run src/features/currencies src/lib` and `pnpm lint`,
-  `pnpm typecheck` (or `pnpm tsc -b`) → PASS.
-- [ ] **Step 5: Commit** `feat(currencies): Desktop currencies page with shared currencies and rates`.
+- [ ] **Step 3: Implement**; writes read `useOnline`; the input is `type="password"` with
+  `autoComplete="off"`.
+- [ ] **Step 4: Run** `pnpm vitest run` (i18n, metrics, offline guards included), `pnpm lint`, `pnpm exec tsc -b` → PASS.
+- [ ] **Step 5: Commit** `feat(currencies): Exchange rates card on the desktop Currencies page`.
 
-### Task 9: Docs
+### Task 7: Same-code safety, docs and the end-to-end check
 
 **Files:**
-- Modify: `docs/desktop.md` (a "Currencies" section), `docs/superpowers/specs/2026-12-01-desktop-app-design.md` §1b (one line pointing to the new design), `docs/regression-test-plan.md` (desktop items: onboarding add EUR as main and GBP as extra; Settings add JPY then set and remove a rate; existing custom still editable, no Create; a second profile sees added currencies; Cloud in the desktop window unchanged)
+- Test: `internal/server/desktop_rates_test.go` (add), `web/src/features/onboarding/AccountsStep.test.tsx` (add)
+- Modify: `docs/desktop.md`, `docs/superpowers/specs/2026-12-01-desktop-app-design.md` §1b, `docs/regression-test-plan.md`
 
-- [ ] **Step 1: Edit** the three files.
-- [ ] **Step 2: Run** `make go-test` (smoke) and `cd web && pnpm vitest run` for the
-  i18n/metrics guards → PASS.
-- [ ] **Step 3: Commit** `docs(desktop): Document adding currencies on the desktop app`.
+- [ ] **Step 1: Write the tests**: server — a profile with a custom `EUR` and the seeded
+  global `EUR` hidden: `get-currency-list` lists both, `user/update-currency` with the
+  custom's id keeps the custom; SPA — onboarding on desktop with an own custom `EUR` offers
+  one EUR (the custom) and saving keeps its id; Settings on desktop with no rates locks USD.
+- [ ] **Step 2: Run** them → PASS (fix the code if not).
+- [ ] **Step 3: Write the docs** per the spec's Docs section.
+- [ ] **Step 4: Run** `make go-test` → PASS.
+- [ ] **Step 5: Commit** `docs(desktop): Document currencies and downloaded rates`.
