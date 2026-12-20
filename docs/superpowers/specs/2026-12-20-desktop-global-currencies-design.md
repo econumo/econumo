@@ -1,256 +1,185 @@
-# Desktop: add world currencies — design
+# Desktop: the world's currencies and downloaded rates — design
 
 Date: 2026-12-20
-Status: approved journey, pre-implementation
+Status: approved direction, pre-implementation
 Supersedes: section 1b ("Currencies on a new desktop database") of
-`2026-12-01-desktop-app-design.md`.
+`2026-12-01-desktop-app-design.md`, and for the desktop its postponed non-goal "exchange
+rates entered in the app (a user-supplied Open Exchange Rates key)".
 
 ## Problem
 
-A new desktop database holds one currency, USD (migrations seed only it; the desktop
-adds none). In desktop mode a user who keeps money in another currency has two bad options:
+A new desktop database holds one currency, USD: migrations seed only it, and the desktop
+adds none. In desktop mode a user who keeps money in another currency is stuck:
 
-- in onboarding the Accounts step's "Add currency" sheet is empty and there is no way to
-  create a currency there;
-- in Settings › Currencies the only action is "Create currency": a five-field form (name,
-  code, symbol, decimals, rate) that makes a *custom* currency, private to that profile,
-  so a second profile on the same computer cannot use it. The page's note also speaks of
-  "everyone on this server" and rates that "update automatically", neither of which holds
-  on desktop.
+- in onboarding the Accounts step's "Add currency" sheet is empty;
+- in Settings › Currencies the only action is "Create currency", a five-field form that
+  makes a custom currency private to one profile, with a typed rate;
+- the desktop app never downloads rates: it does not read `OPEN_EXCHANGE_RATES_TOKEN`, so
+  there is no way to give it one short of running the CLI from a terminal.
 
-Example: a user who budgets in euros opens the app for the first time. The main currency is
-USD, the picker is empty, and to get EUR they must type "Euro", "EUR", "€", 2 and an
-exchange rate in Settings first.
+Example: a user who budgets in euros and keeps a pound account opens the app for the first
+time. The main currency is USD and the picker is empty. Even after typing "Euro" and
+"British Pound" with two rates in Settings, totals across the two use those typed numbers
+forever.
 
 ## Decisions
 
 | Topic | Decision |
 |---|---|
-| What is created | A **global** currency (`currencies.user_id` NULL), shared by every profile on the computer |
-| Where the list comes from | A list of current ISO 4217 currencies **hard-coded in the server** (`internal/currency`), served to the desktop SPA. No free-form code entry |
-| Metadata | Name, symbol, fraction digits come from the existing ICU tables (`names.go`); never typed |
-| Where | Onboarding (Accounts step: "Add currency" and the main-currency picker) and Settings › Currencies |
-| Region guess | None added. No "Suggested" group, no geo preselection |
-| Exchange rate | Optional **fixed rate** on the global row (`currencies.rate`, as customs have), applied to every period, shared by every profile; entered in Settings as `1 USD = x` (the instance base), like a custom currency's rate today |
-| Custom currencies | Existing ones stay listed, editable and deletable on desktop; **creating** new ones is no longer offered on desktop |
-| Delete / rename a global | Not offered (another profile may use it). Per-profile Enable/Disable stays |
-| API | Desktop-only routes under `/api/v1/desktop/`, mounted only in desktop mode, behind the per-launch key plus bearer. No MCP tool, no server-mode route |
-| Cloud and self-hosted | Unchanged: `isDesktop()` is false there, the routes are absent |
+| Currencies | One migration inserts the 173 global currencies the hosted instance has (the set Open Exchange Rates prices) as global rows, on every instance, skipping codes that exist |
+| Existing users | Each currency the migration adds is hidden for every user that exists when it runs, so nobody's pickers fill up; users created later see all and choose in onboarding |
+| Onboarding | Unchanged. It already hides every global and shows the chosen ones on save |
+| Rates on desktop | Settings › Currencies (desktop only) takes an Open Exchange Rates App ID; the app then downloads rates on its own, once a day |
+| Rates on servers | Unchanged (`OPEN_EXCHANGE_RATES_TOKEN` + `ECONUMO_CURRENCY_UPDATE_INTERVAL`) |
+| Custom currencies on desktop | Existing ones stay editable and deletable; "Create currency" is not offered on desktop |
+| API | Desktop-only routes under `/api/v1/desktop/`, mounted only in desktop mode, behind the per-launch key plus bearer. No MCP tool |
+| Cloud and self-hosted SPA | Unchanged: `isDesktop()` is false there |
 
-## The catalogue
+The list is the codes of the hosted instance's global currencies, which is the set Open
+Exchange Rates publishes rates for (currencies, plus `BTC`, `CNH`, metals `XAU` `XAG` `XPD`
+`XPT`, `XDR`, and a few retired codes the provider still serves such as `HRK`, `VEF`). Only
+the codes are copied; ids, symbols and digits are this repository's own. A deployment that
+already has a code keeps its row and id.
 
-`internal/currency/catalog.go`: `var catalogCodes = []string{...}`, the active codes of ISO
-4217 List One (the SIX maintenance agency's published list; the file names the amendment
-and date it was taken from), about 155. Left out: historic and withdrawn codes, precious
-metals and fund/test codes (`XAU`, `XAG`, `XPT`, `XPD`, `XDR`, `XSU`, `XUA`, `XTS`, `XXX`,
-`XBA`–`XBD`, `BOV`, `CHE`, `CHW`, `CLF`, `COU`, `MXV`, `USN`, `UYI`, `UYW`). The
-supranational `XAF`, `XOF`, `XPF`, `XCD`, `XCG` stay.
+## The migration
 
-A guard test checks that every catalogue code has a name, symbol and digits entry in the
-ICU tables, is three upper-case letters and appears once.
+`internal/infra/storage/migrations/{sqlite,pgsql}/<version>.sql`, the same version in both,
+above every migration on `main` and every released one.
 
-A currency already in the database whose code is not in the catalogue (a historic code
-added by `currency:add`) stays usable; the catalogue only limits what can be *added*.
+1. Insert one row per code of the list (below), only when no global row has that code:
+   `INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
+   SELECT '<uuid>', '<CODE>', <symbol>, <now>, NULL, <digits>, NULL, NULL
+   WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = '<CODE>' AND user_id IS NULL);`
+   - `id`: a UUIDv7 fixed in the file, one per code, so both engines and every instance
+     write the same ids and step 2 can name exactly the rows this migration added;
+   - `name` NULL, as for every global today (the read side names globals from the ICU
+     table); `symbol` and `fraction_digits` from `names.go` (`Symbol`, `FractionDigits`);
+   - `created_at` in each engine's stored format (SQLite: bare `Y-m-d H:i:s` UTC text).
+2. Hide the new rows for existing users:
+   `INSERT INTO users_hidden_currencies (user_id, currency_id, created_at)
+   SELECT u.id, c.id, <now> FROM users u JOIN currencies c ON c.id IN (<the fixed ids>)
+   ON CONFLICT (user_id, currency_id) DO NOTHING;` A code that already existed kept its own
+   id, so this step never hides it.
 
-## API (desktop mode only)
+The `.sql` files must stay ASCII, so a non-ASCII symbol is written as an escaped literal:
+SQLite `CAST(X'E282AC' AS TEXT)`, PostgreSQL `U&'\20AC'`. A small generator committed next
+to `gen_names.sh` (`internal/currency/gen_seed_migration.go`, run with `go run`) writes both
+files from `seedCodes`.
 
-Both routes are registered by `internal/desktop/api/routes.go` with the `auth` wrapper
-(desktop key, then bearer). The desktop package declares a small `Currencies` port in
-`internal/desktop/ports.go`; `internal/server/glue_desktop_currencies.go` adapts the currency
-feature's service to it (features never import features).
+`seedCodes` (`internal/currency/seed_codes.go`): the 173 codes, sorted. A guard test checks
+that the list is sorted and unique, that every code is three upper-case letters, and that
+`Symbol` and `FractionDigits` give the values the migration wrote (a code without an ICU
+entry, such as `GGP`, `IMP`, `JEP`, `CNH`, falls back to the code as its symbol and 2 digits,
+exactly as `currency:add` would). Another test checks that the committed migration files
+equal the generator's output. The migration is frozen once released: a later change to the
+list is a new migration.
 
-### `GET /api/v1/desktop/get-currency-catalog`
+Why server-wide: desktop and server share one migration set by rule. On a server that
+already has these currencies (prod) the migration changes nothing; on one that has fewer,
+users gain currencies they can turn on, and no picker changes until they do.
 
-`data`: `{baseCurrencyId, items[]}`. `baseCurrencyId` is the boot-resolved base: the SPA
-otherwise reads it from the first rate row, and a fresh database has no rates.
-`items[]`: `{code, name, symbol, fractionDigits, currencyId, rate}` for every catalogue
-code, ordered by code; names from `DisplayName` (the read side's fallback, so a picked
-row and the refreshed list agree). `currencyId` is the global row's id when one exists,
-else `null`; `rate` is that row's **fixed** rate (string) or `null`, which tells Settings a
-typed rate from a published (dated) one. Existing globals whose code is not in the
-catalogue are not listed here; they reach the SPA through `get-currency-list` as today.
+## Rates on the desktop
 
-### `POST /api/v1/desktop/add-currency`
+### Where the token lives
 
-Request `{code}`. Normalised to upper case; must be in the catalogue (field error on `code` with the
-existing `currency.not_available` code otherwise).
+A new table in the same migration, both engines:
+`instance_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at <datetime> NOT NULL)`.
+It has no foreign key to `users`, so `wipeguard` is untouched. Key `openexchangerates.token`.
+The desktop database sits in the user's own data folder, which already holds every
+financial record; the token is an API key for a read-only rates service. No route returns
+it and nothing logs it (the loader already keeps it out of its debug line).
 
-| State | Result |
-|---|---|
-| No global with that code | Insert it (id UUIDv7, ICU name/symbol/digits, rate NULL) |
-| Global exists | Reuse it |
-| Caller owns a live custom with that code | Field error on `code` with the existing `currency.already_exists` (the pickers would otherwise show two EUR rows for one user) |
+The currency feature gets a `RatesSettings` port (`Token`, `SetToken`, `ClearToken`),
+implemented in `internal/currency/repo` over new queries on both engines.
 
-A hidden existing global is not this route's job: the SPA shows it with the existing
-`show-currency` by id, which also covers globals outside the catalogue. When the route
-finds the global already there it returns it unchanged.
+### The updater
 
-Another profile's custom with the same code does not block it: the unique indexes are
-partial (`UNIQ_currencies_code_global` on globals, `UNIQ_currencies_user_code` per owner).
-That profile would then see two EUR rows, so on desktop the SPA leaves out of every list
-and picker a global whose code equals one of the caller's own live customs (the custom
-keeps working; the global stays reachable for the other profiles). Profile currency and
-every reference are stored as ids, so nothing resolves by code across the two. A
-two-profile test covers it.
+`RateUpdater` gets its token from a source function instead of the boot config. On a
+server the source returns `cfg.OpenExchangeRatesToken`, and the updater is enabled exactly
+as today. In desktop mode:
 
-Idempotent and race-safe on both engines: `INSERT ... ON CONFLICT (code) WHERE user_id IS
-NULL DO NOTHING` (new query `InsertGlobalCurrencyIfAbsent`, sqlite and pgsql), then read the
-row by code. No failed statement inside the transaction, so PostgreSQL never aborts it.
-Response `data`: the row in the `get-currency-list` item shape, built by the read side's
-mapper.
+- the updater always starts, with a 1-day interval, and reads the token from the store on
+  every tick; with no token it skips quietly;
+- `Loader` takes the token per call, so the store's current value is used without
+  rebuilding anything;
+- `RefreshNow(ctx, token)` fetches the latest rates now, ignoring the freshness skip,
+  stores them and returns the published date. Saving a token uses it.
 
-### `POST /api/v1/desktop/set-currency-rate`
+The Open Exchange Rates free plan serves only the latest rates with USD as base. The
+desktop's base is USD, and the updater asks only `latest.json` for today, so a free App ID
+works. Past months use the existing snapping to the nearest stored rate (the earliest
+rate's month for anything before it), as on a server whose feed started late.
 
-Request `{id, rate}`, `rate` a decimal string per 1 **base** unit, or `null` to clear it.
-Allowed for a global currency only (a custom keeps `update-currency`, so a custom id
-answers AccessDenied like other foreign targets); the base currency itself cannot get a
-rate (`currency.base_immutable`). Validation reuses `validateRate`. Any profile may set it: the
-rate belongs to the shared currency, like the currency itself.
+### Routes (desktop mode only)
 
-The storage and the entry are both "X per 1 base unit": the converter,
-`get-currency-rate-list` and every client keep one contract, the SPA does no arithmetic,
-and a private custom never becomes the reference for a shared rate.
+Registered in `internal/desktop/api/routes.go` with `auth` (key, then bearer). The desktop
+package declares a `Rates` port (`internal/desktop/ports.go`), adapted to the currency
+feature in `internal/server/glue_desktop_rates.go`.
 
-### Access classification
+| Route | Request | Response `data` | Notes |
+|---|---|---|---|
+| `GET /api/v1/desktop/get-rates-settings` | none | `{tokenSet: bool, latestRateDate: "YYYY-MM-DD" or null}` | Never carries the token |
+| `POST /api/v1/desktop/set-rates-token` | `{token}` | `{latestRateDate}` | Trimmed; 1–128 printable ASCII. Runs `RefreshNow` with the new token first and stores the token only if the fetch succeeds. A 401/403 from the provider → field error `token`, new code `currency.rates_token_rejected`; any other failure → field error `token`, new code `currency.rates_unreachable`. Per-user rate limit (a new limit `ECONUMO_RATE_LIMIT_RATES_TOKEN`, default 5 per window), since each call reaches the provider |
+| `POST /api/v1/desktop/remove-rates-token` | `{}` | `{}` | Clears the token; stored rates stay |
 
-All three routes are `denied` in `middleware.AppAccessRoutes`, as the other desktop routes
-are; embedded apps never reach them, so no audit subject or verb is needed. They are not in
-the read-only allowlist (a read-only caller gets 402 on the two POSTs, as on any write).
-`apiparity` skips `internal/desktop/api/routes.go` by design; the routes are covered by
-`internal/server` desktop tests instead (key missing → 401, server mode → 404).
+Any profile may set or remove the token: the rates are shared by every profile on the
+computer, like the currencies. All three routes are `denied` in `middleware.AppAccessRoutes`,
+like the other desktop routes, so no audit subject is needed; the POSTs are outside the
+read-only allowlist. `apiparity` skips `internal/desktop/api/routes.go` by design; the
+`internal/server` desktop tests cover them.
 
-## Rates on globals
+## SPA (Settings › Currencies, desktop only)
 
-Today the fixed-rate column is read for customs only in one place and wins nowhere:
+`isDesktop()` switches these; the server build keeps today's page.
 
-- `ReadService.rateList` serves fixed rates only for rows with `UserID != nil`: drop that
-  condition so a global's fixed rate is served too.
-- `RateProvider.withFixedRates` appends fixed rates after the period averages, and
-  `convert()` takes the first match, so a dated OXR row would win. Change it so a fixed rate
-  **replaces** any averaged row for the same currency. On desktop globals have no dated rows
-  unless someone ran `currency:update-rates` with their own token; if they did, the typed
-  rate the user chose wins, which is what they see in Settings.
-- `rateList` likewise drops the dated row of a currency that has a fixed rate. Clearing
-  a fixed rate brings a dated one back if one exists; on desktop that means "no rate yet"
-  in practice.
-- `StoredRates` (the import guard against converting with a rate from another time) also
-  goes through `withFixedRates`, so a fixed global rate counts as coverage for every
-  period, as a custom's does today. Intended: the user chose one rate for all periods.
-- `currency:show-rate-gaps` / `backfill-rates` report published (dated) coverage; a global
-  with a fixed rate is left out of `ListUsedGlobalCurrencyCodes` (both engines) so it does
-  not show gaps for every month.
-- The unranged `updatedAt` of a fixed rate stays the synthetic creation time (cosmetic, as
-  for customs).
-
-On a server nobody can set a global's rate (the route is desktop-only and `currency:add`
-leaves it NULL), so server behaviour does not change while that holds. A database brought
-from the desktop to a server (`data:import-sqlite`) keeps its typed rates and they win
-there too; that is documented, and a test pins the precedence. A migration is not needed:
-the column exists on every row.
-
-Missing rates keep today's converter: each missing leg of a conversion is skipped (no rate
-for EUR with GBP at 0.8 per USD turns 100 GBP into 125 "EUR"). Changing that is out of
-scope; instead Settings shows a notice on desktop while two or more enabled currencies are
-in use and any non-base one of them has no rate: "Totals across currencies are wrong until
-every currency has a rate: <codes>". Rates are shared and re-value past months, so the rate
-dialog says so ("Used by every profile on this computer, for past months too").
-
-## SPA
-
-`isDesktop()` switches every change below; the server build keeps today's code paths.
-
-### Shared picker
-
-`features/currencies/WorldCurrencySheet.tsx`: a `PickerSheet` (the same component as the
-onboarding sheet, fuzzy `rankByName` search over code and name) with two groups:
-
-1. "On this computer": globals in `get-currency-list` (enabled first) plus the user's own
-   customs;
-2. "All currencies": catalogue entries without a `currencyId`.
-
-Soft-deleted rows never appear; a global matching an own live custom's code is left out
-(above). Each caller passes an `exclude` set (onboarding extras: those already chosen;
-Settings: everything already enabled) and gets back `(id)`.
-
-Picking a group-2 row calls `add-currency`; picking a hidden global (or a hidden own
-custom) calls `show-currency`. A spinner sits on the row, an error under the search field,
-and the sheet stays open on failure. The id is handed to the caller only after the currency
-list has been refetched (`await queryClient.refetchQueries(['currencies'])`), so chips and
-account rows never hold an id their options lack. Hooks in
-`features/currencies/queries.ts`: `useCurrencyCatalog` (enabled only on desktop),
-`useAddCurrency`, `useSetCurrencyRate`. A rate change invalidates the currency list,
-rates and catalogue, plus the budget and report queries, because the server converts
-those with the rate. (`useUpdateCurrency` invalidates only the first two today, so a
-custom's rate edit leaves budgets stale until the next refetch; the new helper is shared
-with it.)
-
-### Onboarding (Accounts step)
-
-`CurrenciesBlock`'s "Add currency" and main-currency sheets use `WorldCurrencySheet` on
-desktop. A picked currency is created at once (not deferred to Save): the account rows need
-real ids, and an added currency is harmless if onboarding is abandoned. The step's draft
-keeps ids only, as today. Onboarding asks for no rate: with two or more currencies chosen
-the block's hint says "Set exchange rates later in Settings › Currencies". That keeps the
-step's save path unchanged.
-
-### Settings › Currencies (desktop)
-
-- Header button "Add currency" opens `WorldCurrencySheet`; after a pick (not the base)
-  the rate dialog opens for the new currency, which the user may dismiss.
-- One list of globals: name, then `CODE · symbol · rate caption` or "no rate yet"; row
-  menu "Set rate…" / "Edit rate…" opens the rate dialog; the Enable/Disable switch and its
-  base/main locks stay; no Delete.
-- A "My custom currencies" section appears only when the profile owns live customs, with
-  today's Edit/Delete. "Create currency" is not offered.
-- The info note gets desktop wording: currencies are shared by the profiles on this
-  computer, rates are not downloaded, enter one to see totals across currencies.
-
-### Rate entry
-
-The rate dialog reads `1 USD = [ x ] EUR` (the base and the currency), prefilled with the
-stored fixed rate string as is, validated like a custom's rate, with "Remove rate" when one
-is set. Never offered for the base. The Settings caption shows the same pair, as custom
-rows do today. (The journey sketched "1 <main> = x"; entering against the base avoids
-deriving a shared rate from another, possibly missing or private, rate, and needs no
-decimal arithmetic in the SPA.)
-
-### Analytics, offline, i18n
-
-- `METRICS`: `appCurrencyAdd` (fired in `useAddCurrency` on success, with
-  `source: onboarding|settings`) and `appCurrencyRateSet`.
-- Offline: the desktop pins `onlineManager` online, but the new controls still read
-  `useOnline` like every write control.
-- New keys in all 11 catalogues (sheet groups, rate field and hint, desktop info note).
-  The errors reuse existing codes, so `errors` needs no new entries.
+- "Create currency" is not shown. The "My currencies" section shows only when the profile
+  owns live customs, with today's Edit/Delete.
+- The info note reads: "These currencies are on this computer and shared by its profiles.
+  Turn on the ones you use."
+- An "Exchange rates" card sits above the list:
+  - no token: "Rates are not downloaded. Enter an Open Exchange Rates App ID to download
+    them every day.", a link to the free sign-up page
+    (`https://openexchangerates.org/signup/free`, which opens in the default browser), an
+    input and Save;
+  - token set: "Rates download every day. Last update: <date>." and Remove. Saving a new
+    App ID replaces the old one, so the input stays available.
+  - Save shows a spinner; a server error appears under the field.
+- Hooks in `features/currencies/queries.ts`: `useRatesSettings`, `useSetRatesToken`,
+  `useRemoveRatesToken`. A successful save invalidates the currency rates, budgets and
+  reports, because the server converts them with the new rates.
+- `METRICS`: `appRatesTokenSet`, `appRatesTokenRemove`. The writes read `useOnline`.
+- New keys in all 11 catalogues; the two new error codes go in `errors` and in
+  `internal/shared/errs/codes.go`.
 
 ## Docs
 
-- `docs/desktop.md`: currencies section (world list, shared, optional rate).
-- `docs/superpowers/specs/2026-12-01-desktop-app-design.md` §1b: point to this design.
-- `docs/regression-test-plan.md`: desktop items for onboarding pick, Settings add, rate,
-  existing custom kept.
-- Swagger regenerated for the three routes.
+- `docs/desktop.md`: a currencies and rates section.
+- `docs/full.env.example`: `ECONUMO_RATE_LIMIT_RATES_TOKEN`.
+- `docs/superpowers/specs/2026-12-01-desktop-app-design.md` §1b: point here.
+- `docs/regression-test-plan.md`: desktop items (a fresh profile picks EUR in onboarding;
+  Settings has no Create; App ID saved, rates appear, a bad App ID is refused, Remove) and
+  a server item (an existing user sees no new currencies after upgrading until they turn
+  them on).
+- Swagger regenerated.
 
 ## Testing
 
-- Go unit: catalogue guard (also a reviewed expected code set, so an accidental edit
-  shows in review); `AddCurrency` for desktop (new, existing, hidden, own custom,
-  unknown code, concurrent insert); `SetGlobalRate` (global ok, custom refused, base refused,
-  clear); `rateList` and `withFixedRates` precedence with a fixed global rate and a dated row.
-- `internal/server` desktop test: no key → 401, key without bearer → 401, bearer without
-  key → 401, server mode → 404, read-only caller → 402 on the POSTs, embedded-app token
-  denied; two profiles (custom EUR owner and a profile adding global EUR).
-- Rate precedence over `AverageRates`, `StoredRates`, latest and ranged rate lists, with a
-  fixed global over a dated row, then cleared.
-- Both engines through `dbtest` (the repo methods are new sqlc queries in both
-  `query/sqlite` and `query/pgsql`).
-- Vitest: `WorldCurrencySheet` groups and pick → add; onboarding block on desktop vs server;
-  Currencies page desktop layout; rate entry conversion (main = base, main with rate, main
-  without rate).
-- Demo: desktop-mode build, new profile, add EUR as main in onboarding, add GBP with a rate,
-  see it in Settings.
+- Migration, through `dbtest` on both engines: a fresh database gets every code and USD
+  keeps its id; a database with an existing user and an existing `EUR` keeps EUR's id and
+  visibility, and that user has every new code hidden; a user created afterwards sees all.
+  The release upgrade suite runs in CI.
+- Generator guard: the committed SQL equals the generator's output.
+- Updater: empty token source → no fetch; token present → fetch with that token;
+  `RefreshNow` ignores freshness.
+- Routes (`internal/server`): absent in server mode; key and bearer required; set with a
+  fake loader answering 401 → `currency.rates_token_rejected` and no token stored; success →
+  token stored and rates in `get-currency-rate-list`; get never returns the token; remove
+  clears it; rate limit; a read-only caller gets 402 on the POSTs.
+- Vitest: the desktop page (no Create, both card states, errors, Remove); the server page
+  unchanged.
 
 ## Out of scope
 
-Downloading exchange rates (OXR key or a feed), rate history, adding currencies from other
-pickers (account dialog), changing the base currency, converting existing customs to globals.
+Typed per-currency rates, a picker that creates currencies, importing rate history, other
+rate providers, changing the base currency, converting existing customs to globals, and any
+onboarding change.
