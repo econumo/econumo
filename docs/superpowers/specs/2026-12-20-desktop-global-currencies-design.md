@@ -72,7 +72,8 @@ The `.sql` files stay ASCII, so a non-ASCII symbol is an escaped literal: SQLite
 `internal/currency/seedgen/codes.txt` (`CODE UUID SYMBOL-HEX DIGITS` per line, the symbol
 as UTF-8 hex), filled once from today's `Symbol` and `FractionDigits`; it never makes ids
 or reads ICU data, so the same input always gives the same SQL, and it refuses to
-overwrite an existing file. The ids are not canonical: an instance that already had a code
+overwrite an existing file (no force switch; `-out <dir>` lets a test regenerate into a
+temporary folder). The ids are not canonical: an instance that already had a code
 keeps its own id, so nothing may refer to a currency by these ids. Once released the migration is frozen; a later
 change to the list is a new migration.
 
