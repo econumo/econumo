@@ -23,7 +23,7 @@ func seedSource(t *testing.T, src *dbtest.DB) string {
 	const tid = "0190a0aa-0000-7000-8000-0000000000d1"
 	ts := "2026-07-23 10:00:00"
 	src.Exec(t, `INSERT INTO currencies (id, code, symbol, created_at) VALUES (?,?,?,?)`,
-		cid, "EUR", "€", ts)
+		cid, "XTS", "€", ts)
 	src.Exec(t, `INSERT INTO users (id, identifier, email, name, avatar, password, salt, algorithm, language, is_active, email_verified, created_at, updated_at)
 		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		uid, uid, "a@b.test", "A", "diamond:sky", "x", "", "argon2id", "en", 1, 1, ts, ts)
@@ -51,9 +51,9 @@ func TestImport_CopiesAllTablesWithTypes(t *testing.T) {
 		t.Fatal("expected rows copied, got 0")
 	}
 
-	// Row counts: TRUNCATE ... CASCADE removed the target's seeded USD row, then
-	// the copy inserted the source's rows (its own migration-seeded USD plus the
-	// inserted EUR).
+	// Row counts: TRUNCATE ... CASCADE removed the target's seeded currencies,
+	// then the copy inserted the source's rows (its own migration-seeded globals
+	// plus the inserted XTS).
 	var accounts, currencies, txns int
 	dst.Raw.QueryRowContext(ctx, `SELECT count(*) FROM accounts`).Scan(&accounts)
 	dst.Raw.QueryRowContext(ctx, `SELECT count(*) FROM currencies`).Scan(&currencies)
@@ -61,11 +61,11 @@ func TestImport_CopiesAllTablesWithTypes(t *testing.T) {
 	if accounts != 1 || txns != 1 {
 		t.Fatalf("expected 1 account and 1 transaction, got %d / %d", accounts, txns)
 	}
-	// Both engines' migrations seed a default USD currency, so the source itself
-	// carries that seed plus the inserted EUR; the target's own seed row is
-	// truncated and replaced entirely by the source's two rows.
-	if currencies != 2 {
-		t.Fatalf("expected 2 currencies from the source (migration seed + inserted EUR), got %d", currencies)
+	// Both engines' migrations seed the 173 global currencies, so the source
+	// carries them plus the inserted XTS; the target's own seed rows are
+	// truncated and replaced entirely by the source's rows.
+	if currencies != 174 {
+		t.Fatalf("expected 174 currencies from the source (migration seed + inserted XTS), got %d", currencies)
 	}
 
 	// Boolean round-trip: is_deleted was 1 in SQLite -> true in Postgres.

@@ -191,6 +191,8 @@ type Currency struct {
 	Deleted        bool   // seeds a soft-deleted currency row
 }
 
+const seedStamp = "2026-12-20 00:00:00"
+
 func (b *Builder) Currency(c Currency) string {
 	b.t.Helper()
 	id := b.orNewID(c.ID)
@@ -209,6 +211,12 @@ func (b *Builder) Currency(c Currency) string {
 		deleted = "TRUE"
 	}
 	now := b.now()
+	if c.UserID == "" {
+		// Migration 20261228000000 seeds most global codes; a test that seeds its
+		// own global with such a code replaces that unreferenced seeded row, so it
+		// keeps the id, symbol and digits it asked for.
+		b.insert(`DELETE FROM currencies WHERE code = ? AND user_id IS NULL AND created_at = ?`, c.Code, seedStamp)
+	}
 	if c.Name == "" {
 		b.insert(`INSERT INTO currencies (id, code, symbol, name, fraction_digits, user_id, rate, created_at, is_deleted) VALUES (?, ?, ?, NULL, ?, ?, ?, ?, `+deleted+`)`,
 			id, c.Code, c.Symbol, digits, nullable(c.UserID), nullable(c.Rate), now)
