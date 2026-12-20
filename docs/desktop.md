@@ -708,11 +708,11 @@ These are owner actions; nothing in CI does them.
    added to this record later with "Add Platform", never as a record of its own.
 3. Encryption: `deploy/desktop/macos/Info.plist` leaves `ITSAppUsesNonExemptEncryption` out
    (true requires the code of export documentation already filed with Apple, else the upload
-   fails with ITMS 90592), so App Store Connect asks about each build (the binary carries Go's
-   TLS and AES; SimpleFIN uses WebCrypto AES-GCM): "Standard encryption algorithms instead of, or in addition
-   to, using or accessing the encryption within Apple's operating system", then whether the
-   app is available in France. France is left out of the availability until a declaration to
-   ANSSI is on file; answering yes asks for that document.
+   fails with ITMS 90592), so App Store Connect asks about each build. The binary carries Go's
+   TLS and AES and SimpleFIN uses WebCrypto AES-GCM, so the answer is "Standard encryption
+   algorithms instead of, or in addition to, using or accessing the encryption within Apple's
+   operating system", then whether the app is available in France. France is left out of the
+   availability until a declaration to ANSSI is on file; answering yes asks for that document.
 4. Check that the release to submit contains PR #513 (Delete my data; it is on `main`), then
    dispatch `desktop-mac.yml` from `main` with `channel: mas`, `version: <that release>` and
    `upload: true`.
