@@ -69,7 +69,7 @@ files from `seedCodes`.
 `seedCodes` (`internal/currency/seed_codes.go`): the 173 codes, sorted. A guard test checks
 that the list is sorted and unique, that every code is three upper-case letters, and that
 `Symbol` and `FractionDigits` give the values the migration wrote (a code without an ICU
-entry, such as `GGP`, `IMP`, `JEP`, `CNH`, falls back to the code as its symbol and 2 digits,
+entry (`BTC`, `GGP`, `IMP`, `JEP`, `XAG`, `XAU`, `XDR`, `XPD`, `XPT`) falls back to the code as its name and symbol and to 2 digits, as on the hosted instance and
 exactly as `currency:add` would). Another test checks that the committed migration files
 equal the generator's output. The migration is frozen once released: a later change to the
 list is a new migration.
