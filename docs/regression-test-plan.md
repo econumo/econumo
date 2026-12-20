@@ -1074,6 +1074,15 @@ navigation (single-pane vs sidebar).
       see (on a shared account, an account not shared with them; reads "Transfer from [Hidden account]") has no row
       menu, and its amount sits in the same column as the amounts of the rows
       that have one.
+- [ ] A transfer between a shared account the user can add transactions to
+      and an account shared with them read-only: the row has no menu, and in
+      the preview dialog Edit, Delete and Make recurring are disabled. With
+      "Manage transactions" on both accounts all three work.
+- [ ] API: `delete-transaction` and `update-transaction` (to an expense too)
+      on a transfer whose recipient account the caller cannot write to answer
+      400 "This transaction is not available for this operation." and leave the
+      transfer and both balances unchanged; so does `create-recurring-transaction`
+      with it as `sourceTransactionId`.
 - [ ] Edit a transaction (amount, category, date, account) → balances and
       budget figures update everywhere (sidebar, account header, budget table).
 - [ ] Delete from row menu and from preview dialog → confirm → balance updates.

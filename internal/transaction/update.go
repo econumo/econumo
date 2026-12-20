@@ -94,7 +94,7 @@ func (s *Service) updateTransaction(ctx context.Context, userID vo.Id, req model
 		// The row being mutated must ALSO be on an account the caller may write to
 		// — otherwise a valid transaction UUID plus any account the caller owns
 		// would let them overwrite and relocate a stranger's transaction.
-		if aerr := s.checkWriteAccess(ctx, userID, t.AccountID, "transaction.transaction.not_available"); aerr != nil {
+		if aerr := s.checkStoredWriteAccess(ctx, userID, t); aerr != nil {
 			return aerr
 		}
 		// A hand edit compares the stored row with what it writes: the row lock

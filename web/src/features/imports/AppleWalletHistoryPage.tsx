@@ -156,7 +156,7 @@ export function AppleWalletHistoryPage() {
             setPreview(null)
           }}
           onDelete={() => setDeleteTarget(preview)}
-          canChange={canTouchTransaction(preview, !!preview.account && canWriteToAccount(preview.account, user?.id))}
+          canChange={canTouchTransaction(preview, !!preview.account && canWriteToAccount(preview.account, user?.id), user?.id)}
           isShared={(preview.account?.sharedAccess.length ?? 0) > 0}
           dismissible={deleteTarget === null}
         />

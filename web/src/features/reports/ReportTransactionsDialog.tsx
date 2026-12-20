@@ -125,7 +125,7 @@ export function ReportTransactionsDialog({ labelIds = EMPTY_LABELS, row, from, t
   }, [rows, preview])
 
   const entries = groupByDay(rows.map((tx) => ({ tx, groupDay: dayKey(tx.date) })))
-  const canChange = (tx: ViewTransaction) => canTouchTransaction(tx, !!tx.account && canWriteToAccount(tx.account, user?.id))
+  const canChange = (tx: ViewTransaction) => canTouchTransaction(tx, !!tx.account && canWriteToAccount(tx.account, user?.id), user?.id)
   const title = `${row.name} · ${labels.range([from, to])}`
   const deletedNote = !isAccountsDrill(row) && !isLoading && missesDeleted(rows, expected)
 

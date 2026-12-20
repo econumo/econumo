@@ -161,7 +161,7 @@ export function AccountPage() {
   // gate the UI.
   const canChangeTransaction = canWriteToAccount(account, user?.id)
 
-  const canTouchRow = (tx: ViewTransaction): boolean => canTouchTransaction(tx, canChangeTransaction)
+  const canTouchRow = (tx: ViewTransaction): boolean => canTouchTransaction(tx, canChangeTransaction, user?.id)
   // reordering writes only this account's order, so write access to it is
   // enough; moving to another day edits the transaction (canTouchRow)
   // a row waiting or refused in the queue has no server row to move yet
