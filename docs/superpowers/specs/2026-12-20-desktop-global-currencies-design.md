@@ -145,7 +145,7 @@ in `internal/server/glue_desktop_rates.go`.
 
 | Route | Request | Response `data` | Notes |
 |---|---|---|---|
-| `GET /api/v1/desktop/get-rates-settings` | none | `{tokenSet, latestRateDate, lastError, baseCurrencyId}` | `latestRateDate` `YYYY-MM-DD` of the newest stored USD-based rate, or null; `lastError` `""`, `rejected` or `unreachable`; never the token |
+| `GET /api/v1/desktop/get-rates-settings` | none | `{tokenSet, latestRateDate, lastFetchAt, lastError, baseCurrencyId}` | `latestRateDate` `YYYY-MM-DD` of the newest stored USD-based rate, or null; `lastFetchAt` the last successful fetch (UTC) or null, the SPA's signal that rates changed; `lastError` `""`, `rejected` or `unreachable`; never the token |
 | `POST /api/v1/desktop/set-rates-token` | `{token}` | the same as get | Trimmed; 1–128 printable ASCII. `Refresh` with the new token; stored only if it succeeds. 401/403 → field error `token`, new code `currency.rates_token_rejected`; anything else → field error `token`, new code `currency.rates_unreachable`. Per-user limit `ECONUMO_RATE_LIMIT_RATES_TOKEN` (default 5 per window), since each call reaches the provider |
 | `POST /api/v1/desktop/remove-rates-token` | `{}` | the same as get | Clears the token and `last_error`; stored rates stay |
 
@@ -188,9 +188,10 @@ rates apply to the currencies above. Converting customs to globals stays out of 
     `unreachable` shows "The last download failed; it is retried every hour."
   - Save shows a spinner; a server error appears under the field.
 - Hooks in `features/currencies/queries.ts`: `useRatesSettings` (refetches every 15 minutes
-  on desktop), `useSetRatesToken`, `useRemoveRatesToken`. When `latestRateDate` changes
-  (a save or a background download), the currency rates, budgets and reports are
-  invalidated, because the server converts them with the new rates.
+  on desktop), `useSetRatesToken`, `useRemoveRatesToken`. When `lastFetchAt` changes
+  (a save or a background download; a same-day refetch keeps `latestRateDate`), the currency rates, budgets and reports are
+  invalidated, because the server converts them with the new rates. The watcher runs in the
+  application layout, so it works on whatever page is open.
 - `METRICS`: `appRatesTokenSet`, `appRatesTokenRemove`. The writes read `useOnline`.
 - New keys in all 11 catalogues; the two error codes go in `errors` and
   `internal/shared/errs/codes.go`.
