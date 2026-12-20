@@ -93,7 +93,7 @@ Microsoft Store Policies 7.20 (effective 2026-10-22).
 
 - **A. Second flavour of the same app, own bundle id. CHOSEN.** `make desktop-mac-store`
   builds the same binary with a store channel stamp, sandbox entitlements and
-  `com.econumo.desktop.mas` (my call on the id), signs it for distribution and wraps it in a
+  `com.econumo.desktop.mas` (my call on the id; changed on 2026-12-20 to `com.econumo.app`, shared with the iPhone/iPad app, see `docs/desktop.md`), signs it for distribution and wraps it in a
   signed `.pkg`. Their data is separate (container vs `~/Library/Application Support`).
   Both are named `Econumo.app`, so only one can sit in `/Applications`: the store listing
   keeps the plain name, and the guide tells a tester with the direct build to remove or

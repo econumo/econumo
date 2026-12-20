@@ -7611,7 +7611,7 @@ package (`desktop-windows.yml`, `channel: msstore`, or the Store).
       serves `DESKTOP_CHANNEL` `mas` (or `msstore`) and `"PRODUCT_ANALYTICS":true`.
       After creating a user, quitting and reopening, the user is still signed in.
 - [ ] Mac App Store build: the data (database, `port`, `logs/`, `backups/`) is in
-      `~/Library/Containers/com.econumo.desktop.mas/Data/Library/Application Support/Econumo`;
+      `~/Library/Containers/com.econumo.app/Data/Library/Application Support/Econumo`;
       nothing is created in `~/Library/Application Support/Econumo`, and a direct
       build's database there is unchanged.
 - [ ] Microsoft Store build: the data (database, `port`, `logs`, `backups`,
