@@ -180,7 +180,7 @@ rates apply to the currencies above. Converting customs to globals stays out of 
   - no App ID: "Rates are not downloaded. Enter an Open Exchange Rates App ID (free for
     personal use) to download them every day." with a link to
     `https://openexchangerates.org/signup/free` (opens in the default browser), an input
-    and Save. While two or more enabled currencies are in use it adds: "Until then, totals
+    and Save. When the profile's live accounts use two or more currencies it adds: "Until then, totals
     across currencies are not converted correctly."
   - App ID set: "Rates download every day. Last update: <date>. Months before the first
     download use the first rates." plus Remove; the input stays so a new App ID can replace
