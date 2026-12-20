@@ -555,7 +555,7 @@ its container.
 | `make desktop-mac-build-number` | | Prints a `DESKTOP_BUILD`. Pass the same value to the next two. |
 | `make desktop-mac DESKTOP_CHANNEL=mas DESKTOP_BUILD=<b>` | `DESKTOP_BUILD` as three integers | The store flavour of `dist/desktop/Econumo.app`, ad-hoc signed without the sandbox. |
 | `make desktop-mac-sandbox` | the mas bundle | Re-signs it ad hoc with the sandbox entitlements (no profile keys), for trying it or the smoke. |
-| `make desktop-mac-store DESKTOP_BUILD=<b>` | `MAS_APP_IDENTITY` ("Apple Distribution: …"), `MAS_INSTALLER_IDENTITY` ("3rd Party Mac Developer Installer: …"), `MAS_PROFILE_PATH` (the Mac App Store provisioning profile), the same `DESKTOP_VERSION` and `DESKTOP_BUILD` the bundle was built with | Embeds the profile, signs the bundle for distribution, wraps it in `dist/desktop/Econumo-<version>.pkg` signed with the installer identity, checks it with `pkgutil`. Never builds, so the pkg holds the bundle that was tested. |
+| `make desktop-mac-store DESKTOP_BUILD=<b>` | `MAS_APP_IDENTITY` ("Apple Distribution: …"), `MAS_INSTALLER_IDENTITY` ("3rd Party Mac Developer Installer: …"), `MAS_PROFILE_PATH` (the Mac App Store provisioning profile), the same `DESKTOP_VERSION` and `DESKTOP_BUILD` the bundle was built with | Embeds the profile, clears extended attributes (a browser-downloaded profile carries `com.apple.quarantine`, rejected as ITMS-91109), signs the bundle for distribution, wraps it in `dist/desktop/Econumo-<version>.pkg` signed with the installer identity, checks it with `pkgutil`. Never builds, so the pkg holds the bundle that was tested. |
 
 Add `DESKTOP_ANALYTICS_STAMP=on` to `desktop-mac` to match CI. The three `MAS_*` values are
 read only from the environment.
