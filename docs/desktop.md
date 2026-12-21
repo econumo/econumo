@@ -261,7 +261,10 @@ a browser or the installable web app. Design:
 `docs/superpowers/specs/2026-12-12-desktop-cloud-mode-design.md`.
 
 - **On this computer** is the app described in the rest of this file: a loopback server, the
-  data folder, profiles, the CLI and the MCP relay. It keeps working offline.
+  data folder, profiles, the CLI and the MCP relay. It keeps working offline. The shell starts
+  that server with `ECONUMO_IMPORT_SIMPLEFIN=false` whatever the environment says, so there is
+  no bank connection on this computer (the store listings promise none). The Cloud window
+  follows `app.econumo.com`'s own setting.
 - **Econumo Cloud** loads the hosted app from `https://app.econumo.com` in the window. No local
   server runs, so the data folder's database is not opened and no backup is made.
 
@@ -526,7 +529,7 @@ provisioning profile at signing time):
 | --- | --- |
 | `com.apple.security.app-sandbox` | The Mac App Store requires the sandbox. |
 | `com.apple.security.network.server` | The app's own server listens on `127.0.0.1`; the window, the CLI's checks and the MCP relay talk to it. It never listens on another address. |
-| `com.apple.security.network.client` | The web view connects to that loopback server; SimpleFIN and exchange-rate requests go out. |
+| `com.apple.security.network.client` | The web view connects to that loopback server; exchange-rate requests go out. |
 | `com.apple.security.files.user-selected.read-only` | The CSV import's file picker. |
 | `com.apple.security.files.downloads.read-write` | Exports (CSV, the Delete my data download) are saved to Downloads. A refused or failed write shows "The download failed" on the window. |
 | `com.apple.application-identifier` | From the profile: `<team id>.com.econumo.app`. `make desktop-mac-store` refuses a profile for another id. |
@@ -636,10 +639,13 @@ through the alias, `/health`, the served config, CLI and relay, a second launch 
 bringing its own window forward, the update to the second version keeping the data, uninstall
 removing it, and every file of the direct install unchanged. Only after the smoke passes is the
 unsigned `.msix` uploaded: as `econumo-windows-msix`, the file for Partner Center, when the run
-is on `main` with `version` naming a published release and all three repository variables
-set; otherwise as `econumo-windows-msix-smoke` (a partial set mixes in the defaults and is
-labelled `-smoke` too). The logs and screenshots are `econumo-windows-msstore-smoke-logs`. As on
-the Mac, `version` must be a release whose tag already contains this packaging.
+is on `main` with `version` set and all three repository variables set; otherwise as
+`econumo-windows-msix-smoke` (a partial set mixes in the defaults and is labelled `-smoke` too).
+The logs and screenshots are `econumo-windows-msstore-smoke-logs`. A `version` naming a
+published release packages that release's tag, which must already contain this packaging. A
+`version` with no release and no tag packages the `main` head stamped with it: a Store-only
+update (each new package needs a higher version than the live one) without a GitHub release.
+A tag without a published release is refused.
 
 Repository variables (plain values, not secrets; Partner Center, the app, Product
 management, Product identity):
@@ -710,7 +716,7 @@ kept in `docs/stores/`.
 3. Encryption: `deploy/desktop/macos/Info.plist` leaves `ITSAppUsesNonExemptEncryption` out
    (true requires the code of export documentation already filed with Apple, else the upload
    fails with ITMS 90592), so App Store Connect asks about each build. The binary carries Go's
-   TLS and AES and SimpleFIN uses WebCrypto AES-GCM, so the answer is "Standard encryption
+   TLS and AES, so the answer is "Standard encryption
    algorithms instead of, or in addition to, using or accessing the encryption within Apple's
    operating system", then whether the app is available in France. France is left out of the
    availability until a declaration to ANSSI is on file; answering yes asks for that document.
@@ -731,7 +737,7 @@ kept in `docs/stores/`.
    still be deleted), and what the other user of a shared budget keeps.
 7. Privacy label: at least a user id and product interaction, used for analytics and linked
    to the user. Check first what else the build sends: the feedback form (its text and an
-   optional email), SimpleFIN (to the user's own bridge). Link the privacy policy in the
+   optional email). Link the privacy policy in the
    listing.
 8. Review notes (adapt):
 
@@ -743,8 +749,7 @@ kept in `docs/stores/`.
    >
    > To try it offline: open the app, create a user (name, any email, no password), add an
    > account and a few transactions, open Budget and set a plan. The email is only an identity
-   > for a later move to a server; the app sends no email. Connecting a bank (SimpleFIN) is
-   > optional and needs the user's own bridge. The screen that creates a user says the app
+   > for a later move to a server; the app sends no email. The screen that creates a user says the app
    > shares anonymous usage data, which each user can turn off in Settings. Settings,
    > Personal settings, Delete my data removes a user and its data.
    >
@@ -771,7 +776,7 @@ kept in `docs/stores/`.
    WebView2 Runtime (included in Windows 11 and in up-to-date Windows 10)." Link the privacy
    policy.
 5. Use the same review notes as for the Mac (loopback listener, offline walkthrough, the
-   local email, optional bank connection, the usage-data notice, the Cloud choice). Declare
+   local email, the usage-data notice, the Cloud choice). Declare
    the third-party checkout: Econumo Cloud subscriptions are bought on the website, outside
    the app, and the app links to it.
 6. Once Partner Center has validated the package, install the certified build from the Store
@@ -812,7 +817,7 @@ downloads or file picking cannot work in the web view, stop and report it.
    brings it back.
 3. A CSV export lands in `~/Downloads` and is revealed in Finder.
 4. The file picker of the CSV import opens and the import works.
-5. The What's new and SimpleFIN bridge links open in the default browser.
+5. The What's new link opens in the default browser.
 6. `lsof -iTCP -sTCP:LISTEN | grep Econumo` shows `127.0.0.1` only.
 7. Running `dist/desktop/Econumo.app/Contents/MacOS/Econumo` from Terminal while the app
    runs prints "already running".

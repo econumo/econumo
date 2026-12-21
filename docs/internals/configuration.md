@@ -58,8 +58,8 @@ the quick-start subset. Non-obvious points:
 - `ECONUMO_AI_DSN`: `openrouter://<key>@host` or `econumo://`
   `…?model=<chat>&decision_model=<decisions>`, each optional, at least one; `json` defaults on. `openai://` and `anthropic://` are deprecated (chat only,
   one boot WARN, `decision_model` refused). Unset = AI off.
-- `ECONUMO_IMPORT_SIMPLEFIN` (default on) switches the SimpleFIN provider; Apple Wallet import
-  is always on. `ECONUMO_IMPORT_ALLOW_PRIVATE_HOSTS` lifts the SimpleFIN SSRF guard.
+- `ECONUMO_IMPORT_SIMPLEFIN` (default on) switches the SimpleFIN provider; the desktop shell
+  always starts its local server with it off. Apple Wallet import is always on. `ECONUMO_IMPORT_ALLOW_PRIVATE_HOSTS` lifts the SimpleFIN SSRF guard.
 
 - `ECONUMO_IMPORT_BRIDGES`: up to 10 `Name=URL` operator bridges (SimpleFIN-protocol
   services), each the provider `bridge:<id>` (id = name lowercased, spaces to dashes) pinned

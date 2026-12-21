@@ -14,9 +14,11 @@ name: Desktop (Windows installer)
 # - channel msstore: the Microsoft Store package. Linux builds the Store exe and
 #   a direct exe; Windows packs the MSIX (msix.ps1), smoke-tests it beside the
 #   direct exe (msix-smoke.ps1) and keeps the UNSIGNED .msix. From main with
-#   `version` naming a published release and the MSSTORE_* repository variables
-#   set, that artifact is econumo-windows-msix, the file for Partner Center;
-#   otherwise econumo-windows-msix-smoke.
+#   `version` set and the MSSTORE_* repository variables set, that artifact is
+#   econumo-windows-msix, the file for Partner Center; otherwise
+#   econumo-windows-msix-smoke. A version naming a published release packages
+#   its tag's commit; a version with no release and no tag packages this commit
+#   stamped with it (a Store-only update, when no GitHub release is wanted).
 on:
   workflow_dispatch:
     inputs:
@@ -26,7 +28,7 @@ on:
         options: [direct, msstore]
         default: direct
       version:
-        description: "vX.Y.Z. direct: the version to stamp (empty = the highest published release). msstore: a published release to package, main only (empty = smoke-test this branch)."
+        description: "vX.Y.Z. direct: the version to stamp (empty = the highest published release). msstore, main only: a published release to package, or a version with no release and no tag to stamp on this commit (empty = smoke-test this branch)."
         required: false
         default: ""
       release_tag:
@@ -137,7 +139,15 @@ jobs:
           }
 
           commit="$GITHUB_SHA"
-          if [ "$store_release" = true ]; then resolve_release "$INPUT_VERSION"; fi
+          if [ "$store_release" = true ]; then
+            if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$INPUT_VERSION" > /dev/null 2>&1; then
+              resolve_release "$INPUT_VERSION"
+            elif git rev-parse --verify --quiet "refs/tags/$INPUT_VERSION" > /dev/null; then
+              fail "$INPUT_VERSION is a tag without a published release; publish it or pick a version with no tag"
+            else
+              echo "::notice::$INPUT_VERSION is not a release: packaging $commit stamped $INPUT_VERSION (a Store-only update)"
+            fi
+          fi
           if [ -n "$INPUT_RELEASE_TAG" ]; then resolve_release "$INPUT_RELEASE_TAG"; fi
 
           # A tag from before the desktop app has nothing to build: green, not red.

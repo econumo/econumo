@@ -51,8 +51,6 @@ What you can do
 - Keep separate profiles for people who share the Mac
 - Connect Claude or another AI assistant that supports MCP, if you want to
 - Use it in 11 languages, in light or dark mode
-
-Optional bank sync uses SimpleFIN Bridge, a separate service you sign up for yourself, which mostly covers banks in the US and Canada. Econumo works fully without it.
 ```
 
 ## Screenshots
@@ -71,8 +69,8 @@ Linked to the user, not used for tracking:
 
 `ITSAppUsesNonExemptEncryption` stays out of Info.plist (see `docs/desktop.md`). Each build is
 answered in App Store Connect: "Standard encryption algorithms instead of, or in addition to,
-using or accessing the encryption within Apple's operating system" (Go `crypto/tls`, WebCrypto
-AES-GCM for SimpleFIN), then France: No. Apple then needs no documentation.
+using or accessing the encryption within Apple's operating system" (Go's `crypto/tls` and AES in
+the binary), then France: No. Apple then needs no documentation.
 
 ## Price and availability
 

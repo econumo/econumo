@@ -230,6 +230,8 @@ func prepareEnv(dir, port string) {
 	os.Setenv("DATABASE_URL", sqliteURL(dir))
 	os.Setenv("PORT", port)
 	os.Setenv("ECONUMO_MODE", config.ModeDesktop)
+	// The store listings promise no bank connection: SimpleFIN stays off on this computer.
+	os.Setenv("ECONUMO_IMPORT_SIMPLEFIN", "false")
 }
 
 func desktopConfig(dir, port string) (config.Config, error) {

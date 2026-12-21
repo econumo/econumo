@@ -189,6 +189,18 @@ func TestDesktopConfig_SQLiteURLAndDesktopMode(t *testing.T) {
 	}
 }
 
+func TestDesktopConfig_SimpleFINOffEvenWhenTheEnvironmentTurnsItOn(t *testing.T) {
+	restoreEnv(t)
+	t.Setenv("ECONUMO_IMPORT_SIMPLEFIN", "true")
+	cfg, err := desktopConfig(t.TempDir(), "12345")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.SimpleFINDisabled {
+		t.Fatal("SimpleFIN is on in the desktop app")
+	}
+}
+
 func TestPortTaken_OnlyForAnAddressInUseBind(t *testing.T) {
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
