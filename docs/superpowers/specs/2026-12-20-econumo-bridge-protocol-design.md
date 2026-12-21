@@ -155,25 +155,25 @@ binary.
 
 ### Configuration
 
-A new variable lists bridges: name, address, the shared secret (per Econumo instance;
-reading the secret from a file is allowed) and the bridge's certificate fingerprint. Exact
-syntax is the builder's call; boot fails on a malformed entry without echoing the secret.
-Adding or removing a whole bridge means editing the setting and restarting; services within a
-bridge change without either. Redirects are never followed; Econumo calls only listed
-bridges. Documented in `docs/full.env.example`.
+A new variable lists bridges: name, address and the shared secret (per Econumo instance;
+reading the secret from a file is allowed). Exact syntax is the builder's call; boot fails on
+a malformed entry without echoing the secret. Adding or removing a whole bridge means editing
+the setting and restarting; services within a bridge change without either. Redirects are
+never followed; Econumo calls only listed bridges. Documented in `docs/full.env.example`.
 
-**Transport: https with a pinned certificate.**
+**Transport: https, with the certificate vouched for by the shared secret.**
 
-- On first start a bridge creates its own key and self-signed certificate, keeps them in its
-  configuration volume, and prints the certificate's SHA-256 fingerprint. The operator adds
-  that fingerprint to the bridge's entry.
-- Econumo accepts only a certificate with that fingerprint: no certificate authority and no
-  domain name are needed, so it works on a Compose network or a private network. A mismatch
-  stops every request to that bridge and is logged.
-- Renewal: a bridge can announce its next certificate's fingerprint in `/v1/info`; the
-  operator adds it beside the current one (two fingerprints may be listed), and the bridge
-  switches later. An operator may instead use a certificate from a public or private
-  authority and list its fingerprint the same way.
+- A bridge serves https with any certificate: one it creates itself on start (the default),
+  or one from a public or private authority. It may renew or replace it at any time; nothing
+  in Econumo's settings changes.
+- Econumo does not check the certificate against an authority. Instead every signed answer
+  covers the SHA-256 fingerprint of the certificate the bridge is serving (see Signing), and
+  Econumo compares it with the certificate it sees on the connection. A party in the middle
+  must show Econumo its own certificate and cannot sign that fingerprint without the secret,
+  so its answers are refused.
+- Trade-off, accepted: the shared secret alone is enough to impersonate a bridge (with a
+  pinned fingerprint an attacker would also have needed the bridge's certificate key). The
+  secret is rotatable, and whoever holds it can already call the bridge.
 - Plain http only to a loopback address. There is no other exception.
 
 A bridge is never publicly reachable: only Econumo's server calls it, and it makes outgoing
@@ -192,17 +192,18 @@ Econumo-Signature: <HMAC-SHA256 over method, path, timestamp, nonce and body has
                     keyed with the secret this instance shares with this bridge>
 ```
 
-- An answer is signed over the same fields plus its status, and carries the nonce of the
-  request it answers, so an answer cannot be swapped onto another request (two users' runs
+- An answer is signed over the same fields plus its status and the fingerprint of the
+  certificate the bridge is serving, and carries the nonce of the request it answers, so an answer cannot be swapped onto another request (two users' runs
   started at the same moment included). Econumo accepts one answer per outstanding nonce.
 - A request that is unsigned, outside a minute of clock skew either way, or reuses a nonce is
   refused; the bridge remembers nonces for that window (in memory; one instance per bridge,
   as for runs).
 - The signed string is one fixed serialization (in the spec); each bridge has its own secret,
   and two may be valid at once for rotation.
-- Signing proves who sent what; the pinned https link (Configuration) hides the content.
-  Both are always on, so a leaked secret alone cannot read traffic, and a stolen certificate
-  alone cannot make requests.
+- Signing proves who sent what and which certificate the bridge holds; https hides the
+  content and, with fresh session keys, keeps recorded traffic unreadable even if the secret
+  leaks later. A request whose answer is unsigned or signed for another certificate is
+  dropped and logged.
 
 ### Identity the bridge sees
 
