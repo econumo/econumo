@@ -32,7 +32,9 @@ The protocol ships now as an addition. In v2 Econumo drops its built-in provider
   opens in a new tab only when the bank allows sign-in nowhere else. No command line.
 - Bank login and password may be typed into Econumo; the concern is the second factor and
   leaks.
-- Reusing ZenPlugins connectors is acceptable.
+- Reusing ZenPlugins connectors is acceptable, **as they are**: the ZenMoney bridge clones the
+  upstream repository at a pinned commit, builds it with its own tooling and embeds the
+  result. No fork, no patches, no edited copies of its files.
 - **One protocol for everything.** In v2 Econumo holds no provider code; SimpleFIN becomes a
   bridge. Until then the protocol is added beside today's code. Breaking compatibility in v2
   is accepted.
@@ -112,6 +114,11 @@ Everything else is the designer's call unless marked otherwise.
   `isAccountSkipped`, `openWebView`, `alert`) and return ZenMoney accounts and transactions
   (`src/types/zenmoney.ts`). `readLine` is awaited in the middle of a run, so a run stays
   alive while the user answers.
+- Each ZenPlugins connector is a folder `src/plugins/<id>/` with `index.js`,
+  `ZenmoneyManifest.xml` (id, company) and `preferences.xml` (the sign-in fields: key, title,
+  `inputType` such as `textPassword`, `phone` or `date`, obligatory, default). `yarn build
+  <id>` (webpack, target `webworker` + ES2020) emits one self-contained `index.js` per
+  connector. Monobank is not among them (ZenMoney supports it natively).
 - Rule "Bridge protocol" (CLAUDE.md): the protocol is mirrored in the `build-econumo-bridge`
   skill and an example bridge.
 
@@ -533,9 +540,23 @@ container image, written in Go:
 - **ZenMoney bridge**: runs ZenPlugins connectors in goja (pure-Go JavaScript, MIT; checked:
   it runs the async/await, optional chaining, BigInt and private fields ZenPlugins bundles
   use). No Node.
-  - Pinned ZenPlugins commit, bundles pinned by hash. Only allowlisted connectors are offered;
-    each entry names the connector, its service data and the hosts it may reach.
-  - An automatic watch on ZenPlugins opens an update with the diff of the enabled connectors;
+  - **ZenPlugins as is.** The bridge repository records one upstream ZenPlugins commit. Its
+    image build clones that commit, checks it, and runs ZenPlugins' own `yarn build <id>` for
+    each enabled connector; Node exists only in that build stage. The built bundles and each
+    connector's `ZenmoneyManifest.xml` and `preferences.xml` are embedded in the image
+    unchanged, with their hashes recorded. Nothing in the clone is edited.
+  - Everything Econumo-specific lives in the bridge, outside the clone: the allowlist (which
+    connectors are offered, service name, countries, logo, the hosts each may reach), the host
+    shim and the data conversion. The sign-in fields come from `preferences.xml` as written:
+    `textPassword` becomes a hidden field with the eye, `phone` and `date` their own field
+    kinds, titles and hints as given; a `startDate` preference is filled from the history
+    range instead of being asked.
+  - A connector that does not work through the shim as it is (it needs something the shim
+    cannot provide, such as the one that grabs cookies from a web view, or it has no stable
+    transaction ids) is not offered. It is never patched in the bridge; a fix goes to
+    ZenPlugins upstream, if at all, and arrives with the next pinned commit.
+  - An automatic watch on ZenPlugins opens an update of the pinned commit with the diff of the
+    enabled connectors;
     it is reviewed, never merged by itself. Any operator can switch one service off at once.
   - Each run in its own worker process: clean environment, no files, CPU, memory and time
     limits, kept alive across steps, killed on expiry. The connector reaches the network only
@@ -572,8 +593,8 @@ container image, written in Go:
    dialog, callback page, connections list and page, Inbox item. Today's SimpleFIN path
    untouched.
 3. SimpleFIN bridge.
-4. ZenMoney bridge with Monobank (token) and Ukrsibbank (password and SMS), tried against real
-   accounts by a volunteer.
+4. ZenMoney bridge with ZenPlugins' own `example` connector (for tests) and Ukrsibbank
+   (password and SMS), tried against a real account by a volunteer.
 5. More ZenPlugins connectors, one review each.
 6. v2: remove the built-in provider code, migrate sources, the 90-day credential transition.
 
