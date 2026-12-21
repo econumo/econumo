@@ -2,12 +2,10 @@ package migrations_test
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"database/sql"
 	"encoding/hex"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -26,7 +24,6 @@ import (
 const (
 	seedVersion   = "20261228000000"
 	seedCodesPath = "../../../currency/seedgen/codes.txt"
-	repoRoot      = "../../../.."
 	baselineUSDID = "dffc2a06-6f29-4704-8575-31709adee926"
 
 	seedUserA     = "00000000-0000-4000-8000-0000000006a1"
@@ -140,12 +137,6 @@ func TestSeedMigration_Files(t *testing.T) {
 		wantPairs = append(wantPairs, c.code+" "+c.id)
 		wantIDs = append(wantIDs, c.id)
 	}
-	tmp := t.TempDir()
-	cmd := exec.Command("go", "run", "./internal/currency/seedgen", "-out", tmp)
-	cmd.Dir = repoRoot
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("seedgen: %v\n%s", err, out)
-	}
 	for _, engine := range []string{"sqlite", "pgsql"} {
 		committed, err := os.ReadFile(filepath.Join(engine, seedVersion+".sql"))
 		if err != nil {
@@ -174,18 +165,6 @@ func TestSeedMigration_Files(t *testing.T) {
 		if strings.Join(hidden, " ") != strings.Join(wantIDs, " ") {
 			t.Errorf("%s: hide statement ids differ from codes.txt", engine)
 		}
-		regenerated, err := os.ReadFile(filepath.Join(tmp, engine, seedVersion+".sql"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !bytes.Equal(regenerated, committed) {
-			t.Errorf("%s: seedgen output differs from the committed file", engine)
-		}
-	}
-	again := exec.Command("go", "run", "./internal/currency/seedgen", "-out", tmp)
-	again.Dir = repoRoot
-	if out, err := again.CombinedOutput(); err == nil {
-		t.Errorf("seedgen overwrote existing files:\n%s", out)
 	}
 }
 

@@ -213,9 +213,9 @@ func (b *Builder) Currency(c Currency) string {
 	now := b.now()
 	if c.UserID == "" {
 		// Migration 20261228000000 seeds most global codes; a test that seeds its
-		// own global with such a code replaces that unreferenced seeded row, so it
-		// keeps the id, symbol and digits it asked for.
-		b.insert(`DELETE FROM currencies WHERE code = ? AND user_id IS NULL AND created_at = ?`, c.Code, seedStamp)
+		// own global with such a code replaces that seeded row, so it keeps the
+		// id, symbol and digits it asked for.
+		b.dropSeeded(`code = ? AND `, c.Code)
 	}
 	if c.Name == "" {
 		b.insert(`INSERT INTO currencies (id, code, symbol, name, fraction_digits, user_id, rate, created_at, is_deleted) VALUES (?, ?, ?, NULL, ?, ?, ?, ?, `+deleted+`)`,
@@ -233,12 +233,73 @@ func (b *Builder) Currency(c Currency) string {
 func (b *Builder) DropSeededCurrencies(codes ...string) {
 	b.t.Helper()
 	if len(codes) == 0 {
-		b.insert(`DELETE FROM currencies WHERE user_id IS NULL AND created_at = ?`, seedStamp)
+		b.dropSeeded(``)
 		return
 	}
 	for _, code := range codes {
-		b.insert(`DELETE FROM currencies WHERE code = ? AND user_id IS NULL AND created_at = ?`, code, seedStamp)
+		b.dropSeeded(`code = ? AND `, code)
 	}
+}
+
+// dropSeeded deletes the seeded globals matching filter. The delete would
+// cascade into whatever references a row, so a referenced row fails the test.
+func (b *Builder) dropSeeded(filter string, args ...any) {
+	b.t.Helper()
+	ctx := context.Background()
+	q := func(query string, args ...any) []string {
+		b.t.Helper()
+		rows, err := b.db.Raw.QueryContext(ctx, rebind(b.db.Engine, query), args...)
+		if err != nil {
+			b.t.Fatalf("fixture query %q: %v", query, err)
+		}
+		defer rows.Close()
+		var out []string
+		for rows.Next() {
+			cols, _ := rows.Columns()
+			vals := make([]string, len(cols))
+			ptrs := make([]any, len(cols))
+			for i := range vals {
+				ptrs[i] = &vals[i]
+			}
+			if err := rows.Scan(ptrs...); err != nil {
+				b.t.Fatal(err)
+			}
+			out = append(out, strings.Join(vals, " "))
+		}
+		if err := rows.Err(); err != nil {
+			b.t.Fatal(err)
+		}
+		return out
+	}
+	ids := q(`SELECT CAST(id AS TEXT) FROM currencies WHERE `+filter+`user_id IS NULL AND created_at = ?`, append(args, seedStamp)...)
+	if len(ids) == 0 {
+		return
+	}
+	refQuery := `SELECT m.name, p."from" FROM sqlite_master m, pragma_foreign_key_list(m.name) p
+		WHERE m.type = 'table' AND p."table" = 'currencies'`
+	if b.db.Engine == "postgresql" {
+		refQuery = `SELECT cl.relname, a.attname FROM pg_constraint c
+			JOIN pg_class cl ON cl.oid = c.conrelid
+			JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY (c.conkey)
+			WHERE c.contype = 'f' AND c.confrelid = 'currencies'::regclass`
+	}
+	refs := q(refQuery)
+	for _, id := range ids {
+		var used []string
+		for _, ref := range refs {
+			tc := strings.Fields(ref)
+			if n := q(`SELECT CAST(COUNT(*) AS TEXT) FROM `+tc[0]+` WHERE CAST(`+tc[1]+` AS TEXT) = ?`, id); n[0] != "0" {
+				used = append(used, tc[0]+"."+tc[1])
+			}
+		}
+		if n := q(`SELECT CAST(COUNT(*) AS TEXT) FROM users_options WHERE name = 'currency' AND value = ?`, id); n[0] != "0" {
+			used = append(used, "users_options.currency")
+		}
+		if len(used) > 0 {
+			b.t.Fatalf("fixture: seeded global currency %s is referenced by %s; seed your own currency before using it, or use the seeded row", id, strings.Join(used, ", "))
+		}
+	}
+	b.insert(`DELETE FROM currencies WHERE `+filter+`user_id IS NULL AND created_at = ?`, append(args, seedStamp)...)
 }
 
 // HiddenCurrency marks a currency hidden for the user.

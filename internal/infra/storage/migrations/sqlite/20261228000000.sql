@@ -4,10 +4,10 @@
 -- global row has it and no row of any kind holds its id, so the migration never
 -- duplicates a code or an id and is safe to run again. The ids are the hosted
 -- instance's, so instances share their global ids; an instance that already
--- had a code keeps its own row. Each row
--- this migration added (its id and the fixed stamp) is hidden for every user
--- that exists now; users created later see all of them. A user's custom
--- currency with a listed code is not a global and is left alone.
+-- had a code keeps its own row. Each row this migration added (its id and the
+-- fixed stamp) is hidden for every user that exists now; users created later
+-- see all of them. A user's custom currency with a listed code is not a global
+-- and is left alone.
 --
 -- instance_settings holds instance-wide state such as rates.last_fetch_at.
 
