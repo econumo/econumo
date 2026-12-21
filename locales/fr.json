@@ -2734,6 +2734,7 @@
           "my_currencies": "Mes devises",
           "global_currencies": "Devises Econumo",
           "rate_caption": "{base} = {rate}",
+          "base_caption": "{code} · devise de base",
           "locked_base": "La devise de base est toujours activée",
           "locked_profile": "La devise de votre profil est toujours activée",
           "disable_currency": "Désactiver",

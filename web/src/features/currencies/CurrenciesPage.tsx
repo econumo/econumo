@@ -6,7 +6,6 @@ import { useOnline } from '@/hooks/useOnline'
 import { ClassificationList, type RowSwitchState } from '@/features/classifications/ClassificationList'
 import { useUserData, userCurrencyId } from '@/features/user/queries'
 import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
-import { codeCurrency } from '@/lib/money'
 import { normalize, round } from '@/lib/decimal'
 import { ratesProvider, type RatesProvider } from '@/lib/config'
 import { CurrencyDialog } from './CurrencyDialog'
@@ -158,22 +157,24 @@ export function CurrenciesPage() {
           { label: t('classifications.currencies.pages.settings.global_currencies'), match: (c) => c.scope === 'global', action: bulkAction },
         ]}
         meta={(c) => {
-          // The base has no rate of its own to show; a currency the rates
-          // provider does not cover has no row and so no caption, never 1:1.
-          const rate = c.id === baseId ? undefined : rateFor(c.id)
-          const shown = rate ? shownRate(rate.rate, c.scope) : ''
+          if (c.id === baseId) {
+            return <span className="truncate text-xs text-muted-foreground">{t('classifications.currencies.pages.settings.base_caption', { code: c.code })}</span>
+          }
+          // A currency the rates provider does not cover has no row and so no
+          // rate line, never 1:1. A rate line names the currency by its symbol,
+          // so it replaces the code line; a row without one keeps the code.
+          const rate = rateFor(c.id)
+          if (!rate) {
+            return <span className="truncate text-xs text-muted-foreground">{c.scope === 'own' ? `${c.code} · ${c.symbol}` : c.code}</span>
+          }
+          const shown = shownRate(rate.rate, c.scope)
           return (
-            <>
-              <span className="truncate text-xs text-muted-foreground">{c.scope === 'own' ? `${c.code} · ${c.symbol}` : c.code}</span>
-              {rate ? (
-                <span className="truncate text-xs text-muted-foreground">
-                  {t('classifications.currencies.pages.settings.rate_caption', {
-                    base: money.exact('1', baseCurrency ? codeCurrency(baseCurrency.code) : null, { decimals: 0 }),
-                    rate: money.exact(shown, codeCurrency(c.code), { decimals: shown.split('.')[1]?.length ?? 0 }),
-                  })}
-                </span>
-              ) : null}
-            </>
+            <span className="truncate text-xs text-muted-foreground">
+              {t('classifications.currencies.pages.settings.rate_caption', {
+                base: money.exact('1', baseCurrency ?? null, { decimals: 0 }),
+                rate: money.exact(shown, c, { decimals: shown.split('.')[1]?.length ?? 0 }),
+              })}
+            </span>
           )
         }}
         rowActions={(c) => {

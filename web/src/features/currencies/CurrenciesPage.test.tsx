@@ -49,16 +49,17 @@ beforeEach(() => {
   mockViewport()
 })
 
-it('renders My currencies and Econumo currencies sections; own customs show name+code+rate label', async () => {
+it('renders My currencies and Econumo currencies sections; an own custom with a rate shows it by symbol in place of its code', async () => {
   renderPage()
   expect(await screen.findByText('My currencies')).toBeInTheDocument()
   // The user-vs-global note is always visible, like the recurring page's.
   expect(screen.getByText(/Econumo currencies are available to everyone on this server/)).toBeInTheDocument()
   expect(screen.getByText('Econumo currencies')).toBeInTheDocument()
   expect(await screen.findByText('Points')).toBeInTheDocument()
-  expect(screen.getByText('PTS · pt')).toBeInTheDocument()
-  // both sides are amounts: the code is each one's label, placed by the number format
-  expect(screen.getByText('USD 1 = PTS 3.5')).toBeInTheDocument()
+  // both sides are amounts: the symbol is each one's label, placed by the number format
+  expect(screen.getByText('$1 = pt 3.5')).toBeInTheDocument()
+  expect(screen.queryByText('PTS · pt')).toBeNull()
+  expect(screen.getByText('USD · base currency')).toBeInTheDocument()
 })
 
 it('writes the rate caption in the stored number format, the rate with its own digits', async () => {
@@ -68,7 +69,7 @@ it('writes the rate caption in the stored number format, the rate with its own d
     user: userWithRecipe(fixtureDeRecipe),
   }))
   renderPage()
-  expect(await screen.findByText('1 USD = 1.234,56789 PTS')).toBeInTheDocument()
+  expect(await screen.findByText('1 $ = 1.234,56789 pt')).toBeInTheDocument()
 })
 
 it('create flow: uppercased code posted with no id, list invalidated', async () => {
@@ -325,8 +326,8 @@ it('the base currency leads the globals section, ahead of enabled currencies ear
 })
 
 it('every global but the base shows its current rate; a currency without a rate shows none', async () => {
-  const fixtureJpy = { ...fixtureGbp, id: 'cur-jpy', code: 'JPY', name: 'Yen', isHidden: 1 }
-  const fixtureIdr = { ...fixtureGbp, id: 'cur-idr', code: 'IDR', name: 'Rupiah', isHidden: 1 }
+  const fixtureJpy = { ...fixtureGbp, id: 'cur-jpy', code: 'JPY', symbol: '¥', name: 'Yen', isHidden: 1 }
+  const fixtureIdr = { ...fixtureGbp, id: 'cur-idr', code: 'IDR', symbol: 'Rp', name: 'Rupiah', isHidden: 1 }
   server.use(
     ...coreHandlers({
       currencies: [fixtureUsd, fixtureEur, fixtureGbp, fixtureJpy, fixtureIdr],
@@ -340,17 +341,19 @@ it('every global but the base shows its current rate; a currency without a rate 
   )
   renderPage()
   // a rate below 1 keeps 4 significant digits, trailing zeros dropped
-  expect(await screen.findByText('IDR 1 = USD 0.0000613')).toBeInTheDocument()
-  expect(screen.getByText('IDR 1 = EUR 0.00005612')).toBeInTheDocument()
-  expect(screen.getByText('IDR 1 = JPY 0.009429')).toBeInTheDocument()
-  expect(screen.queryByText(/= IDR/)).toBeNull()
+  expect(await screen.findByText('Rp 1 = $0.0000613')).toBeInTheDocument()
+  expect(screen.getByText('Rp 1 = €0.00005612')).toBeInTheDocument()
+  expect(screen.getByText('Rp 1 = ¥0.009429')).toBeInTheDocument()
+  expect(screen.getByText('IDR · base currency')).toBeInTheDocument()
+  // no rate: the code line stays and no rate line is made up
+  expect(screen.getByText('GBP')).toBeInTheDocument()
   expect(screen.queryByText(/= GBP/)).toBeNull()
 })
 
 it('a provider rate is rounded to 4 decimals with no zeros padded back', async () => {
   server.use(
     ...coreHandlers({
-      currencies: [fixtureUsd, fixtureEur, fixtureGbp, { ...fixtureGbp, id: 'cur-jpy', code: 'JPY', name: 'Yen' }],
+      currencies: [fixtureUsd, fixtureEur, fixtureGbp, { ...fixtureGbp, id: 'cur-jpy', code: 'JPY', symbol: '¥', name: 'Yen' }],
       rates: [
         { currencyId: 'cur-usd', baseCurrencyId: 'cur-usd', rate: '1', updatedAt: '2026-07-01 00:00:00' },
         { currencyId: 'cur-eur', baseCurrencyId: 'cur-usd', rate: '0.9', updatedAt: '2026-07-01 00:00:00' },
@@ -360,10 +363,10 @@ it('a provider rate is rounded to 4 decimals with no zeros padded back', async (
     }),
   )
   renderPage()
-  expect(await screen.findByText('USD 1 = GBP 1,234.5679')).toBeInTheDocument()
-  expect(screen.getByText('USD 1 = EUR 0.9')).toBeInTheDocument()
+  expect(await screen.findByText('$1 = £1,234.5679')).toBeInTheDocument()
+  expect(screen.getByText('$1 = €0.9')).toBeInTheDocument()
   // rounding leaves no padded zeros behind
-  expect(screen.getByText('USD 1 = JPY 0.05')).toBeInTheDocument()
+  expect(screen.getByText('$1 = ¥0.05')).toBeInTheDocument()
 })
 
 it('the rate is required: an empty rate blocks submit with a validation message', async () => {

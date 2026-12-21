@@ -2734,6 +2734,7 @@
           "my_currencies": "Mijn valuta's",
           "global_currencies": "Econumo-valuta's",
           "rate_caption": "{base} = {rate}",
+          "base_caption": "{code} · basisvaluta",
           "locked_base": "De basisvaluta is altijd ingeschakeld",
           "locked_profile": "De valuta van uw profiel is altijd ingeschakeld",
           "disable_currency": "Uitschakelen",

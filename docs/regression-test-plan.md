@@ -2858,11 +2858,13 @@ and on tablet/phone only with a hardware keyboard.
 - [ ] Order and rates: "Econumo currencies" starts with the base currency (also
       when another code comes first alphabetically, e.g. AUD before a EUR base),
       then the enabled currencies, then the disabled ones, each group in code
-      order. Every currency except the base shows its current rate under its
-      code, e.g. "EUR 1 = USD 1.0836" (a provider rate to 4 decimals, a rate
-      below 1 to 4 significant digits); a currency the rates provider does not
-      cover shows no rate line, and the base shows none. A custom currency
-      under "My currencies" shows its fixed rate with the digits typed.
+      order. The base row reads "USD · base currency" under its name. Every
+      other currency shows its current rate there in place of its code, with
+      symbols, e.g. "€1 = $1.0836" (a provider rate to 4 decimals, a rate below
+      1 to 4 significant digits; a currency without a symbol is written by its
+      code). A currency the rates provider does not cover shows its code and no
+      rate line. A custom currency under "My currencies" shows its fixed rate
+      with the digits typed, in place of its "CODE · symbol" line.
 - [ ] Rates source: under the info box a muted line reads "Exchange rates:
       Frankfurter" on a server without `OPEN_EXCHANGE_RATES_TOKEN` and
       `ECONUMO_CURRENCY_DSN`, "Exchange rates: European Central Bank" with

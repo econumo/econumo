@@ -2734,6 +2734,7 @@
           "my_currencies": "我的货币",
           "global_currencies": "Econumo 货币",
           "rate_caption": "{base} = {rate}",
+          "base_caption": "{code} · 基准货币",
           "locked_base": "基准货币始终处于启用状态",
           "locked_profile": "您的个人资料货币始终处于启用状态",
           "disable_currency": "停用",
