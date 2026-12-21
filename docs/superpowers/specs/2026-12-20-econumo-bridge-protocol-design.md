@@ -16,12 +16,11 @@ The answer is one Econumo-owned protocol that every bank integration speaks. A b
 separate service that serves every user of an instance and many services (banks,
 aggregators); Econumo asks each bridge what it offers, shows it, draws the sign-in forms the
 bridge asks for, and imports what comes back. The bank connection itself (credentials,
-session, tokens) is kept sealed on the user's device. Bridges live in their own AGPL-3
-repository. Connectors come from several sources: ZenPlugins
-(github.com/zenmoney/ZenPlugins, 107 community connectors, GPL-3) is one of them, used as it
-is; anyone can write connectors for Econumo directly, either as their own bridge or added to
-an existing one, following the protocol spec, the example bridge and the
-`build-econumo-bridge` skill.
+session, tokens) is kept sealed on the user's device. Bridges and providers live in one
+public AGPL-3 monorepo that anyone can contribute to. Connectors come from several sources:
+ZenPlugins (github.com/zenmoney/ZenPlugins, 107 community connectors, GPL-3) is one of them,
+used as it is; others are written for Econumo directly and contributed to the monorepo. A
+bridge kept elsewhere works too, as long as it speaks the protocol.
 
 The protocol ships now as an addition. In v2 Econumo drops its built-in provider code
 (SimpleFIN and SimpleFIN-style bridges) and speaks only this protocol.
@@ -45,8 +44,8 @@ The protocol ships now as an addition. In v2 Econumo drops its built-in provider
   lists; there is no separate main bridge. Bridges speak the Econumo protocol.
 - **Econumo asks each bridge which services it supports** and shows them, so a bridge can add
   or change services without Econumo being redeployed.
-- **Bridges are separate code in their own repositories, AGPL-3.** Any deployment can run
-  them: the cloud runs only its own bridges, self-hosters run theirs next to their instance.
+- **Bridges are separate code, in one public AGPL-3 monorepo with many providers and
+  bridges, open to contributions.** Any deployment can run them: the cloud runs only its own bridges, self-hosters run theirs next to their instance.
   No instance uses another's bridge.
 - **Credentials are stored on the client only, for every provider, SimpleFIN included**: the
   bank connection is sealed and kept only on the device where it was set up. A second device
@@ -142,8 +141,9 @@ How bridges are put together:
   and the main bridge could swap keys.
 - **B. Econumo connects to each bridge directly (chosen).** One less service and hop; Econumo
   merges the service lists; adding a whole bridge is an Econumo setting.
-- **C. One bridge containing everything.** Simplest to run; every connector in one repository
-  and one process.
+- **C. One bridge containing everything.** Simplest to run; every connector in one process.
+  (Keeping every connector in one repository is chosen anyway, as a monorepo that builds
+  several bridges.)
 
 Within 1, extending SimpleFIN's two requests was set aside: it has no place for a second
 step, a returned session or many services per bridge. Running ZenPlugins inside the Econumo
@@ -532,10 +532,31 @@ empty section to Cloud mode comes with the connections list.
 
 ### Bridges
 
-All in an AGPL-3 repository (or several), separate from Econumo, each its own program and
-container image, written in Go. The three below are the first; a bank ZenPlugins lacks
-(Monobank, for one) gets a connector written for Econumo, in a bridge of its own or in ours,
-and any self-hoster or contributor can build one the same way:
+**One monorepo.** A public AGPL-3 repository, separate from Econumo (name is the
+maintainer's call), holds every provider and bridge, written in Go:
+
+- `core/`: the shared library every bridge uses: the protocol server, signing, the `pair`
+  command, sealing, runs and steps, the network guard and the worker sandbox. A provider
+  writes none of that itself.
+- `providers/<id>/`: connectors written for Econumo, one folder each: the connector, its
+  service data (name, countries, languages, logo, the hosts it may reach) and tests against
+  recorded bank answers. A bank ZenPlugins lacks (Monobank, for one) is added here.
+- `bridges/<name>/`: each bridge is a small program that picks which providers it carries and
+  builds into its own binary and container image. The first ones are below. Separate images
+  keep a JavaScript runtime or a risky connector away from the rest.
+- `checker/`: the protocol checker; CI runs it against every bridge on every change.
+
+**Contributions.** Anyone opens a pull request adding or fixing a provider. CI runs its tests
+and the checker. Because a connector sees credentials, the maintainer reviews it as trusted
+code before merging (a provider may name its own reviewer in CODEOWNERS for bank-specific
+changes). Merged is not enabled: each deployment chooses which providers its bridges offer,
+and the cloud offers a provider only after the maintainer switches it on. Contributions come
+under AGPL-3 (whether a DCO sign-off is required is the maintainer's call).
+
+Today's `econumo/bridge-example` stays for today's SimpleFIN-style bridges until v2; the new
+example bridge lives in the monorepo.
+
+The first bridges:
 
 - **SimpleFIN bridge**: today's `simplefin` client behind the protocol. Sign-in is one field,
   the setup token; it also serves SimpleFIN-style bridges its operator lists. It keeps
@@ -545,7 +566,7 @@ and any self-hoster or contributor can build one the same way:
 - **ZenMoney bridge**: runs ZenPlugins connectors in goja (pure-Go JavaScript, MIT; checked:
   it runs the async/await, optional chaining, BigInt and private fields ZenPlugins bundles
   use). No Node.
-  - **ZenPlugins as is.** The bridge repository records one upstream ZenPlugins commit. Its
+  - **ZenPlugins as is.** The monorepo records one upstream ZenPlugins commit for this bridge. Its
     image build clones that commit, checks it, and runs ZenPlugins' own `yarn build <id>` for
     each enabled connector; Node exists only in that build stage. The built bundles and each
     connector's `ZenmoneyManifest.xml` and `preferences.xml` are embedded in the image
@@ -610,12 +631,13 @@ and any self-hoster or contributor can build one the same way:
   one cloud address for many users, a bank can block the address for everyone, and its terms
   may forbid this. Which services the cloud offers is the maintainer's call, service by service.
 - **Who reviews connector updates** when a bank changes its API.
+- **Monorepo name and contribution terms** (DCO or not).
 - **Licensing**: bridges are AGPL-3 and may include GPL-3 ZenPlugins code; publishing their
   source (the public repository) meets the obligations. Econumo ships none of it.
 
 ## Left to the builder
 
-The pairing code format and the new commands' prefix until v2, provider id prefix, sealing construction (reviewed), exact JSON names
-and limits, worker sandbox details, the service list cache time and how services are grouped
-in Settings, error wording, analytics event names, regression-plan items, where the example
-bridge and the bridges' repositories live.
+The pairing code format and the new commands' prefix until v2, provider id prefix, sealing
+construction (reviewed), exact JSON names and limits, worker sandbox details, the service
+list cache time and how services are grouped in Settings, error wording, analytics event
+names, regression-plan items, and the monorepo's layout below the top level.
