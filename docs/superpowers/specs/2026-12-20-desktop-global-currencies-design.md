@@ -41,8 +41,13 @@ above every migration on `main` and every released one.
 1. Insert one row per code of the list (Appendix), only when no global row has that code:
    `INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
    SELECT '<uuid>', '<CODE>', <symbol>, '<stamp>', NULL, <digits>, NULL, NULL
-   WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = '<CODE>' AND user_id IS NULL);`
-   - `id`: a UUIDv7 fixed per code; `<stamp>` a fixed literal (`2026-12-20 00:00:00`) in
+   WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = '<CODE>' AND user_id IS NULL)
+   AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '<uuid>');`
+   No duplicate by code (a global with that code exists) or by id (any row has that id);
+   running the file twice inserts nothing new.
+   - `id`: the id the hosted instance gives that code (its USD already equals the seeded
+     USD), so every instance ends up with the same global ids and data stays portable
+     between cloud, self-hosted and desktop; `<stamp>` a fixed literal (`2026-12-20 00:00:00`) in
      every row, so step 2 names exactly the rows this migration added (id and stamp);
    - `name` NULL as for every global today (the read side names globals from the ICU table,
      falling back to the code); `symbol` and `fraction_digits` as `Symbol` and
@@ -55,7 +60,7 @@ above every migration on `main` and every released one.
    upsert's `ON` as a join constraint):
    `INSERT INTO users_hidden_currencies (user_id, currency_id, created_at)
    SELECT u.id, c.id, '<stamp>' FROM users u CROSS JOIN currencies c
-   WHERE c.id IN (<the fixed ids>) AND c.created_at = '<stamp>'
+   WHERE c.id IN (<the fixed ids>) AND c.created_at = '<stamp>' AND c.user_id IS NULL
    ON CONFLICT (user_id, currency_id) DO NOTHING;`
 3. Create `instance_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at
    <datetime> NOT NULL)`, no foreign key; the rates updater keeps `rates.last_fetch_at`
@@ -73,8 +78,8 @@ The `.sql` files stay ASCII, so a non-ASCII symbol is an escaped literal: SQLite
 as UTF-8 hex), filled once from today's `Symbol` and `FractionDigits`; it never makes ids
 or reads ICU data, so the same input always gives the same SQL, and it refuses to
 overwrite an existing file (no force switch; `-out <dir>` lets a test regenerate into a
-temporary folder). The ids are not canonical: an instance that already had a code
-keeps its own id, so nothing may refer to a currency by these ids. Once released the migration is frozen; a later
+temporary folder). An instance that already had a code keeps its own id, so code must still look currencies
+up by code, not by these ids. Once released the migration is frozen; a later
 change to the list is a new migration.
 
 Cost: rows in `users_hidden_currencies` = existing users × codes the instance lacked. On
