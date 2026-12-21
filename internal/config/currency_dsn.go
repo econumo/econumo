@@ -204,3 +204,24 @@ func validCurrencyBase(code string) bool {
 	}
 	return true
 }
+
+// RatesProvider is the provider the in-process updater downloads rates from,
+// or "" when it downloads nothing: updates are off, or Open Exchange Rates has
+// no App ID (its loader then fails every run).
+func (c Config) RatesProvider() string {
+	if c.CurrencyUpdateIntervalDays <= 0 {
+		return ""
+	}
+	switch c.CurrencyProvider {
+	case "":
+		if c.OpenExchangeRatesToken == "" {
+			return ""
+		}
+		return CurrencyProviderOpenExchangeRates
+	case CurrencyProviderOpenExchangeRates:
+		if c.CurrencyAPIKey == "" {
+			return ""
+		}
+	}
+	return c.CurrencyProvider
+}

@@ -14,6 +14,7 @@ window.econumoConfig = {
   INSTANCE_ID: '',
   BILLING_URL: '',
   USER_DELETION_DAYS: 0,
+  RATES_PROVIDER: '',
   MCP_URL: '',
   APPS: false,
   APPS_USER_INSTALL: false,

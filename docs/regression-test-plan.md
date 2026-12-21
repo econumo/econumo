@@ -2855,6 +2855,14 @@ and on tablet/phone only with a hardware keyboard.
       base is a currency that was added switched off for existing users
       (e.g. `ECONUMO_CURRENCY_DSN=ecb://` on an upgraded database: EUR shows
       on and locked).
+- [ ] Rates source: under the info box a muted line reads "Exchange rates:
+      Frankfurter" on a server without `OPEN_EXCHANGE_RATES_TOKEN` and
+      `ECONUMO_CURRENCY_DSN`, "Exchange rates: European Central Bank" with
+      `ECONUMO_CURRENCY_DSN=ecb://`, and "Exchange rates: Open Exchange Rates"
+      with `OPEN_EXCHANGE_RATES_TOKEN` set; the name opens frankfurter.dev, the
+      ECB's euro reference rates page or openexchangerates.org in a new tab.
+      With `ECONUMO_CURRENCY_UPDATE_INTERVAL=0` the line is absent, and so it is
+      in a tab pointed at another backend (custom API host).
 - [ ] Rates download with no setup: a fresh server without
       `OPEN_EXCHANGE_RATES_TOKEN` and `ECONUMO_CURRENCY_DSN` logs "rate
       updater: rates refreshed" within a minute of boot; `instance_settings`

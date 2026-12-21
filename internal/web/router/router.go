@@ -300,10 +300,13 @@ func New(deps Deps) http.Handler {
 		// The sign-in notice after "Delete my data" says when the data goes; 0 is
 		// an operator deleting by hand (user:delete).
 		"USER_DELETION_DAYS": deps.Cfg.UserDeletionDays,
-		"MCP_URL":            deps.MCPURL,
-		"ALLOW_CUSTOM_API":   allowCustomAPI,
-		"LILTAG_CONFIG_URL":  liltagConfigURL,
-		"LILTAG_CACHE_TTL":   liltagCacheTTL,
+		// Settings › Currencies names the source: the ECB's terms ask that its
+		// reproduced rates cite it. "" = this server downloads no rates.
+		"RATES_PROVIDER":    deps.Cfg.RatesProvider(),
+		"MCP_URL":           deps.MCPURL,
+		"ALLOW_CUSTOM_API":  allowCustomAPI,
+		"LILTAG_CONFIG_URL": liltagConfigURL,
+		"LILTAG_CACHE_TTL":  liltagCacheTTL,
 		// Empty on a database that has not been migrated yet, in which case
 		// the SPA sends no instance identifier — matching the dist default.
 		"INSTANCE_ID":   deps.InstanceID,

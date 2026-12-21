@@ -311,3 +311,24 @@ func TestLoad_CurrencyIntervalFromDSN(t *testing.T) {
 		t.Fatal("a DSN interval differing from ECONUMO_CURRENCY_UPDATE_INTERVAL booted")
 	}
 }
+
+func TestRatesProvider(t *testing.T) {
+	cases := []struct {
+		name string
+		cfg  Config
+		want string
+	}{
+		{"frankfurter", Config{CurrencyUpdateIntervalDays: 1, CurrencyProvider: CurrencyProviderFrankfurter}, "frankfurter"},
+		{"ecb", Config{CurrencyUpdateIntervalDays: 7, CurrencyProvider: CurrencyProviderECB}, "ecb"},
+		{"openexchangerates", Config{CurrencyUpdateIntervalDays: 1, CurrencyProvider: CurrencyProviderOpenExchangeRates, CurrencyAPIKey: "k"}, "openexchangerates"},
+		{"openexchangerates without key", Config{CurrencyUpdateIntervalDays: 1, CurrencyProvider: CurrencyProviderOpenExchangeRates}, ""},
+		{"zero config with token", Config{CurrencyUpdateIntervalDays: 1, OpenExchangeRatesToken: "t"}, "openexchangerates"},
+		{"zero config without token", Config{CurrencyUpdateIntervalDays: 1}, ""},
+		{"updates off", Config{CurrencyProvider: CurrencyProviderFrankfurter}, ""},
+	}
+	for _, c := range cases {
+		if got := c.cfg.RatesProvider(); got != c.want {
+			t.Errorf("%s: RatesProvider() = %q, want %q", c.name, got, c.want)
+		}
+	}
+}
