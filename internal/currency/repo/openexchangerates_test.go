@@ -2,6 +2,7 @@ package repo
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -90,18 +91,118 @@ func TestLoad_MissingToken(t *testing.T) {
 	}
 }
 
-// TestLoad_NonOKError surfaces the upstream status + body.
+// TestLoad_NonOKError names the status and never the provider's body, which can
+// echo the App ID.
 func TestLoad_NonOKError(t *testing.T) {
+	const key = "secret-app-id-123"
+	logs := captureLogs(t)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
-		_, _ = w.Write([]byte(`{"error":true,"message":"invalid_app_id"}`))
+		_, _ = w.Write([]byte(`{"error":true,"message":"invalid_app_id","description":"` + key + `"}`))
 	}))
 	defer srv.Close()
 
-	l := NewLoader("bad", fixedNow(time.Now()))
+	l := NewLoader(key, fixedNow(time.Now()))
 	l.baseURL = srv.URL
 	_, err := l.Load(context.Background(), time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC), "USD", nil)
-	if err == nil || !strings.Contains(err.Error(), "401") || !strings.Contains(err.Error(), "invalid_app_id") {
-		t.Fatalf("want 401 invalid_app_id error, got %v", err)
+	if err == nil || !strings.Contains(err.Error(), "401") {
+		t.Fatalf("want a 401 error, got %v", err)
+	}
+	if strings.Contains(err.Error(), "invalid_app_id") || strings.Contains(err.Error(), key) {
+		t.Errorf("error carries the provider body or key: %v", err)
+	}
+	if strings.Contains(logs.String(), key) {
+		t.Errorf("a log record holds the key: %s", logs.String())
+	}
+}
+
+func TestLoad_TransportErrorHidesKey(t *testing.T) {
+	const key = "secret-app-id-123"
+	logs := captureLogs(t)
+	l := NewLoader(key, fixedNow(time.Now()))
+	l.client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		return nil, errors.New("dial failed for " + r.URL.String() + " app_id=" + key)
+	})}
+	_, err := l.Load(context.Background(), time.Now(), "USD", []string{"EUR"})
+	if err == nil {
+		t.Fatal("want an error")
+	}
+	if strings.Contains(err.Error(), key) {
+		t.Errorf("error carries the key: %v", err)
+	}
+	for e := errors.Unwrap(err); e != nil; e = errors.Unwrap(e) {
+		if strings.Contains(e.Error(), key) {
+			t.Errorf("a wrapped error carries the key: %v", e)
+		}
+	}
+	if strings.Contains(logs.String(), key) {
+		t.Errorf("a log record holds the key: %s", logs.String())
+	}
+}
+
+func TestLoad_CancelledContext(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	l := NewLoader("key", fixedNow(time.Now()))
+	l.client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		return nil, r.Context().Err()
+	})}
+	if _, err := l.Load(ctx, time.Now(), "USD", nil); !errors.Is(err, context.Canceled) {
+		t.Fatalf("want context.Canceled, got %v", err)
+	}
+}
+
+type failingBody struct{ msg string }
+
+func (b failingBody) Read([]byte) (int, error) { return 0, errors.New(b.msg) }
+func (failingBody) Close() error               { return nil }
+
+func TestNewRateLoader_OpenExchangeRates(t *testing.T) {
+	const key = "secret-app-id-123"
+	logs := captureLogs(t)
+	today := time.Date(2026, 12, 20, 9, 0, 0, 0, time.UTC)
+
+	var paths []string
+	var bases []string
+	body := `{"timestamp":` + strconv.FormatInt(today.Unix(), 10) + `,"base":"USD","rates":{"EUR":0.93}}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.Path)
+		bases = append(bases, r.URL.Query().Get("base"))
+		_, _ = w.Write([]byte(body))
+	}))
+	defer srv.Close()
+
+	rl, err := NewRateLoader("openexchangerates", srv.URL, key, fixedNow(today))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rl.Load(context.Background(), today, "USD", []string{"EUR"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rl.Load(context.Background(), time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), "EUR", []string{"USD"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(paths) != 2 || paths[0] != "/api/latest.json" || paths[1] != "/api/historical/2026-12-01.json" {
+		t.Errorf("paths = %v", paths)
+	}
+	if bases[0] != "USD" || bases[1] != "EUR" {
+		t.Errorf("bases = %v", bases)
+	}
+
+	body = `{"timestamp":1,"base":"USD","rates":{"EUR":` + key + `}}`
+	_, err = rl.Load(context.Background(), today, "USD", nil)
+	if err == nil || strings.Contains(err.Error(), key) {
+		t.Errorf("malformed JSON: want an error without the key, got %v", err)
+	}
+
+	rl.(*Loader).client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: http.StatusOK, Body: failingBody{msg: "read " + key + " failed"}, Header: http.Header{}, Request: r}, nil
+	})}
+	_, err = rl.Load(context.Background(), today, "USD", nil)
+	if err == nil || strings.Contains(err.Error(), key) {
+		t.Errorf("body read failure: want an error without the key, got %v", err)
+	}
+	if strings.Contains(logs.String(), key) {
+		t.Errorf("a log record holds the key: %s", logs.String())
 	}
 }

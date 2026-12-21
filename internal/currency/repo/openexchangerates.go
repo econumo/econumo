@@ -8,7 +8,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -84,27 +83,16 @@ func (l *Loader) Load(ctx context.Context, date time.Time, base string, symbols 
 	slog.Debug("openexchangerates: requesting rates",
 		"endpoint", endpoint, "base", base, "count", len(symbols), "symbols", strings.Join(symbols, ","))
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint+"?"+q.Encode(), nil)
+	// The query carries the App ID, so the request's errors are static and never
+	// quote the URL, the transport's text or the provider's body.
+	body, err := getCapped(ctx, l.client, endpoint+"?"+q.Encode(), maxRateBody, "open exchange rates", l.token)
 	if err != nil {
 		return nil, err
-	}
-	resp, err := l.client.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = resp.Body.Close() }()
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, err
-	}
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("open exchange rates request failed (%d): %s", resp.StatusCode, strings.TrimSpace(string(body)))
 	}
 
 	var data apiResponse
 	if err := json.Unmarshal(body, &data); err != nil {
-		return nil, fmt.Errorf("decode open exchange rates response: %w", err)
+		return nil, fmt.Errorf("decode open exchange rates response: malformed JSON")
 	}
 
 	published := time.Unix(data.Timestamp, 0).UTC()
