@@ -47,19 +47,16 @@ func resolveCurrencyProvider(token, dsn, base string, baseSet bool) (provider, p
 
 	u, err := url.Parse(dsn)
 	if err != nil {
-		// url.Error quotes the whole DSN, userinfo (the key) included.
-		var ue *url.Error
-		if errors.As(err, &ue) {
-			err = ue.Err
-		}
-		return "", "", "", "", "", fmt.Errorf("ECONUMO_CURRENCY_DSN: %v", err)
+		// Even unwrapped, url.Parse errors quote pieces of the DSN (a key read
+		// as a port, the characters around a bad escape).
+		return "", "", "", "", "", errors.New("ECONUMO_CURRENCY_DSN is not a valid URL")
 	}
 	provider = strings.ToLower(u.Scheme)
 	defaultHost, ok := currencyProviderHosts[provider]
 	if !ok || u.Opaque != "" {
 		return "", "", "", "", "", errors.New("ECONUMO_CURRENCY_DSN: unsupported scheme (want frankfurter://, ecb:// or openexchangerates://)")
 	}
-	if (u.Path != "" && u.Path != "/") || strings.Contains(dsn, "#") {
+	if (u.Path != "" && u.Path != "/") || u.Fragment != "" {
 		return "", "", "", "", "", errors.New("ECONUMO_CURRENCY_DSN: a path or fragment is not allowed")
 	}
 	if u.Host != "" && u.Hostname() == "" {

@@ -83,6 +83,11 @@ func TestResolveCurrencyProviderErrors(t *testing.T) {
 		{dsn: "openexchangerates://host"},
 		{dsn: "openexchangerates://user:secretkey@host"},
 		{dsn: "openexchangerates://secretkey@%zz"},
+		{dsn: "openexchangerates://:secretkey"},
+		{dsn: "openexchangerates://host:secretkey"},
+		{dsn: "frankfurter://host:secretkey"},
+		{dsn: "openexchangerates://secretkey%zz@host"},
+		{dsn: "openexchangerates://secret%zzkey@host"},
 		{dsn: "frankfurter://?base=U1"},
 		{dsn: "frankfurter://?base=usd"},
 		{dsn: "frankfurter://?base=USDTX"},
@@ -192,5 +197,21 @@ func TestLoad_DesktopCurrencyDefaults(t *testing.T) {
 	}
 	if c.CurrencyProvider != "frankfurter" || c.CurrencyBase != "USD" || c.CurrencyUpdateIntervalDays != 1 {
 		t.Fatalf("got (%q, %q, %d)", c.CurrencyProvider, c.CurrencyBase, c.CurrencyUpdateIntervalDays)
+	}
+}
+
+func TestLoad_CurrencyBaseWhitespace(t *testing.T) {
+	t.Setenv("DATABASE_URL", "sqlite:///tmp/x.sqlite")
+	t.Setenv("OPEN_EXCHANGE_RATES_TOKEN", "")
+	t.Setenv("ECONUMO_CURRENCY_DSN", "")
+	for raw, want := range map[string]string{" EUR ": "EUR", "   ": "USD"} {
+		t.Setenv("ECONUMO_CURRENCY_BASE", raw)
+		c, err := Load()
+		if err != nil {
+			t.Fatalf("%q: %v", raw, err)
+		}
+		if c.CurrencyBase != want {
+			t.Errorf("%q: CurrencyBase = %q, want %q", raw, c.CurrencyBase, want)
+		}
 	}
 }

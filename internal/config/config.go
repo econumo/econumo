@@ -874,12 +874,9 @@ func ParseAIDSN(dsn string) (AIDSN, error) {
 	}
 	u, err := url.Parse(dsn)
 	if err != nil {
-		// url.Error quotes the whole DSN, userinfo (the key) included.
-		var ue *url.Error
-		if errors.As(err, &ue) {
-			err = ue.Err
-		}
-		return AIDSN{}, fmt.Errorf("ECONUMO_AI_DSN: %v", err)
+		// Even unwrapped, url.Parse errors quote pieces of the DSN (a key read
+		// as a port, the characters around a bad escape).
+		return AIDSN{}, errors.New("ECONUMO_AI_DSN is not a valid URL")
 	}
 	d := AIDSN{Dialect: strings.ToLower(u.Scheme)}
 	switch d.Dialect {

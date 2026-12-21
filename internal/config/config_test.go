@@ -928,6 +928,9 @@ func TestParseAIDSN_ParseErrorsKeepSecretsOut(t *testing.T) {
 		"openrouter://sk-or-SECRET@openrouter.ai:badport?model=m",
 		"openrouter://sk-or-SECRET@openrouter.ai",
 		"openai://sk-SECRET@api.openai.com?model=m&decision_model=d",
+		"openrouter://:sk-or-SECRET?model=m",
+		"openrouter://openrouter.ai:sk-or-SECRET?model=m",
+		"openrouter://sk-or-SECRET%zz@openrouter.ai?model=m",
 	} {
 		_, err := ParseAIDSN(dsn)
 		if err == nil {
