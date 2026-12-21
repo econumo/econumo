@@ -639,10 +639,13 @@ through the alias, `/health`, the served config, CLI and relay, a second launch 
 bringing its own window forward, the update to the second version keeping the data, uninstall
 removing it, and every file of the direct install unchanged. Only after the smoke passes is the
 unsigned `.msix` uploaded: as `econumo-windows-msix`, the file for Partner Center, when the run
-is on `main` with `version` naming a published release and all three repository variables
-set; otherwise as `econumo-windows-msix-smoke` (a partial set mixes in the defaults and is
-labelled `-smoke` too). The logs and screenshots are `econumo-windows-msstore-smoke-logs`. As on
-the Mac, `version` must be a release whose tag already contains this packaging.
+is on `main` with `version` set and all three repository variables set; otherwise as
+`econumo-windows-msix-smoke` (a partial set mixes in the defaults and is labelled `-smoke` too).
+The logs and screenshots are `econumo-windows-msstore-smoke-logs`. A `version` naming a
+published release packages that release's tag, which must already contain this packaging. A
+`version` with no release and no tag packages the `main` head stamped with it: a Store-only
+update (each new package needs a higher version than the live one) without a GitHub release.
+A tag without a published release is refused.
 
 Repository variables (plain values, not secrets; Partner Center, the app, Product
 management, Product identity):
