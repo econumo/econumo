@@ -110,6 +110,8 @@ func TestLoad_NonOKError(t *testing.T) {
 			"open exchange rates request failed (400: invalid_base)"},
 		{"unmatched message dropped", `{"error":true,"message":"Bad ` + key + `"}`, http.StatusUnauthorized,
 			"open exchange rates request failed (401): check the App ID"},
+		{"identifier-shaped key dropped", `{"error":true,"message":"secretkey"}`, http.StatusForbidden,
+			"open exchange rates request failed (403)"},
 		{"no JSON", `<html>` + key + `</html>`, http.StatusForbidden,
 			"open exchange rates request failed (403)"},
 	}

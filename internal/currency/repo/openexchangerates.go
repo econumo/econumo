@@ -12,7 +12,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -114,8 +113,12 @@ func (l *Loader) Load(ctx context.Context, date time.Time, base string, symbols 
 	return out, nil
 }
 
-// oxrErrorID is the shape of an Open Exchange Rates error identifier (invalid_app_id, not_allowed).
-var oxrErrorID = regexp.MustCompile(`^[a-z_]{1,40}$`)
+// oxrErrorIDs are the error identifiers Open Exchange Rates documents. Only these are repeated: a
+// mirror could answer with any word, the App ID included.
+var oxrErrorIDs = map[string]bool{
+	"not_found": true, "missing_app_id": true, "invalid_app_id": true,
+	"not_allowed": true, "access_restricted": true, "invalid_base": true,
+}
 
 // oxrError adds the provider's error identifier to a non-200 answer. Only an identifier is taken:
 // the body's description, or any other text, can quote the App ID.
@@ -128,7 +131,7 @@ func oxrError(err error) error {
 		Message string `json:"message"`
 	}
 	id := ""
-	if json.Unmarshal(se.body, &body) == nil && oxrErrorID.MatchString(body.Message) {
+	if json.Unmarshal(se.body, &body) == nil && oxrErrorIDs[body.Message] {
 		id = body.Message
 	}
 	msg := fmt.Sprintf("open exchange rates request failed (%d)", se.status)
