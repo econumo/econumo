@@ -732,7 +732,8 @@ func loadOAuth(c *Config) error {
 func driverFromURL(url string) (string, error) {
 	scheme, _, ok := strings.Cut(url, "://")
 	if !ok {
-		return "", fmt.Errorf("DATABASE_URL %q has no scheme (expected sqlite:// or postgresql://)", url)
+		// Never echo the URL: without a scheme it is likely user:password@host.
+		return "", errors.New("DATABASE_URL has no scheme (expected sqlite:// or postgresql://)")
 	}
 	switch strings.ToLower(scheme) {
 	case "sqlite":
@@ -740,7 +741,7 @@ func driverFromURL(url string) (string, error) {
 	case "postgres", "postgresql":
 		return "postgresql", nil
 	default:
-		return "", fmt.Errorf("unsupported DATABASE_URL scheme %q (want sqlite, postgres, or postgresql)", scheme)
+		return "", errors.New("unsupported DATABASE_URL scheme (want sqlite, postgres, or postgresql)")
 	}
 }
 
@@ -818,7 +819,9 @@ func parseMailerDSN(dsn string) (mailerDSN, error) {
 		}
 		return md, nil
 	default:
-		return mailerDSN{}, fmt.Errorf("unsupported MAILER_DSN scheme %q (want smtp, smtps, resend, console/log, or empty)", u.Scheme)
+		// Never echo the scheme: a DSN without "//", such as "re_key:x", parses
+		// with the API key as the scheme.
+		return mailerDSN{}, errors.New("unsupported MAILER_DSN scheme (want smtp, smtps, resend, console/log, or empty)")
 	}
 }
 
@@ -875,7 +878,9 @@ func ParseAIDSN(dsn string) (AIDSN, error) {
 	switch d.Dialect {
 	case AIDialectOpenRouter, AIDialectEconumo, AIDialectOpenAI, AIDialectAnthropic:
 	default:
-		return AIDSN{}, fmt.Errorf("ECONUMO_AI_DSN: unsupported scheme %q (want openrouter://, econumo://, openai://, anthropic://)", u.Scheme)
+		// Never echo the scheme: a DSN without "//", such as "sk-or-key:model=m",
+		// parses with the API key as the scheme.
+		return AIDSN{}, errors.New("ECONUMO_AI_DSN: unsupported scheme (want openrouter://, econumo://, openai://, anthropic://)")
 	}
 	if u.Host == "" || u.Hostname() == "" {
 		return AIDSN{}, errors.New("ECONUMO_AI_DSN: host is required")
