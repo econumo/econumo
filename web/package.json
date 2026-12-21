@@ -20,7 +20,7 @@
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
     "@fontsource/roboto": "^5.3.1",
-    "@noble/hashes": "2.4.0",
+    "@noble/hashes": "2.5.1",
     "@shadcn/react": "^0.3.1",
     "@tailwindcss/vite": "^4.3.5",
     "@tanstack/query-sync-storage-persister": "^5.108.4",

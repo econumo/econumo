@@ -24,8 +24,8 @@ importers:
         specifier: ^5.3.1
         version: 5.3.1
       '@noble/hashes':
-        specifier: 2.4.0
-        version: 2.4.0
+        specifier: 2.5.1
+        version: 2.5.1
       '@shadcn/react':
         specifier: ^0.3.1
         version: 0.3.1(@types/react@19.3.3)(react@19.3.1)
@@ -128,7 +128,7 @@ importers:
         version: 4.3.5
       '@testing-library/jest-dom':
         specifier: ^7.0.1
-        version: 7.0.1(@testing-library/dom@10.4.1)(vitest@5.1.0(@types/node@26.6.11)(jsdom@31.2.0(@noble/hashes@2.4.0))(msw@2.15.0(@types/node@26.6.11)(typescript@7.0.2))(vite@8.4.2(@types/node@26.6.11)(jiti@2.7.0)))
+        version: 7.0.1(@testing-library/dom@10.4.1)(vitest@5.1.0(@types/node@26.6.11)(jsdom@31.2.0(@noble/hashes@2.5.1))(msw@2.15.0(@types/node@26.6.11)(typescript@7.0.2))(vite@8.4.2(@types/node@26.6.11)(jiti@2.7.0)))
       '@testing-library/react':
         specifier: ^16.3.3
         version: 16.3.3(@testing-library/dom@10.4.1)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -155,7 +155,7 @@ importers:
         version: 6.2.8
       jsdom:
         specifier: ~31.2.0
-        version: 31.2.0(@noble/hashes@2.4.0)
+        version: 31.2.0(@noble/hashes@2.5.1)
       msw:
         specifier: ^2.15.0
         version: 2.15.0(@types/node@26.6.11)(typescript@7.0.2)
@@ -170,7 +170,7 @@ importers:
         version: 8.4.2(@types/node@26.6.11)(jiti@2.7.0)
       vitest:
         specifier: ^5.1.0
-        version: 5.1.0(@types/node@26.6.11)(jsdom@31.2.0(@noble/hashes@2.4.0))(msw@2.15.0(@types/node@26.6.11)(typescript@7.0.2))(vite@8.4.2(@types/node@26.6.11)(jiti@2.7.0))
+        version: 5.1.0(@types/node@26.6.11)(jsdom@31.2.0(@noble/hashes@2.5.1))(msw@2.15.0(@types/node@26.6.11)(typescript@7.0.2))(vite@8.4.2(@types/node@26.6.11)(jiti@2.7.0))
 
 packages:
 
@@ -336,8 +336,8 @@ packages:
     resolution: {integrity: sha512-VVPPgHyQ6ShqnrmDWuxjmUIsO9gWyOZFmuOfLd9LfBGQJwZfy0gvv9pbHSJuoFNIYC7ZDX9aoFwowjcdSC4E8w==}
     engines: {node: '>=18'}
 
-  '@noble/hashes@2.4.0':
-    resolution: {integrity: sha512-X5XaVWZIBCT7HHZGm5I7ZQXDwLG+bGXuSrMQAW+7Zvl87h1kmc1ZB1VSRJcpUfoUrGQp4Fkoxm5kZ+Ms+aW+eA==}
+  '@noble/hashes@2.5.1':
+    resolution: {integrity: sha512-mhnBGOEFngMqupzVZ3fN0kiDrb5SMM9mXnG3FE4FlUSR+wRlaUr1P5GGvTc7aaiZfW5ZtDwPMILuy7IyNpIE4g==}
     engines: {node: '>= 20.19.0'}
 
   '@open-draft/deferred-promise@2.2.0':
@@ -2660,6 +2660,7 @@ packages:
 
   tw-animate-css@1.4.0:
     resolution: {integrity: sha512-7bziOlRqH0hJx80h/3mbicLW7o8qLsH5+RaLR2t+OHM3D0JlWGODQKQ4cxbK7WlvmUxpcj6Kgu6EKqjrGFe3QQ==}
+    deprecated: Versions prior to 1.5.0 are no longer maintained. Please update to version 1.5.0+
 
   type-fest@5.7.0:
     resolution: {integrity: sha512-1URUxUqfHFM1c+zfSPsa3gnkO7Aq21qyH75SIduNYz4SzY964rn1X2vCMQaHSHhktiw+0kPa2iyb6PUpXqB6Vg==}
@@ -2934,9 +2935,9 @@ snapshots:
       react: 19.3.1
       tslib: 2.8.1
 
-  '@exodus/bytes@1.16.0(@noble/hashes@2.4.0)':
+  '@exodus/bytes@1.16.0(@noble/hashes@2.5.1)':
     optionalDependencies:
-      '@noble/hashes': 2.4.0
+      '@noble/hashes': 2.5.1
 
   '@floating-ui/core@1.8.0':
     dependencies:
@@ -3018,7 +3019,7 @@ snapshots:
       outvariant: 1.4.3
       strict-event-emitter: 0.5.1
 
-  '@noble/hashes@2.4.0': {}
+  '@noble/hashes@2.5.1': {}
 
   '@open-draft/deferred-promise@2.2.0': {}
 
@@ -4086,7 +4087,7 @@ snapshots:
       picocolors: 1.1.1
       pretty-format: 27.5.1
 
-  '@testing-library/jest-dom@7.0.1(@testing-library/dom@10.4.1)(vitest@5.1.0(@types/node@26.6.11)(jsdom@31.2.0(@noble/hashes@2.4.0))(msw@2.15.0(@types/node@26.6.11)(typescript@7.0.2))(vite@8.4.2(@types/node@26.6.11)(jiti@2.7.0)))':
+  '@testing-library/jest-dom@7.0.1(@testing-library/dom@10.4.1)(vitest@5.1.0(@types/node@26.6.11)(jsdom@31.2.0(@noble/hashes@2.5.1))(msw@2.15.0(@types/node@26.6.11)(typescript@7.0.2))(vite@8.4.2(@types/node@26.6.11)(jiti@2.7.0)))':
     dependencies:
       '@adobe/css-tools': 4.5.0
       '@testing-library/dom': 10.4.1
@@ -4096,7 +4097,7 @@ snapshots:
       picocolors: 1.1.1
       redent: 3.0.0
     optionalDependencies:
-      vitest: 5.1.0(@types/node@26.6.11)(jsdom@31.2.0(@noble/hashes@2.4.0))(msw@2.15.0(@types/node@26.6.11)(typescript@7.0.2))(vite@8.4.2(@types/node@26.6.11)(jiti@2.7.0))
+      vitest: 5.1.0(@types/node@26.6.11)(jsdom@31.2.0(@noble/hashes@2.5.1))(msw@2.15.0(@types/node@26.6.11)(typescript@7.0.2))(vite@8.4.2(@types/node@26.6.11)(jiti@2.7.0))
 
   '@testing-library/react@16.3.3(@testing-library/dom@10.4.1)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
@@ -4383,10 +4384,10 @@ snapshots:
 
   d3-timer@3.0.1: {}
 
-  data-urls@8.0.0(@noble/hashes@2.4.0):
+  data-urls@8.0.0(@noble/hashes@2.5.1):
     dependencies:
       whatwg-mimetype: 5.0.0
-      whatwg-url: 17.3.2(@noble/hashes@2.4.0)
+      whatwg-url: 17.3.2(@noble/hashes@2.5.1)
     transitivePeerDependencies:
       - '@noble/hashes'
 
@@ -4542,9 +4543,9 @@ snapshots:
       '@types/set-cookie-parser': 2.4.10
       set-cookie-parser: 3.1.1
 
-  html-encoding-sniffer@7.0.0(@noble/hashes@2.4.0):
+  html-encoding-sniffer@7.0.0(@noble/hashes@2.5.1):
     dependencies:
-      '@exodus/bytes': 1.16.0(@noble/hashes@2.4.0)
+      '@exodus/bytes': 1.16.0(@noble/hashes@2.5.1)
     transitivePeerDependencies:
       - '@noble/hashes'
 
@@ -4597,14 +4598,14 @@ snapshots:
 
   js-tokens@4.0.0: {}
 
-  jsdom@31.2.0(@noble/hashes@2.4.0):
+  jsdom@31.2.0(@noble/hashes@2.5.1):
     dependencies:
-      '@exodus/bytes': 1.16.0(@noble/hashes@2.4.0)
+      '@exodus/bytes': 1.16.0(@noble/hashes@2.5.1)
       bcp-47: 3.0.1
       bcp-47-match: 3.0.0
-      data-urls: 8.0.0(@noble/hashes@2.4.0)
+      data-urls: 8.0.0(@noble/hashes@2.5.1)
       decimal.js: 10.6.0
-      html-encoding-sniffer: 7.0.0(@noble/hashes@2.4.0)
+      html-encoding-sniffer: 7.0.0(@noble/hashes@2.5.1)
       is-potential-custom-element-name: 1.0.1
       lru-cache: 11.6.0
       parse5: 8.1.1
@@ -4615,7 +4616,7 @@ snapshots:
       w3c-xmlserializer: 6.0.0
       webidl-conversions: 8.0.1
       whatwg-mimetype: 5.0.0
-      whatwg-url: 17.3.2(@noble/hashes@2.4.0)
+      whatwg-url: 17.3.2(@noble/hashes@2.5.1)
       xml-name-validator: 5.0.0
     transitivePeerDependencies:
       - '@noble/hashes'
@@ -5182,7 +5183,7 @@ snapshots:
       jiti: 2.7.0
       napi-windows-process-start-time: 0.1.0
 
-  vitest@5.1.0(@types/node@26.6.11)(jsdom@31.2.0(@noble/hashes@2.4.0))(msw@2.15.0(@types/node@26.6.11)(typescript@7.0.2))(vite@8.4.2(@types/node@26.6.11)(jiti@2.7.0)):
+  vitest@5.1.0(@types/node@26.6.11)(jsdom@31.2.0(@noble/hashes@2.5.1))(msw@2.15.0(@types/node@26.6.11)(typescript@7.0.2))(vite@8.4.2(@types/node@26.6.11)(jiti@2.7.0)):
     dependencies:
       '@types/chai': 5.2.3
       '@vitest/mocker': 5.1.0(msw@2.15.0(@types/node@26.6.11)(typescript@7.0.2))(vite@8.4.2(@types/node@26.6.11)(jiti@2.7.0))
@@ -5200,7 +5201,7 @@ snapshots:
       why-is-node-running: 3.2.1
     optionalDependencies:
       '@types/node': 26.6.11
-      jsdom: 31.2.0(@noble/hashes@2.4.0)
+      jsdom: 31.2.0(@noble/hashes@2.5.1)
     transitivePeerDependencies:
       - msw
 
@@ -5212,9 +5213,9 @@ snapshots:
 
   whatwg-mimetype@5.0.0: {}
 
-  whatwg-url@17.3.2(@noble/hashes@2.4.0):
+  whatwg-url@17.3.2(@noble/hashes@2.5.1):
     dependencies:
-      '@exodus/bytes': 1.16.0(@noble/hashes@2.4.0)
+      '@exodus/bytes': 1.16.0(@noble/hashes@2.5.1)
       tr46: 7.0.0
       webidl-conversions: 8.0.1
     transitivePeerDependencies:
