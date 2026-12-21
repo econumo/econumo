@@ -59,7 +59,7 @@ type Config struct {
 	Analytics                  bool
 	TrialDays                  int      // ECONUMO_TRIAL: length in days of the trial granted to a new self-service registration; 0 (default, also "none"/empty) grants no trial, i.e. permanent full access
 	EmailVerification          bool     // ECONUMO_EMAIL_VERIFICATION: unverified users must confirm an emailed code at login (default false)
-	CurrencyUpdateIntervalDays int      // ECONUMO_CURRENCY_UPDATE_INTERVAL: days between in-process rate refreshes; 1 (default); 0 = off
+	CurrencyUpdateIntervalDays int      // ECONUMO_CURRENCY_DSN interval / ECONUMO_CURRENCY_UPDATE_INTERVAL: days between in-process rate refreshes; 1 (default); 0 = off
 	InactiveUserMonths         int      // ECONUMO_INACTIVE_USER_MONTHS: default 30-day months without activity before a user is marked for deletion; 0 (default) = never
 	UserDeletionDays           int      // ECONUMO_USER_DELETION_DAYS: days from the mark to deleting the user's data; 0 (default) = never automatically
 	InactiveUserExclude        []string // ECONUMO_INACTIVE_USER_EXCLUDE: normalized emails or `*` patterns the inactivity job never marks
@@ -321,18 +321,11 @@ func Load() (Config, error) {
 	}
 	c.EmailVerification = emailVerification
 
-	// In-process rate refresh cadence in DAYS; 0 disables it. Strict
-	// parse (like the rate limits): a negative/typo'd value must fail at boot,
-	// not silently disable the poller.
-	interval, err := getIntStrict("ECONUMO_CURRENCY_UPDATE_INTERVAL", 1)
+	// In-process rate refresh cadence in DAYS; 0 disables it. Strict like the rate limits: a typo
+	// must fail at boot, not silently disable the poller.
+	interval, err := resolveCurrencyInterval(c.OpenExchangeRatesToken, os.Getenv("ECONUMO_CURRENCY_DSN"), os.Getenv("ECONUMO_CURRENCY_UPDATE_INTERVAL"))
 	if err != nil {
 		return Config{}, err
-	}
-	// A refresh cadence beyond a month is a misconfiguration (rates are daily),
-	// so cap it; this also keeps the poller's time.Duration ticker well clear of
-	// overflow.
-	if interval > 31 {
-		return Config{}, fmt.Errorf("ECONUMO_CURRENCY_UPDATE_INTERVAL %d is too large (max 31 days)", interval)
 	}
 	c.CurrencyUpdateIntervalDays = interval
 

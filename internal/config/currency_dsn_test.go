@@ -215,3 +215,94 @@ func TestLoad_CurrencyBaseWhitespace(t *testing.T) {
 		}
 	}
 }
+
+func TestResolveCurrencyInterval(t *testing.T) {
+	cases := []struct {
+		name, token, dsn, env string
+		want                  int
+	}{
+		{name: "neither", want: 1},
+		{name: "no dsn, env", env: "3", want: 3},
+		{name: "env off", env: "0", want: 0},
+		{name: "blank env counts as unset", env: "  ", want: 1},
+		{name: "dsn without interval", dsn: "ecb://", want: 1},
+		{name: "dsn only", dsn: "frankfurter://?interval=7", want: 7},
+		{name: "dsn off", dsn: "ecb://?interval=0", want: 0},
+		{name: "dsn max", dsn: "frankfurter://?base=GBP&interval=31", want: 31},
+		{name: "oer dsn", dsn: "openexchangerates://secretkey@?interval=2", want: 2},
+		{name: "env only next to a dsn", dsn: "ecb://", env: "5", want: 5},
+		{name: "both equal", dsn: "ecb://?interval=3", env: "3", want: 3},
+		{name: "token ignores the dsn interval", token: "tok", dsn: "frankfurter://?interval=9", want: 1},
+		{name: "token keeps the env", token: "tok", dsn: "frankfurter://?interval=9", env: "4", want: 4},
+		{name: "token ignores a bad dsn interval", token: "tok", dsn: "frankfurter://?interval=x", want: 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := resolveCurrencyInterval(tc.token, tc.dsn, tc.env)
+			if err != nil || got != tc.want {
+				t.Fatalf("got %d, %v; want %d", got, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestResolveCurrencyIntervalErrors(t *testing.T) {
+	cases := []struct {
+		name, dsn, env, mention string
+	}{
+		{name: "differ", dsn: "openexchangerates://secretkey@?interval=2", env: "3", mention: "ECONUMO_CURRENCY_UPDATE_INTERVAL"},
+		{name: "not a number", dsn: "openexchangerates://secretkey@?interval=daily"},
+		{name: "negative", dsn: "frankfurter://?interval=-1"},
+		{name: "plus sign", dsn: "frankfurter://?interval=+1"},
+		{name: "fraction", dsn: "frankfurter://?interval=1.5"},
+		{name: "over 31", dsn: "frankfurter://?interval=32"},
+		{name: "empty", dsn: "frankfurter://?interval="},
+		{name: "repeated", dsn: "frankfurter://?interval=1&interval=1"},
+		{name: "bad env", env: "abc", mention: "ECONUMO_CURRENCY_UPDATE_INTERVAL"},
+		{name: "env over 31", env: "32", mention: "ECONUMO_CURRENCY_UPDATE_INTERVAL"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := resolveCurrencyInterval("", tc.dsn, tc.env)
+			if err == nil && tc.dsn != "" {
+				// a malformed interval may be refused by the provider resolution instead
+				_, _, _, _, _, err = resolveCurrencyProvider("", tc.dsn, "", false)
+			}
+			if err == nil {
+				t.Fatal("want error, got nil")
+			}
+			msg := err.Error()
+			if strings.Contains(msg, "secretkey") || (tc.dsn != "" && strings.Contains(msg, tc.dsn)) {
+				t.Errorf("error quotes the DSN: %q", msg)
+			}
+			if tc.mention != "" && !strings.Contains(msg, tc.mention) {
+				t.Errorf("error %q does not name %s", msg, tc.mention)
+			}
+			if tc.name == "differ" && !strings.Contains(msg, "ECONUMO_CURRENCY_DSN") {
+				t.Errorf("error %q does not name ECONUMO_CURRENCY_DSN", msg)
+			}
+		})
+	}
+}
+
+func TestLoad_CurrencyIntervalFromDSN(t *testing.T) {
+	t.Setenv("DATABASE_URL", "sqlite:///tmp/x.sqlite")
+	t.Setenv("OPEN_EXCHANGE_RATES_TOKEN", "")
+	t.Setenv("ECONUMO_CURRENCY_BASE", "")
+	t.Setenv("ECONUMO_CURRENCY_UPDATE_INTERVAL", "")
+	for dsn, want := range map[string]int{"": 1, "ecb://": 1, "ecb://?interval=0": 0, "frankfurter://?interval=7": 7} {
+		t.Setenv("ECONUMO_CURRENCY_DSN", dsn)
+		c, err := Load()
+		if err != nil {
+			t.Fatalf("%q: %v", dsn, err)
+		}
+		if c.CurrencyUpdateIntervalDays != want {
+			t.Errorf("%q: interval = %d, want %d", dsn, c.CurrencyUpdateIntervalDays, want)
+		}
+	}
+	t.Setenv("ECONUMO_CURRENCY_DSN", "frankfurter://?interval=7")
+	t.Setenv("ECONUMO_CURRENCY_UPDATE_INTERVAL", "2")
+	if _, err := Load(); err == nil {
+		t.Fatal("a DSN interval differing from ECONUMO_CURRENCY_UPDATE_INTERVAL booted")
+	}
+}

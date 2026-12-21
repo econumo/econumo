@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"strconv"
 	"strings"
 )
 
@@ -93,8 +94,8 @@ func resolveCurrencyProvider(token, dsn, base string, baseSet bool) (provider, p
 		return "", "", "", "", "", errors.New("ECONUMO_CURRENCY_DSN: malformed query")
 	}
 	for name, values := range q {
-		if name != "base" && name != "insecure" {
-			return "", "", "", "", "", errors.New("ECONUMO_CURRENCY_DSN: unknown query parameter (want base or insecure)")
+		if name != "base" && name != "insecure" && name != "interval" {
+			return "", "", "", "", "", errors.New("ECONUMO_CURRENCY_DSN: unknown query parameter (want base, insecure or interval)")
 		}
 		if len(values) != 1 {
 			return "", "", "", "", "", fmt.Errorf("ECONUMO_CURRENCY_DSN: %s is given more than once", name)
@@ -132,6 +133,64 @@ func resolveCurrencyProvider(token, dsn, base string, baseSet bool) (provider, p
 		host = defaultHost
 	}
 	return provider, scheme + "://" + host, key, resolvedBase, "", nil
+}
+
+// maxCurrencyInterval caps the refresh cadence: rates are daily, so more than a month is a
+// misconfiguration, and the cap keeps the poller's ticker clear of time.Duration overflow.
+const maxCurrencyInterval = 31
+
+// resolveCurrencyInterval resolves the in-process refresh cadence in days from the DSN's interval
+// and ECONUMO_CURRENCY_UPDATE_INTERVAL, the way the base is resolved: either alone wins, both must
+// agree, neither gives 1 (daily). With the legacy token the DSN is not read, so the variable is
+// the only knob. No error quotes the DSN.
+func resolveCurrencyInterval(token, dsn, env string) (int, error) {
+	env = strings.TrimSpace(env)
+	envDays, envSet := 1, env != ""
+	if envSet {
+		n, err := strconv.Atoi(env)
+		if err != nil || n < 0 {
+			return 0, fmt.Errorf("ECONUMO_CURRENCY_UPDATE_INTERVAL %q is not a non-negative integer", env)
+		}
+		if n > maxCurrencyInterval {
+			return 0, fmt.Errorf("ECONUMO_CURRENCY_UPDATE_INTERVAL %d is too large (max %d days)", n, maxCurrencyInterval)
+		}
+		envDays = n
+	}
+	dsn = strings.TrimSpace(dsn)
+	if token != "" || dsn == "" {
+		return envDays, nil
+	}
+	u, err := url.Parse(dsn)
+	if err != nil {
+		return 0, errors.New("ECONUMO_CURRENCY_DSN is not a valid URL")
+	}
+	q, err := url.ParseQuery(u.RawQuery)
+	if err != nil {
+		return 0, errors.New("ECONUMO_CURRENCY_DSN: malformed query")
+	}
+	values, given := q["interval"]
+	if !given {
+		return envDays, nil
+	}
+	if len(values) != 1 {
+		return 0, errors.New("ECONUMO_CURRENCY_DSN: interval is given more than once")
+	}
+	days, ok := intervalDays(values[0])
+	if !ok {
+		return 0, fmt.Errorf("ECONUMO_CURRENCY_DSN: interval must be a whole number of days from 0 to %d", maxCurrencyInterval)
+	}
+	if envSet && days != envDays {
+		return 0, errors.New("ECONUMO_CURRENCY_DSN: interval differs from ECONUMO_CURRENCY_UPDATE_INTERVAL")
+	}
+	return days, nil
+}
+
+func intervalDays(raw string) (int, bool) {
+	if raw == "" || len(raw) > 2 || strings.Trim(raw, "0123456789") != "" {
+		return 0, false
+	}
+	n, _ := strconv.Atoi(raw)
+	return n, n <= maxCurrencyInterval
 }
 
 func validCurrencyBase(code string) bool {

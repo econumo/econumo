@@ -29,7 +29,7 @@ and two rates, every total uses those typed numbers forever.
 | Existing users | Each currency the migration adds is hidden for every user that exists when it runs; they enable more in Settings › Currencies as today. Users created later see all, and onboarding picks theirs as today |
 | Rates | A new setting `ECONUMO_CURRENCY_DSN` picks the provider and carries the base currency. Providers: Frankfurter (default, base USD), the European Central Bank (base EUR), Open Exchange Rates (base USD unless overridden) |
 | Compatibility | When `OPEN_EXCHANGE_RATES_TOKEN` is set, it wins over the DSN: Open Exchange Rates with that token and `ECONUMO_CURRENCY_BASE`, exactly as today |
-| Schedule | Rates update daily by default (`ECONUMO_CURRENCY_UPDATE_INTERVAL` defaults to 1; 0 turns the in-process update off) |
+| Schedule | Rates update daily by default (`ECONUMO_CURRENCY_UPDATE_INTERVAL`, or the DSN's `interval`, defaults to 1; 0 turns the in-process update off) |
 | Desktop | Nothing desktop-specific: it gets the defaults (Frankfurter, USD, daily) |
 | UI | Unchanged: onboarding, Settings and every other screen stay as they are |
 
@@ -121,6 +121,11 @@ Strict parsing like the other DSNs: unknown scheme, a key on `frankfurter://` or
 a missing key on `openexchangerates://`, a malformed base: boot errors. A
 parse error never quotes the DSN (it may hold a key). Hosts are `https`; `?insecure=true`
 allows `http` for a local mirror.
+
+Amendment: every scheme also takes `interval=<days>` (0-31, default 1, 0 = no in-process
+download), resolved against `ECONUMO_CURRENCY_UPDATE_INTERVAL` like the base: either alone
+wins, both must agree (else a boot error naming both), neither gives 1. With
+`OPEN_EXCHANGE_RATES_TOKEN` set the DSN is not parsed, so only the variable counts.
 
 The base must exist as a global currency at boot, as today; after the migration EUR and
 every common base do.

@@ -2872,7 +2872,9 @@ and on tablet/phone only with a hardware keyboard.
       on a 1st that falls on a weekend converts at once. `ecb://?base=USD` or `ECONUMO_CURRENCY_BASE=USD` with
       `ecb://` refuses to boot. Switching an instance that fetched USD rates
       today to `ecb://` downloads EUR rates at boot (within the hour), not a
-      day later.
+      day later. `ECONUMO_CURRENCY_DSN=frankfurter://?interval=0` downloads
+      nothing (no "rates refreshed" line); `?interval=2` next to
+      `ECONUMO_CURRENCY_UPDATE_INTERVAL=3` refuses to boot naming both variables.
 - [ ] Create a custom currency (name, code, symbol, fraction digits, rate);
       it becomes usable for accounts; edit it. Deleting a custom currency an
       account uses is refused ("Currency is in use and cannot be deleted",
