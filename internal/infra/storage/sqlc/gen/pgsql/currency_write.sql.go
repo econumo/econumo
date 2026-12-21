@@ -220,6 +220,25 @@ func (q *Queries) GlobalCurrencyCodeExists(ctx context.Context, code string) (in
 	return count, err
 }
 
+const hasRateOnBaseSince = `-- name: HasRateOnBaseSince :one
+SELECT EXISTS (SELECT 1 FROM currencies_rates WHERE base_currency_id = $1 AND published_at >= $2) AS found
+`
+
+type HasRateOnBaseSinceParams struct {
+	BaseCurrencyID string
+	Since          time.Time
+}
+
+// Whether a rate against the configured base is dated on or after the last
+// fetch's day: the rate updater trusts its fresh mark only then, so a base
+// change fetches at once whatever other base's rows share the date.
+func (q *Queries) HasRateOnBaseSince(ctx context.Context, arg HasRateOnBaseSinceParams) (bool, error) {
+	row := q.db.QueryRowContext(ctx, hasRateOnBaseSince, arg.BaseCurrencyID, arg.Since)
+	var found bool
+	err := row.Scan(&found)
+	return found, err
+}
+
 const hideGlobalCurrencies = `-- name: HideGlobalCurrencies :exec
 INSERT INTO users_hidden_currencies (user_id, currency_id, created_at)
 SELECT $1, c.id, $2

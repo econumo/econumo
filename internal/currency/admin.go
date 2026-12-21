@@ -36,9 +36,9 @@ type WriteModel interface {
 	LastFetchAt(ctx context.Context) (time.Time, bool, error)
 	// MarkFetched records at as the last successful fetch.
 	MarkFetched(ctx context.Context, at time.Time) error
-	// LatestRateBase returns the base currency id of the newest stored rate;
-	// ok=false when no rates exist.
-	LatestRateBase(ctx context.Context) (string, bool, error)
+	// HasRateOnBaseSince reports whether a rate against baseID is dated on or
+	// after since's UTC day.
+	HasRateOnBaseSince(ctx context.Context, baseID string, since time.Time) (bool, error)
 	// UsedCurrencyCodes returns the sorted global currency codes something
 	// converts from or to.
 	UsedCurrencyCodes(ctx context.Context) ([]string, error)
@@ -85,9 +85,9 @@ func (s *WriteService) LastFetchAt(ctx context.Context) (time.Time, bool, error)
 	return s.write.LastFetchAt(ctx)
 }
 
-// LatestRateBase: the base currency id of the newest stored rate; ok=false when none is stored.
-func (s *WriteService) LatestRateBase(ctx context.Context) (string, bool, error) {
-	return s.write.LatestRateBase(ctx)
+// HasRateOnBaseSince: a rate against baseID dated on or after since's UTC day exists.
+func (s *WriteService) HasRateOnBaseSince(ctx context.Context, baseID string, since time.Time) (bool, error) {
+	return s.write.HasRateOnBaseSince(ctx, baseID, since)
 }
 
 // MarkFetched records a fetch that stored at least one rate for today.

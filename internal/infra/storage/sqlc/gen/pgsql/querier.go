@@ -401,6 +401,10 @@ type Querier interface {
 	GetUserView(ctx context.Context, id string) (GetUserViewRow, error)
 	GetVisibleOAuthApp(ctx context.Context, arg GetVisibleOAuthAppParams) (GetVisibleOAuthAppRow, error)
 	GlobalCurrencyCodeExists(ctx context.Context, code string) (int64, error)
+	// Whether a rate against the configured base is dated on or after the last
+	// fetch's day: the rate updater trusts its fresh mark only then, so a base
+	// change fetches at once whatever other base's rows share the date.
+	HasRateOnBaseSince(ctx context.Context, arg HasRateOnBaseSinceParams) (bool, error)
 	// The transaction feature's write rule: an owned live account, or an accepted
 	// admin or user grant on one.
 	HasWritableAccount(ctx context.Context, userID string) (bool, error)

@@ -48,6 +48,7 @@ type writeQuerier interface {
 	GetInstanceSetting(ctx context.Context, db backend.DBTX, key string) (string, error)
 	UpsertInstanceSetting(ctx context.Context, db backend.DBTX, p upsertSettingP) error
 	GetLatestRateBase(ctx context.Context, db backend.DBTX) (string, error)
+	HasRateOnBaseSince(ctx context.Context, db backend.DBTX, baseID string, since time.Time) (bool, error)
 	ListUsedGlobalCurrencyCodes(ctx context.Context, db backend.DBTX) ([]string, error)
 	ListRatedPeriods(ctx context.Context, db backend.DBTX, p ratedPeriodsP) ([]ratedPeriodRow, error)
 	GetEarliestTransactionDate(ctx context.Context, db backend.DBTX) (time.Time, error)
@@ -182,6 +183,12 @@ func (r *WriteRepo) LatestRateBase(ctx context.Context) (string, bool, error) {
 	return id, true, nil
 }
 
+// HasRateOnBaseSince reports whether a rate against baseID is dated on or after since's UTC day.
+func (r *WriteRepo) HasRateOnBaseSince(ctx context.Context, baseID string, since time.Time) (bool, error) {
+	since = since.UTC()
+	return r.q.HasRateOnBaseSince(ctx, r.db(ctx), baseID, time.Date(since.Year(), since.Month(), since.Day(), 0, 0, 0, 0, time.UTC))
+}
+
 // UsedCurrencyCodes returns the global currency codes something converts from
 // or to, sorted.
 func (r *WriteRepo) UsedCurrencyCodes(ctx context.Context) ([]string, error) {
@@ -260,6 +267,11 @@ func (sqliteWriteQuerier) GetLatestRateBase(ctx context.Context, db backend.DBTX
 	return sqlitegen.New(db).GetLatestRateBase(ctx)
 }
 
+func (sqliteWriteQuerier) HasRateOnBaseSince(ctx context.Context, db backend.DBTX, baseID string, since time.Time) (bool, error) {
+	found, err := sqlitegen.New(db).HasRateOnBaseSince(ctx, sqlitegen.HasRateOnBaseSinceParams{BaseCurrencyID: baseID, Since: since.Format(datetime.DateLayout)})
+	return found != 0, err
+}
+
 func (sqliteWriteQuerier) ListUsedGlobalCurrencyCodes(ctx context.Context, db backend.DBTX) ([]string, error) {
 	return sqlitegen.New(db).ListUsedGlobalCurrencyCodes(ctx)
 }
@@ -321,6 +333,10 @@ func (pgsqlWriteQuerier) UpsertInstanceSetting(ctx context.Context, db backend.D
 
 func (pgsqlWriteQuerier) GetLatestRateBase(ctx context.Context, db backend.DBTX) (string, error) {
 	return pgsqlgen.New(db).GetLatestRateBase(ctx)
+}
+
+func (pgsqlWriteQuerier) HasRateOnBaseSince(ctx context.Context, db backend.DBTX, baseID string, since time.Time) (bool, error) {
+	return pgsqlgen.New(db).HasRateOnBaseSince(ctx, pgsqlgen.HasRateOnBaseSinceParams{BaseCurrencyID: baseID, Since: since})
 }
 
 func (pgsqlWriteQuerier) ListUsedGlobalCurrencyCodes(ctx context.Context, db backend.DBTX) ([]string, error) {

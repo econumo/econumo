@@ -20,7 +20,7 @@ type countingLoader struct{ calls int }
 
 func (l *countingLoader) Load(_ context.Context, date time.Time, base string, _ []string) ([]model.RateInput, error) {
 	l.calls++
-	return []model.RateInput{{Code: "EUR", Base: base, Rate: "0.90000000", Date: date}}, nil
+	return []model.RateInput{{Code: "GBP", Base: base, Rate: "0.90000000", Date: date}}, nil
 }
 
 // A provider can publish a date ahead of the server's day (Frankfurter does
@@ -83,5 +83,43 @@ func TestRateUpdater_BaseChangeFetchesDespiteAFreshMark(t *testing.T) {
 	appcurrency.NewRateUpdater(true, 1, model.BaseCurrency{ID: eur, Code: "EUR"}, loader, svc, clk).UpdateOnceForTest(ctx)
 	if loader.calls != 1 {
 		t.Fatalf("load calls = %d, want a fetch for the new base", loader.calls)
+	}
+}
+
+// A same-day base switch leaves both bases' rows on today (a fetch for today is filed under today).
+// Once the new base was fetched, the next tick must skip: re-fetching hourly until midnight would
+// spend a paid request each time.
+func TestRateUpdater_SameDayBaseSwitchFetchesOnce(t *testing.T) {
+	db := dbtest.New(t)
+	f := fixture.New(t, db)
+	var eur string
+	if err := db.Raw.QueryRow(`SELECT id FROM currencies WHERE code = 'EUR' AND user_id IS NULL`).Scan(&eur); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 7, 22, 9, 30, 0, 0, time.UTC)
+	clk := &steppingClock{now: now}
+	svc := appcurrency.NewWriteService(currencyrepo.NewWriteRepo(db.Engine, db.TX), db.TX, clk)
+	ctx := context.Background()
+	// The USD-based fetch of this morning, many rows so a newest-row check would likely see USD.
+	for _, code := range []string{"GBP", "CHF", "JPY", "CAD", "AUD", "EUR"} {
+		var id string
+		if err := db.Raw.QueryRow(db.Rebind(`SELECT id FROM currencies WHERE code = ? AND user_id IS NULL`), code).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		f.Rate(fixture.Rate{CurrencyID: id, PublishedAt: "2026-07-22"})
+	}
+	if err := svc.MarkFetched(ctx, now.Add(-2*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	loader := &countingLoader{}
+	u := appcurrency.NewRateUpdater(true, 1, model.BaseCurrency{ID: eur, Code: "EUR"}, loader, svc, clk)
+	u.UpdateOnceForTest(ctx)
+	if loader.calls != 1 {
+		t.Fatalf("load calls = %d, want a fetch for the new base", loader.calls)
+	}
+	clk.now = now.Add(time.Hour)
+	u.UpdateOnceForTest(ctx)
+	if loader.calls != 1 {
+		t.Fatalf("load calls = %d an hour later, want the new base's fetch to count", loader.calls)
 	}
 }

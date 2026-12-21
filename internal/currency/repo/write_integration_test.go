@@ -105,3 +105,38 @@ func TestWriteRepo_UpsertedRateIsUsedByRateProvider(t *testing.T) {
 		t.Fatalf("XTS average rate = %q, want 11; rates=%+v", got, rates)
 	}
 }
+
+func TestWriteRepo_HasRateOnBaseSince(t *testing.T) {
+	db := dbtest.New(t)
+	f := fixture.New(t, db)
+	w := currencyrepo.NewWriteRepo(db.Engine, db.TX)
+	ctx := context.Background()
+	var eur, gbp string
+	if err := db.Raw.QueryRow(`SELECT id FROM currencies WHERE code = 'EUR' AND user_id IS NULL`).Scan(&eur); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Raw.QueryRow(`SELECT id FROM currencies WHERE code = 'GBP' AND user_id IS NULL`).Scan(&gbp); err != nil {
+		t.Fatal(err)
+	}
+	f.Rate(fixture.Rate{CurrencyID: eur, PublishedAt: "2026-07-22"})
+	f.Rate(fixture.Rate{CurrencyID: gbp, BaseCurrencyID: eur, PublishedAt: "2026-07-21"})
+	tokyo := time.FixedZone("UTC+9", 9*3600)
+	cases := []struct {
+		base  string
+		since time.Time
+		want  bool
+	}{
+		{fixture.USD, time.Date(2026, 7, 22, 23, 0, 0, 0, time.UTC), true},
+		{fixture.USD, time.Date(2026, 7, 23, 8, 0, 0, 0, tokyo), true}, // still the 22nd in UTC
+		{fixture.USD, time.Date(2026, 7, 23, 0, 0, 0, 0, time.UTC), false},
+		{eur, time.Date(2026, 7, 21, 9, 0, 0, 0, time.UTC), true},
+		{eur, time.Date(2026, 7, 22, 9, 0, 0, 0, time.UTC), false},
+		{gbp, time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC), false},
+	}
+	for _, tc := range cases {
+		got, err := w.HasRateOnBaseSince(ctx, tc.base, tc.since)
+		if err != nil || got != tc.want {
+			t.Errorf("HasRateOnBaseSince(%s, %v) = %v, %v; want %v", tc.base, tc.since, got, err, tc.want)
+		}
+	}
+}

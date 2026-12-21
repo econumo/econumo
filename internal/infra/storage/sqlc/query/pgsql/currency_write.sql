@@ -44,6 +44,12 @@ INSERT INTO instance_settings (key, value, updated_at) VALUES ($1, $2, $3) ON CO
 -- ECONUMO_CURRENCY_BASE no longer matches what the rates were written against.
 SELECT base_currency_id FROM currencies_rates ORDER BY published_at DESC LIMIT 1;
 
+-- name: HasRateOnBaseSince :one
+-- Whether a rate against the configured base is dated on or after the last
+-- fetch's day: the rate updater trusts its fresh mark only then, so a base
+-- change fetches at once whatever other base's rows share the date.
+SELECT EXISTS (SELECT 1 FROM currencies_rates WHERE base_currency_id = sqlc.arg(base_currency_id) AND published_at >= sqlc.arg(since)) AS found;
+
 -- name: ListUsedGlobalCurrencyCodes :many
 -- Global currencies something converts from or to: an account (deleted ones
 -- too, their history still counts), a budget, a budget element, or a user's

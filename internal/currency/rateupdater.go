@@ -21,7 +21,7 @@ type RateLoader interface {
 type rateStore interface {
 	LastFetchAt(ctx context.Context) (time.Time, bool, error)
 	MarkFetched(ctx context.Context, at time.Time) error
-	LatestRateBase(ctx context.Context) (string, bool, error)
+	HasRateOnBaseSince(ctx context.Context, baseID string, since time.Time) (bool, error)
 	AvailableCodes(ctx context.Context) ([]string, error)
 	UpdateRates(ctx context.Context, rates []model.RateInput) (int, error)
 }
@@ -96,7 +96,7 @@ func (u *RateUpdater) updateOnce(ctx context.Context) {
 	if last, ok, err := u.svc.LastFetchAt(ctx); err != nil {
 		slog.Warn("rate updater: last-fetch check failed", "err", err)
 		// A transient read error must not wedge the schedule.
-	} else if ok && !last.After(now) && now.Sub(last) < u.interval && u.ratesOnBase(ctx) {
+	} else if ok && !last.After(now) && now.Sub(last) < u.interval && u.ratesOnBase(ctx, last) {
 		// A record ahead of now (written under a wrong clock, common on a
 		// desktop) counts as stale, or every tick would skip until the clock
 		// passed it.
@@ -138,17 +138,18 @@ func (u *RateUpdater) updateOnce(ctx context.Context) {
 	slog.Info("rate updater: rates refreshed", "loaded", len(rates), "updated", n)
 }
 
-// ratesOnBase reports whether the newest stored rate is against the configured base. After the
-// operator changes the base (ecb://, ECONUMO_CURRENCY_BASE), or with no rate stored at all, a fresh
-// mark would leave every conversion 1:1 until it aged out, so the updater fetches anyway. A read
-// error counts as on the base: the mark decides, as before.
-func (u *RateUpdater) ratesOnBase(ctx context.Context) bool {
-	id, ok, err := u.svc.LatestRateBase(ctx)
+// ratesOnBase reports whether a rate against the configured base is dated on or after the fresh
+// mark's day. After the operator changes the base (ecb://, ECONUMO_CURRENCY_BASE), or with no rate
+// stored, a fresh mark would leave every conversion 1:1 until it aged out, so the updater fetches
+// anyway. The check is by the configured base, not the newest row's: after a same-day switch both
+// bases' rows share today's date. A read error counts as on the base: the mark decides, as before.
+func (u *RateUpdater) ratesOnBase(ctx context.Context, last time.Time) bool {
+	ok, err := u.svc.HasRateOnBaseSince(ctx, u.base.ID, last)
 	if err != nil {
-		slog.Warn("rate updater: latest-rate-base check failed", "err", err)
+		slog.Warn("rate updater: base rate check failed", "err", err)
 		return true
 	}
-	return ok && id == u.base.ID
+	return ok
 }
 
 // FileUnderToday dates every row of a fetch for today with today's UTC date. Providers date rows by

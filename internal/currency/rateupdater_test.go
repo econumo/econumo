@@ -58,14 +58,11 @@ type fakeStore struct {
 
 const testBaseID = "base-usd"
 
-func (s *fakeStore) LatestRateBase(context.Context) (string, bool, error) {
+func (s *fakeStore) HasRateOnBaseSince(_ context.Context, baseID string, _ time.Time) (bool, error) {
 	if s.noRates {
-		return "", false, nil
+		return false, nil
 	}
-	if s.rateBase == "" {
-		return testBaseID, true, nil
-	}
-	return s.rateBase, true, nil
+	return s.rateBase == "" && baseID == testBaseID || s.rateBase == baseID, nil
 }
 
 func (s *fakeStore) LastFetchAt(context.Context) (time.Time, bool, error) {
