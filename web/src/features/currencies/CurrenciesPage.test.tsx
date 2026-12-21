@@ -307,6 +307,62 @@ it('enabled globals sort above disabled ones, code order kept within each half; 
   ])
 })
 
+it('the base currency leads the globals section, ahead of enabled currencies earlier in code order', async () => {
+  const fixtureAud = { ...fixtureGbp, id: 'cur-aud', code: 'AUD', name: 'Australian Dollar', isHidden: 0 }
+  server.use(
+    ...coreHandlers({
+      currencies: [fixtureAud, fixtureEur, fixtureGbp, fixtureUsd],
+      rates: [
+        { currencyId: 'cur-eur', baseCurrencyId: 'cur-eur', rate: '1', updatedAt: '2026-07-01 00:00:00' },
+        { currencyId: 'cur-usd', baseCurrencyId: 'cur-eur', rate: '1.1', updatedAt: '2026-07-01 00:00:00' },
+      ],
+    }),
+  )
+  renderPage()
+  await screen.findByRole('switch', { name: 'enable Euro' })
+  const names = screen.getAllByRole('switch').map((sw) => sw.getAttribute('aria-label'))
+  expect(names).toEqual(['enable Euro', 'enable Australian Dollar', 'enable US Dollar', 'enable Pound'])
+})
+
+it('every global but the base shows its current rate; a currency without a rate shows none', async () => {
+  const fixtureJpy = { ...fixtureGbp, id: 'cur-jpy', code: 'JPY', name: 'Yen', isHidden: 1 }
+  const fixtureIdr = { ...fixtureGbp, id: 'cur-idr', code: 'IDR', name: 'Rupiah', isHidden: 1 }
+  server.use(
+    ...coreHandlers({
+      currencies: [fixtureUsd, fixtureEur, fixtureGbp, fixtureJpy, fixtureIdr],
+      rates: [
+        { currencyId: 'cur-usd', baseCurrencyId: 'cur-idr', rate: '0.00006130', updatedAt: '2026-07-01 00:00:00' },
+        { currencyId: 'cur-eur', baseCurrencyId: 'cur-idr', rate: '0.00005612', updatedAt: '2026-07-01 00:00:00' },
+        { currencyId: 'cur-jpy', baseCurrencyId: 'cur-idr', rate: '0.00942857', updatedAt: '2026-07-01 00:00:00' },
+        { currencyId: 'cur-idr', baseCurrencyId: 'cur-idr', rate: '1', updatedAt: '2026-07-01 00:00:00' },
+      ],
+    }),
+  )
+  renderPage()
+  // a rate below 1 keeps 4 significant digits, trailing zeros dropped
+  expect(await screen.findByText('IDR 1 = USD 0.0000613')).toBeInTheDocument()
+  expect(screen.getByText('IDR 1 = EUR 0.00005612')).toBeInTheDocument()
+  expect(screen.getByText('IDR 1 = JPY 0.009429')).toBeInTheDocument()
+  expect(screen.queryByText(/= IDR/)).toBeNull()
+  expect(screen.queryByText(/= GBP/)).toBeNull()
+})
+
+it('a provider rate above 1 is shown with 4 decimals', async () => {
+  server.use(
+    ...coreHandlers({
+      currencies: [fixtureUsd, fixtureEur, fixtureGbp],
+      rates: [
+        { currencyId: 'cur-usd', baseCurrencyId: 'cur-usd', rate: '1', updatedAt: '2026-07-01 00:00:00' },
+        { currencyId: 'cur-eur', baseCurrencyId: 'cur-usd', rate: '0.9', updatedAt: '2026-07-01 00:00:00' },
+        { currencyId: 'cur-gbp', baseCurrencyId: 'cur-usd', rate: '1234.56789012', updatedAt: '2026-07-01 00:00:00' },
+      ],
+    }),
+  )
+  renderPage()
+  expect(await screen.findByText('USD 1 = GBP 1,234.5679')).toBeInTheDocument()
+  expect(screen.getByText('USD 1 = EUR 0.9')).toBeInTheDocument()
+})
+
 it('the rate is required: an empty rate blocks submit with a validation message', async () => {
   let called = false
   server.use(

@@ -7,6 +7,7 @@ import { ClassificationList, type RowSwitchState } from '@/features/classificati
 import { useUserData, userCurrencyId } from '@/features/user/queries'
 import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
 import { codeCurrency } from '@/lib/money'
+import { normalize } from '@/lib/decimal'
 import { ratesProvider, type RatesProvider } from '@/lib/config'
 import { CurrencyDialog } from './CurrencyDialog'
 import {
@@ -27,9 +28,20 @@ import {
 type CurrencyRow = CurrencyListItemDto & { position: number; isArchived: 0 }
 
 // The globals list is the whole ISO table, so the few a user actually enabled
-// would otherwise be scattered through the alphabet: float them to the top of
-// their section, server code order preserved inside each half.
-const enabledFirst = (a: CurrencyListItemDto, b: CurrencyListItemDto) => a.isHidden - b.isHidden
+// would otherwise be scattered through the alphabet: the base currency leads,
+// then the enabled ones, server code order preserved inside each group.
+const baseThenEnabled = (baseId: string | undefined) => (a: CurrencyListItemDto, b: CurrencyListItemDto) =>
+  Number(b.id === baseId) - Number(a.id === baseId) || a.isHidden - b.isHidden
+
+// A custom rate is shown with exactly the digits the user typed. A provider rate
+// carries up to 8 decimals: 4 are enough to read it, and a rate below 1 keeps 4
+// significant digits (0.0000613 stays whole rather than becoming 0.0001).
+function rateDecimals(rate: string, scope: CurrencyListItemDto['scope']): number {
+  const [int, frac = ''] = normalize(rate).split('.')
+  if (scope !== 'global') return frac.length
+  const leadingZeros = int === '0' ? (frac.match(/^0*/)?.[0].length ?? 0) : 0
+  return Math.min(frac.length, leadingZeros + 4)
+}
 
 // Proper nouns, never translated. The ECB's terms ask that its reproduced
 // rates cite it as the source.
@@ -63,10 +75,12 @@ export function CurrenciesPage() {
 
   // Own customs are not sorted by isHidden: they have no enable/disable switch,
   // so the flag would reorder them by something the user cannot see.
-  const own = currencies?.filter((c) => c.scope === 'own' && c.isDeleted === 0) ?? []
-  const globals = currencies?.filter((c) => c.scope === 'global' && c.isDeleted === 0).sort(enabledFirst) ?? []
-  const items: CurrencyRow[] = [...own, ...globals].map((c, i) => ({ ...c, position: i, isArchived: 0 as const }))
+  // Rates are stored per base, so any rate row names the instance base. With no
+  // rates loaded at all the base is unknown and the list keeps its plain order.
   const baseId = rates?.[0]?.baseCurrencyId
+  const own = currencies?.filter((c) => c.scope === 'own' && c.isDeleted === 0) ?? []
+  const globals = currencies?.filter((c) => c.scope === 'global' && c.isDeleted === 0).sort(baseThenEnabled(baseId)) ?? []
+  const items: CurrencyRow[] = [...own, ...globals].map((c, i) => ({ ...c, position: i, isArchived: 0 as const }))
   const profileId = userCurrencyId(user)
   const rateFor = (id: string) => rates?.find((r) => r.currencyId === id)
   const baseCurrency = currencies?.find((c) => c.id === baseId)
@@ -142,7 +156,9 @@ export function CurrenciesPage() {
           { label: t('classifications.currencies.pages.settings.global_currencies'), match: (c) => c.scope === 'global', action: bulkAction },
         ]}
         meta={(c) => {
-          const rate = c.scope === 'own' ? rateFor(c.id) : undefined
+          // The base has no rate of its own to show; a currency the rates
+          // provider does not cover has no row and so no caption, never 1:1.
+          const rate = c.id === baseId ? undefined : rateFor(c.id)
           return (
             <>
               <span className="truncate text-xs text-muted-foreground">{c.scope === 'own' ? `${c.code} · ${c.symbol}` : c.code}</span>
@@ -150,8 +166,7 @@ export function CurrenciesPage() {
                 <span className="truncate text-xs text-muted-foreground">
                   {t('classifications.currencies.pages.settings.rate_caption', {
                     base: money.exact('1', baseCurrency ? codeCurrency(baseCurrency.code) : null, { decimals: 0 }),
-                    // a rate is shown with exactly the digits stored for it
-                    rate: money.exact(rate.rate, codeCurrency(c.code), { decimals: rate.rate.split('.')[1]?.length ?? 0 }),
+                    rate: money.exact(rate.rate, codeCurrency(c.code), { decimals: rateDecimals(rate.rate, c.scope) }),
                   })}
                 </span>
               ) : null}

@@ -2855,6 +2855,14 @@ and on tablet/phone only with a hardware keyboard.
       base is a currency that was added switched off for existing users
       (e.g. `ECONUMO_CURRENCY_DSN=ecb://` on an upgraded database: EUR shows
       on and locked).
+- [ ] Order and rates: "Econumo currencies" starts with the base currency (also
+      when another code comes first alphabetically, e.g. AUD before a EUR base),
+      then the enabled currencies, then the disabled ones, each group in code
+      order. Every currency except the base shows its current rate under its
+      code, e.g. "EUR 1 = USD 1.0836" (a provider rate to 4 decimals, a rate
+      below 1 to 4 significant digits); a currency the rates provider does not
+      cover shows no rate line, and the base shows none. A custom currency
+      under "My currencies" shows its fixed rate with the digits typed.
 - [ ] Rates source: under the info box a muted line reads "Exchange rates:
       Frankfurter" on a server without `OPEN_EXCHANGE_RATES_TOKEN` and
       `ECONUMO_CURRENCY_DSN`, "Exchange rates: European Central Bank" with
