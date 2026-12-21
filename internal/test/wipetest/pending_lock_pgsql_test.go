@@ -90,6 +90,14 @@ func (a sqlAccounts) AccountCurrencyCode(ctx context.Context, id vo.Id) (string,
 	return code, err
 }
 
+func (a sqlAccounts) AccountCurrencyID(ctx context.Context, id vo.Id) (vo.Id, error) {
+	var currencyID string
+	if err := a.one(ctx, `SELECT currency_id FROM accounts WHERE id = $1`, &currencyID, id.String()); err != nil {
+		return vo.Id{}, err
+	}
+	return vo.ParseId(currencyID)
+}
+
 func (a sqlAccounts) AccountListForUser(context.Context, vo.Id) ([]model.AccountResult, error) {
 	return nil, nil
 }

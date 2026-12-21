@@ -396,9 +396,14 @@ func TestImportsCurrencyConverter_AccountCurrencyIDNotCode(t *testing.T) {
 	lookup := currencyrepo.New("sqlite", db.TX)
 	rateProvider := currencyrepo.NewRateProvider("sqlite", db.TX, lookup, fixture.USD)
 	c := NewImportsCurrencyConverter(lookup, rateProvider, appcurrency.NewConvertor(rateProvider))
+	accounts := NewImportsAccountReader(stubAccounts{currency: vo.MustParseId(globalEUR)}, nil, lookup)
+	to, err := accounts.AccountCurrencyID(ctx, vo.NewId())
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	at := time.Date(2026, 8, 20, 10, 0, 0, 0, time.UTC)
-	got, ok, err := c.Convert(ctx, vo.MustParseId(uid), "USD", vo.MustParseId(globalEUR), "100", at)
+	got, ok, err := c.Convert(ctx, vo.MustParseId(uid), "USD", to, "100", at)
 	if err != nil || !ok {
 		t.Fatalf("USD->EUR must convert: ok=%v err=%v", ok, err)
 	}

@@ -1889,9 +1889,9 @@ items marked so, once with `ECONUMO_IMPORT_SIMPLEFIN=false`.
       day's rate (a tap with no stored rate stays queued), and the provenance
       line keeps the original "… USD" amount. With a custom EUR (typed rate)
       next to the global EUR, a USD tap onto an account in the global EUR
-      converts at the global EUR's rate, not the custom one's. An ignored card's Map maps it;
-      a mapped card's "Unmap" (confirmation) returns the card to "Needs
-      mapping" and new taps queue again.
+      converts at the global EUR's rate, not the custom one's. An ignored
+      card's Map maps it; a mapped card's "Unmap" (confirmation) returns the
+      card to "Needs mapping" and new taps queue again.
 - [ ] Remap 📱: a mapped card's "Remap" opens the picker preselected on its
       current account with Map disabled until another account is picked; after
       Map the row shows the new account, the next tap lands there, already
