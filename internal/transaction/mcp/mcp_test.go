@@ -58,7 +58,7 @@ func newTransactionService(t *testing.T, db *dbtest.DB) *apptransaction.Service 
 	labelRepo := labelrepo.NewRepo(db.Engine, txm)
 	labelSvc := applabel.NewService(labelRepo, txm, clock.New(), labelrepo.NewReadRepo(db.Engine, txm), accessResolver)
 	txImport := transactionrepo.NewImportLookup(
-		server.NewTransactionImportAccounts(accSvc, accountrepo.NewRepo(db.Engine, txm), accountrepo.NewFolderRepo(db.Engine, txm), fixture.USD),
+		server.NewTransactionImportAccounts(accSvc, accountrepo.NewRepo(db.Engine, txm), accountrepo.NewFolderRepo(db.Engine, txm), curLookup, "USD"),
 		accessResolver,
 		server.NewTransactionImportCategories(catSvc, catRepo),
 		server.NewTransactionImportPayees(pySvc, pyRepo),

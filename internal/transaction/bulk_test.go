@@ -60,7 +60,7 @@ func newWriteServiceWithRepo(t *testing.T, db *dbtest.DB, wrap func(apptransacti
 	catSvc := appcategory.NewService(catRepo, txm, clock.New(), categoryrepo.NewReadRepo(db.Engine, txm), accessResolver, wiring.BudgetMerger(db.Engine, txm, clock.New()))
 	tgSvc := apptag.NewService(tgRepo, txm, clock.New(), tagrepo.NewReadRepo(db.Engine, txm), accessResolver, wiring.BudgetMerger(db.Engine, txm, clock.New()))
 	pySvc := apppayee.NewService(pyRepo, txm, clock.New(), payeerepo.NewReadRepo(db.Engine, txm), accessResolver)
-	txImportAccounts := server.NewTransactionImportAccounts(accSvc, accountrepo.NewRepo(db.Engine, txm), accountrepo.NewFolderRepo(db.Engine, txm), fixture.USD)
+	txImportAccounts := server.NewTransactionImportAccounts(accSvc, accountrepo.NewRepo(db.Engine, txm), accountrepo.NewFolderRepo(db.Engine, txm), curLookup, "USD")
 	txImportCategories := server.NewTransactionImportCategories(catSvc, catRepo)
 	txImportTags := server.NewTransactionImportTags(tgSvc, tgRepo)
 	txImportPayees := server.NewTransactionImportPayees(pySvc, pyRepo)
