@@ -178,6 +178,10 @@ touching `last_fetch_at`. Without a stored
 `last_fetch_at` (an upgraded instance) it fetches once at start. A failure is logged at
 WARN, as today.
 
+Amendment: a fetch for today (the updater, and `currency:update-rates` for today's UTC date)
+stores every row under today's date, not the publication dates the loaders return, as the Open
+Exchange Rates `latest` request did; history loads keep the provider's dates.
+
 The first fetch on a new database stores today's rates; months before that convert at the
 first stored rates. `currency:backfill-rates` fills history from whichever provider is
 configured; with ECB, weekends and holidays have no fix of their own, so its day-level gap

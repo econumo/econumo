@@ -7,10 +7,12 @@ package repo
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -37,7 +39,7 @@ type Loader struct {
 func NewLoader(token string, now func() time.Time) *Loader {
 	return &Loader{
 		token:   token,
-		client:  &http.Client{Timeout: 30 * time.Second},
+		client:  newLoaderClient(),
 		now:     now,
 		baseURL: apiBaseURL,
 	}
@@ -87,7 +89,7 @@ func (l *Loader) Load(ctx context.Context, date time.Time, base string, symbols 
 	// quote the URL, the transport's text or the provider's body.
 	body, err := getCapped(ctx, l.client, endpoint+"?"+q.Encode(), maxRateBody, "open exchange rates", l.token)
 	if err != nil {
-		return nil, err
+		return nil, oxrError(err)
 	}
 
 	var data apiResponse
@@ -110,4 +112,31 @@ func (l *Loader) Load(ctx context.Context, date time.Time, base string, symbols 
 		})
 	}
 	return out, nil
+}
+
+// oxrErrorID is the shape of an Open Exchange Rates error identifier (invalid_app_id, not_allowed).
+var oxrErrorID = regexp.MustCompile(`^[a-z_]{1,40}$`)
+
+// oxrError adds the provider's error identifier to a non-200 answer. Only an identifier is taken:
+// the body's description, or any other text, can quote the App ID.
+func oxrError(err error) error {
+	var se *statusError
+	if !errors.As(err, &se) {
+		return err
+	}
+	var body struct {
+		Message string `json:"message"`
+	}
+	id := ""
+	if json.Unmarshal(se.body, &body) == nil && oxrErrorID.MatchString(body.Message) {
+		id = body.Message
+	}
+	msg := fmt.Sprintf("open exchange rates request failed (%d)", se.status)
+	if id != "" {
+		msg = fmt.Sprintf("open exchange rates request failed (%d: %s)", se.status, id)
+	}
+	if id == "invalid_app_id" || id == "missing_app_id" || (id == "" && se.status == http.StatusUnauthorized) {
+		msg += ": check the App ID"
+	}
+	return errors.New(msg)
 }

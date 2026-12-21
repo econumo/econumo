@@ -50,6 +50,7 @@ type fakeStore struct {
 	updateCalls int
 	updateErr   error
 	storeNone   bool
+	stored      []model.RateInput
 }
 
 func (s *fakeStore) LastFetchAt(context.Context) (time.Time, bool, error) {
@@ -76,6 +77,7 @@ func (s *fakeStore) UpdateRates(_ context.Context, rates []model.RateInput) (int
 		return 0, nil
 	}
 	s.updated = len(rates)
+	s.stored = append(s.stored, rates...)
 	return len(rates), nil
 }
 
@@ -287,5 +289,26 @@ func TestRateUpdater_DefaultTickIsHourly(t *testing.T) {
 	u := newTestUpdater(1, &fakeLoader{}, &fakeStore{}, today)
 	if u.tick != time.Hour {
 		t.Errorf("tick = %v, want 1h", u.tick)
+	}
+}
+
+// Providers file a fetch under their publication date (the ECB's Friday fix on a Saturday,
+// Frankfurter's per-currency dates); a fetch for today stores every row under today, so a month
+// starting on a weekend has its own rate.
+func TestRateUpdater_StoresTodaysFetchUnderToday(t *testing.T) {
+	friday := time.Date(2026, 7, 17, 0, 0, 0, 0, time.UTC)
+	loader := &fakeLoader{rates: []model.RateInput{
+		{Code: "EUR", Base: "USD", Rate: "0.9", Date: friday},
+		{Code: "GBP", Base: "USD", Rate: "0.8", Date: friday.AddDate(0, 0, -1)},
+	}}
+	store := &fakeStore{codes: []string{"EUR", "GBP"}}
+	newTestUpdater(1, loader, store, today).updateOnce(context.Background())
+	if len(store.stored) != 2 {
+		t.Fatalf("stored = %+v, want two rows", store.stored)
+	}
+	for _, r := range store.stored {
+		if r.Date.Format(time.DateTime) != "2026-07-22 00:00:00" {
+			t.Errorf("%s stored under %s, want today 2026-07-22", r.Code, r.Date.Format(time.DateTime))
+		}
 	}
 }

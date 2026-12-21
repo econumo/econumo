@@ -118,6 +118,7 @@ func (u *RateUpdater) updateOnce(ctx context.Context) {
 		return
 	}
 	u.failing.Store(false)
+	FileUnderToday(rates, now)
 	n, err := u.svc.UpdateRates(ctx, rates)
 	if err != nil {
 		slog.Warn("rate updater: update failed", "err", err)
@@ -134,4 +135,16 @@ func (u *RateUpdater) updateOnce(ctx context.Context) {
 		return
 	}
 	slog.Info("rate updater: rates refreshed", "loaded", len(rates), "updated", n)
+}
+
+// FileUnderToday dates every row of a fetch for today with today's UTC date. Providers date rows by
+// their publication (the ECB's Friday fix on a Saturday, Frankfurter per currency), and a fetch
+// kept under those dates leaves a month that starts on a weekend without a rate of its own, which
+// conversion and the import guard need. The rates in force today are today's rates.
+func FileUnderToday(rates []model.RateInput, now time.Time) {
+	now = now.UTC()
+	day := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	for i := range rates {
+		rates[i].Date = day
+	}
 }

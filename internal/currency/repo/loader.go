@@ -49,7 +49,43 @@ func NewRateLoader(provider, baseURL, key string, now func() time.Time) (currenc
 	}
 }
 
-func newLoaderClient() *http.Client { return &http.Client{Timeout: loaderTimeout} }
+func newLoaderClient() *http.Client {
+	return &http.Client{Timeout: loaderTimeout, CheckRedirect: checkRedirect}
+}
+
+const maxRedirects = 3
+
+var errRedirectRefused = errors.New("redirect refused")
+
+// checkRedirect keeps a provider's redirect on the configured host, so a compromised provider or
+// mirror cannot bounce the request to a loopback or cloud metadata address, and never downgrades
+// https to http (plain http is reachable only when the configured URL was http, ?insecure=true).
+// The error is static: it must not quote the target, which may carry the key.
+func checkRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) > maxRedirects {
+		return errRedirectRefused
+	}
+	first := via[0].URL
+	switch {
+	case req.URL.Host != first.Host:
+		return errRedirectRefused
+	case req.URL.Scheme != "https" && (req.URL.Scheme != "http" || first.Scheme != "http"):
+		return errRedirectRefused
+	}
+	return nil
+}
+
+// statusError is a non-200 answer. Its text is static; body is kept for a loader that can pick a
+// safe identifier out of it, and is never printed.
+type statusError struct {
+	provider string
+	status   int
+	body     []byte
+}
+
+func (e *statusError) Error() string {
+	return fmt.Sprintf("%s request failed (%d)", e.provider, e.status)
+}
 
 // getCapped fetches url and returns its body, or an error when the status is
 // not 200 or the body exceeds limit. Errors never carry the URL, the response
@@ -66,10 +102,8 @@ func getCapped(ctx context.Context, client *http.Client, rawURL string, limit in
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		if secret != "" && (resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden) {
-			return nil, fmt.Errorf("%s request failed (%d): check the App ID", provider, resp.StatusCode)
-		}
-		return nil, fmt.Errorf("%s request failed (%d)", provider, resp.StatusCode)
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, limit))
+		return nil, &statusError{provider: provider, status: resp.StatusCode, body: body}
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	if err != nil {

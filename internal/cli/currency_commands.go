@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	appcurrency "github.com/econumo/econumo/internal/currency"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/datetime"
 )
@@ -42,14 +43,19 @@ func currencyCommands() []command {
 				if err != nil {
 					return err
 				}
+				forToday := date.UTC().Format(datetime.DateLayout) == now.UTC().Format(datetime.DateLayout)
+				// A past date is history and keeps the provider's dates.
+				if forToday {
+					appcurrency.FileUnderToday(rates, now)
+				}
 				n, err := c.currency.UpdateRates(ctx, rates)
 				if err != nil {
 					return err
 				}
 				fmt.Printf("Loaded %d rate(s); updated %d\n", len(rates), n)
 				// Only today's rates count as a fetch for the in-process updater;
-				// a past date is history and leaves its schedule alone.
-				if n > 0 && date.UTC().Format(datetime.DateLayout) == now.UTC().Format(datetime.DateLayout) {
+				// a past date leaves its schedule alone.
+				if n > 0 && forToday {
 					if err := c.currency.MarkFetched(ctx, now); err != nil {
 						return err
 					}

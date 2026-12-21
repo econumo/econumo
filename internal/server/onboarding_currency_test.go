@@ -261,3 +261,17 @@ func TestSaveAccounts_ShowsAHiddenCurrencyAgain(t *testing.T) {
 		}
 	}
 }
+
+// A user holding a custom EUR next to the global one who picks the global as the main currency
+// keeps the global: the code alone would resolve to the custom.
+func TestSaveAccounts_MainCurrencyStaysThePickedOneOfTwoWithACode(t *testing.T) {
+	e := newOnbEnv(t, stepNow)
+	e.f.Currency(fixture.Currency{Code: "EUR", Symbol: "e", UserID: e.user, Rate: "1.00000000"})
+	status, data := e.post("/api/v1/onboarding/save-accounts", accountsBody(e.eur, nil, [4]string{"a", "Wallet", "", fixture.USD}))
+	if status != 200 {
+		t.Fatalf("status %d: %v", status, data)
+	}
+	if got := e.str(`SELECT value FROM users_options WHERE user_id = ? AND name = 'currency'`, e.user); got != e.eur {
+		t.Fatalf("profile currency = %s, want the picked global EUR %s", got, e.eur)
+	}
+}

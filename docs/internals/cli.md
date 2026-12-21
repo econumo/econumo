@@ -23,7 +23,9 @@ Rates: `currency:update-rates [YYYY-MM-DD]` loads one date's rates from the conf
 (`ECONUMO_CURRENCY_DSN`, or `OPEN_EXCHANGE_RATES_TOKEN`, see `configuration.md`) against
 `ECONUMO_CURRENCY_BASE`; only a run for today's UTC date that stored a rate records
 `rates.last_fetch_at`, so the in-process updater skips that day, while a past date is history
-and leaves the schedule alone. `currency:show-rate-gaps [start] [end] [--daily]` lists the months
+and leaves the schedule alone. A fetch for today (that run, and the in-process updater's) stores
+every row under today's date, whatever date the provider gave it, so a month starting on a
+weekend has a rate of its own; a past date and the backfill keep the provider's dates. `currency:show-rate-gaps [start] [end] [--daily]` lists the months
 (or days) a currency in use has no rate; `currency:backfill-rates <start> [end] [--daily]` loads
 those from the configured provider and never touches `rates.last_fetch_at`. A day without a fix
 of its own (with the ECB: weekends and TARGET holidays) keeps the latest earlier fix under that

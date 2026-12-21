@@ -5,6 +5,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -168,5 +169,81 @@ func TestNewRateLoader_UnsupportedProviderNamed(t *testing.T) {
 	_, err := NewRateLoader("nope", "https://example.test", "", fixedNow(day(2026, 12, 20)))
 	if err == nil || err.Error() != `unsupported currency rates provider "nope"` {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+// A provider or mirror that answers with a redirect must not bounce the loader to another host
+// (127.0.0.1, a cloud metadata address) or down from https to http.
+func TestLoaderClient_Redirects(t *testing.T) {
+	ctx := context.Background()
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("secret")) }))
+	defer other.Close()
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/elsewhere":
+			http.Redirect(w, r, other.URL+"/x", http.StatusFound)
+		case "/moved":
+			http.Redirect(w, r, "/final", http.StatusMovedPermanently)
+		case "/final":
+			_, _ = w.Write([]byte("ok"))
+		case "/loop":
+			http.Redirect(w, r, srv.URL+"/loop", http.StatusFound)
+		}
+	}))
+	defer srv.Close()
+	client := newLoaderClient()
+
+	body, err := getCapped(ctx, client, srv.URL+"/moved", 100, "test", "")
+	if err != nil || string(body) != "ok" {
+		t.Fatalf("same-host redirect: body %q, err %v; want it followed", body, err)
+	}
+	for _, path := range []string{"/elsewhere", "/loop"} {
+		body, err := getCapped(ctx, client, srv.URL+path, 100, "test", "")
+		if err == nil || string(body) == "secret" {
+			t.Errorf("%s: body %q, err %v; want the redirect refused", path, body, err)
+		} else if strings.Contains(err.Error(), other.URL) || strings.Contains(err.Error(), srv.URL) {
+			t.Errorf("%s: the error quotes a URL: %v", path, err)
+		}
+	}
+	if got := NewLoader("k", time.Now).client.CheckRedirect; got == nil {
+		t.Error("the Open Exchange Rates client follows any redirect")
+	}
+}
+
+func TestCheckRedirect_Rules(t *testing.T) {
+	req := func(raw string) *http.Request {
+		r, err := http.NewRequest(http.MethodGet, raw, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	cases := []struct {
+		from, to string
+		hops     int
+		ok       bool
+	}{
+		{"https://api.example.test/a", "https://api.example.test/b", 1, true},
+		{"http://api.example.test/a", "http://api.example.test/b", 1, true},
+		{"http://api.example.test/a", "https://api.example.test/b", 1, true},
+		{"https://api.example.test/a", "http://api.example.test/b", 1, false},
+		{"https://api.example.test/a", "https://169.254.169.254/b", 1, false},
+		{"https://api.example.test/a", "https://api.example.test:8443/b", 1, false},
+		{"https://api.example.test/a", "https://api.example.test/b", 3, true},
+		{"https://api.example.test/a", "https://api.example.test/b", 4, false},
+	}
+	for _, tc := range cases {
+		via := []*http.Request{req(tc.from)}
+		for len(via) < tc.hops {
+			via = append(via, req(tc.from))
+		}
+		err := checkRedirect(req(tc.to), via)
+		if (err == nil) != tc.ok {
+			t.Errorf("%s -> %s after %d: err %v, want ok=%v", tc.from, tc.to, tc.hops, err, tc.ok)
+		}
+		if err != nil && strings.Contains(err.Error(), "example.test") {
+			t.Errorf("the redirect error quotes the host: %v", err)
+		}
 	}
 }

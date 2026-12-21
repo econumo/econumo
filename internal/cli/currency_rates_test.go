@@ -54,8 +54,9 @@ func TestCurrencyUpdateRates_ConfiguredProvider(t *testing.T) {
 			http.NotFound(w, r)
 			return
 		}
-		today := time.Now().UTC().Format("2006-01-02")
-		fmt.Fprintf(w, `[{"date":%q,"base":"USD","quote":"EUR","rate":0.9},{"date":%q,"base":"USD","quote":"GBP","rate":0.8}]`, today, today)
+		// The provider files rows under its publication dates, which lag today.
+		fmt.Fprintf(w, `[{"date":%q,"base":"USD","quote":"EUR","rate":0.9},{"date":%q,"base":"USD","quote":"GBP","rate":0.8}]`,
+			time.Now().UTC().AddDate(0, 0, -1).Format("2006-01-02"), time.Now().UTC().AddDate(0, 0, -3).Format("2006-01-02"))
 	})
 	t.Setenv("OPEN_EXCHANGE_RATES_TOKEN", "")
 	t.Setenv("ECONUMO_CURRENCY_DSN", rateDSN("frankfurter", srv.Server))
@@ -70,6 +71,9 @@ func TestCurrencyUpdateRates_ConfiguredProvider(t *testing.T) {
 	var n int
 	if err := deletionTestDB(t, dbPath).QueryRow(`SELECT COUNT(*) FROM currencies_rates`).Scan(&n); err != nil || n != 2 {
 		t.Fatalf("stored rates = %d (%v), want 2", n, err)
+	}
+	if dates := storedRateDates(t, dbPath); len(dates) != 1 || dates[0] != time.Now().UTC().Format("2006-01-02") {
+		t.Errorf("stored dates = %v, want only today", dates)
 	}
 	last, ok := lastFetchAt(t, dbPath)
 	if !ok {
@@ -97,11 +101,29 @@ func lastFetchAt(t *testing.T, dbPath string) (time.Time, bool) {
 	return at, true
 }
 
+func storedRateDates(t *testing.T, dbPath string) []string {
+	t.Helper()
+	rows, err := deletionTestDB(t, dbPath).Query(`SELECT DISTINCT substr(published_at, 1, 10) FROM currencies_rates ORDER BY 1`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []string
+	for rows.Next() {
+		var d string
+		if err := rows.Scan(&d); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, d)
+	}
+	return out
+}
+
+// A past date is history: the provider's own date is kept (the ECB's Friday for a Saturday).
 func TestCurrencyUpdateRates_PastDateDoesNotMarkAFetch(t *testing.T) {
 	dbPath := cliEnvDB(t)
 	srv := newCountingServer(t, func(w http.ResponseWriter, r *http.Request) {
-		date := r.URL.Query().Get("date")
-		fmt.Fprintf(w, `[{"date":%q,"base":"USD","quote":"EUR","rate":0.9}]`, date)
+		fmt.Fprint(w, `[{"date":"2020-01-14","base":"USD","quote":"EUR","rate":0.9}]`)
 	})
 	t.Setenv("OPEN_EXCHANGE_RATES_TOKEN", "")
 	t.Setenv("ECONUMO_CURRENCY_DSN", rateDSN("frankfurter", srv.Server))
@@ -112,6 +134,9 @@ func TestCurrencyUpdateRates_PastDateDoesNotMarkAFetch(t *testing.T) {
 	}
 	if _, ok := lastFetchAt(t, dbPath); ok {
 		t.Error("a past date recorded rates.last_fetch_at")
+	}
+	if dates := storedRateDates(t, dbPath); len(dates) != 1 || dates[0] != "2020-01-14" {
+		t.Errorf("stored dates = %v, want the provider's 2020-01-14", dates)
 	}
 }
 

@@ -2867,7 +2867,9 @@ and on tablet/phone only with a hardware keyboard.
       for the ECB's 30 currencies (a currency it does not price shows no rate
       and converts 1:1), and with a GBP account `currency:backfill-rates
       <a date a month ago> --daily` prints "no fix of its own; kept <Friday>'s rates" for each
-      weekend day. `ecb://?base=USD` or `ECONUMO_CURRENCY_BASE=USD` with
+      weekend day; the daily fetch on a weekend (or before the day's fix is
+      published) stores the rates under that day's date, so an import dated
+      on a 1st that falls on a weekend converts at once. `ecb://?base=USD` or `ECONUMO_CURRENCY_BASE=USD` with
       `ecb://` refuses to boot.
 - [ ] Create a custom currency (name, code, symbol, fraction digits, rate);
       it becomes usable for accounts; edit it. Deleting a custom currency an

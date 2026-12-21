@@ -95,27 +95,43 @@ func TestLoad_MissingToken(t *testing.T) {
 // echo the App ID.
 func TestLoad_NonOKError(t *testing.T) {
 	const key = "secret-app-id-123"
-	logs := captureLogs(t)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusUnauthorized)
-		_, _ = w.Write([]byte(`{"error":true,"message":"invalid_app_id","description":"` + key + `"}`))
-	}))
-	defer srv.Close()
+	cases := []struct {
+		name, body string
+		status     int
+		want       string // the error's exact text
+	}{
+		{"identifier and hint", `{"error":true,"message":"invalid_app_id","description":"` + key + ` is not valid"}`, http.StatusUnauthorized,
+			"open exchange rates request failed (401: invalid_app_id): check the App ID"},
+		{"missing app id", `{"error":true,"message":"missing_app_id"}`, http.StatusUnauthorized,
+			"open exchange rates request failed (401: missing_app_id): check the App ID"},
+		{"identifier without hint", `{"error":true,"message":"not_allowed","description":"Upgrade ` + key + `"}`, http.StatusForbidden,
+			"open exchange rates request failed (403: not_allowed)"},
+		{"invalid base", `{"error":true,"message":"invalid_base"}`, http.StatusBadRequest,
+			"open exchange rates request failed (400: invalid_base)"},
+		{"unmatched message dropped", `{"error":true,"message":"Bad ` + key + `"}`, http.StatusUnauthorized,
+			"open exchange rates request failed (401): check the App ID"},
+		{"no JSON", `<html>` + key + `</html>`, http.StatusForbidden,
+			"open exchange rates request failed (403)"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			logs := captureLogs(t)
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(tc.status)
+				_, _ = w.Write([]byte(tc.body))
+			}))
+			defer srv.Close()
 
-	l := NewLoader(key, fixedNow(time.Now()))
-	l.baseURL = srv.URL
-	_, err := l.Load(context.Background(), time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC), "USD", nil)
-	if err == nil || !strings.Contains(err.Error(), "401") {
-		t.Fatalf("want a 401 error, got %v", err)
-	}
-	if !strings.Contains(err.Error(), "check the App ID") {
-		t.Errorf("a 401 should hint at the App ID: %v", err)
-	}
-	if strings.Contains(err.Error(), "invalid_app_id") || strings.Contains(err.Error(), key) {
-		t.Errorf("error carries the provider body or key: %v", err)
-	}
-	if strings.Contains(logs.String(), key) {
-		t.Errorf("a log record holds the key: %s", logs.String())
+			l := NewLoader(key, fixedNow(time.Now()))
+			l.baseURL = srv.URL
+			_, err := l.Load(context.Background(), time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC), "USD", nil)
+			if err == nil || err.Error() != tc.want {
+				t.Fatalf("error = %v, want %q", err, tc.want)
+			}
+			if strings.Contains(logs.String(), key) {
+				t.Errorf("a log record holds the key: %s", logs.String())
+			}
+		})
 	}
 }
 
