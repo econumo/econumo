@@ -532,8 +532,10 @@ empty section to Cloud mode comes with the connections list.
 
 ### Bridges
 
-**One monorepo.** A public AGPL-3 repository, separate from Econumo (name is the
-maintainer's call), holds every provider and bridge, written in Go:
+**One monorepo, many images.** A public AGPL-3 repository, `econumo/econumo-bridge`, separate
+from Econumo, holds every provider and bridge, written in Go. It publishes one container image
+per bridge, `ghcr.io/econumo/econumo-bridge-<name>` (`-simplefin`, `-zenmoney`, `-example`
+first), each with its own version tags:
 
 - `core/`: the shared library every bridge uses: the protocol server, signing, the `pair`
   command, sealing, runs and steps, the network guard and the worker sandbox. A provider
@@ -631,7 +633,7 @@ The first bridges:
   one cloud address for many users, a bank can block the address for everyone, and its terms
   may forbid this. Which services the cloud offers is the maintainer's call, service by service.
 - **Who reviews connector updates** when a bank changes its API.
-- **Monorepo name and contribution terms** (DCO or not).
+- **Contribution terms** for `econumo-bridge` (DCO or not).
 - **Licensing**: bridges are AGPL-3 and may include GPL-3 ZenPlugins code; publishing their
   source (the public repository) meets the obligations. Econumo ships none of it.
 
