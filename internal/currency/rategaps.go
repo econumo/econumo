@@ -98,11 +98,11 @@ func (s *WriteService) BackfillRates(ctx context.Context, loader RateLoader, rep
 			return fmt.Errorf("load rates for %s: %w", gap.Start.Format("2006-01-02"), err)
 		}
 		returned := make(map[string]bool, len(rates))
-		var newest time.Time
+		newest := make(map[string]time.Time, len(gap.Missing))
 		for i := range rates {
 			code := normalizeCode(rates[i].Code)
-			if slices.Contains(gap.Missing, code) && rates[i].Date.After(newest) {
-				newest = rates[i].Date
+			if slices.Contains(gap.Missing, code) && rates[i].Date.After(newest[code]) {
+				newest[code] = rates[i].Date
 			}
 			returned[code] = true
 			// Open Exchange Rates dates a past day's file by a timestamp that can
@@ -120,8 +120,8 @@ func (s *WriteService) BackfillRates(ctx context.Context, loader RateLoader, rep
 			return fmt.Errorf("store rates for %s: %w", gap.Start.Format("2006-01-02"), err)
 		}
 		result := model.RateBackfill{Date: gap.Start, Missing: gap.Missing, Stored: stored}
-		if report.Period == model.RatePeriodDay && !newest.IsZero() && newest.Before(gap.Start) {
-			result.KeptFrom = periodStart(newest, model.RatePeriodDay)
+		if report.Period == model.RatePeriodDay {
+			result.KeptFrom, result.KeptCodes = keptEarlier(gap, newest)
 		}
 		for _, code := range gap.Missing {
 			if !returned[code] {
@@ -133,6 +133,34 @@ func (s *WriteService) BackfillRates(ctx context.Context, loader RateLoader, rep
 		}
 	}
 	return nil
+}
+
+// keptEarlier returns the newest earlier date among the missing currencies
+// whose rows predate the day, and their sorted codes when some other missing
+// currency got the day's own fix (nil codes: the whole day kept that date).
+func keptEarlier(gap model.RateGap, newest map[string]time.Time) (time.Time, []string) {
+	var kept []string
+	var from time.Time
+	filled := false
+	for code, d := range newest {
+		if !d.Before(gap.Start) {
+			filled = true
+			continue
+		}
+		kept = append(kept, code)
+		if d.After(from) {
+			from = d
+		}
+	}
+	if len(kept) == 0 {
+		return time.Time{}, nil
+	}
+	from = periodStart(from, model.RatePeriodDay)
+	if !filled {
+		return from, nil
+	}
+	slices.Sort(kept)
+	return from, kept
 }
 
 func periodStart(t time.Time, period model.RatePeriod) time.Time {

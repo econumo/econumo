@@ -233,9 +233,13 @@ func printRateGaps(w io.Writer, r model.RateGapReport) {
 }
 
 func printRateBackfill(w io.Writer, r model.RateBackfill) {
-	if r.KeptFrom.IsZero() {
+	switch {
+	case r.KeptFrom.IsZero():
 		fmt.Fprintf(w, "%s  stored %d rate(s)", r.Date.Format(datetime.DateLayout), r.Stored)
-	} else {
+	case len(r.KeptCodes) > 0:
+		fmt.Fprintf(w, "%s  stored %d rate(s); kept %s's rates for %s", r.Date.Format(datetime.DateLayout), r.Stored,
+			r.KeptFrom.Format(datetime.DateLayout), strings.Join(r.KeptCodes, ", "))
+	default:
 		fmt.Fprintf(w, "%s  no fix of its own; kept %s's rates", r.Date.Format(datetime.DateLayout), r.KeptFrom.Format(datetime.DateLayout))
 	}
 	if len(r.Unavailable) > 0 {

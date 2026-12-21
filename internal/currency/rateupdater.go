@@ -91,7 +91,10 @@ func (u *RateUpdater) updateOnce(ctx context.Context) {
 	if last, ok, err := u.svc.LastFetchAt(ctx); err != nil {
 		slog.Warn("rate updater: last-fetch check failed", "err", err)
 		// A transient read error must not wedge the schedule.
-	} else if ok && now.Sub(last) < u.interval {
+	} else if ok && !last.After(now) && now.Sub(last) < u.interval {
+		// A record ahead of now (written under a wrong clock, common on a
+		// desktop) counts as stale, or every tick would skip until the clock
+		// passed it.
 		slog.Debug("rate updater: rates fresh, skipping", "last_fetch_at", last.UTC().Format(time.DateTime))
 		return
 	}

@@ -331,3 +331,27 @@ func TestBackfillRates_KeptFromLooksAtTheMissingCurrencies(t *testing.T) {
 		t.Errorf("results = %+v, want the 14th kept from the 13th", results)
 	}
 }
+
+func TestBackfillRates_PartlyKeptDayNamesTheKeptCurrencies(t *testing.T) {
+	db, _, _ := rateGapWorld(t)
+	svc := newGapSvc(db, "2026-03-20")
+	ctx := context.Background()
+	report, err := svc.FindRateGaps(ctx, "USD", model.RatePeriodDay, day("2026-01-14"), day("2026-01-14"))
+	if err != nil {
+		t.Fatalf("FindRateGaps: %v", err)
+	}
+	if len(report.Gaps) != 1 || !reflect.DeepEqual(report.Gaps[0].Missing, []string{"EUR", "GBP"}) {
+		t.Fatalf("gaps before = %+v, want EUR and GBP missing on the 14th", report.Gaps)
+	}
+	var results []model.RateBackfill
+	if err := svc.BackfillRates(ctx, partialFixLoader{}, report, func(r model.RateBackfill) { results = append(results, r) }); err != nil {
+		t.Fatalf("BackfillRates: %v", err)
+	}
+	if len(results) != 1 {
+		t.Fatalf("results = %+v, want one", results)
+	}
+	r := results[0]
+	if !r.KeptFrom.Equal(day("2026-01-13")) || !reflect.DeepEqual(r.KeptCodes, []string{"EUR"}) {
+		t.Errorf("result = %+v, want EUR kept from the 13th, GBP filled", r)
+	}
+}

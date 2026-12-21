@@ -139,6 +139,7 @@ func TestRateUpdater_Freshness(t *testing.T) {
 		since        time.Duration
 		wantFetch    bool
 	}{
+		{"1h in the future, daily", 1, -time.Hour, true},
 		{"2h ago, daily", 1, 2 * time.Hour, false},
 		{"23h59m ago, daily", 1, 23*time.Hour + 59*time.Minute, false},
 		{"exactly 24h ago, daily", 1, 24 * time.Hour, true},

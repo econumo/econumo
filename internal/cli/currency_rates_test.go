@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/test/dbtest"
 	"github.com/econumo/econumo/internal/test/fixture"
 )
@@ -210,6 +211,25 @@ func TestCurrencyBackfillRates_ECBWeekend(t *testing.T) {
 	for _, d := range []string{"2026-06-05", "2026-06-08", "2026-06-09"} {
 		if strings.Contains(stdout, d+"  missing") {
 			t.Errorf("gap report lists the fixed day %s: %q", d, stdout)
+		}
+	}
+}
+
+func TestPrintRateBackfill_KeptWording(t *testing.T) {
+	d := func(s string) time.Time { t, _ := time.Parse("2006-01-02", s); return t }
+	cases := []struct {
+		r    model.RateBackfill
+		want string
+	}{
+		{model.RateBackfill{Date: d("2026-06-08"), Stored: 3}, "2026-06-08  stored 3 rate(s)\n"},
+		{model.RateBackfill{Date: d("2026-06-06"), Stored: 2, KeptFrom: d("2026-06-05")}, "2026-06-06  no fix of its own; kept 2026-06-05's rates\n"},
+		{model.RateBackfill{Date: d("2026-06-08"), Stored: 3, KeptFrom: d("2026-06-05"), KeptCodes: []string{"EUR", "GBP"}}, "2026-06-08  stored 3 rate(s); kept 2026-06-05's rates for EUR, GBP\n"},
+	}
+	for _, tc := range cases {
+		var buf bytes.Buffer
+		printRateBackfill(&buf, tc.r)
+		if buf.String() != tc.want {
+			t.Errorf("printRateBackfill(%+v) = %q, want %q", tc.r, buf.String(), tc.want)
 		}
 	}
 }
