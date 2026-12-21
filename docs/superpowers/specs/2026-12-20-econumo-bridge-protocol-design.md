@@ -147,33 +147,57 @@ binary.
 
 | | Econumo | Bridge |
 |---|---|---|
-| Configured with | its bridges: name, address, shared secret | its services and connectors, its keys |
+| Configured with | paired bridges (name, address, bridge public key), by CLI, stored in its database | its services and connectors, its key pair, the Econumo instances paired with it |
 | Service list | asks each bridge, caches in memory for minutes, merges, shows | says what it offers |
 | Sign-in | draws the steps, relays answers | decides the steps, talks to the bank |
 | Per user, stored | connection details, account mappings, history, seen transactions, pending holds | nothing |
 | On the device | the sealed connection | - |
 
-### Configuration
+### Configuration: pairing through CLI commands
 
-A new variable lists bridges: name, address and the shared secret (per Econumo instance;
-reading the secret from a file is allowed). Exact syntax is the builder's call; boot fails on
-a malformed entry without echoing the secret. Adding or removing a whole bridge means editing
-the setting and restarting; services within a bridge change without either. Redirects are
-never followed; Econumo calls only listed bridges. Documented in `docs/full.env.example`.
+No environment variable lists bridges. Each side has an Ed25519 key pair, and an operator
+pairs them once with a one-time code:
 
-**Transport: https, with the certificate vouched for by the shared secret.**
+1. On the bridge: run its `pair` command. It prints a pairing code, valid for 15 minutes and
+   single use, that holds the bridge's public key and a one-time token.
+2. In Econumo: `econumo bridge:add <name> <address> <pairing code>`. Econumo connects, checks
+   that the bridge proves it holds the key from the code, and sends its own public key, which
+   the bridge accepts once against the token.
+3. Each side now stores the other's public key. Nothing secret was copied between them: the
+   code carries only a public key and a token that is spent on first use.
+
+- Econumo keeps bridges in a new table (id, name, address, bridge public key, key id, added
+  at) and its own key pair in the database, created on first use. A running server picks up
+  an added, renamed or removed bridge within about a minute, with no restart.
+- Commands: `bridge:add`, `bridge:list`, `bridge:rename`, `bridge:remove`. Removing hides the
+  bridge's services and keeps the users' data (connections, mappings, history); deleting that
+  data is a separate, explicit step. Running `bridge:add` again for the same bridge replaces
+  its address and key: that is how a moved bridge or a new bridge key is handled, and a bridge
+  that re-runs `pair` invalidates the old pairing on its side.
+- The bridge keeps its private key and the public keys of its paired Econumo instances in its
+  own data volume (in the cloud, the secret store). A bridge answers only paired instances.
+- Why Econumo's private key may live in the database: whoever reads the database can then act
+  as this Econumo instance towards its bridges, but cannot reach any user's bank, because the
+  sealed connections live only on the users' devices and the bridge keeps nothing per user.
+  The worst case is use of the bridge as a free connector with credentials the attacker
+  already has, stopped by re-pairing. A file would add a second thing to back up without
+  closing that gap for someone who already holds the database.
+- Today's `bridge:list|rename|delete` manage the SimpleFIN-style bridges until v2, so the new
+  commands need another prefix until then (builder's call).
+- Redirects are never followed; Econumo calls only paired bridges.
+
+**Transport: https, with the certificate vouched for by the bridge's signature.**
 
 - A bridge serves https with any certificate: one it creates itself on start (the default),
   or one from a public or private authority. It may renew or replace it at any time; nothing
-  in Econumo's settings changes.
+  in Econumo changes.
 - Econumo does not check the certificate against an authority. Instead every signed answer
   covers the SHA-256 fingerprint of the certificate the bridge is serving (see Signing), and
   Econumo compares it with the certificate it sees on the connection. A party in the middle
-  must show Econumo its own certificate and cannot sign that fingerprint without the secret,
-  so its answers are refused.
-- Trade-off, accepted: the shared secret alone is enough to impersonate a bridge (with a
-  pinned fingerprint an attacker would also have needed the bridge's certificate key). The
-  secret is rotatable, and whoever holds it can already call the bridge.
+  must show Econumo its own certificate and cannot sign that fingerprint without the bridge's
+  private key, so its answers are refused.
+- Only the bridge's private key can impersonate the bridge, and only Econumo's private key
+  can call it. Neither side holds anything that lets it pose as the other.
 - Plain http only to a loopback address. There is no other exception.
 
 A bridge is never publicly reachable: only Econumo's server calls it, and it makes outgoing
@@ -188,8 +212,9 @@ Every request and every answer carries:
 Econumo-Bridge-Version: 1
 Econumo-Timestamp: <unix seconds>
 Econumo-Nonce: <random, single use>
-Econumo-Signature: <HMAC-SHA256 over method, path, timestamp, nonce and body hash,
-                    keyed with the secret this instance shares with this bridge>
+Econumo-Key-Id: <id of the signing key>
+Econumo-Signature: <Ed25519 over method, path, timestamp, nonce and body hash,
+                    with the sender's private key>
 ```
 
 - An answer is signed over the same fields plus its status and the fingerprint of the
@@ -198,17 +223,19 @@ Econumo-Signature: <HMAC-SHA256 over method, path, timestamp, nonce and body has
 - A request that is unsigned, outside a minute of clock skew either way, or reuses a nonce is
   refused; the bridge remembers nonces for that window (in memory; one instance per bridge,
   as for runs).
-- The signed string is one fixed serialization (in the spec); each bridge has its own secret,
-  and two may be valid at once for rotation.
+- The signed string is one fixed serialization (in the spec). Econumo signs requests with its
+  key and checks answers against the bridge key stored at pairing; the bridge does the
+  reverse. A key id in every message lets re-pairing replace a key without a gap.
 - Signing proves who sent what and which certificate the bridge holds; https hides the
-  content and, with fresh session keys, keeps recorded traffic unreadable even if the secret
-  leaks later. A request whose answer is unsigned or signed for another certificate is
+  content and, with fresh session keys, keeps recorded traffic unreadable even if a private
+  key leaks later. A request whose answer is unsigned or signed for another certificate is
   dropped and logged.
 
 ### Identity the bridge sees
 
 No email, name or Econumo user id. Each user appears to each bridge as
-`HMAC(instance key, bridge id || user id)`, so a bridge cannot link users across instances or
+`HMAC(instance key, bridge id || user id)` (the instance key is random, kept in Econumo's
+database and created on first use), so a bridge cannot link users across instances or
 bridges. Language and timezone are sent for step text and date ranges.
 
 ### The five requests
@@ -353,7 +380,8 @@ The sealed connection is everything a bridge needs to reach the bank for one con
 values it chose to keep, connector state, cookies, the bank's tokens, the device identity the
 bank knows. For SimpleFIN it is the access URL.
 
-- The bridge holds its sealing keys and key pair in its own configuration only.
+- The bridge holds its sealing keys and signing key pair in its own data volume or secret
+  store only, never in Econumo.
 - It seals with an AEAD key (key id in the header), bound to `(instance id, user pseudonym,
   service id, connection id, revocation number, generation)`; `generation` goes up by one on every change.
 - The browser keeps it in IndexedDB per connection, on this device only, and sends it when a
@@ -397,8 +425,9 @@ Stated in the user guide.
   acts with the user's bank access); the connector code a bridge runs (it sees the
   credentials and could hide them in what it returns, so every enabled connector is reviewed
   as trusted code: step text, URLs, transaction text and diagnostics included); malware on
-  the user's device. A leaked bridge key together with a device copy exposes that
-  connection.
+  the user's device. A leaked bridge sealing key together with a device copy exposes that
+  connection. A leaked Econumo private key (with the database, say) lets the holder call its
+  paired bridges as Econumo, which yields no credential; re-pairing ends it.
 - **Scope:** these guarantees cover connections made through the protocol. Until v2, a
   SimpleFIN connection on today's built-in path still sends its access URL through Econumo's
   server during a sync, as now.
@@ -432,7 +461,7 @@ Stated in the user guide.
 
 ### Effect on today's database
 
-**v1.x (additive; one new column):**
+**v1.x (additive; one new column, two new tables):**
 
 - A new connection is an `import_sources` row with `provider` = `ebridge:<bridge id>:<service
   id>` (free TEXT already) and `credential_ciphertext` NULL. Its id is the protocol's
@@ -442,6 +471,10 @@ Stated in the user guide.
   `import_pending_transactions`, rules and suggestions work unchanged: they key on
   `source_id`. A new event payload shape (the protocol's row) gets its own parser.
 - `import_sources` gains the revocation number (integer, default 0).
+- A new bridges table: id, name, address, bridge public key and key id, added at. Filled
+  only by `bridge:add`.
+- A one-row table (or a key in an existing settings table, builder's call) for Econumo's own
+  Ed25519 key pair and the pseudonym instance key, created on first use.
 - Optional later columns (consent expiry) come with the features that need them.
 
 **v2 (breaking):**
@@ -534,7 +567,8 @@ container image, written in Go:
 
 1. Protocol spec (`docs/econumo-bridge-protocol.md`), example bridge and checker, skill.
    Security review of the spec before anything else is built.
-2. Econumo v1.x: orchestration layer and HTTP client, configuration, device store, sign-in
+2. Econumo v1.x: orchestration layer and HTTP client, the bridges table and pairing
+   commands, device store, sign-in
    dialog, callback page, connections list and page, Inbox item. Today's SimpleFIN path
    untouched.
 3. SimpleFIN bridge.
@@ -555,7 +589,7 @@ container image, written in Go:
 
 ## Left to the builder
 
-The variable syntax, provider id prefix, sealing construction (reviewed), exact JSON names
+The pairing code format and the new commands' prefix until v2, provider id prefix, sealing construction (reviewed), exact JSON names
 and limits, worker sandbox details, the service list cache time and how services are grouped
 in Settings, error wording, analytics event names, regression-plan items, where the example
 bridge and the bridges' repositories live.
