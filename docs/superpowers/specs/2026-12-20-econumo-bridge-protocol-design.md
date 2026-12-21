@@ -155,12 +155,26 @@ binary.
 
 ### Configuration
 
-A new variable lists bridges: name, address and the shared secret (per Econumo instance;
-reading the secret from a file is allowed). Exact syntax is the builder's call; boot fails on
-a malformed entry without echoing the secret. Adding or removing a whole bridge means editing
-the setting and restarting; services within a bridge change without either. `https` is
-required unless the address is loopback or private (a Compose network); redirects are never
-followed; Econumo calls only listed bridges. Documented in `docs/full.env.example`.
+A new variable lists bridges: name, address, the shared secret (per Econumo instance;
+reading the secret from a file is allowed) and the bridge's certificate fingerprint. Exact
+syntax is the builder's call; boot fails on a malformed entry without echoing the secret.
+Adding or removing a whole bridge means editing the setting and restarting; services within a
+bridge change without either. Redirects are never followed; Econumo calls only listed
+bridges. Documented in `docs/full.env.example`.
+
+**Transport: https with a pinned certificate.**
+
+- On first start a bridge creates its own key and self-signed certificate, keeps them in its
+  configuration volume, and prints the certificate's SHA-256 fingerprint. The operator adds
+  that fingerprint to the bridge's entry.
+- Econumo accepts only a certificate with that fingerprint: no certificate authority and no
+  domain name are needed, so it works on a Compose network or a private network. A mismatch
+  stops every request to that bridge and is logged.
+- Renewal: a bridge can announce its next certificate's fingerprint in `/v1/info`; the
+  operator adds it beside the current one (two fingerprints may be listed), and the bridge
+  switches later. An operator may instead use a certificate from a public or private
+  authority and list its fingerprint the same way.
+- Plain http only to a loopback address. There is no other exception.
 
 A bridge is never publicly reachable: only Econumo's server calls it, and it makes outgoing
 connections only to banks. In the cloud it sits on a private network; for a self-hoster it is
@@ -186,10 +200,9 @@ Econumo-Signature: <HMAC-SHA256 over method, path, timestamp, nonce and body has
   as for runs).
 - The signed string is one fixed serialization (in the spec); each bridge has its own secret,
   and two may be valid at once for rotation.
-- Signing proves who sent what; it does not hide anything. Transactions, balances and step
-  text cross the link readable unless it is https. Plain http is allowed only to loopback or
-  a private network Econumo and the bridge alone share (a Compose network on one host); any
-  other link needs https.
+- Signing proves who sent what; the pinned https link (Configuration) hides the content.
+  Both are always on, so a leaked secret alone cannot read traffic, and a stolen certificate
+  alone cannot make requests.
 
 ### Identity the bridge sees
 
