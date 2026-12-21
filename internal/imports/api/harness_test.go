@@ -49,14 +49,17 @@ func (fakeAccounts) HasWriteGrant(context.Context, vo.Id, vo.Id) (bool, error)  
 func (fakeAccounts) HasAdminGrant(context.Context, vo.Id, vo.Id) (bool, error)  { return false, nil }
 func (fakeAccounts) AccountDeleted(context.Context, vo.Id) (bool, error)        { return false, nil }
 func (fakeAccounts) AccountCurrencyCode(context.Context, vo.Id) (string, error) { return "USD", nil }
+func (fakeAccounts) AccountCurrencyID(context.Context, vo.Id) (vo.Id, error) {
+	return vo.MustParseId(usdID), nil
+}
 func (fakeAccounts) AccountListForUser(context.Context, vo.Id) ([]model.AccountResult, error) {
 	return nil, nil
 }
 
 type fakeConverter struct{}
 
-func (fakeConverter) Convert(_ context.Context, _ vo.Id, from, to, amount string, _ time.Time) (string, bool, error) {
-	if from == to {
+func (fakeConverter) Convert(_ context.Context, _ vo.Id, from string, to vo.Id, amount string, _ time.Time) (string, bool, error) {
+	if from == "USD" && to.String() == usdID {
 		return amount, true, nil
 	}
 	return "", false, nil

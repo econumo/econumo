@@ -23,6 +23,9 @@ type AccountReader interface {
 	HasAdminGrant(ctx context.Context, accountID, userID vo.Id) (bool, error)
 	AccountDeleted(ctx context.Context, accountID vo.Id) (bool, error)
 	AccountCurrencyCode(ctx context.Context, accountID vo.Id) (string, error)
+	// AccountCurrencyID is the conversion target: a code is ambiguous once a
+	// user holds a custom currency with a global one's code.
+	AccountCurrencyID(ctx context.Context, accountID vo.Id) (vo.Id, error)
 	// AccountListForUser is read once a manual import has committed:
 	// transactions_revision moves at commit, so an account list built inside
 	// the transaction is one behind.
@@ -49,11 +52,11 @@ type UserRowLocker interface {
 }
 
 // CurrencyConverter re-denominates amount (decimal text) from code `from`
-// into `to` at `at`. ok=false means "no rate for that pair and date" (or an
+// (the event's, resolved own-first) into the currency `to` at `at`. ok=false means "no rate for that pair and date" (or an
 // unknown code) — the event queues; the shared convertor's silent 1:1
 // fallback must never reach an imported amount.
 type CurrencyConverter interface {
-	Convert(ctx context.Context, userID vo.Id, from, to, amount string, at time.Time) (converted string, ok bool, err error)
+	Convert(ctx context.Context, userID vo.Id, from string, to vo.Id, amount string, at time.Time) (converted string, ok bool, err error)
 }
 
 // TransactionWriter is the transaction feature's create/update use cases, so
