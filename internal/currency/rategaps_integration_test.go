@@ -145,6 +145,27 @@ func TestFindRateGaps_NothingInUse(t *testing.T) {
 	}
 }
 
+// A paid-off debt keeps its currency after its element moves to another one,
+// and its payments still convert into it, so that currency needs rates.
+func TestFindRateGaps_CountsDebtCurrencies(t *testing.T) {
+	db, f, ids := rateGapWorld(t)
+	user := f.User(fixture.User{Email: "debtor@example.test"})
+	cat := f.Category(fixture.Category{UserID: user, Name: "Loan"})
+	budget := f.Budget(fixture.Budget{UserID: user, CurrencyID: ids["EUR"]})
+	db.Exec(t, db.Rebind(`INSERT INTO debts (id, budget_id, element_external_id, element_type, status, ended_at, currency_id, payment, schedule,
+		created_day, created_at, updated_at) VALUES (?, ?, ?, 'category', 'paid_off', '2026-02-01', ?, 10, 'monthly',
+		'2026-01-10', '2026-01-10 00:00:00', '2026-01-10 00:00:00')`), fixture.NewID(), budget, cat, ids["XTS"])
+
+	svc := newGapSvc(db, "2026-03-20")
+	got, err := svc.FindRateGaps(context.Background(), "USD", model.RatePeriodMonth, time.Time{}, time.Time{})
+	if err != nil {
+		t.Fatalf("FindRateGaps: %v", err)
+	}
+	if want := []string{"EUR", "GBP", "XTS"}; !reflect.DeepEqual(got.Currencies, want) {
+		t.Errorf("currencies = %v, want %v", got.Currencies, want)
+	}
+}
+
 type recordingLoader struct {
 	calls []string
 	fail  error

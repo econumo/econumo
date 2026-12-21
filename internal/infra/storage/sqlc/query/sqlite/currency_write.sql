@@ -58,13 +58,15 @@ SELECT EXISTS (SELECT 1 FROM currencies_rates WHERE base_currency_id = sqlc.arg(
 
 -- name: ListUsedGlobalCurrencyCodes :many
 -- Global currencies something converts from or to: an account (deleted ones
--- too, their history still counts), a budget, a budget element, or a user's
--- display currency. The rate-gap check looks at these only.
+-- too, their history still counts), a budget, a budget element, a debt (paid-off
+-- ones too, their payments still convert), or a user's display currency. The
+-- rate-gap check looks at these only.
 SELECT c.code FROM currencies c
 WHERE c.user_id IS NULL AND (
     EXISTS (SELECT 1 FROM accounts a WHERE a.currency_id = c.id)
     OR EXISTS (SELECT 1 FROM budgets b WHERE b.currency_id = c.id)
     OR EXISTS (SELECT 1 FROM budgets_elements e WHERE e.currency_id = c.id)
+    OR EXISTS (SELECT 1 FROM debts d WHERE d.currency_id = c.id)
     OR EXISTS (SELECT 1 FROM users_options o WHERE o.name = 'currency' AND o.value = c.id)
 )
 ORDER BY c.code;

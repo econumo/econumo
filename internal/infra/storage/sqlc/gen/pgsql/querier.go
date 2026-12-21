@@ -674,8 +674,9 @@ type Querier interface {
 	ListTransactionsByAccount(ctx context.Context, accountID string) ([]ListTransactionsByAccountRow, error)
 	ListUnrevokedOAuthGrants(ctx context.Context, userID string) ([]ListUnrevokedOAuthGrantsRow, error)
 	// Global currencies something converts from or to: an account (deleted ones
-	// too, their history still counts), a budget, a budget element, or a user's
-	// display currency. The rate-gap check looks at these only.
+	// too, their history still counts), a budget, a budget element, a debt (paid-off
+	// ones too, their payments still convert), or a user's display currency. The
+	// rate-gap check looks at these only.
 	ListUsedGlobalCurrencyCodes(ctx context.Context) ([]string, error)
 	ListUserAuditByEmailHash(ctx context.Context, emailHash *string) ([]UsersAudit, error)
 	ListUserAuditByEvent(ctx context.Context, arg ListUserAuditByEventParams) ([]UsersAudit, error)
