@@ -38,6 +38,8 @@ func environment(dir, databaseURL string, port int) []string {
 		"PORT=" + strconv.Itoa(port),
 		"ECONUMO_ALLOW_REGISTRATION=true",
 		"ECONUMO_CHECK_UPDATES=false",
+		// The default daily rate download would reach the public provider.
+		"ECONUMO_CURRENCY_UPDATE_INTERVAL=0",
 		"ECONUMO_LOG_LEVEL=info",
 	}
 }
