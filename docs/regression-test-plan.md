@@ -3769,7 +3769,9 @@ and on tablet/phone only with a hardware keyboard.
       `get-budget` `currencyRates` lists the global rates, not only custom ones.
 - [ ] `currency:show-rate-gaps` on an instance with a foreign-currency account
       and a month with no rates: that month is listed with the account's
-      currency; `--daily` lists days instead; currencies nobody uses, custom
+      currency; `--daily` lists days instead; a global currency used only by
+      a debt (for example a paid-off debt whose envelope later moved to
+      another currency) is listed too; currencies nobody uses, custom
       currencies and the base are never listed.
 - [ ] `currency:backfill-rates <start>` fills those gaps from the configured
       provider (one request each, dated the 1st, or each day with `--daily`):
