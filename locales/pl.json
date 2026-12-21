@@ -2734,6 +2734,7 @@
           "my_currencies": "Moje waluty",
           "global_currencies": "Waluty Econumo",
           "rate_caption": "{base} = {rate}",
+          "base_caption": "{code} · waluta bazowa",
           "locked_base": "Waluta bazowa jest zawsze włączona",
           "locked_profile": "Waluta Twojego profilu jest zawsze włączona",
           "disable_currency": "Wyłącz",
