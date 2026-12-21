@@ -86,3 +86,8 @@ Free, in 173 countries or regions. Not available:
 The review notes are the draft in `docs/desktop.md` (Mac App Store check-list), with Switch
 Location under the Econumo menu. "Sign-in required" is ticked; the reviewer's login and the
 contact details are entered in App Store Connect only.
+
+1.9.1 was first rejected by an automated check: `com.apple.security.network.server` "does not
+appear to have matching functionality". The entitlement stays (the app's own server listens on
+127.0.0.1); the ENTITLEMENT paragraph of the review notes and a reply to App Review with the
+same text got it back into review.

@@ -778,7 +778,20 @@ kept in `docs/stores/`.
    > whose access has ended. The window shows only "Your account is read-only — you can view
    > and export your data, but not add or change it". Settings, Profile, Delete my data deletes
    > the account.
+   >
+   > ENTITLEMENT com.apple.security.network.server
+   > Econumo's interface is served by a local web server that runs inside the app process. On
+   > launch it binds a listening socket on 127.0.0.1 (loopback only, a random port) and the
+   > app's own WKWebView window loads every screen from it. The bundled command-line tool and
+   > the stdio relay for local AI assistants also connect to it. It never listens on any other
+   > interface and accepts no connections from other computers. Without this entitlement the
+   > sandbox blocks the listening socket and the window stays empty. The app also uses
+   > com.apple.security.network.client for that loopback connection and to fetch currency
+   > exchange rates.
 
+   Keep the ENTITLEMENT paragraph: Apple's automated check rejected 1.9.1 for
+   `network.server` "without matching functionality" until the notes named the entitlement
+   and a reply to App Review repeated it.
 9. Submit for review in App Store Connect.
 
 ### Microsoft Store
