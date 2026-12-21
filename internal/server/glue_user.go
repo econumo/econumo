@@ -37,8 +37,8 @@ func NewUserCurrencyLookup(inner *currencyrepo.Lookup) *UserCurrencyLookup {
 	return &UserCurrencyLookup{inner: inner}
 }
 
-// GetIDByCode resolves a code preferring the user's own custom currency, then
-// a global one.
+// GetIDByCode resolves a code to the global currency, else the user's own
+// custom one.
 func (l *UserCurrencyLookup) GetIDByCode(ctx context.Context, userID, code string) (string, error) {
 	return l.inner.GetIDByCodeForUser(ctx, userID, code)
 }

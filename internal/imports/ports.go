@@ -52,7 +52,7 @@ type UserRowLocker interface {
 }
 
 // CurrencyConverter re-denominates amount (decimal text) from code `from`
-// (the event's, resolved own-first) into the currency `to` at `at`. ok=false means "no rate for that pair and date" (or an
+// (the event's, resolved global-first) into the currency `to` at `at`. ok=false means "no rate for that pair and date" (or an
 // unknown code) — the event queues; the shared convertor's silent 1:1
 // fallback must never reach an imported amount.
 type CurrencyConverter interface {

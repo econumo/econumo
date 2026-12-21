@@ -24,10 +24,10 @@ export function usableCurrencies(items: CurrencyListItemDto[] | undefined, curre
 type CodedCurrency = Pick<CurrencyListItemDto, 'id' | 'code'> & Partial<Pick<CurrencyListItemDto, 'scope' | 'isDeleted'>>
 
 // A user may hold a custom currency and a global one with the same code (an upgraded install keeps
-// its customs next to the seeded globals). The server resolves a code to the user's own one first,
-// so the SPA does too; the list order must never decide it.
+// its customs next to the seeded globals). The server resolves a code to the global one first, so
+// the SPA does too; the list order must never decide it.
 export function usableIdForCode(code: string, items: ReadonlyArray<CodedCurrency>): string | null {
   const wanted = code.toUpperCase()
   const same = items.filter((c) => c.scope !== 'shared' && !c.isDeleted && c.code.toUpperCase() === wanted)
-  return (same.find((c) => c.scope === 'own') ?? same[0])?.id ?? null
+  return (same.find((c) => c.scope !== 'own') ?? same[0])?.id ?? null
 }
