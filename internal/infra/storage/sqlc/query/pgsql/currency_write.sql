@@ -32,11 +32,12 @@ VALUES ($1, $2, $3, $4, $5)
 ON CONFLICT (published_at, currency_id, base_currency_id)
 DO UPDATE SET rate = excluded.rate;
 
--- name: GetLatestRateDate :one
--- Newest stored rate date, for the in-process rate updater's freshness check.
--- ORDER BY ... LIMIT 1 (not MAX) so the result types as the published_at column
--- (time.Time) instead of an aggregate interface{}. sql.ErrNoRows = no rates yet.
-SELECT published_at FROM currencies_rates ORDER BY published_at DESC LIMIT 1;
+-- name: GetInstanceSetting :one
+-- One instance-wide setting by key. sql.ErrNoRows = never written.
+SELECT value FROM instance_settings WHERE key = $1;
+
+-- name: UpsertInstanceSetting :exec
+INSERT INTO instance_settings (key, value, updated_at) VALUES ($1, $2, $3) ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at;
 
 -- name: GetLatestRateBase :one
 -- Base currency of the newest stored rate, for the boot-time drift WARN when

@@ -18,21 +18,25 @@ type RateLoader interface {
 
 // rateStore is the write-side surface the updater needs. *WriteService satisfies it.
 type rateStore interface {
-	LatestRateDate(ctx context.Context) (time.Time, bool, error)
+	LastFetchAt(ctx context.Context) (time.Time, bool, error)
+	MarkFetched(ctx context.Context, at time.Time) error
 	AvailableCodes(ctx context.Context) ([]string, error)
 	UpdateRates(ctx context.Context, rates []model.RateInput) (int, error)
 }
 
 // RateUpdater periodically refreshes exchange rates in-process. Only serve
-// starts it; when disabled (no interval) StartPolling is a
-// no-op, so tests and the CLI stay hermetic.
+// starts it; when disabled (no interval) StartPolling is a no-op, so tests and
+// the CLI stay hermetic.
 type RateUpdater struct {
 	enabled  bool
 	interval time.Duration
-	base     string
-	loader   RateLoader
-	svc      rateStore
-	clock    port.Clock
+	// tick is shorter than any interval so a failed attempt is retried within
+	// the hour instead of a whole interval later.
+	tick   time.Duration
+	base   string
+	loader RateLoader
+	svc    rateStore
+	clock  port.Clock
 }
 
 // NewRateUpdater wires the updater. intervalDays is the refresh cadence in days.
@@ -40,6 +44,7 @@ func NewRateUpdater(enabled bool, intervalDays int, base string, loader RateLoad
 	return &RateUpdater{
 		enabled:  enabled,
 		interval: time.Duration(intervalDays) * 24 * time.Hour,
+		tick:     time.Hour,
 		base:     base,
 		loader:   loader,
 		svc:      svc,
@@ -47,43 +52,47 @@ func NewRateUpdater(enabled bool, intervalDays int, base string, loader RateLoad
 	}
 }
 
-// StartPolling launches the background refresh (boot + every interval). No-op
+func (u *RateUpdater) Enabled() bool { return u.enabled }
+
+// StartPolling launches the background refresh (boot + every tick). No-op
 // when disabled. Only serve calls this; it exits on ctx cancellation.
 func (u *RateUpdater) StartPolling(ctx context.Context) {
 	if !u.enabled {
 		return
 	}
-	go func() {
-		u.updateOnce(ctx)
-		ticker := time.NewTicker(u.interval)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-				u.updateOnce(ctx)
-			}
-		}
-	}()
+	go u.run(ctx)
 }
 
-// updateOnce refreshes rates unless the newest stored rate is already within the
-// interval (DB-aware skip, so restart loops don't burn OER quota). All errors
-// are logged and swallowed: a background job must never crash the server.
+func (u *RateUpdater) run(ctx context.Context) {
+	u.updateOnce(ctx)
+	ticker := time.NewTicker(u.tick)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			u.updateOnce(ctx)
+		}
+	}
+}
+
+// updateOnce fetches today's rates when the last successful fetch is at least
+// the interval old, or was never recorded. Freshness is the fetch time, not the
+// newest publication date: providers date rows per currency and can run a day
+// ahead. All errors are logged and swallowed: a background job must never crash
+// the server, and nothing is recorded, so the next tick tries again.
 func (u *RateUpdater) updateOnce(ctx context.Context) {
 	if !u.enabled {
 		return
 	}
 	now := u.clock.Now()
-	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
 
-	if latest, ok, err := u.svc.LatestRateDate(ctx); err != nil {
-		slog.Warn("rate updater: latest-date check failed", "err", err)
-		// Fall through and try to fetch; a transient read error should not wedge
-		// the schedule.
-	} else if ok && today.Sub(latest) < u.interval {
-		slog.Debug("rate updater: rates fresh, skipping", "latest", latest.Format("2006-01-02"))
+	if last, ok, err := u.svc.LastFetchAt(ctx); err != nil {
+		slog.Warn("rate updater: last-fetch check failed", "err", err)
+		// A transient read error must not wedge the schedule.
+	} else if ok && now.Sub(last) < u.interval {
+		slog.Debug("rate updater: rates fresh, skipping", "last_fetch_at", last.UTC().Format(time.DateTime))
 		return
 	}
 
@@ -100,6 +109,16 @@ func (u *RateUpdater) updateOnce(ctx context.Context) {
 	n, err := u.svc.UpdateRates(ctx, rates)
 	if err != nil {
 		slog.Warn("rate updater: update failed", "err", err)
+		return
+	}
+	if n == 0 {
+		slog.Warn("rate updater: no rate stored", "loaded", len(rates))
+		return
+	}
+	// The attempt's start, not its end: marking after a slow fetch would push
+	// each next fetch one tick later.
+	if err := u.svc.MarkFetched(ctx, now); err != nil {
+		slog.Warn("rate updater: recording the fetch failed", "err", err)
 		return
 	}
 	slog.Info("rate updater: rates refreshed", "loaded", len(rates), "updated", n)

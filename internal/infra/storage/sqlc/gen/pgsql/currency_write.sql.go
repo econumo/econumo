@@ -184,6 +184,18 @@ func (q *Queries) GetFixedCurrencyRates(ctx context.Context) ([]GetFixedCurrency
 	return items, nil
 }
 
+const getInstanceSetting = `-- name: GetInstanceSetting :one
+SELECT value FROM instance_settings WHERE key = $1
+`
+
+// One instance-wide setting by key. sql.ErrNoRows = never written.
+func (q *Queries) GetInstanceSetting(ctx context.Context, key string) (string, error) {
+	row := q.db.QueryRowContext(ctx, getInstanceSetting, key)
+	var value string
+	err := row.Scan(&value)
+	return value, err
+}
+
 const getLatestRateBase = `-- name: GetLatestRateBase :one
 SELECT base_currency_id FROM currencies_rates ORDER BY published_at DESC LIMIT 1
 `
@@ -195,20 +207,6 @@ func (q *Queries) GetLatestRateBase(ctx context.Context) (string, error) {
 	var base_currency_id string
 	err := row.Scan(&base_currency_id)
 	return base_currency_id, err
-}
-
-const getLatestRateDate = `-- name: GetLatestRateDate :one
-SELECT published_at FROM currencies_rates ORDER BY published_at DESC LIMIT 1
-`
-
-// Newest stored rate date, for the in-process rate updater's freshness check.
-// ORDER BY ... LIMIT 1 (not MAX) so the result types as the published_at column
-// (time.Time) instead of an aggregate interface{}. sql.ErrNoRows = no rates yet.
-func (q *Queries) GetLatestRateDate(ctx context.Context) (time.Time, error) {
-	row := q.db.QueryRowContext(ctx, getLatestRateDate)
-	var published_at time.Time
-	err := row.Scan(&published_at)
-	return published_at, err
 }
 
 const globalCurrencyCodeExists = `-- name: GlobalCurrencyCodeExists :one
@@ -591,5 +589,20 @@ func (q *Queries) UpsertCurrencyRate(ctx context.Context, arg UpsertCurrencyRate
 		arg.PublishedAt,
 		arg.Rate,
 	)
+	return err
+}
+
+const upsertInstanceSetting = `-- name: UpsertInstanceSetting :exec
+INSERT INTO instance_settings (key, value, updated_at) VALUES ($1, $2, $3) ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+`
+
+type UpsertInstanceSettingParams struct {
+	Key       string
+	Value     string
+	UpdatedAt time.Time
+}
+
+func (q *Queries) UpsertInstanceSetting(ctx context.Context, arg UpsertInstanceSettingParams) error {
+	_, err := q.db.ExecContext(ctx, upsertInstanceSetting, arg.Key, arg.Value, arg.UpdatedAt)
 	return err
 }

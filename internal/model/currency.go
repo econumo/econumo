@@ -93,6 +93,10 @@ type RateBackfill struct {
 	Missing     []string
 	Stored      int
 	Unavailable []string
+	// KeptFrom is set when a day has no fix of its own (a weekend or holiday):
+	// every returned row of a missing currency carries this earlier date, so
+	// the day stays a gap.
+	KeptFrom time.Time
 }
 
 // CurrencyRecord is one currencies row with ownership and archival state.

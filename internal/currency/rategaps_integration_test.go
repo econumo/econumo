@@ -248,8 +248,16 @@ func TestBackfillRates_EarlierFixKeepsItsDate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FindRateGaps: %v", err)
 	}
-	if err := svc.BackfillRates(ctx, earlierFixLoader{}, report, nil); err != nil {
+	kept := map[string]string{}
+	if err := svc.BackfillRates(ctx, earlierFixLoader{}, report, func(r model.RateBackfill) {
+		if !r.KeptFrom.IsZero() {
+			kept[r.Date.Format("2006-01-02")] = r.KeptFrom.Format("2006-01-02")
+		}
+	}); err != nil {
 		t.Fatalf("BackfillRates: %v", err)
+	}
+	if want := map[string]string{"2026-01-10": "2026-01-09", "2026-01-11": "2026-01-09"}; !reflect.DeepEqual(kept, want) {
+		t.Errorf("days without a fix of their own = %v, want %v", kept, want)
 	}
 	after, err := svc.FindRateGaps(ctx, "USD", model.RatePeriodDay, day("2026-01-09"), day("2026-01-12"))
 	if err != nil {
@@ -285,5 +293,41 @@ func TestBackfillRates_MonthStartingOnAWeekendCloses(t *testing.T) {
 	}
 	if len(after.Gaps) != 0 {
 		t.Errorf("February still open after a monthly backfill: %+v", after.Gaps)
+	}
+}
+
+type partialFixLoader struct{}
+
+// EUR has no fix of its own on the day; the other currencies do.
+func (partialFixLoader) Load(_ context.Context, date time.Time, base string, symbols []string) ([]model.RateInput, error) {
+	out := make([]model.RateInput, 0, len(symbols))
+	for _, s := range symbols {
+		d := date
+		if s == "EUR" {
+			d = date.AddDate(0, 0, -1)
+		}
+		out = append(out, model.RateInput{Code: s, Base: base, Rate: "0.90000000", Date: d})
+	}
+	return out, nil
+}
+
+func TestBackfillRates_KeptFromLooksAtTheMissingCurrencies(t *testing.T) {
+	db, f, ids := rateGapWorld(t)
+	f.Rate(fixture.Rate{CurrencyID: ids["GBP"], PublishedAt: "2026-01-14"})
+	svc := newGapSvc(db, "2026-03-20")
+	ctx := context.Background()
+	report, err := svc.FindRateGaps(ctx, "USD", model.RatePeriodDay, day("2026-01-14"), day("2026-01-14"))
+	if err != nil {
+		t.Fatalf("FindRateGaps: %v", err)
+	}
+	if len(report.Gaps) != 1 || !reflect.DeepEqual(report.Gaps[0].Missing, []string{"EUR"}) {
+		t.Fatalf("gaps before = %+v, want only EUR missing on the 14th", report.Gaps)
+	}
+	var results []model.RateBackfill
+	if err := svc.BackfillRates(ctx, partialFixLoader{}, report, func(r model.RateBackfill) { results = append(results, r) }); err != nil {
+		t.Fatalf("BackfillRates: %v", err)
+	}
+	if len(results) != 1 || !results[0].KeptFrom.Equal(day("2026-01-13")) {
+		t.Errorf("results = %+v, want the 14th kept from the 13th", results)
 	}
 }

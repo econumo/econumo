@@ -20,7 +20,8 @@ func currencyCommands() []command {
 			name:    "currency:update-rates",
 			summary: "Load exchange rates from the configured provider: currency:update-rates [YYYY-MM-DD]",
 			run: func(ctx context.Context, c *container, args []string) error {
-				date := c.clk.Now()
+				now := c.clk.Now()
+				date := now
 				// The single optional positional is the date; firstPositional skips
 				// stray leading-dash flags so they aren't misread as the date.
 				if arg := firstPositional(args); arg != "" {
@@ -46,6 +47,13 @@ func currencyCommands() []command {
 					return err
 				}
 				fmt.Printf("Loaded %d rate(s); updated %d\n", len(rates), n)
+				// Only today's rates count as a fetch for the in-process updater;
+				// a past date is history and leaves its schedule alone.
+				if n > 0 && date.UTC().Format(datetime.DateLayout) == now.UTC().Format(datetime.DateLayout) {
+					if err := c.currency.MarkFetched(ctx, now); err != nil {
+						return err
+					}
+				}
 				return nil
 			},
 		},
@@ -225,7 +233,11 @@ func printRateGaps(w io.Writer, r model.RateGapReport) {
 }
 
 func printRateBackfill(w io.Writer, r model.RateBackfill) {
-	fmt.Fprintf(w, "%s  stored %d rate(s)", r.Date.Format(datetime.DateLayout), r.Stored)
+	if r.KeptFrom.IsZero() {
+		fmt.Fprintf(w, "%s  stored %d rate(s)", r.Date.Format(datetime.DateLayout), r.Stored)
+	} else {
+		fmt.Fprintf(w, "%s  no fix of its own; kept %s's rates", r.Date.Format(datetime.DateLayout), r.KeptFrom.Format(datetime.DateLayout))
+	}
 	if len(r.Unavailable) > 0 {
 		fmt.Fprintf(w, "; no rate returned for %s", strings.Join(r.Unavailable, ", "))
 	}

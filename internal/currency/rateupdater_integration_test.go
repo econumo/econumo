@@ -1,0 +1,64 @@
+package currency_test
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	appcurrency "github.com/econumo/econumo/internal/currency"
+	currencyrepo "github.com/econumo/econumo/internal/currency/repo"
+	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/test/dbtest"
+	"github.com/econumo/econumo/internal/test/fixture"
+)
+
+type steppingClock struct{ now time.Time }
+
+func (c *steppingClock) Now() time.Time { return c.now }
+
+type countingLoader struct{ calls int }
+
+func (l *countingLoader) Load(_ context.Context, date time.Time, base string, _ []string) ([]model.RateInput, error) {
+	l.calls++
+	return []model.RateInput{{Code: "EUR", Base: base, Rate: "0.90000000", Date: date}}, nil
+}
+
+// A provider can publish a date ahead of the server's day (Frankfurter does
+// per currency), so a future-dated row must not count as a fresh fetch.
+func TestRateUpdater_LastFetchDrivesFreshness(t *testing.T) {
+	db := dbtest.New(t)
+	f := fixture.New(t, db)
+	var eur string
+	if err := db.Raw.QueryRow(`SELECT id FROM currencies WHERE code = 'EUR' AND user_id IS NULL`).Scan(&eur); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 7, 22, 9, 30, 0, 0, time.UTC)
+	f.Rate(fixture.Rate{CurrencyID: eur, PublishedAt: "2026-07-23"})
+
+	clk := &steppingClock{now: now}
+	svc := appcurrency.NewWriteService(currencyrepo.NewWriteRepo(db.Engine, db.TX), db.TX, clk)
+	loader := &countingLoader{}
+	u := appcurrency.NewRateUpdater(true, 1, "USD", loader, svc, clk)
+	ctx := context.Background()
+
+	u.UpdateOnceForTest(ctx)
+	if loader.calls != 1 {
+		t.Fatalf("load calls = %d, want a fetch despite the future-dated row", loader.calls)
+	}
+	last, ok, err := svc.LastFetchAt(ctx)
+	if err != nil || !ok || !last.Equal(now) {
+		t.Fatalf("LastFetchAt = %v ok=%v err=%v, want %v", last, ok, err, now)
+	}
+
+	clk.now = now.Add(time.Hour)
+	u.UpdateOnceForTest(ctx)
+	if loader.calls != 1 {
+		t.Fatalf("load calls = %d an hour later, want no fetch", loader.calls)
+	}
+
+	clk.now = now.Add(24 * time.Hour)
+	u.UpdateOnceForTest(ctx)
+	if loader.calls != 2 {
+		t.Fatalf("load calls = %d a day later, want a second fetch", loader.calls)
+	}
+}

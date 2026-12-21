@@ -81,9 +81,8 @@ func (s *WriteService) FindRateGaps(ctx context.Context, base string, period mod
 // request per gap, dated the gap's first day. It stops at the first failure;
 // the gaps already filled stay stored, so running it again resumes.
 //
-// Each request asks for every global currency, not only the missing ones: the
-// in-process updater skips its fetch while the newest stored date is recent,
-// so a backfilled date must be as complete as one it would have written.
+// Each request asks for every global currency, not only the missing ones, so
+// a backfilled date is as complete as one the in-process updater writes.
 func (s *WriteService) BackfillRates(ctx context.Context, loader RateLoader, report model.RateGapReport, progress func(model.RateBackfill)) error {
 	if len(report.Gaps) == 0 {
 		return nil
@@ -99,8 +98,13 @@ func (s *WriteService) BackfillRates(ctx context.Context, loader RateLoader, rep
 			return fmt.Errorf("load rates for %s: %w", gap.Start.Format("2006-01-02"), err)
 		}
 		returned := make(map[string]bool, len(rates))
+		var newest time.Time
 		for i := range rates {
-			returned[normalizeCode(rates[i].Code)] = true
+			code := normalizeCode(rates[i].Code)
+			if slices.Contains(gap.Missing, code) && rates[i].Date.After(newest) {
+				newest = rates[i].Date
+			}
+			returned[code] = true
 			// Open Exchange Rates dates a past day's file by a timestamp that can
 			// fall past midnight UTC, so a later date is filed under the day asked
 			// for. An earlier one is a real fix of an earlier day (the ECB and
@@ -116,6 +120,9 @@ func (s *WriteService) BackfillRates(ctx context.Context, loader RateLoader, rep
 			return fmt.Errorf("store rates for %s: %w", gap.Start.Format("2006-01-02"), err)
 		}
 		result := model.RateBackfill{Date: gap.Start, Missing: gap.Missing, Stored: stored}
+		if report.Period == model.RatePeriodDay && !newest.IsZero() && newest.Before(gap.Start) {
+			result.KeptFrom = periodStart(newest, model.RatePeriodDay)
+		}
 		for _, code := range gap.Missing {
 			if !returned[code] {
 				result.Unavailable = append(result.Unavailable, code)

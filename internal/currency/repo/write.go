@@ -8,6 +8,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"time"
 
 	appcurrency "github.com/econumo/econumo/internal/currency"
@@ -22,7 +23,10 @@ import (
 type (
 	codeRow         = sqlitegen.ListCurrencyCodesRow
 	insertCurrencyP = sqlitegen.InsertCurrencyParams
+	upsertSettingP  = sqlitegen.UpsertInstanceSettingParams
 )
+
+const lastFetchKey = "rates.last_fetch_at"
 
 // upsertRateP carries the rate date as a time.Time so the pgsql adapter passes
 // it to its native DATE column untouched; only the sqlite adapter renders the
@@ -41,7 +45,8 @@ type writeQuerier interface {
 	GetCurrencyByCode(ctx context.Context, db backend.DBTX, code string) error
 	InsertCurrency(ctx context.Context, db backend.DBTX, p insertCurrencyP) error
 	UpsertCurrencyRate(ctx context.Context, db backend.DBTX, p upsertRateP) error
-	GetLatestRateDate(ctx context.Context, db backend.DBTX) (time.Time, error)
+	GetInstanceSetting(ctx context.Context, db backend.DBTX, key string) (string, error)
+	UpsertInstanceSetting(ctx context.Context, db backend.DBTX, p upsertSettingP) error
 	GetLatestRateBase(ctx context.Context, db backend.DBTX) (string, error)
 	ListUsedGlobalCurrencyCodes(ctx context.Context, db backend.DBTX) ([]string, error)
 	ListRatedPeriods(ctx context.Context, db backend.DBTX, p ratedPeriodsP) ([]ratedPeriodRow, error)
@@ -137,17 +142,31 @@ func (r *WriteRepo) UpsertRate(ctx context.Context, rr model.RateRow) error {
 	})
 }
 
-// LatestRateDate returns the newest stored rate date; ok=false when no rates
-// exist yet (the in-process updater treats that as "must fetch").
-func (r *WriteRepo) LatestRateDate(ctx context.Context) (time.Time, bool, error) {
-	t, err := r.q.GetLatestRateDate(ctx, r.db(ctx))
+// LastFetchAt: ok=false when no fetch was ever recorded.
+func (r *WriteRepo) LastFetchAt(ctx context.Context) (time.Time, bool, error) {
+	v, err := r.q.GetInstanceSetting(ctx, r.db(ctx), lastFetchKey)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return time.Time{}, false, nil
 		}
 		return time.Time{}, false, err
 	}
-	return t, true, nil
+	at, err := time.ParseInLocation(datetime.Layout, v, time.UTC)
+	if err != nil {
+		return time.Time{}, false, fmt.Errorf("%s holds an unreadable time", lastFetchKey)
+	}
+	return at, true, nil
+}
+
+// MarkFetched stores at to the second, in UTC: the text layout of every
+// SQLite datetime.
+func (r *WriteRepo) MarkFetched(ctx context.Context, at time.Time) error {
+	at = at.UTC().Truncate(time.Second)
+	return r.q.UpsertInstanceSetting(ctx, r.db(ctx), upsertSettingP{
+		Key:       lastFetchKey,
+		Value:     at.Format(datetime.Layout),
+		UpdatedAt: at,
+	})
 }
 
 // LatestRateBase returns the base currency id of the newest stored rate;
@@ -229,8 +248,12 @@ func (sqliteWriteQuerier) UpsertCurrencyRate(ctx context.Context, db backend.DBT
 	})
 }
 
-func (sqliteWriteQuerier) GetLatestRateDate(ctx context.Context, db backend.DBTX) (time.Time, error) {
-	return sqlitegen.New(db).GetLatestRateDate(ctx)
+func (sqliteWriteQuerier) GetInstanceSetting(ctx context.Context, db backend.DBTX, key string) (string, error) {
+	return sqlitegen.New(db).GetInstanceSetting(ctx, key)
+}
+
+func (sqliteWriteQuerier) UpsertInstanceSetting(ctx context.Context, db backend.DBTX, p upsertSettingP) error {
+	return sqlitegen.New(db).UpsertInstanceSetting(ctx, p)
 }
 
 func (sqliteWriteQuerier) GetLatestRateBase(ctx context.Context, db backend.DBTX) (string, error) {
@@ -288,8 +311,12 @@ func (pgsqlWriteQuerier) UpsertCurrencyRate(ctx context.Context, db backend.DBTX
 	return pgsqlgen.New(db).UpsertCurrencyRate(ctx, pgsqlgen.UpsertCurrencyRateParams(p))
 }
 
-func (pgsqlWriteQuerier) GetLatestRateDate(ctx context.Context, db backend.DBTX) (time.Time, error) {
-	return pgsqlgen.New(db).GetLatestRateDate(ctx)
+func (pgsqlWriteQuerier) GetInstanceSetting(ctx context.Context, db backend.DBTX, key string) (string, error) {
+	return pgsqlgen.New(db).GetInstanceSetting(ctx, key)
+}
+
+func (pgsqlWriteQuerier) UpsertInstanceSetting(ctx context.Context, db backend.DBTX, p upsertSettingP) error {
+	return pgsqlgen.New(db).UpsertInstanceSetting(ctx, pgsqlgen.UpsertInstanceSettingParams(p))
 }
 
 func (pgsqlWriteQuerier) GetLatestRateBase(ctx context.Context, db backend.DBTX) (string, error) {

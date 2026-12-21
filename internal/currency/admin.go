@@ -31,9 +31,11 @@ type WriteModel interface {
 	InsertCurrency(ctx context.Context, c model.CurrencyRow) error
 	// UpsertRate inserts or updates a single (date, currency, base) rate.
 	UpsertRate(ctx context.Context, r model.RateRow) error
-	// LatestRateDate returns the newest stored rate date; ok=false when none
-	// exist yet.
-	LatestRateDate(ctx context.Context) (time.Time, bool, error)
+	// LastFetchAt returns when rates were last fetched successfully; ok=false
+	// when no fetch was ever recorded.
+	LastFetchAt(ctx context.Context) (time.Time, bool, error)
+	// MarkFetched records at as the last successful fetch.
+	MarkFetched(ctx context.Context, at time.Time) error
 	// UsedCurrencyCodes returns the sorted global currency codes something
 	// converts from or to.
 	UsedCurrencyCodes(ctx context.Context) ([]string, error)
@@ -75,10 +77,14 @@ func (s *WriteService) AvailableCodes(ctx context.Context) ([]string, error) {
 	return out, nil
 }
 
-// LatestRateDate returns the newest stored rate date; ok=false when no rates
-// exist yet. Used by the in-process rate updater's freshness check.
-func (s *WriteService) LatestRateDate(ctx context.Context) (time.Time, bool, error) {
-	return s.write.LatestRateDate(ctx)
+// LastFetchAt: ok=false when no fetch was ever recorded.
+func (s *WriteService) LastFetchAt(ctx context.Context) (time.Time, bool, error) {
+	return s.write.LastFetchAt(ctx)
+}
+
+// MarkFetched records a fetch that stored at least one rate for today.
+func (s *WriteService) MarkFetched(ctx context.Context, at time.Time) error {
+	return s.write.MarkFetched(ctx, at)
 }
 
 // UpdateRates upserts every loaded rate whose currency AND base code both resolve

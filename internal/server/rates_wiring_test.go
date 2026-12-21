@@ -1,10 +1,14 @@
 package server_test
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -66,12 +70,50 @@ func TestRatesWiring_FrankfurterUpdaterRuns(t *testing.T) {
 }
 
 func TestRatesWiring_IntervalZeroDisablesUpdater(t *testing.T) {
-	srv, hits := fakeFrankfurter(t)
 	db := dbtest.NewSQLite(t)
 	cfg := baseTestConfig(db.Engine)
 	cfg.CurrencyProvider = "frankfurter"
-	cfg.CurrencyProviderURL = srv.URL
+	cfg.CurrencyProviderURL = "http://127.0.0.1:1"
 	cfg.CurrencyUpdateIntervalDays = 0
+
+	_, _, workers, err := server.Build(cfg, db.Raw, server.Seams{Avatars: appuser.FixedAvatarPicker(appuser.DefaultAvatar)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if workers.Rates.Enabled() {
+		t.Fatal("interval 0 must leave the rate updater disabled")
+	}
+}
+
+// The updater logs a failed fetch at WARN; with Open Exchange Rates the key
+// rides in the request URL, so that WARN must not carry it.
+func TestRatesWiring_FailedFetchWarnHidesTheKey(t *testing.T) {
+	const key = "oxr-secret-key-4815162342"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hj, ok := w.(http.Hijacker)
+		if !ok {
+			t.Error("response writer cannot hijack")
+			return
+		}
+		conn, _, err := hj.Hijack()
+		if err == nil {
+			_ = conn.Close()
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	db := dbtest.NewSQLite(t)
+	cfg := baseTestConfig(db.Engine)
+	cfg.CurrencyProvider = "openexchangerates"
+	cfg.CurrencyProviderURL = srv.URL
+	cfg.CurrencyAPIKey = key
+	cfg.CurrencyUpdateIntervalDays = 1
+
+	var mu sync.Mutex
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&lockedWriter{mu: &mu, w: &buf}, &slog.HandlerOptions{Level: slog.LevelWarn})))
+	t.Cleanup(func() { slog.SetDefault(prev) })
 
 	_, _, workers, err := server.Build(cfg, db.Raw, server.Seams{Avatars: appuser.FixedAvatarPicker(appuser.DefaultAvatar)})
 	if err != nil {
@@ -80,10 +122,34 @@ func TestRatesWiring_IntervalZeroDisablesUpdater(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	workers.Rates.StartPolling(ctx)
-	time.Sleep(200 * time.Millisecond)
-	if n := hits.Load(); n != 0 {
-		t.Fatalf("provider hits = %d, want 0 with the interval off", n)
+
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		mu.Lock()
+		out := buf.String()
+		mu.Unlock()
+		if strings.Contains(out, "rate updater: load failed") {
+			if strings.Contains(out, key) {
+				t.Fatalf("the WARN carries the key: %q", out)
+			}
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("no load-failed WARN; logs %q", out)
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
+}
+
+type lockedWriter struct {
+	mu *sync.Mutex
+	w  *bytes.Buffer
+}
+
+func (l *lockedWriter) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.w.Write(p)
 }
 
 func TestRatesWiring_ECBWithEURBaseBoots(t *testing.T) {
