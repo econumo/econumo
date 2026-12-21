@@ -290,7 +290,12 @@ func TestLoad_CurrencyIntervalFromDSN(t *testing.T) {
 	t.Setenv("OPEN_EXCHANGE_RATES_TOKEN", "")
 	t.Setenv("ECONUMO_CURRENCY_BASE", "")
 	t.Setenv("ECONUMO_CURRENCY_UPDATE_INTERVAL", "")
-	for dsn, want := range map[string]int{"": 1, "ecb://": 1, "ecb://?interval=0": 0, "frankfurter://?interval=7": 7} {
+	for dsn, want := range map[string]int{
+		"": 1, "ecb://": 1, "ecb://?interval=0": 0, "frankfurter://?interval=7": 7,
+		// the .env.example lines, with a key in place of <app-id>
+		"frankfurter://?base=USD&interval=1": 1, "ecb://?interval=1": 1,
+		"openexchangerates://abc123@?base=USD&interval=1": 1,
+	} {
 		t.Setenv("ECONUMO_CURRENCY_DSN", dsn)
 		c, err := Load()
 		if err != nil {
