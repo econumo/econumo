@@ -2740,7 +2740,8 @@
           "enable_currency": "Activar",
           "disable_all": "Desactivar todas",
           "enable_all": "Activar todas",
-          "info": "Puedes añadir tus propias monedas, visibles solo para ti y con un tipo de cambio fijo que defines tú, y usarlas en tus cuentas y presupuestos. Las monedas de Econumo están disponibles para todos los usuarios de este servidor; sus tipos de cambio se gestionan de forma centralizada y se actualizan automáticamente si el servidor tiene configurada la actualización de tipos."
+          "info": "Puedes añadir tus propias monedas, visibles solo para ti y con un tipo de cambio fijo que defines tú, y usarlas en tus cuentas y presupuestos. Las monedas de Econumo están disponibles para todos los usuarios de este servidor; sus tipos de cambio se gestionan de forma centralizada y se actualizan automáticamente si el servidor tiene configurada la actualización de tipos.",
+          "rates_source": "Tipos de cambio: <a>{provider}</a>"
         }
       },
       "modals": {

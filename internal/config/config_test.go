@@ -648,13 +648,22 @@ func TestLoad_EmailVerification(t *testing.T) {
 func TestLoad_CurrencyUpdateInterval(t *testing.T) {
 	t.Setenv("DATABASE_URL", "sqlite:///tmp/x.sqlite")
 
-	// Default: unset -> 0 (disabled).
+	t.Setenv("ECONUMO_CURRENCY_UPDATE_INTERVAL", "")
 	c, err := Load()
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
+	if c.CurrencyUpdateIntervalDays != 1 {
+		t.Errorf("default = %d, want 1", c.CurrencyUpdateIntervalDays)
+	}
+
+	t.Setenv("ECONUMO_CURRENCY_UPDATE_INTERVAL", "0")
+	c, err = Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
 	if c.CurrencyUpdateIntervalDays != 0 {
-		t.Errorf("default = %d, want 0", c.CurrencyUpdateIntervalDays)
+		t.Errorf("interval = %d, want 0 (off)", c.CurrencyUpdateIntervalDays)
 	}
 
 	// Positive value is parsed.
@@ -919,6 +928,9 @@ func TestParseAIDSN_ParseErrorsKeepSecretsOut(t *testing.T) {
 		"openrouter://sk-or-SECRET@openrouter.ai:badport?model=m",
 		"openrouter://sk-or-SECRET@openrouter.ai",
 		"openai://sk-SECRET@api.openai.com?model=m&decision_model=d",
+		"openrouter://:sk-or-SECRET?model=m",
+		"openrouter://openrouter.ai:sk-or-SECRET?model=m",
+		"openrouter://sk-or-SECRET%zz@openrouter.ai?model=m",
 	} {
 		_, err := ParseAIDSN(dsn)
 		if err == nil {

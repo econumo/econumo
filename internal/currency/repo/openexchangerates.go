@@ -7,8 +7,8 @@ package repo
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -38,7 +38,7 @@ type Loader struct {
 func NewLoader(token string, now func() time.Time) *Loader {
 	return &Loader{
 		token:   token,
-		client:  &http.Client{Timeout: 30 * time.Second},
+		client:  newLoaderClient(),
 		now:     now,
 		baseURL: apiBaseURL,
 	}
@@ -84,27 +84,16 @@ func (l *Loader) Load(ctx context.Context, date time.Time, base string, symbols 
 	slog.Debug("openexchangerates: requesting rates",
 		"endpoint", endpoint, "base", base, "count", len(symbols), "symbols", strings.Join(symbols, ","))
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint+"?"+q.Encode(), nil)
+	// The query carries the App ID, so the request's errors are static and never
+	// quote the URL, the transport's text or the provider's body.
+	body, err := getCapped(ctx, l.client, endpoint+"?"+q.Encode(), maxRateBody, "open exchange rates", l.token)
 	if err != nil {
-		return nil, err
-	}
-	resp, err := l.client.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = resp.Body.Close() }()
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, err
-	}
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("open exchange rates request failed (%d): %s", resp.StatusCode, strings.TrimSpace(string(body)))
+		return nil, oxrError(err)
 	}
 
 	var data apiResponse
 	if err := json.Unmarshal(body, &data); err != nil {
-		return nil, fmt.Errorf("decode open exchange rates response: %w", err)
+		return nil, fmt.Errorf("decode open exchange rates response: malformed JSON")
 	}
 
 	published := time.Unix(data.Timestamp, 0).UTC()
@@ -122,4 +111,35 @@ func (l *Loader) Load(ctx context.Context, date time.Time, base string, symbols 
 		})
 	}
 	return out, nil
+}
+
+// oxrErrorIDs are the error identifiers Open Exchange Rates documents. Only these are repeated: a
+// mirror could answer with any word, the App ID included.
+var oxrErrorIDs = map[string]bool{
+	"not_found": true, "missing_app_id": true, "invalid_app_id": true,
+	"not_allowed": true, "access_restricted": true, "invalid_base": true,
+}
+
+// oxrError adds the provider's error identifier to a non-200 answer. Only an identifier is taken:
+// the body's description, or any other text, can quote the App ID.
+func oxrError(err error) error {
+	var se *statusError
+	if !errors.As(err, &se) {
+		return err
+	}
+	var body struct {
+		Message string `json:"message"`
+	}
+	id := ""
+	if json.Unmarshal(se.body, &body) == nil && oxrErrorIDs[body.Message] {
+		id = body.Message
+	}
+	msg := fmt.Sprintf("open exchange rates request failed (%d)", se.status)
+	if id != "" {
+		msg = fmt.Sprintf("open exchange rates request failed (%d: %s)", se.status, id)
+	}
+	if id == "invalid_app_id" || id == "missing_app_id" || (id == "" && se.status == http.StatusUnauthorized) {
+		msg += ": check the App ID"
+	}
+	return errors.New(msg)
 }

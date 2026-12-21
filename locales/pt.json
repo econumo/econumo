@@ -2740,7 +2740,8 @@
           "enable_currency": "Ativar",
           "disable_all": "Desativar todas",
           "enable_all": "Ativar todas",
-          "info": "Pode adicionar as suas próprias moedas — visíveis apenas para si e com uma taxa de câmbio fixa definida por si — e usá-las nas suas contas e orçamentos. As moedas do Econumo estão disponíveis para todos os utilizadores deste servidor; as suas taxas de câmbio são geridas centralmente e atualizam-se automaticamente quando a atualização de taxas está configurada no servidor."
+          "info": "Pode adicionar as suas próprias moedas — visíveis apenas para si e com uma taxa de câmbio fixa definida por si — e usá-las nas suas contas e orçamentos. As moedas do Econumo estão disponíveis para todos os utilizadores deste servidor; as suas taxas de câmbio são geridas centralmente e atualizam-se automaticamente quando a atualização de taxas está configurada no servidor.",
+          "rates_source": "Taxas de câmbio: <a>{provider}</a>"
         }
       },
       "modals": {

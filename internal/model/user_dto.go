@@ -163,12 +163,15 @@ type UpdateNameResult struct {
 // UpdateCurrencyRequest is the update-currency request body.
 type UpdateCurrencyRequest struct {
 	Currency string `json:"currency"`
+	// CurrencyID picks one currency when the user holds two with the same code (a custom and a
+	// global); it wins over Currency, which alone resolves to the user's own one first.
+	CurrencyID string `json:"currencyId,omitempty"`
 }
 
 // Validate enforces NotBlank (the 3-char CurrencyCode invariant is checked in
 // the service via the value-object constructor — tier 2).
 func (r UpdateCurrencyRequest) Validate() error {
-	if strings.TrimSpace(r.Currency) == "" {
+	if strings.TrimSpace(r.Currency) == "" && strings.TrimSpace(r.CurrencyID) == "" {
 		return errs.NewValidation("Validation failed", errs.FieldError{Key: "currency", Message: "This value should not be blank.", Code: errs.CodeIsBlank})
 	}
 	return nil

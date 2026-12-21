@@ -125,7 +125,7 @@ func init() {
 			{Label: "err:save-accounts-hide-shared", Method: "POST", Path: "/api/v1/onboarding/save-accounts", Auth: "owner",
 				Body: map[string]any{"mainCurrencyId": USD, "hide": []string{SharedAccount}}},
 			{Label: "create-eur-currency", Method: "POST", Path: "/api/v1/currency/create-currency", Auth: "owner",
-				Body:          map[string]any{"id": curOp, "code": "EUR", "name": "Euro", "symbol": "€", "fractionDigits": 2, "rate": "2"},
+				Body:          map[string]any{"id": curOp, "code": "XEU", "name": "Euro", "symbol": "€", "fractionDigits": 2, "rate": "2"},
 				CaptureIDInto: &eurID},
 			{Label: "err:save-accounts-currency-shared", Method: "POST", Path: "/api/v1/onboarding/save-accounts", Auth: "owner",
 				Body: map[string]any{"mainCurrencyId": USD, "currencies": []any{map[string]any{"accountId": SharedAccount, "currencyId": USD}}}},

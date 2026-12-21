@@ -2740,7 +2740,8 @@
           "enable_currency": "Activer",
           "disable_all": "Tout désactiver",
           "enable_all": "Tout activer",
-          "info": "Vous pouvez ajouter vos propres devises — visibles uniquement par vous, avec un taux de change fixe que vous définissez — et les utiliser pour vos comptes et vos budgets. Les devises Econumo sont disponibles pour tous les utilisateurs de ce serveur ; leurs taux de change sont gérés de manière centralisée et se mettent à jour automatiquement lorsque la mise à jour des taux est configurée sur le serveur."
+          "info": "Vous pouvez ajouter vos propres devises — visibles uniquement par vous, avec un taux de change fixe que vous définissez — et les utiliser pour vos comptes et vos budgets. Les devises Econumo sont disponibles pour tous les utilisateurs de ce serveur ; leurs taux de change sont gérés de manière centralisée et se mettent à jour automatiquement lorsque la mise à jour des taux est configurée sur le serveur.",
+          "rates_source": "Taux de change : <a>{provider}</a>"
         }
       },
       "modals": {

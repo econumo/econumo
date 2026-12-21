@@ -12,38 +12,41 @@ import (
 	"github.com/econumo/econumo/internal/test/fixture"
 )
 
-func TestWriteRepo_LatestRateDate(t *testing.T) {
+func TestWriteRepo_LastFetchRoundTrip(t *testing.T) {
 	db := dbtest.New(t)
 	w := currencyrepo.NewWriteRepo(db.Engine, db.TX)
 	ctx := context.Background()
 
-	// No rates yet -> ok=false.
-	if _, ok, err := w.LatestRateDate(ctx); err != nil || ok {
+	if _, ok, err := w.LastFetchAt(ctx); err != nil || ok {
 		t.Fatalf("empty: ok=%v err=%v, want ok=false err=nil", ok, err)
 	}
 
-	// Seed two rates on different days; the newest wins.
-	for _, d := range []time.Time{
-		time.Date(2026, 7, 20, 0, 0, 0, 0, time.UTC),
-		time.Date(2026, 7, 22, 0, 0, 0, 0, time.UTC),
-	} {
-		if err := w.UpsertRate(ctx, model.RateRow{
-			ID:             vo.NewId().String(),
-			CurrencyID:     seededUSD,
-			BaseCurrencyID: seededUSD,
-			Date:           d,
-			Rate:           "1.00000000",
-		}); err != nil {
-			t.Fatalf("UpsertRate: %v", err)
-		}
+	tokyo := time.FixedZone("UTC+9", 9*3600)
+	first := time.Date(2026, 7, 22, 18, 30, 15, 987654321, tokyo)
+	if err := w.MarkFetched(ctx, first); err != nil {
+		t.Fatalf("MarkFetched: %v", err)
+	}
+	got, ok, err := w.LastFetchAt(ctx)
+	if err != nil || !ok {
+		t.Fatalf("LastFetchAt: ok=%v err=%v", ok, err)
+	}
+	if want := first.UTC().Truncate(time.Second); !got.Equal(want) || got.Location() != time.UTC {
+		t.Errorf("LastFetchAt = %v, want %v in UTC", got, want)
+	}
+	var stored string
+	if err := db.Raw.QueryRow(`SELECT value FROM instance_settings WHERE key = 'rates.last_fetch_at'`).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if stored != "2026-07-22 09:30:15" {
+		t.Errorf("stored value = %q, want 2026-07-22 09:30:15", stored)
 	}
 
-	got, ok, err := w.LatestRateDate(ctx)
-	if err != nil || !ok {
-		t.Fatalf("LatestRateDate: ok=%v err=%v", ok, err)
+	second := first.Add(25 * time.Hour)
+	if err := w.MarkFetched(ctx, second); err != nil {
+		t.Fatalf("MarkFetched again: %v", err)
 	}
-	if got.Format("2006-01-02") != "2026-07-22" {
-		t.Errorf("LatestRateDate = %s, want 2026-07-22", got.Format("2006-01-02"))
+	if got, _, _ := w.LastFetchAt(ctx); !got.Equal(second.UTC().Truncate(time.Second)) {
+		t.Errorf("after a second mark LastFetchAt = %v, want %v", got, second.UTC())
 	}
 }
 
@@ -100,5 +103,40 @@ func TestWriteRepo_UpsertedRateIsUsedByRateProvider(t *testing.T) {
 	// The second write on the 14th replaces the first: AVG(10, 12) = 11.
 	if got != "11" {
 		t.Fatalf("XTS average rate = %q, want 11; rates=%+v", got, rates)
+	}
+}
+
+func TestWriteRepo_HasRateOnBaseSince(t *testing.T) {
+	db := dbtest.New(t)
+	f := fixture.New(t, db)
+	w := currencyrepo.NewWriteRepo(db.Engine, db.TX)
+	ctx := context.Background()
+	var eur, gbp string
+	if err := db.Raw.QueryRow(`SELECT id FROM currencies WHERE code = 'EUR' AND user_id IS NULL`).Scan(&eur); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Raw.QueryRow(`SELECT id FROM currencies WHERE code = 'GBP' AND user_id IS NULL`).Scan(&gbp); err != nil {
+		t.Fatal(err)
+	}
+	f.Rate(fixture.Rate{CurrencyID: eur, PublishedAt: "2026-07-22"})
+	f.Rate(fixture.Rate{CurrencyID: gbp, BaseCurrencyID: eur, PublishedAt: "2026-07-21"})
+	tokyo := time.FixedZone("UTC+9", 9*3600)
+	cases := []struct {
+		base  string
+		since time.Time
+		want  bool
+	}{
+		{fixture.USD, time.Date(2026, 7, 22, 23, 0, 0, 0, time.UTC), true},
+		{fixture.USD, time.Date(2026, 7, 23, 8, 0, 0, 0, tokyo), true}, // still the 22nd in UTC
+		{fixture.USD, time.Date(2026, 7, 23, 0, 0, 0, 0, time.UTC), false},
+		{eur, time.Date(2026, 7, 21, 9, 0, 0, 0, time.UTC), true},
+		{eur, time.Date(2026, 7, 22, 9, 0, 0, 0, time.UTC), false},
+		{gbp, time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC), false},
+	}
+	for _, tc := range cases {
+		got, err := w.HasRateOnBaseSince(ctx, tc.base, tc.since)
+		if err != nil || got != tc.want {
+			t.Errorf("HasRateOnBaseSince(%s, %v) = %v, %v; want %v", tc.base, tc.since, got, err, tc.want)
+		}
 	}
 }

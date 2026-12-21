@@ -23,6 +23,7 @@ export interface EconumoConfig {
   PRODUCT_ANALYTICS?: boolean
   BILLING_URL?: string
   USER_DELETION_DAYS?: number
+  RATES_PROVIDER?: string
   MCP_URL?: string
   APPS?: boolean
   APPS_USER_INSTALL?: boolean
@@ -205,6 +206,18 @@ export function mcpUrl(): string {
     return url
   }
   return apiIsPageOrigin() ? url : ''
+}
+
+export type RatesProvider = 'frankfurter' | 'ecb' | 'openexchangerates'
+
+// The provider the SERVING instance downloads rates from ('' = none); like
+// MCP_URL it says nothing about another backend a tab is pointed at.
+export function ratesProvider(): RatesProvider | null {
+  const p = window.econumoConfig?.RATES_PROVIDER
+  if (p !== 'frankfurter' && p !== 'ecb' && p !== 'openexchangerates') {
+    return null
+  }
+  return apiIsPageOrigin() ? p : null
 }
 
 // A malformed stored host fails closed.

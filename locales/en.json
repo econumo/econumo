@@ -2740,7 +2740,8 @@
           "enable_currency": "Enable",
           "disable_all": "Disable all",
           "enable_all": "Enable all",
-          "info": "You can add your own currencies — visible only to you, with a fixed exchange rate you set — and use them for your accounts and budgets. Econumo currencies are available to everyone on this server; their exchange rates are managed centrally and update automatically when the server has rate updates configured."
+          "info": "You can add your own currencies — visible only to you, with a fixed exchange rate you set — and use them for your accounts and budgets. Econumo currencies are available to everyone on this server; their exchange rates are managed centrally and update automatically when the server has rate updates configured.",
+          "rates_source": "Exchange rates: <a>{provider}</a>"
         }
       },
       "modals": {

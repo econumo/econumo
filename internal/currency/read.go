@@ -42,7 +42,7 @@ type ReadModel interface {
 
 // ReadService serves both currency read endpoints. base is the boot-resolved
 // instance base currency, needed to synthesize the base's own rate row in
-// GetCurrencyRateList.
+// GetCurrencyRateList and to keep the base from being reported hidden.
 type ReadService struct {
 	read ReadModel
 	base model.BaseCurrency
@@ -82,7 +82,9 @@ func (s *ReadService) GetCurrencyList(ctx context.Context, userID vo.Id) (*model
 			}
 		}
 		isHidden := 0
-		if scope != ScopeShared && hiddenSet[r.ID] {
+		// The base can carry a stale hidden row (a seeded global hidden for
+		// existing users before it became the base); it must stay visible.
+		if scope != ScopeShared && hiddenSet[r.ID] && r.ID != s.base.ID {
 			isHidden = 1
 		}
 		isDeleted := 0

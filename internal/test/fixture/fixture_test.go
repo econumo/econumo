@@ -53,7 +53,7 @@ func TestBuilder_SeedsEveryEntity(t *testing.T) {
 		{"users", 2},
 		{"users_options", 4},
 		{"users_connections", 2},
-		{"currencies", 3}, // baseline USD + the seeded EUR + owner's custom PTS
+		{"currencies WHERE created_at <> '2026-12-20 00:00:00'", 3}, // baseline USD + the seeded EUR + owner's custom PTS, without migration 20261228000000's globals
 		{"currencies_rates", 1},
 		{"users_hidden_currencies", 1},
 		{"folders", 1},

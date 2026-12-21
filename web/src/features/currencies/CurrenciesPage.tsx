@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useTranslation } from 'react-i18next'
+import { Trans, useTranslation } from 'react-i18next'
 import type { CurrencyListItemDto } from '@/api/dto/currency'
 import { apiErrorMessage } from '@/lib/apiError'
 import { useOnline } from '@/hooks/useOnline'
@@ -7,6 +7,7 @@ import { ClassificationList, type RowSwitchState } from '@/features/classificati
 import { useUserData, userCurrencyId } from '@/features/user/queries'
 import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
 import { codeCurrency } from '@/lib/money'
+import { ratesProvider, type RatesProvider } from '@/lib/config'
 import { CurrencyDialog } from './CurrencyDialog'
 import {
   useCurrencies,
@@ -29,6 +30,17 @@ type CurrencyRow = CurrencyListItemDto & { position: number; isArchived: 0 }
 // would otherwise be scattered through the alphabet: float them to the top of
 // their section, server code order preserved inside each half.
 const enabledFirst = (a: CurrencyListItemDto, b: CurrencyListItemDto) => a.isHidden - b.isHidden
+
+// Proper nouns, never translated. The ECB's terms ask that its reproduced
+// rates cite it as the source.
+const RATES_SOURCES: Record<RatesProvider, { name: string; href: string }> = {
+  frankfurter: { name: 'Frankfurter', href: 'https://frankfurter.dev' },
+  ecb: {
+    name: 'European Central Bank',
+    href: 'https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html',
+  },
+  openexchangerates: { name: 'Open Exchange Rates', href: 'https://openexchangerates.org' },
+}
 
 export function CurrenciesPage() {
   const { t } = useTranslation()
@@ -87,6 +99,18 @@ export function CurrenciesPage() {
       </button>
     )
 
+  const provider = ratesProvider()
+  const source = provider ? RATES_SOURCES[provider] : null
+  const sourceLine = source ? (
+    <p className="-mt-1.5 mb-3 px-1 text-xs text-muted-foreground">
+      <Trans
+        i18nKey="classifications.currencies.pages.settings.rates_source"
+        values={{ provider: source.name }}
+        components={{ a: <a href={source.href} target="_blank" rel="noopener noreferrer" className="text-econumo-link underline-offset-2 hover:underline" /> }}
+      />
+    </p>
+  ) : null
+
   const closeDialog = () => {
     setDialog({ open: false, currency: null })
     setError(null)
@@ -102,7 +126,12 @@ export function CurrenciesPage() {
         title={t('classifications.currencies.pages.settings.header')}
         heading={t('classifications.currencies.pages.settings.menu_item')}
         info={t('classifications.currencies.pages.settings.info')}
-        alert={error && !dialog.open ? <p className="px-1 text-sm text-destructive">{error}</p> : null}
+        alert={
+          <>
+            {sourceLine}
+            {error && !dialog.open ? <p className="px-1 text-sm text-destructive">{error}</p> : null}
+          </>
+        }
         createLabel={t('classifications.currencies.pages.settings.create_currency')}
         deleteTitle={t('classifications.currencies.modals.delete.title')}
         archivedLabel="" // never rendered: CurrencyRow pins isArchived to 0

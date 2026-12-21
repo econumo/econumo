@@ -93,6 +93,18 @@ type RateBackfill struct {
 	Missing     []string
 	Stored      int
 	Unavailable []string
+	// Kept lists, newest date first, the missing currencies that have no fix of
+	// their own on the day (a weekend or holiday): their rows carry an earlier
+	// date, so the day stays a gap for them. NoFix is set when no missing
+	// currency got the day's own fix.
+	Kept  []KeptRates
+	NoFix bool
+}
+
+// KeptRates names the currencies whose latest fix before a day is From.
+type KeptRates struct {
+	From  time.Time
+	Codes []string
 }
 
 // CurrencyRecord is one currencies row with ownership and archival state.

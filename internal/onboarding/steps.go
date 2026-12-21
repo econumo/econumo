@@ -422,7 +422,7 @@ func (s *Service) SaveAccounts(ctx context.Context, userID vo.Id, req model.Onbo
 		if cerr := s.reviseAccounts(ctx, userID, req.Currencies, req.Balances); cerr != nil {
 			return cerr
 		}
-		if _, err := s.steps.Users.UpdateCurrency(ctx, userID, model.UpdateCurrencyRequest{Currency: mainCode}); err != nil {
+		if _, err := s.steps.Users.UpdateCurrency(ctx, userID, model.UpdateCurrencyRequest{Currency: mainCode, CurrencyID: mainID}); err != nil {
 			return err
 		}
 		own, err := s.steps.Accounts.OwnLiveAccounts(ctx, userID)

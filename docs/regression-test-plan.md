@@ -450,6 +450,10 @@ navigation (single-pane vs sidebar).
       Both lists also offer currencies hidden in Settings → Currencies (but
       no deleted one); a hidden one picked here is visible again after Save
       and continue.
+- [ ] 📱 On a fresh database with no `OPEN_EXCHANGE_RATES_TOKEN` (and in the
+      desktop app), "+ Add currency" lists the world's currencies (EUR, GBP,
+      JPY and the rest, about 170), not only USD; none has to be created by
+      hand first.
 - [ ] 📱 Plan step: every category row shows its currency code next to the
       amount (the budget's, or the element's own currency).
 - [ ] Default names follow the UI language: switching the language on
@@ -912,10 +916,8 @@ navigation (single-pane vs sidebar).
 - [ ] 📱 No account surface (tile, sidebar, header, Settings list) shows a warning icon for
       an account near or over its limit; the state is told by words, and on tiles by the
       strip colour in addition.
-- [ ] Create a second currency account (e.g. EUR). On a fresh self-hosted DB
-      (no OER token) there are no global currencies besides USD — create a
-      custom currency in Settings → Currencies first (name, code, symbol,
-      rate); that is the normal manual path.
+- [ ] Create a second currency account (e.g. EUR): EUR is in the account
+      dialog's currency list on a fresh database too (no OER token needed).
 - [ ] Digital currency (self-hosted, OER token set): `currency:add ETH Ethereum 8`
       and `currency:add DOGE Dogecoin 8`, then `currency:update-rates` — both
       get a rate, show in the currency picker, and can be picked as the
@@ -2834,10 +2836,54 @@ and on tablet/phone only with a hardware keyboard.
 - [ ] Settings → Currencies is one page with two sections, no tabs and no
       bulk toggle: "My currencies" (the user's custom currencies, each with an
       Edit/Delete menu, no switch) and "Econumo currencies" (a switch per row
-      that enables/disables that currency). The switches are only executable
-      when server-side global currencies exist (rates fetched); a fresh DB has
-      just the locked USD.
-- [ ] Base currency and profile currency rows are locked with a reason.
+      that enables/disables that currency). A fresh database lists the
+      world's currencies there, every one switched on for a user created on it.
+- [ ] Upgrade from a release before the seeded currency list, with a user who
+      had only USD (and a custom "EUR" with a typed rate): after the upgrade
+      the user's pickers are unchanged; "Econumo currencies" lists the added
+      currencies switched off; turning on EUR there adds it to the pickers,
+      next to the custom EUR (both listed, the custom one under "My
+      currencies"), and the custom EUR keeps its typed rate and can still be
+      edited and deleted. Creating a custom currency with a listed code (e.g.
+      GBP) is refused with "Currency already exists". With both EURs on,
+      picking the global EUR as the profile currency (Settings → Profile)
+      keeps the global one after a reload (picking the custom keeps the
+      custom); a CSV import whose currency column names EUR, or a statement
+      read as EUR, puts the new account in the custom EUR.
+- [ ] Base currency and profile currency rows are locked with a reason. The
+      base currency is never shown switched off, also on an instance whose
+      base is a currency that was added switched off for existing users
+      (e.g. `ECONUMO_CURRENCY_DSN=ecb://` on an upgraded database: EUR shows
+      on and locked).
+- [ ] Rates source: under the info box a muted line reads "Exchange rates:
+      Frankfurter" on a server without `OPEN_EXCHANGE_RATES_TOKEN` and
+      `ECONUMO_CURRENCY_DSN`, "Exchange rates: European Central Bank" with
+      `ECONUMO_CURRENCY_DSN=ecb://`, and "Exchange rates: Open Exchange Rates"
+      with `OPEN_EXCHANGE_RATES_TOKEN` set; the name opens frankfurter.dev, the
+      ECB's euro reference rates page or openexchangerates.org in a new tab.
+      It stays with `ECONUMO_CURRENCY_UPDATE_INTERVAL=0` (a cron may still load
+      rates); it is absent with `openexchangerates://` lacking an App ID and in a
+      tab pointed at another backend (custom API host).
+- [ ] Rates download with no setup: a fresh server without
+      `OPEN_EXCHANGE_RATES_TOKEN` and `ECONUMO_CURRENCY_DSN` logs "rate
+      updater: rates refreshed" within a minute of boot; `instance_settings`
+      holds `rates.last_fetch_at` at about the boot time (UTC);
+      `get-currency-rate-list` has a EUR rate (dated today or a working day
+      before); a restart within the day fetches nothing new; with
+      `ECONUMO_CURRENCY_UPDATE_INTERVAL=0` nothing is downloaded.
+- [ ] ECB: on a new database with `ECONUMO_CURRENCY_DSN=ecb://` (and
+      `ECONUMO_CURRENCY_BASE` unset or `EUR`), the base is EUR, rates arrive
+      for the ECB's 30 currencies (a currency it does not price shows no rate
+      and converts 1:1), and with a GBP account `currency:backfill-rates
+      <a date a month ago> --daily` prints "no fix of its own; kept <Friday>'s rates" for each
+      weekend day; the daily fetch on a weekend (or before the day's fix is
+      published) stores the rates under that day's date, so an import dated
+      on a 1st that falls on a weekend converts at once. `ecb://?base=USD` or `ECONUMO_CURRENCY_BASE=USD` with
+      `ecb://` refuses to boot. Switching an instance that fetched USD rates
+      today to `ecb://` downloads EUR rates at boot (within the hour), not a
+      day later. `ECONUMO_CURRENCY_DSN=frankfurter://?interval=0` downloads
+      nothing (no "rates refreshed" line); `?interval=2` next to
+      `ECONUMO_CURRENCY_UPDATE_INTERVAL=3` refuses to boot naming both variables.
 - [ ] Create a custom currency (name, code, symbol, fraction digits, rate);
       it becomes usable for accounts; edit it. Deleting a custom currency an
       account uses is refused ("Currency is in use and cannot be deleted",
@@ -3725,10 +3771,12 @@ and on tablet/phone only with a hardware keyboard.
       and a month with no rates: that month is listed with the account's
       currency; `--daily` lists days instead; currencies nobody uses, custom
       currencies and the base are never listed.
-- [ ] `currency:backfill-rates <start>` fills those gaps (one Open Exchange
-      Rates request each, dated the 1st, or each day with `--daily`):
-      `currency:show-rate-gaps` then reports no gaps for the range, and the
-      budget converts that month's foreign amounts at the loaded rate.
+- [ ] `currency:backfill-rates <start>` fills those gaps from the configured
+      provider (one request each, dated the 1st, or each day with `--daily`):
+      `currency:show-rate-gaps` then reports no gaps for the range (with
+      `--daily`, days without a fix of their own, such as weekends, stay
+      listed and print "kept <date>'s rates"), and the budget converts that
+      month's foreign amounts at the loaded rate.
 - [ ] Transaction dated exactly 00:00 on the 1st of the budget month (e.g. a
       date-only CSV import row), on SQLite AND PostgreSQL: it counts ONCE, in
       that month's income/expenses, not also in its starting balance; every
@@ -7323,6 +7371,11 @@ unless they name the direct build. None of these is a phone item.
 
 - [ ] No service worker is registered in the desktop app; a server install
       still registers it in production builds.
+- [ ] Exchange rates with no setup: on a new local database, within a minute
+      of the first launch with network, a EUR account's balance is converted
+      into the USD total in the sidebar with a downloaded rate, and onboarding's
+      "+ Add currency" lists the world's currencies. Started offline, the rates
+      arrive within an hour of the network coming back.
 - [ ] The app never shows the offline notice or the no-connection icon, and
       writes stay enabled when the machine has no network.
 - [ ] The install banner and the Settings "Install the app" prompts do not

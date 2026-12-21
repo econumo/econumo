@@ -26027,6 +26027,10 @@ const docTemplate = `{
             "properties": {
                 "currency": {
                     "type": "string"
+                },
+                "currencyId": {
+                    "description": "CurrencyID picks one currency when the user holds two with the same code (a custom and a\nglobal); it wins over Currency, which alone resolves to the user's own one first.",
+                    "type": "string"
                 }
             }
         },

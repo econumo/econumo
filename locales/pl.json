@@ -2740,7 +2740,8 @@
           "enable_currency": "Włącz",
           "disable_all": "Wyłącz wszystkie",
           "enable_all": "Włącz wszystkie",
-          "info": "Możesz dodawać własne waluty — widoczne tylko dla Ciebie, z ustalonym przez Ciebie stałym kursem — i używać ich na kontach oraz w budżetach. Waluty Econumo są dostępne dla wszystkich użytkowników tego serwera; ich kursy są zarządzane centralnie i aktualizują się automatycznie, jeśli na serwerze skonfigurowano aktualizację kursów."
+          "info": "Możesz dodawać własne waluty — widoczne tylko dla Ciebie, z ustalonym przez Ciebie stałym kursem — i używać ich na kontach oraz w budżetach. Waluty Econumo są dostępne dla wszystkich użytkowników tego serwera; ich kursy są zarządzane centralnie i aktualizują się automatycznie, jeśli na serwerze skonfigurowano aktualizację kursów.",
+          "rates_source": "Kursy walut: <a>{provider}</a>"
         }
       },
       "modals": {

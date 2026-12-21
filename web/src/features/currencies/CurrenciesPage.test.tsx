@@ -445,3 +445,53 @@ it('offline: creating a currency is disabled', async () => {
   onTestFinished(() => act(() => onlineManager.setOnline(true)))
   expect(screen.getAllByRole('button', { name: /Create/ })[0]).toBeDisabled()
 })
+
+describe('rates source line', () => {
+  it.each([
+    ['frankfurter', 'Frankfurter', 'https://frankfurter.dev'],
+    ['ecb', 'European Central Bank', 'https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html'],
+    ['openexchangerates', 'Open Exchange Rates', 'https://openexchangerates.org'],
+  ])('%s: names the source and links to it in a new tab', async (provider, name, href) => {
+    window.econumoConfig = { RATES_PROVIDER: provider }
+    renderPage()
+    const link = await screen.findByRole('link', { name })
+    expect(link).toHaveAttribute('href', href)
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link).toHaveAttribute('rel', expect.stringContaining('noopener'))
+    expect(link.closest('p')).toHaveTextContent(`Exchange rates: ${name}`)
+  })
+
+  it('renders nothing when the server downloads no rates', async () => {
+    window.econumoConfig = { RATES_PROVIDER: '' }
+    renderPage()
+    expect(await screen.findByText('My currencies')).toBeInTheDocument()
+    expect(screen.queryByText(/Exchange rates:/)).not.toBeInTheDocument()
+  })
+
+  it('renders nothing when the key is missing', async () => {
+    renderPage()
+    expect(await screen.findByText('My currencies')).toBeInTheDocument()
+    expect(screen.queryByText(/Exchange rates:/)).not.toBeInTheDocument()
+  })
+
+  it('compact: the line still shows', async () => {
+    mockViewport(true)
+    window.econumoConfig = { RATES_PROVIDER: 'ecb' }
+    renderPage()
+    expect(await screen.findByRole('link', { name: 'European Central Bank' })).toBeInTheDocument()
+  })
+
+  it('shows the source next to a server refusal', async () => {
+    window.econumoConfig = { RATES_PROVIDER: 'frankfurter' }
+    server.use(
+      http.post('*/api/v1/currency/hide-currency', () =>
+        HttpResponse.json({ success: false, message: 'Refused', code: 400, errors: {} }, { status: 400 }),
+      ),
+    )
+    renderPage()
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('switch', { name: 'enable Euro' }))
+    expect(await screen.findByText('Refused')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Frankfurter' })).toBeInTheDocument()
+  })
+})

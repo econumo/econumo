@@ -375,6 +375,8 @@ type Querier interface {
 	// folds case; external_transaction_id stays exact.
 	GetImportTransactionLinkByExternalKey(ctx context.Context, arg GetImportTransactionLinkByExternalKeyParams) (ImportTransactionLink, error)
 	GetImportTransactionLinkByID(ctx context.Context, id string) (ImportTransactionLink, error)
+	// One instance-wide setting by key. sql.ErrNoRows = never written.
+	GetInstanceSetting(ctx context.Context, key string) (string, error)
 	// Write-side queries for the label module. The read-side query lives in
 	// label_read.sql to keep the CQRS boundary visible (matching tags.sql vs
 	// tag_read.sql). Unlike tags, a label's icon IS persisted from the start.
@@ -396,10 +398,6 @@ type Querier interface {
 	// Base currency of the newest stored rate, for the boot-time drift WARN when
 	// ECONUMO_CURRENCY_BASE no longer matches what the rates were written against.
 	GetLatestRateBase(ctx context.Context) (string, error)
-	// Newest stored rate date, for the in-process rate updater's freshness check.
-	// ORDER BY ... LIMIT 1 (not MAX) so the result types as the published_at column
-	// (time.Time) instead of an aggregate interface{}. sql.ErrNoRows = no rates yet.
-	GetLatestRateDate(ctx context.Context) (time.Time, error)
 	// Per currency with stored rates: its latest rate before a date, else its first.
 	// Fills a period's gaps, since rate histories start and stop at different dates.
 	GetNearestCurrencyRates(ctx context.Context, arg GetNearestCurrencyRatesParams) ([]GetNearestCurrencyRatesRow, error)
@@ -500,6 +498,10 @@ type Querier interface {
 	GetUserView(ctx context.Context, id string) (GetUserViewRow, error)
 	GetVisibleOAuthApp(ctx context.Context, arg GetVisibleOAuthAppParams) (GetVisibleOAuthAppRow, error)
 	GlobalCurrencyCodeExists(ctx context.Context, code string) (int64, error)
+	// Whether a rate against the configured base is dated on or after the last
+	// fetch's day: the rate updater trusts its fresh mark only then, so a base
+	// change fetches at once whatever other base's rows share the date.
+	HasRateOnBaseSince(ctx context.Context, arg HasRateOnBaseSinceParams) (int64, error)
 	// The transaction feature's write rule: an owned live account, or an accepted
 	// admin or user grant on one.
 	HasWritableAccount(ctx context.Context, userID string) (int64, error)
@@ -1103,6 +1105,7 @@ type Querier interface {
 	UpsertFolder(ctx context.Context, arg UpsertFolderParams) error
 	UpsertImportCredentialKey(ctx context.Context, arg UpsertImportCredentialKeyParams) error
 	UpsertImportPendingTransaction(ctx context.Context, arg UpsertImportPendingTransactionParams) error
+	UpsertInstanceSetting(ctx context.Context, arg UpsertInstanceSettingParams) error
 	UpsertLabel(ctx context.Context, arg UpsertLabelParams) error
 	UpsertOAuthApp(ctx context.Context, arg UpsertOAuthAppParams) error
 	UpsertOAuthAppKeepLogo(ctx context.Context, arg UpsertOAuthAppKeepLogoParams) error

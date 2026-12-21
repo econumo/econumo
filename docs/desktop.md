@@ -385,6 +385,25 @@ To restore a backup, quit the app, then copy the backup over `econumo.sqlite`.
 The window's web data (session token, cached transactions) is in WebKit's default data store
 for the app, not in this folder.
 
+## Exchange rates and the network
+
+A local database starts with the world's currencies (the same global list and ids as the hosted
+app): a new user is offered every one in onboarding; a user who existed before the list came
+finds the added ones switched off in Settings › Currencies. Rates come from
+[Frankfurter](https://frankfurter.dev) (rates published by central banks), base USD, once a
+day: the app checks hourly and downloads when the last download is a day old or more (at once on
+a new database), so a failed attempt (offline) is retried the next hour. Nothing is set up for
+it and there is no switch in the app. The request carries only the base code, no data of the
+user. A currency Frankfurter does not price converts 1:1.
+
+Besides the services a feature names when used (SimpleFIN, analytics, the feedback form), the
+local app contacts these hosts on its own:
+
+| Host | Why |
+| --- | --- |
+| `api.frankfurter.dev` | The daily exchange rates. |
+| `econumo.com` | The release feed, direct builds only (`ECONUMO_CHECK_UPDATES=false` turns it off). |
+
 ## Updating
 
 - **Direct builds (dmg, installer).** There is no auto-update. When a newer release is
@@ -737,8 +756,8 @@ kept in `docs/stores/`.
    still be deleted), and what the other user of a shared budget keeps.
 7. Privacy label: at least a user id and product interaction, used for analytics and linked
    to the user. Check first what else the build sends: the feedback form (its text and an
-   optional email). Link the privacy policy in the
-   listing.
+   optional email) and the daily exchange-rate request (the base code only). Link the
+   privacy policy in the listing.
 8. Review notes (adapt):
 
    > Econumo is a personal budgeting app. On first launch the user chooses where to use it:

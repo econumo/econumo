@@ -38,16 +38,23 @@ VALUES (sqlc.arg(id), sqlc.arg(currency_id), sqlc.arg(base_currency_id), CAST(sq
 ON CONFLICT (published_at, currency_id, base_currency_id)
 DO UPDATE SET rate = excluded.rate;
 
--- name: GetLatestRateDate :one
--- Newest stored rate date, for the in-process rate updater's freshness check.
--- ORDER BY ... LIMIT 1 (not MAX) so the result types as the published_at column
--- (time.Time) instead of an aggregate interface{}. sql.ErrNoRows = no rates yet.
-SELECT published_at FROM currencies_rates ORDER BY published_at DESC LIMIT 1;
+-- name: GetInstanceSetting :one
+-- One instance-wide setting by key. sql.ErrNoRows = never written.
+SELECT value FROM instance_settings WHERE key = ?;
+
+-- name: UpsertInstanceSetting :exec
+INSERT INTO instance_settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at;
 
 -- name: GetLatestRateBase :one
 -- Base currency of the newest stored rate, for the boot-time drift WARN when
 -- ECONUMO_CURRENCY_BASE no longer matches what the rates were written against.
 SELECT base_currency_id FROM currencies_rates ORDER BY published_at DESC LIMIT 1;
+
+-- name: HasRateOnBaseSince :one
+-- Whether a rate against the configured base is dated on or after the last
+-- fetch's day: the rate updater trusts its fresh mark only then, so a base
+-- change fetches at once whatever other base's rows share the date.
+SELECT EXISTS (SELECT 1 FROM currencies_rates WHERE base_currency_id = sqlc.arg(base_currency_id) AND date(published_at) >= date(CAST(sqlc.arg(since) AS TEXT))) AS found;
 
 -- name: ListUsedGlobalCurrencyCodes :many
 -- Global currencies something converts from or to: an account (deleted ones

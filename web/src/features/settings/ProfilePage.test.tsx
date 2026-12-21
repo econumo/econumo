@@ -196,7 +196,7 @@ it('surfaces server field errors under the name input', async () => {
   expect(await screen.findByText('This value is too long.')).toBeInTheDocument()
 })
 
-it('changing the default currency posts the code and updates the cache', async () => {
+it('changing the default currency posts the code and the picked id and updates the cache', async () => {
   let body: unknown
   server.use(
     http.post('*/api/v1/user/update-currency', async ({ request }) => {
@@ -214,7 +214,7 @@ it('changing the default currency posts the code and updates the cache', async (
   await waitFor(() => expect(field).toHaveValue('USD, $, US Dollar'))
   await user.click(field)
   await user.click(await screen.findByRole('option', { name: 'EUR, €, Euro' }))
-  await waitFor(() => expect(body).toEqual({ currency: 'EUR' }))
+  await waitFor(() => expect(body).toEqual({ currency: 'EUR', currencyId: 'cur-eur' }))
   await waitFor(() => {
     const cached = queryClient.getQueryData<typeof fixtureUser>(queryKeys.user)!
     expect(cached.options.find((o) => o.name === 'currency_id')!.value).toBe('cur-eur')

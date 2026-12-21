@@ -16,6 +16,7 @@ import (
 	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/vo"
 	"github.com/econumo/econumo/internal/test/dbtest"
+	"github.com/econumo/econumo/internal/test/fixture"
 )
 
 func newCurrencySvc(t *testing.T, db *dbtest.DB) *appcurrency.WriteService {
@@ -26,6 +27,8 @@ func newCurrencySvc(t *testing.T, db *dbtest.DB) *appcurrency.WriteService {
 
 func TestAddCurrency(t *testing.T) {
 	db := dbtest.New(t)
+	// The codes this test adds must be absent, as on an instance before the seed.
+	fixture.New(t, db).DropSeededCurrencies("EUR", "BHD", "SEK")
 	svc := newCurrencySvc(t, db)
 	ctx := context.Background()
 

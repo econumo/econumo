@@ -108,7 +108,7 @@ func init() {
 		return calls(
 			[]Call{
 				{Label: "create-eur-currency", Method: "POST", Path: "/api/v1/currency/create-currency", Auth: "owner",
-					Body:          map[string]any{"id": opCurrency, "code": "EUR", "name": "Euro", "symbol": "€", "fractionDigits": 2, "rate": "2"},
+					Body:          map[string]any{"id": opCurrency, "code": "XEU", "name": "Euro", "symbol": "€", "fractionDigits": 2, "rate": "2"},
 					CaptureIDInto: &eurID},
 				createCategory("create-loan-category", "owner", opCategory, "Car loan", &categoryID),
 				{Label: "change-element-currency", Method: "POST", Path: "/api/v1/budget/change-element-currency", Auth: "owner",

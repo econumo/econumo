@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	appcurrency "github.com/econumo/econumo/internal/currency"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/datetime"
 )
@@ -18,9 +19,10 @@ func currencyCommands() []command {
 	return []command{
 		{
 			name:    "currency:update-rates",
-			summary: "Load exchange rates from Open Exchange Rates: currency:update-rates [YYYY-MM-DD]",
+			summary: "Load exchange rates from the configured provider: currency:update-rates [YYYY-MM-DD]",
 			run: func(ctx context.Context, c *container, args []string) error {
-				date := c.clk.Now()
+				now := c.clk.Now()
+				date := now
 				// The single optional positional is the date; firstPositional skips
 				// stray leading-dash flags so they aren't misread as the date.
 				if arg := firstPositional(args); arg != "" {
@@ -30,6 +32,9 @@ func currencyCommands() []command {
 					}
 					date = d
 				}
+				if c.loaderErr != nil {
+					return c.loaderErr
+				}
 				codes, err := c.currency.AvailableCodes(ctx)
 				if err != nil {
 					return err
@@ -38,11 +43,23 @@ func currencyCommands() []command {
 				if err != nil {
 					return err
 				}
+				forToday := date.UTC().Format(datetime.DateLayout) == now.UTC().Format(datetime.DateLayout)
+				// A past date is history and keeps the provider's dates.
+				if forToday {
+					appcurrency.FileUnderToday(rates, now)
+				}
 				n, err := c.currency.UpdateRates(ctx, rates)
 				if err != nil {
 					return err
 				}
 				fmt.Printf("Loaded %d rate(s); updated %d\n", len(rates), n)
+				// Only today's rates count as a fetch for the in-process updater;
+				// a past date leaves its schedule alone.
+				if n > 0 && forToday {
+					if err := c.currency.MarkFetched(ctx, now); err != nil {
+						return err
+					}
+				}
 				return nil
 			},
 		},
@@ -65,18 +82,21 @@ func currencyCommands() []command {
 		},
 		{
 			name:    "currency:backfill-rates",
-			summary: "Load the missing rates from Open Exchange Rates, one request per month (or per day, --daily): currency:backfill-rates <start> [end] [--daily]",
+			summary: "Load the missing rates from the configured provider, one date per month (or per day, --daily): currency:backfill-rates <start> [end] [--daily]",
 			run: func(ctx context.Context, c *container, args []string) error {
 				const usage = "currency:backfill-rates <start> [end] [--daily]"
 				a, err := parseRateGapArgs(args, usage)
 				if err != nil {
 					return err
 				}
-				// Each gap costs one API request, so the start is required: a
-				// default reaching back to the first transaction could spend a
-				// month of quota in one --daily run.
+				// With Open Exchange Rates each gap costs one API request, so the
+				// start is required: a default reaching back to the first
+				// transaction could spend a month of quota in one --daily run.
 				if a.from.IsZero() {
 					return usageErr(usage)
+				}
+				if c.loaderErr != nil {
+					return c.loaderErr
 				}
 				report, err := c.currency.FindRateGaps(ctx, c.cfg.CurrencyBase, a.period, a.from, a.to)
 				if err != nil {
@@ -86,7 +106,7 @@ func currencyCommands() []command {
 					printRateGaps(os.Stdout, report)
 					return nil
 				}
-				fmt.Printf("Loading rates against %s for %d %s (one request each)\n", report.Base, len(report.Gaps), periodNoun(report.Period, len(report.Gaps)))
+				fmt.Printf("Loading rates against %s for %d %s\n", report.Base, len(report.Gaps), periodNoun(report.Period, len(report.Gaps)))
 				return c.currency.BackfillRates(ctx, c.loader, report, func(r model.RateBackfill) {
 					printRateBackfill(os.Stdout, r)
 				})
@@ -219,7 +239,22 @@ func printRateGaps(w io.Writer, r model.RateGapReport) {
 }
 
 func printRateBackfill(w io.Writer, r model.RateBackfill) {
-	fmt.Fprintf(w, "%s  stored %d rate(s)", r.Date.Format(datetime.DateLayout), r.Stored)
+	day := r.Date.Format(datetime.DateLayout)
+	switch {
+	case len(r.Kept) == 0:
+		fmt.Fprintf(w, "%s  stored %d rate(s)", day, r.Stored)
+	case r.NoFix && len(r.Kept) == 1:
+		fmt.Fprintf(w, "%s  no fix of its own; kept %s's rates", day, r.Kept[0].From.Format(datetime.DateLayout))
+	default:
+		if r.NoFix {
+			fmt.Fprintf(w, "%s  no fix of its own", day)
+		} else {
+			fmt.Fprintf(w, "%s  stored %d rate(s)", day, r.Stored)
+		}
+		for _, k := range r.Kept {
+			fmt.Fprintf(w, "; kept %s's rates for %s", k.From.Format(datetime.DateLayout), strings.Join(k.Codes, ", "))
+		}
+	}
 	if len(r.Unavailable) > 0 {
 		fmt.Fprintf(w, "; no rate returned for %s", strings.Join(r.Unavailable, ", "))
 	}

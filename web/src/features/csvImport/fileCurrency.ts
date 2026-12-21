@@ -1,8 +1,10 @@
 import type { ParsedFile } from './parse'
 import type { AccountChoice } from './prepare'
 import { nameKey } from './wizard'
+import type { CurrencyListItemDto } from '@/api/dto/currency'
+import { usableIdForCode } from '@/features/currencies/selectable'
 
-type Currency = { id: string; code: string }
+type Currency = Pick<CurrencyListItemDto, 'id' | 'code'> & Partial<Pick<CurrencyListItemDto, 'scope' | 'isDeleted'>>
 
 const codeOf = (cell: string | undefined) => (cell ?? '').trim().toUpperCase()
 type PerRowChoice = Extract<AccountChoice, { kind: 'column' }>
@@ -18,7 +20,6 @@ export interface AccountCurrency {
 /** Each account's currency, by lowercased name: the user's pick for it, else the one known code its
     own rows name, else the choice's currency for new accounts. */
 export function accountCurrencies(file: ParsedFile, choice: PerRowChoice, currencies: ReadonlyArray<Currency>): Map<string, AccountCurrency> {
-  const idByCode = new Map(currencies.map((c) => [c.code.toUpperCase(), c.id]))
   const codes = new Map<string, Set<string>>()
   for (const row of file.rows) {
     const key = nameKey(row[choice.column] ?? '')
@@ -31,7 +32,7 @@ export function accountCurrencies(file: ParsedFile, choice: PerRowChoice, curren
   const result = new Map<string, AccountCurrency>()
   for (const [key, found] of codes) {
     const [code] = found.size === 1 ? found : [null]
-    const known = code ? idByCode.get(code) : undefined
+    const known = (code && usableIdForCode(code, currencies)) || undefined
     const override = Object.hasOwn(choice.overrides, key) ? choice.overrides[key] : undefined
     result.set(key, { currencyId: override ?? known ?? choice.currencyId, unknownCode: code && !known ? code : null, explicit: (override ?? known) !== undefined })
   }

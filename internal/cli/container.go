@@ -41,14 +41,17 @@ type container struct {
 	clk      clock.Real
 	user     *appuser.Service
 	currency *appcurrency.WriteService
-	loader   *currencyrepo.Loader
-	account  *appaccount.Service
-	apps     *appauthserver.Service
-	full     *appuser.Service
-	users    *userrepo.Repo
-	links    *connectionrepo.Repo
-	bridges  bridgeStore
-	tx       *backend.TxManager
+	loader   appcurrency.RateLoader
+	// loaderErr is reported by the rate commands only, so a bad provider
+	// never stops the other commands.
+	loaderErr error
+	account   *appaccount.Service
+	apps      *appauthserver.Service
+	full      *appuser.Service
+	users     *userrepo.Repo
+	links     *connectionrepo.Repo
+	bridges   bridgeStore
+	tx        *backend.TxManager
 }
 
 // newContainer loads config, opens the database, and wires the container's
@@ -147,7 +150,7 @@ func newContainerFor(cfg config.Config, db *sql.DB) *container {
 
 	currencyWriteRepo := currencyrepo.NewWriteRepo(cfg.DatabaseDriver, txm)
 	currencySvc := appcurrency.NewWriteService(currencyWriteRepo, txm, clk)
-	loader := currencyrepo.NewLoader(cfg.OpenExchangeRatesToken, clk.Now)
+	loader, loaderErr := server.RateLoader(cfg, clk.Now)
 
 	// Account service, mirroring server.BuildAPI's wiring (internal/server/server.go).
 	// Needed for the migration:* commands (e.g. zero-deleted-accounts); no CLI
@@ -168,18 +171,19 @@ func newContainerFor(cfg config.Config, db *sql.DB) *container {
 	userSvc.SetDeletionSender(mailer.NewDeletionSender(mailTransport, cfg.MailFrom, cfg.MailReplyTo, cfg.AppURL))
 
 	return &container{
-		db:       db,
-		cfg:      cfg,
-		clk:      clk,
-		user:     userSvc,
-		currency: currencySvc,
-		loader:   loader,
-		account:  accountSvc,
-		apps:     apps,
-		users:    userRepo,
-		links:    connectionrepo.NewRepo(cfg.DatabaseDriver, txm),
-		bridges:  importsrepo.NewRepo(cfg.DatabaseDriver, txm),
-		tx:       txm,
+		db:        db,
+		cfg:       cfg,
+		clk:       clk,
+		user:      userSvc,
+		currency:  currencySvc,
+		loader:    loader,
+		loaderErr: loaderErr,
+		account:   accountSvc,
+		apps:      apps,
+		users:     userRepo,
+		links:     connectionrepo.NewRepo(cfg.DatabaseDriver, txm),
+		bridges:   importsrepo.NewRepo(cfg.DatabaseDriver, txm),
+		tx:        txm,
 	}
 }
 
