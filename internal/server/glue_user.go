@@ -22,7 +22,7 @@ import (
 )
 
 // UserCurrencyLookup adapts currencyrepo.Lookup to user.CurrencyLookup:
-// GetIDByCode is user-aware (own-first-then-global) here, unlike the
+// GetIDByCode is user-aware (global first, then the user's own custom) here, unlike the
 // concrete Lookup's global-only GetIDByCode used directly by the CLI and the
 // rate provider. Shared by server.BuildAPI and the CLI composition root
 // (internal/cli/container.go).

@@ -32,7 +32,7 @@ func (s *Service) UpdateName(ctx context.Context, userID vo.Id, req model.Update
 }
 
 // UpdateCurrency sets the profile currency from req.CurrencyID when given (it must be usable by
-// the user), else from the code (tier-2 VO), resolved own-first; it returns the refreshed current user.
+// the user), else from the code (tier-2 VO), resolved global-first; it returns the refreshed current user.
 func (s *Service) UpdateCurrency(ctx context.Context, userID vo.Id, req model.UpdateCurrencyRequest) (*model.UpdateCurrencyResult, error) {
 	currencyID, err := s.profileCurrencyID(ctx, userID, req)
 	if err != nil {
