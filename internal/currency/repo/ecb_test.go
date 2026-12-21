@@ -300,3 +300,26 @@ func TestECB_CancelledContext(t *testing.T) {
 		t.Fatal("want an error for a cancelled context")
 	}
 }
+
+func TestECB_ShortFileWithoutFixesIsAnError(t *testing.T) {
+	empty := []byte(`<?xml version="1.0" encoding="UTF-8"?><gesmes:Envelope xmlns:gesmes="http://www.gesmes.org/xml/2002-08-01" xmlns="http://www.ecb.int/vocabulary/2002-08-01/eurofxref"><Cube></Cube></gesmes:Envelope>`)
+	for name, tc := range map[string]struct {
+		path string
+		date time.Time
+	}{
+		"daily": {ecbDailyPath, day(2026, 12, 18)},
+		"90d":   {ecb90dPath, day(2026, 12, 1)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newECBStub(t)
+			s.set(tc.path, empty)
+			l := newTestECB(t, s, day(2026, 12, 18))
+			if _, err := l.Load(context.Background(), tc.date, "EUR", nil); err == nil {
+				t.Fatal("want an error for a file without a dated fix")
+			}
+			if n := s.count(ecbHistPath); n != 0 {
+				t.Errorf("history requested %d times, want 0", n)
+			}
+		})
+	}
+}

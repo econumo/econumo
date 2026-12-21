@@ -18,7 +18,7 @@ func currencyCommands() []command {
 	return []command{
 		{
 			name:    "currency:update-rates",
-			summary: "Load exchange rates from Open Exchange Rates: currency:update-rates [YYYY-MM-DD]",
+			summary: "Load exchange rates from the configured provider: currency:update-rates [YYYY-MM-DD]",
 			run: func(ctx context.Context, c *container, args []string) error {
 				date := c.clk.Now()
 				// The single optional positional is the date; firstPositional skips
@@ -29,6 +29,9 @@ func currencyCommands() []command {
 						return fmt.Errorf("invalid date %q (want YYYY-MM-DD): %w", arg, err)
 					}
 					date = d
+				}
+				if c.loaderErr != nil {
+					return c.loaderErr
 				}
 				codes, err := c.currency.AvailableCodes(ctx)
 				if err != nil {
@@ -65,18 +68,21 @@ func currencyCommands() []command {
 		},
 		{
 			name:    "currency:backfill-rates",
-			summary: "Load the missing rates from Open Exchange Rates, one request per month (or per day, --daily): currency:backfill-rates <start> [end] [--daily]",
+			summary: "Load the missing rates from the configured provider, one date per month (or per day, --daily): currency:backfill-rates <start> [end] [--daily]",
 			run: func(ctx context.Context, c *container, args []string) error {
 				const usage = "currency:backfill-rates <start> [end] [--daily]"
 				a, err := parseRateGapArgs(args, usage)
 				if err != nil {
 					return err
 				}
-				// Each gap costs one API request, so the start is required: a
-				// default reaching back to the first transaction could spend a
-				// month of quota in one --daily run.
+				// With Open Exchange Rates each gap costs one API request, so the
+				// start is required: a default reaching back to the first
+				// transaction could spend a month of quota in one --daily run.
 				if a.from.IsZero() {
 					return usageErr(usage)
+				}
+				if c.loaderErr != nil {
+					return c.loaderErr
 				}
 				report, err := c.currency.FindRateGaps(ctx, c.cfg.CurrencyBase, a.period, a.from, a.to)
 				if err != nil {
@@ -86,7 +92,7 @@ func currencyCommands() []command {
 					printRateGaps(os.Stdout, report)
 					return nil
 				}
-				fmt.Printf("Loading rates against %s for %d %s (one request each)\n", report.Base, len(report.Gaps), periodNoun(report.Period, len(report.Gaps)))
+				fmt.Printf("Loading rates against %s for %d %s\n", report.Base, len(report.Gaps), periodNoun(report.Period, len(report.Gaps)))
 				return c.currency.BackfillRates(ctx, c.loader, report, func(r model.RateBackfill) {
 					printRateBackfill(os.Stdout, r)
 				})

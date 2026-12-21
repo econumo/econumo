@@ -223,3 +223,67 @@ func TestBackfillRates_StopsAtFirstFailure(t *testing.T) {
 		t.Errorf("loader called %d times, want 1", len(loader.calls))
 	}
 }
+
+type earlierFixLoader struct{}
+
+// Answers a weekend day with Friday's fix, the way the ECB loader does.
+func (earlierFixLoader) Load(_ context.Context, date time.Time, base string, symbols []string) ([]model.RateInput, error) {
+	fix := date
+	for fix.Weekday() == time.Saturday || fix.Weekday() == time.Sunday {
+		fix = fix.AddDate(0, 0, -1)
+	}
+	out := make([]model.RateInput, 0, len(symbols))
+	for _, s := range symbols {
+		out = append(out, model.RateInput{Code: s, Base: base, Rate: "0.90000000", Date: fix})
+	}
+	return out, nil
+}
+
+func TestBackfillRates_EarlierFixKeepsItsDate(t *testing.T) {
+	db, _, _ := rateGapWorld(t)
+	svc := newGapSvc(db, "2026-03-20")
+	ctx := context.Background()
+	// 2026-01-09 is a Friday.
+	report, err := svc.FindRateGaps(ctx, "USD", model.RatePeriodDay, day("2026-01-09"), day("2026-01-12"))
+	if err != nil {
+		t.Fatalf("FindRateGaps: %v", err)
+	}
+	if err := svc.BackfillRates(ctx, earlierFixLoader{}, report, nil); err != nil {
+		t.Fatalf("BackfillRates: %v", err)
+	}
+	after, err := svc.FindRateGaps(ctx, "USD", model.RatePeriodDay, day("2026-01-09"), day("2026-01-12"))
+	if err != nil {
+		t.Fatalf("FindRateGaps after: %v", err)
+	}
+	var starts []string
+	for _, g := range after.Gaps {
+		starts = append(starts, g.Start.Format("2006-01-02"))
+	}
+	if want := []string{"2026-01-10", "2026-01-11"}; !reflect.DeepEqual(starts, want) {
+		t.Errorf("gaps after backfill = %v, want the weekend %v", starts, want)
+	}
+}
+
+func TestBackfillRates_MonthStartingOnAWeekendCloses(t *testing.T) {
+	db, _, _ := rateGapWorld(t)
+	svc := newGapSvc(db, "2026-03-20")
+	ctx := context.Background()
+	// 2026-02-01 is a Sunday; its fix is Friday 2026-01-30.
+	report, err := svc.FindRateGaps(ctx, "USD", model.RatePeriodMonth, day("2026-02-01"), day("2026-02-01"))
+	if err != nil {
+		t.Fatalf("FindRateGaps: %v", err)
+	}
+	if len(report.Gaps) != 1 {
+		t.Fatalf("gaps before = %+v, want February", report.Gaps)
+	}
+	if err := svc.BackfillRates(ctx, earlierFixLoader{}, report, nil); err != nil {
+		t.Fatalf("BackfillRates: %v", err)
+	}
+	after, err := svc.FindRateGaps(ctx, "USD", model.RatePeriodMonth, day("2026-02-01"), day("2026-02-01"))
+	if err != nil {
+		t.Fatalf("FindRateGaps after: %v", err)
+	}
+	if len(after.Gaps) != 0 {
+		t.Errorf("February still open after a monthly backfill: %+v", after.Gaps)
+	}
+}

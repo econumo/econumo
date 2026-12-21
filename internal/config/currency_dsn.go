@@ -21,6 +21,16 @@ var currencyProviderHosts = map[string]string{
 
 const defaultCurrencyBase = "USD"
 
+// DefaultCurrencyProviderURL is the provider's public scheme and host, or ""
+// for an unknown provider.
+func DefaultCurrencyProviderURL(provider string) string {
+	host, ok := currencyProviderHosts[provider]
+	if !ok {
+		return ""
+	}
+	return "https://" + host
+}
+
 // resolveCurrencyProvider applies the design's resolution table to
 // OPEN_EXCHANGE_RATES_TOKEN, ECONUMO_CURRENCY_DSN and ECONUMO_CURRENCY_BASE.
 // The DSN may carry an App ID, so no error or warning ever quotes it.
@@ -39,10 +49,10 @@ func resolveCurrencyProvider(token, dsn, base string, baseSet bool) (provider, p
 		if dsn != "" {
 			warn = "ECONUMO_CURRENCY_DSN is ignored while OPEN_EXCHANGE_RATES_TOKEN is set"
 		}
-		return CurrencyProviderOpenExchangeRates, "https://" + currencyProviderHosts[CurrencyProviderOpenExchangeRates], token, envBase, warn, nil
+		return CurrencyProviderOpenExchangeRates, DefaultCurrencyProviderURL(CurrencyProviderOpenExchangeRates), token, envBase, warn, nil
 	}
 	if dsn == "" {
-		return CurrencyProviderFrankfurter, "https://" + currencyProviderHosts[CurrencyProviderFrankfurter], "", envBase, "", nil
+		return CurrencyProviderFrankfurter, DefaultCurrencyProviderURL(CurrencyProviderFrankfurter), "", envBase, "", nil
 	}
 
 	u, err := url.Parse(dsn)

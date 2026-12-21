@@ -145,3 +145,28 @@ func TestGetCapped_CancelledContext(t *testing.T) {
 		t.Fatalf("want a cancellation error, got %v", err)
 	}
 }
+
+func TestNewRateLoader_EmptyURLUsesPublicHost(t *testing.T) {
+	now := fixedNow(day(2026, 12, 20))
+	f, err := NewRateLoader("frankfurter", "", "", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := f.(*FrankfurterLoader).baseURL; got != "https://api.frankfurter.dev" {
+		t.Errorf("frankfurter baseURL = %q", got)
+	}
+	e, err := NewRateLoader("ecb", "", "", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := e.(*ECBLoader).baseURL; got != "https://www.ecb.europa.eu" {
+		t.Errorf("ecb baseURL = %q", got)
+	}
+}
+
+func TestNewRateLoader_UnsupportedProviderNamed(t *testing.T) {
+	_, err := NewRateLoader("nope", "https://example.test", "", fixedNow(day(2026, 12, 20)))
+	if err == nil || err.Error() != `unsupported currency rates provider "nope"` {
+		t.Fatalf("err = %v", err)
+	}
+}

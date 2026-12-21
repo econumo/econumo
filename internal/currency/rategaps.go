@@ -101,10 +101,15 @@ func (s *WriteService) BackfillRates(ctx context.Context, loader RateLoader, rep
 		returned := make(map[string]bool, len(rates))
 		for i := range rates {
 			returned[normalizeCode(rates[i].Code)] = true
-			// The loader dates rates by the response timestamp; the file for a
-			// past day is that day's rate, so it is filed under the day asked
-			// for, or a timestamp past midnight UTC would leave the gap open.
-			rates[i].Date = gap.Start
+			// Open Exchange Rates dates a past day's file by a timestamp that can
+			// fall past midnight UTC, so a later date is filed under the day asked
+			// for. An earlier one is a real fix of an earlier day (the ECB and
+			// Frankfurter have none on weekends): a day gap keeps its date, while a
+			// month gap files it under the month's first day, the rate in force
+			// then, or a month starting on a weekend would stay open.
+			if rates[i].Date.After(gap.Start) || report.Period == model.RatePeriodMonth {
+				rates[i].Date = gap.Start
+			}
 		}
 		stored, err := s.UpdateRates(ctx, rates)
 		if err != nil {

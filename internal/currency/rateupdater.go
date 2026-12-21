@@ -24,7 +24,7 @@ type rateStore interface {
 }
 
 // RateUpdater periodically refreshes exchange rates in-process. Only serve
-// starts it; when disabled (no interval, or no OER token) StartPolling is a
+// starts it; when disabled (no interval) StartPolling is a
 // no-op, so tests and the CLI stay hermetic.
 type RateUpdater struct {
 	enabled  bool
@@ -35,8 +35,7 @@ type RateUpdater struct {
 	clock    port.Clock
 }
 
-// NewRateUpdater wires the updater. intervalDays is the refresh cadence in days;
-// enabled must already fold in the OER-token presence.
+// NewRateUpdater wires the updater. intervalDays is the refresh cadence in days.
 func NewRateUpdater(enabled bool, intervalDays int, base string, loader RateLoader, svc rateStore, clock port.Clock) *RateUpdater {
 	return &RateUpdater{
 		enabled:  enabled,

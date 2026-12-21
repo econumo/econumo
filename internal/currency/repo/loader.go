@@ -30,6 +30,9 @@ const (
 // Open Exchange Rates, the only provider before the DSN existed.
 func NewRateLoader(provider, baseURL, key string, now func() time.Time) (currency.RateLoader, error) {
 	baseURL = strings.TrimRight(baseURL, "/")
+	if baseURL == "" && (provider == config.CurrencyProviderFrankfurter || provider == config.CurrencyProviderECB) {
+		baseURL = config.DefaultCurrencyProviderURL(provider)
+	}
 	switch provider {
 	case config.CurrencyProviderFrankfurter:
 		return &FrankfurterLoader{client: newLoaderClient(), now: now, baseURL: baseURL}, nil
@@ -42,7 +45,7 @@ func NewRateLoader(provider, baseURL, key string, now func() time.Time) (currenc
 		}
 		return l, nil
 	default:
-		return nil, errors.New("unsupported currency rates provider")
+		return nil, fmt.Errorf("unsupported currency rates provider %q", provider)
 	}
 }
 

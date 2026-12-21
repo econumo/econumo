@@ -145,6 +145,11 @@ func (l *ECBLoader) fetchXML(ctx context.Context, file string) (ecbFixes, error)
 		}
 		fixes[t] = cells
 	}
+	// An empty file is a provider fault; falling back to the history would
+	// hide it behind a multi-megabyte download.
+	if len(fixes) == 0 {
+		return nil, errors.New("ecb: the response has no dated fix")
+	}
 	return fixes, nil
 }
 

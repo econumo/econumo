@@ -1,0 +1,157 @@
+package cli
+
+import (
+	"archive/zip"
+	"bytes"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/econumo/econumo/internal/test/dbtest"
+	"github.com/econumo/econumo/internal/test/fixture"
+)
+
+type countingServer struct {
+	*httptest.Server
+	mu   sync.Mutex
+	hits map[string]int
+}
+
+func (s *countingServer) count(path string) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.hits[path]
+}
+
+func newCountingServer(t *testing.T, handler func(w http.ResponseWriter, r *http.Request)) *countingServer {
+	t.Helper()
+	s := &countingServer{hits: map[string]int{}}
+	s.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.mu.Lock()
+		s.hits[r.URL.Path]++
+		s.mu.Unlock()
+		handler(w, r)
+	}))
+	t.Cleanup(s.Close)
+	return s
+}
+
+func rateDSN(scheme string, srv *httptest.Server) string {
+	return scheme + "://" + strings.TrimPrefix(srv.URL, "http://") + "?insecure=true"
+}
+
+func TestCurrencyUpdateRates_ConfiguredProvider(t *testing.T) {
+	dbPath := cliEnvDB(t)
+	srv := newCountingServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v2/rates" || r.URL.Query().Get("base") != "USD" {
+			http.NotFound(w, r)
+			return
+		}
+		today := time.Now().UTC().Format("2006-01-02")
+		fmt.Fprintf(w, `[{"date":%q,"base":"USD","quote":"EUR","rate":0.9},{"date":%q,"base":"USD","quote":"GBP","rate":0.8}]`, today, today)
+	})
+	t.Setenv("OPEN_EXCHANGE_RATES_TOKEN", "")
+	t.Setenv("ECONUMO_CURRENCY_DSN", rateDSN("frankfurter", srv.Server))
+
+	code, stdout, stderr := runApp(t, "currency:update-rates")
+	if code != 0 || !strings.Contains(stdout, "Loaded 2 rate(s); updated 2") {
+		t.Fatalf("currency:update-rates = %d, stdout %q, stderr %q", code, stdout, stderr)
+	}
+	if srv.count("/v2/rates") != 1 {
+		t.Fatalf("provider hits = %v", srv.hits)
+	}
+	var n int
+	if err := deletionTestDB(t, dbPath).QueryRow(`SELECT COUNT(*) FROM currencies_rates`).Scan(&n); err != nil || n != 2 {
+		t.Fatalf("stored rates = %d (%v), want 2", n, err)
+	}
+}
+
+func ecbHistoryZip(t *testing.T, csv string) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	w, err := zw.Create("eurofxref-hist.csv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Write([]byte(csv)); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+// Fixes on weekdays only: 2026-06-06 and 2026-06-07 are a weekend.
+func TestCurrencyBackfillRates_ECBWeekend(t *testing.T) {
+	dbPath := cliEnvDB(t)
+	raw := deletionTestDB(t, dbPath)
+	f := fixture.New(t, &dbtest.DB{Raw: raw, Engine: "sqlite"})
+	var usd string
+	if err := raw.QueryRow(`SELECT id FROM currencies WHERE code = 'USD' AND user_id IS NULL`).Scan(&usd); err != nil {
+		t.Fatal(err)
+	}
+	user := f.User(fixture.User{})
+	account := f.Account(fixture.Account{UserID: user, CurrencyID: usd})
+	f.Transaction(fixture.Transaction{UserID: user, AccountID: account, Amount: "5", SpentAt: "2026-06-05 12:00:00"})
+
+	zipped := ecbHistoryZip(t, "Date,USD,JPY,\n2026-06-09,1.1009,170.0,\n2026-06-08,1.1008,170.0,\n2026-06-05,1.1005,170.0,\n2026-06-04,1.1004,170.0,\n")
+	srv := newCountingServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/stats/eurofxref/eurofxref-hist.zip" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write(zipped)
+	})
+	t.Setenv("OPEN_EXCHANGE_RATES_TOKEN", "")
+	t.Setenv("ECONUMO_CURRENCY_DSN", rateDSN("ecb", srv.Server))
+
+	code, stdout, stderr := runApp(t, "currency:backfill-rates", "2026-06-05", "2026-06-09", "--daily")
+	if code != 0 {
+		t.Fatalf("currency:backfill-rates = %d, stdout %q, stderr %q", code, stdout, stderr)
+	}
+	if strings.Contains(stdout, "one request each") {
+		t.Errorf("output still promises one request per date: %q", stdout)
+	}
+	if n := srv.count("/stats/eurofxref/eurofxref-hist.zip"); n != 1 {
+		t.Errorf("history zip fetched %d times, want 1 (hits %v)", n, srv.hits)
+	}
+
+	rows, err := raw.Query(`SELECT r.published_at, r.rate FROM currencies_rates r JOIN currencies c ON c.id = r.currency_id WHERE c.code = 'USD' ORDER BY r.published_at`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var got []string
+	for rows.Next() {
+		var published, rate string
+		if err := rows.Scan(&published, &rate); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, published[:10]+"="+rate)
+	}
+	want := []string{"2026-06-05=1.1005", "2026-06-08=1.1008", "2026-06-09=1.1009"}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("stored USD rates = %v, want %v", got, want)
+	}
+
+	code, stdout, stderr = runApp(t, "currency:show-rate-gaps", "2026-06-05", "2026-06-09", "--daily")
+	if code != 0 {
+		t.Fatalf("currency:show-rate-gaps = %d, stderr %q", code, stderr)
+	}
+	for _, d := range []string{"2026-06-06", "2026-06-07"} {
+		if !strings.Contains(stdout, d+"  missing USD") {
+			t.Errorf("gap report lacks the weekend day %s: %q", d, stdout)
+		}
+	}
+	for _, d := range []string{"2026-06-05", "2026-06-08", "2026-06-09"} {
+		if strings.Contains(stdout, d+"  missing") {
+			t.Errorf("gap report lists the fixed day %s: %q", d, stdout)
+		}
+	}
+}

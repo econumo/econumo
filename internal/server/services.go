@@ -393,9 +393,8 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 		NewCurrencyProfileCurrency(userRepo), base)
 	currencyHandlers := handlercurrency.NewHandlers(currencyReadSvc, currencyManageSvc)
 
-	// In-process exchange-rate updater. Enabled only when a cadence is set AND an
-	// OER token is present; serve starts its poller (Build's third return),
-	// BuildAPI and tests discard it (a disabled updater never polls).
+	// In-process exchange-rate updater, enabled whenever a cadence is set; serve
+	// starts its poller (Build's third return), BuildAPI and tests discard it.
 	currencyWriteRepo := currencyrepo.NewWriteRepo(cfg.DatabaseDriver, txm)
 	// An admin MAY change the base; old rate rows stay untouched and inert
 	// (they carry their own base_currency_id). This WARN is the only
@@ -405,13 +404,12 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 			"configured_base", base.Code, "stored_base_currency_id", latestBase)
 	}
 	currencyWriteSvc := appcurrency.NewWriteService(currencyWriteRepo, txm, clk)
-	rateLoader := currencyrepo.NewLoader(cfg.OpenExchangeRatesToken, clk.Now)
-	rateUpdaterEnabled := cfg.CurrencyUpdateIntervalDays > 0 && cfg.OpenExchangeRatesToken != ""
-	if cfg.CurrencyUpdateIntervalDays > 0 && cfg.OpenExchangeRatesToken == "" {
-		slog.Warn("ECONUMO_CURRENCY_UPDATE_INTERVAL is set but OPEN_EXCHANGE_RATES_TOKEN is empty; in-process rate updates are disabled")
+	rateLoader, err := RateLoader(cfg, clk.Now)
+	if err != nil {
+		return nil, err
 	}
 	rateUpdater := appcurrency.NewRateUpdater(
-		rateUpdaterEnabled, cfg.CurrencyUpdateIntervalDays, cfg.CurrencyBase,
+		cfg.CurrencyUpdateIntervalDays > 0, cfg.CurrencyUpdateIntervalDays, cfg.CurrencyBase,
 		rateLoader, currencyWriteSvc, clk,
 	)
 
