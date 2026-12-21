@@ -534,7 +534,7 @@ empty section to Cloud mode comes with the connections list.
 
 **One monorepo, many images.** A public AGPL-3 repository, `econumo/econumo-bridges`, separate
 from Econumo, holds every provider and bridge, written in Go. It publishes one container image
-per bridge, `ghcr.io/econumo/econumo-bridge-<name>` (`-simplefin`, `-zenmoney`, `-example`
+per bridge, `ghcr.io/econumo/bridge-<name>` (`-simplefin`, `-zenmoney`, `-example`
 first), each with its own version tags:
 
 - `core/`: the shared library every bridge uses: the protocol server, signing, the `pair`
