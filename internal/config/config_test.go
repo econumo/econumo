@@ -109,6 +109,10 @@ func TestParseMailerDSN_ErrorsDoNotLeakSecrets(t *testing.T) {
 		"smtp://user:s3cret@mail.x.test:99999?from=a", // bad port
 		"smtp://user:s3cret@mail.x.test\x7f",          // malformed
 		"smtp://user:s3cret@%zz",                      // malformed
+		"re-s3cret:x",                                 // key read as the scheme
+		"user-s3cret:pass@mail.x.test",                // no "//"
+		"smtp://mail.x.test?from=a&insecure=s3cret",   // misplaced value
+		"smtp://mail.x.test:93000000?from=a",          // a numeric secret read as the port
 	} {
 		_, err := parseMailerDSN(dsn)
 		if err == nil {
@@ -116,6 +120,21 @@ func TestParseMailerDSN_ErrorsDoNotLeakSecrets(t *testing.T) {
 		}
 		if strings.Contains(err.Error(), "s3cret") {
 			t.Errorf("error for %q leaks the password: %v", dsn, err)
+		}
+	}
+}
+
+func TestDriverFromURL_ErrorsDoNotLeakSecrets(t *testing.T) {
+	for _, url := range []string{
+		"u:s3cret@localhost:5432/econumo", // no scheme
+		"pg-s3cret://localhost/econumo",   // unsupported scheme
+	} {
+		_, err := driverFromURL(url)
+		if err == nil {
+			t.Fatalf("driverFromURL(%q) want error", url)
+		}
+		if strings.Contains(err.Error(), "s3cret") {
+			t.Errorf("error for %q leaks the secret: %v", url, err)
 		}
 	}
 }
@@ -931,12 +950,17 @@ func TestParseAIDSN_ParseErrorsKeepSecretsOut(t *testing.T) {
 		"openrouter://:sk-or-SECRET?model=m",
 		"openrouter://openrouter.ai:sk-or-SECRET?model=m",
 		"openrouter://sk-or-SECRET%zz@openrouter.ai?model=m",
+		"sk-or-SECRET:model=m",
+		"sk-or-SECRET:openrouter.ai?model=m",
+		"sk-or-SECRET@openrouter.ai?model=m",
+		"openai://api.openai.com?model=m&json=sk-SECRET",
 	} {
 		_, err := ParseAIDSN(dsn)
 		if err == nil {
 			t.Fatalf("%q must fail to parse", dsn)
 		}
-		if strings.Contains(err.Error(), "SECRET") {
+		// url.Parse lowercases the scheme, so a key read as one comes back lowercased.
+		if strings.Contains(strings.ToLower(err.Error()), "secret") {
 			t.Fatalf("error echoes the DSN secret: %v", err)
 		}
 	}

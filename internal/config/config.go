@@ -732,7 +732,8 @@ func loadOAuth(c *Config) error {
 func driverFromURL(url string) (string, error) {
 	scheme, _, ok := strings.Cut(url, "://")
 	if !ok {
-		return "", fmt.Errorf("DATABASE_URL %q has no scheme (expected sqlite:// or postgresql://)", url)
+		// Never echo the URL: without a scheme it is likely user:password@host.
+		return "", errors.New("DATABASE_URL has no scheme (expected sqlite:// or postgresql://)")
 	}
 	switch strings.ToLower(scheme) {
 	case "sqlite":
@@ -740,7 +741,7 @@ func driverFromURL(url string) (string, error) {
 	case "postgres", "postgresql":
 		return "postgresql", nil
 	default:
-		return "", fmt.Errorf("unsupported DATABASE_URL scheme %q (want sqlite, postgres, or postgresql)", scheme)
+		return "", errors.New("unsupported DATABASE_URL scheme (want sqlite, postgres, or postgresql)")
 	}
 }
 
@@ -799,7 +800,7 @@ func parseMailerDSN(dsn string) (mailerDSN, error) {
 		}
 		if md.smtpPort != "" {
 			if n, perr := strconv.Atoi(md.smtpPort); perr != nil || n < 1 || n > 65535 {
-				return mailerDSN{}, fmt.Errorf("MAILER_DSN SMTP port %q is invalid", md.smtpPort)
+				return mailerDSN{}, errors.New("MAILER_DSN SMTP port is invalid (want 1-65535)")
 			}
 		}
 		if u.User != nil {
@@ -809,16 +810,18 @@ func parseMailerDSN(dsn string) (mailerDSN, error) {
 		if md.from == "" {
 			return mailerDSN{}, fmt.Errorf("MAILER_DSN %s://… needs ?from=<address> (the envelope sender)", scheme)
 		}
-		switch v := q.Get("insecure"); v {
+		switch q.Get("insecure") {
 		case "", "false":
 		case "true":
 			md.smtpInsecure = true
 		default:
-			return mailerDSN{}, fmt.Errorf("MAILER_DSN insecure=%q is invalid (want true or false)", v)
+			return mailerDSN{}, errors.New("MAILER_DSN insecure= is invalid (want true or false)")
 		}
 		return md, nil
 	default:
-		return mailerDSN{}, fmt.Errorf("unsupported MAILER_DSN scheme %q (want smtp, smtps, resend, console/log, or empty)", u.Scheme)
+		// Never echo the scheme: a DSN without "//", such as "re_key:x", parses
+		// with the API key as the scheme.
+		return mailerDSN{}, errors.New("unsupported MAILER_DSN scheme (want smtp, smtps, resend, console/log, or empty)")
 	}
 }
 
@@ -875,7 +878,9 @@ func ParseAIDSN(dsn string) (AIDSN, error) {
 	switch d.Dialect {
 	case AIDialectOpenRouter, AIDialectEconumo, AIDialectOpenAI, AIDialectAnthropic:
 	default:
-		return AIDSN{}, fmt.Errorf("ECONUMO_AI_DSN: unsupported scheme %q (want openrouter://, econumo://, openai://, anthropic://)", u.Scheme)
+		// Never echo the scheme: a DSN without "//", such as "sk-or-key:model=m",
+		// parses with the API key as the scheme.
+		return AIDSN{}, errors.New("ECONUMO_AI_DSN: unsupported scheme (want openrouter://, econumo://, openai://, anthropic://)")
 	}
 	if u.Host == "" || u.Hostname() == "" {
 		return AIDSN{}, errors.New("ECONUMO_AI_DSN: host is required")
@@ -945,7 +950,7 @@ func parseAIDSNJSON(v string, def bool) (bool, error) {
 	case "1", "true":
 		return true, nil
 	default:
-		return false, fmt.Errorf("ECONUMO_AI_DSN json=%q is invalid (want true or false)", v)
+		return false, errors.New("ECONUMO_AI_DSN json= is invalid (want true or false)")
 	}
 }
 
