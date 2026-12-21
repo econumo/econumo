@@ -347,20 +347,23 @@ it('every global but the base shows its current rate; a currency without a rate 
   expect(screen.queryByText(/= GBP/)).toBeNull()
 })
 
-it('a provider rate above 1 is shown with 4 decimals', async () => {
+it('a provider rate is rounded to 4 decimals with no zeros padded back', async () => {
   server.use(
     ...coreHandlers({
-      currencies: [fixtureUsd, fixtureEur, fixtureGbp],
+      currencies: [fixtureUsd, fixtureEur, fixtureGbp, { ...fixtureGbp, id: 'cur-jpy', code: 'JPY', name: 'Yen' }],
       rates: [
         { currencyId: 'cur-usd', baseCurrencyId: 'cur-usd', rate: '1', updatedAt: '2026-07-01 00:00:00' },
         { currencyId: 'cur-eur', baseCurrencyId: 'cur-usd', rate: '0.9', updatedAt: '2026-07-01 00:00:00' },
         { currencyId: 'cur-gbp', baseCurrencyId: 'cur-usd', rate: '1234.56789012', updatedAt: '2026-07-01 00:00:00' },
+        { currencyId: 'cur-jpy', baseCurrencyId: 'cur-usd', rate: '0.04999999', updatedAt: '2026-07-01 00:00:00' },
       ],
     }),
   )
   renderPage()
   expect(await screen.findByText('USD 1 = GBP 1,234.5679')).toBeInTheDocument()
   expect(screen.getByText('USD 1 = EUR 0.9')).toBeInTheDocument()
+  // rounding leaves no padded zeros behind
+  expect(screen.getByText('USD 1 = JPY 0.05')).toBeInTheDocument()
 })
 
 it('the rate is required: an empty rate blocks submit with a validation message', async () => {

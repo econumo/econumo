@@ -7,7 +7,7 @@ import { ClassificationList, type RowSwitchState } from '@/features/classificati
 import { useUserData, userCurrencyId } from '@/features/user/queries'
 import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
 import { codeCurrency } from '@/lib/money'
-import { normalize } from '@/lib/decimal'
+import { normalize, round } from '@/lib/decimal'
 import { ratesProvider, type RatesProvider } from '@/lib/config'
 import { CurrencyDialog } from './CurrencyDialog'
 import {
@@ -34,13 +34,15 @@ const baseThenEnabled = (baseId: string | undefined) => (a: CurrencyListItemDto,
   Number(b.id === baseId) - Number(a.id === baseId) || a.isHidden - b.isHidden
 
 // A custom rate is shown with exactly the digits the user typed. A provider rate
-// carries up to 8 decimals: 4 are enough to read it, and a rate below 1 keeps 4
-// significant digits (0.0000613 stays whole rather than becoming 0.0001).
-function rateDecimals(rate: string, scope: CurrencyListItemDto['scope']): number {
-  const [int, frac = ''] = normalize(rate).split('.')
-  if (scope !== 'global') return frac.length
+// carries up to 8 decimals: it is rounded to 4, or to 4 significant digits below 1
+// (0.0000613 stays whole rather than becoming 0.0001), and then loses the zeros
+// the rounding left (0.04999999 reads 0.05, like a stored 0.05).
+function shownRate(rate: string, scope: CurrencyListItemDto['scope']): string {
+  const plain = normalize(rate)
+  if (scope !== 'global') return plain
+  const [int, frac = ''] = plain.split('.')
   const leadingZeros = int === '0' ? (frac.match(/^0*/)?.[0].length ?? 0) : 0
-  return Math.min(frac.length, leadingZeros + 4)
+  return normalize(round(plain, leadingZeros + 4))
 }
 
 // Proper nouns, never translated. The ECB's terms ask that its reproduced
@@ -159,6 +161,7 @@ export function CurrenciesPage() {
           // The base has no rate of its own to show; a currency the rates
           // provider does not cover has no row and so no caption, never 1:1.
           const rate = c.id === baseId ? undefined : rateFor(c.id)
+          const shown = rate ? shownRate(rate.rate, c.scope) : ''
           return (
             <>
               <span className="truncate text-xs text-muted-foreground">{c.scope === 'own' ? `${c.code} · ${c.symbol}` : c.code}</span>
@@ -166,7 +169,7 @@ export function CurrenciesPage() {
                 <span className="truncate text-xs text-muted-foreground">
                   {t('classifications.currencies.pages.settings.rate_caption', {
                     base: money.exact('1', baseCurrency ? codeCurrency(baseCurrency.code) : null, { decimals: 0 }),
-                    rate: money.exact(rate.rate, codeCurrency(c.code), { decimals: rateDecimals(rate.rate, c.scope) }),
+                    rate: money.exact(shown, codeCurrency(c.code), { decimals: shown.split('.')[1]?.length ?? 0 }),
                   })}
                 </span>
               ) : null}
