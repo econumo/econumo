@@ -50,10 +50,10 @@ above every migration on `main` and every released one.
      between cloud, self-hosted and desktop; `<stamp>` a fixed literal (`2026-12-20 00:00:00`) in
      every row, so step 2 names exactly the rows this migration added (id and stamp);
    - `name` NULL as for every global today (the read side names globals from the ICU table,
-     falling back to the code); `symbol` and `fraction_digits` as `Symbol` and
-     `FractionDigits` give them today, which is what `currency:add` would write. Codes
-     without ICU data (`BTC`, `GGP`, `IMP`, `JEP`, `XAG`, `XAU`, `XDR`, `XPD`, `XPT`) get the
-     code as symbol and 2 digits, as on the hosted instance.
+     falling back to the code); `symbol` and `fraction_digits` exactly as the hosted
+     instance stores them, so every instance shows the same thing (mostly 2 digits, also for
+     JPY or KWD; 8 for XCG and ZWG; RUB as `₽`). Correcting them toward ISO 4217 is a
+     separate change, made on the hosted instance and here together.
    - A user's custom currency with the same code is not a global and is left alone: the
      new global sits next to it, hidden for that user.
 2. Hide the new rows for existing users (the `WHERE` keeps SQLite from reading the
@@ -75,7 +75,7 @@ The `.sql` files stay ASCII, so a non-ASCII symbol is an escaped literal: SQLite
 `CAST(X'E282AC' AS TEXT)`, PostgreSQL `U&'\20AC'`. A generator kept for provenance
 (`internal/currency/seedgen/main.go`, `package main`) writes both files from a frozen input
 `internal/currency/seedgen/codes.txt` (`CODE UUID SYMBOL-HEX DIGITS` per line, the symbol
-as UTF-8 hex), filled once from today's `Symbol` and `FractionDigits`; it never makes ids
+as UTF-8 hex), filled from the hosted instance's currency table; it never makes ids
 or reads ICU data, so the same input always gives the same SQL, and it refuses to
 overwrite an existing file (no force switch; `-out <dir>` lets a test regenerate into a
 temporary folder). An instance that already had a code keeps its own id, so code must still look currencies

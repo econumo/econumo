@@ -105,8 +105,8 @@ func TestSeedCodes(t *testing.T) {
 		if s := seedSymbol(t, c); !utf8.ValidString(s) || s == "" || utf8.RuneCountInString(s) > 12 {
 			t.Errorf("%s: symbol %q is not a valid short UTF-8 string", c.code, s)
 		}
-		if c.digits < 0 || c.digits > 4 {
-			t.Errorf("%s: digits %d out of 0-4", c.code, c.digits)
+		if c.digits < 0 || c.digits > 8 {
+			t.Errorf("%s: digits %d out of 0-8", c.code, c.digits)
 		}
 	}
 	for _, c := range codes {
@@ -268,8 +268,9 @@ func checkSeedFresh(t *testing.T, db *sql.DB, codes []seedCode) {
 	if got["EUR"].symbol != "€" {
 		t.Errorf("EUR symbol %q", got["EUR"].symbol)
 	}
-	if got["JPY"].digits != 0 {
-		t.Errorf("JPY digits %d", got["JPY"].digits)
+	// the hosted instance's values, not ISO 4217: the seed must show what Econumo Cloud shows
+	if got["JPY"].digits != 2 || got["ZWG"].digits != 8 || got["RUB"].symbol != "₽" || got["XCG"].symbol != "XCG" {
+		t.Errorf("JPY digits %d, ZWG digits %d, RUB %q, XCG %q", got["JPY"].digits, got["ZWG"].digits, got["RUB"].symbol, got["XCG"].symbol)
 	}
 	if got["BTC"].symbol != "BTC" {
 		t.Errorf("BTC symbol %q", got["BTC"].symbol)
