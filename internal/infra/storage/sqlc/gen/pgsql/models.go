@@ -407,6 +407,12 @@ type ImportTransactionLink struct {
 	AssignedBy            *string
 }
 
+type InstanceSetting struct {
+	Key       string
+	Value     string
+	UpdatedAt time.Time
+}
+
 type Label struct {
 	ID         string
 	UserID     string

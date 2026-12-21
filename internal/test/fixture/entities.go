@@ -227,6 +227,20 @@ func (b *Builder) Currency(c Currency) string {
 	return id
 }
 
+// DropSeededCurrencies deletes the globals migration 20261228000000 added
+// (all of them, or only the given codes), for a test that needs an instance
+// without them.
+func (b *Builder) DropSeededCurrencies(codes ...string) {
+	b.t.Helper()
+	if len(codes) == 0 {
+		b.insert(`DELETE FROM currencies WHERE user_id IS NULL AND created_at = ?`, seedStamp)
+		return
+	}
+	for _, code := range codes {
+		b.insert(`DELETE FROM currencies WHERE code = ? AND user_id IS NULL AND created_at = ?`, code, seedStamp)
+	}
+}
+
 // HiddenCurrency marks a currency hidden for the user.
 func (b *Builder) HiddenCurrency(userID, currencyID string) {
 	b.t.Helper()

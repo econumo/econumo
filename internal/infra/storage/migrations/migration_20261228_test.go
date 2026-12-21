@@ -98,8 +98,8 @@ func TestSeedCodes(t *testing.T) {
 	for _, c := range codes {
 		got = append(got, c.code)
 		u, err := uuid.Parse(c.id)
-		if err != nil || u.Version() != 7 || u.String() != c.id {
-			t.Errorf("%s: id %q is not a canonical UUIDv7", c.code, c.id)
+		if err != nil || u.Version() != 4 || u.String() != c.id {
+			t.Errorf("%s: id %q is not a canonical UUIDv4", c.code, c.id)
 		}
 		if ids[c.id] {
 			t.Errorf("%s: id %s repeats", c.code, c.id)
@@ -110,6 +110,11 @@ func TestSeedCodes(t *testing.T) {
 		}
 		if c.digits < 0 || c.digits > 4 {
 			t.Errorf("%s: digits %d out of 0-4", c.code, c.digits)
+		}
+	}
+	for _, c := range codes {
+		if c.code == "USD" && c.id != baselineUSDID {
+			t.Errorf("USD id %s, want the baseline %s", c.id, baselineUSDID)
 		}
 	}
 	if !sort.StringsAreSorted(got) {
@@ -268,12 +273,8 @@ func checkSeedFresh(t *testing.T, db *sql.DB, codes []seedCode) {
 			t.Errorf("global %s missing", c.code)
 			continue
 		}
-		wantID := c.id
-		if c.code == "USD" {
-			wantID = baselineUSDID
-		}
-		if r.id != wantID {
-			t.Errorf("%s: id %s, want %s", c.code, r.id, wantID)
+		if r.id != c.id {
+			t.Errorf("%s: id %s, want %s", c.code, r.id, c.id)
 		}
 		if !utf8.ValidString(r.symbol) {
 			t.Errorf("%s: symbol %q is not valid UTF-8", c.code, r.symbol)

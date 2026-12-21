@@ -2,8 +2,9 @@
 --
 -- The global currency list on every instance. A code is inserted only when no
 -- global row has it and no row of any kind holds its id, so the migration never
--- duplicates a code or an id and is safe to run again. The ids are not
--- canonical: an instance that already had a code keeps its own row. Each row
+-- duplicates a code or an id and is safe to run again. The ids are the hosted
+-- instance's, so instances share their global ids; an instance that already
+-- had a code keeps its own row. Each row
 -- this migration added (its id and the fixed stamp) is hidden for every user
 -- that exists now; users created later see all of them. A user's custom
 -- currency with a listed code is not a global and is left alone.
@@ -11,875 +12,875 @@
 -- instance_settings holds instance-wide state such as rates.last_fetch_at.
 
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcb-71ea-9b82-88ed4dfabbfc', 'AED', 'AED', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '8ecd1d30-e05f-4594-ba4b-36fb846b10b1', 'AED', 'AED', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'AED' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcb-71ea-9b82-88ed4dfabbfc');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '8ecd1d30-e05f-4594-ba4b-36fb846b10b1');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcb-72fa-88e9-5085e8d23019', 'AFN', 'AFN', '2026-12-20 00:00:00', NULL, 0, NULL, NULL
+SELECT 'ac07bc4f-32f3-43da-b8d3-187b66b3b651', 'AFN', 'AFN', '2026-12-20 00:00:00', NULL, 0, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'AFN' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcb-72fa-88e9-5085e8d23019');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'ac07bc4f-32f3-43da-b8d3-187b66b3b651');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcb-7368-85c6-26c99c95444c', 'ALL', 'ALL', '2026-12-20 00:00:00', NULL, 0, NULL, NULL
+SELECT '01e39e51-bf55-4c42-9086-7b2d7dedafe2', 'ALL', 'ALL', '2026-12-20 00:00:00', NULL, 0, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'ALL' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcb-7368-85c6-26c99c95444c');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01e39e51-bf55-4c42-9086-7b2d7dedafe2');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcb-738d-a80a-536bbb8e2ad1', 'AMD', 'AMD', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '965a0839-6f62-4adc-bcd8-194a30c5de17', 'AMD', 'AMD', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'AMD' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcb-738d-a80a-536bbb8e2ad1');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '965a0839-6f62-4adc-bcd8-194a30c5de17');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcb-73c6-b15f-3cc82ac21a8c', 'ANG', 'ANG', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '93abf34c-0130-415c-85d3-5caedb1a295d', 'ANG', 'ANG', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'ANG' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcb-73c6-b15f-3cc82ac21a8c');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '93abf34c-0130-415c-85d3-5caedb1a295d');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcb-73e8-8809-9f8c073f7e7d', 'AOA', 'AOA', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '8b02703d-df78-4230-8295-5ef9e365ff2c', 'AOA', 'AOA', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'AOA' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcb-73e8-8809-9f8c073f7e7d');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '8b02703d-df78-4230-8295-5ef9e365ff2c');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcb-7406-9b93-076840c42e4b', 'ARS', 'ARS', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT 'bd0bcc2d-3506-4190-8a8a-911ae42afbea', 'ARS', 'ARS', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'ARS' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcb-7406-9b93-076840c42e4b');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'bd0bcc2d-3506-4190-8a8a-911ae42afbea');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcb-7422-aa9b-cd48631fd931', 'AUD', 'A$', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '6077eb94-75c1-47bc-aa36-3bc5a1cc4cab', 'AUD', 'A$', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'AUD' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcb-7422-aa9b-cd48631fd931');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '6077eb94-75c1-47bc-aa36-3bc5a1cc4cab');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcb-743d-9931-ec3255a44ac2', 'AWG', 'AWG', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '5c7e333b-fdd3-4c3e-8e23-e05fc0df455f', 'AWG', 'AWG', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'AWG' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcb-743d-9931-ec3255a44ac2');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '5c7e333b-fdd3-4c3e-8e23-e05fc0df455f');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcb-7458-977f-2473b6c854cb', 'AZN', 'AZN', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '91e1723e-e957-4a64-9243-569d89f38421', 'AZN', 'AZN', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'AZN' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcb-7458-977f-2473b6c854cb');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '91e1723e-e957-4a64-9243-569d89f38421');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcb-7471-a7c7-a3490765de71', 'BAM', 'BAM', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT 'a152bbfa-4d2a-4fd3-970a-44a31d2c4acb', 'BAM', 'BAM', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'BAM' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcb-7471-a7c7-a3490765de71');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'a152bbfa-4d2a-4fd3-970a-44a31d2c4acb');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcb-748c-84fa-10dd242ec4f7', 'BBD', 'BBD', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT 'd95b5d31-d306-44e2-a7c9-6a7318e91841', 'BBD', 'BBD', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'BBD' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcb-748c-84fa-10dd242ec4f7');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'd95b5d31-d306-44e2-a7c9-6a7318e91841');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcb-74a9-99f4-7e9c5ffa518f', 'BDT', 'BDT', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT 'e76618d7-0ae7-4f01-a57d-c6aa5fda6ce8', 'BDT', 'BDT', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'BDT' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcb-74a9-99f4-7e9c5ffa518f');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'e76618d7-0ae7-4f01-a57d-c6aa5fda6ce8');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcb-74c4-9f80-ce34d3ed93a9', 'BGN', 'BGN', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '15cf7491-5b9f-4fd5-9c9f-665f571a15a6', 'BGN', 'BGN', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'BGN' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcb-74c4-9f80-ce34d3ed93a9');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '15cf7491-5b9f-4fd5-9c9f-665f571a15a6');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcb-74de-9c43-86a428c653d5', 'BHD', 'BHD', '2026-12-20 00:00:00', NULL, 3, NULL, NULL
+SELECT 'ba5075f7-7dff-4b13-aa59-817d7ba5b101', 'BHD', 'BHD', '2026-12-20 00:00:00', NULL, 3, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'BHD' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcb-74de-9c43-86a428c653d5');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'ba5075f7-7dff-4b13-aa59-817d7ba5b101');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcb-752e-9937-b83d674a8a8a', 'BIF', 'BIF', '2026-12-20 00:00:00', NULL, 0, NULL, NULL
+SELECT '7c31d8f2-4959-4e7d-8e4f-97a63970349b', 'BIF', 'BIF', '2026-12-20 00:00:00', NULL, 0, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'BIF' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcb-752e-9937-b83d674a8a8a');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '7c31d8f2-4959-4e7d-8e4f-97a63970349b');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcb-754c-be73-f07176fae835', 'BMD', 'BMD', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT 'cd676255-60fa-4b16-9b8b-0c3e99aac8c4', 'BMD', 'BMD', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'BMD' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcb-754c-be73-f07176fae835');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'cd676255-60fa-4b16-9b8b-0c3e99aac8c4');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcb-7566-a05a-7690e4c08cce', 'BND', 'BND', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT 'bdfae783-9e63-43f7-bdd8-b4575606ada1', 'BND', 'BND', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'BND' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcb-7566-a05a-7690e4c08cce');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'bdfae783-9e63-43f7-bdd8-b4575606ada1');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcb-7583-b981-26f579f9a384', 'BOB', 'BOB', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT 'bd09b079-4fa3-40e7-b8dd-449e2caf3349', 'BOB', 'BOB', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'BOB' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcb-7583-b981-26f579f9a384');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'bd09b079-4fa3-40e7-b8dd-449e2caf3349');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcb-759d-ba4b-e41155ce75bc', 'BRL', 'R$', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '41bbb4e3-6118-4265-940d-a8f152d48b98', 'BRL', 'R$', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'BRL' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcb-759d-ba4b-e41155ce75bc');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '41bbb4e3-6118-4265-940d-a8f152d48b98');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcb-75b9-94d2-a3b310a21b73', 'BSD', 'BSD', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '46f821c5-2698-49ac-8095-1e61c09aab01', 'BSD', 'BSD', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'BSD' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcb-75b9-94d2-a3b310a21b73');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '46f821c5-2698-49ac-8095-1e61c09aab01');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcb-786c-83aa-b43961678e96', 'BTC', 'BTC', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '720755f9-99df-4bed-b3fe-fa0cb6cc377a', 'BTC', 'BTC', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'BTC' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcb-786c-83aa-b43961678e96');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '720755f9-99df-4bed-b3fe-fa0cb6cc377a');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcb-78fe-bc8a-7f9f9f0491b3', 'BTN', 'BTN', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT 'e26b8061-8ac0-4ece-905e-5c4c89226bca', 'BTN', 'BTN', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'BTN' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcb-78fe-bc8a-7f9f9f0491b3');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'e26b8061-8ac0-4ece-905e-5c4c89226bca');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcb-7953-afff-ea63a50a2313', 'BWP', 'BWP', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '1bbd4215-08fb-4727-879a-2601c0957d5b', 'BWP', 'BWP', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'BWP' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcb-7953-afff-ea63a50a2313');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '1bbd4215-08fb-4727-879a-2601c0957d5b');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcb-79a7-9aab-4fe7ba3f23ed', 'BYN', 'BYN', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '46063cda-c6e1-4280-acf8-d2711fe299b6', 'BYN', 'BYN', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'BYN' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcb-79a7-9aab-4fe7ba3f23ed');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '46063cda-c6e1-4280-acf8-d2711fe299b6');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcb-79f8-b036-7f418165ae49', 'BZD', 'BZD', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '83985395-ac45-4be5-b7f4-c4bcc26ab388', 'BZD', 'BZD', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'BZD' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcb-79f8-b036-7f418165ae49');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '83985395-ac45-4be5-b7f4-c4bcc26ab388');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcb-7a46-a2e1-983f51d8b81c', 'CAD', 'CA$', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT 'af8c4abd-da66-44fc-95c6-6f0f6584e095', 'CAD', 'CA$', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'CAD' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcb-7a46-a2e1-983f51d8b81c');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'af8c4abd-da66-44fc-95c6-6f0f6584e095');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcb-7a94-892a-f0a026e091ca', 'CDF', 'CDF', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT 'c472a5bc-2f0e-4f66-a8bf-e0a715a11eba', 'CDF', 'CDF', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'CDF' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcb-7a94-892a-f0a026e091ca');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'c472a5bc-2f0e-4f66-a8bf-e0a715a11eba');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcb-7ae6-a0f5-f15a547f639c', 'CHF', 'CHF', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '38ac326d-d020-4755-9a3e-991bd8e1956e', 'CHF', 'CHF', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'CHF' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcb-7ae6-a0f5-f15a547f639c');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '38ac326d-d020-4755-9a3e-991bd8e1956e');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcb-7b36-8e6a-60b2eac1dc95', 'CLF', 'CLF', '2026-12-20 00:00:00', NULL, 4, NULL, NULL
+SELECT '62b14ab0-e94b-48f2-b207-ac9461d2811d', 'CLF', 'CLF', '2026-12-20 00:00:00', NULL, 4, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'CLF' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcb-7b36-8e6a-60b2eac1dc95');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '62b14ab0-e94b-48f2-b207-ac9461d2811d');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcb-7b89-93d0-af47d34b42ec', 'CLP', 'CLP', '2026-12-20 00:00:00', NULL, 0, NULL, NULL
+SELECT '557cdf9f-4692-4cb2-8ea8-d92579b09af0', 'CLP', 'CLP', '2026-12-20 00:00:00', NULL, 0, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'CLP' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcb-7b89-93d0-af47d34b42ec');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '557cdf9f-4692-4cb2-8ea8-d92579b09af0');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcb-7bd9-a989-6ddb4259329c', 'CNH', 'CNH', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT 'a7ec36f0-f29a-4169-b994-6af87173eb89', 'CNH', 'CNH', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'CNH' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcb-7bd9-a989-6ddb4259329c');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'a7ec36f0-f29a-4169-b994-6af87173eb89');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcb-7c27-b626-d01438fa08dd', 'CNY', CAST(X'434EC2A5' AS TEXT), '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT 'e8c6289b-d807-4845-a5ae-f7593135dedc', 'CNY', CAST(X'434EC2A5' AS TEXT), '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'CNY' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcb-7c27-b626-d01438fa08dd');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'e8c6289b-d807-4845-a5ae-f7593135dedc');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcb-7c76-a20b-36edf8d07a84', 'COP', 'COP', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '12a0207c-375e-473d-8889-b19a0b9c646e', 'COP', 'COP', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'COP' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcb-7c76-a20b-36edf8d07a84');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '12a0207c-375e-473d-8889-b19a0b9c646e');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcb-7cc5-9549-67f358dc80e4', 'CRC', 'CRC', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '7359fef8-219a-4e8d-879c-5daadc8e9467', 'CRC', 'CRC', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'CRC' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcb-7cc5-9549-67f358dc80e4');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '7359fef8-219a-4e8d-879c-5daadc8e9467');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcb-7ebf-8768-19acef18d697', 'CUC', 'CUC', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '6a90b62e-a566-440b-9063-5ca466133547', 'CUC', 'CUC', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'CUC' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcb-7ebf-8768-19acef18d697');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '6a90b62e-a566-440b-9063-5ca466133547');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcc-7013-9225-f3fddca72719', 'CUP', 'CUP', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '033bf1cf-b13d-4aef-988b-469151d5f0d5', 'CUP', 'CUP', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'CUP' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcc-7013-9225-f3fddca72719');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '033bf1cf-b13d-4aef-988b-469151d5f0d5');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcc-7067-8bd0-2a731693c665', 'CVE', 'CVE', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '6d0bae54-c6ce-41fb-93e1-40cbddeba87b', 'CVE', 'CVE', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'CVE' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcc-7067-8bd0-2a731693c665');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '6d0bae54-c6ce-41fb-93e1-40cbddeba87b');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcc-70b7-b245-ee1ed276f2bd', 'CZK', 'CZK', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT 'fe60bb3f-d40e-4454-b9b2-9ff879ecfc36', 'CZK', 'CZK', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'CZK' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcc-70b7-b245-ee1ed276f2bd');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'fe60bb3f-d40e-4454-b9b2-9ff879ecfc36');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcc-711a-9ff1-8b550773ed95', 'DJF', 'DJF', '2026-12-20 00:00:00', NULL, 0, NULL, NULL
+SELECT 'f64141da-a76f-4fb9-b1bf-3b24b891330a', 'DJF', 'DJF', '2026-12-20 00:00:00', NULL, 0, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'DJF' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcc-711a-9ff1-8b550773ed95');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'f64141da-a76f-4fb9-b1bf-3b24b891330a');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcc-7167-b939-31a36fbfba92', 'DKK', 'DKK', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '2eed8779-800b-4d42-afe1-65b5452e5a74', 'DKK', 'DKK', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'DKK' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcc-7167-b939-31a36fbfba92');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '2eed8779-800b-4d42-afe1-65b5452e5a74');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcc-71b4-af00-216ff9d02972', 'DOP', 'DOP', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '82e23845-b119-46d5-99f4-bd44067fbab9', 'DOP', 'DOP', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'DOP' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcc-71b4-af00-216ff9d02972');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '82e23845-b119-46d5-99f4-bd44067fbab9');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcc-7203-92a5-8668a6f562cf', 'DZD', 'DZD', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT 'ca4c5aec-1423-4ccf-9fef-83957dae9631', 'DZD', 'DZD', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'DZD' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcc-7203-92a5-8668a6f562cf');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'ca4c5aec-1423-4ccf-9fef-83957dae9631');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcc-7250-b473-e61e5e77f801', 'EGP', 'EGP', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT 'd9c5b198-67c4-4bcc-b955-54c63eca6ecd', 'EGP', 'EGP', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'EGP' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcc-7250-b473-e61e5e77f801');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'd9c5b198-67c4-4bcc-b955-54c63eca6ecd');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcc-729b-ae9f-692d90e1212a', 'ERN', 'ERN', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '12bc7c83-5d82-4820-9a0d-73e0128537e1', 'ERN', 'ERN', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'ERN' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcc-729b-ae9f-692d90e1212a');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '12bc7c83-5d82-4820-9a0d-73e0128537e1');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcc-72e7-be25-6356b7b2eed6', 'ETB', 'ETB', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT 'aa8e3eb0-0358-41c8-8209-dfb7182d38d5', 'ETB', 'ETB', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'ETB' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcc-72e7-be25-6356b7b2eed6');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'aa8e3eb0-0358-41c8-8209-dfb7182d38d5');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcc-7334-871e-090b0039ad02', 'EUR', CAST(X'E282AC' AS TEXT), '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '304ce3f0-28c4-48a8-99cc-e09fe1b22a1b', 'EUR', CAST(X'E282AC' AS TEXT), '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'EUR' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcc-7334-871e-090b0039ad02');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '304ce3f0-28c4-48a8-99cc-e09fe1b22a1b');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcc-737d-aee7-43cf91949985', 'FJD', 'FJD', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '954edf56-43cd-4033-a527-6eb1ccd67af3', 'FJD', 'FJD', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'FJD' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcc-737d-aee7-43cf91949985');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '954edf56-43cd-4033-a527-6eb1ccd67af3');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcc-7516-9acf-bb0a7fa06e9e', 'FKP', 'FKP', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT 'f1409f06-1bea-4b60-bd6e-c3468edcddf6', 'FKP', 'FKP', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'FKP' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcc-7516-9acf-bb0a7fa06e9e');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'f1409f06-1bea-4b60-bd6e-c3468edcddf6');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcc-75a6-8dca-6aaab0343e43', 'GBP', CAST(X'C2A3' AS TEXT), '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '16719ed6-2a60-41db-a768-544150eb055f', 'GBP', CAST(X'C2A3' AS TEXT), '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'GBP' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcc-75a6-8dca-6aaab0343e43');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '16719ed6-2a60-41db-a768-544150eb055f');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcc-75f5-8c61-e1e08c607602', 'GEL', 'GEL', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '890cb5a9-556d-4d02-9ffc-e3363a972263', 'GEL', 'GEL', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'GEL' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcc-75f5-8c61-e1e08c607602');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '890cb5a9-556d-4d02-9ffc-e3363a972263');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcc-7641-9993-d4252d5a10a6', 'GGP', 'GGP', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT 'daa75704-83a4-480d-a629-a489dc06756c', 'GGP', 'GGP', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'GGP' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcc-7641-9993-d4252d5a10a6');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'daa75704-83a4-480d-a629-a489dc06756c');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcc-7690-b2ba-e03345323cc2', 'GHS', 'GHS', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT 'dee53684-2e09-46dc-b714-dc69ca8f0034', 'GHS', 'GHS', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'GHS' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcc-7690-b2ba-e03345323cc2');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'dee53684-2e09-46dc-b714-dc69ca8f0034');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcc-76df-90de-b6c03c535eb2', 'GIP', 'GIP', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '571a10aa-e02d-49e1-9a16-cf098d19e0be', 'GIP', 'GIP', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'GIP' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcc-76df-90de-b6c03c535eb2');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '571a10aa-e02d-49e1-9a16-cf098d19e0be');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcc-772b-b3ca-b1a9ddd6ec8b', 'GMD', 'GMD', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT 'a5e9acb7-1ba2-4250-906c-468724f1ae45', 'GMD', 'GMD', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'GMD' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcc-772b-b3ca-b1a9ddd6ec8b');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'a5e9acb7-1ba2-4250-906c-468724f1ae45');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcc-7777-9bd5-4162b9c1f036', 'GNF', 'GNF', '2026-12-20 00:00:00', NULL, 0, NULL, NULL
+SELECT '9f1e4835-c395-4ddc-840b-1e3ea823dedf', 'GNF', 'GNF', '2026-12-20 00:00:00', NULL, 0, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'GNF' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcc-7777-9bd5-4162b9c1f036');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '9f1e4835-c395-4ddc-840b-1e3ea823dedf');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcc-77cb-9654-a0d0fa92ef71', 'GTQ', 'GTQ', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '5191a6f3-48b5-4ca1-9ee6-756589973e7e', 'GTQ', 'GTQ', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'GTQ' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcc-77cb-9654-a0d0fa92ef71');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '5191a6f3-48b5-4ca1-9ee6-756589973e7e');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcc-7816-aa0a-401dbd98a67e', 'GYD', 'GYD', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT 'ac4be4bc-17af-4173-9b8e-f20178810195', 'GYD', 'GYD', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'GYD' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcc-7816-aa0a-401dbd98a67e');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'ac4be4bc-17af-4173-9b8e-f20178810195');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcc-7865-a16d-20684f369051', 'HKD', 'HK$', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '6a9258b5-f144-4aa3-afe2-150cb4478b7c', 'HKD', 'HK$', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'HKD' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcc-7865-a16d-20684f369051');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '6a9258b5-f144-4aa3-afe2-150cb4478b7c');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcc-78b2-aa70-315cde81a5a8', 'HNL', 'HNL', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '9bcd8940-9ffe-446f-9086-9a9515a2afaf', 'HNL', 'HNL', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'HNL' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcc-78b2-aa70-315cde81a5a8');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '9bcd8940-9ffe-446f-9086-9a9515a2afaf');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcc-78ff-b8f0-19be4ed54a0f', 'HRK', 'HRK', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '73204da4-41b9-48df-af55-868b770b8771', 'HRK', 'HRK', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'HRK' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcc-78ff-b8f0-19be4ed54a0f');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '73204da4-41b9-48df-af55-868b770b8771');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcc-79ba-afac-72cd1f86166f', 'HTG', 'HTG', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT 'e834e3fc-3734-4cfb-b7b6-60920fda28c9', 'HTG', 'HTG', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'HTG' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcc-79ba-afac-72cd1f86166f');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'e834e3fc-3734-4cfb-b7b6-60920fda28c9');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcc-7a11-9089-40aca6296c10', 'HUF', 'HUF', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '78b40534-b932-4b12-8aa4-97f3235dc64d', 'HUF', 'HUF', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'HUF' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcc-7a11-9089-40aca6296c10');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '78b40534-b932-4b12-8aa4-97f3235dc64d');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcc-7a63-8089-b996797a2e5b', 'IDR', 'IDR', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT 'a79db28e-7d56-4391-a2a7-48d6ff564456', 'IDR', 'IDR', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'IDR' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcc-7a63-8089-b996797a2e5b');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'a79db28e-7d56-4391-a2a7-48d6ff564456');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcc-7b18-b5ed-db60ba363764', 'ILS', CAST(X'E282AA' AS TEXT), '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '456b0060-ff0c-4b57-9ca3-6780df5f0b81', 'ILS', CAST(X'E282AA' AS TEXT), '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'ILS' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcc-7b18-b5ed-db60ba363764');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '456b0060-ff0c-4b57-9ca3-6780df5f0b81');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcc-7b72-b1fb-369634e4aa61', 'IMP', 'IMP', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '082fe468-35c2-43ff-aaab-c982501df238', 'IMP', 'IMP', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'IMP' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcc-7b72-b1fb-369634e4aa61');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '082fe468-35c2-43ff-aaab-c982501df238');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcc-7bc3-a356-bc3695079a84', 'INR', CAST(X'E282B9' AS TEXT), '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '0edf4508-2ddd-4a3f-b6b6-270350adb80c', 'INR', CAST(X'E282B9' AS TEXT), '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'INR' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcc-7bc3-a356-bc3695079a84');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '0edf4508-2ddd-4a3f-b6b6-270350adb80c');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcc-7c11-8e51-c7499ce5487f', 'IQD', 'IQD', '2026-12-20 00:00:00', NULL, 0, NULL, NULL
+SELECT '664deec2-2532-473c-89cd-899bc9288d05', 'IQD', 'IQD', '2026-12-20 00:00:00', NULL, 0, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'IQD' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcc-7c11-8e51-c7499ce5487f');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '664deec2-2532-473c-89cd-899bc9288d05');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcc-7c83-9d11-6d32540a9d37', 'IRR', 'IRR', '2026-12-20 00:00:00', NULL, 0, NULL, NULL
+SELECT 'f07452b0-085d-47a6-971d-0311eeea1db7', 'IRR', 'IRR', '2026-12-20 00:00:00', NULL, 0, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'IRR' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcc-7c83-9d11-6d32540a9d37');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'f07452b0-085d-47a6-971d-0311eeea1db7');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcc-7d03-8540-10e99fe666e0', 'ISK', 'ISK', '2026-12-20 00:00:00', NULL, 0, NULL, NULL
+SELECT '8821ff6e-0e0e-44b0-9dc7-304c4d0e1eff', 'ISK', 'ISK', '2026-12-20 00:00:00', NULL, 0, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'ISK' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcc-7d03-8540-10e99fe666e0');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '8821ff6e-0e0e-44b0-9dc7-304c4d0e1eff');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcc-7da6-87b1-411820af7419', 'JEP', 'JEP', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '399a1425-a053-4d64-8845-d17ae9125154', 'JEP', 'JEP', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'JEP' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcc-7da6-87b1-411820af7419');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '399a1425-a053-4d64-8845-d17ae9125154');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcc-7e08-9e27-e216af7fd4ec', 'JMD', 'JMD', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT 'eb6c66aa-5aa8-4a7e-aba6-c010f81cf9b9', 'JMD', 'JMD', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'JMD' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcc-7e08-9e27-e216af7fd4ec');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'eb6c66aa-5aa8-4a7e-aba6-c010f81cf9b9');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcc-7e5b-b998-99e9abf6108c', 'JOD', 'JOD', '2026-12-20 00:00:00', NULL, 3, NULL, NULL
+SELECT 'bcae9928-844c-4c51-8bcd-90059e9f7fc8', 'JOD', 'JOD', '2026-12-20 00:00:00', NULL, 3, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'JOD' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcc-7e5b-b998-99e9abf6108c');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'bcae9928-844c-4c51-8bcd-90059e9f7fc8');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcd-7e1f-854c-9a2f9334129c', 'JPY', CAST(X'C2A5' AS TEXT), '2026-12-20 00:00:00', NULL, 0, NULL, NULL
+SELECT '161705cf-46f5-42e5-9ba1-eae32d2fe047', 'JPY', CAST(X'C2A5' AS TEXT), '2026-12-20 00:00:00', NULL, 0, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'JPY' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcd-7e1f-854c-9a2f9334129c');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '161705cf-46f5-42e5-9ba1-eae32d2fe047');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcd-7ec4-ac8b-61b44745a988', 'KES', 'KES', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '2b8d0621-a875-4271-a0de-03629bd78d6a', 'KES', 'KES', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'KES' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcd-7ec4-ac8b-61b44745a988');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '2b8d0621-a875-4271-a0de-03629bd78d6a');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcd-7f0d-8c61-0e119757a7fc', 'KGS', 'KGS', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT 'f6050482-697c-459e-938e-111668007bbb', 'KGS', 'KGS', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'KGS' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcd-7f0d-8c61-0e119757a7fc');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'f6050482-697c-459e-938e-111668007bbb');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbcd-7f2b-9609-156029c1cee0', 'KHR', 'KHR', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '0a0c6880-f665-45a7-9da5-f522e1816b3a', 'KHR', 'KHR', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'KHR' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbcd-7f2b-9609-156029c1cee0');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '0a0c6880-f665-45a7-9da5-f522e1816b3a');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-7004-a2a2-dc8fa04777c1', 'KMF', 'KMF', '2026-12-20 00:00:00', NULL, 0, NULL, NULL
+SELECT 'bab9eced-1786-4abd-9ca3-694bd97a046c', 'KMF', 'KMF', '2026-12-20 00:00:00', NULL, 0, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'KMF' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-7004-a2a2-dc8fa04777c1');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'bab9eced-1786-4abd-9ca3-694bd97a046c');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-7025-b9b7-ed9c14b7e301', 'KPW', 'KPW', '2026-12-20 00:00:00', NULL, 0, NULL, NULL
+SELECT 'bf913512-fddc-4375-bb84-1aead7c594bc', 'KPW', 'KPW', '2026-12-20 00:00:00', NULL, 0, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'KPW' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-7025-b9b7-ed9c14b7e301');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'bf913512-fddc-4375-bb84-1aead7c594bc');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-7041-aabd-97366a9bca67', 'KRW', CAST(X'E282A9' AS TEXT), '2026-12-20 00:00:00', NULL, 0, NULL, NULL
+SELECT '7da8724d-d08b-4d91-8207-97c269c4a459', 'KRW', CAST(X'E282A9' AS TEXT), '2026-12-20 00:00:00', NULL, 0, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'KRW' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-7041-aabd-97366a9bca67');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '7da8724d-d08b-4d91-8207-97c269c4a459');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-705c-9269-03dace4c229d', 'KWD', 'KWD', '2026-12-20 00:00:00', NULL, 3, NULL, NULL
+SELECT 'ab01e1d5-dc55-4bea-a776-491b0fb59e9f', 'KWD', 'KWD', '2026-12-20 00:00:00', NULL, 3, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'KWD' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-705c-9269-03dace4c229d');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'ab01e1d5-dc55-4bea-a776-491b0fb59e9f');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-707a-aaff-c5232defcb46', 'KYD', 'KYD', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT 'eca6bce0-a345-45d3-be0b-15a029d141fe', 'KYD', 'KYD', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'KYD' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-707a-aaff-c5232defcb46');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'eca6bce0-a345-45d3-be0b-15a029d141fe');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-7094-be1f-30be3f723da0', 'KZT', 'KZT', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT 'cdfb6ce9-f004-49ea-a45d-b2a8f4a19712', 'KZT', 'KZT', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'KZT' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-7094-be1f-30be3f723da0');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'cdfb6ce9-f004-49ea-a45d-b2a8f4a19712');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-711a-ad99-ab4cc508b925', 'LAK', 'LAK', '2026-12-20 00:00:00', NULL, 0, NULL, NULL
+SELECT '6d4d7e4d-24d8-44bd-9049-5ed7410b3c4e', 'LAK', 'LAK', '2026-12-20 00:00:00', NULL, 0, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'LAK' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-711a-ad99-ab4cc508b925');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '6d4d7e4d-24d8-44bd-9049-5ed7410b3c4e');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-719d-b240-c22a276a529a', 'LBP', 'LBP', '2026-12-20 00:00:00', NULL, 0, NULL, NULL
+SELECT 'faaa1278-54b9-4b05-bbf2-372258a5fa41', 'LBP', 'LBP', '2026-12-20 00:00:00', NULL, 0, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'LBP' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-719d-b240-c22a276a529a');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'faaa1278-54b9-4b05-bbf2-372258a5fa41');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-71c0-836c-21a424627a03', 'LKR', 'LKR', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '0ee413b4-cad5-47d9-83d3-e7abf56d9633', 'LKR', 'LKR', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'LKR' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-71c0-836c-21a424627a03');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '0ee413b4-cad5-47d9-83d3-e7abf56d9633');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-71dc-b0ca-ac68ebd1ffd4', 'LRD', 'LRD', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT 'f44d46c3-7587-4c2e-b3e5-d828fe29da60', 'LRD', 'LRD', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'LRD' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-71dc-b0ca-ac68ebd1ffd4');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'f44d46c3-7587-4c2e-b3e5-d828fe29da60');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-71fa-b7bb-908cf888114e', 'LSL', 'LSL', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '256c4d32-2947-4b35-a592-124f7cacaf75', 'LSL', 'LSL', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'LSL' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-71fa-b7bb-908cf888114e');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '256c4d32-2947-4b35-a592-124f7cacaf75');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-7216-b75f-bef76eeb06e0', 'LYD', 'LYD', '2026-12-20 00:00:00', NULL, 3, NULL, NULL
+SELECT '9827a29b-a42f-4808-ae43-edf719f6a51f', 'LYD', 'LYD', '2026-12-20 00:00:00', NULL, 3, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'LYD' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-7216-b75f-bef76eeb06e0');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '9827a29b-a42f-4808-ae43-edf719f6a51f');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-7231-b49a-bbe23673236e', 'MAD', 'MAD', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT 'a721a115-42d9-4e24-b066-e015ead73f38', 'MAD', 'MAD', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'MAD' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-7231-b49a-bbe23673236e');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'a721a115-42d9-4e24-b066-e015ead73f38');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-724e-ad56-2d1860a9a17c', 'MDL', 'MDL', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '28d785d6-ca9c-4bb6-9316-76153b69375e', 'MDL', 'MDL', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'MDL' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-724e-ad56-2d1860a9a17c');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '28d785d6-ca9c-4bb6-9316-76153b69375e');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-7269-88a9-ae54767df74a', 'MGA', 'MGA', '2026-12-20 00:00:00', NULL, 0, NULL, NULL
+SELECT 'e23ae737-6c99-4c91-98a9-5415189c0779', 'MGA', 'MGA', '2026-12-20 00:00:00', NULL, 0, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'MGA' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-7269-88a9-ae54767df74a');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'e23ae737-6c99-4c91-98a9-5415189c0779');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-7285-9bf2-415e9c52378d', 'MKD', 'MKD', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '65617f95-c720-4762-969a-701880bc5485', 'MKD', 'MKD', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'MKD' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-7285-9bf2-415e9c52378d');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '65617f95-c720-4762-969a-701880bc5485');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-72a1-9de7-5e67a09243f8', 'MMK', 'MMK', '2026-12-20 00:00:00', NULL, 0, NULL, NULL
+SELECT '5305b892-5a60-4964-8c6c-61a9617a23ea', 'MMK', 'MMK', '2026-12-20 00:00:00', NULL, 0, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'MMK' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-72a1-9de7-5e67a09243f8');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '5305b892-5a60-4964-8c6c-61a9617a23ea');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-72bc-9066-2fe98e8cda34', 'MNT', 'MNT', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '8f1717f7-9739-4c16-a453-da039694ead7', 'MNT', 'MNT', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'MNT' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-72bc-9066-2fe98e8cda34');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '8f1717f7-9739-4c16-a453-da039694ead7');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-72d6-9b6d-02977a54cadc', 'MOP', 'MOP', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT 'cc5d1712-2077-4cef-9813-af7bcfa3a871', 'MOP', 'MOP', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'MOP' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-72d6-9b6d-02977a54cadc');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'cc5d1712-2077-4cef-9813-af7bcfa3a871');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-72f3-8335-aa79f30f79ec', 'MRU', 'MRU', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT 'd5841d27-b01c-454a-9668-a9c452fe4057', 'MRU', 'MRU', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'MRU' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-72f3-8335-aa79f30f79ec');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'd5841d27-b01c-454a-9668-a9c452fe4057');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-730e-9675-626802bd7f46', 'MUR', 'MUR', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '7d1f01e3-b9db-44d4-8b28-8ef1608fba5d', 'MUR', 'MUR', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'MUR' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-730e-9675-626802bd7f46');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '7d1f01e3-b9db-44d4-8b28-8ef1608fba5d');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-732a-9563-1826d198af0f', 'MVR', 'MVR', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '395424a5-2c36-4a8c-95bb-7a50a1644438', 'MVR', 'MVR', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'MVR' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-732a-9563-1826d198af0f');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '395424a5-2c36-4a8c-95bb-7a50a1644438');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-7344-8b79-bccbd9de77de', 'MWK', 'MWK', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '337cdfd3-ab24-4b5c-8cc2-b8f3fb418427', 'MWK', 'MWK', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'MWK' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-7344-8b79-bccbd9de77de');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '337cdfd3-ab24-4b5c-8cc2-b8f3fb418427');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-735e-abc7-7f8f7882a629', 'MXN', 'MX$', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '39806418-6df8-4c48-a642-712f8b98e107', 'MXN', 'MX$', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'MXN' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-735e-abc7-7f8f7882a629');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '39806418-6df8-4c48-a642-712f8b98e107');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-7379-9a8e-069f28e334d1', 'MYR', 'MYR', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '07da4977-ea3b-46df-9dd8-3bb54d168e06', 'MYR', 'MYR', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'MYR' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-7379-9a8e-069f28e334d1');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '07da4977-ea3b-46df-9dd8-3bb54d168e06');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-7396-b30d-8b01384cde97', 'MZN', 'MZN', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT 'c56029c4-d11a-42dc-84ed-56f9d1a50d9a', 'MZN', 'MZN', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'MZN' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-7396-b30d-8b01384cde97');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'c56029c4-d11a-42dc-84ed-56f9d1a50d9a');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-73fc-be0c-bdfe958413f4', 'NAD', 'NAD', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '3881469c-d9a8-43f8-9bbe-caa317e647c4', 'NAD', 'NAD', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'NAD' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-73fc-be0c-bdfe958413f4');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '3881469c-d9a8-43f8-9bbe-caa317e647c4');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-741a-9a36-2090fa6cb965', 'NGN', 'NGN', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '9bf23991-a018-451d-afe0-f53da9c29660', 'NGN', 'NGN', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'NGN' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-741a-9a36-2090fa6cb965');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '9bf23991-a018-451d-afe0-f53da9c29660');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-7434-a0aa-14ac29d3afff', 'NIO', 'NIO', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '2b333fa2-e994-485e-8bb6-fbe3264000bf', 'NIO', 'NIO', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'NIO' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-7434-a0aa-14ac29d3afff');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '2b333fa2-e994-485e-8bb6-fbe3264000bf');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-744f-b596-2741410fda0b', 'NOK', 'NOK', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '0b93bedb-1267-48f0-8ad2-cbc6c66b1301', 'NOK', 'NOK', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'NOK' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-744f-b596-2741410fda0b');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '0b93bedb-1267-48f0-8ad2-cbc6c66b1301');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-7468-9c81-3a4fbce35fe2', 'NPR', 'NPR', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '02e09047-c7eb-49f4-9593-928a7a43c903', 'NPR', 'NPR', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'NPR' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-7468-9c81-3a4fbce35fe2');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '02e09047-c7eb-49f4-9593-928a7a43c903');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-7484-ba95-39be63afc5fa', 'NZD', 'NZ$', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '1876bec6-59f6-4309-ac28-971b5a48fde9', 'NZD', 'NZ$', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'NZD' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-7484-ba95-39be63afc5fa');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '1876bec6-59f6-4309-ac28-971b5a48fde9');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-749f-9cba-cf07e4d22168', 'OMR', 'OMR', '2026-12-20 00:00:00', NULL, 3, NULL, NULL
+SELECT '4c003d6c-6b91-448c-9ce8-2f6dc0131d58', 'OMR', 'OMR', '2026-12-20 00:00:00', NULL, 3, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'OMR' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-749f-9cba-cf07e4d22168');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '4c003d6c-6b91-448c-9ce8-2f6dc0131d58');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-74b9-82b6-fa5067f6799a', 'PAB', 'PAB', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '89cdc98d-14e9-4bf9-9d4e-609ee3565e13', 'PAB', 'PAB', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'PAB' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-74b9-82b6-fa5067f6799a');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '89cdc98d-14e9-4bf9-9d4e-609ee3565e13');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-74d3-9d13-3487b770a0e6', 'PEN', 'PEN', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '7278f6b7-c6ac-4f52-a39d-c86af6b91602', 'PEN', 'PEN', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'PEN' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-74d3-9d13-3487b770a0e6');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '7278f6b7-c6ac-4f52-a39d-c86af6b91602');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-74ef-9872-dc8e45813027', 'PGK', 'PGK', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT 'b100c213-c7be-46ca-afed-355665414da9', 'PGK', 'PGK', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'PGK' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-74ef-9872-dc8e45813027');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'b100c213-c7be-46ca-afed-355665414da9');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-7509-a9d3-b5d6042ef954', 'PHP', CAST(X'E282B1' AS TEXT), '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '21dce8c0-164f-43bc-b499-f4923c79aed2', 'PHP', CAST(X'E282B1' AS TEXT), '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'PHP' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-7509-a9d3-b5d6042ef954');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '21dce8c0-164f-43bc-b499-f4923c79aed2');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-7525-a479-245e10e829b1', 'PKR', 'PKR', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '50f75837-2a9b-4709-88b9-039d0ba31e7c', 'PKR', 'PKR', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'PKR' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-7525-a479-245e10e829b1');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '50f75837-2a9b-4709-88b9-039d0ba31e7c');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-753f-a183-493117f32edb', 'PLN', 'PLN', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '3165eaac-1e6d-40a5-805c-18e4d3c84176', 'PLN', 'PLN', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'PLN' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-753f-a183-493117f32edb');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '3165eaac-1e6d-40a5-805c-18e4d3c84176');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-7558-b2d9-1ee4bac09cf2', 'PYG', 'PYG', '2026-12-20 00:00:00', NULL, 0, NULL, NULL
+SELECT '13d85009-c051-44f2-be95-7584be9422e9', 'PYG', 'PYG', '2026-12-20 00:00:00', NULL, 0, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'PYG' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-7558-b2d9-1ee4bac09cf2');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '13d85009-c051-44f2-be95-7584be9422e9');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-7572-a244-bd744afc9d86', 'QAR', 'QAR', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '97526e1f-173f-4f46-9013-c3a2f8929d29', 'QAR', 'QAR', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'QAR' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-7572-a244-bd744afc9d86');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '97526e1f-173f-4f46-9013-c3a2f8929d29');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-758c-91d4-7e8af2c84c08', 'RON', 'RON', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT 'f4fa0162-c996-4579-b57f-de321ccc7be0', 'RON', 'RON', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'RON' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-758c-91d4-7e8af2c84c08');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'f4fa0162-c996-4579-b57f-de321ccc7be0');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-75a6-8cd2-a5006755c6ee', 'RSD', 'RSD', '2026-12-20 00:00:00', NULL, 0, NULL, NULL
+SELECT 'd29f7376-ed41-4934-9b2c-8d9a7c3e2158', 'RSD', 'RSD', '2026-12-20 00:00:00', NULL, 0, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'RSD' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-75a6-8cd2-a5006755c6ee');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'd29f7376-ed41-4934-9b2c-8d9a7c3e2158');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-75c1-9e9b-88a1f57f4910', 'RUB', 'RUB', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT 'fe5d9269-b69c-4841-9c04-136225447eca', 'RUB', 'RUB', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'RUB' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-75c1-9e9b-88a1f57f4910');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'fe5d9269-b69c-4841-9c04-136225447eca');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-75db-9d79-07a63ac5f402', 'RWF', 'RWF', '2026-12-20 00:00:00', NULL, 0, NULL, NULL
+SELECT '2b24f391-062f-44f1-8e15-95183c961beb', 'RWF', 'RWF', '2026-12-20 00:00:00', NULL, 0, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'RWF' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-75db-9d79-07a63ac5f402');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '2b24f391-062f-44f1-8e15-95183c961beb');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-75f5-9b92-c58054c07ae6', 'SAR', 'SAR', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '0e674ddf-5401-4033-8015-b9e22b07fa92', 'SAR', 'SAR', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'SAR' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-75f5-9b92-c58054c07ae6');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '0e674ddf-5401-4033-8015-b9e22b07fa92');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-760e-a3fa-9284fd5215d8', 'SBD', 'SBD', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '398b18e3-198d-4abd-9600-a5fe4937c6dd', 'SBD', 'SBD', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'SBD' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-760e-a3fa-9284fd5215d8');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '398b18e3-198d-4abd-9600-a5fe4937c6dd');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-7629-a655-600a66483b13', 'SCR', 'SCR', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '38c235f4-871f-4991-8d77-c5c77e3e3aa3', 'SCR', 'SCR', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'SCR' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-7629-a655-600a66483b13');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '38c235f4-871f-4991-8d77-c5c77e3e3aa3');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-7643-b636-4a695e84b731', 'SDG', 'SDG', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT 'e19ee5cc-81f9-4e9c-9a25-c27782ed9821', 'SDG', 'SDG', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'SDG' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-7643-b636-4a695e84b731');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'e19ee5cc-81f9-4e9c-9a25-c27782ed9821');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-765e-8932-b4004c619999', 'SEK', 'SEK', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '36690d75-233a-447f-8b56-e4caabbf9601', 'SEK', 'SEK', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'SEK' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-765e-8932-b4004c619999');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '36690d75-233a-447f-8b56-e4caabbf9601');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-7679-9292-fa993c6af695', 'SGD', 'SGD', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '974c53ee-c58e-46f8-ad30-aa9b30bde475', 'SGD', 'SGD', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'SGD' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-7679-9292-fa993c6af695');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '974c53ee-c58e-46f8-ad30-aa9b30bde475');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-7695-92e8-3fb0bf782511', 'SHP', 'SHP', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '80f7b560-2d12-4229-8d87-0e42d8f2fc32', 'SHP', 'SHP', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'SHP' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-7695-92e8-3fb0bf782511');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '80f7b560-2d12-4229-8d87-0e42d8f2fc32');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-76b0-8e05-999b51a6628f', 'SLE', 'SLE', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '036bfdbe-0d03-4e3a-8472-7ade51a6cd44', 'SLE', 'SLE', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'SLE' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-76b0-8e05-999b51a6628f');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '036bfdbe-0d03-4e3a-8472-7ade51a6cd44');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-76ca-b030-40d609769908', 'SLL', 'SLL', '2026-12-20 00:00:00', NULL, 0, NULL, NULL
+SELECT '6345dd7c-d3e1-4278-b229-79e42a888ab8', 'SLL', 'SLL', '2026-12-20 00:00:00', NULL, 0, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'SLL' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-76ca-b030-40d609769908');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '6345dd7c-d3e1-4278-b229-79e42a888ab8');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-76e6-b0b4-373c26d1d07c', 'SOS', 'SOS', '2026-12-20 00:00:00', NULL, 0, NULL, NULL
+SELECT 'a7ebf80b-bcbc-4b9d-90de-e7e1c526a0e4', 'SOS', 'SOS', '2026-12-20 00:00:00', NULL, 0, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'SOS' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-76e6-b0b4-373c26d1d07c');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'a7ebf80b-bcbc-4b9d-90de-e7e1c526a0e4');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-7703-86b7-71765d7f3edd', 'SRD', 'SRD', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '78649b64-505b-48d6-9e91-04fc291ee973', 'SRD', 'SRD', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'SRD' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-7703-86b7-71765d7f3edd');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '78649b64-505b-48d6-9e91-04fc291ee973');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-771e-9c29-3ad417a88bdf', 'SSP', 'SSP', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT 'b5d21009-1ff2-44e7-bd21-9e1a909cffe1', 'SSP', 'SSP', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'SSP' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-771e-9c29-3ad417a88bdf');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'b5d21009-1ff2-44e7-bd21-9e1a909cffe1');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-7738-a1e1-5bb6616b2416', 'STD', 'STD', '2026-12-20 00:00:00', NULL, 0, NULL, NULL
+SELECT '3d04c838-8f53-444f-ab0b-eb34e95dbda4', 'STD', 'STD', '2026-12-20 00:00:00', NULL, 0, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'STD' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-7738-a1e1-5bb6616b2416');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '3d04c838-8f53-444f-ab0b-eb34e95dbda4');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-7752-ac3f-b6dab1939407', 'STN', 'STN', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '2cb1fa03-c0f0-451a-910c-fbd76f381034', 'STN', 'STN', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'STN' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-7752-ac3f-b6dab1939407');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '2cb1fa03-c0f0-451a-910c-fbd76f381034');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-776d-937c-2205a4547c0f', 'SVC', 'SVC', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '981d4504-8e7a-44fe-87a0-e576dd87e2da', 'SVC', 'SVC', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'SVC' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-776d-937c-2205a4547c0f');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '981d4504-8e7a-44fe-87a0-e576dd87e2da');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-7787-98a8-2de382812849', 'SYP', 'SYP', '2026-12-20 00:00:00', NULL, 0, NULL, NULL
+SELECT '2487078f-3dab-4b82-9085-a48a5204af84', 'SYP', 'SYP', '2026-12-20 00:00:00', NULL, 0, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'SYP' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-7787-98a8-2de382812849');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '2487078f-3dab-4b82-9085-a48a5204af84');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-77a3-a70a-9b0af927b920', 'SZL', 'SZL', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '13acc6f1-f9ae-4a91-9e26-95da88f1c71b', 'SZL', 'SZL', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'SZL' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-77a3-a70a-9b0af927b920');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '13acc6f1-f9ae-4a91-9e26-95da88f1c71b');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-77be-b13c-a61a0a7432bc', 'THB', 'THB', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT 'a5cb7ceb-eea5-4977-b127-1e3df40aa4b9', 'THB', 'THB', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'THB' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-77be-b13c-a61a0a7432bc');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'a5cb7ceb-eea5-4977-b127-1e3df40aa4b9');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-77d9-9d77-9d5d48b65c2e', 'TJS', 'TJS', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '2985c992-d411-4ec5-952d-835694a50873', 'TJS', 'TJS', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'TJS' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-77d9-9d77-9d5d48b65c2e');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '2985c992-d411-4ec5-952d-835694a50873');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-77f4-90bf-d8ffa9f3468e', 'TMT', 'TMT', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '6f9e23b2-23e9-41fc-9c77-79b556cbdac7', 'TMT', 'TMT', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'TMT' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-77f4-90bf-d8ffa9f3468e');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '6f9e23b2-23e9-41fc-9c77-79b556cbdac7');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-780f-b2d2-8a5de93412ef', 'TND', 'TND', '2026-12-20 00:00:00', NULL, 3, NULL, NULL
+SELECT '61aa75fb-bc33-4d9b-b880-f3818d8ca737', 'TND', 'TND', '2026-12-20 00:00:00', NULL, 3, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'TND' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-780f-b2d2-8a5de93412ef');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '61aa75fb-bc33-4d9b-b880-f3818d8ca737');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-782b-8f51-b8b7e4ce0aaf', 'TOP', 'TOP', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT 'da476483-1a9b-4286-833a-b6c6806cef91', 'TOP', 'TOP', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'TOP' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-782b-8f51-b8b7e4ce0aaf');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'da476483-1a9b-4286-833a-b6c6806cef91');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-7847-8514-6f36c07dd5a2', 'TRY', 'TRY', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '281bfcc5-6813-4f97-947e-d6d6331f21cc', 'TRY', 'TRY', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'TRY' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-7847-8514-6f36c07dd5a2');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '281bfcc5-6813-4f97-947e-d6d6331f21cc');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-7863-84c9-e84a0c5ed94c', 'TTD', 'TTD', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '50c8c151-71f3-48e2-add7-e6225b613e3a', 'TTD', 'TTD', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'TTD' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-7863-84c9-e84a0c5ed94c');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '50c8c151-71f3-48e2-add7-e6225b613e3a');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-787f-860e-a247c40bc9a4', 'TWD', 'NT$', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT 'ae4a24a9-5995-4536-944a-38adcf29b92f', 'TWD', 'NT$', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'TWD' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-787f-860e-a247c40bc9a4');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'ae4a24a9-5995-4536-944a-38adcf29b92f');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-789b-9eaf-e50d337f8827', 'TZS', 'TZS', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '64bcf6de-6c66-4717-839c-9345b2cb6907', 'TZS', 'TZS', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'TZS' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-789b-9eaf-e50d337f8827');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '64bcf6de-6c66-4717-839c-9345b2cb6907');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-78b9-996e-dd5415d93c72', 'UAH', 'UAH', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT 'e8f4d434-93aa-4a71-adeb-91a8a51934ce', 'UAH', 'UAH', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'UAH' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-78b9-996e-dd5415d93c72');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'e8f4d434-93aa-4a71-adeb-91a8a51934ce');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-78d5-a8b4-f8401bea7192', 'UGX', 'UGX', '2026-12-20 00:00:00', NULL, 0, NULL, NULL
+SELECT 'f34ebfbd-4211-4b0b-b13f-04779ddaf4f2', 'UGX', 'UGX', '2026-12-20 00:00:00', NULL, 0, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'UGX' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-78d5-a8b4-f8401bea7192');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'f34ebfbd-4211-4b0b-b13f-04779ddaf4f2');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-78f3-acb6-ec4d4469bc53', 'USD', '$', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT 'dffc2a06-6f29-4704-8575-31709adee926', 'USD', '$', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'USD' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-78f3-acb6-ec4d4469bc53');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'dffc2a06-6f29-4704-8575-31709adee926');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-790e-9cca-ea65e174f7bb', 'UYU', 'UYU', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT 'fa48b773-1ce6-4b8d-bdc0-c31d94ae684c', 'UYU', 'UYU', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'UYU' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-790e-9cca-ea65e174f7bb');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'fa48b773-1ce6-4b8d-bdc0-c31d94ae684c');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-792b-aac5-a08f9dc63df2', 'UZS', 'UZS', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '8020eade-fa17-41dc-88cf-899b8a0c1fc8', 'UZS', 'UZS', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'UZS' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-792b-aac5-a08f9dc63df2');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '8020eade-fa17-41dc-88cf-899b8a0c1fc8');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-7948-92cc-6fe3ebe4390e', 'VEF', 'VEF', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '5b057289-187b-430e-8249-9b7848b01c16', 'VEF', 'VEF', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'VEF' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-7948-92cc-6fe3ebe4390e');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '5b057289-187b-430e-8249-9b7848b01c16');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-7964-8360-d0cfba44c200', 'VES', 'VES', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT 'bc0ddd03-e94c-47e5-a9a5-303b6d991189', 'VES', 'VES', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'VES' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-7964-8360-d0cfba44c200');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'bc0ddd03-e94c-47e5-a9a5-303b6d991189');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-7980-be74-e05f297dee9c', 'VND', CAST(X'E282AB' AS TEXT), '2026-12-20 00:00:00', NULL, 0, NULL, NULL
+SELECT '77331393-1fe2-491d-b9df-52153602dafd', 'VND', CAST(X'E282AB' AS TEXT), '2026-12-20 00:00:00', NULL, 0, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'VND' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-7980-be74-e05f297dee9c');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '77331393-1fe2-491d-b9df-52153602dafd');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-79a0-ab63-055580d2c825', 'VUV', 'VUV', '2026-12-20 00:00:00', NULL, 0, NULL, NULL
+SELECT '74be480f-e8a3-4ca2-a7b0-75f07c89234e', 'VUV', 'VUV', '2026-12-20 00:00:00', NULL, 0, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'VUV' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-79a0-ab63-055580d2c825');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '74be480f-e8a3-4ca2-a7b0-75f07c89234e');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-79bb-825f-0d6c55163731', 'WST', 'WST', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT 'a6c31fd2-81a8-4888-8f61-649c98be9ccc', 'WST', 'WST', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'WST' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-79bb-825f-0d6c55163731');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'a6c31fd2-81a8-4888-8f61-649c98be9ccc');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-79d8-9a9a-cfecfc6fbc5e', 'XAF', 'FCFA', '2026-12-20 00:00:00', NULL, 0, NULL, NULL
+SELECT '331500e2-4eaa-40ff-ba4f-f8bd0d75d125', 'XAF', 'FCFA', '2026-12-20 00:00:00', NULL, 0, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'XAF' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-79d8-9a9a-cfecfc6fbc5e');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '331500e2-4eaa-40ff-ba4f-f8bd0d75d125');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-79f4-a316-0849521f90ff', 'XAG', 'XAG', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '0e8977a8-c108-4af3-9ef7-e20096e24431', 'XAG', 'XAG', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'XAG' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-79f4-a316-0849521f90ff');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '0e8977a8-c108-4af3-9ef7-e20096e24431');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-7a12-ad58-824823d29382', 'XAU', 'XAU', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '39a28609-4e90-4ae8-8d08-aa1539585ecf', 'XAU', 'XAU', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'XAU' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-7a12-ad58-824823d29382');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '39a28609-4e90-4ae8-8d08-aa1539585ecf');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-7a2e-a23f-4722022de66b', 'XCD', 'EC$', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '6123f635-65ee-4e94-9b61-b75aa6f21348', 'XCD', 'EC$', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'XCD' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-7a2e-a23f-4722022de66b');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '6123f635-65ee-4e94-9b61-b75aa6f21348');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-7a4b-818a-ecacab97e3ca', 'XCG', 'Cg.', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT 'e5ff9da0-3f60-4daf-950d-7015762b58b2', 'XCG', 'Cg.', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'XCG' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-7a4b-818a-ecacab97e3ca');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'e5ff9da0-3f60-4daf-950d-7015762b58b2');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-7a66-a169-d9bb47b343f5', 'XDR', 'XDR', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT 'eb3e5799-68ee-4f26-a704-1dece14fd26b', 'XDR', 'XDR', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'XDR' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-7a66-a169-d9bb47b343f5');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'eb3e5799-68ee-4f26-a704-1dece14fd26b');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-7a81-9a79-8b8cbbc9f68f', 'XOF', CAST(X'46E280AF434641' AS TEXT), '2026-12-20 00:00:00', NULL, 0, NULL, NULL
+SELECT '648e5682-6986-4152-9160-349d49e26f55', 'XOF', CAST(X'46E280AF434641' AS TEXT), '2026-12-20 00:00:00', NULL, 0, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'XOF' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-7a81-9a79-8b8cbbc9f68f');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '648e5682-6986-4152-9160-349d49e26f55');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-7ac1-867e-617d1732a6db', 'XPD', 'XPD', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '2001725d-6412-4710-a702-e8cd06cf9472', 'XPD', 'XPD', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'XPD' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-7ac1-867e-617d1732a6db');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '2001725d-6412-4710-a702-e8cd06cf9472');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-7b05-87f7-4f0aad406c53', 'XPF', 'CFPF', '2026-12-20 00:00:00', NULL, 0, NULL, NULL
+SELECT 'a0f31006-fe37-4be5-8119-c083f909a06b', 'XPF', 'CFPF', '2026-12-20 00:00:00', NULL, 0, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'XPF' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-7b05-87f7-4f0aad406c53');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'a0f31006-fe37-4be5-8119-c083f909a06b');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-7b29-8753-10f1458dc7b9', 'XPT', 'XPT', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT 'a8370ba6-7da2-45bc-bfd9-7dd153bcc46b', 'XPT', 'XPT', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'XPT' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-7b29-8753-10f1458dc7b9');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'a8370ba6-7da2-45bc-bfd9-7dd153bcc46b');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-7b46-aeac-21138a00c26f', 'YER', 'YER', '2026-12-20 00:00:00', NULL, 0, NULL, NULL
+SELECT '2efe8692-83f3-46e8-9d17-2e885d5436ba', 'YER', 'YER', '2026-12-20 00:00:00', NULL, 0, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'YER' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-7b46-aeac-21138a00c26f');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '2efe8692-83f3-46e8-9d17-2e885d5436ba');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-7b61-a74c-1000451c24ef', 'ZAR', 'ZAR', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT 'a8fa3123-77c1-44aa-88a7-3be89b2edcef', 'ZAR', 'ZAR', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'ZAR' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-7b61-a74c-1000451c24ef');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = 'a8fa3123-77c1-44aa-88a7-3be89b2edcef');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-7b7c-9782-b51a497185f4', 'ZMW', 'ZMW', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '9d854677-3cf6-4278-985a-ab6fa30fd40e', 'ZMW', 'ZMW', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'ZMW' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-7b7c-9782-b51a497185f4');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '9d854677-3cf6-4278-985a-ab6fa30fd40e');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-7b96-9c70-252ed5fa0f20', 'ZWG', 'ZWG', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '22d8f4e4-3e92-43f8-b8fd-e473e7f2a0f1', 'ZWG', 'ZWG', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'ZWG' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-7b96-9c70-252ed5fa0f20');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '22d8f4e4-3e92-43f8-b8fd-e473e7f2a0f1');
 INSERT INTO currencies (id, code, symbol, created_at, name, fraction_digits, user_id, rate)
-SELECT '01a295bd-bbce-7bb0-9df4-e405a3804c53', 'ZWL', 'ZWL', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
+SELECT '4c11f5ac-1618-44a4-9727-da2428b28f28', 'ZWL', 'ZWL', '2026-12-20 00:00:00', NULL, 2, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM currencies WHERE code = 'ZWL' AND user_id IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '01a295bd-bbce-7bb0-9df4-e405a3804c53');
+  AND NOT EXISTS (SELECT 1 FROM currencies WHERE id = '4c11f5ac-1618-44a4-9727-da2428b28f28');
 
 -- The WHERE keeps SQLite from reading the upsert's ON as a join constraint.
 INSERT INTO users_hidden_currencies (user_id, currency_id, created_at)
 SELECT u.id, c.id, '2026-12-20 00:00:00' FROM users u CROSS JOIN currencies c
 WHERE c.user_id IS NULL AND c.created_at = '2026-12-20 00:00:00' AND c.id IN (
-    '01a295bd-bbcb-71ea-9b82-88ed4dfabbfc',
-    '01a295bd-bbcb-72fa-88e9-5085e8d23019',
-    '01a295bd-bbcb-7368-85c6-26c99c95444c',
-    '01a295bd-bbcb-738d-a80a-536bbb8e2ad1',
-    '01a295bd-bbcb-73c6-b15f-3cc82ac21a8c',
-    '01a295bd-bbcb-73e8-8809-9f8c073f7e7d',
-    '01a295bd-bbcb-7406-9b93-076840c42e4b',
-    '01a295bd-bbcb-7422-aa9b-cd48631fd931',
-    '01a295bd-bbcb-743d-9931-ec3255a44ac2',
-    '01a295bd-bbcb-7458-977f-2473b6c854cb',
-    '01a295bd-bbcb-7471-a7c7-a3490765de71',
-    '01a295bd-bbcb-748c-84fa-10dd242ec4f7',
-    '01a295bd-bbcb-74a9-99f4-7e9c5ffa518f',
-    '01a295bd-bbcb-74c4-9f80-ce34d3ed93a9',
-    '01a295bd-bbcb-74de-9c43-86a428c653d5',
-    '01a295bd-bbcb-752e-9937-b83d674a8a8a',
-    '01a295bd-bbcb-754c-be73-f07176fae835',
-    '01a295bd-bbcb-7566-a05a-7690e4c08cce',
-    '01a295bd-bbcb-7583-b981-26f579f9a384',
-    '01a295bd-bbcb-759d-ba4b-e41155ce75bc',
-    '01a295bd-bbcb-75b9-94d2-a3b310a21b73',
-    '01a295bd-bbcb-786c-83aa-b43961678e96',
-    '01a295bd-bbcb-78fe-bc8a-7f9f9f0491b3',
-    '01a295bd-bbcb-7953-afff-ea63a50a2313',
-    '01a295bd-bbcb-79a7-9aab-4fe7ba3f23ed',
-    '01a295bd-bbcb-79f8-b036-7f418165ae49',
-    '01a295bd-bbcb-7a46-a2e1-983f51d8b81c',
-    '01a295bd-bbcb-7a94-892a-f0a026e091ca',
-    '01a295bd-bbcb-7ae6-a0f5-f15a547f639c',
-    '01a295bd-bbcb-7b36-8e6a-60b2eac1dc95',
-    '01a295bd-bbcb-7b89-93d0-af47d34b42ec',
-    '01a295bd-bbcb-7bd9-a989-6ddb4259329c',
-    '01a295bd-bbcb-7c27-b626-d01438fa08dd',
-    '01a295bd-bbcb-7c76-a20b-36edf8d07a84',
-    '01a295bd-bbcb-7cc5-9549-67f358dc80e4',
-    '01a295bd-bbcb-7ebf-8768-19acef18d697',
-    '01a295bd-bbcc-7013-9225-f3fddca72719',
-    '01a295bd-bbcc-7067-8bd0-2a731693c665',
-    '01a295bd-bbcc-70b7-b245-ee1ed276f2bd',
-    '01a295bd-bbcc-711a-9ff1-8b550773ed95',
-    '01a295bd-bbcc-7167-b939-31a36fbfba92',
-    '01a295bd-bbcc-71b4-af00-216ff9d02972',
-    '01a295bd-bbcc-7203-92a5-8668a6f562cf',
-    '01a295bd-bbcc-7250-b473-e61e5e77f801',
-    '01a295bd-bbcc-729b-ae9f-692d90e1212a',
-    '01a295bd-bbcc-72e7-be25-6356b7b2eed6',
-    '01a295bd-bbcc-7334-871e-090b0039ad02',
-    '01a295bd-bbcc-737d-aee7-43cf91949985',
-    '01a295bd-bbcc-7516-9acf-bb0a7fa06e9e',
-    '01a295bd-bbcc-75a6-8dca-6aaab0343e43',
-    '01a295bd-bbcc-75f5-8c61-e1e08c607602',
-    '01a295bd-bbcc-7641-9993-d4252d5a10a6',
-    '01a295bd-bbcc-7690-b2ba-e03345323cc2',
-    '01a295bd-bbcc-76df-90de-b6c03c535eb2',
-    '01a295bd-bbcc-772b-b3ca-b1a9ddd6ec8b',
-    '01a295bd-bbcc-7777-9bd5-4162b9c1f036',
-    '01a295bd-bbcc-77cb-9654-a0d0fa92ef71',
-    '01a295bd-bbcc-7816-aa0a-401dbd98a67e',
-    '01a295bd-bbcc-7865-a16d-20684f369051',
-    '01a295bd-bbcc-78b2-aa70-315cde81a5a8',
-    '01a295bd-bbcc-78ff-b8f0-19be4ed54a0f',
-    '01a295bd-bbcc-79ba-afac-72cd1f86166f',
-    '01a295bd-bbcc-7a11-9089-40aca6296c10',
-    '01a295bd-bbcc-7a63-8089-b996797a2e5b',
-    '01a295bd-bbcc-7b18-b5ed-db60ba363764',
-    '01a295bd-bbcc-7b72-b1fb-369634e4aa61',
-    '01a295bd-bbcc-7bc3-a356-bc3695079a84',
-    '01a295bd-bbcc-7c11-8e51-c7499ce5487f',
-    '01a295bd-bbcc-7c83-9d11-6d32540a9d37',
-    '01a295bd-bbcc-7d03-8540-10e99fe666e0',
-    '01a295bd-bbcc-7da6-87b1-411820af7419',
-    '01a295bd-bbcc-7e08-9e27-e216af7fd4ec',
-    '01a295bd-bbcc-7e5b-b998-99e9abf6108c',
-    '01a295bd-bbcd-7e1f-854c-9a2f9334129c',
-    '01a295bd-bbcd-7ec4-ac8b-61b44745a988',
-    '01a295bd-bbcd-7f0d-8c61-0e119757a7fc',
-    '01a295bd-bbcd-7f2b-9609-156029c1cee0',
-    '01a295bd-bbce-7004-a2a2-dc8fa04777c1',
-    '01a295bd-bbce-7025-b9b7-ed9c14b7e301',
-    '01a295bd-bbce-7041-aabd-97366a9bca67',
-    '01a295bd-bbce-705c-9269-03dace4c229d',
-    '01a295bd-bbce-707a-aaff-c5232defcb46',
-    '01a295bd-bbce-7094-be1f-30be3f723da0',
-    '01a295bd-bbce-711a-ad99-ab4cc508b925',
-    '01a295bd-bbce-719d-b240-c22a276a529a',
-    '01a295bd-bbce-71c0-836c-21a424627a03',
-    '01a295bd-bbce-71dc-b0ca-ac68ebd1ffd4',
-    '01a295bd-bbce-71fa-b7bb-908cf888114e',
-    '01a295bd-bbce-7216-b75f-bef76eeb06e0',
-    '01a295bd-bbce-7231-b49a-bbe23673236e',
-    '01a295bd-bbce-724e-ad56-2d1860a9a17c',
-    '01a295bd-bbce-7269-88a9-ae54767df74a',
-    '01a295bd-bbce-7285-9bf2-415e9c52378d',
-    '01a295bd-bbce-72a1-9de7-5e67a09243f8',
-    '01a295bd-bbce-72bc-9066-2fe98e8cda34',
-    '01a295bd-bbce-72d6-9b6d-02977a54cadc',
-    '01a295bd-bbce-72f3-8335-aa79f30f79ec',
-    '01a295bd-bbce-730e-9675-626802bd7f46',
-    '01a295bd-bbce-732a-9563-1826d198af0f',
-    '01a295bd-bbce-7344-8b79-bccbd9de77de',
-    '01a295bd-bbce-735e-abc7-7f8f7882a629',
-    '01a295bd-bbce-7379-9a8e-069f28e334d1',
-    '01a295bd-bbce-7396-b30d-8b01384cde97',
-    '01a295bd-bbce-73fc-be0c-bdfe958413f4',
-    '01a295bd-bbce-741a-9a36-2090fa6cb965',
-    '01a295bd-bbce-7434-a0aa-14ac29d3afff',
-    '01a295bd-bbce-744f-b596-2741410fda0b',
-    '01a295bd-bbce-7468-9c81-3a4fbce35fe2',
-    '01a295bd-bbce-7484-ba95-39be63afc5fa',
-    '01a295bd-bbce-749f-9cba-cf07e4d22168',
-    '01a295bd-bbce-74b9-82b6-fa5067f6799a',
-    '01a295bd-bbce-74d3-9d13-3487b770a0e6',
-    '01a295bd-bbce-74ef-9872-dc8e45813027',
-    '01a295bd-bbce-7509-a9d3-b5d6042ef954',
-    '01a295bd-bbce-7525-a479-245e10e829b1',
-    '01a295bd-bbce-753f-a183-493117f32edb',
-    '01a295bd-bbce-7558-b2d9-1ee4bac09cf2',
-    '01a295bd-bbce-7572-a244-bd744afc9d86',
-    '01a295bd-bbce-758c-91d4-7e8af2c84c08',
-    '01a295bd-bbce-75a6-8cd2-a5006755c6ee',
-    '01a295bd-bbce-75c1-9e9b-88a1f57f4910',
-    '01a295bd-bbce-75db-9d79-07a63ac5f402',
-    '01a295bd-bbce-75f5-9b92-c58054c07ae6',
-    '01a295bd-bbce-760e-a3fa-9284fd5215d8',
-    '01a295bd-bbce-7629-a655-600a66483b13',
-    '01a295bd-bbce-7643-b636-4a695e84b731',
-    '01a295bd-bbce-765e-8932-b4004c619999',
-    '01a295bd-bbce-7679-9292-fa993c6af695',
-    '01a295bd-bbce-7695-92e8-3fb0bf782511',
-    '01a295bd-bbce-76b0-8e05-999b51a6628f',
-    '01a295bd-bbce-76ca-b030-40d609769908',
-    '01a295bd-bbce-76e6-b0b4-373c26d1d07c',
-    '01a295bd-bbce-7703-86b7-71765d7f3edd',
-    '01a295bd-bbce-771e-9c29-3ad417a88bdf',
-    '01a295bd-bbce-7738-a1e1-5bb6616b2416',
-    '01a295bd-bbce-7752-ac3f-b6dab1939407',
-    '01a295bd-bbce-776d-937c-2205a4547c0f',
-    '01a295bd-bbce-7787-98a8-2de382812849',
-    '01a295bd-bbce-77a3-a70a-9b0af927b920',
-    '01a295bd-bbce-77be-b13c-a61a0a7432bc',
-    '01a295bd-bbce-77d9-9d77-9d5d48b65c2e',
-    '01a295bd-bbce-77f4-90bf-d8ffa9f3468e',
-    '01a295bd-bbce-780f-b2d2-8a5de93412ef',
-    '01a295bd-bbce-782b-8f51-b8b7e4ce0aaf',
-    '01a295bd-bbce-7847-8514-6f36c07dd5a2',
-    '01a295bd-bbce-7863-84c9-e84a0c5ed94c',
-    '01a295bd-bbce-787f-860e-a247c40bc9a4',
-    '01a295bd-bbce-789b-9eaf-e50d337f8827',
-    '01a295bd-bbce-78b9-996e-dd5415d93c72',
-    '01a295bd-bbce-78d5-a8b4-f8401bea7192',
-    '01a295bd-bbce-78f3-acb6-ec4d4469bc53',
-    '01a295bd-bbce-790e-9cca-ea65e174f7bb',
-    '01a295bd-bbce-792b-aac5-a08f9dc63df2',
-    '01a295bd-bbce-7948-92cc-6fe3ebe4390e',
-    '01a295bd-bbce-7964-8360-d0cfba44c200',
-    '01a295bd-bbce-7980-be74-e05f297dee9c',
-    '01a295bd-bbce-79a0-ab63-055580d2c825',
-    '01a295bd-bbce-79bb-825f-0d6c55163731',
-    '01a295bd-bbce-79d8-9a9a-cfecfc6fbc5e',
-    '01a295bd-bbce-79f4-a316-0849521f90ff',
-    '01a295bd-bbce-7a12-ad58-824823d29382',
-    '01a295bd-bbce-7a2e-a23f-4722022de66b',
-    '01a295bd-bbce-7a4b-818a-ecacab97e3ca',
-    '01a295bd-bbce-7a66-a169-d9bb47b343f5',
-    '01a295bd-bbce-7a81-9a79-8b8cbbc9f68f',
-    '01a295bd-bbce-7ac1-867e-617d1732a6db',
-    '01a295bd-bbce-7b05-87f7-4f0aad406c53',
-    '01a295bd-bbce-7b29-8753-10f1458dc7b9',
-    '01a295bd-bbce-7b46-aeac-21138a00c26f',
-    '01a295bd-bbce-7b61-a74c-1000451c24ef',
-    '01a295bd-bbce-7b7c-9782-b51a497185f4',
-    '01a295bd-bbce-7b96-9c70-252ed5fa0f20',
-    '01a295bd-bbce-7bb0-9df4-e405a3804c53'
+    '8ecd1d30-e05f-4594-ba4b-36fb846b10b1',
+    'ac07bc4f-32f3-43da-b8d3-187b66b3b651',
+    '01e39e51-bf55-4c42-9086-7b2d7dedafe2',
+    '965a0839-6f62-4adc-bcd8-194a30c5de17',
+    '93abf34c-0130-415c-85d3-5caedb1a295d',
+    '8b02703d-df78-4230-8295-5ef9e365ff2c',
+    'bd0bcc2d-3506-4190-8a8a-911ae42afbea',
+    '6077eb94-75c1-47bc-aa36-3bc5a1cc4cab',
+    '5c7e333b-fdd3-4c3e-8e23-e05fc0df455f',
+    '91e1723e-e957-4a64-9243-569d89f38421',
+    'a152bbfa-4d2a-4fd3-970a-44a31d2c4acb',
+    'd95b5d31-d306-44e2-a7c9-6a7318e91841',
+    'e76618d7-0ae7-4f01-a57d-c6aa5fda6ce8',
+    '15cf7491-5b9f-4fd5-9c9f-665f571a15a6',
+    'ba5075f7-7dff-4b13-aa59-817d7ba5b101',
+    '7c31d8f2-4959-4e7d-8e4f-97a63970349b',
+    'cd676255-60fa-4b16-9b8b-0c3e99aac8c4',
+    'bdfae783-9e63-43f7-bdd8-b4575606ada1',
+    'bd09b079-4fa3-40e7-b8dd-449e2caf3349',
+    '41bbb4e3-6118-4265-940d-a8f152d48b98',
+    '46f821c5-2698-49ac-8095-1e61c09aab01',
+    '720755f9-99df-4bed-b3fe-fa0cb6cc377a',
+    'e26b8061-8ac0-4ece-905e-5c4c89226bca',
+    '1bbd4215-08fb-4727-879a-2601c0957d5b',
+    '46063cda-c6e1-4280-acf8-d2711fe299b6',
+    '83985395-ac45-4be5-b7f4-c4bcc26ab388',
+    'af8c4abd-da66-44fc-95c6-6f0f6584e095',
+    'c472a5bc-2f0e-4f66-a8bf-e0a715a11eba',
+    '38ac326d-d020-4755-9a3e-991bd8e1956e',
+    '62b14ab0-e94b-48f2-b207-ac9461d2811d',
+    '557cdf9f-4692-4cb2-8ea8-d92579b09af0',
+    'a7ec36f0-f29a-4169-b994-6af87173eb89',
+    'e8c6289b-d807-4845-a5ae-f7593135dedc',
+    '12a0207c-375e-473d-8889-b19a0b9c646e',
+    '7359fef8-219a-4e8d-879c-5daadc8e9467',
+    '6a90b62e-a566-440b-9063-5ca466133547',
+    '033bf1cf-b13d-4aef-988b-469151d5f0d5',
+    '6d0bae54-c6ce-41fb-93e1-40cbddeba87b',
+    'fe60bb3f-d40e-4454-b9b2-9ff879ecfc36',
+    'f64141da-a76f-4fb9-b1bf-3b24b891330a',
+    '2eed8779-800b-4d42-afe1-65b5452e5a74',
+    '82e23845-b119-46d5-99f4-bd44067fbab9',
+    'ca4c5aec-1423-4ccf-9fef-83957dae9631',
+    'd9c5b198-67c4-4bcc-b955-54c63eca6ecd',
+    '12bc7c83-5d82-4820-9a0d-73e0128537e1',
+    'aa8e3eb0-0358-41c8-8209-dfb7182d38d5',
+    '304ce3f0-28c4-48a8-99cc-e09fe1b22a1b',
+    '954edf56-43cd-4033-a527-6eb1ccd67af3',
+    'f1409f06-1bea-4b60-bd6e-c3468edcddf6',
+    '16719ed6-2a60-41db-a768-544150eb055f',
+    '890cb5a9-556d-4d02-9ffc-e3363a972263',
+    'daa75704-83a4-480d-a629-a489dc06756c',
+    'dee53684-2e09-46dc-b714-dc69ca8f0034',
+    '571a10aa-e02d-49e1-9a16-cf098d19e0be',
+    'a5e9acb7-1ba2-4250-906c-468724f1ae45',
+    '9f1e4835-c395-4ddc-840b-1e3ea823dedf',
+    '5191a6f3-48b5-4ca1-9ee6-756589973e7e',
+    'ac4be4bc-17af-4173-9b8e-f20178810195',
+    '6a9258b5-f144-4aa3-afe2-150cb4478b7c',
+    '9bcd8940-9ffe-446f-9086-9a9515a2afaf',
+    '73204da4-41b9-48df-af55-868b770b8771',
+    'e834e3fc-3734-4cfb-b7b6-60920fda28c9',
+    '78b40534-b932-4b12-8aa4-97f3235dc64d',
+    'a79db28e-7d56-4391-a2a7-48d6ff564456',
+    '456b0060-ff0c-4b57-9ca3-6780df5f0b81',
+    '082fe468-35c2-43ff-aaab-c982501df238',
+    '0edf4508-2ddd-4a3f-b6b6-270350adb80c',
+    '664deec2-2532-473c-89cd-899bc9288d05',
+    'f07452b0-085d-47a6-971d-0311eeea1db7',
+    '8821ff6e-0e0e-44b0-9dc7-304c4d0e1eff',
+    '399a1425-a053-4d64-8845-d17ae9125154',
+    'eb6c66aa-5aa8-4a7e-aba6-c010f81cf9b9',
+    'bcae9928-844c-4c51-8bcd-90059e9f7fc8',
+    '161705cf-46f5-42e5-9ba1-eae32d2fe047',
+    '2b8d0621-a875-4271-a0de-03629bd78d6a',
+    'f6050482-697c-459e-938e-111668007bbb',
+    '0a0c6880-f665-45a7-9da5-f522e1816b3a',
+    'bab9eced-1786-4abd-9ca3-694bd97a046c',
+    'bf913512-fddc-4375-bb84-1aead7c594bc',
+    '7da8724d-d08b-4d91-8207-97c269c4a459',
+    'ab01e1d5-dc55-4bea-a776-491b0fb59e9f',
+    'eca6bce0-a345-45d3-be0b-15a029d141fe',
+    'cdfb6ce9-f004-49ea-a45d-b2a8f4a19712',
+    '6d4d7e4d-24d8-44bd-9049-5ed7410b3c4e',
+    'faaa1278-54b9-4b05-bbf2-372258a5fa41',
+    '0ee413b4-cad5-47d9-83d3-e7abf56d9633',
+    'f44d46c3-7587-4c2e-b3e5-d828fe29da60',
+    '256c4d32-2947-4b35-a592-124f7cacaf75',
+    '9827a29b-a42f-4808-ae43-edf719f6a51f',
+    'a721a115-42d9-4e24-b066-e015ead73f38',
+    '28d785d6-ca9c-4bb6-9316-76153b69375e',
+    'e23ae737-6c99-4c91-98a9-5415189c0779',
+    '65617f95-c720-4762-969a-701880bc5485',
+    '5305b892-5a60-4964-8c6c-61a9617a23ea',
+    '8f1717f7-9739-4c16-a453-da039694ead7',
+    'cc5d1712-2077-4cef-9813-af7bcfa3a871',
+    'd5841d27-b01c-454a-9668-a9c452fe4057',
+    '7d1f01e3-b9db-44d4-8b28-8ef1608fba5d',
+    '395424a5-2c36-4a8c-95bb-7a50a1644438',
+    '337cdfd3-ab24-4b5c-8cc2-b8f3fb418427',
+    '39806418-6df8-4c48-a642-712f8b98e107',
+    '07da4977-ea3b-46df-9dd8-3bb54d168e06',
+    'c56029c4-d11a-42dc-84ed-56f9d1a50d9a',
+    '3881469c-d9a8-43f8-9bbe-caa317e647c4',
+    '9bf23991-a018-451d-afe0-f53da9c29660',
+    '2b333fa2-e994-485e-8bb6-fbe3264000bf',
+    '0b93bedb-1267-48f0-8ad2-cbc6c66b1301',
+    '02e09047-c7eb-49f4-9593-928a7a43c903',
+    '1876bec6-59f6-4309-ac28-971b5a48fde9',
+    '4c003d6c-6b91-448c-9ce8-2f6dc0131d58',
+    '89cdc98d-14e9-4bf9-9d4e-609ee3565e13',
+    '7278f6b7-c6ac-4f52-a39d-c86af6b91602',
+    'b100c213-c7be-46ca-afed-355665414da9',
+    '21dce8c0-164f-43bc-b499-f4923c79aed2',
+    '50f75837-2a9b-4709-88b9-039d0ba31e7c',
+    '3165eaac-1e6d-40a5-805c-18e4d3c84176',
+    '13d85009-c051-44f2-be95-7584be9422e9',
+    '97526e1f-173f-4f46-9013-c3a2f8929d29',
+    'f4fa0162-c996-4579-b57f-de321ccc7be0',
+    'd29f7376-ed41-4934-9b2c-8d9a7c3e2158',
+    'fe5d9269-b69c-4841-9c04-136225447eca',
+    '2b24f391-062f-44f1-8e15-95183c961beb',
+    '0e674ddf-5401-4033-8015-b9e22b07fa92',
+    '398b18e3-198d-4abd-9600-a5fe4937c6dd',
+    '38c235f4-871f-4991-8d77-c5c77e3e3aa3',
+    'e19ee5cc-81f9-4e9c-9a25-c27782ed9821',
+    '36690d75-233a-447f-8b56-e4caabbf9601',
+    '974c53ee-c58e-46f8-ad30-aa9b30bde475',
+    '80f7b560-2d12-4229-8d87-0e42d8f2fc32',
+    '036bfdbe-0d03-4e3a-8472-7ade51a6cd44',
+    '6345dd7c-d3e1-4278-b229-79e42a888ab8',
+    'a7ebf80b-bcbc-4b9d-90de-e7e1c526a0e4',
+    '78649b64-505b-48d6-9e91-04fc291ee973',
+    'b5d21009-1ff2-44e7-bd21-9e1a909cffe1',
+    '3d04c838-8f53-444f-ab0b-eb34e95dbda4',
+    '2cb1fa03-c0f0-451a-910c-fbd76f381034',
+    '981d4504-8e7a-44fe-87a0-e576dd87e2da',
+    '2487078f-3dab-4b82-9085-a48a5204af84',
+    '13acc6f1-f9ae-4a91-9e26-95da88f1c71b',
+    'a5cb7ceb-eea5-4977-b127-1e3df40aa4b9',
+    '2985c992-d411-4ec5-952d-835694a50873',
+    '6f9e23b2-23e9-41fc-9c77-79b556cbdac7',
+    '61aa75fb-bc33-4d9b-b880-f3818d8ca737',
+    'da476483-1a9b-4286-833a-b6c6806cef91',
+    '281bfcc5-6813-4f97-947e-d6d6331f21cc',
+    '50c8c151-71f3-48e2-add7-e6225b613e3a',
+    'ae4a24a9-5995-4536-944a-38adcf29b92f',
+    '64bcf6de-6c66-4717-839c-9345b2cb6907',
+    'e8f4d434-93aa-4a71-adeb-91a8a51934ce',
+    'f34ebfbd-4211-4b0b-b13f-04779ddaf4f2',
+    'dffc2a06-6f29-4704-8575-31709adee926',
+    'fa48b773-1ce6-4b8d-bdc0-c31d94ae684c',
+    '8020eade-fa17-41dc-88cf-899b8a0c1fc8',
+    '5b057289-187b-430e-8249-9b7848b01c16',
+    'bc0ddd03-e94c-47e5-a9a5-303b6d991189',
+    '77331393-1fe2-491d-b9df-52153602dafd',
+    '74be480f-e8a3-4ca2-a7b0-75f07c89234e',
+    'a6c31fd2-81a8-4888-8f61-649c98be9ccc',
+    '331500e2-4eaa-40ff-ba4f-f8bd0d75d125',
+    '0e8977a8-c108-4af3-9ef7-e20096e24431',
+    '39a28609-4e90-4ae8-8d08-aa1539585ecf',
+    '6123f635-65ee-4e94-9b61-b75aa6f21348',
+    'e5ff9da0-3f60-4daf-950d-7015762b58b2',
+    'eb3e5799-68ee-4f26-a704-1dece14fd26b',
+    '648e5682-6986-4152-9160-349d49e26f55',
+    '2001725d-6412-4710-a702-e8cd06cf9472',
+    'a0f31006-fe37-4be5-8119-c083f909a06b',
+    'a8370ba6-7da2-45bc-bfd9-7dd153bcc46b',
+    '2efe8692-83f3-46e8-9d17-2e885d5436ba',
+    'a8fa3123-77c1-44aa-88a7-3be89b2edcef',
+    '9d854677-3cf6-4278-985a-ab6fa30fd40e',
+    '22d8f4e4-3e92-43f8-b8fd-e473e7f2a0f1',
+    '4c11f5ac-1618-44a4-9727-da2428b28f28'
 )
 ON CONFLICT (user_id, currency_id) DO NOTHING;
 

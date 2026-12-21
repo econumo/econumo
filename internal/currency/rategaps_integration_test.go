@@ -30,6 +30,7 @@ func rateGapWorld(t *testing.T) (*dbtest.DB, *fixture.Builder, map[string]string
 	t.Helper()
 	db := dbtest.New(t)
 	f := fixture.New(t, db)
+	f.DropSeededCurrencies()
 	ids := map[string]string{
 		"EUR": f.Currency(fixture.Currency{Code: "EUR", Symbol: "E"}),
 		"GBP": f.Currency(fixture.Currency{Code: "GBP", Symbol: "G"}),
