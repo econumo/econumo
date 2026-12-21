@@ -82,9 +82,8 @@ func (s *ReadService) GetCurrencyList(ctx context.Context, userID vo.Id) (*model
 			}
 		}
 		isHidden := 0
-		// The base can carry a hidden row when it was a global the
-		// 20261228000000 migration hid for existing users (e.g. EUR after a
-		// switch to ecb://); it must stay selectable.
+		// The base can carry a stale hidden row (a seeded global hidden for
+		// existing users before it became the base); it must stay visible.
 		if scope != ScopeShared && hiddenSet[r.ID] && r.ID != s.base.ID {
 			isHidden = 1
 		}

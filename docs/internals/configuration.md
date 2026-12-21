@@ -58,6 +58,27 @@ the quick-start subset. Non-obvious points:
 - `ECONUMO_AI_DSN`: `openrouter://<key>@host` or `econumo://`
   `…?model=<chat>&decision_model=<decisions>`, each optional, at least one; `json` defaults on. `openai://` and `anthropic://` are deprecated (chat only,
   one boot WARN, `decision_model` refused). Unset = AI off.
+- Exchange rates (`internal/config/currency_dsn.go`, design
+  `docs/superpowers/specs/2026-12-20-desktop-global-currencies-design.md`). Resolution order:
+  1. `OPEN_EXCHANGE_RATES_TOKEN` set: Open Exchange Rates with that token and
+     `ECONUMO_CURRENCY_BASE` (default USD), as before the DSN existed; a set
+     `ECONUMO_CURRENCY_DSN` is not parsed, only named in one boot WARN.
+  2. `ECONUMO_CURRENCY_DSN` set (empty counts as unset): `frankfurter://[host][?base=]`,
+     `ecb://[host]` or `openexchangerates://<appid>@[host][?base=]`; userinfo is the key, the
+     host defaults to the provider's public one, `https` unless `?insecure=true`.
+  3. Neither: Frankfurter against `ECONUMO_CURRENCY_BASE` (default USD).
+
+  The base rule: `ECONUMO_CURRENCY_BASE` is read as set or unset; a DSN `base` and a set
+  `ECONUMO_CURRENCY_BASE` that differ fail boot; `ecb://` is EUR only (any other base from
+  either source fails boot). A base is 3 or 4 letters and must exist as a global currency at
+  boot. Unknown scheme, a key on `frankfurter://`/`ecb://`, no key on `openexchangerates://`
+  fail boot; the error never quotes the DSN. `ECONUMO_CURRENCY_UPDATE_INTERVAL` defaults to 1
+  day (0 = no in-process download, max 31). The updater ticks hourly and fetches when
+  `instance_settings` `rates.last_fetch_at` (the last fetch for today that stored a rate, UTC)
+  is at least the interval old, missing or in the future; a failed attempt is retried at the
+  next tick. Provider coverage: the ECB prices 30 currencies, Frankfurter nearly every listed
+  one; an unpriced currency converts 1:1. Requests carry only the base code (Frankfurter, ECB)
+  or Open Exchange Rates' usual request; no instance data.
 - `ECONUMO_IMPORT_SIMPLEFIN` (default on) switches the SimpleFIN provider; the desktop shell
   always starts its local server with it off. Apple Wallet import is always on. `ECONUMO_IMPORT_ALLOW_PRIVATE_HOSTS` lifts the SimpleFIN SSRF guard.
 

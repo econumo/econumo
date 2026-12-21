@@ -30,8 +30,8 @@ accounts, login and sharing between accounts (connections) stay exactly as on a 
 - Release assets. Desktop builds are NOT attached to GitHub releases and not published to
   R2. They come from a manually dispatched workflow, as workflow-run artifacts, for testing.
 - Exchange rates entered in the app (a user-supplied Open Exchange Rates key). Postponed.
-  Desktop mode reads `OPEN_EXCHANGE_RATES_TOKEN` like a server would (normally unset, so no
-  rate polling); the app works with the rates already in its database.
+  Superseded for the rates themselves by `2026-12-20-desktop-global-currencies-design.md`:
+  the desktop downloads Frankfurter rates daily with no key.
 - Auto-update, a menu-bar/tray icon, auto-starting the app from the MCP relay, a one-click
   Claude Desktop extension (`.mcpb`), LAN access for family phones, the paid lifetime option.
 
@@ -119,10 +119,9 @@ How the window is drawn (user picked the first, for the fewest dependencies in o
 
 ### 1b. Currencies on a new desktop database
 
-Left as is (user decision). Migrations seed only USD and desktop adds no currencies; a user
-who budgets in another currency creates it under Settings -> Currencies (custom currency,
-typed rate), as on a server. `CurrencyBase` stays `USD`. Revisit with the postponed rates
-work.
+Superseded by `2026-12-20-desktop-global-currencies-design.md`: a migration seeds the 173
+global currencies on every instance (hidden for users that already exist), and rates download
+daily from Frankfurter by default, the desktop included (base USD, no setup).
 
 ### 2. Offline mode off in desktop
 
