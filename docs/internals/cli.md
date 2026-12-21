@@ -28,7 +28,9 @@ and leaves the schedule alone. `currency:show-rate-gaps [start] [end] [--daily]`
 those from the configured provider and never touches `rates.last_fetch_at`. A day without a fix
 of its own (with the ECB: weekends and TARGET holidays) keeps the latest earlier fix under that
 fix's own date, printed as `<date>  no fix of its own; kept <earlier date>'s rates` (or
-`stored N rate(s); kept <earlier date>'s rates for EUR, GBP` when only some codes lack one), so
+`stored N rate(s); kept <earlier date>'s rates for EUR, GBP` when only some codes lack one; codes
+kept from different days are grouped by day, `kept 2026-01-09's rates for EUR; kept 2026-01-08's
+rates for GBP`), so
 the `--daily` gap report keeps listing such days; the monthly report, which conversion uses, does
 not. In the desktop app a terminal run passes only `OPEN_EXCHANGE_RATES_TOKEN` through (no DSN).
 

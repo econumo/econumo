@@ -3,6 +3,7 @@ package user
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -30,16 +31,12 @@ func (s *Service) UpdateName(ctx context.Context, userID vo.Id, req model.Update
 	return &model.UpdateNameResult{User: cur}, nil
 }
 
-// UpdateCurrency validates the code (tier-2 VO), confirms it resolves to a real
-// currency, sets the option, and returns the refreshed current user.
+// UpdateCurrency sets the profile currency from req.CurrencyID when given (it must be usable by
+// the user), else from the code (tier-2 VO), resolved own-first; it returns the refreshed current user.
 func (s *Service) UpdateCurrency(ctx context.Context, userID vo.Id, req model.UpdateCurrencyRequest) (*model.UpdateCurrencyResult, error) {
-	code, err := newCurrencyCode(req.Currency)
+	currencyID, err := s.profileCurrencyID(ctx, userID, req)
 	if err != nil {
 		return nil, err
-	}
-	currencyID, err := s.currency.GetIDByCode(ctx, userID.String(), code)
-	if err != nil {
-		return nil, errs.NewNotFound(fmt.Sprintf("Currency %s not found", code))
 	}
 	u, err := s.mutate(ctx, userID, func(u *model.User, now time.Time) error {
 		u.UpdateCurrency(currencyID, now)
@@ -53,6 +50,36 @@ func (s *Service) UpdateCurrency(ctx context.Context, userID vo.Id, req model.Up
 		return nil, err
 	}
 	return &model.UpdateCurrencyResult{User: cur}, nil
+}
+
+func (s *Service) profileCurrencyID(ctx context.Context, userID vo.Id, req model.UpdateCurrencyRequest) (string, error) {
+	if id := strings.TrimSpace(req.CurrencyID); id != "" {
+		if _, perr := vo.ParseId(id); perr != nil {
+			return "", currencyNotAvailable()
+		}
+		if err := s.currency.EnsureUsable(ctx, userID.String(), id); err != nil {
+			var nf *errs.NotFoundError
+			if errors.As(err, &nf) {
+				return "", currencyNotAvailable()
+			}
+			return "", err
+		}
+		return id, nil
+	}
+	code, err := newCurrencyCode(req.Currency)
+	if err != nil {
+		return "", err
+	}
+	currencyID, err := s.currency.GetIDByCode(ctx, userID.String(), code)
+	if err != nil {
+		return "", errs.NewNotFound(fmt.Sprintf("Currency %s not found", code))
+	}
+	return currencyID, nil
+}
+
+func currencyNotAvailable() error {
+	return errs.NewValidation("Validation failed",
+		errs.FieldError{Key: "currencyId", Message: "Currency is not available", Code: errs.CodeCurrencyNotAvailable})
 }
 
 // UpdateReportPeriod validates the period (tier-2 VO), sets the option, and

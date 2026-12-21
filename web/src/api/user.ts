@@ -87,8 +87,8 @@ export async function resendEmailChangeCode(): Promise<number> {
   return Number.isFinite(seconds) && seconds > 0 ? seconds : 0
 }
 
-export async function updateCurrency(currency: string): Promise<CurrentUserDto> {
-  const response = await api.post<CurrentUserResponseDto>(apiUrl('/api/v1/user/update-currency'), { currency })
+export async function updateCurrency(currency: string, currencyId: Id): Promise<CurrentUserDto> {
+  const response = await api.post<CurrentUserResponseDto>(apiUrl('/api/v1/user/update-currency'), { currency, currencyId })
   return response.data.data.user
 }
 

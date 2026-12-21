@@ -188,7 +188,7 @@ export function ProfilePage() {
           onChange={(id) => {
             const currency = currencies?.find((c) => c.id === id)
             if (currency && id !== currentCurrencyId) {
-              updateCurrency.mutate({ currency: currency.code })
+              updateCurrency.mutate({ currency: currency.code, currencyId: currency.id })
             }
           }}
         />

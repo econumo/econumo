@@ -121,7 +121,7 @@ func (s *WriteService) BackfillRates(ctx context.Context, loader RateLoader, rep
 		}
 		result := model.RateBackfill{Date: gap.Start, Missing: gap.Missing, Stored: stored}
 		if report.Period == model.RatePeriodDay {
-			result.KeptFrom, result.KeptCodes = keptEarlier(gap, newest)
+			result.Kept, result.NoFix = keptEarlier(gap, newest)
 		}
 		for _, code := range gap.Missing {
 			if !returned[code] {
@@ -135,32 +135,29 @@ func (s *WriteService) BackfillRates(ctx context.Context, loader RateLoader, rep
 	return nil
 }
 
-// keptEarlier returns the newest earlier date among the missing currencies
-// whose rows predate the day, and their sorted codes when some other missing
-// currency got the day's own fix (nil codes: the whole day kept that date).
-func keptEarlier(gap model.RateGap, newest map[string]time.Time) (time.Time, []string) {
-	var kept []string
-	var from time.Time
+// keptEarlier groups the missing currencies whose rows predate the day by the
+// day of their fix, newest first, and reports whether none got the day's own fix.
+func keptEarlier(gap model.RateGap, newest map[string]time.Time) ([]model.KeptRates, bool) {
+	byDay := map[time.Time][]string{}
 	filled := false
 	for code, d := range newest {
 		if !d.Before(gap.Start) {
 			filled = true
 			continue
 		}
-		kept = append(kept, code)
-		if d.After(from) {
-			from = d
-		}
+		from := periodStart(d, model.RatePeriodDay)
+		byDay[from] = append(byDay[from], code)
 	}
-	if len(kept) == 0 {
-		return time.Time{}, nil
+	if len(byDay) == 0 {
+		return nil, false
 	}
-	from = periodStart(from, model.RatePeriodDay)
-	if !filled {
-		return from, nil
+	kept := make([]model.KeptRates, 0, len(byDay))
+	for from, codes := range byDay {
+		slices.Sort(codes)
+		kept = append(kept, model.KeptRates{From: from, Codes: codes})
 	}
-	slices.Sort(kept)
-	return from, kept
+	slices.SortFunc(kept, func(a, b model.KeptRates) int { return b.From.Compare(a.From) })
+	return kept, !filled
 }
 
 func periodStart(t time.Time, period model.RatePeriod) time.Time {

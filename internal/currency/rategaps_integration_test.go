@@ -250,8 +250,8 @@ func TestBackfillRates_EarlierFixKeepsItsDate(t *testing.T) {
 	}
 	kept := map[string]string{}
 	if err := svc.BackfillRates(ctx, earlierFixLoader{}, report, func(r model.RateBackfill) {
-		if !r.KeptFrom.IsZero() {
-			kept[r.Date.Format("2006-01-02")] = r.KeptFrom.Format("2006-01-02")
+		if r.NoFix && len(r.Kept) == 1 {
+			kept[r.Date.Format("2006-01-02")] = r.Kept[0].From.Format("2006-01-02")
 		}
 	}); err != nil {
 		t.Fatalf("BackfillRates: %v", err)
@@ -327,7 +327,8 @@ func TestBackfillRates_KeptFromLooksAtTheMissingCurrencies(t *testing.T) {
 	if err := svc.BackfillRates(ctx, partialFixLoader{}, report, func(r model.RateBackfill) { results = append(results, r) }); err != nil {
 		t.Fatalf("BackfillRates: %v", err)
 	}
-	if len(results) != 1 || !results[0].KeptFrom.Equal(day("2026-01-13")) {
+	want := []model.KeptRates{{From: day("2026-01-13"), Codes: []string{"EUR"}}}
+	if len(results) != 1 || !results[0].NoFix || !reflect.DeepEqual(results[0].Kept, want) {
 		t.Errorf("results = %+v, want the 14th kept from the 13th", results)
 	}
 }
@@ -351,7 +352,59 @@ func TestBackfillRates_PartlyKeptDayNamesTheKeptCurrencies(t *testing.T) {
 		t.Fatalf("results = %+v, want one", results)
 	}
 	r := results[0]
-	if !r.KeptFrom.Equal(day("2026-01-13")) || !reflect.DeepEqual(r.KeptCodes, []string{"EUR"}) {
+	if r.NoFix || !reflect.DeepEqual(r.Kept, []model.KeptRates{{From: day("2026-01-13"), Codes: []string{"EUR"}}}) {
 		t.Errorf("result = %+v, want EUR kept from the 13th, GBP filled", r)
+	}
+}
+
+// staggeredFixLoader answers EUR with the day before, GBP with two days before and the rest with
+// the day itself.
+type staggeredFixLoader struct{}
+
+func (staggeredFixLoader) Load(_ context.Context, date time.Time, base string, symbols []string) ([]model.RateInput, error) {
+	out := make([]model.RateInput, 0, len(symbols))
+	for _, s := range symbols {
+		d := date
+		switch s {
+		case "EUR":
+			d = date.AddDate(0, 0, -1)
+		case "GBP":
+			d = date.AddDate(0, 0, -2)
+		}
+		out = append(out, model.RateInput{Code: s, Base: base, Rate: "0.90000000", Date: d})
+	}
+	return out, nil
+}
+
+func TestBackfillRates_KeptDatesStayPerCurrency(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		withXTS bool
+	}{{"wholly kept", false}, {"partly kept", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			db, f, ids := rateGapWorld(t)
+			missing := []string{"EUR", "GBP"}
+			if tc.withXTS {
+				f.Account(fixture.Account{UserID: f.User(fixture.User{Email: "xts@econumo.test"}), CurrencyID: ids["XTS"]})
+				missing = append(missing, "XTS")
+			}
+			svc := newGapSvc(db, "2026-03-20")
+			ctx := context.Background()
+			report, err := svc.FindRateGaps(ctx, "USD", model.RatePeriodDay, day("2026-01-14"), day("2026-01-14"))
+			if err != nil {
+				t.Fatalf("FindRateGaps: %v", err)
+			}
+			if len(report.Gaps) != 1 || !reflect.DeepEqual(report.Gaps[0].Missing, missing) {
+				t.Fatalf("gaps before = %+v, want %v missing on the 14th", report.Gaps, missing)
+			}
+			var results []model.RateBackfill
+			if err := svc.BackfillRates(ctx, staggeredFixLoader{}, report, func(r model.RateBackfill) { results = append(results, r) }); err != nil {
+				t.Fatalf("BackfillRates: %v", err)
+			}
+			want := []model.KeptRates{{From: day("2026-01-13"), Codes: []string{"EUR"}}, {From: day("2026-01-12"), Codes: []string{"GBP"}}}
+			if len(results) != 1 || results[0].NoFix == tc.withXTS || !reflect.DeepEqual(results[0].Kept, want) {
+				t.Errorf("results = %+v, want EUR kept from the 13th and GBP from the 12th", results)
+			}
+		})
 	}
 }

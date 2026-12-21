@@ -233,14 +233,21 @@ func printRateGaps(w io.Writer, r model.RateGapReport) {
 }
 
 func printRateBackfill(w io.Writer, r model.RateBackfill) {
+	day := r.Date.Format(datetime.DateLayout)
 	switch {
-	case r.KeptFrom.IsZero():
-		fmt.Fprintf(w, "%s  stored %d rate(s)", r.Date.Format(datetime.DateLayout), r.Stored)
-	case len(r.KeptCodes) > 0:
-		fmt.Fprintf(w, "%s  stored %d rate(s); kept %s's rates for %s", r.Date.Format(datetime.DateLayout), r.Stored,
-			r.KeptFrom.Format(datetime.DateLayout), strings.Join(r.KeptCodes, ", "))
+	case len(r.Kept) == 0:
+		fmt.Fprintf(w, "%s  stored %d rate(s)", day, r.Stored)
+	case r.NoFix && len(r.Kept) == 1:
+		fmt.Fprintf(w, "%s  no fix of its own; kept %s's rates", day, r.Kept[0].From.Format(datetime.DateLayout))
 	default:
-		fmt.Fprintf(w, "%s  no fix of its own; kept %s's rates", r.Date.Format(datetime.DateLayout), r.KeptFrom.Format(datetime.DateLayout))
+		if r.NoFix {
+			fmt.Fprintf(w, "%s  no fix of its own", day)
+		} else {
+			fmt.Fprintf(w, "%s  stored %d rate(s)", day, r.Stored)
+		}
+		for _, k := range r.Kept {
+			fmt.Fprintf(w, "; kept %s's rates for %s", k.From.Format(datetime.DateLayout), strings.Join(k.Codes, ", "))
+		}
 	}
 	if len(r.Unavailable) > 0 {
 		fmt.Fprintf(w, "; no rate returned for %s", strings.Join(r.Unavailable, ", "))

@@ -130,7 +130,7 @@ func newHarness(t *testing.T, opts ...harnessOption) *harness {
 	tgSvc := apptag.NewService(tgRepo, txm, clock.New(), tagrepo.NewReadRepo("sqlite", txm), connectionrepo.NewAccountAccessResolver(connectionrepo.NewRepo("sqlite", txm)), wiring.BudgetMerger("sqlite", txm, clock.New()))
 	pySvc := apppayee.NewService(pyRepo, txm, clock.New(), payeerepo.NewReadRepo("sqlite", txm), connectionrepo.NewAccountAccessResolver(connectionrepo.NewRepo("sqlite", txm)))
 	txImportAccounts := server.NewTransactionImportAccounts(
-		accSvc, accountrepo.NewRepo("sqlite", txm), accountrepo.NewFolderRepo("sqlite", txm), curLookup, "USD",
+		accSvc, accountrepo.NewRepo("sqlite", txm), accountrepo.NewFolderRepo("sqlite", txm), fixture.USD,
 	)
 	txImportCategories := server.NewTransactionImportCategories(catSvc, catRepo)
 	txImportTags := server.NewTransactionImportTags(tgSvc, tgRepo)

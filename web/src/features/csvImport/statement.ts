@@ -1,7 +1,7 @@
 import { serializeCell } from '@/lib/csv'
 import type { ReadStatementDto } from '@/api/transaction'
 import type { CurrencyListItemDto } from '@/api/dto/currency'
-import { usableCurrencies } from '@/features/currencies/selectable'
+import { usableIdForCode } from '@/features/currencies/selectable'
 import type { WizardAnswers } from './prepare'
 import { decodeBytes, MAX_FILE_SIZE, type ParsedFile } from './parse'
 import { XLSX_TYPE } from './xlsx'
@@ -119,9 +119,7 @@ export function statementToParsed(dto: ReadStatementDto, headers: { date: string
 
 export function statementCurrencyId(info: StatementInfo | undefined, currencies: ReadonlyArray<CurrencyListItemDto>): string | null {
   if (!info?.currency) return null
-  const code = info.currency.toUpperCase()
-  const same = usableCurrencies([...currencies]).filter((c) => c.code.toUpperCase() === code)
-  return (same.find((c) => c.scope === 'own') ?? same[0])?.id ?? null
+  return usableIdForCode(info.currency, currencies)
 }
 
 export function statementAnswers(start: WizardAnswers, info: StatementInfo, currencies: ReadonlyArray<CurrencyListItemDto>): WizardAnswers {

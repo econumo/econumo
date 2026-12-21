@@ -5,9 +5,11 @@ package user_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/vo"
 	"github.com/econumo/econumo/internal/test/dbtest"
 	"github.com/econumo/econumo/internal/test/fixture"
@@ -149,5 +151,62 @@ func TestProfileCurrency_FourLetterGlobal(t *testing.T) {
 		if _, err := svc.UpdateCurrency(ctx, uid, model.UpdateCurrencyRequest{Currency: code}); err == nil {
 			t.Errorf("UpdateCurrency(%s): want a validation error", code)
 		}
+	}
+}
+
+// An upgraded user may hold a custom EUR next to the seeded global EUR. The code alone resolves to
+// the custom, so a client that means the global sends its id, which wins over the code.
+func TestUpdateCurrency_ByID(t *testing.T) {
+	db := dbtest.New(t)
+	svc, _, _ := newTrialSvc(t, db, 0)
+	ctx := context.Background()
+	reg := func(name, email string) (string, vo.Id) {
+		res, err := svc.Register(ctx, model.RegisterRequest{Name: name, Email: email, Password: "secretpass"})
+		if err != nil {
+			t.Fatalf("Register: %v", err)
+		}
+		uid, err := vo.ParseId(res.User.Id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.User.Id, uid
+	}
+	id, uid := reg("Eva", "eva@econumo.test")
+	otherID, _ := reg("Olaf", "olaf@econumo.test")
+	f := fixture.New(t, db)
+	ownEUR := f.Currency(fixture.Currency{Code: "EUR", Symbol: "e", UserID: id, Rate: "1.00000000"})
+	foreign := f.Currency(fixture.Currency{Code: "PTS", Symbol: "p", UserID: otherID, Rate: "1.00000000"})
+	var globalEUR string
+	if err := db.Raw.QueryRow(`SELECT id FROM currencies WHERE code = 'EUR' AND user_id IS NULL`).Scan(&globalEUR); err != nil {
+		t.Fatalf("global EUR: %v", err)
+	}
+
+	if _, err := svc.UpdateCurrency(ctx, uid, model.UpdateCurrencyRequest{Currency: "EUR"}); err != nil {
+		t.Fatalf("UpdateCurrency(code): %v", err)
+	}
+	if got := storedCurrencyOption(t, db, id); got != ownEUR {
+		t.Fatalf("code only: stored %q, want the own EUR %s", got, ownEUR)
+	}
+
+	upd, err := svc.UpdateCurrency(ctx, uid, model.UpdateCurrencyRequest{Currency: "EUR", CurrencyID: globalEUR})
+	if err != nil {
+		t.Fatalf("UpdateCurrency(id): %v", err)
+	}
+	if got := storedCurrencyOption(t, db, id); got != globalEUR {
+		t.Fatalf("by id: stored %q, want the global EUR %s", got, globalEUR)
+	}
+	if upd.User.Currency != "EUR" {
+		t.Fatalf("wire currency = %q, want EUR", upd.User.Currency)
+	}
+
+	for _, bad := range []string{foreign, "ffffffff-0000-7000-8000-000000000bad", "not-an-id"} {
+		_, err := svc.UpdateCurrency(ctx, uid, model.UpdateCurrencyRequest{Currency: "PTS", CurrencyID: bad})
+		var ve *errs.ValidationError
+		if !errors.As(err, &ve) || len(ve.Fields) != 1 || ve.Fields[0].Key != "currencyId" {
+			t.Errorf("UpdateCurrency(%s) err = %v, want a currencyId field error", bad, err)
+		}
+	}
+	if got := storedCurrencyOption(t, db, id); got != globalEUR {
+		t.Fatalf("a refused id changed the stored option to %q", got)
 	}
 }

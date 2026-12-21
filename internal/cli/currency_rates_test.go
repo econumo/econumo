@@ -222,8 +222,10 @@ func TestPrintRateBackfill_KeptWording(t *testing.T) {
 		want string
 	}{
 		{model.RateBackfill{Date: d("2026-06-08"), Stored: 3}, "2026-06-08  stored 3 rate(s)\n"},
-		{model.RateBackfill{Date: d("2026-06-06"), Stored: 2, KeptFrom: d("2026-06-05")}, "2026-06-06  no fix of its own; kept 2026-06-05's rates\n"},
-		{model.RateBackfill{Date: d("2026-06-08"), Stored: 3, KeptFrom: d("2026-06-05"), KeptCodes: []string{"EUR", "GBP"}}, "2026-06-08  stored 3 rate(s); kept 2026-06-05's rates for EUR, GBP\n"},
+		{model.RateBackfill{Date: d("2026-06-06"), Stored: 2, NoFix: true, Kept: []model.KeptRates{{From: d("2026-06-05"), Codes: []string{"EUR", "GBP"}}}}, "2026-06-06  no fix of its own; kept 2026-06-05's rates\n"},
+		{model.RateBackfill{Date: d("2026-06-08"), Stored: 3, Kept: []model.KeptRates{{From: d("2026-06-05"), Codes: []string{"EUR", "GBP"}}}}, "2026-06-08  stored 3 rate(s); kept 2026-06-05's rates for EUR, GBP\n"},
+		{model.RateBackfill{Date: d("2026-06-08"), Stored: 3, Kept: []model.KeptRates{{From: d("2026-06-05"), Codes: []string{"EUR"}}, {From: d("2026-06-04"), Codes: []string{"GBP"}}}}, "2026-06-08  stored 3 rate(s); kept 2026-06-05's rates for EUR; kept 2026-06-04's rates for GBP\n"},
+		{model.RateBackfill{Date: d("2026-06-07"), Stored: 2, NoFix: true, Kept: []model.KeptRates{{From: d("2026-06-05"), Codes: []string{"EUR"}}, {From: d("2026-06-04"), Codes: []string{"GBP"}}}}, "2026-06-07  no fix of its own; kept 2026-06-05's rates for EUR; kept 2026-06-04's rates for GBP\n"},
 	}
 	for _, tc := range cases {
 		var buf bytes.Buffer

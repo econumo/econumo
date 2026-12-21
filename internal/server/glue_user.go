@@ -46,6 +46,11 @@ func (l *UserCurrencyLookup) GetIDByCode(ctx context.Context, userID, code strin
 // DefaultCode returns the fallback currency code (USD).
 func (l *UserCurrencyLookup) DefaultCode() string { return l.inner.DefaultCode() }
 
+// EnsureUsable confirms the currency is usable by the user (global, or their own live custom).
+func (l *UserCurrencyLookup) EnsureUsable(ctx context.Context, userID, currencyID string) error {
+	return l.inner.EnsureUsable(ctx, userID, currencyID)
+}
+
 // CodeByID maps a stored currency id back to its code.
 func (l *UserCurrencyLookup) CodeByID(ctx context.Context, id string) (string, error) {
 	v, err := l.inner.GetByID(ctx, id)

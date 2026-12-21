@@ -2845,7 +2845,14 @@ and on tablet/phone only with a hardware keyboard.
       next to the custom EUR (both listed, the custom one under "My
       currencies"), and the custom EUR keeps its typed rate and can still be
       edited and deleted. Creating a custom currency with a listed code (e.g.
-      GBP) is refused with "Currency already exists".
+      GBP) is refused with "Currency already exists". With both EURs on,
+      picking the global EUR as the profile currency (Settings → Profile)
+      keeps the global one after a reload (picking the custom keeps the
+      custom); a CSV import whose currency column names EUR, or a statement
+      read as EUR, puts the new account in the custom EUR. On an instance whose base is
+      EUR (`ECONUMO_CURRENCY_DSN=ecb://`), an import that names an unknown
+      account by API (no account picked) creates it in the global EUR, not
+      the custom one.
 - [ ] Base currency and profile currency rows are locked with a reason. The
       base currency is never shown switched off, also on an instance whose
       base is a currency that was added switched off for existing users

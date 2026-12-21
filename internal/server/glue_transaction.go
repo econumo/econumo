@@ -105,33 +105,25 @@ type transactionImportFolderRepo interface {
 	ListByUser(ctx context.Context, userID vo.Id) ([]*model.Folder, error)
 }
 
-// transactionImportCurrencyByCode resolves the base-currency id from its code
-// (for new accounts), preferring the importing user's own custom currency
-// over the global one.
-type transactionImportCurrencyByCode interface {
-	GetIDByCodeForUser(ctx context.Context, userID, code string) (string, error)
-}
-
 // TransactionImportAccounts adapts the account service/repos + currency lookup
 // to the transaction import adapter's account port.
 type TransactionImportAccounts struct {
 	svc         transactionImportAccountService
 	accountRepo transactionImportAccountRepo
 	folderRepo  transactionImportFolderRepo
-	currency    transactionImportCurrencyByCode
-	baseCode    string
+	baseID      string
 }
 
-// NewTransactionImportAccounts wires the adapter. baseCode is the configured
-// base currency code used when creating accounts for unknown account names.
+// NewTransactionImportAccounts wires the adapter. baseID is the base currency resolved once at
+// boot; accounts created for unknown account names take it. It is passed as an id because a user's
+// custom currency may carry the base's code, and a per-user code lookup would pick the custom.
 func NewTransactionImportAccounts(
 	svc transactionImportAccountService,
 	accountRepo transactionImportAccountRepo,
 	folderRepo transactionImportFolderRepo,
-	currency transactionImportCurrencyByCode,
-	baseCode string,
+	baseID string,
 ) *TransactionImportAccounts {
-	return &TransactionImportAccounts{svc: svc, accountRepo: accountRepo, folderRepo: folderRepo, currency: currency, baseCode: baseCode}
+	return &TransactionImportAccounts{svc: svc, accountRepo: accountRepo, folderRepo: folderRepo, baseID: baseID}
 }
 
 func (a *TransactionImportAccounts) AvailableAccounts(ctx context.Context, userID vo.Id) ([]model.ImportAccount, error) {
@@ -176,13 +168,9 @@ func (a *TransactionImportAccounts) CreateAccount(ctx context.Context, userID vo
 		folderID = fres.Item.Id
 	}
 
-	currencyID, err := a.currency.GetIDByCodeForUser(ctx, userID.String(), a.baseCode)
-	if err != nil {
-		return model.ImportAccount{}, err
-	}
 	res, err := a.svc.CreateAccount(ctx, userID, model.CreateAccountRequest{
 		Name:       name,
-		CurrencyId: currencyID,
+		CurrencyId: a.baseID,
 		FolderId:   folderID,
 		Balance:    vo.NewFlexString("0"),
 		Icon:       model.ImportAccountIcon,
