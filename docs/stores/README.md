@@ -9,7 +9,7 @@ check-lists").
 | Mac App Store | [mac-app-store.md](mac-app-store.md) | Apple ID 6797667321, bundle `com.econumo.app`, record shared with the future iPhone/iPad app |
 | Microsoft Store | [microsoft-store.md](microsoft-store.md) | Store ID 9PKQD8GRGNKN |
 
-Both stores show the same ten screenshots, in this order, alternating dark and light.
+Both stores show the same eight screenshots, in this order, alternating dark and light.
 
 | File | Screen | Caption (Microsoft Store) |
 | --- | --- | --- |
@@ -21,8 +21,6 @@ Both stores show the same ten screenshots, in this order, alternating dark and l
 | `06-report-cashflow-light.png` | Cash flow report | See whether you earn more than you spend |
 | `07-report-networth-dark.png` | Net worth report | Follow your net worth over time |
 | `08-account-card-light.png` | Credit card account | Cards, cash and savings in one place |
-| `09-reports-dark.png` | Reports overview | Clear answers about your money |
-| `10-plan-light.png` | Plan, sidebar shown | See your balance months ahead |
 
 The App Store takes no captions.
 

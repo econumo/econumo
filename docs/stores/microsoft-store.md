@@ -1,7 +1,8 @@
 # Microsoft Store listing
 
-Version 1.9.0.0, live since December 2026. The English (United States) listing is the only
-one.
+Version 1.9.1.0 (1.9.0.0 went live in December 2026). 1.9.1 has no GitHub release: it is
+built from `main` with SimpleFIN switched off (see `docs/desktop.md`). The English (United
+States) listing is the only one.
 
 ## Pricing and availability
 
@@ -26,9 +27,8 @@ and digital purchases (the Econumo Cloud subscription).
 
 ## Description
 
-The App Store text with "PC" for "Mac", plus what the Microsoft Store policies ask to be
-disclosed: the paid Econumo Cloud subscription, the generative AI features, the WebView2
-dependency, and that uninstalling deletes local data.
+The App Store text with "PC" for "Mac", and the paid Econumo Cloud subscription named in the
+locations list. The generative AI and outside-purchase declarations are under Properties.
 
 ```text
 Econumo is a budget planner for the whole year, month by month. Set a plan for your income, savings and expenses, record what you actually spend, and see how much is left in each category.
@@ -48,12 +48,6 @@ What you can do
 - Keep separate profiles for people who share the PC
 - Connect Claude or another AI assistant that supports MCP, if you want to
 - Use it in 11 languages, in light or dark mode
-
-Econumo Cloud can use AI to suggest categories and icons and to help read imported files. You can turn this off in Settings. The app uses no AI features of its own when your data is on this PC.
-
-Requires the Microsoft Edge WebView2 Runtime (included in Windows 11 and in up-to-date Windows 10).
-
-Before you uninstall: removing the app also deletes the data stored on this PC. Export your transactions first if you want to keep them.
 ```
 
 ## Short description
@@ -89,13 +83,19 @@ household budget
 
 ## Screenshots
 
-The ten in [screenshots/](screenshots/), with the captions in [README.md](README.md).
+The eight in [screenshots/](screenshots/), with the captions in [README.md](README.md).
+
+Deleting a screenshot is saved at once, without the page's Save. The cards swap places when one
+is dragged onto another; reload to see the result.
 
 Partner Center processes each upload for up to a minute. Upload one file, wait until its
 preview shows, and save before the next: a file added while another is processing can replace
 it or stay stuck, and an unfinished upload that is saved shows no image.
 
 ## Submission options: why the app needs runFullTrust
+
+Partner Center empties this answer whenever a new package is uploaded: enter it again before
+submitting, or Submission options stays incomplete.
 
 ```text
 Econumo is a Win32 desktop app: a native window (WebView2) around a local web server bound to 127.0.0.1 only. It also includes a command-line interface for account recovery, and a stdio relay that local AI apps start through the execution alias econumo.exe. These are ordinary desktop processes and cannot run in an app container. The app does not ask for administrator rights, install drivers or services, or accept connections from other computers.

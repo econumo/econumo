@@ -1,6 +1,7 @@
 # Mac App Store listing
 
-Version 1.9.0 (build 354.20.24), submitted 2026-12-20, released automatically on approval.
+Version 1.9.1 (build 355.0.56), submitted 2026-12-20, released automatically on approval. It
+replaced 1.9.0 (build 354.20.24) in review: the same app with SimpleFIN switched off.
 Name, subtitle, category and privacy policy belong to the app record, which the future
 iPhone/iPad app shares.
 
@@ -55,7 +56,7 @@ What you can do
 
 ## Screenshots
 
-The ten in [screenshots/](screenshots/), in the order listed in [README.md](README.md).
+The eight in [screenshots/](screenshots/), in the order listed in [README.md](README.md).
 
 ## App privacy (published 2026-12-20)
 
