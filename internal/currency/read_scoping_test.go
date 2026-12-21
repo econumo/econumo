@@ -113,6 +113,41 @@ func TestReadService_GetCurrencyList_ScopeAndFlags(t *testing.T) {
 	}
 }
 
+func TestReadService_GetCurrencyList_BaseNeverHidden(t *testing.T) {
+	const meID = "10000000-0000-7000-8000-000000000001"
+	uid, err := vo.ParseId(meID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fake := &fakeReadModel{
+		rows: []model.CurrencyViewRow{
+			{ID: "global-eur", Code: "EUR", Symbol: "E", UserID: nil},
+			{ID: "global-gbp", Code: "GBP", Symbol: "L", UserID: nil},
+			{ID: "own-eur", Code: "EUR", Symbol: "e", UserID: strPtr(meID)},
+		},
+		hidden: []string{"global-eur", "global-gbp", "own-eur"},
+	}
+	svc := appcurrency.NewReadService(fake, model.BaseCurrency{ID: "global-eur", Code: "EUR"})
+
+	res, err := svc.GetCurrencyList(context.Background(), uid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byID := make(map[string]model.CurrencyListItem, len(res.Items))
+	for _, item := range res.Items {
+		byID[item.Id] = item
+	}
+	if got := byID["global-eur"].IsHidden; got != 0 {
+		t.Errorf("base: isHidden=%d, want 0", got)
+	}
+	if got := byID["global-gbp"].IsHidden; got != 1 {
+		t.Errorf("other global: isHidden=%d, want 1", got)
+	}
+	if got := byID["own-eur"].IsHidden; got != 1 {
+		t.Errorf("own custom with the base's code: isHidden=%d, want 1", got)
+	}
+}
+
 func TestReadService_GetCurrencyRateList_FiltersToVisible(t *testing.T) {
 	const meID = "10000000-0000-7000-8000-000000000001"
 	uid, err := vo.ParseId(meID)
