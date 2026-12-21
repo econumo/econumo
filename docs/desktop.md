@@ -392,9 +392,9 @@ app): a new user is offered every one in onboarding; a user who existed before t
 finds the added ones switched off in Settings › Currencies. Rates come from
 [Frankfurter](https://frankfurter.dev) (rates published by central banks), base USD, once a
 day: the app checks hourly and downloads when the last download is a day old or more (at once on
-a new database), so a failed attempt (offline) is retried the next hour. Nothing is set up for it and there is no switch in the app. The request
-carries only the base code, no data of the user. A currency Frankfurter does not price
-converts 1:1.
+a new database), so a failed attempt (offline) is retried the next hour. Nothing is set up for
+it and there is no switch in the app. The request carries only the base code, no data of the
+user. A currency Frankfurter does not price converts 1:1.
 
 Besides the services a feature names when used (SimpleFIN, analytics, the feedback form), the
 local app contacts these hosts on its own:
@@ -757,8 +757,7 @@ kept in `docs/stores/`.
 7. Privacy label: at least a user id and product interaction, used for analytics and linked
    to the user. Check first what else the build sends: the feedback form (its text and an
    optional email) and the daily exchange-rate request (the base code only). Link the
-   privacy policy in the
-   listing.
+   privacy policy in the listing.
 8. Review notes (adapt):
 
    > Econumo is a personal budgeting app. On first launch the user chooses where to use it:

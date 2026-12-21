@@ -120,7 +120,8 @@ export function statementToParsed(dto: ReadStatementDto, headers: { date: string
 export function statementCurrencyId(info: StatementInfo | undefined, currencies: ReadonlyArray<CurrencyListItemDto>): string | null {
   if (!info?.currency) return null
   const code = info.currency.toUpperCase()
-  return usableCurrencies([...currencies]).find((c) => c.code.toUpperCase() === code)?.id ?? null
+  const same = usableCurrencies([...currencies]).filter((c) => c.code.toUpperCase() === code)
+  return (same.find((c) => c.scope === 'own') ?? same[0])?.id ?? null
 }
 
 export function statementAnswers(start: WizardAnswers, info: StatementInfo, currencies: ReadonlyArray<CurrencyListItemDto>): WizardAnswers {

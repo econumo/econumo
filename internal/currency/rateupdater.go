@@ -3,6 +3,7 @@ package currency
 import (
 	"context"
 	"log/slog"
+	"sync/atomic"
 	"time"
 
 	"github.com/econumo/econumo/internal/model"
@@ -37,6 +38,9 @@ type RateUpdater struct {
 	loader RateLoader
 	svc    rateStore
 	clock  port.Clock
+	// failing is set after a failed load so a provider that stays unreachable
+	// logs one WARN, not one per tick.
+	failing atomic.Bool
 }
 
 // NewRateUpdater wires the updater. intervalDays is the refresh cadence in days.
@@ -106,9 +110,14 @@ func (u *RateUpdater) updateOnce(ctx context.Context) {
 	}
 	rates, err := u.loader.Load(ctx, now, u.base, codes)
 	if err != nil {
-		slog.Warn("rate updater: load failed", "err", err)
+		if u.failing.Swap(true) {
+			slog.Debug("rate updater: load failed again", "err", err)
+		} else {
+			slog.Warn("rate updater: load failed, retrying hourly; ECONUMO_CURRENCY_UPDATE_INTERVAL=0 turns downloads off", "err", err)
+		}
 		return
 	}
+	u.failing.Store(false)
 	n, err := u.svc.UpdateRates(ctx, rates)
 	if err != nil {
 		slog.Warn("rate updater: update failed", "err", err)

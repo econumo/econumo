@@ -108,6 +108,9 @@ func TestLoad_NonOKError(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "401") {
 		t.Fatalf("want a 401 error, got %v", err)
 	}
+	if !strings.Contains(err.Error(), "check the App ID") {
+		t.Errorf("a 401 should hint at the App ID: %v", err)
+	}
 	if strings.Contains(err.Error(), "invalid_app_id") || strings.Contains(err.Error(), key) {
 		t.Errorf("error carries the provider body or key: %v", err)
 	}

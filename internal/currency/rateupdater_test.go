@@ -189,6 +189,31 @@ func TestRateUpdater_LoaderErrorRetriesNextTick(t *testing.T) {
 	}
 }
 
+func TestRateUpdater_RepeatedLoadFailureWarnsOnce(t *testing.T) {
+	logs := captureLogs(t)
+	loader := &fakeLoader{err: errors.New("provider down")}
+	store := &fakeStore{codes: []string{"EUR"}}
+	u := newTestUpdater(1, loader, store, today)
+	u.updateOnce(context.Background())
+	u.updateOnce(context.Background())
+	if n := strings.Count(logs.String(), "level=WARN"); n != 1 {
+		t.Fatalf("want one WARN for two consecutive failures, got %d: %s", n, logs.String())
+	}
+	if !strings.Contains(logs.String(), "ECONUMO_CURRENCY_UPDATE_INTERVAL=0") {
+		t.Errorf("the WARN should name the switch: %s", logs.String())
+	}
+
+	loader.err = nil
+	loader.rates = eurFix
+	u.updateOnce(context.Background())
+	loader.err = errors.New("provider down")
+	store.last, store.lastOK = time.Time{}, false
+	u.updateOnce(context.Background())
+	if n := strings.Count(logs.String(), "level=WARN"); n != 2 {
+		t.Fatalf("a success must reset the warning, got %d WARNs: %s", n, logs.String())
+	}
+}
+
 func TestRateUpdater_UpdateFailureOrNothingStoredDoesNotMark(t *testing.T) {
 	for _, store := range []*fakeStore{
 		{codes: []string{"EUR"}, updateErr: errors.New("disk full")},

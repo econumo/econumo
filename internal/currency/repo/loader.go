@@ -66,6 +66,9 @@ func getCapped(ctx context.Context, client *http.Client, rawURL string, limit in
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
+		if secret != "" && (resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden) {
+			return nil, fmt.Errorf("%s request failed (%d): check the App ID", provider, resp.StatusCode)
+		}
 		return nil, fmt.Errorf("%s request failed (%d)", provider, resp.StatusCode)
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
