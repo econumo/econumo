@@ -178,8 +178,18 @@ Econumo-Signature: <HMAC-SHA256 over method, path, timestamp, nonce and body has
                     keyed with the secret this instance shares with this bridge>
 ```
 
-A request or answer that is unsigned, older than a minute, or reuses a nonce is refused. Two
-secrets may be valid at once for rotation. This holds on a plain-http Compose network too.
+- An answer is signed over the same fields plus its status, and carries the nonce of the
+  request it answers, so an answer cannot be swapped onto another request (two users' runs
+  started at the same moment included). Econumo accepts one answer per outstanding nonce.
+- A request that is unsigned, outside a minute of clock skew either way, or reuses a nonce is
+  refused; the bridge remembers nonces for that window (in memory; one instance per bridge,
+  as for runs).
+- The signed string is one fixed serialization (in the spec); each bridge has its own secret,
+  and two may be valid at once for rotation.
+- Signing proves who sent what; it does not hide anything. Transactions, balances and step
+  text cross the link readable unless it is https. Plain http is allowed only to loopback or
+  a private network Econumo and the bridge alone share (a Compose network on one host); any
+  other link needs https.
 
 ### Identity the bridge sees
 
@@ -196,7 +206,8 @@ holds, history depth, status (`ok`, or `maintenance` until a time), required cap
 Econumo refreshes it every few minutes. A service that disappears is hidden with its data
 kept and comes back if offered again.
 
-**`POST /v1/runs`** starts a run and answers with its id at once:
+**`POST /v1/runs`** starts a run and answers with its id at once. It also names the
+capabilities Econumo supports, fixed for that run:
 
 ```json
 {
@@ -215,20 +226,22 @@ kept and comes back if offered again.
 `operation` is `connect` or `fetch`. `connect` sends no fields: the bridge answers with its
 first step. `connection` is the sealed connection from the device (for `fetch`, and for a
 `connect` that renews one). `interactive: false` (the sidebar sync) means the run must not
-start anything that asks the user or makes the bank send a code; it may still make ordinary
-bank requests, and fails with `needs_user` before the first request that would need the user.
+start anything that asks the user or makes the bank send a code, including a fresh sign-in;
+it may still make ordinary bank requests with the saved session, and fails with `needs_user`
+before the first request that would need the user.
 `range` follows today's rules: the user's local midnights, exclusive end, at most 400 days.
 
 **`GET /v1/runs/<id>`** returns the state. Econumo's SPA polls it through Econumo's server
 while a dialog or sync is open (a few seconds apart, with backoff). States: `running`,
-`awaiting_input` (with a step), `completed` (with data), `failed` (with an error),
-`cancelled`, `expired`. Any answer may carry an updated sealed connection
+`awaiting_input` (with a step), `completed` (with data), `failed` (with an error code;
+`cancelled` and `expired` are codes, not states). Any answer may carry an updated sealed connection
 (`{"sealed": "...", "generation": 4}`).
 
-**`POST /v1/runs/<id>/answer`**: `{"step": "s2", "values": {...}}`, or
-`{"step": "s2", "action": "resend"}`. Values the user typed in `password` or `code` fields
-(and any field the step marks secret) are encrypted in the browser to the bridge's public key
-and relayed unreadable.
+**`POST /v1/runs/<id>/answer`**: `{"step": "s2", "answer": "<sealed>"}`, or
+`{"step": "s2", "action": "resend"}`. The browser encrypts the **whole answer** (every field,
+a callback address, a pasted address) to the bridge's public key, bound to the bridge,
+service, connection, run and step, so no field can be sent readable by mistake and Econumo
+relays it unread. The construction is fixed in the spec and reviewed.
 
 **`POST /v1/runs/<id>/cancel`.**
 
@@ -236,8 +249,13 @@ and relayed unreadable.
 
 - A run id is random, bound to the service, connection, user and instance that started it,
   and answered only to that instance.
+- Econumo keeps its own record of every live run (run id, bridge, user, connection) and
+  checks it on every poll, answer and cancel from the browser; a browser names a run, never a
+  user or a service. A result is imported only if the connection still exists and belongs to
+  that user, with today's ordering checks of a sync (the credential check and pending fetch
+  number) kept.
 - Each step is answered once; an identical repeat returns the same result, a different
-  second answer is refused. Nothing that could send a code is retried automatically, by the
+  second answer is refused. A corrected answer or a resend gets a new step id. Nothing that could send a code is retried automatically, by the
   bridge or by Econumo.
 - Lifetimes are separate: a step's expiry (the bank's code lifetime), the run's inactivity
   limit (default 10 minutes, longer for a URL step, the bridge's choice), and a terminal
@@ -247,26 +265,32 @@ and relayed unreadable.
 
 ### Steps
 
-`{id, title, text, expires_at?, error?, fields?, url?, image?, approve?, actions?}`. Text is
-plain and length-capped (no HTML), in the requested language when the service has it.
+`{id, title, text, expires_at?, error?, fields?, url?, image?, resend?}`. Text is plain and
+length-capped (no HTML), in the requested language when the service has it.
 
 - **Fields**, up to 8: `{id, label, type: text | password | code | number | choice,
-  options? [{value, label}], length?, hint?, secret?}`. Values are strings; codes keep
-  leading zeros. Econumo draws them in its own dialog; `password` fields get a show/hide eye.
-  A wrong answer comes back as the same step with `error` set and the non-secret values
-  filled in.
+  options? [{value, label}], length?, hint?}`. Values are strings; codes keep leading
+  zeros. Econumo draws them in its own dialog; `password` fields get a show/hide eye. A wrong
+  answer comes back as a new step with `error` set and the same field ids; the browser keeps
+  what the user typed (the bridge never echoes values back).
 - **URL**: https only, opened in a new tab, never inside Econumo's window; the button names
   the site's host. Two uses:
   - a sign-in that returns: the site redirects to Econumo's callback page
-    (`/import/bridge-callback` on the instance's public URL), which hands the whole callback
-    query to the dialog as the step's answer; the bridge owns `state`, PKCE and every other
-    check. Without a public URL the step shows one field for the address the user ended on;
+    (`/import/bridge-callback` on the instance's public URL). The bridge asks for the result
+    in the URL fragment where the site supports it, so it never reaches a server; otherwise in
+    the query, which Econumo's server never logs (request logs carry no query strings). The
+    page is static: it hands the callback address to the dialog that opened the tab (checked
+    by origin and window), clears it from the address bar, and sends nothing to analytics.
+    The dialog encrypts it like any answer. The bridge owns `state` (single use, bound to the
+    run and step), PKCE and every other check. Without a public URL the step shows one field
+    for the address the user ended on, encrypted the same way;
   - a link with instructions next to fields ("Create a token at api.monobank.ua, then paste
     it below").
 - **Image**: a size-capped PNG or JPEG data URL next to fields, for captchas.
-- **Approve**: "approve in your bank's app"; the run keeps checking the bank and moves on by
-  itself; the dialog shows the text and Cancel.
-- **Actions**: `resend`, `cancel`.
+- **Waiting**: a step with no fields ("Approve the sign-in in your bank's app"); the run keeps
+  checking the bank and moves on by itself; the dialog shows the text and Cancel (the cancel
+  request).
+- **`resend`**: the step offers "Send the code again".
 
 An unknown step kind or field type ends the run with "update Econumo to connect this
 service"; it never breaks the dialog.
@@ -293,16 +317,18 @@ today.
 
 ### Errors
 
-`{code, scope: run | account, retryable, retry_after?, message?}`. Codes:
-`credentials_rejected` (sign in again), `consent_expired` (renew), `needs_user`,
-`rate_limited`, `service_maintenance`, `service_unavailable`, `unsupported`, `bridge_error`.
-Unknown codes are temporary failures. Each maps to a catalogue error naming the service;
-messages are capped and never shown raw.
+`{code, scope: run | account, retryable, retry_after?}`. Codes: `credentials_rejected`
+(sign in again), `consent_expired` (renew), `needs_user`, `rate_limited`,
+`service_maintenance`, `service_unavailable`, `unsupported`, `cancelled`, `expired`,
+`bridge_error`. Unknown codes are temporary failures. Each maps to a catalogue error naming
+the service. There is no free-text message: nothing a connector writes reaches the user or
+Econumo's storage through an error.
 
 ### Versions and growth
 
 Unknown fields are ignored; an omitted optional field and `null` mean the same. Every
-request names the protocol version and the capabilities Econumo supports; a service whose
+request names the protocol version, and starting a run names the capabilities Econumo
+supports; a service whose
 required capabilities Econumo lacks is shown as unavailable, never started. New features
 come as capabilities, never by changing what an existing field means. Reserved for later:
 `widget` (aggregator-hosted sign-in), `file` (statement upload), `consent-renewal`.
@@ -315,7 +341,7 @@ bank knows. For SimpleFIN it is the access URL.
 
 - The bridge holds its sealing keys and key pair in its own configuration only.
 - It seals with an AEAD key (key id in the header), bound to `(instance id, user pseudonym,
-  service id, connection id, generation)`; `generation` goes up by one on every change.
+  service id, connection id, revocation number, generation)`; `generation` goes up by one on every change.
 - The browser keeps it in IndexedDB per connection, on this device only, and sends it when a
   run starts. It stores a newer copy only if its generation is higher, in one IndexedDB
   transaction; one run per connection per device at a time (a Web Lock). It asks for
@@ -324,8 +350,13 @@ bank knows. For SimpleFIN it is the access URL.
   carries the new copy before the run goes on, and the browser stores it at once. A crash
   between the bank rotating a token and the browser storing it can still lose the session;
   the user then signs in again.
-- A bridge without storage cannot tell an old copy from the current one; an old copy is
-  refused by the bank and the user signs in again.
+- `generation` only orders copies on one device. A completed `connect` replaces whatever the
+  device holds for that connection, whatever its generation.
+- A bridge without storage cannot tell an old copy from the current one, and a bank may
+  still accept an old token. Econumo therefore keeps a revocation number per connection
+  (`import_sources`, a new column) and sends it with every run; the bridge binds it into the
+  copy and refuses a copy whose number differs. Disconnect, and "Sign out other devices" for
+  a connection, raise it, which makes every existing copy useless at once.
 - Key rotation: the bridge keeps old keys to open copies and reseals with the new key on the
   next run; dropping an old key signs those users out.
 - Losing the device copy (cleared storage, a browser dropping an unused site's storage, a new
@@ -344,12 +375,19 @@ Stated in the user guide.
   usable only through Econumo by that signed-in user, and it never yields the password: the
   bridge never returns credentials); replayed or altered traffic between Econumo and a
   bridge.
-- **Limited:** a lost device that is still signed in can start syncs; signing it out from
-  another device makes its copy useless.
+- **Limited:** a lost device that is still signed in can start syncs until its session is
+  revoked or the connection's revocation number is raised; either stops it. Changing the bank
+  password is still advised, because a bank may keep accepting an old session.
 - **Not protected:** whoever controls Econumo's server and web app (it serves the page the
   password is typed into); a compromised bridge (it opens every connection it is sent and
-  acts with the user's bank access); malware on the user's device. A leaked bridge key
-  together with a device copy exposes that connection.
+  acts with the user's bank access); the connector code a bridge runs (it sees the
+  credentials and could hide them in what it returns, so every enabled connector is reviewed
+  as trusted code: step text, URLs, transaction text and diagnostics included); malware on
+  the user's device. A leaked bridge key together with a device copy exposes that
+  connection.
+- **Scope:** these guarantees cover connections made through the protocol. Until v2, a
+  SimpleFIN connection on today's built-in path still sends its access URL through Econumo's
+  server during a sync, as now.
 
 ### Safety on the Econumo side
 
@@ -369,17 +407,18 @@ Stated in the user guide.
   logos and a country filter.
 - **Connect**: the sign-in dialog walks the bridge's steps, then account mapping as today.
 - **A connection's page**: Sync (interactive), history, Disconnect, the pending-holds switch,
-  as today. A device with no sealed copy shows "Sign in on this device" instead of Sync; the
-  user's other devices keep working.
+  as today, plus "Sign out other devices" (raises the revocation number; this device signs in
+  again at once). A device with no sealed copy shows "Sign in on this device" instead of
+  Sync; the user's other devices keep working.
 - **Sidebar sync**: non-interactive. A connection answering `needs_user` is marked
-  "Sign-in needed" on its row and in the Inbox; nothing was sent to the bank.
+  "Sign-in needed" on its row and in the Inbox; no code was sent and the user was not asked.
 - **Offline**: connect and sync are disabled, like other writes.
 - **Desktop app, local mode**: no bank connections; the section says bank sync is available
   in Econumo Cloud and offers to switch. Cloud mode is the hosted app.
 
 ### Effect on today's database
 
-**v1.x (additive, likely no migration):**
+**v1.x (additive; one new column):**
 
 - A new connection is an `import_sources` row with `provider` = `ebridge:<bridge id>:<service
   id>` (free TEXT already) and `credential_ciphertext` NULL. Its id is the protocol's
@@ -388,6 +427,7 @@ Stated in the user guide.
 - `import_account_links`, `import_events`, `import_transaction_links`, `import_runs`,
   `import_pending_transactions`, rules and suggestions work unchanged: they key on
   `source_id`. A new event payload shape (the protocol's row) gets its own parser.
+- `import_sources` gains the revocation number (integer, default 0).
 - Optional later columns (consent expiry) come with the features that need them.
 
 **v2 (breaking):**
@@ -395,8 +435,10 @@ Stated in the user guide.
 - SimpleFIN and SimpleFIN-style bridge sources are rewritten to the new bridges' provider ids
   (`simplefin` and `bridge:<id>` to `ebridge:...`), keeping their rows, mappings, history,
   seen transactions and runs.
-- Transition of stored credentials: each device that unlocks with the passphrase converts the
-  stored access URL into its own sealed copy (no reconnect). The server copy stays, unusable
+- Transition of stored credentials: each device that unlocks with the passphrase decrypts the
+  stored access URL in the browser and sends it, encrypted to the SimpleFIN bridge's key, as
+  the answer to a `connect` that returns its own sealed copy (no reconnect, and Econumo's
+  server never sees it readable). The server copy stays, unusable
   for syncing, for 90 days so the user's other devices can convert too; then
   `import_sources.credential_ciphertext` and `import_credential_keys` are dropped, with the
   passphrase.
@@ -427,8 +469,9 @@ Stated in the user guide.
   setup token is the first field of its sign-in.
 - Old routes redirect to the matching connection page.
 
-**Desktop, now (separate PR):** SimpleFIN is turned off in every desktop build, store and
-downloaded (`internal/config/desktop.go`), and the section points to Cloud mode.
+**Desktop:** SimpleFIN is already off in every desktop build: the desktop shell starts its
+local server with `ECONUMO_IMPORT_SIMPLEFIN=false` (`cmd/desktop/datadir.go`). Pointing the
+empty section to Cloud mode comes with the connections list.
 
 ### Bridges
 
@@ -436,8 +479,10 @@ All in an AGPL-3 repository (or several), separate from Econumo, each its own pr
 container image, written in Go:
 
 - **SimpleFIN bridge**: today's `simplefin` client behind the protocol. Sign-in is one field,
-  the setup token; it also serves SimpleFIN-style bridges an operator lists. Built in v1.x,
-  required by v2.
+  the setup token; it also serves SimpleFIN-style bridges its operator lists. It keeps
+  today's network rules: SimpleFIN itself only over https to public addresses, an
+  operator-listed bridge only at its configured origin, no redirects, no environment proxy,
+  addresses checked when connecting. Built in v1.x, required by v2.
 - **ZenMoney bridge**: runs ZenPlugins connectors in goja (pure-Go JavaScript, MIT; checked:
   it runs the async/await, optional chaining, BigInt and private fields ZenPlugins bundles
   use). No Node.
@@ -461,10 +506,14 @@ container image, written in Go:
     and a connector without stable ids is not allowlisted; two-movement transfers share a
     `transfer_id`.
   - Logs nothing a connector prints by default; diagnostics go through ZenPlugins' sanitizers
-    and stay off unless an operator turns them on for one run.
+    and stay off unless an operator turns them on for one run, and never contain credentials.
+  - `trustCertificates` (banks with their own certificate authority) adds trust only for that
+    connector's own hosts, from certificates in the reviewed connector code; it never turns
+    checks off.
 - **Example bridge and checker**: a fake bank exercising every step kind, token rotation,
   partial results and long runs; the checker tests a running bridge against the spec,
-  security cases included (replay, tampering, oversized answers, secrets in logs). The
+  security cases included (replay, an answer swapped onto another request, tampering,
+  oversized answers, a stale revocation number, secrets in logs or errors). The
   `build-econumo-bridge` skill is updated to the new protocol.
 
 ### Build order
@@ -480,7 +529,6 @@ container image, written in Go:
 5. More ZenPlugins connectors, one review each.
 6. v2: remove the built-in provider code, migrate sources, the 90-day credential transition.
 
-Separately and now: SimpleFIN off in the desktop apps.
 
 ## Risks and open items for the maintainer
 
