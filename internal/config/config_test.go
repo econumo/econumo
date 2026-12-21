@@ -111,6 +111,8 @@ func TestParseMailerDSN_ErrorsDoNotLeakSecrets(t *testing.T) {
 		"smtp://user:s3cret@%zz",                      // malformed
 		"re-s3cret:x",                                 // key read as the scheme
 		"user-s3cret:pass@mail.x.test",                // no "//"
+		"smtp://mail.x.test?from=a&insecure=s3cret",   // misplaced value
+		"smtp://mail.x.test:93000000?from=a",          // a numeric secret read as the port
 	} {
 		_, err := parseMailerDSN(dsn)
 		if err == nil {
@@ -951,6 +953,7 @@ func TestParseAIDSN_ParseErrorsKeepSecretsOut(t *testing.T) {
 		"sk-or-SECRET:model=m",
 		"sk-or-SECRET:openrouter.ai?model=m",
 		"sk-or-SECRET@openrouter.ai?model=m",
+		"openai://api.openai.com?model=m&json=sk-SECRET",
 	} {
 		_, err := ParseAIDSN(dsn)
 		if err == nil {

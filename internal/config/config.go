@@ -800,7 +800,7 @@ func parseMailerDSN(dsn string) (mailerDSN, error) {
 		}
 		if md.smtpPort != "" {
 			if n, perr := strconv.Atoi(md.smtpPort); perr != nil || n < 1 || n > 65535 {
-				return mailerDSN{}, fmt.Errorf("MAILER_DSN SMTP port %q is invalid", md.smtpPort)
+				return mailerDSN{}, errors.New("MAILER_DSN SMTP port is invalid (want 1-65535)")
 			}
 		}
 		if u.User != nil {
@@ -810,12 +810,12 @@ func parseMailerDSN(dsn string) (mailerDSN, error) {
 		if md.from == "" {
 			return mailerDSN{}, fmt.Errorf("MAILER_DSN %s://… needs ?from=<address> (the envelope sender)", scheme)
 		}
-		switch v := q.Get("insecure"); v {
+		switch q.Get("insecure") {
 		case "", "false":
 		case "true":
 			md.smtpInsecure = true
 		default:
-			return mailerDSN{}, fmt.Errorf("MAILER_DSN insecure=%q is invalid (want true or false)", v)
+			return mailerDSN{}, errors.New("MAILER_DSN insecure= is invalid (want true or false)")
 		}
 		return md, nil
 	default:
@@ -950,7 +950,7 @@ func parseAIDSNJSON(v string, def bool) (bool, error) {
 	case "1", "true":
 		return true, nil
 	default:
-		return false, fmt.Errorf("ECONUMO_AI_DSN json=%q is invalid (want true or false)", v)
+		return false, errors.New("ECONUMO_AI_DSN json= is invalid (want true or false)")
 	}
 }
 
