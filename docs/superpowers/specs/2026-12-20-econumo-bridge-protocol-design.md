@@ -166,18 +166,22 @@ binary.
 ### Configuration: a key script and one access string
 
 No environment variable lists bridges, and a bridge has no setup commands of its own. A
-bridge author implements reading key files, signing and checking; nothing else.
+bridge author serves https with a key from a file and checks one header; nothing else.
 
 1. Run `gen-bridge-keys.sh` (in `econumo-bridges`; needs only `openssl`). It writes a key
    folder and prints one line, the **access string**:
-   - `signing.key`: Ed25519; the bridge signs its answers with it.
+   - `tls.key`: the bridge's long-lived TLS key (ECDSA P-256, which every TLS stack
+     supports). The bridge makes a fresh self-signed certificate from it on each start.
    - `answers.key`: X25519; the browser encrypts what the user types to its public key.
    - `sealing/<key id>.key`: 32 random bytes; seals the connection kept on devices.
    - `clients/<client id>.secret`: 32 random bytes for one Econumo instance.
-   - The access string holds the client id, that secret and the bridge's public signing key.
+   - The access string holds the client id, that secret and the SHA-256 fingerprint of the
+     public half of `tls.key`.
 2. In Econumo: `econumo bridge:add <name> <address> <access string>` (the string may also be
-   read from standard input or a file, to keep it out of shell history). Econumo checks that
-   the bridge answers, signed with the key from the string, and stores the bridge.
+   read from standard input or a file, to keep it out of shell history). Econumo connects, checks
+   that the bridge's TLS key matches the fingerprint, calls `/v1/info` with the secret, and
+   only then stores the bridge and shows its services. A mismatch, a refused secret or no
+   answer is reported in plain words and nothing is saved.
 3. Mount the folder into the bridge read-only and start it. Nothing is edited after
    `bridge:add`.
 
@@ -189,7 +193,7 @@ bridge author implements reading key files, signing and checking; nothing else.
   data is a separate, explicit step. `bridge:add` again for the same bridge replaces its
   address and access string.
 - Rotation: a new sealing key is a new file under `sealing/` (the newest seals; old ones
-  open, until every connection was resealed by a sync); a new client secret or signing key
+  open, until every connection was resealed by a sync); a new client secret or TLS key
   means running the script's rotate option and `bridge:add` again; removing an Econumo is
   deleting its file under `clients/`. Serving several Econumo instances: one client file and
   one access string each.
@@ -206,51 +210,30 @@ bridge author implements reading key files, signing and checking; nothing else.
   commands need another prefix until then (builder's call).
 - Redirects are never followed; Econumo calls only bridges it was given.
 
-**Transport: https, with the certificate vouched for by the bridge's signature.**
+**Transport and authentication: pinned TLS and a bearer secret.**
 
-- A bridge serves https with any certificate: one it creates itself on start (the default),
-  or one from a public or private authority. It may renew or replace it at any time; nothing
-  in Econumo changes.
-- Econumo does not check the certificate against an authority. Instead every signed answer
-  covers the SHA-256 fingerprint of the certificate the bridge is serving (see Signing), and
-  Econumo compares it with the certificate it sees on the connection. A party in the middle
-  must show Econumo its own certificate and cannot sign that fingerprint without the bridge's
-  private key, so its answers are refused.
-- Only the bridge's private key can impersonate the bridge to Econumo, and only the client
-  secret can call the bridge. Econumo holds nothing that lets it pose as the bridge.
-- Plain http only to a loopback address. There is no other exception.
+- Econumo talks to a bridge over https and accepts the connection only if the bridge's TLS
+  key matches the fingerprint from the access string (the key is pinned, not the certificate,
+  so the bridge may reissue its certificate at any time). No certificate authority is
+  consulted.
+- Every request carries `Authorization: Bearer <client secret>` and
+  `Econumo-Bridge-Version: 1`. Only the real bridge can read the secret, because only it can
+  finish the pinned handshake. The bridge compares it in constant time and takes the instance
+  identity from the client it matched, never from anything in the body; that identity is the
+  `instance id` seals are bound to.
+- TLS gives integrity, replay protection and the pairing of each answer with its request
+  inside a channel only the bridge can end, so there is no message signing, no nonces, no
+  timestamps and no clock-skew rule. TLS 1.3 only; its fresh session keys keep recorded
+  traffic unreadable even if `tls.key` leaks later.
+- TLS must end at the bridge itself: no TLS-terminating proxy in front of it.
+- Only the holder of `tls.key` can pose as the bridge, and only the holder of the client
+  secret can call it. Econumo holds nothing that lets it pose as the bridge.
+- Plain http only to a loopback address (the secret then crosses loopback only). There is no
+  other exception.
 
 A bridge is never publicly reachable: only Econumo's server calls it, and it makes outgoing
 connections only to banks. In the cloud it sits on a private network; for a self-hoster it is
 a Compose service with no published port.
-
-### Signing
-
-Every request and every answer carries:
-
-```
-Econumo-Bridge-Version: 1
-Econumo-Timestamp: <unix seconds>
-Econumo-Nonce: <random, single use>
-Econumo-Key-Id: <client id on a request, signing key id on an answer>
-Econumo-Signature: <request: HMAC-SHA256 with the client secret;
-                    answer: Ed25519 with the bridge's signing key;
-                    both over method, path, timestamp, nonce and body hash>
-```
-
-- An answer is signed over the same fields plus its status and the fingerprint of the
-  certificate the bridge is serving, and carries the nonce of the request it answers, so an answer cannot be swapped onto another request (two users' runs
-  started at the same moment included). Econumo accepts one answer per outstanding nonce.
-- A request that is unsigned, outside a minute of clock skew either way, or reuses a nonce is
-  refused; the bridge remembers nonces for that window (in memory; one instance per bridge,
-  as for runs).
-- The signed string is one fixed serialization (in the spec). The bridge takes the instance
-  identity from the client id whose secret checked out, never from a claim in the body; that
-  identity is the `instance id` seals are bound to. Key ids let a rotation run without a gap.
-- Signing proves who sent what and which certificate the bridge holds; https hides the
-  content and, with fresh session keys, keeps recorded traffic unreadable even if a key leaks
-  later. A request whose answer is unsigned or signed for another certificate is
-  dropped and logged.
 
 ### Identity the bridge sees
 
@@ -266,15 +249,15 @@ Nothing about any user on disk, and it never writes to disk at all.
 | What | Where | If lost | If leaked |
 |---|---|---|---|
 | Sealing keys (old ones kept for rotation) | key folder, read-only | every user signs in to their bank again | with a stolen device copy, exposes that connection |
-| Signing key | key folder | new key, `bridge:add` again | the holder can pose as the bridge, if it can also stand in Econumo's network path |
+| TLS key | key folder | new key, `bridge:add` again | the holder can pose as the bridge, if it can also stand in Econumo's network path |
 | Answer-encryption key | key folder | sign-ins in progress are retried | answers captured in transit can be read |
 | Client secrets, one per Econumo | key folder | new secret, `bridge:add` again | the holder can call the bridge as that Econumo (no credential follows) |
-| https certificate | made on each start, not kept | nothing | nothing lasting |
-| Runs in progress, with the decrypted credentials, cookies and bank tokens while a run is active; nonces of the last minute; the user's pseudonym | memory only | a restart ends runs as `expired` | only by compromising the running bridge |
+| https certificate | made from `tls.key` on each start, not kept | nothing | nothing |
+| Runs in progress, with the decrypted credentials, cookies and bank tokens while a run is active; the user's pseudonym | memory only | a restart ends runs as `expired` | only by compromising the running bridge |
 
 The provider list and ZenPlugins bundles are part of the image, not stored data. Backing up a
 bridge is keeping a copy of the key folder; the sealing keys are the one thing it cannot
-afford to lose. One instance per bridge, because runs and nonces live in memory.
+afford to lose. One instance per bridge, because runs live in memory.
 
 ### The five requests
 
@@ -566,7 +549,7 @@ per bridge, `ghcr.io/econumo/bridge-<name>` (`-simplefin`, `-zenmoney`, `-exampl
 first), each with its own version tags:
 
 - `core/`: the shared library every bridge uses: the protocol server, reading the key folder,
-  signing, sealing, runs and steps, the network guard and the worker sandbox. A provider
+  TLS with the pinned key, the bearer check, sealing, runs and steps, the network guard and the worker sandbox. A provider
   writes none of that itself.
 - `providers/<id>/`: connectors written for Econumo, one folder each: the connector, its
   service data (name, countries, languages, logo, the hosts it may reach) and tests against
@@ -636,8 +619,8 @@ The first bridges:
     checks off.
 - **Example bridge and checker**: a fake bank exercising every step kind, token rotation,
   partial results and long runs; the checker tests a running bridge against the spec,
-  security cases included (replay, an answer swapped onto another request, tampering,
-  oversized answers, a stale revocation number, secrets in logs or errors). The
+  security cases included (a wrong TLS key, a missing or wrong bearer secret, plain http
+  off loopback, oversized answers, a stale revocation number, secrets in logs or errors). The
   `build-econumo-bridge` skill is updated to the new protocol.
 
 ### Build order
