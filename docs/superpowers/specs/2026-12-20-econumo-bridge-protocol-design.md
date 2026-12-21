@@ -17,8 +17,11 @@ separate service that serves every user of an instance and many services (banks,
 aggregators); Econumo asks each bridge what it offers, shows it, draws the sign-in forms the
 bridge asks for, and imports what comes back. The bank connection itself (credentials,
 session, tokens) is kept sealed on the user's device. Bridges live in their own AGPL-3
-repository; the first real one runs the community connectors of ZenPlugins
-(github.com/zenmoney/ZenPlugins, 107 connectors, GPL-3).
+repository. Connectors come from several sources: ZenPlugins
+(github.com/zenmoney/ZenPlugins, 107 community connectors, GPL-3) is one of them, used as it
+is; anyone can write connectors for Econumo directly, either as their own bridge or added to
+an existing one, following the protocol spec, the example bridge and the
+`build-econumo-bridge` skill.
 
 The protocol ships now as an addition. In v2 Econumo drops its built-in provider code
 (SimpleFIN and SimpleFIN-style bridges) and speaks only this protocol.
@@ -530,7 +533,9 @@ empty section to Cloud mode comes with the connections list.
 ### Bridges
 
 All in an AGPL-3 repository (or several), separate from Econumo, each its own program and
-container image, written in Go:
+container image, written in Go. The three below are the first; a bank ZenPlugins lacks
+(Monobank, for one) gets a connector written for Econumo, in a bridge of its own or in ours,
+and any self-hoster or contributor can build one the same way:
 
 - **SimpleFIN bridge**: today's `simplefin` client behind the protocol. Sign-in is one field,
   the setup token; it also serves SimpleFIN-style bridges its operator lists. It keeps
