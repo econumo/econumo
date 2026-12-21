@@ -409,7 +409,7 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 		return nil, err
 	}
 	rateUpdater := appcurrency.NewRateUpdater(
-		cfg.CurrencyUpdateIntervalDays > 0, cfg.CurrencyUpdateIntervalDays, cfg.CurrencyBase,
+		cfg.CurrencyUpdateIntervalDays > 0, cfg.CurrencyUpdateIntervalDays, base,
 		rateLoader, currencyWriteSvc, clk,
 	)
 

@@ -51,6 +51,21 @@ type fakeStore struct {
 	updateErr   error
 	storeNone   bool
 	stored      []model.RateInput
+	// rateBase is the base of the newest stored rate; "" means the configured base.
+	rateBase string
+	noRates  bool
+}
+
+const testBaseID = "base-usd"
+
+func (s *fakeStore) LatestRateBase(context.Context) (string, bool, error) {
+	if s.noRates {
+		return "", false, nil
+	}
+	if s.rateBase == "" {
+		return testBaseID, true, nil
+	}
+	return s.rateBase, true, nil
 }
 
 func (s *fakeStore) LastFetchAt(context.Context) (time.Time, bool, error) {
@@ -87,7 +102,7 @@ var (
 )
 
 func newTestUpdater(intervalDays int, loader *fakeLoader, store *fakeStore, now time.Time) *RateUpdater {
-	return NewRateUpdater(intervalDays > 0, intervalDays, "USD", loader, store, fakeClock{now})
+	return NewRateUpdater(intervalDays > 0, intervalDays, model.BaseCurrency{ID: testBaseID, Code: "USD"}, loader, store, fakeClock{now})
 }
 
 // captureLogs records every slog record at WARN and above as text.
@@ -310,5 +325,29 @@ func TestRateUpdater_StoresTodaysFetchUnderToday(t *testing.T) {
 		if r.Date.Format(time.DateTime) != "2026-07-22 00:00:00" {
 			t.Errorf("%s stored under %s, want today 2026-07-22", r.Code, r.Date.Format(time.DateTime))
 		}
+	}
+}
+
+// A fresh mark means nothing once the base changed (ecb://, ECONUMO_CURRENCY_BASE) or no rate is
+// stored: conversions would run 1:1 until the mark aged out.
+func TestRateUpdater_FreshMarkWithoutRatesOnTheBaseFetches(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		store fakeStore
+		fetch bool
+	}{
+		{"rates on the base", fakeStore{}, false},
+		{"rates on another base", fakeStore{rateBase: "base-eur"}, true},
+		{"no rates", fakeStore{noRates: true}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := tc.store
+			store.last, store.lastOK, store.codes = today.Add(-time.Hour), true, []string{"EUR"}
+			loader := &fakeLoader{rates: eurFix}
+			newTestUpdater(1, loader, &store, today).updateOnce(context.Background())
+			if got := loader.calls == 1; got != tc.fetch {
+				t.Fatalf("fetched = %v, want %v", got, tc.fetch)
+			}
+		})
 	}
 }

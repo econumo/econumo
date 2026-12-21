@@ -11,7 +11,7 @@ import { useAccounts, useFolders } from '@/features/accounts/queries'
 import { useCurrencies } from '@/features/currencies/queries'
 import { IconSuggestion } from '@/features/iconSuggestion/useIconSuggestion'
 import { defaultAccountIcon } from '@/lib/icons'
-import { usableCurrencies } from '@/features/currencies/selectable'
+import { usableCurrencies, usableIdForCode } from '@/features/currencies/selectable'
 import { useUserData, userCurrencyId } from '@/features/user/queries'
 import { useIsCompact } from '@/hooks/useIsCompact'
 import { apiErrorMessage } from '@/lib/apiError'
@@ -173,8 +173,8 @@ export function AccountsStep({
   const defaultId = useMemo(() => {
     const list = currencies ?? []
     const guessed = guessCurrencyCode(navigator.languages ?? [])
-    const byGuess = guessed ? list.find((c) => c.code === guessed && usableCurrencies([c]).length > 0) : undefined
-    return byGuess?.id ?? userCurrencyId(user) ?? list[0]?.id ?? ''
+    const byGuess = guessed ? usableIdForCode(guessed, list) : null
+    return byGuess ?? userCurrencyId(user) ?? list[0]?.id ?? ''
   }, [currencies, user])
 
   // every account's currency is its own: a pick on one row never moves another row or Main

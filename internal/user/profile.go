@@ -53,10 +53,12 @@ func (s *Service) UpdateCurrency(ctx context.Context, userID vo.Id, req model.Up
 }
 
 func (s *Service) profileCurrencyID(ctx context.Context, userID vo.Id, req model.UpdateCurrencyRequest) (string, error) {
-	if id := strings.TrimSpace(req.CurrencyID); id != "" {
-		if _, perr := vo.ParseId(id); perr != nil {
+	if raw := strings.TrimSpace(req.CurrencyID); raw != "" {
+		parsed, perr := vo.ParseId(raw)
+		if perr != nil {
 			return "", currencyNotAvailable()
 		}
+		id := parsed.String()
 		if err := s.currency.EnsureUsable(ctx, userID.String(), id); err != nil {
 			var nf *errs.NotFoundError
 			if errors.As(err, &nf) {

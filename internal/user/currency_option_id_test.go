@@ -6,6 +6,7 @@ package user_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/econumo/econumo/internal/model"
@@ -197,6 +198,16 @@ func TestUpdateCurrency_ByID(t *testing.T) {
 	}
 	if upd.User.Currency != "EUR" {
 		t.Fatalf("wire currency = %q, want EUR", upd.User.Currency)
+	}
+
+	if _, err := svc.UpdateCurrency(ctx, uid, model.UpdateCurrencyRequest{CurrencyID: strings.ToUpper(ownEUR)}); err != nil {
+		t.Fatalf("UpdateCurrency(uppercase id): %v", err)
+	}
+	if got := storedCurrencyOption(t, db, id); got != ownEUR {
+		t.Fatalf("uppercase id: stored %q, want the canonical %s", got, ownEUR)
+	}
+	if _, err := svc.UpdateCurrency(ctx, uid, model.UpdateCurrencyRequest{CurrencyID: globalEUR}); err != nil {
+		t.Fatalf("UpdateCurrency(id): %v", err)
 	}
 
 	for _, bad := range []string{foreign, "ffffffff-0000-7000-8000-000000000bad", "not-an-id"} {

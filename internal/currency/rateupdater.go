@@ -21,6 +21,7 @@ type RateLoader interface {
 type rateStore interface {
 	LastFetchAt(ctx context.Context) (time.Time, bool, error)
 	MarkFetched(ctx context.Context, at time.Time) error
+	LatestRateBase(ctx context.Context) (string, bool, error)
 	AvailableCodes(ctx context.Context) ([]string, error)
 	UpdateRates(ctx context.Context, rates []model.RateInput) (int, error)
 }
@@ -34,7 +35,7 @@ type RateUpdater struct {
 	// tick is shorter than any interval so a failed attempt is retried within
 	// the hour instead of a whole interval later.
 	tick   time.Duration
-	base   string
+	base   model.BaseCurrency
 	loader RateLoader
 	svc    rateStore
 	clock  port.Clock
@@ -44,7 +45,7 @@ type RateUpdater struct {
 }
 
 // NewRateUpdater wires the updater. intervalDays is the refresh cadence in days.
-func NewRateUpdater(enabled bool, intervalDays int, base string, loader RateLoader, svc rateStore, clock port.Clock) *RateUpdater {
+func NewRateUpdater(enabled bool, intervalDays int, base model.BaseCurrency, loader RateLoader, svc rateStore, clock port.Clock) *RateUpdater {
 	return &RateUpdater{
 		enabled:  enabled,
 		interval: time.Duration(intervalDays) * 24 * time.Hour,
@@ -95,7 +96,7 @@ func (u *RateUpdater) updateOnce(ctx context.Context) {
 	if last, ok, err := u.svc.LastFetchAt(ctx); err != nil {
 		slog.Warn("rate updater: last-fetch check failed", "err", err)
 		// A transient read error must not wedge the schedule.
-	} else if ok && !last.After(now) && now.Sub(last) < u.interval {
+	} else if ok && !last.After(now) && now.Sub(last) < u.interval && u.ratesOnBase(ctx) {
 		// A record ahead of now (written under a wrong clock, common on a
 		// desktop) counts as stale, or every tick would skip until the clock
 		// passed it.
@@ -108,7 +109,7 @@ func (u *RateUpdater) updateOnce(ctx context.Context) {
 		slog.Warn("rate updater: available-codes failed", "err", err)
 		return
 	}
-	rates, err := u.loader.Load(ctx, now, u.base, codes)
+	rates, err := u.loader.Load(ctx, now, u.base.Code, codes)
 	if err != nil {
 		if u.failing.Swap(true) {
 			slog.Debug("rate updater: load failed again", "err", err)
@@ -135,6 +136,19 @@ func (u *RateUpdater) updateOnce(ctx context.Context) {
 		return
 	}
 	slog.Info("rate updater: rates refreshed", "loaded", len(rates), "updated", n)
+}
+
+// ratesOnBase reports whether the newest stored rate is against the configured base. After the
+// operator changes the base (ecb://, ECONUMO_CURRENCY_BASE), or with no rate stored at all, a fresh
+// mark would leave every conversion 1:1 until it aged out, so the updater fetches anyway. A read
+// error counts as on the base: the mark decides, as before.
+func (u *RateUpdater) ratesOnBase(ctx context.Context) bool {
+	id, ok, err := u.svc.LatestRateBase(ctx)
+	if err != nil {
+		slog.Warn("rate updater: latest-rate-base check failed", "err", err)
+		return true
+	}
+	return ok && id == u.base.ID
 }
 
 // FileUnderToday dates every row of a fetch for today with today's UTC date. Providers date rows by

@@ -2870,7 +2870,9 @@ and on tablet/phone only with a hardware keyboard.
       weekend day; the daily fetch on a weekend (or before the day's fix is
       published) stores the rates under that day's date, so an import dated
       on a 1st that falls on a weekend converts at once. `ecb://?base=USD` or `ECONUMO_CURRENCY_BASE=USD` with
-      `ecb://` refuses to boot.
+      `ecb://` refuses to boot. Switching an instance that fetched USD rates
+      today to `ecb://` downloads EUR rates at boot (within the hour), not a
+      day later.
 - [ ] Create a custom currency (name, code, symbol, fraction digits, rate);
       it becomes usable for accounts; edit it. Deleting a custom currency an
       account uses is refused ("Currency is in use and cannot be deleted",

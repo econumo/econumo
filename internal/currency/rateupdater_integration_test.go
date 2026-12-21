@@ -38,7 +38,7 @@ func TestRateUpdater_LastFetchDrivesFreshness(t *testing.T) {
 	clk := &steppingClock{now: now}
 	svc := appcurrency.NewWriteService(currencyrepo.NewWriteRepo(db.Engine, db.TX), db.TX, clk)
 	loader := &countingLoader{}
-	u := appcurrency.NewRateUpdater(true, 1, "USD", loader, svc, clk)
+	u := appcurrency.NewRateUpdater(true, 1, model.BaseCurrency{ID: fixture.USD, Code: "USD"}, loader, svc, clk)
 	ctx := context.Background()
 
 	u.UpdateOnceForTest(ctx)
@@ -60,5 +60,28 @@ func TestRateUpdater_LastFetchDrivesFreshness(t *testing.T) {
 	u.UpdateOnceForTest(ctx)
 	if loader.calls != 2 {
 		t.Fatalf("load calls = %d a day later, want a second fetch", loader.calls)
+	}
+}
+
+// After the base changes, a fresh mark over rates written against the old base must not skip.
+func TestRateUpdater_BaseChangeFetchesDespiteAFreshMark(t *testing.T) {
+	db := dbtest.New(t)
+	f := fixture.New(t, db)
+	var eur string
+	if err := db.Raw.QueryRow(`SELECT id FROM currencies WHERE code = 'EUR' AND user_id IS NULL`).Scan(&eur); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 7, 22, 9, 30, 0, 0, time.UTC)
+	f.Rate(fixture.Rate{CurrencyID: eur, PublishedAt: "2026-07-22"})
+	clk := &steppingClock{now: now}
+	svc := appcurrency.NewWriteService(currencyrepo.NewWriteRepo(db.Engine, db.TX), db.TX, clk)
+	ctx := context.Background()
+	if err := svc.MarkFetched(ctx, now.Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	loader := &countingLoader{}
+	appcurrency.NewRateUpdater(true, 1, model.BaseCurrency{ID: eur, Code: "EUR"}, loader, svc, clk).UpdateOnceForTest(ctx)
+	if loader.calls != 1 {
+		t.Fatalf("load calls = %d, want a fetch for the new base", loader.calls)
 	}
 }
