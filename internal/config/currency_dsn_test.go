@@ -324,7 +324,7 @@ func TestRatesProvider(t *testing.T) {
 		{"openexchangerates without key", Config{CurrencyUpdateIntervalDays: 1, CurrencyProvider: CurrencyProviderOpenExchangeRates}, ""},
 		{"zero config with token", Config{CurrencyUpdateIntervalDays: 1, OpenExchangeRatesToken: "t"}, "openexchangerates"},
 		{"zero config without token", Config{CurrencyUpdateIntervalDays: 1}, ""},
-		{"updates off", Config{CurrencyProvider: CurrencyProviderFrankfurter}, ""},
+		{"updates off, cron still downloads", Config{CurrencyProvider: CurrencyProviderECB}, "ecb"},
 	}
 	for _, c := range cases {
 		if got := c.cfg.RatesProvider(); got != c.want {

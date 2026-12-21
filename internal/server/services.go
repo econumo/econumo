@@ -155,7 +155,7 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 	// runtime as lookup errors.
 	baseID, err := currencyLookup.GetIDByCode(context.Background(), cfg.CurrencyBase)
 	if err != nil {
-		return nil, fmt.Errorf("ECONUMO_CURRENCY_BASE=%q does not match any global currency; add it first with currency:add", cfg.CurrencyBase)
+		return nil, fmt.Errorf("base currency %q (the ECONUMO_CURRENCY_DSN base or ECONUMO_CURRENCY_BASE) does not match any global currency; add it first with currency:add", cfg.CurrencyBase)
 	}
 	base := model.BaseCurrency{ID: baseID, Code: cfg.CurrencyBase}
 

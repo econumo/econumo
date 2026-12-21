@@ -205,13 +205,10 @@ func validCurrencyBase(code string) bool {
 	return true
 }
 
-// RatesProvider is the provider the in-process updater downloads rates from,
-// or "" when it downloads nothing: updates are off, or Open Exchange Rates has
-// no App ID (its loader then fails every run).
+// RatesProvider is the provider rates are downloaded from, or "" when none can
+// be: Open Exchange Rates without an App ID. The interval does not matter, since
+// with interval 0 a cron running currency:update-rates still uses this provider.
 func (c Config) RatesProvider() string {
-	if c.CurrencyUpdateIntervalDays <= 0 {
-		return ""
-	}
 	switch c.CurrencyProvider {
 	case "":
 		if c.OpenExchangeRatesToken == "" {
