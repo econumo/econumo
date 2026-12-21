@@ -269,8 +269,8 @@ func checkSeedFresh(t *testing.T, db *sql.DB, codes []seedCode) {
 		t.Errorf("EUR symbol %q", got["EUR"].symbol)
 	}
 	// the hosted instance's values, not ISO 4217: the seed must show what Econumo Cloud shows
-	if got["JPY"].digits != 2 || got["ZWG"].digits != 8 || got["RUB"].symbol != "₽" || got["XCG"].symbol != "XCG" {
-		t.Errorf("JPY digits %d, ZWG digits %d, RUB %q, XCG %q", got["JPY"].digits, got["ZWG"].digits, got["RUB"].symbol, got["XCG"].symbol)
+	if got["JPY"].digits != 2 || got["ZWG"].digits != 8 || got["XCG"].digits != 8 || got["RUB"].symbol != "₽" || got["XCG"].symbol != "XCG" {
+		t.Errorf("JPY digits %d, ZWG digits %d, XCG digits %d, RUB %q, XCG %q", got["JPY"].digits, got["ZWG"].digits, got["XCG"].digits, got["RUB"].symbol, got["XCG"].symbol)
 	}
 	if got["BTC"].symbol != "BTC" {
 		t.Errorf("BTC symbol %q", got["BTC"].symbol)

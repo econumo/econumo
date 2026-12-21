@@ -1,4 +1,4 @@
-import { getInstanceId, backendHost, selfHosted, locale, isCustomApiAllowed, isRegistrationAllowed, getVersion, getVersionLabel, getVersionRef, getCacheBuster, getBillingUrl, getUserDeletionDays, mcpUrl, isAiDecisionsEnabled, isDesktop, isAppleWalletImportEnabled, desktopMcpUrl, desktopExecutable, appsAvailable, appsIssuer, isAppsEnabled, isAppInstallByAddressEnabled, isAppsAllowHttpEnabled, getAccountKinds, isAiStatementsEnabled, desktopChannel, isStoreBuild } from './config'
+import { getInstanceId, backendHost, selfHosted, locale, isCustomApiAllowed, isRegistrationAllowed, getVersion, getVersionLabel, getVersionRef, getCacheBuster, getBillingUrl, getUserDeletionDays, mcpUrl, isAiDecisionsEnabled, isDesktop, isAppleWalletImportEnabled, desktopMcpUrl, desktopExecutable, appsAvailable, appsIssuer, isAppsEnabled, isAppInstallByAddressEnabled, isAppsAllowHttpEnabled, getAccountKinds, isAiStatementsEnabled, desktopChannel, isStoreBuild, ratesProvider } from './config'
 
 beforeEach(() => {
   localStorage.clear()
@@ -83,6 +83,25 @@ describe('flags', () => {
       backendHost('not a url')
       expect(mcpUrl()).toBe('')
     })
+  })
+
+  it('names the rates provider, null when unset or unknown', () => {
+    expect(ratesProvider()).toBeNull()
+    window.econumoConfig = { RATES_PROVIDER: 'ecb' }
+    expect(ratesProvider()).toBe('ecb')
+    window.econumoConfig = { RATES_PROVIDER: 'other' }
+    expect(ratesProvider()).toBeNull()
+  })
+
+  it('does not name the rates provider of another backend', () => {
+    window.econumoConfig = { ALLOW_CUSTOM_API: true, RATES_PROVIDER: 'frankfurter' }
+    selfHosted(true)
+    backendHost('https://other.example.test')
+    expect(ratesProvider()).toBeNull()
+    backendHost(`${window.location.origin}/`)
+    expect(ratesProvider()).toBe('frankfurter')
+    backendHost('not a url')
+    expect(ratesProvider()).toBeNull()
   })
 })
 
