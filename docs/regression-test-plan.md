@@ -7418,6 +7418,9 @@ unless they name the direct build. None of these is a phone item.
       a password or Remove password row.
 - [ ] Settings -> Data has no Apple Wallet row and the Getting started Connect
       step does not offer Apple Wallet, even on a Mac.
+- [ ] SimpleFIN is off in the local app, also when the app is started from a terminal with
+      `ECONUMO_IMPORT_SIMPLEFIN=true`: Settings has no SimpleFIN row, the Getting started
+      Connect step offers no SimpleFIN card, and `/settings/simplefin` shows the not-found page.
 - [ ] Settings -> Personal settings -> Connected apps and the Getting started
       Connect step offer "Create a token": it shows the token once, the Claude
       Desktop config, the Claude Code command and the URL + header, each with a
