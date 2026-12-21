@@ -99,13 +99,16 @@ func (f *fakeAccounts) AccountDeleted(_ context.Context, id vo.Id) (bool, error)
 func (f *fakeAccounts) AccountCurrencyCode(_ context.Context, id vo.Id) (string, error) {
 	return "USD", nil
 }
+func (f *fakeAccounts) AccountCurrencyID(context.Context, vo.Id) (vo.Id, error) {
+	return vo.MustParseId(usdID), nil
+}
 
 // fakeConverter knows EUR->USD only.
 type fakeConverter struct{ calls int }
 
-func (f *fakeConverter) Convert(_ context.Context, _ vo.Id, from, to, amount string, _ time.Time) (string, bool, error) {
+func (f *fakeConverter) Convert(_ context.Context, _ vo.Id, from string, to vo.Id, amount string, _ time.Time) (string, bool, error) {
 	f.calls++
-	if from == "EUR" && to == "USD" {
+	if from == "EUR" && to.String() == usdID {
 		return vo.NewDecimal(amount).Mul(vo.NewDecimal("1.10")).String(), true, nil
 	}
 	return "", false, nil

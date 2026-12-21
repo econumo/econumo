@@ -87,6 +87,10 @@ func TestImportsAccountReader_CurrencyCode(t *testing.T) {
 	if err != nil || code != "USD" {
 		t.Fatalf("code = %q, %v", code, err)
 	}
+	id, err := r.AccountCurrencyID(context.Background(), vo.NewId())
+	if err != nil || !id.Equal(usd) {
+		t.Fatalf("id = %s, %v", id, err)
+	}
 }
 
 func TestImportsCurrencyConverter(t *testing.T) {
@@ -95,20 +99,20 @@ func TestImportsCurrencyConverter(t *testing.T) {
 	rates := stubRates{base: usd, rates: []model.FullRate{{CurrencyID: eur, Rate: vo.NewDecimal("0.9")}}}
 	c := NewImportsCurrencyConverter(lookup, rates, stubConvertor{factor: "1.10"})
 	at := time.Date(2026, 8, 20, 10, 0, 0, 0, time.UTC)
-	got, ok, err := c.Convert(context.Background(), vo.NewId(), "EUR", "USD", "10", at)
+	got, ok, err := c.Convert(context.Background(), vo.NewId(), "EUR", usd, "10", at)
 	if err != nil || !ok || !vo.NewDecimal(got).Equals(vo.NewDecimal("11")) {
 		t.Fatalf("EUR->USD = %q, %v, %v", got, ok, err)
 	}
 	// the base currency needs no rate row
-	if _, ok, err := c.Convert(context.Background(), vo.NewId(), "USD", "EUR", "10", at); err != nil || !ok {
+	if _, ok, err := c.Convert(context.Background(), vo.NewId(), "USD", eur, "10", at); err != nil || !ok {
 		t.Errorf("USD->EUR must be ok: %v, %v", ok, err)
 	}
 	// GBP has no rate: the shared convertor would silently go 1:1, so the adapter must say no
-	if _, ok, err := c.Convert(context.Background(), vo.NewId(), "GBP", "USD", "10", at); err != nil || ok {
+	if _, ok, err := c.Convert(context.Background(), vo.NewId(), "GBP", usd, "10", at); err != nil || ok {
 		t.Errorf("GBP without a rate must be ok=false: %v, %v", ok, err)
 	}
 	// unknown code
-	if _, ok, err := c.Convert(context.Background(), vo.NewId(), "XXX", "USD", "10", at); err != nil || ok {
+	if _, ok, err := c.Convert(context.Background(), vo.NewId(), "XXX", usd, "10", at); err != nil || ok {
 		t.Errorf("unknown code must be ok=false: %v, %v", ok, err)
 	}
 }
@@ -124,7 +128,7 @@ func TestImportsCurrencyConverter_StaleSnappedMonth(t *testing.T) {
 		snapStart: prevMonth, snapEnd: prevMonth.AddDate(0, 1, 0),
 	}
 	c := NewImportsCurrencyConverter(lookup, rates, stubConvertor{factor: "1.10"})
-	if _, ok, err := c.Convert(context.Background(), vo.NewId(), "EUR", "USD", "10", at); err != nil || ok {
+	if _, ok, err := c.Convert(context.Background(), vo.NewId(), "EUR", usd, "10", at); err != nil || ok {
 		t.Errorf("a rate snapped to a month other than the event's must be ok=false: %v, %v", ok, err)
 	}
 }
@@ -147,14 +151,14 @@ func TestImportsCurrencyConverter_StaggeredRatesQueue(t *testing.T) {
 	userID := vo.NewId()
 
 	august := time.Date(2026, 8, 20, 10, 0, 0, 0, time.UTC)
-	if _, ok, err := c.Convert(ctx, userID, "CAD", "USD", "10", august); err != nil || !ok {
+	if _, ok, err := c.Convert(ctx, userID, "CAD", vo.MustParseId(fixture.USD), "10", august); err != nil || !ok {
 		t.Errorf("CAD has an August rate: ok=%v err=%v", ok, err)
 	}
-	if _, ok, err := c.Convert(ctx, userID, "EUR", "USD", "10", august); err != nil || ok {
+	if _, ok, err := c.Convert(ctx, userID, "EUR", vo.MustParseId(fixture.USD), "10", august); err != nil || ok {
 		t.Errorf("EUR's last rate is from June, must queue: ok=%v err=%v", ok, err)
 	}
 	beforeAny := time.Date(2026, 6, 2, 10, 0, 0, 0, time.UTC)
-	if _, ok, err := c.Convert(ctx, userID, "EUR", "USD", "10", beforeAny); err != nil || ok {
+	if _, ok, err := c.Convert(ctx, userID, "EUR", vo.MustParseId(fixture.USD), "10", beforeAny); err != nil || ok {
 		t.Errorf("before the first rate, must queue: ok=%v err=%v", ok, err)
 	}
 }
@@ -179,7 +183,7 @@ func TestImportsCurrencyConverter_RealProvider(t *testing.T) {
 
 	// same month as the only rate row -> converts
 	inMonth := time.Date(2026, 8, 20, 10, 0, 0, 0, time.UTC)
-	got, ok, err := c.Convert(ctx, userID, "EUR", "USD", "10", inMonth)
+	got, ok, err := c.Convert(ctx, userID, "EUR", vo.MustParseId(fixture.USD), "10", inMonth)
 	if err != nil || !ok {
 		t.Fatalf("EUR->USD in the rate's month must convert: ok=%v err=%v", ok, err)
 	}
@@ -189,7 +193,7 @@ func TestImportsCurrencyConverter_RealProvider(t *testing.T) {
 
 	// two months after the only rate row -> no rate for THIS event's month
 	twoMonthsLater := time.Date(2026, 10, 20, 10, 0, 0, 0, time.UTC)
-	if _, ok, err := c.Convert(ctx, userID, "EUR", "USD", "10", twoMonthsLater); err != nil || ok {
+	if _, ok, err := c.Convert(ctx, userID, "EUR", vo.MustParseId(fixture.USD), "10", twoMonthsLater); err != nil || ok {
 		t.Errorf("a rate stale by two months must be ok=false: ok=%v err=%v", ok, err)
 	}
 }
@@ -377,3 +381,33 @@ func TestImportsOwnerFacts(t *testing.T) {
 type fixedImportsClock struct{ t time.Time }
 
 func (c fixedImportsClock) Now() time.Time { return c.t }
+
+// A user's custom EUR next to the global EUR must not hijack an import into
+// an account held in the global EUR: the target is the account's currency id.
+func TestImportsCurrencyConverter_AccountCurrencyIDNotCode(t *testing.T) {
+	ctx := context.Background()
+	db := dbtest.NewSQLite(t)
+	f := fixture.New(t, db)
+	uid := f.User(fixture.User{ID: "a1000000-0000-7000-8000-000000000001", Name: "A"})
+	globalEUR := f.Currency(fixture.Currency{ID: "e1000000-0000-7000-8000-000000000001", Code: "EUR", Symbol: "E"})
+	f.Currency(fixture.Currency{ID: "e2000000-0000-7000-8000-000000000002", Code: "EUR", Symbol: "E", UserID: uid, Rate: "0.90"})
+	f.Rate(fixture.Rate{CurrencyID: globalEUR, BaseCurrencyID: fixture.USD, Rate: "0.92", PublishedAt: "2026-08-10"})
+
+	lookup := currencyrepo.New("sqlite", db.TX)
+	rateProvider := currencyrepo.NewRateProvider("sqlite", db.TX, lookup, fixture.USD)
+	c := NewImportsCurrencyConverter(lookup, rateProvider, appcurrency.NewConvertor(rateProvider))
+	accounts := NewImportsAccountReader(stubAccounts{currency: vo.MustParseId(globalEUR)}, nil, lookup)
+	to, err := accounts.AccountCurrencyID(ctx, vo.NewId())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	at := time.Date(2026, 8, 20, 10, 0, 0, 0, time.UTC)
+	got, ok, err := c.Convert(ctx, vo.MustParseId(uid), "USD", to, "100", at)
+	if err != nil || !ok {
+		t.Fatalf("USD->EUR must convert: ok=%v err=%v", ok, err)
+	}
+	if !vo.NewDecimal(got).Equals(vo.NewDecimal("92")) {
+		t.Errorf("converted = %q, want 92 (the global EUR's rate)", got)
+	}
+}

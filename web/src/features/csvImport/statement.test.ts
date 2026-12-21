@@ -102,9 +102,9 @@ describe('statementToParsed', () => {
 })
 
 describe('statementCurrencyId', () => {
-  it('prefers the own currency over a hidden global one with the same code', () => {
-    const list = [cur({ id: 'a-global', code: 'EUR', isHidden: 1 }), cur({ id: 'z-custom', code: 'EUR', scope: 'own' })]
-    expect(statementCurrencyId({ ...info, currency: 'EUR' }, list)).toBe('z-custom')
+  it('prefers a hidden global currency over the own one with the same code', () => {
+    const list = [cur({ id: 'z-custom', code: 'EUR', scope: 'own' }), cur({ id: 'a-global', code: 'EUR', isHidden: 1 })]
+    expect(statementCurrencyId({ ...info, currency: 'EUR' }, list)).toBe('a-global')
   })
 })
 

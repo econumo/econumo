@@ -327,6 +327,8 @@ type Querier interface {
 	GetCurrencyIDByCode(ctx context.Context, code string) (string, error)
 	// Deleted rows are excluded: an owner may hold a live and a deleted currency with
 	// the same code, and LIMIT 1 would otherwise pick between them arbitrarily.
+	// A global row wins over the user's own custom with its code: such a pair
+	// exists only for customs made before the global list held that code.
 	GetCurrencyIDByCodeForUser(ctx context.Context, arg GetCurrencyIDByCodeForUserParams) (string, error)
 	// Rates published within [from, to] (inclusive days) plus, per (currency,
 	// base) pair, the newest rate published before from. published_at is stored

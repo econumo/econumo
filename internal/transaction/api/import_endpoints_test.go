@@ -103,16 +103,15 @@ func TestImport_CreatesTransactions_FindOrCreate(t *testing.T) {
 	}
 }
 
-// TestImport_NewAccount_PrefersOwnCustomCurrencyOverGlobalCode: importing a row
-// that names an unknown account creates it in the base currency CODE
-// (config.CurrencyBase = "USD" in this harness), resolved user-aware — so when
-// the importing user has their OWN custom currency coded "USD", the new
-// account must use THAT currency, not the global USD.
-func TestImport_NewAccount_PrefersOwnCustomCurrencyOverGlobalCode(t *testing.T) {
+// TestImport_NewAccount_PrefersGlobalCurrencyOverOwnCustomCode: importing a
+// row that names an unknown account creates it in the base currency CODE
+// (config.CurrencyBase = "USD" in this harness). A custom currency the user
+// holds with that code never overrides the global one.
+func TestImport_NewAccount_PrefersGlobalCurrencyOverOwnCustomCode(t *testing.T) {
 	h := newHarness(t)
 	tok := h.token(t)
 	f := fixture.New(t, &dbtest.DB{Raw: h.db, Engine: "sqlite"})
-	ownUSD := f.Currency(fixture.Currency{Code: "USD", UserID: seedUserID})
+	f.Currency(fixture.Currency{Code: "USD", UserID: seedUserID})
 
 	csv := "Account,Date,Amount,Category,Note,Payee\n" +
 		"Savings,2024-03-02,1000,Salary,march pay,Employer\n"
@@ -133,8 +132,8 @@ func TestImport_NewAccount_PrefersOwnCustomCurrencyOverGlobalCode(t *testing.T) 
 	if kind != "none" || limit.Valid {
 		t.Fatalf("new account kind = %q, limit = %v, want none with no limit", kind, limit)
 	}
-	if currencyID != ownUSD {
-		t.Fatalf("new account currency = %q, want own custom USD %q (not the global one)", currencyID, ownUSD)
+	if currencyID != fixture.USD {
+		t.Fatalf("new account currency = %q, want the global USD %q (not the custom one)", currencyID, fixture.USD)
 	}
 }
 

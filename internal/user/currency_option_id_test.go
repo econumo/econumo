@@ -156,7 +156,7 @@ func TestProfileCurrency_FourLetterGlobal(t *testing.T) {
 }
 
 // An upgraded user may hold a custom EUR next to the seeded global EUR. The code alone resolves to
-// the custom, so a client that means the global sends its id, which wins over the code.
+// the global, so a client that means the custom sends its id, which wins over the code.
 func TestUpdateCurrency_ByID(t *testing.T) {
 	db := dbtest.New(t)
 	svc, _, _ := newTrialSvc(t, db, 0)
@@ -185,16 +185,16 @@ func TestUpdateCurrency_ByID(t *testing.T) {
 	if _, err := svc.UpdateCurrency(ctx, uid, model.UpdateCurrencyRequest{Currency: "EUR"}); err != nil {
 		t.Fatalf("UpdateCurrency(code): %v", err)
 	}
-	if got := storedCurrencyOption(t, db, id); got != ownEUR {
-		t.Fatalf("code only: stored %q, want the own EUR %s", got, ownEUR)
+	if got := storedCurrencyOption(t, db, id); got != globalEUR {
+		t.Fatalf("code only: stored %q, want the global EUR %s", got, globalEUR)
 	}
 
-	upd, err := svc.UpdateCurrency(ctx, uid, model.UpdateCurrencyRequest{Currency: "EUR", CurrencyID: globalEUR})
+	upd, err := svc.UpdateCurrency(ctx, uid, model.UpdateCurrencyRequest{Currency: "EUR", CurrencyID: ownEUR})
 	if err != nil {
 		t.Fatalf("UpdateCurrency(id): %v", err)
 	}
-	if got := storedCurrencyOption(t, db, id); got != globalEUR {
-		t.Fatalf("by id: stored %q, want the global EUR %s", got, globalEUR)
+	if got := storedCurrencyOption(t, db, id); got != ownEUR {
+		t.Fatalf("by id: stored %q, want the own EUR %s", got, ownEUR)
 	}
 	if upd.User.Currency != "EUR" {
 		t.Fatalf("wire currency = %q, want EUR", upd.User.Currency)

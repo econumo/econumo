@@ -69,9 +69,8 @@ func (l *Lookup) GetIDByCode(ctx context.Context, code string) (string, error) {
 	return id, nil
 }
 
-// GetIDByCodeForUser resolves a code preferring the user's own custom
-// currency, then a global one. Foreign customs never resolve (the generated
-// query's ORDER BY places the user's own row first when both exist).
+// GetIDByCodeForUser resolves a code to the global currency, else the user's
+// own custom one. Foreign customs never resolve.
 func (l *Lookup) GetIDByCodeForUser(ctx context.Context, userID, code string) (string, error) {
 	id, err := l.q.GetCurrencyIDByCodeForUser(ctx, l.tx.Querier(ctx), code, userID)
 	if err != nil {

@@ -1887,9 +1887,11 @@ items marked so, once with `ECONUMO_IMPORT_SIMPLEFIN=false`.
 - [ ] A new card whose first taps were all in a foreign currency (USD taps →
       CAD account) maps without error; its queued taps import converted at the
       day's rate (a tap with no stored rate stays queued), and the provenance
-      line keeps the original "… USD" amount. An ignored card's Map maps it;
-      a mapped card's "Unmap" (confirmation) returns the card to "Needs
-      mapping" and new taps queue again.
+      line keeps the original "… USD" amount. With a custom EUR (typed rate)
+      next to the global EUR, a USD tap onto an account in the global EUR
+      converts at the global EUR's rate, not the custom one's. An ignored
+      card's Map maps it; a mapped card's "Unmap" (confirmation) returns the
+      card to "Needs mapping" and new taps queue again.
 - [ ] Remap 📱: a mapped card's "Remap" opens the picker preselected on its
       current account with Map disabled until another account is picked; after
       Map the row shows the new account, the next tap lands there, already
@@ -2849,7 +2851,10 @@ and on tablet/phone only with a hardware keyboard.
       picking the global EUR as the profile currency (Settings → Profile)
       keeps the global one after a reload (picking the custom keeps the
       custom); a CSV import whose currency column names EUR, or a statement
-      read as EUR, puts the new account in the custom EUR.
+      read as EUR, puts the new account in the global EUR, and onboarding's
+      language guess (a German browser) picks the global EUR too. Wherever a
+      code is turned into a currency, the global one wins over a custom one
+      with that code.
 - [ ] Base currency and profile currency rows are locked with a reason. The
       base currency is never shown switched off, also on an instance whose
       base is a currency that was added switched off for existing users

@@ -78,6 +78,10 @@ func (r *ImportsAccountReader) AccountCurrencyCode(ctx context.Context, id vo.Id
 	return view.Code, nil
 }
 
+func (r *ImportsAccountReader) AccountCurrencyID(ctx context.Context, id vo.Id) (vo.Id, error) {
+	return r.accounts.AccountCurrency(ctx, id)
+}
+
 func (r *ImportsAccountReader) AccountListForUser(ctx context.Context, userID vo.Id) ([]model.AccountResult, error) {
 	return r.accounts.AccountListForUser(ctx, userID)
 }
@@ -111,12 +115,8 @@ func NewImportsCurrencyConverter(lookup importsCurrencyCodeLookup, rates imports
 	return &ImportsCurrencyConverter{lookup: lookup, rates: rates, convertor: convertor}
 }
 
-func (c *ImportsCurrencyConverter) Convert(ctx context.Context, userID vo.Id, from, to, amount string, at time.Time) (string, bool, error) {
+func (c *ImportsCurrencyConverter) Convert(ctx context.Context, userID vo.Id, from string, toID vo.Id, amount string, at time.Time) (string, bool, error) {
 	fromID, ok, err := c.resolve(ctx, userID, from)
-	if err != nil || !ok {
-		return "", false, err
-	}
-	toID, ok, err := c.resolve(ctx, userID, to)
 	if err != nil || !ok {
 		return "", false, err
 	}
