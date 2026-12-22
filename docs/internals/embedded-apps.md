@@ -102,7 +102,9 @@ unless `ECONUMO_APPS=true` (see Configuration switches below).
   gets one: `oauth_app_installs.connected_origin`, set to the code's origin by every app-grant
   code exchange in its transaction and never cleared (revoke, approval loss,
   `consent_required` keep it); the migration backfilled it for rows whose user has an app grant
-  (`approval_id` set, revoked or not) of that client: `approved_origin` for approved rows, a user
+  (`approval_id` set, revoked or not) of that client: `approved_origin` for approved rows (for an
+  official app only by a grant of the row's current `approval_id`: a move revokes the old
+  origin's grants and resets the approval), a user
   app's `app_origin` for its `consent_required` ones (they keep no origin; a user app never
   moves). An official app's `consent_required` rows stay NULL: its move is what resets them,
   so its current origin may never have met the user. `dataDeletionDue`: the
