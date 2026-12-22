@@ -3312,7 +3312,8 @@
       "manifest_changed": "L'app è cambiata da quando l'hai visualizzata. Controllala di nuovo.",
       "too_many_apps": "Hai raggiunto il limite di app installate. Disinstallane una per aggiungerne un'altra.",
       "app_busy": "Questa app è in fase di aggiornamento. Riprova tra un momento.",
-      "app_data_deletion_pending": "Questa app sta ancora eliminando i tuoi dati precedenti. Riprova tra qualche minuto."
+      "app_data_deletion_pending": "Questa app sta ancora eliminando i tuoi dati precedenti. Riprova tra qualche minuto.",
+      "app_mcp_not_ready": "Apri prima l'app in Econumo, poi collega di nuovo l'assistente."
     },
     "oauth": {
       "provider_not_configured": "Il provider di accesso non è configurato",

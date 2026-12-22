@@ -50,6 +50,30 @@ func init() {
 		}
 	}})
 
+	// An assistant asking for the MCP server of the operator's Checklists app:
+	// the owner approved and opened it, the read-only user did not open it.
+	appQuery := func(resource, scope string) string {
+		return query(OAuthGlobalClientID, globalCallback, challenge) + "&resource=" + url.QueryEscape(resource) + "&scope=" + url.QueryEscape(scope)
+	}
+	appBody := func(approval string) map[string]any {
+		b := authBody(OAuthGlobalClientID, globalCallback)
+		b["resource"], b["scope"], b["appApproval"] = AppChecklistsOrigin+"/mcp", "app_mcp", approval
+		return b
+	}
+	register(Scenario{Name: "authserver_consent_app", Calls: func() []Call {
+		approve := "/api/v1/authserver/approve-authorization"
+		return []Call{
+			{Label: "get-authorization-request", Method: "GET", Path: appQuery(AppChecklistsOrigin+"/mcp", "app_mcp"), Auth: "owner", Setup: SeedChecklistsApp},
+			{Label: "get-authorization-request-not-opened", Method: "GET", Path: appQuery(AppChecklistsOrigin+"/mcp", ""), Auth: "readonly"},
+			{Label: "get-authorization-request-other-scope-redirects-invalid-scope", Method: "GET", Path: appQuery(AppChecklistsOrigin+"/mcp", "read"), Auth: "owner"},
+			{Label: "get-authorization-request-unknown-resource-redirects-invalid-target", Method: "GET", Path: appQuery(AppChecklistsOrigin+"/mcp/", "app_mcp"), Auth: "owner"},
+			{Label: "get-authorization-request-app-scope-without-resource-redirects-invalid-target", Method: "GET", Path: appQuery("", "app_mcp"), Auth: "owner"},
+			{Label: "err:approve-authorization-another-approval", Method: "POST", Path: approve, Auth: "owner", Body: appBody(AppReaderApprovalID)},
+			{Label: "err:approve-authorization-not-opened", Method: "POST", Path: approve, Auth: "readonly", Body: appBody(AppChecklistsReadonlyApprovalID)},
+			{Label: "approve-authorization", Method: "POST", Path: approve, Auth: "owner", Body: appBody(AppChecklistsApprovalID)},
+		}
+	}})
+
 	register(Scenario{Name: "authserver_connected_apps", Calls: func() []Call {
 		revoke := "/api/v1/authserver/revoke-connected-app"
 		return []Call{

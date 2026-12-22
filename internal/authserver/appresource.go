@@ -1,6 +1,20 @@
 package authserver
 
-import "github.com/econumo/econumo/internal/model"
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"slices"
+	"strings"
+
+	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/errs"
+	"github.com/econumo/econumo/internal/shared/vo"
+)
+
+func appMCPNotReady() error {
+	return coded("Open the app in Econumo first, then connect the assistant again.", errs.CodeAuthServerAppMCPNotReady)
+}
 
 // appAddress is the address of an app's own MCP server, "" when it has none.
 // It is the app's identity as an OAuth resource, so it does not depend on
@@ -28,3 +42,114 @@ func (s *Service) appResource(c *model.OAuthClient) string {
 
 // AppMCPAddress is appResource for the operator's commands.
 func (s *Service) AppMCPAddress(c model.OAuthClient) string { return s.appResource(&c) }
+
+// target is what one resource and scope resolve to.
+type target struct {
+	resource string // "" for Econumo's own /mcp
+	scope    model.TokenScope
+	app      *model.OAuthClient // nil for Econumo's own
+}
+
+// resolveTarget decides what a token asked for with resource and scope is for.
+// An app that cannot be used now still resolves: that is appReady's answer.
+func (s *Service) resolveTarget(ctx context.Context, client *model.OAuthClient, resource, scope string) (target, *redirectErr, error) {
+	asked := strings.Fields(scope)
+	asksApp := slices.Contains(asked, string(model.TokenScopeAppMCP))
+	unknown := &redirectErr{code: "invalid_target", desc: "unknown resource"}
+	if s.resourceOK(resource) {
+		switch {
+		case asksApp:
+			// The client took the scope from an app's challenge but dropped the
+			// resource: it must not end up with a token for all Econumo data.
+			return target{}, &redirectErr{code: "invalid_target", desc: "app_mcp needs the app's resource"}, nil
+		case appOnlyScope(scope):
+			return target{}, &redirectErr{code: "invalid_scope", desc: "app permissions are granted only to embedded apps"}, nil
+		}
+		return target{scope: grantedScope(scope)}, nil, nil
+	}
+	if client.App != nil {
+		return target{}, unknown, nil
+	}
+	app, err := s.appAt(ctx, resource)
+	if err != nil {
+		return target{}, nil, err
+	}
+	if app == nil {
+		return target{}, unknown, nil
+	}
+	if len(asked) > 0 && !asksApp {
+		return target{}, &redirectErr{code: "invalid_scope", desc: "an app's resource needs the scope app_mcp"}, nil
+	}
+	return target{resource: resource, scope: model.TokenScopeAppMCP, app: app}, nil, nil
+}
+
+// appAt is the one official app whose address is exactly resource, nil when
+// there is none or more than one.
+func (s *Service) appAt(ctx context.Context, resource string) (*model.OAuthClient, error) {
+	scheme, rest, _ := strings.Cut(resource, "://")
+	host, _, _ := strings.Cut(rest, "/")
+	origin := scheme + "://" + host
+	// Also keeps text a database refuses, such as a NUL, out of the query.
+	if norm, err := model.NormalizeAppOrigin(origin); err != nil || norm != origin {
+		return nil, nil
+	}
+	apps, err := s.repo.FindOfficialAppsByOrigin(ctx, origin)
+	if errors.Is(err, model.ErrStoredClientUnreadable) {
+		slog.WarnContext(ctx, "oauth resource refused for an unreadable client", "err", err)
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var found *model.OAuthClient
+	for i := range apps {
+		if appAddress(&apps[i]) != resource {
+			continue
+		}
+		if found != nil {
+			return nil, nil
+		}
+		found = &apps[i]
+	}
+	return found, nil
+}
+
+// appReady returns the user's current approval of the app, or ok=false when
+// they cannot connect an assistant to it now. The app must have signed the user
+// in at its current origin: a data deletion request is sent only then, so data
+// an assistant made before that would outlive an uninstall.
+func (s *Service) appReady(ctx context.Context, userID vo.Id, app *model.OAuthClient) (*model.OAuthAppInstall, bool, error) {
+	if s.inert(app) || s.excluded(app) {
+		return nil, false, nil
+	}
+	in, err := s.repo.GetInstall(ctx, userID, app.ID)
+	if isNotFound(err) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	if in.ApprovalID == nil || !in.Covers(app.App.Manifest.Asks(app.App.Origin)) || in.ConnectedOrigin != app.App.Origin {
+		return nil, false, nil
+	}
+	pending, err := s.repo.HasOpenDataDeletion(ctx, userID, app.App.Origin)
+	if err != nil || pending {
+		return nil, false, err
+	}
+	return in, true, nil
+}
+
+// lockClients locks each client once, in id order; one in both lists is locked
+// exclusively, since upgrading a share lock would deadlock two callers.
+func (s *Service) lockClients(ctx context.Context, exclusive, shared []vo.Id) error {
+	for _, id := range addUsers(addUsers(nil, exclusive...), shared...) {
+		lock := s.repo.ShareLockClient
+		if slices.ContainsFunc(exclusive, id.Equal) {
+			lock = s.repo.LockClient
+		}
+		if err := lock(ctx, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}

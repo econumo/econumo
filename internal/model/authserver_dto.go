@@ -38,6 +38,9 @@ type AuthorizationRequest struct {
 	Resource            string `json:"resource"`
 	Scope               string `json:"scope"`
 	State               string `json:"state"`
+	// AppApproval is the approval the consent page was shown for the app the
+	// resource names, sent back by approve-authorization.
+	AppApproval string `json:"appApproval"`
 }
 
 // Validate is a no-op: protocol validation lives in the service, where a bad
@@ -49,8 +52,18 @@ type AuthorizationRequestResult struct {
 	RedirectHost     string `json:"redirectHost"`
 	IsLoopback       bool   `json:"isLoopback"`
 	IsGlobal         bool   `json:"isGlobal"`
-	Scope            string `json:"scope"`            // "mcp" | "read"
+	Scope            string `json:"scope"`            // "mcp" | "read" | "app_mcp"
 	ErrorRedirectURL string `json:"errorRedirectUrl"` // non-empty: navigate there instead of showing consent
+	// The app the assistant asks to use; "" and empty for Econumo itself.
+	AppName string `json:"appName"`
+	AppID   string `json:"appId"`
+	// AppPermissions is what the user granted the app, AppApproval that approval;
+	// both are empty while AppReady is false.
+	AppPermissions []string `json:"appPermissions"`
+	AppApproval    string   `json:"appApproval"`
+	// AppReady is false when the user must open the app in Econumo before an
+	// assistant can be connected to it.
+	AppReady bool `json:"appReady"`
 }
 
 type AuthorizationDecisionResult struct {

@@ -93,6 +93,9 @@ func (s *Service) exchange(ctx context.Context, req model.TokenRequest) (model.T
 		bad = errInvalidGrant
 	} else if !s.resourceOK(req.Resource) {
 		bad = &OAuthError{400, "invalid_target", "unknown resource"}
+	} else if code.Scope == model.TokenScopeAppMCP {
+		// No grant can be issued for an app's own MCP server yet.
+		bad = errInvalidGrant
 	}
 	if bad != nil {
 		// A failed attempt burns the code too, in its own statement.

@@ -3312,7 +3312,8 @@
       "manifest_changed": "De app is gewijzigd sinds u hem hebt bekeken. Bekijk hem opnieuw.",
       "too_many_apps": "U hebt het maximum aantal geïnstalleerde apps bereikt. Verwijder er een om een andere toe te voegen.",
       "app_busy": "Deze app wordt bijgewerkt. Probeer het zo meteen opnieuw.",
-      "app_data_deletion_pending": "Deze app verwijdert uw eerdere gegevens nog. Probeer het over een paar minuten opnieuw."
+      "app_data_deletion_pending": "Deze app verwijdert uw eerdere gegevens nog. Probeer het over een paar minuten opnieuw.",
+      "app_mcp_not_ready": "Open de app eerst in Econumo en koppel de assistent daarna opnieuw."
     },
     "oauth": {
       "provider_not_configured": "De aanmeldprovider is niet geconfigureerd",

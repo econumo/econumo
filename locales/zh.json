@@ -3312,7 +3312,8 @@
       "manifest_changed": "自您查看后，此应用已更改。请重新查看。",
       "too_many_apps": "已安装的应用数量已达上限。请卸载一个后再添加。",
       "app_busy": "此应用正在更新。请稍后重试。",
-      "app_data_deletion_pending": "此应用仍在删除您之前的数据。请几分钟后重试。"
+      "app_data_deletion_pending": "此应用仍在删除您之前的数据。请几分钟后重试。",
+      "app_mcp_not_ready": "请先在 Econumo 中打开此应用，然后重新连接助手。"
     },
     "oauth": {
       "provider_not_configured": "登录提供方未配置",

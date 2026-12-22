@@ -618,6 +618,11 @@ definitions:
     type: object
   model.AuthorizationRequest:
     properties:
+      appApproval:
+        description: |-
+          AppApproval is the approval the consent page was shown for the app the
+          resource names, sent back by approve-authorization.
+        type: string
       clientId:
         type: string
       codeChallenge:
@@ -637,6 +642,25 @@ definitions:
     type: object
   model.AuthorizationRequestResult:
     properties:
+      appApproval:
+        type: string
+      appId:
+        type: string
+      appName:
+        description: The app the assistant asks to use; "" and empty for Econumo itself.
+        type: string
+      appPermissions:
+        description: |-
+          AppPermissions is what the user granted the app, AppApproval that approval;
+          both are empty while AppReady is false.
+        items:
+          type: string
+        type: array
+      appReady:
+        description: |-
+          AppReady is false when the user must open the app in Econumo before an
+          assistant can be connected to it.
+        type: boolean
       clientName:
         type: string
       errorRedirectUrl:
@@ -649,7 +673,7 @@ definitions:
       redirectHost:
         type: string
       scope:
-        description: '"mcp" | "read"'
+        description: '"mcp" | "read" | "app_mcp"'
         type: string
     type: object
   model.AverageCurrencyRateResult:

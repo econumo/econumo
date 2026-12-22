@@ -3312,7 +3312,8 @@
       "manifest_changed": "L'application a changé depuis que vous l'avez consultée. Vérifiez-la à nouveau.",
       "too_many_apps": "Vous avez atteint la limite d'applications installées. Désinstallez-en une pour en ajouter une autre.",
       "app_busy": "Cette application est en cours de mise à jour. Réessayez dans un instant.",
-      "app_data_deletion_pending": "Cette application supprime encore vos données précédentes. Réessayez dans quelques minutes."
+      "app_data_deletion_pending": "Cette application supprime encore vos données précédentes. Réessayez dans quelques minutes.",
+      "app_mcp_not_ready": "Ouvrez d'abord l'application dans Econumo, puis connectez à nouveau l'assistant."
     },
     "oauth": {
       "provider_not_configured": "Le fournisseur de connexion n'est pas configuré",

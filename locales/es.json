@@ -3312,7 +3312,8 @@
       "manifest_changed": "La aplicación ha cambiado desde que la revisaste. Revísala de nuevo.",
       "too_many_apps": "Has alcanzado el límite de aplicaciones instaladas. Desinstala una para añadir otra.",
       "app_busy": "Esta aplicación se está actualizando. Inténtalo de nuevo en un momento.",
-      "app_data_deletion_pending": "Esta aplicación todavía está eliminando tus datos anteriores. Inténtalo de nuevo en unos minutos."
+      "app_data_deletion_pending": "Esta aplicación todavía está eliminando tus datos anteriores. Inténtalo de nuevo en unos minutos.",
+      "app_mcp_not_ready": "Abre primero la aplicación en Econumo y vuelve a conectar el asistente."
     },
     "oauth": {
       "provider_not_configured": "El proveedor de inicio de sesión no está configurado",
