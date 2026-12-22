@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
-import type { CurrencyListItemDto } from '@/api/dto/currency'
+import type { CurrencyListItemDto, CurrencyRateDto } from '@/api/dto/currency'
 import { apiErrorMessage } from '@/lib/apiError'
+import { dayKey, formatDate, formatShortDay } from '@/lib/datetime'
 import { useOnline } from '@/hooks/useOnline'
 import { ClassificationList, type RowSwitchState } from '@/features/classifications/ClassificationList'
 import { useUserData, userCurrencyId } from '@/features/user/queries'
@@ -55,8 +56,21 @@ const RATES_SOURCES: Record<RatesProvider, { name: string; href: string }> = {
   openexchangerates: { name: 'Open Exchange Rates', href: 'https://openexchangerates.org' },
 }
 
+// The day the provider's rates were last downloaded. Only global currencies count:
+// a custom currency's fixed rate is dated by its creation, and the server may date
+// the base's own row from that. Days are UTC, so west of it the newest one can be
+// the viewer's tomorrow: that download happened today.
+function ratesUpdatedDay(rates: CurrencyRateDto[], globals: CurrencyListItemDto[], baseId: string | undefined): string | null {
+  const ids = new Set(globals.map((c) => c.id).filter((id) => id !== baseId))
+  const days = rates.filter((r) => ids.has(r.currencyId)).map((r) => dayKey(r.updatedAt)).sort()
+  const latest = days.at(-1)
+  if (!latest) return null
+  const today = formatDate(new Date())
+  return latest > today ? today : latest
+}
+
 export function CurrenciesPage() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const money = useMoneyFormat()
   const online = useOnline()
   const { data: user } = useUserData()
@@ -116,11 +130,16 @@ export function CurrenciesPage() {
 
   const provider = ratesProvider()
   const source = provider ? RATES_SOURCES[provider] : null
+  const updatedDay = ratesUpdatedDay(rates ?? [], globals, baseId)
   const sourceLine = source ? (
     <p className="-mt-1.5 mb-3 px-1 text-xs text-muted-foreground">
       <Trans
-        i18nKey="classifications.currencies.pages.settings.rates_source"
-        values={{ provider: source.name }}
+        i18nKey={
+          updatedDay
+            ? 'classifications.currencies.pages.settings.rates_source_updated'
+            : 'classifications.currencies.pages.settings.rates_source'
+        }
+        values={{ provider: source.name, date: updatedDay ? formatShortDay(updatedDay, i18n.language) : undefined }}
         components={{ a: <a href={source.href} target="_blank" rel="noopener noreferrer" className="text-econumo-link underline-offset-2 hover:underline" /> }}
       />
     </p>

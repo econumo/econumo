@@ -2882,6 +2882,10 @@ and on tablet/phone only with a hardware keyboard.
       `ECONUMO_CURRENCY_DSN=ecb://`, and "Exchange rates: Open Exchange Rates"
       with `OPEN_EXCHANGE_RATES_TOKEN` set; the name opens frankfurter.dev, the
       ECB's euro reference rates page or openexchangerates.org in a new tab.
+      Once rates are stored the line ends with the day they were last
+      downloaded, e.g. "Exchange rates: Frankfurter, last updated Dec 22, 2026";
+      adding a custom currency does not change that day, and a server with no
+      downloaded rate yet names only the source.
       It stays with `ECONUMO_CURRENCY_UPDATE_INTERVAL=0` (a cron may still load
       rates); it is absent with `openexchangerates://` lacking an App ID and in a
       tab pointed at another backend (custom API host).

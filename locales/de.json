@@ -2743,7 +2743,8 @@
           "disable_all": "Alle deaktivieren",
           "enable_all": "Alle aktivieren",
           "info": "Sie können eigene Währungen hinzufügen — sie sind nur für Sie sichtbar und haben einen festen Wechselkurs, den Sie selbst festlegen — und sie für Ihre Konten und Budgets verwenden. Econumo-Währungen stehen allen Nutzern dieses Servers zur Verfügung; ihre Wechselkurse werden zentral verwaltet und automatisch aktualisiert, wenn auf dem Server Kursaktualisierungen eingerichtet sind.",
-          "rates_source": "Wechselkurse: <a>{provider}</a>"
+          "rates_source": "Wechselkurse: <a>{provider}</a>",
+          "rates_source_updated": "Wechselkurse: <a>{provider}</a>, zuletzt aktualisiert: {date}"
         }
       },
       "modals": {

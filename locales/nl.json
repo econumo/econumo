@@ -2743,7 +2743,8 @@
           "disable_all": "Alles uitschakelen",
           "enable_all": "Alles inschakelen",
           "info": "U kunt eigen valuta's toevoegen — die alleen voor u zichtbaar zijn en een vaste wisselkoers hebben die u zelf instelt — en ze gebruiken voor uw rekeningen en budgetten. Econumo-valuta's zijn beschikbaar voor iedereen op deze server; hun wisselkoersen worden centraal beheerd en worden automatisch bijgewerkt als op de server koersupdates zijn ingesteld.",
-          "rates_source": "Wisselkoersen: <a>{provider}</a>"
+          "rates_source": "Wisselkoersen: <a>{provider}</a>",
+          "rates_source_updated": "Wisselkoersen: <a>{provider}</a>, laatst bijgewerkt: {date}"
         }
       },
       "modals": {
