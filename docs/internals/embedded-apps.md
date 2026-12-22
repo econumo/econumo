@@ -145,8 +145,10 @@ unless `ECONUMO_APPS=true` (see Configuration switches below).
   and whose `client_id` is the one sent, and sets `confirmed`; every refusal is the bare
   400 `{"error":"invalid_request"}`. It works whatever the app's state (client deleted or
   moved, apps off, an excluded issuer); 404 while the OAuth server is off, checked before the
-  throttle: its own limiter (`ratelimit.Config{IP: 60}`, scope `oauth_app_data_deletion`),
-  429 `{"error":"temporarily_unavailable"}` with `Retry-After`.
+  throttle: its own limiter keyed by the caller address (scope `oauth_app_data_deletion`, 60
+  refused calls a minute; `Reserve` before the form is read, `Release` for anything but a
+  400, so an app confirming a drained backlog from one address is never throttled), 429
+  `{"error":"temporarily_unavailable"}` with `Retry-After`.
 - Silent sign-in: `issue-app-code` (its caller sends no `Idempotency-Key`: the server exempts
   nothing, and a replay must return a code) mints a code of scope `app` bound to the approved
   origin and `approval_id`; the grant keeps that `approval_id` (`oauth_grants.approval_id`:

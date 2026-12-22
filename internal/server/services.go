@@ -847,7 +847,10 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 	}
 	// Its own limiter: confirmations come from app servers, and must not spend
 	// or be starved by the budget of people signing in from the same address.
-	appDataDeletionLimiter := ratelimit.New(ratelimit.Config{IP: 60}, clk)
+	// Keyed by address, it counts refused confirmations only.
+	appDataDeletionLimiter := ratelimit.New(ratelimit.Config{
+		Limits: map[string]int{oauthhttp.RateScopeAppDataDeletion: 60}, Window: time.Minute,
+	}, clk)
 	api := router.New(router.Deps{
 		Cfg:                cfg,
 		MCPURL:             mcpURL,

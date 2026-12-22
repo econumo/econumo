@@ -933,7 +933,7 @@ credentials: the token is the proof.
 | 200 | `{"id", "user_id", "origin", "reason", "requested_at"}` | the token is the one of the attempt in flight, for that `client_id` |
 | 400 | `{"error": "invalid_request"}` | an unknown, finished or replaced token, a `client_id` that does not match, or a malformed form (one answer for all) |
 | 404 | `{"error": "invalid_request", "error_description": "not available"}` | the OAuth server is off, as `/oauth/token` |
-| 429 | `{"error": "temporarily_unavailable"}`, with `Retry-After` in seconds | more than 60 calls a minute from one address, refused ones included |
+| 429 | `{"error": "temporarily_unavailable"}`, with `Retry-After` in seconds | more than 60 refused calls (400) a minute from one address; confirmations that succeed are not counted |
 
 The 200 answer:
 
@@ -1208,7 +1208,7 @@ would keep its old code.
 | Installed apps | 50 per user |
 | Requests per connection | `ECONUMO_RATE_LIMIT_APP` per minute (300 by default) |
 | Data deletion request | answer within 30 s; answer read up to 64 KB; no redirects; 15 attempts or 30 days |
-| Data deletion confirmation | 60 per minute per caller address; form body 64 KB; the token lives while its attempt is in flight |
+| Data deletion confirmation | 60 refused calls per minute per caller address (successful ones are not counted); form body 64 KB; the token lives while its attempt is in flight |
 
 The rate-limit window is `ECONUMO_RATE_LIMIT_WINDOW`, 15 minutes by default. Over a limit
 the API answers 429.

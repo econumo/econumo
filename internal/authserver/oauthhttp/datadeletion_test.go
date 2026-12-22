@@ -160,9 +160,24 @@ func TestAppDataDeletion_OAuthOff(t *testing.T) {
 	}
 }
 
+func deletionLimiter() *ratelimit.Limiter {
+	return ratelimit.New(ratelimit.Config{Limits: map[string]int{oauthhttp.RateScopeAppDataDeletion: 60}, Window: time.Minute},
+		&setClock{t: time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)})
+}
+
+func TestAppDataDeletion_ConfirmationsAreNotThrottled(t *testing.T) {
+	f := newDeletion(t, testURL, deletionLimiter())
+	f.claim(t, "tok-1")
+	body := url.Values{"token": {"tok-1"}, "client_id": {f.client.String()}}.Encode()
+	for i := range 61 {
+		if rec := serve(f.h, confirmReq(body)); rec.Code != 200 {
+			t.Fatalf("call %d: %d %s", i+1, rec.Code, rec.Body)
+		}
+	}
+}
+
 func TestAppDataDeletion_Throttled(t *testing.T) {
-	limiter := ratelimit.New(ratelimit.Config{IP: 60}, &setClock{t: time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)})
-	f := newDeletion(t, testURL, limiter)
+	f := newDeletion(t, testURL, deletionLimiter())
 	body := url.Values{"token": {"nope"}, "client_id": {f.client.String()}}.Encode()
 	for i := range 60 {
 		if rec := serve(f.h, confirmReq(body)); rec.Code != 400 {

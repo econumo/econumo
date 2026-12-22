@@ -17,6 +17,7 @@ import (
 	"github.com/econumo/econumo/internal/infra/ratelimit"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/errs"
+	"github.com/econumo/econumo/internal/shared/reqctx"
 )
 
 const (
@@ -28,7 +29,8 @@ const (
 	AppDataDeletionPath      = "/oauth/app-data-deletion"
 )
 
-// RateScopeAppDataDeletion is the per-address budget of AppDataDeletionPath.
+// RateScopeAppDataDeletion is the per-address budget of refused calls to
+// AppDataDeletionPath.
 const RateScopeAppDataDeletion = "oauth_app_data_deletion"
 
 const maxBodyBytes = 64 << 10
@@ -171,8 +173,14 @@ func (h *handler) confirmDataDeletion(w http.ResponseWriter, r *http.Request) {
 	if !h.enabled(w) {
 		return
 	}
-	if h.deletionLimiter != nil {
-		if err := h.deletionLimiter.Allow(r.Context(), RateScopeAppDataDeletion, ""); err != nil {
+	// Only refusals count: one app server confirms every request from one
+	// address, and a backlog drained by several workers must not be throttled
+	// into lost attempts. Reserve counts the call up front so a burst of
+	// guesses cannot all pass the check; anything but a refusal gives it back.
+	ip := reqctx.ClientIP(r.Context())
+	refused := false
+	if h.deletionLimiter != nil && ip != "" {
+		if err := h.deletionLimiter.Reserve(RateScopeAppDataDeletion, ip); err != nil {
 			tm, ok := errs.AsTooManyRequests(err)
 			if !ok {
 				writeOAuthError(w, r, err)
@@ -185,8 +193,14 @@ func (h *handler) confirmDataDeletion(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusTooManyRequests, errorBody{Error: "temporarily_unavailable"})
 			return
 		}
+		defer func() {
+			if !refused {
+				h.deletionLimiter.Release(RateScopeAppDataDeletion, ip)
+			}
+		}()
 	}
 	invalid := func() {
+		refused = true
 		noStore(w)
 		writeJSON(w, http.StatusBadRequest, errorBody{Error: "invalid_request"})
 	}
