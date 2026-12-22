@@ -488,6 +488,39 @@ func TestWipe_SkipsUninstalledAndNeverConnected(t *testing.T) {
 	}
 }
 
+// goneClientRepo answers a client deleted between the install listing and its
+// read, as an operator's app:delete committing meanwhile does.
+type goneClientRepo struct {
+	Repository
+	gone vo.Id
+}
+
+func (r goneClientRepo) GetClient(ctx context.Context, id vo.Id) (*model.OAuthClient, error) {
+	if id.Equal(r.gone) {
+		return nil, errs.NewNotFound("Client not found")
+	}
+	return r.Repository.GetClient(ctx, id)
+}
+
+func TestWipe_SkipsAnAppDeletedMeanwhile(t *testing.T) {
+	a := newAppsFixture(t)
+	notes := a.deletingNotes(t)
+	a.approve(t, notes)
+	a.connect(t, notes, notesOrigin)
+	a.f.serve(calendarOrigin, deletingCalendar(), appLogo)
+	calendar := a.installCalendar(t, a.user)
+	a.connect(t, calendar, calendarOrigin)
+	a.s.repo = goneClientRepo{Repository: a.s.repo, gone: notes}
+
+	if err := a.wipeApps(t, nil); err != nil {
+		t.Fatal(err)
+	}
+	rows := deletionRows(t, a)
+	if len(rows) != 1 || rows[0].clientID != calendar.String() {
+		t.Fatalf("%+v", rows)
+	}
+}
+
 func TestWipe_RollbackLeavesNoRow(t *testing.T) {
 	a := newAppsFixture(t)
 	notes := a.deletingNotes(t)

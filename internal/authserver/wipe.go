@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
@@ -44,6 +45,11 @@ func (s *Service) QueueDataDeletionsForWipe(ctx context.Context, userID vo.Id) e
 	for _, in := range installs {
 		c, err := s.repo.GetClient(ctx, in.ClientID)
 		if err != nil {
+			// An operator's app:delete committed after the listing: it asks
+			// the app for nothing, and the wipe must not fail on it.
+			if _, ok := errs.AsNotFound(err); ok {
+				continue
+			}
 			return err
 		}
 		if err := s.queueDataDeletion(ctx, userID, c, in, model.AppDataDeletionUserDeleted); err != nil {
