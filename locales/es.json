@@ -3710,7 +3710,7 @@
       "embedded": "Se abre dentro de Econumo"
     },
     "mcp": {
-      "title": "Asistentes de IA",
+      "title": "Conector MCP",
       "hint": "Añade esta dirección a Claude o a otro asistente de IA como servidor MCP. El asistente inicia sesión con tu cuenta de Econumo.",
       "copy": "Copiar dirección",
       "copied": "Dirección copiada"

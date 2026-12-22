@@ -3710,7 +3710,7 @@
       "embedded": "Otwiera się w Econumo"
     },
     "mcp": {
-      "title": "Asystenci AI",
+      "title": "Konektor MCP",
       "hint": "Dodaj ten adres w Claude lub innym asystencie AI jako serwer MCP. Asystent loguje się przez Twoje konto Econumo.",
       "copy": "Kopiuj adres",
       "copied": "Skopiowano adres"

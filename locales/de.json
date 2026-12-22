@@ -3710,7 +3710,7 @@
       "embedded": "Öffnet sich in Econumo"
     },
     "mcp": {
-      "title": "KI-Assistenten",
+      "title": "MCP-Konnektor",
       "hint": "Fügen Sie diese Adresse in Claude oder einem anderen KI-Assistenten als MCP-Server hinzu. Die Anmeldung erfolgt mit Ihrem Econumo-Konto.",
       "copy": "Adresse kopieren",
       "copied": "Adresse kopiert"

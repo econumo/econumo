@@ -3710,7 +3710,7 @@
       "embedded": "Opent binnen Econumo"
     },
     "mcp": {
-      "title": "AI-assistenten",
+      "title": "MCP-connector",
       "hint": "Voeg dit adres als MCP-server toe aan Claude of een andere AI-assistent. De assistent logt in met uw Econumo-account.",
       "copy": "Adres kopiëren",
       "copied": "Adres gekopieerd"

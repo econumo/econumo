@@ -158,17 +158,17 @@ test('an app installed by address shows its address once, read-only, above Acces
   expect(address.compareDocumentPosition(access) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
 
-describe('AI assistants', () => {
+describe('MCP connector', () => {
   const MCP_URL = 'https://app.test/mcp'
-  const section = () => screen.queryByRole('heading', { name: 'AI assistants' })
+  const section = () => screen.queryByRole('heading', { name: 'MCP connector' })
 
-  test('an approved app with its own MCP server shows the address, and copying it fires the event', async () => {
-    vi.mocked(getAppList).mockResolvedValue([{ ...app, mcpUrl: MCP_URL }])
+  test.each([['official', app], ['installed by address', byAddress]])('an approved app (%s) with its own MCP server shows the address, and copying it fires the event', async (_name, target) => {
+    vi.mocked(getAppList).mockResolvedValue([{ ...target, mcpUrl: MCP_URL }])
     const user = userEvent.setup()
     const writeText = vi.fn().mockResolvedValue(undefined)
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
     renderPage()
-    expect(await screen.findByRole('heading', { name: 'AI assistants' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'MCP connector' })).toBeInTheDocument()
     expect(screen.getByText(MCP_URL)).toBeInTheDocument()
     expect(screen.getByText('Add this address to Claude or another AI assistant as an MCP server. It signs in with your Econumo account.')).toBeInTheDocument()
     expect(trackEvent).not.toHaveBeenCalledWith(METRICS.APP_MCP_URL_COPY)

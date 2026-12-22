@@ -3710,7 +3710,7 @@
       "embedded": "在 Econumo 内打开"
     },
     "mcp": {
-      "title": "AI 助手",
+      "title": "MCP 连接器",
       "hint": "将此地址作为 MCP 服务器添加到 Claude 或其他 AI 助手。它会使用您的 Econumo 账户登录。",
       "copy": "复制地址",
       "copied": "已复制地址"
