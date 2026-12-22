@@ -118,7 +118,8 @@ unless `ECONUMO_APPS=true` (see Configuration switches below).
   permission change or `app:delete`.
   While a user has a row for an origin, `issue-app-code` for any app at that origin answers
   the coded `authserver.app_data_deletion_pending` (by origin: a reinstall by address is a new
-  client at the same origin), and the exchange of an app code at that origin answers
+  client at the same origin), and the exchange of an app code at that origin, or of any code
+  (redirect flow included) of a client whose app is at that origin, answers
   `invalid_grant` (rolled back, so the code is kept), so the app never has to tell old data
   from new. Installing and approving stay allowed.
   The dispatcher (`DataDeletionDispatcher`, started by `serve` once the public listener is

@@ -414,6 +414,26 @@ func TestExchange_RefusedWhileDeletionOpen(t *testing.T) {
 	}
 }
 
+// A redirect-flow code of an app client reaches the same app server, so it
+// is refused too while a deletion is open at the app's origin.
+func TestExchange_RedirectFlowCodeRefusedWhileDeletionOpen(t *testing.T) {
+	a := newAppsFixture(t)
+	notes := a.deletingNotes(t)
+	twin, _, err := a.s.RegisterEmbeddableApp(ctx, "Notes twin", notesOrigin, []string{appCallback}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.approve(t, notes)
+	code := approveCode(t, a.s, a.user, twin.ID.String())
+	a.connect(t, notes, notesOrigin)
+	a.uninstall(t, notes)
+	_, err = exchangeWith(a.s, twin.ID.String(), "", code)
+	wantOAuth(t, err, "invalid_grant")
+	if liveGrantCount(t, a.s, a.user, twin.ID) != 0 {
+		t.Fatal("a grant was issued")
+	}
+}
+
 // While the OAuth server is off no app can be used, and a row without an
 // issuer could never be confirmed.
 func TestQueue_OAuthOffQueuesNothing(t *testing.T) {
