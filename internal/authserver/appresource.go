@@ -54,8 +54,8 @@ func unknownResource() *redirectErr {
 }
 
 // resolveTarget decides what a token userID asked for with resource and scope
-// is for.
-// An app that cannot be used now still resolves: that is appReady's answer.
+// is for. An app that cannot be used now still resolves: that is appReady's
+// answer.
 func (s *Service) resolveTarget(ctx context.Context, userID vo.Id, client *model.OAuthClient, resource, scope string) (target, *redirectErr, error) {
 	asked := strings.Fields(scope)
 	asksApp := slices.Contains(asked, string(model.TokenScopeAppMCP))
@@ -88,9 +88,9 @@ func (s *Service) resolveTarget(ctx context.Context, userID vo.Id, client *model
 
 // appAt is the app whose address is exactly resource for userID: the official
 // one, else the one they installed by address, as elsewhere for an address. nil
-// when there is none, or two of the kind that decides. model.ErrStoredClientUnreadable means that
-// this cannot be told: sign-in and the token endpoint refuse then, an
-// introspection fails.
+// when there is none, or two of the kind that decides.
+// model.ErrStoredClientUnreadable means that this cannot be told: sign-in and
+// the token endpoint refuse then, an introspection fails.
 func (s *Service) appAt(ctx context.Context, userID vo.Id, resource string) (*model.OAuthClient, error) {
 	scheme, rest, _ := strings.Cut(resource, "://")
 	host, _, _ := strings.Cut(rest, "/")
