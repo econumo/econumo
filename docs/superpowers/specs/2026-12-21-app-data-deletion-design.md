@@ -211,6 +211,14 @@ are asked to delete the data they keep about you." (11 locales each.)
 - A warning that changed between loading the dialog and the click: the window is one daily
   refresh, and the user chose to remove the app either way.
 
+- Plain `http://` delivery under `ECONUMO_APPS_ALLOW_HTTP`: that setting already sends the
+  app's codes and access tokens in plain text on the home network; the deletion token reveals
+  less than those.
+- Two installs at one origin (a user app installed before the operator registered the same
+  address as an official app): removing either asks for deletion of the data both share.
+  Installing an official app's address already resolves to the official app, so this needs
+  an operator change after the fact.
+
 ## Companion work
 
 - `econumo/skills`, `build-econumo-app`: the field, the request, confirming and its checks,
