@@ -67,14 +67,15 @@ Serve a JSON document at `<origin>/.well-known/econumo.json`:
 | `website` | no | an `https://` URL (plain `http://` only on loopback), at most 2048 bytes |
 | `issuers` | no | the Econumo origins the app works with: 1 to 10 canonical origins (`https://`, plain `http://` only on loopback; no path, wildcard, user info, query or default port; no duplicates), at most 200 bytes each. Leave it out to work with any Econumo. See [Limiting an app to your own Econumo](#limiting-an-app-to-your-own-econumo) |
 | `offline` | no | `true` or `false` (default `false`; `null` reads as left out, any other value makes the manifest invalid). `true` says the app keeps its code in the browser with a service worker and serves the reset page, so Econumo can clear that code. It is not a permission: changing it needs no new approval. See [Keeping the app's code in the browser](#keeping-the-apps-code-in-the-browser) |
+| `dataDeletion` | no | path on the app's origin where Econumo posts a request to delete a user's data; the path rules below, and no `?` or `#`. It may lie under `/.well-known`. It is not a permission: adding, changing or removing it needs no new approval. See [Deleting the user's data](#deleting-the-users-data) |
 
 - The document is at most 64 KB. Unknown fields are ignored. Control and format characters
   (bidi overrides, zero-width characters) are removed from names and descriptions.
-- Every path (`page`, `logo`, and the paths in `route` messages) starts with `/`,
+- Every path (`page`, `logo`, `dataDeletion`, and the paths in `route` messages) starts with `/`,
   does not start with `//`, has no backslash, no control or format character and no `..`
   segment (also checked after percent-decoding, once and twice), and is at most 200 bytes.
   A path the frame opens (`page`, `route`, a notification's path) may not be `/.well-known`
-  or lie under it, also once or twice percent-decoded; `logo` may.
+  or lie under it, also once or twice percent-decoded; `logo` and `dataDeletion` may.
 - Econumo fetches the manifest with a 10-second limit and follows at most 3 redirects on
   the same origin. The answer must be HTTP 200 exactly (any other status is an unavailable
   app); its `Content-Type` is not checked. An address a user installs must resolve to a
@@ -88,7 +89,7 @@ Serve a JSON document at `<origin>/.well-known/econumo.json`:
   that no longer names a `logo` clears it. Econumo never loads anything from your server to
   draw its sidebar.
 - The manifest is refreshed daily. A failed fetch keeps the previous copy. A change of
-  name, description, logo, icon or website applies silently. A change of `permissions` (a
+  name, description, logo, icon, website or `dataDeletion` applies silently. A change of `permissions` (a
   name added or removed, an optional one included) needs the user's approval again: the old
   approval, its codes and every token issued under it are revoked at once, and the user sees
   the approval screen the next time they open the app.
@@ -391,10 +392,14 @@ and `Content-Security-Policy: frame-ancestors <your origin>`.
 
 ## Identity
 
-The code is the only proof of who the user is. `init.userId` is a hint for showing
-something early; anyone framing the app can put any value there. After the exchange, call
-`GET {issuer}/api/v1/user/get-user-data` with the access token and use `data.user.id` from
-the answer, keyed together with the issuer.
+The code is the only proof of who the user is when they open the app. `init.userId` is a
+hint for showing something early; anyone framing the app can put any value there. After the
+exchange, call `GET {issuer}/api/v1/user/get-user-data` with the access token and use
+`data.user.id` from the answer, keyed together with the issuer.
+
+The other proof is the confirmation of a data deletion request: its `user_id`, keyed with the
+issuer you confirmed at, names the user whose data to delete (see
+[Deleting the user's data](#deleting-the-users-data)). The request itself names no user.
 
 ## Tokens
 
@@ -419,7 +424,7 @@ grant_type=authorization_code&code=…&redirect_uri=<your origin>&client_id=<ini
 
   | Status | `error` | When |
   |---|---|---|
-  | 400 | `invalid_grant` | the code or refresh token is unknown, expired, used, revoked, for another client, `redirect_uri` or verifier; also every code and refresh token of an app while the server has apps off (`ECONUMO_APPS`), or of an app installed by address while installing by address is off |
+  | 400 | `invalid_grant` | the code or refresh token is unknown, expired, used, revoked, for another client, `redirect_uri` or verifier; also every code and refresh token of an app while the server has apps off (`ECONUMO_APPS`), or of an app installed by address while installing by address is off; also a code while a data deletion request for the user at your origin is open (see [Deleting the user's data](#deleting-the-users-data)) |
   | 400 | `invalid_request` | a required field is missing, or the body is not a form |
   | 400 | `invalid_target` | a `resource` other than the server's own was sent |
   | 400 | `unsupported_grant_type` | `grant_type` is neither `authorization_code` nor `refresh_token` |
@@ -429,8 +434,8 @@ grant_type=authorization_code&code=…&redirect_uri=<your origin>&client_id=<ini
 - The answer: `{"access_token", "token_type": "Bearer", "expires_in": 3600, "refresh_token",
   "scope"}`, where `scope` is always `app`. What the token may do is the user's current
   approval of the app's permissions, read on every request, not the scope.
-- A code lives 2 minutes and works once; a failed exchange burns it. Ask for a new one with
-  `authorize()`.
+- A code lives 2 minutes and works once; a failed exchange burns it (except a refusal while
+  a data deletion request is open). Ask for a new one with `authorize()`.
 - Access tokens last 1 hour. Refresh with `grant_type=refresh_token`, `refresh_token`,
   `client_id`: the refresh token rotates, so keep the new one. Sending an old one again
   revokes the connection (only the most recent one, replayed within 60 seconds, is merely
@@ -856,6 +861,142 @@ operator can register apps before turning them on.
   address; at most 50 installed apps per user. The user approves in the same popup, after the
   address step.
 
+## Deleting the user's data
+
+An app that keeps data about its users on its own server lists `dataDeletion` in its
+manifest. When a user leaves the app, Econumo posts a request to that path, and the app
+deletes what it keeps about them. An app without the field gets nothing.
+
+### Who gets a request
+
+An app gets a request only for a user it has **connected**: it exchanged a code for them at
+its current origin, so it knows who they are. Econumo asks for deletion when:
+
+- the user uninstalls the app (Settings > Apps, or Connected apps), unless it was already
+  uninstalled;
+- the user's account is wiped: a deletion scheduled by the user or for inactivity, once its
+  waiting period has passed, or the operator's `user:delete`. Every connected app the user
+  had not uninstalled is asked, apps the user installed by address included.
+
+Nothing is sent:
+
+- to an app the user never connected: an official app the operator installed for them that
+  they never opened, or an install they never approved;
+- when the user can come back to their data: a deletion they can still cancel by signing in,
+  a revoke, a password reset, deactivation, `app:disconnect`, a changed permission list, a
+  permission switched off;
+- for the operator's `app:delete`: the operator runs the app and decides about its data;
+- while the OAuth server is off (the desktop app has none, so it asks no app);
+- to an official app moved to a new address the user has not opened it at; the old address
+  gets nothing either, so moving an app's data along is the operator's job.
+
+The request goes to the app's origin and the `dataDeletion` path of Econumo's stored copy of
+the manifest at the moment of the event, and keeps that address through every retry. After
+changing the path, keep the old one answering for a while.
+
+### The request
+
+```
+POST <origin><dataDeletion>
+Content-Type: application/json
+
+{"econumo": 1, "type": "delete-user-data", "issuer": "https://econumo.example.com",
+ "clientId": "0193…", "token": "<43 characters>"}
+```
+
+- `issuer` is the Econumo origin to confirm at, `clientId` the app's client id there, and
+  `token` the base64url (no padding) of 32 random bytes.
+- The body names no user: the app learns who from the confirmation, so a forged body proves
+  nothing.
+- Econumo waits 30 seconds for an answer, follows no redirect (a 3xx is a failure), and
+  reads at most 64 KB of the answer and discards it.
+- An app installed by address is reached through the same guard as its manifest: a public
+  address only, and `https://` only, unless the operator set `ECONUMO_APPS_ALLOW_HTTP=true`.
+  An official app at the address the operator registered is trusted.
+
+### Confirming
+
+Before deleting anything, confirm the token at the issuer:
+
+```
+POST {issuer}/oauth/app-data-deletion
+Content-Type: application/x-www-form-urlencoded
+
+token=…&client_id=<clientId from the request>
+```
+
+Fields are read from the form body only, never the query string. The route needs no
+credentials: the token is the proof.
+
+| Status | Body | When |
+|---|---|---|
+| 200 | `{"id", "user_id", "origin", "reason", "requested_at"}` | the token is the one of the attempt in flight, for that `client_id` |
+| 400 | `{"error": "invalid_request"}` | an unknown, finished or replaced token, a `client_id` that does not match, or a malformed form (one answer for all) |
+| 404 | `{"error": "invalid_request", "error_description": "not available"}` | the OAuth server is off, as `/oauth/token` |
+| 429 | `{"error": "temporarily_unavailable"}`, with `Retry-After` in seconds | more than 60 refused calls (400) a minute from one address; confirmations that succeed are not counted |
+
+The 200 answer:
+
+```json
+{"id": "0194…", "user_id": "0192…", "origin": "https://checklists.example.com",
+ "reason": "uninstalled", "requested_at": "2026-12-21T10:00:00Z"}
+```
+
+`reason` is `uninstalled` or `user_deleted`; `requested_at` is the time of the event, in
+RFC 3339 UTC. The same `id` comes back on every retry of one request.
+
+Checks on the app's side:
+
+- Confirm only at an issuer you already work with: an app serving one Econumo, its
+  configured issuer, compared exactly; a multi-tenant app, a list of issuers kept apart from
+  its user rows, so deleting an issuer's last user does not make the next retry unknown.
+  Never confirm at an issuer you have never seen: anyone could then make your server post to
+  an address of their choice.
+- `client_id` is the `clientId` of the request. Check it against the client id you know for
+  that issuer when you keep one.
+- `origin` in the answer must equal your own origin exactly; refuse anything else. This stops
+  a relay: an app that receives a genuine token when a user uninstalls it, and forwards the
+  request to another app, gets its own origin back.
+- Call the issuer with no redirects, `https://` only (plain `http://` only on loopback) and a
+  short timeout. A multi-tenant app connects through a guard that refuses private addresses
+  at connection time: DNS can change after the sign-in.
+
+### Deleting
+
+1. Confirm. Then, in one transaction, delete the user's sessions, stored tokens, profile copy
+   and what they own. What the user owns is the app's call; data others share follows the
+   app's rules (a checklist app deletes the lists the user owns, members included, and
+   removes the user from lists they only joined). Background work for the user stops or
+   finds the user gone.
+2. Answer 2xx only after that transaction committed, also when there was nothing to delete.
+   Econumo counts a 2xx as done only when the token was confirmed during that attempt: a
+   2xx without a confirmation is retried, as is any other answer or none within 30 seconds.
+3. A request you refuse (an unknown issuer, a failed confirmation, another origin) gets any
+   non-2xx answer; a 4xx is suggested. Econumo retries it.
+4. The same `id` may arrive again (a retry after a lost answer): deleting twice is not an
+   error.
+
+Every attempt carries a new token, which works only while that attempt is in flight: confirm
+it before you answer, never later. Attempts follow 1 minute, 5 minutes, 30 minutes, 2 hours
+and 6 hours after a failure, then every 12 hours. Econumo gives up after 15 attempts, or 30
+days after the event; the app's old data may then remain, and the user can sign in to the app
+again. While `ECONUMO_APPS` is off nothing is sent, and a request waits for at most those 30
+days. A request is never cancelled: installing the app again does not stop it.
+
+The route must answer without a session or cookie (Econumo sends none) and must not be
+served by a single-page app's catch-all. Never log the token or the user id.
+
+### Signing in again
+
+While a user's request for an origin is open, Econumo does not sign the user in to any app at
+that origin: the shell shows "This app is still deleting your earlier data. Try again in a few
+minutes." with Try again where the frame would be, and the token endpoint refuses a code
+issued earlier with `invalid_grant`. Installing and approving the app again stay allowed. So
+the deletion always finishes before the app can sign the user in again, and everything the
+app holds for the user when it deletes is older than the event. A reachable app is asked
+within seconds of an uninstall; a wiped account's requests go out on the next pass, within
+about 30 seconds.
+
 ## Apps on a home network
 
 `ECONUMO_APPS_ALLOW_HTTP=true` (off by default) lets users install apps by an `http://`
@@ -1066,6 +1207,8 @@ would keep its old code.
 | Preview, install, update by address | 20 per user per window |
 | Installed apps | 50 per user |
 | Requests per connection | `ECONUMO_RATE_LIMIT_APP` per minute (300 by default) |
+| Data deletion request | answer within 30 s; answer read up to 64 KB; no redirects; 15 attempts or 30 days |
+| Data deletion confirmation | 60 refused calls per minute per caller address (successful ones are not counted); form body 64 KB; the token lives while its attempt is in flight |
 
 The rate-limit window is `ECONUMO_RATE_LIMIT_WINDOW`, 15 minutes by default. Over a limit
 the API answers 429.
@@ -1085,10 +1228,11 @@ refused or failed) and, where Econumo knows it, the id of the thing changed. Req
 the limit are counted together, one entry per minute.
 
 Nothing else is kept: no request bodies, amounts, names or other text from the user's data,
-and no addresses or query strings. Calls to `set-app-launcher` and the token exchange are not
-recorded. Sends and clears are recorded as "Notification: sent" and "Notification: removed",
-never with the notification's id, text or path. AI calls are recorded as "AI: asked" and
-"AI: decided", never with the prompt, the questions or the answer.
+and no addresses or query strings. Calls to `set-app-launcher`, the token exchange and data
+deletion requests and their confirmations are not recorded. Sends and clears are recorded as
+"Notification: sent" and "Notification: removed", never with the notification's id, text or
+path. AI calls are recorded as "AI: asked" and "AI: decided", never with the prompt, the
+questions or the answer.
 
 Users see the log under Settings > Profile > Security > Activity, filtered by app if they like. The same log lists the requests of the user's API
 tokens, each named by its label. Changes
@@ -1122,6 +1266,11 @@ its in-memory queue, can lose entries.
 - [ ] Nothing about the user in a cache: the service worker never stores an API answer or
       anything else that depends on who is signed in.
 - [ ] No service worker's scope includes `/.well-known/`, and the reset page is served as is.
+- [ ] With `dataDeletion`: confirm every request before deleting, only at an issuer you
+      already work with (compared exactly), with no redirects; refuse an answer whose
+      `origin` is not exactly yours; delete in one transaction and answer 2xx only after it
+      committed; answer anything refused with a non-2xx; the route works without a session
+      and outside a single-page app's catch-all; never log the token or the user id.
 
 One limit the shell cannot close: if the app navigates its frame to a new document after it
 asked for a code and before the code arrives, the code may be delivered to the new

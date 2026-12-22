@@ -1,7 +1,7 @@
 import { isAxiosError } from 'axios'
 
 export type AppRefusal = 'not_approved' | 'manifest_changed' | 'not_found' | 'not_installed' | 'busy'
-  | 'too_many' | 'disabled' | 'not_for_server' | 'invalid' | 'rate_limited' | 'failed'
+  | 'too_many' | 'disabled' | 'not_for_server' | 'data_deletion_pending' | 'invalid' | 'rate_limited' | 'failed'
 
 export { SessionChangedError } from '@/lib/sessionSnapshot'
 
@@ -14,6 +14,7 @@ const CODED: Record<string, AppRefusal> = {
   'authserver.too_many_apps': 'too_many',
   'authserver.disabled': 'disabled',
   'authserver.app_not_for_server': 'not_for_server',
+  'authserver.app_data_deletion_pending': 'data_deletion_pending',
 }
 
 // Every app refusal is a 400 with translated text, so only the additive

@@ -36,6 +36,7 @@ const APP: AppDto = {
   permissions: ['read'], granted: ['read'], launcherText: '', isGlobal: true, isInstalled: true, isApproved: true,
   approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true, status: true }, hasNotifications: false,
   offline: true, approval: 'appr-1',
+  deletesData: false,
 }
 
 let pending: { resolve: (list: AppDto[]) => void; reject: (e: unknown) => void }[] = []

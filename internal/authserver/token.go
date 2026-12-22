@@ -142,6 +142,26 @@ func (s *Service) exchange(ctx context.Context, req model.TokenRequest) (model.T
 				return errInvalidGrant
 			}
 		}
+		// A code issued before an uninstall of another client at this origin
+		// must not sign the user in while that deletion is open, a
+		// redirect-flow code of an app client included: it reaches the same
+		// app server. The rollback keeps the code, usable once the request ends.
+		var origins []string
+		if code.ApprovalID != nil {
+			origins = append(origins, code.RedirectURI)
+		}
+		if cur.App != nil && !slices.Contains(origins, cur.App.Origin) {
+			origins = append(origins, cur.App.Origin)
+		}
+		for _, o := range origins {
+			pending, err := s.repo.HasOpenDataDeletion(ctx, code.UserID, o)
+			if err != nil {
+				return err
+			}
+			if pending {
+				return errInvalidGrant
+			}
+		}
 		rawRefresh, refreshHash, err := newSecret()
 		if err != nil {
 			return err
@@ -151,6 +171,13 @@ func (s *Service) exchange(ctx context.Context, req model.TokenRequest) (model.T
 		if err := s.repo.InsertGrant(ctx, g); err != nil {
 			grantInsertFailed = true
 			return err
+		}
+		if code.ApprovalID != nil {
+			// approvalCurrent checked that the code's origin is the approved
+			// one and the app's current one.
+			if err := s.repo.SetConnectedOrigin(ctx, code.UserID, c.ID, code.RedirectURI); err != nil {
+				return err
+			}
 		}
 		// The generation captured at approval, not the current one: a reclaim
 		// that landed since then must make this write nothing.

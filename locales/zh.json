@@ -1485,6 +1485,7 @@
         "what": "这将删除您的账户及其交易，以及您的预算、分类、收款人、标签和设置。",
         "shared_access": "与您共享的人将无法再访问您与其共享的账户和预算。",
         "shared_kept": "他们会保留自己的数据。您在他们账户中录入的交易会保留，与您账户之间的转账会变为保留描述的调整记录。",
+        "apps": "您连接的应用会被要求删除其保存的关于您的数据。",
         "cancel": "在数据删除前重新登录即可取消删除。"
       },
       "sharing": {
@@ -3309,7 +3310,8 @@
       "manifest_invalid": "此地址未提供有效的 Econumo 应用。",
       "manifest_changed": "自您查看后，此应用已更改。请重新查看。",
       "too_many_apps": "已安装的应用数量已达上限。请卸载一个后再添加。",
-      "app_busy": "此应用正在更新。请稍后重试。"
+      "app_busy": "此应用正在更新。请稍后重试。",
+      "app_data_deletion_pending": "此应用仍在删除您之前的数据。请几分钟后重试。"
     },
     "oauth": {
       "provider_not_configured": "登录提供方未配置",
@@ -3657,6 +3659,7 @@
       "access": "访问权限",
       "uninstall": "卸载",
       "uninstallConfirm": "{name} 将失去对您 Econumo 数据的访问权限，并从菜单中移除。",
+      "uninstallDeletesData": "{name} 也会被要求删除其保存的关于您的数据。",
       "checkUpdates": "检查更新",
       "updated": "已检查更新。",
       "reset": "重置应用",

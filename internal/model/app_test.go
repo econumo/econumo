@@ -1,6 +1,7 @@
 package model
 
 import (
+	"encoding/json"
 	"errors"
 	"slices"
 	"strconv"
@@ -490,5 +491,32 @@ func TestParseAppManifest_PageNotUnderWellKnown(t *testing.T) {
 	}
 	if _, err := ParseAppManifest([]byte(manifestWith("logo", `"/.well-known/logo.svg"`))); err != nil {
 		t.Errorf("a logo under /.well-known/ is refused: %v", err)
+	}
+}
+
+func TestParseAppManifest_DataDeletion(t *testing.T) {
+	for _, p := range []string{"/econumo/delete", "/.well-known/econumo-delete"} {
+		m, err := ParseAppManifest([]byte(manifestWith("dataDeletion", strconv.Quote(p))))
+		if err != nil || m.DataDeletion != p {
+			t.Errorf("dataDeletion %q: got %q err %v", p, m.DataDeletion, err)
+			continue
+		}
+		raw, err := json.Marshal(m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var back AppManifest
+		if err := json.Unmarshal(raw, &back); err != nil || back.DataDeletion != p {
+			t.Errorf("dataDeletion %q lost on re-marshal: %s", p, raw)
+		}
+	}
+	for _, p := range []string{"econumo", "//x", "/a?b", "/a#b", "/../x"} {
+		if _, err := ParseAppManifest([]byte(manifestWith("dataDeletion", strconv.Quote(p)))); !errors.Is(err, ErrAppManifestInvalid) {
+			t.Errorf("dataDeletion %q: err = %v, want ErrAppManifestInvalid", p, err)
+		}
+	}
+	m, err := ParseAppManifest([]byte(manifestWith("dataDeletion", "")))
+	if err != nil || m.DataDeletion != "" {
+		t.Errorf("absent: got %q err %v", m.DataDeletion, err)
 	}
 }

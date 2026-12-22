@@ -21,7 +21,7 @@ vi.mock('@/features/user/queries', async (importOriginal) => ({
 const app: AppDto = {
   id: '0193a1b2-0000-7000-8000-000000000001', name: 'Notes', description: 'Notes next to your money.', logo: '', icon: 'note',
   origin: 'https://notes.example.test', page: '/', website: '', permissions: ['read'], granted: [],
-  launcherText: '', isGlobal: false, isInstalled: true, isApproved: false, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true, status: true }, hasNotifications: false, offline: false, approval: '',
+  launcherText: '', isGlobal: false, isInstalled: true, isApproved: false, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true, status: true }, hasNotifications: false, offline: false, deletesData: false, approval: '',
 }
 
 function refusal(status: number, data: Record<string, unknown>) {

@@ -1485,6 +1485,7 @@
         "what": "Esto elimina tus cuentas con sus transacciones, tus presupuestos, categorías, beneficiarios, etiquetas y ajustes.",
         "shared_access": "Las personas con las que compartes pierden el acceso a las cuentas y los presupuestos que compartiste con ellas.",
         "shared_kept": "Conservan sus propios datos. Las transacciones que introdujiste en sus cuentas se mantienen, y las transferencias con tus cuentas pasan a ser correcciones que conservan la descripción.",
+        "apps": "Se pide a las aplicaciones que conectaste que eliminen los datos que guardan sobre ti.",
         "cancel": "Si vuelves a iniciar sesión antes de que se eliminen tus datos, la eliminación se cancela."
       },
       "sharing": {
@@ -3309,7 +3310,8 @@
       "manifest_invalid": "Esta dirección no ofrece una aplicación de Econumo válida.",
       "manifest_changed": "La aplicación ha cambiado desde que la revisaste. Revísala de nuevo.",
       "too_many_apps": "Has alcanzado el límite de aplicaciones instaladas. Desinstala una para añadir otra.",
-      "app_busy": "Esta aplicación se está actualizando. Inténtalo de nuevo en un momento."
+      "app_busy": "Esta aplicación se está actualizando. Inténtalo de nuevo en un momento.",
+      "app_data_deletion_pending": "Esta aplicación todavía está eliminando tus datos anteriores. Inténtalo de nuevo en unos minutos."
     },
     "oauth": {
       "provider_not_configured": "El proveedor de inicio de sesión no está configurado",
@@ -3657,6 +3659,7 @@
       "access": "Acceso",
       "uninstall": "Desinstalar",
       "uninstallConfirm": "{name} perderá el acceso a tus datos de Econumo y desaparecerá del menú.",
+      "uninstallDeletesData": "También se pedirá a {name} que elimine los datos que guarda sobre ti.",
       "checkUpdates": "Buscar actualizaciones",
       "updated": "Actualizaciones comprobadas.",
       "reset": "Restablecer aplicación",

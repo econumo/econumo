@@ -34,4 +34,6 @@ export interface ConnectedAppDto {
   lastUsedAt: string
   clientId: Id
   isEmbeddable: boolean
+  // Uninstalling asks the app to delete the user's data.
+  deletesData: boolean
 }

@@ -48,7 +48,7 @@ vi.mock('@/components/SortableList', async (importOriginal) => ({
 function makeApp(id: string, over: Partial<AppDto> = {}): AppDto {
   return {
     id, name: `App ${id}`, description: `About ${id}`, logo: '', icon: 'apps', origin: `https://${id}.test`, page: '/', 
-    website: '', permissions: ['read'], granted: ['read'], launcherText: '', isGlobal: false, isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true, status: true }, hasNotifications: false, offline: false, approval: 'appr-1', ...over,
+    website: '', permissions: ['read'], granted: ['read'], launcherText: '', isGlobal: false, isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true, status: true }, hasNotifications: false, offline: false, deletesData: false, approval: 'appr-1', ...over,
   }
 }
 
@@ -399,6 +399,23 @@ describe('the row menu', () => {
     expect(uninstallApp).toHaveBeenCalledWith(id)
     expect(lastRouter.state.location.pathname).toBe('/settings/apps')
     expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_UNINSTALL, props)
+  })
+
+  it('the confirmation says an app that deletes data is asked to delete it', async () => {
+    vi.mocked(getAppList).mockResolvedValue([a, b, { ...c, deletesData: true }, offer])
+    renderPage()
+    await openMenu('App c')
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Uninstall' }))
+    const confirm = await screen.findByRole('dialog')
+    expect(within(confirm).getByText('App c will lose access to your Econumo data and leave the menu. App c will also be asked to delete the data it keeps about you.')).toBeInTheDocument()
+  })
+
+  it('the confirmation of an app that does not delete data does not mention deletion', async () => {
+    renderPage()
+    await openMenu('App c')
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Uninstall' }))
+    const confirm = await screen.findByRole('dialog')
+    expect(within(confirm).queryByText(/asked to delete/)).toBeNull()
   })
 
   it('the confirmation cannot uninstall while offline', async () => {

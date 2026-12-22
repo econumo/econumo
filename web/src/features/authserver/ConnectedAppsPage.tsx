@@ -17,6 +17,7 @@ import { formatDate } from '@/lib/datetime'
 import { parseUtcDateTime, relativeTime } from '@/features/settings/securityFormat'
 import { SettingsShell } from '@/features/settings/SettingsShell'
 import { useAppList, useAppUninstall } from '@/features/apps/queries'
+import { uninstallQuestion } from '@/features/apps/appFields'
 import { groupConnectedApps, type ConnectedEntry } from './groupConnectedApps'
 import { useConnectedApps, useRevokeConnectedApp } from './queries'
 
@@ -178,7 +179,7 @@ function ServerConnectedAppsPage() {
           }
           setConfirmUninstall(null)
         }}
-        question={t('apps.app.uninstallConfirm', { name: confirmUninstall?.clientName ?? '' })}
+        question={uninstallQuestion(t, confirmUninstall?.clientName ?? '', confirmUninstall?.grants.some((g) => g.deletesData) === true)}
         title={t('apps.app.uninstall')}
         confirmLabel={t('apps.app.uninstall')}
         cancelLabel={t('common.button.cancel.label')}

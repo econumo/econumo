@@ -198,7 +198,7 @@ SELECT c.id, c.name, c.redirect_uris, c.secret_hash, c.created_at, c.last_used_a
        i.approved_at AS install_approved_at, i.launcher_text AS install_launcher_text,
        i.created_at AS install_created_at, i.updated_at AS install_updated_at,
        i.notify_send AS install_notify_send, i.notify_dot AS install_notify_dot, i.notify_status AS install_notify_status, i.notify_send_since AS install_notify_send_since,
-       i.approved_by_operator AS install_approved_by_operator
+       i.approved_by_operator AS install_approved_by_operator, i.connected_origin AS install_connected_origin
 FROM oauth_clients c
 LEFT JOIN oauth_apps a ON a.client_id = c.id
 LEFT JOIN oauth_app_installs i ON i.client_id = c.id AND i.user_id = ?
@@ -214,7 +214,7 @@ SELECT c.id, c.name, c.redirect_uris, c.secret_hash, c.created_at, c.last_used_a
        i.approved_at AS install_approved_at, i.launcher_text AS install_launcher_text,
        i.created_at AS install_created_at, i.updated_at AS install_updated_at,
        i.notify_send AS install_notify_send, i.notify_dot AS install_notify_dot, i.notify_status AS install_notify_status, i.notify_send_since AS install_notify_send_since,
-       i.approved_by_operator AS install_approved_by_operator
+       i.approved_by_operator AS install_approved_by_operator, i.connected_origin AS install_connected_origin
 FROM oauth_clients c
 LEFT JOIN oauth_apps a ON a.client_id = c.id
 LEFT JOIN oauth_app_installs i ON i.client_id = c.id AND i.user_id = ?
@@ -252,8 +252,13 @@ WHERE g.id = ?;
 
 -- name: GetOAuthAppInstall :one
 SELECT user_id, client_id, state, approved_origin, approval_id, approved_at, launcher_text, created_at, updated_at, notify_send, notify_dot, notify_send_since,
-       approved_by_operator, requested_permissions, granted_permissions, notify_status
+       approved_by_operator, requested_permissions, granted_permissions, notify_status, connected_origin
 FROM oauth_app_installs WHERE user_id = ? AND client_id = ?;
+
+-- name: ListUserOAuthAppInstalls :many
+SELECT user_id, client_id, state, approved_origin, approval_id, approved_at, launcher_text, created_at, updated_at, notify_send, notify_dot, notify_send_since,
+       approved_by_operator, requested_permissions, granted_permissions, notify_status, connected_origin
+FROM oauth_app_installs WHERE user_id = ? ORDER BY client_id;
 
 -- name: UpsertApprovedOAuthAppInstall :exec
 -- Re-approving under the same approval id keeps the app's launcher text and
@@ -411,3 +416,50 @@ DELETE FROM oauth_authorization_codes WHERE user_id = ?;
 
 -- name: ListOAuthClientIDsByOwner :many
 SELECT id FROM oauth_clients WHERE owner_user_id = ? ORDER BY id;
+
+-- name: SetOAuthAppInstallConnectedOrigin :exec
+UPDATE oauth_app_installs SET connected_origin = ? WHERE user_id = ? AND client_id = ?;
+
+-- name: InsertOAuthAppDataDeletion :exec
+INSERT INTO oauth_app_data_deletions (id, client_id, user_id, issuer, origin, url, reason, token_hash, confirmed, attempts, next_attempt_at, claimed_until, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- name: HasOpenOAuthAppDataDeletion :one
+SELECT COUNT(*) FROM oauth_app_data_deletions WHERE user_id = ? AND origin = ?;
+
+-- name: ClaimOAuthAppDataDeletion :one
+-- The token hash is the lease: every later write is conditioned on it, so a
+-- worker whose lease expired cannot touch the attempt that replaced it.
+-- Fewest attempts first: an app that keeps failing cannot hold back the
+-- first attempt of anyone else's request.
+UPDATE oauth_app_data_deletions
+SET token_hash = sqlc.arg(token_hash), confirmed = false, attempts = attempts + 1, claimed_until = sqlc.arg(lease_until)
+WHERE id = (
+    SELECT d.id FROM oauth_app_data_deletions d
+    WHERE d.next_attempt_at <= sqlc.arg(now) AND d.claimed_until <= sqlc.arg(now) AND d.attempts < sqlc.arg(max_attempts)
+    ORDER BY d.attempts, d.next_attempt_at, d.id
+    LIMIT 1)
+  AND claimed_until <= sqlc.arg(now)
+RETURNING id, client_id, user_id, issuer, origin, url, reason, token_hash, confirmed, attempts, next_attempt_at, claimed_until, created_at;
+
+-- name: ConfirmOAuthAppDataDeletion :one
+UPDATE oauth_app_data_deletions SET confirmed = true
+WHERE token_hash = ? AND token_hash <> '' AND client_id = ? AND claimed_until > ?
+RETURNING id, client_id, user_id, issuer, origin, url, reason, token_hash, confirmed, attempts, next_attempt_at, claimed_until, created_at;
+
+-- name: FinishOAuthAppDataDeletion :execrows
+DELETE FROM oauth_app_data_deletions WHERE id = ? AND token_hash = ? AND token_hash <> '' AND confirmed = true;
+
+-- name: RescheduleOAuthAppDataDeletion :execrows
+UPDATE oauth_app_data_deletions SET token_hash = '', confirmed = false, claimed_until = ?, next_attempt_at = ?
+WHERE id = ? AND token_hash = ? AND token_hash <> '';
+
+-- name: GiveUpOAuthAppDataDeletion :execrows
+DELETE FROM oauth_app_data_deletions WHERE id = ? AND token_hash = ? AND token_hash <> '';
+
+-- name: PurgeOAuthAppDataDeletions :execrows
+-- Also a row whose last attempt crashed: exhausted, its lease expired.
+DELETE FROM oauth_app_data_deletions
+WHERE created_at < sqlc.arg(older_than)
+   OR (attempts >= sqlc.arg(max_attempts) AND claimed_until <= sqlc.arg(now))
+   OR (CAST(sqlc.arg(issuer) AS TEXT) <> '' AND issuer <> CAST(sqlc.arg(issuer) AS TEXT));

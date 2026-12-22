@@ -20,6 +20,11 @@ type Querier interface {
 	ClaimNotificationDelivery(ctx context.Context, arg ClaimNotificationDeliveryParams) (int64, error)
 	// Conditional, so of two processes polling in the same cycle exactly one fetches.
 	ClaimOAuthAppCheck(ctx context.Context, arg ClaimOAuthAppCheckParams) (int64, error)
+	// The token hash is the lease: every later write is conditioned on it, so a
+	// worker whose lease expired cannot touch the attempt that replaced it.
+	// Fewest attempts first: an app that keeps failing cannot hold back the
+	// first attempt of anyone else's request.
+	ClaimOAuthAppDataDeletion(ctx context.Context, arg ClaimOAuthAppDataDeletionParams) (OauthAppDataDeletion, error)
 	ClaimOAuthClient(ctx context.Context, arg ClaimOAuthClientParams) (int64, error)
 	ClearExpiredNotificationFacts(ctx context.Context, arg ClearExpiredNotificationFactsParams) error
 	ClearIdentityRefreshToken(ctx context.Context, id string) error
@@ -42,6 +47,7 @@ type Querier interface {
 	ClearOAuthAppPreinstall(ctx context.Context, clientID string) (int64, error)
 	ClearOAuthClientAppOrigin(ctx context.Context, id string) (int64, error)
 	ClearUserOptionIfValue(ctx context.Context, arg ClearUserOptionIfValueParams) (int64, error)
+	ConfirmOAuthAppDataDeletion(ctx context.Context, arg ConfirmOAuthAppDataDeletionParams) (OauthAppDataDeletion, error)
 	// The first confirmation stands: a repeated confirm never extends the window.
 	ConfirmUserDeletionRequest(ctx context.Context, arg ConfirmUserDeletionRequestParams) (int64, error)
 	ConsumeNotificationToken(ctx context.Context, arg ConsumeNotificationTokenParams) (ConsumeNotificationTokenRow, error)
@@ -224,6 +230,7 @@ type Querier interface {
 	FindUserOAuthAppByOrigin(ctx context.Context, arg FindUserOAuthAppByOriginParams) (FindUserOAuthAppByOriginRow, error)
 	// Fenced by claim_id: a delivery re-claimed after an expiry is not touched.
 	FinishNotificationDelivery(ctx context.Context, arg FinishNotificationDeliveryParams) (int64, error)
+	FinishOAuthAppDataDeletion(ctx context.Context, arg FinishOAuthAppDataDeletionParams) (int64, error)
 	// Soft-deleted accounts count too: they would cascade away with the currency.
 	// No row means nobody else uses the currency.
 	FirstForeignOwnerOfCurrency(ctx context.Context, arg FirstForeignOwnerOfCurrencyParams) (string, error)
@@ -499,7 +506,9 @@ type Querier interface {
 	// collapses them against the clock before putting them on the wire).
 	GetUserView(ctx context.Context, id string) (GetUserViewRow, error)
 	GetVisibleOAuthApp(ctx context.Context, arg GetVisibleOAuthAppParams) (GetVisibleOAuthAppRow, error)
+	GiveUpOAuthAppDataDeletion(ctx context.Context, arg GiveUpOAuthAppDataDeletionParams) (int64, error)
 	GlobalCurrencyCodeExists(ctx context.Context, code string) (int64, error)
+	HasOpenOAuthAppDataDeletion(ctx context.Context, arg HasOpenOAuthAppDataDeletionParams) (int64, error)
 	// Whether a rate against the configured base is dated on or after the last
 	// fetch's day: the rate updater trusts its fresh mark only then, so a base
 	// change fetches at once whatever other base's rows share the date.
@@ -582,6 +591,7 @@ type Querier interface {
 	// Same generation fence as InsertAccessTokenIfGeneration, for tokens minted
 	// by the MCP OAuth server; grant_id lets a grant revoke drop them all.
 	InsertOAuthAccessTokenIfGeneration(ctx context.Context, arg InsertOAuthAccessTokenIfGenerationParams) (int64, error)
+	InsertOAuthAppDataDeletion(ctx context.Context, arg InsertOAuthAppDataDeletionParams) error
 	// OAuth authorization server (MCP clients): clients, codes, grants.
 	InsertOAuthClient(ctx context.Context, arg InsertOAuthClientParams) error
 	InsertOAuthCode(ctx context.Context, arg InsertOAuthCodeParams) error
@@ -864,6 +874,7 @@ type Querier interface {
 	ListUserIDsMissingOption(ctx context.Context, name string) ([]string, error)
 	ListUserIDsWithOpenDailyReminders(ctx context.Context) ([]string, error)
 	ListUserIDsWithOpenNotifications(ctx context.Context) ([]string, error)
+	ListUserOAuthAppInstalls(ctx context.Context, userID string) ([]OauthAppInstall, error)
 	ListUsersWithoutOAuthAppInstall(ctx context.Context, clientID string) ([]string, error)
 	ListVisibleOAuthAppRefs(ctx context.Context, ownerUserID *string) ([]ListVisibleOAuthAppRefsRow, error)
 	ListVisibleOAuthApps(ctx context.Context, arg ListVisibleOAuthAppsParams) ([]ListVisibleOAuthAppsRow, error)
@@ -911,6 +922,8 @@ type Querier interface {
 	PurgeExcessUnusedOAuthClients(ctx context.Context, limit int64) (int64, error)
 	PurgeExpiredOAuthCodes(ctx context.Context, arg PurgeExpiredOAuthCodesParams) (int64, error)
 	PurgeIdempotencyKeys(ctx context.Context, createdAt time.Time) error
+	// Also a row whose last attempt crashed: exhausted, its lease expired.
+	PurgeOAuthAppDataDeletions(ctx context.Context, arg PurgeOAuthAppDataDeletionsParams) (int64, error)
 	PurgeUnusedOAuthClients(ctx context.Context, createdAt time.Time) (int64, error)
 	PutNotificationCursor(ctx context.Context, arg PutNotificationCursorParams) error
 	// What a deleted user leaves in other people's accounts (SQLite). See
@@ -975,6 +988,7 @@ type Querier interface {
 	RequireClientOAuthAppConsent(ctx context.Context, arg RequireClientOAuthAppConsentParams) (int64, error)
 	RequireClientUserOAuthAppConsent(ctx context.Context, arg RequireClientUserOAuthAppConsentParams) (int64, error)
 	RequireUserOAuthAppConsent(ctx context.Context, arg RequireUserOAuthAppConsentParams) (int64, error)
+	RescheduleOAuthAppDataDeletion(ctx context.Context, arg RescheduleOAuthAppDataDeletionParams) (int64, error)
 	ResolveDailyReminder(ctx context.Context, arg ResolveDailyReminderParams) (int64, error)
 	RevokeAccessToken(ctx context.Context, arg RevokeAccessTokenParams) error
 	RevokeAccessTokensByGrant(ctx context.Context, arg RevokeAccessTokensByGrantParams) error
@@ -1002,6 +1016,7 @@ type Querier interface {
 	// Changes what an approval grants without a new approval. A since is given
 	// only when notifications are added: every switch goes on, Send bounded by it.
 	SetOAuthAppGrantedPermissions(ctx context.Context, arg SetOAuthAppGrantedPermissionsParams) (int64, error)
+	SetOAuthAppInstallConnectedOrigin(ctx context.Context, arg SetOAuthAppInstallConnectedOriginParams) error
 	SetOAuthAppInstallUninstalled(ctx context.Context, arg SetOAuthAppInstallUninstalledParams) error
 	SetOAuthAppLauncherText(ctx context.Context, arg SetOAuthAppLauncherTextParams) (int64, error)
 	// notify_send_since moves only when Send goes from off to on.

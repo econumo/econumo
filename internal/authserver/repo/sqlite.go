@@ -220,6 +220,10 @@ func (sqliteQuerier) GetOAuthGrantApp(ctx context.Context, db backend.DBTX, gran
 	return sqlitegen.New(db).GetOAuthGrantApp(ctx, grantID)
 }
 
+func (sqliteQuerier) ListUserOAuthAppInstalls(ctx context.Context, db backend.DBTX, userID string) ([]installRow, error) {
+	return sqlitegen.New(db).ListUserOAuthAppInstalls(ctx, userID)
+}
+
 func (sqliteQuerier) GetOAuthAppInstall(ctx context.Context, db backend.DBTX, p installKeyParams) (installRow, error) {
 	return sqlitegen.New(db).GetOAuthAppInstall(ctx, p)
 }
@@ -278,4 +282,40 @@ func (sqliteQuerier) ListUsersWithoutOAuthAppInstall(ctx context.Context, db bac
 
 func (sqliteQuerier) ListPreinstalledOAuthAppClientIDs(ctx context.Context, db backend.DBTX) ([]string, error) {
 	return sqlitegen.New(db).ListPreinstalledOAuthAppClientIDs(ctx)
+}
+
+func (sqliteQuerier) SetOAuthAppInstallConnectedOrigin(ctx context.Context, db backend.DBTX, p connectedOriginParams) error {
+	return sqlitegen.New(db).SetOAuthAppInstallConnectedOrigin(ctx, p)
+}
+
+func (sqliteQuerier) InsertOAuthAppDataDeletion(ctx context.Context, db backend.DBTX, p insertDeletionParams) error {
+	return sqlitegen.New(db).InsertOAuthAppDataDeletion(ctx, p)
+}
+
+func (sqliteQuerier) HasOpenOAuthAppDataDeletion(ctx context.Context, db backend.DBTX, p openDeletionParams) (int64, error) {
+	return sqlitegen.New(db).HasOpenOAuthAppDataDeletion(ctx, p)
+}
+
+func (sqliteQuerier) ClaimOAuthAppDataDeletion(ctx context.Context, db backend.DBTX, p claimDeletionParams) (deletionRow, error) {
+	return sqlitegen.New(db).ClaimOAuthAppDataDeletion(ctx, p)
+}
+
+func (sqliteQuerier) ConfirmOAuthAppDataDeletion(ctx context.Context, db backend.DBTX, p confirmDeletionParams) (deletionRow, error) {
+	return sqlitegen.New(db).ConfirmOAuthAppDataDeletion(ctx, p)
+}
+
+func (sqliteQuerier) FinishOAuthAppDataDeletion(ctx context.Context, db backend.DBTX, p finishDeletionParams) (int64, error) {
+	return sqlitegen.New(db).FinishOAuthAppDataDeletion(ctx, p)
+}
+
+func (sqliteQuerier) RescheduleOAuthAppDataDeletion(ctx context.Context, db backend.DBTX, p rescheduleDelParams) (int64, error) {
+	return sqlitegen.New(db).RescheduleOAuthAppDataDeletion(ctx, p)
+}
+
+func (sqliteQuerier) GiveUpOAuthAppDataDeletion(ctx context.Context, db backend.DBTX, p giveUpDeletionParams) (int64, error) {
+	return sqlitegen.New(db).GiveUpOAuthAppDataDeletion(ctx, p)
+}
+
+func (sqliteQuerier) PurgeOAuthAppDataDeletions(ctx context.Context, db backend.DBTX, p purgeDeletionsParams) (int64, error) {
+	return sqlitegen.New(db).PurgeOAuthAppDataDeletions(ctx, p)
 }

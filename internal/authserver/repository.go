@@ -53,6 +53,12 @@ type Repository interface {
 	GetGrantApp(ctx context.Context, grantID vo.Id, now time.Time) (model.GrantApp, error)
 
 	GetInstall(ctx context.Context, userID, clientID vo.Id) (*model.OAuthAppInstall, error) // errs.NotFound when absent
+	// ListUserInstalls lists every install row of the user, in client id order.
+	ListUserInstalls(ctx context.Context, userID vo.Id) ([]*model.OAuthAppInstall, error)
+	// ListUserInstallOrigins lists the user's install rows with only the
+	// client, state and connected origin read: a row whose permissions no
+	// longer decode still lists.
+	ListUserInstallOrigins(ctx context.Context, userID vo.Id) ([]*model.OAuthAppInstall, error)
 	// UpsertApprovedInstall keeps the launcher text and the notification
 	// switches only when the approval id is unchanged; a new approval turns both
 	// switches on and stores in.NotifySendSince.
@@ -89,6 +95,29 @@ type Repository interface {
 	SetGrantedPermissions(ctx context.Context, userID, clientID, approvalID vo.Id, granted model.PermissionSet, notifySince *time.Time, now time.Time) (int64, error)
 	// ListClientIDsByOwner lists the user apps the user owns, in id order.
 	ListClientIDsByOwner(ctx context.Context, userID vo.Id) ([]vo.Id, error)
+	// SetConnectedOrigin records the origin the app signed the user in at;
+	// nothing else writes or clears it.
+	SetConnectedOrigin(ctx context.Context, userID, clientID vo.Id, origin string) error
+
+	InsertDataDeletion(ctx context.Context, d model.AppDataDeletion) error
+	// HasOpenDataDeletion reports whether a request for the user at origin is stored.
+	HasOpenDataDeletion(ctx context.Context, userID vo.Id, origin string) (bool, error)
+	// ClaimDataDeletion takes the due request with attempts left that has the
+	// fewest attempts, then the earliest due: a new token hash, unconfirmed,
+	// one more attempt, leased until leaseUntil (errs.NotFound when none).
+	// Every later write is conditioned on the hash.
+	ClaimDataDeletion(ctx context.Context, now, leaseUntil time.Time, tokenHash string) (*model.AppDataDeletion, error)
+	// ConfirmDataDeletion confirms the live attempt of tokenHash for clientID
+	// while its lease runs past now (errs.NotFound otherwise).
+	ConfirmDataDeletion(ctx context.Context, tokenHash string, clientID vo.Id, now time.Time) (*model.AppDataDeletion, error)
+	// FinishDataDeletion deletes a confirmed attempt; false for a stale hash or no confirmation.
+	FinishDataDeletion(ctx context.Context, id vo.Id, tokenHash string) (bool, error)
+	// RescheduleDataDeletion ends the attempt (no token, lease ended at now) for a next one at next.
+	RescheduleDataDeletion(ctx context.Context, id vo.Id, tokenHash string, next, now time.Time) (bool, error)
+	GiveUpDataDeletion(ctx context.Context, id vo.Id, tokenHash string) (bool, error)
+	// PurgeDataDeletions deletes requests created before olderThan, exhausted
+	// ones whose lease ended by now and, when issuer is set, other issuers'.
+	PurgeDataDeletions(ctx context.Context, now, olderThan time.Time, issuer string) (int64, error)
 
 	InsertCode(ctx context.Context, c *model.OAuthAuthorizationCode) error
 	ConsumeCode(ctx context.Context, codeHash string) (*model.OAuthAuthorizationCode, error) // DELETE ... RETURNING; errs.NotFound when absent

@@ -1485,6 +1485,7 @@
         "what": "This deletes your accounts with their transactions, your budgets, categories, payees, tags and settings.",
         "shared_access": "People you share with lose access to the accounts and budgets you shared with them.",
         "shared_kept": "They keep their own data. Transactions you entered in their accounts stay, and transfers with your accounts become corrections that keep the description.",
+        "apps": "Apps you connected are asked to delete the data they keep about you.",
         "cancel": "Signing in again before your data is deleted cancels the deletion."
       },
       "sharing": {
@@ -3309,7 +3310,8 @@
       "manifest_invalid": "This address doesn't serve a valid Econumo app.",
       "manifest_changed": "The app changed since you looked at it. Review it again.",
       "too_many_apps": "You have reached the limit of installed apps. Uninstall one to add another.",
-      "app_busy": "This app is being updated. Try again in a moment."
+      "app_busy": "This app is being updated. Try again in a moment.",
+      "app_data_deletion_pending": "This app is still deleting your earlier data. Try again in a few minutes."
     },
     "oauth": {
       "provider_not_configured": "Sign-in provider is not configured",
@@ -3657,6 +3659,7 @@
       "access": "Access",
       "uninstall": "Uninstall",
       "uninstallConfirm": "{name} will lose access to your Econumo data and leave the menu.",
+      "uninstallDeletesData": "{name} will also be asked to delete the data it keeps about you.",
       "checkUpdates": "Check for updates",
       "updated": "Checked for updates.",
       "reset": "Reset app",

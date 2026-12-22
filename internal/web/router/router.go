@@ -14,7 +14,7 @@
 //	                            wrapped in the global chain plus the caller-
 //	                            supplied auth/timezone-fallback handler; nil
 //	                            Deps.MCP leaves it unmounted
-//	/oauth/{register,token}, /.well-known/oauth-*
+//	/oauth/{register,token,app-data-deletion}, /.well-known/oauth-*
 //	                  (*)    -> OAuth authorization server for MCP clients
 //	                            (Deps.OAuthServer; it answers 404 itself while
 //	                            ECONUMO_URL is unset); /oauth/authorize is an
@@ -91,9 +91,9 @@ type Deps struct {
 	// applied by the composition root). Nil = endpoint not mounted.
 	MCP http.Handler
 
-	// OAuthServer serves the public OAuth discovery, registration and token
-	// routes (its own handler sets CORS, so the global CORS middleware is not
-	// applied). Nil = not mounted.
+	// OAuthServer serves the public OAuth discovery, registration, token and
+	// app data deletion confirmation routes (its own handler sets CORS, so the
+	// global CORS middleware is not applied). Nil = not mounted.
 	OAuthServer http.Handler
 
 	// SPA is the filesystem the SPA catch-all serves. In production it is the
@@ -218,6 +218,7 @@ func New(deps Deps) http.Handler {
 			"/.well-known/oauth-authorization-server",
 			"/oauth/register",
 			"/oauth/token",
+			"/oauth/app-data-deletion",
 		} {
 			root.Handle(p, oauth)
 		}

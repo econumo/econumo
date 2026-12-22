@@ -18,7 +18,8 @@ is `internal/test/mcpparity/`.
 `docs/mcp-setup.md`, spec `2026-10-03-mcp-oauth-design.md`):
 
 - Enabled only when `ECONUMO_URL` is an `https://` origin with no path (plain http only on
-  loopback). Otherwise the five public routes answer a JSON 404 and already-issued OAuth
+  loopback). Otherwise the six public routes (the three discovery documents, `/oauth/register`,
+  `/oauth/token`, `/oauth/app-data-deletion`) answer a JSON 404 and already-issued OAuth
   tokens stop being admitted.
 - Dynamic client registration (`POST /oauth/register`), PKCE S256 only, consent at the SPA
   route `/oauth/authorize` (the SPA calls `get-authorization-request` then

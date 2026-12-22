@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next'
 import type { AppDto, AppPermission } from '@/api/dto/apps'
 
 // A list restored from a snapshot an earlier build wrote lacks these fields:
@@ -17,4 +18,9 @@ export function appApproval(app: AppDto): string {
 
 export function appOffline(app: AppDto): boolean {
   return (app as Partial<AppDto>).offline === true
+}
+
+export function uninstallQuestion(t: TFunction, name: string, deletesData: boolean): string {
+  const question = t('apps.app.uninstallConfirm', { name })
+  return deletesData ? `${question} ${t('apps.app.uninstallDeletesData', { name })}` : question
 }

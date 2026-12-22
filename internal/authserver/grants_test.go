@@ -94,8 +94,25 @@ func TestListConnectedApps_ClientIDAndEmbeddable(t *testing.T) {
 	if r, ok := byClient[cid]; !ok || r.IsEmbeddable {
 		t.Fatalf("ordinary client: %+v", byClient)
 	}
-	if r, ok := byClient[notes.String()]; !ok || !r.IsEmbeddable {
+	if r, ok := byClient[notes.String()]; !ok || !r.IsEmbeddable || r.DeletesData {
 		t.Fatalf("embeddable client: %+v", byClient)
+	}
+}
+
+func TestListConnectedApps_DeletesData(t *testing.T) {
+	a := newAppsFixture(t)
+	notes := a.deletingNotes(t)
+	a.approve(t, notes)
+	a.connect(t, notes, notesOrigin)
+	list, err := a.s.ListConnectedApps(ctx, a.user)
+	if err != nil || len(list) != 1 || !list[0].DeletesData {
+		t.Fatalf("%+v %v", list, err)
+	}
+	// An unreadable client leaves the list readable, without the promise.
+	a.db.Exec(t, a.db.Rebind(`UPDATE oauth_apps SET manifest = '{not json' WHERE client_id = ?`), notes.String())
+	list, err = a.s.ListConnectedApps(ctx, a.user)
+	if err != nil || len(list) != 1 || list[0].DeletesData {
+		t.Fatalf("%+v %v", list, err)
 	}
 }
 

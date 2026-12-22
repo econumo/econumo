@@ -65,6 +65,16 @@ type (
 	grantedPermsParams     = sqlitegen.SetOAuthAppGrantedPermissionsParams
 	grantedClientsParams   = sqlitegen.ListGrantedOAuthClientIDsParams
 	purgeCodesParams       = sqlitegen.PurgeExpiredOAuthCodesParams
+	connectedOriginParams  = sqlitegen.SetOAuthAppInstallConnectedOriginParams
+	deletionRow            = sqlitegen.OauthAppDataDeletion
+	insertDeletionParams   = sqlitegen.InsertOAuthAppDataDeletionParams
+	openDeletionParams     = sqlitegen.HasOpenOAuthAppDataDeletionParams
+	claimDeletionParams    = sqlitegen.ClaimOAuthAppDataDeletionParams
+	confirmDeletionParams  = sqlitegen.ConfirmOAuthAppDataDeletionParams
+	finishDeletionParams   = sqlitegen.FinishOAuthAppDataDeletionParams
+	rescheduleDelParams    = sqlitegen.RescheduleOAuthAppDataDeletionParams
+	giveUpDeletionParams   = sqlitegen.GiveUpOAuthAppDataDeletionParams
+	purgeDeletionsParams   = sqlitegen.PurgeOAuthAppDataDeletionsParams
 )
 
 type querier interface {
@@ -98,6 +108,7 @@ type querier interface {
 	GetOAuthGrantApp(ctx context.Context, db backend.DBTX, grantID string) (grantAppRow, error)
 
 	GetOAuthAppInstall(ctx context.Context, db backend.DBTX, p installKeyParams) (installRow, error)
+	ListUserOAuthAppInstalls(ctx context.Context, db backend.DBTX, userID string) ([]installRow, error)
 	UpsertApprovedOAuthAppInstall(ctx context.Context, db backend.DBTX, p upsertApprovedParams) error
 	SetOAuthAppInstallUninstalled(ctx context.Context, db backend.DBTX, p setUninstalledParams) error
 	InsertOperatorOAuthAppInstall(ctx context.Context, db backend.DBTX, p insertOperatorParams) (int64, error)
@@ -113,6 +124,16 @@ type querier interface {
 	SetOAuthAppNotifySwitches(ctx context.Context, db backend.DBTX, p notifySwitchesParams) (int64, error)
 	SetOAuthAppGrantedPermissions(ctx context.Context, db backend.DBTX, p grantedPermsParams) (int64, error)
 	ListOAuthClientIDsByOwner(ctx context.Context, db backend.DBTX, ownerUserID *string) ([]string, error)
+	SetOAuthAppInstallConnectedOrigin(ctx context.Context, db backend.DBTX, p connectedOriginParams) error
+
+	InsertOAuthAppDataDeletion(ctx context.Context, db backend.DBTX, p insertDeletionParams) error
+	HasOpenOAuthAppDataDeletion(ctx context.Context, db backend.DBTX, p openDeletionParams) (int64, error)
+	ClaimOAuthAppDataDeletion(ctx context.Context, db backend.DBTX, p claimDeletionParams) (deletionRow, error)
+	ConfirmOAuthAppDataDeletion(ctx context.Context, db backend.DBTX, p confirmDeletionParams) (deletionRow, error)
+	FinishOAuthAppDataDeletion(ctx context.Context, db backend.DBTX, p finishDeletionParams) (int64, error)
+	RescheduleOAuthAppDataDeletion(ctx context.Context, db backend.DBTX, p rescheduleDelParams) (int64, error)
+	GiveUpOAuthAppDataDeletion(ctx context.Context, db backend.DBTX, p giveUpDeletionParams) (int64, error)
+	PurgeOAuthAppDataDeletions(ctx context.Context, db backend.DBTX, p purgeDeletionsParams) (int64, error)
 
 	InsertOAuthCode(ctx context.Context, db backend.DBTX, p insertCodeParams) error
 	ConsumeOAuthCode(ctx context.Context, db backend.DBTX, codeHash string) (codeRow, error)
@@ -794,6 +815,7 @@ func hydrateVisibleApp(uid string, row visibleAppRow) (model.VisibleApp, error) 
 		}
 		in.NotifySendSince = row.InstallNotifySendSince
 		in.ApprovedByOperator = derefBool(row.InstallApprovedByOperator)
+		in.ConnectedOrigin = row.InstallConnectedOrigin
 		if v.Install, err = hydrateInstall(in); err != nil {
 			return model.VisibleApp{}, err
 		}
@@ -872,6 +894,40 @@ func (r *Repo) GetInstall(ctx context.Context, userID, clientID vo.Id) (*model.O
 		return nil, err
 	}
 	return hydrateInstall(row)
+}
+
+func (r *Repo) ListUserInstalls(ctx context.Context, userID vo.Id) ([]*model.OAuthAppInstall, error) {
+	rows, err := r.q.ListUserOAuthAppInstalls(ctx, r.db(ctx), userID.String())
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*model.OAuthAppInstall, len(rows))
+	for i, row := range rows {
+		if out[i], err = hydrateInstall(row); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+func (r *Repo) ListUserInstallOrigins(ctx context.Context, userID vo.Id) ([]*model.OAuthAppInstall, error) {
+	rows, err := r.q.ListUserOAuthAppInstalls(ctx, r.db(ctx), userID.String())
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*model.OAuthAppInstall, 0, len(rows))
+	for _, row := range rows {
+		clientID, err := vo.ParseId(row.ClientID)
+		if err != nil {
+			return nil, err
+		}
+		in := &model.OAuthAppInstall{UserID: userID, ClientID: clientID, State: row.State}
+		if row.ConnectedOrigin != nil {
+			in.ConnectedOrigin = *row.ConnectedOrigin
+		}
+		out = append(out, in)
+	}
+	return out, nil
 }
 
 func (r *Repo) UpsertApprovedInstall(ctx context.Context, in *model.OAuthAppInstall) error {
@@ -1003,6 +1059,9 @@ func hydrateInstall(row installRow) (*model.OAuthAppInstall, error) {
 		ApprovedAt: row.ApprovedAt, LauncherText: row.LauncherText, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 		NotifySend: row.NotifySend, NotifyDot: row.NotifyDot, NotifyStatus: row.NotifyStatus, NotifySendSince: row.NotifySendSince,
 		ApprovedByOperator: row.ApprovedByOperator}
+	if row.ConnectedOrigin != nil {
+		in.ConnectedOrigin = *row.ConnectedOrigin
+	}
 	requested, err := parsePermissionSet(row.RequestedPermissions)
 	if err != nil {
 		return nil, err
@@ -1014,4 +1073,90 @@ func hydrateInstall(row installRow) (*model.OAuthAppInstall, error) {
 		in.Approved = &model.AppPermissions{Origin: *row.ApprovedOrigin, Requested: requested}
 	}
 	return in, nil
+}
+
+// SetConnectedOrigin records the origin the app signed the user in at.
+func (r *Repo) SetConnectedOrigin(ctx context.Context, userID, clientID vo.Id, origin string) error {
+	return r.q.SetOAuthAppInstallConnectedOrigin(ctx, r.db(ctx), connectedOriginParams{
+		ConnectedOrigin: &origin, UserID: userID.String(), ClientID: clientID.String(),
+	})
+}
+
+func (r *Repo) InsertDataDeletion(ctx context.Context, d model.AppDataDeletion) error {
+	return r.q.InsertOAuthAppDataDeletion(ctx, r.db(ctx), insertDeletionParams{
+		ID: d.ID.String(), ClientID: d.ClientID.String(), UserID: d.UserID.String(), Issuer: d.Issuer, Origin: d.Origin,
+		Url: d.URL, Reason: d.Reason, TokenHash: d.TokenHash, Confirmed: d.Confirmed, Attempts: int64(d.Attempts),
+		NextAttemptAt: d.NextAttemptAt, ClaimedUntil: d.ClaimedUntil, CreatedAt: d.CreatedAt,
+	})
+}
+
+func (r *Repo) HasOpenDataDeletion(ctx context.Context, userID vo.Id, origin string) (bool, error) {
+	n, err := r.q.HasOpenOAuthAppDataDeletion(ctx, r.db(ctx), openDeletionParams{UserID: userID.String(), Origin: origin})
+	return n > 0, err
+}
+
+// ClaimDataDeletion takes the due request with attempts left that has the
+// fewest attempts, then the earliest due, making tokenHash its lease until
+// leaseUntil (errs.NotFound when none).
+func (r *Repo) ClaimDataDeletion(ctx context.Context, now, leaseUntil time.Time, tokenHash string) (*model.AppDataDeletion, error) {
+	row, err := r.q.ClaimOAuthAppDataDeletion(ctx, r.db(ctx), claimDeletionParams{
+		TokenHash: tokenHash, LeaseUntil: leaseUntil, Now: now, MaxAttempts: model.AppDataDeletionMaxAttempts,
+	})
+	return hydrateDeletion(row, err)
+}
+
+// ConfirmDataDeletion marks the live attempt of tokenHash confirmed while its
+// lease runs (errs.NotFound otherwise).
+func (r *Repo) ConfirmDataDeletion(ctx context.Context, tokenHash string, clientID vo.Id, now time.Time) (*model.AppDataDeletion, error) {
+	row, err := r.q.ConfirmOAuthAppDataDeletion(ctx, r.db(ctx), confirmDeletionParams{
+		TokenHash: tokenHash, ClientID: clientID.String(), ClaimedUntil: now,
+	})
+	return hydrateDeletion(row, err)
+}
+
+func (r *Repo) FinishDataDeletion(ctx context.Context, id vo.Id, tokenHash string) (bool, error) {
+	n, err := r.q.FinishOAuthAppDataDeletion(ctx, r.db(ctx), finishDeletionParams{ID: id.String(), TokenHash: tokenHash})
+	return n == 1, err
+}
+
+func (r *Repo) RescheduleDataDeletion(ctx context.Context, id vo.Id, tokenHash string, next, now time.Time) (bool, error) {
+	n, err := r.q.RescheduleOAuthAppDataDeletion(ctx, r.db(ctx), rescheduleDelParams{
+		ClaimedUntil: now, NextAttemptAt: next, ID: id.String(), TokenHash: tokenHash,
+	})
+	return n == 1, err
+}
+
+func (r *Repo) GiveUpDataDeletion(ctx context.Context, id vo.Id, tokenHash string) (bool, error) {
+	n, err := r.q.GiveUpOAuthAppDataDeletion(ctx, r.db(ctx), giveUpDeletionParams{ID: id.String(), TokenHash: tokenHash})
+	return n == 1, err
+}
+
+// PurgeDataDeletions deletes requests created before olderThan, exhausted ones
+// whose lease ended by now and, when issuer is set, those of another issuer.
+func (r *Repo) PurgeDataDeletions(ctx context.Context, now, olderThan time.Time, issuer string) (int64, error) {
+	return r.q.PurgeOAuthAppDataDeletions(ctx, r.db(ctx), purgeDeletionsParams{
+		OlderThan: olderThan, MaxAttempts: model.AppDataDeletionMaxAttempts, Now: now, Issuer: issuer,
+	})
+}
+
+func hydrateDeletion(row deletionRow, err error) (*model.AppDataDeletion, error) {
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, errs.NewNotFound("App data deletion not found")
+		}
+		return nil, err
+	}
+	d := &model.AppDataDeletion{Issuer: row.Issuer, Origin: row.Origin, URL: row.Url, Reason: row.Reason,
+		TokenHash: row.TokenHash, Confirmed: row.Confirmed, Attempts: int(row.Attempts),
+		NextAttemptAt: row.NextAttemptAt, ClaimedUntil: row.ClaimedUntil, CreatedAt: row.CreatedAt}
+	if d.ID, err = vo.ParseId(row.ID); err != nil {
+		return nil, err
+	}
+	if d.ClientID, err = vo.ParseId(row.ClientID); err != nil {
+		return nil, err
+	}
+	if d.UserID, err = vo.ParseId(row.UserID); err != nil {
+		return nil, err
+	}
+	return d, nil
 }

@@ -1485,6 +1485,7 @@
         "what": "Cela supprime vos comptes avec leurs transactions, vos budgets, catégories, bénéficiaires, tags et paramètres.",
         "shared_access": "Les personnes avec qui vous partagez perdent l’accès aux comptes et budgets que vous avez partagés avec elles.",
         "shared_kept": "Elles conservent leurs propres données. Les transactions que vous avez saisies dans leurs comptes restent, et les virements avec vos comptes deviennent des corrections qui gardent la description.",
+        "apps": "Les applications que vous avez connectées sont invitées à supprimer les données qu'elles conservent sur vous.",
         "cancel": "Si vous vous reconnectez avant la suppression de vos données, celle-ci est annulée."
       },
       "sharing": {
@@ -3309,7 +3310,8 @@
       "manifest_invalid": "Cette adresse ne fournit pas d'application Econumo valide.",
       "manifest_changed": "L'application a changé depuis que vous l'avez consultée. Vérifiez-la à nouveau.",
       "too_many_apps": "Vous avez atteint la limite d'applications installées. Désinstallez-en une pour en ajouter une autre.",
-      "app_busy": "Cette application est en cours de mise à jour. Réessayez dans un instant."
+      "app_busy": "Cette application est en cours de mise à jour. Réessayez dans un instant.",
+      "app_data_deletion_pending": "Cette application supprime encore vos données précédentes. Réessayez dans quelques minutes."
     },
     "oauth": {
       "provider_not_configured": "Le fournisseur de connexion n'est pas configuré",
@@ -3657,6 +3659,7 @@
       "access": "Accès",
       "uninstall": "Désinstaller",
       "uninstallConfirm": "{name} perdra l'accès à vos données Econumo et disparaîtra du menu.",
+      "uninstallDeletesData": "Il sera aussi demandé à {name} de supprimer les données qu'elle conserve sur vous.",
       "checkUpdates": "Rechercher des mises à jour",
       "updated": "Mises à jour recherchées.",
       "reset": "Réinitialiser l'application",

@@ -525,6 +525,22 @@ type OauthApp struct {
 	PreinstallGranted   *string
 }
 
+type OauthAppDataDeletion struct {
+	ID            string
+	ClientID      string
+	UserID        string
+	Issuer        string
+	Origin        string
+	Url           string
+	Reason        string
+	TokenHash     string
+	Confirmed     bool
+	Attempts      int64
+	NextAttemptAt time.Time
+	ClaimedUntil  time.Time
+	CreatedAt     time.Time
+}
+
 type OauthAppInstall struct {
 	UserID               string
 	ClientID             string
@@ -542,6 +558,7 @@ type OauthAppInstall struct {
 	RequestedPermissions *string
 	GrantedPermissions   *string
 	NotifyStatus         bool
+	ConnectedOrigin      *string
 }
 
 type OauthAuthorizationCode struct {

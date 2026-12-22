@@ -132,6 +132,7 @@ func (s *Service) appView(c model.OAuthClient, logo *model.AppLogo, in *model.OA
 		Granted: []string{}, IsGlobal: c.IsGlobal, IsInstalled: installed(&c, in),
 		IsApproved:           in.Covers(perms),
 		Offline:              m.Offline,
+		DeletesData:          m.DataDeletion != "",
 		NotificationSettings: model.AppNotificationSettings{Send: true, Dot: true, Status: true},
 		NotForServer:         s.excluded(&c),
 	}
@@ -549,27 +550,40 @@ func (s *Service) UninstallApp(ctx context.Context, userID, tokenID vo.Id, req m
 			return model.AppRemovalResult{}, err
 		}
 		global := c.IsGlobal
+		// Read under the locks before the approval is dropped: the request
+		// is decided on the row as the user left it.
+		var cur *model.OAuthClient
+		var in *model.OAuthAppInstall
+		queued := false
 		inv := invalidation{actor: &userID, before: func(ctx context.Context) error {
 			if err := s.requireLiveSession(ctx, userID, tokenID); err != nil {
 				return err
 			}
-			cur, err := s.ownApp(ctx, userID, id)
+			var err error
+			cur, err = s.ownApp(ctx, userID, id)
 			if err != nil {
 				return err
 			}
 			if cur.IsGlobal != global {
 				return errSkipInvalidation
 			}
-			in, err := s.repo.GetInstall(ctx, userID, id)
-			if err != nil && !isNotFound(err) {
+			in, err = s.repo.GetInstall(ctx, userID, id)
+			if isNotFound(err) {
+				in, err = nil, nil
+			}
+			if err != nil {
 				return err
 			}
 			approval = ""
-			if err == nil && in.ApprovalID != nil {
+			if in != nil && in.ApprovalID != nil {
 				approval = in.ApprovalID.String()
 			}
 			return nil
 		}}
+		queue := func(ctx context.Context) error {
+			queued = s.dataDeletionDue(cur, in)
+			return s.queueDataDeletion(ctx, userID, cur, in, model.AppDataDeletionUninstalled)
+		}
 		if global {
 			inv.scope = &userID
 			inv.after = func(ctx context.Context) error {
@@ -580,10 +594,16 @@ func (s *Service) UninstallApp(ctx context.Context, userID, tokenID vo.Id, req m
 				} else if err != nil {
 					return err
 				}
+				if err := queue(ctx); err != nil {
+					return err
+				}
 				return s.repo.SetInstallUninstalled(ctx, userID, id, s.clock.Now().UTC())
 			}
 		} else {
 			inv.after = func(ctx context.Context) error {
+				if err := queue(ctx); err != nil {
+					return err
+				}
 				if _, err := s.repo.DeleteClient(ctx, id); err != nil {
 					return err
 				}
@@ -600,6 +620,9 @@ func (s *Service) UninstallApp(ctx context.Context, userID, tokenID vo.Id, req m
 		}
 		if err != nil {
 			return model.AppRemovalResult{}, err
+		}
+		if queued {
+			s.WakeDataDeletions()
 		}
 		return model.AppRemovalResult{AppID: id.String(), Approval: approval}, nil
 	}

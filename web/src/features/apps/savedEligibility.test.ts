@@ -87,6 +87,7 @@ function app(over: Partial<AppDto> = {}): AppDto {
     notificationSettings: { send: true, dot: true, status: true },
     hasNotifications: false,
     offline: true,
+    deletesData: false,
     approval: 'ap-1',
     ...over,
   }

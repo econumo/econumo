@@ -692,3 +692,43 @@ func TestAppView_Offline(t *testing.T) {
 		t.Fatalf("view %+v err %v", v, err)
 	}
 }
+
+func TestRefreshApp_DataDeletionChangeKeepsApprovals(t *testing.T) {
+	n := newNotesFixture(t)
+	before := *mustInstall(t, n.s, n.user, n.client).ApprovalID
+	for _, path := range []string{"/econumo/delete", ""} {
+		m := notesManifest("Notes", false, false)
+		m.DataDeletion = path
+		n.f.serve(notesOrigin, m, nil)
+		n.clock.Advance(time.Hour)
+		if changed, err := n.s.RefreshApp(ctx, n.client); err != nil || changed {
+			t.Fatalf("changed %v err %v", changed, err)
+		}
+		if c := n.stored(t); c.App.Manifest.DataDeletion != path {
+			t.Fatalf("stored dataDeletion %q, want %q", c.App.Manifest.DataDeletion, path)
+		}
+		in := mustInstall(t, n.s, n.user, n.client)
+		if !isApproved(t, n.s, n.user, n.client) || in.ApprovalID == nil || !in.ApprovalID.Equal(before) ||
+			isRevoked(t, n.s, n.grant) || !n.hasCode() {
+			t.Fatal("a change of dataDeletion alone dropped an approval, a code or a grant")
+		}
+	}
+}
+
+func TestAppView_DeletesData(t *testing.T) {
+	a := newAppsFixture(t)
+	const origin = "https://deletes.example.test"
+	m := notesManifest("Deletes", false, false)
+	m.DataDeletion = "/econumo/delete"
+	a.f.serve(origin, m, nil)
+	v, err := a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{URL: origin, Permissions: []string{"read"}})
+	if err != nil || !v.DeletesData {
+		t.Fatalf("view %+v err %v", v, err)
+	}
+	const plain = "https://plain.example.test"
+	a.f.serve(plain, notesManifest("Plain", false, false), nil)
+	v, err = a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{URL: plain, Permissions: []string{"read"}})
+	if err != nil || v.DeletesData {
+		t.Fatalf("view %+v err %v", v, err)
+	}
+}

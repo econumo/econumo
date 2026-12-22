@@ -114,13 +114,27 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 	// (or a listener failure) and is awaited before the deferred DB close, so a
 	// shutdown never renews a lease or sends on a closing pool. Desktop mode
 	// runs it too: without an external channel it still keeps the Inbox
-	// low-balance warnings current. The audit event purge and the expired
-	// authorization code purge stop and are awaited the same way.
+	// low-balance warnings current. The audit event purge, the expired
+	// authorization code purge and the app data deletion dispatcher stop and
+	// are awaited the same way.
 	workerCtx, stopWorker := context.WithCancel(ctx)
 	defer stopWorker()
 	notificationsDone := built.Notifications.Start(workerCtx)
 	purgeDone := built.AuditPurge.Start(workerCtx)
 	codePurgeDone := built.CodePurge.Start(workerCtx)
+	// The dispatcher waits for the public listener: an app confirms a request
+	// while it is in flight, and a confirmation refused at boot would cost
+	// the request an attempt.
+	publicListening := make(chan struct{})
+	dataDeletionsDone := make(chan struct{})
+	go func() {
+		defer close(dataDeletionsDone)
+		select {
+		case <-publicListening:
+			<-built.DataDeletions.StartPolling(workerCtx)
+		case <-workerCtx.Done():
+		}
+	}()
 
 	// The audit event writer outlives ctx so requests still finishing during the
 	// shutdown are recorded; it stops after the listeners and drains, bounded,
@@ -174,8 +188,11 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 				return
 			}
 			slog.Info("listening", "addr", s.Addr)
-			if s == publicSrv && opts.OnListening != nil {
-				opts.OnListening(s.Addr)
+			if s == publicSrv {
+				close(publicListening)
+				if opts.OnListening != nil {
+					opts.OnListening(s.Addr)
+				}
 			}
 			if err := s.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 				errCh <- err
@@ -232,6 +249,11 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 	case <-codePurgeDone:
 	case <-shutdownCtx.Done():
 		slog.Warn("oauth code purge did not stop before the shutdown deadline")
+	}
+	select {
+	case <-dataDeletionsDone:
+	case <-shutdownCtx.Done():
+		slog.Warn("app data deletion dispatcher did not stop before the shutdown deadline")
 	}
 	select {
 	case <-recorderDone:

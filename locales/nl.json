@@ -1485,6 +1485,7 @@
         "what": "Hiermee worden uw rekeningen met hun transacties, uw budgetten, categorieën, begunstigden, tags en instellingen verwijderd.",
         "shared_access": "Mensen met wie u deelt, verliezen de toegang tot de rekeningen en budgetten die u met hen hebt gedeeld.",
         "shared_kept": "Zij behouden hun eigen gegevens. Transacties die u op hun rekeningen hebt ingevoerd, blijven staan, en overboekingen met uw rekeningen worden correcties die de omschrijving behouden.",
+        "apps": "Apps die u hebt gekoppeld, worden gevraagd de gegevens te verwijderen die ze over u bewaren.",
         "cancel": "Als u opnieuw inlogt voordat uw gegevens zijn verwijderd, wordt de verwijdering geannuleerd."
       },
       "sharing": {
@@ -3309,7 +3310,8 @@
       "manifest_invalid": "Dit adres biedt geen geldige Econumo-app.",
       "manifest_changed": "De app is gewijzigd sinds u hem hebt bekeken. Bekijk hem opnieuw.",
       "too_many_apps": "U hebt het maximum aantal geïnstalleerde apps bereikt. Verwijder er een om een andere toe te voegen.",
-      "app_busy": "Deze app wordt bijgewerkt. Probeer het zo meteen opnieuw."
+      "app_busy": "Deze app wordt bijgewerkt. Probeer het zo meteen opnieuw.",
+      "app_data_deletion_pending": "Deze app verwijdert uw eerdere gegevens nog. Probeer het over een paar minuten opnieuw."
     },
     "oauth": {
       "provider_not_configured": "De aanmeldprovider is niet geconfigureerd",
@@ -3657,6 +3659,7 @@
       "access": "Toegang",
       "uninstall": "Verwijderen",
       "uninstallConfirm": "{name} verliest de toegang tot uw Econumo-gegevens en verdwijnt uit het menu.",
+      "uninstallDeletesData": "{name} wordt ook gevraagd de gegevens te verwijderen die de app over u bewaart.",
       "checkUpdates": "Controleren op updates",
       "updated": "Gecontroleerd op updates.",
       "reset": "App resetten",
