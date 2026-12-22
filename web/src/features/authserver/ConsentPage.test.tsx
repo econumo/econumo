@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AxiosError } from 'axios'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { http, HttpResponse } from 'msw'
+import i18n from '@/app/i18n'
 import { server } from '@/test/msw'
 import { approveAuthorization, declineAuthorization, getAuthorizationRequest } from '@/api/authserver'
 import type { AuthorizationRequestResultDto } from '@/api/dto/authserver'
@@ -369,6 +370,29 @@ describe('an assistant for one app', () => {
     expect(approveAuthorization).toHaveBeenLastCalledWith(expect.objectContaining({ appApproval: 'appr-2' }))
   })
 
+  it('a refresh lost on the way after a refusal keeps the page and the refusal', async () => {
+    const refusal = 'Open the app in Econumo first, then connect the assistant again.'
+    vi.mocked(getAuthorizationRequest).mockResolvedValueOnce(checklists).mockRejectedValue(new AxiosError('Network Error', 'ERR_NETWORK'))
+    vi.mocked(approveAuthorization).mockRejectedValue(httpError(400, refusal))
+    renderPage()
+    await clickAllow()
+    expect(await screen.findByText(refusal)).toBeInTheDocument()
+    await waitFor(() => expect(getAuthorizationRequest).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(screen.getByRole('button', { name: /deny/i })).toBeEnabled())
+    expect(await screen.findByRole('button', { name: /allow/i })).toBeEnabled()
+    expect(screen.getByText(refusal)).toBeInTheDocument()
+    expect(takePostLoginRedirect()).toBe(`/oauth/authorize${SEARCH}`)
+  })
+
+  it('a refresh that finds the request itself invalid shows that', async () => {
+    vi.mocked(getAuthorizationRequest).mockResolvedValueOnce(checklists).mockRejectedValue(httpError(400, 'Unknown client'))
+    vi.mocked(approveAuthorization).mockRejectedValue(httpError(400, 'Unknown client'))
+    renderPage()
+    await clickAllow()
+    await waitFor(() => expect(screen.queryByRole('button', { name: /allow/i })).not.toBeInTheDocument())
+    expect(screen.getByText('Unknown client')).toBeInTheDocument()
+  })
+
   it('an answer without the app fields, from an older server, is the ordinary consent', async () => {
     const { appName: _n, appId: _i, appPermissions: _p, appApproval: _a, appReady: _r, ...older } = claude
     vi.mocked(getAuthorizationRequest).mockResolvedValue(older as AuthorizationRequestResultDto)
@@ -554,6 +578,20 @@ describe('double-clickjacking guard', () => {
       vi.advanceTimersByTime(2)
     })
     expect(allow).toBeEnabled()
+  })
+
+  it('disarms when the language changes, as every text on the page does', async () => {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+    await renderConsent()
+    const allow = screen.getByRole('button', { name: /allow/i })
+    pointerMove(4)
+    await waitFor(() => expect(allow).toBeEnabled())
+    try {
+      await act(() => i18n.changeLanguage('ru'))
+      expect(allow).toBeDisabled()
+    } finally {
+      await act(() => i18n.changeLanguage('en'))
+    }
   })
 
   it('leaves Deny usable before the guard arms', async () => {

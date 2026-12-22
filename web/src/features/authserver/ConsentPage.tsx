@@ -42,9 +42,9 @@ const secondaryButton = 'h-11 w-full'
 
 // Everything the user decides on: an answer that changes any of it under the
 // cursor disarms Allow until it could be read.
-function consentIdentity(r: AuthorizationRequestResultDto): string {
+function consentIdentity(r: AuthorizationRequestResultDto, language: string): string {
   const app = r.appId ? [r.appId, r.appName, r.appApproval, orderedPermissions(r.appPermissions)] : []
-  return JSON.stringify([r.clientName, r.isGlobal, r.isLoopback, r.redirectHost, r.scope, ...app])
+  return JSON.stringify([r.clientName, r.isGlobal, r.isLoopback, r.redirectHost, r.scope, language, ...app])
 }
 
 interface AllowButtonProps {
@@ -108,7 +108,7 @@ function AppAccess({ request }: { request: AuthorizationRequestResultDto }) {
 }
 
 export function ConsentPage() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const location = useLocation()
   const [search] = useSearchParams()
   const req = useMemo(() => authorizationRequestFromSearch(search), [search])
@@ -123,7 +123,9 @@ export function ConsentPage() {
   const errorStatus = isAxiosError(request.error) ? request.error.response?.status : undefined
   // A 401 means the stored session is stale: the api client is already sending the user to
   // /login, and the remembered URL is what brings them back here afterwards.
-  const unusable = !!request.data?.errorRedirectUrl || (request.isError && errorStatus !== 401)
+  // A refresh that never got an answer says nothing about the request already on screen.
+  const lostRefresh = request.isError && !!request.data && (errorStatus === undefined || errorStatus >= 500)
+  const unusable = !!request.data?.errorRedirectUrl || (request.isError && !lostRefresh && errorStatus !== 401)
 
   // Remembered on mount so even a request that dies on a stale session survives the sign-in;
   // dropped once the request is known to be dead, so a later sign-in does not land on it.
@@ -153,7 +155,7 @@ export function ConsentPage() {
     )
   }
 
-  if (request.isError) {
+  if (!request.data || (request.isError && !lostRefresh)) {
     return (
       <Shell>
         <h1 className="text-lg font-semibold">{t('authserver.consent.invalidTitle')}</h1>
@@ -275,7 +277,7 @@ export function ConsentPage() {
       )}
       {failure && <p className="text-sm text-destructive">{apiErrorMessage(failure)}</p>}
       <div className="flex flex-col gap-3">
-        <AllowButton identity={consentIdentity(result)} disabled={busy || request.isFetching} onClick={allow}>
+        <AllowButton identity={consentIdentity(result, i18n.language)} disabled={busy || request.isFetching} onClick={allow}>
           {t('authserver.consent.allow')}
         </AllowButton>
         <Button variant="secondary" className={secondaryButton} disabled={busy} onClick={() => decline.mutate(req)}>

@@ -6484,7 +6484,8 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       changes to this state. If it is uninstalled, installed and opened again there, Allow
       connects nothing either: the page shows the permissions as they are now and "Checklists
       has changed since you opened this page. Check again what it can use.", Allow is grey for
-      a moment, and pressing it then connects.
+      a moment, and pressing it then connects. Changing the language on the page greys Allow
+      out for a moment too.
 - [ ] Uninstalling the app (or `app:disconnect <id>`) disconnects the assistants connected to it
       at once: their rows leave Connected apps, the next tool call is refused, and installing the
       app again does not bring them back. The assistant's own Econumo connection stays. Changing
