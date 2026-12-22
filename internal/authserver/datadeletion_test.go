@@ -480,6 +480,65 @@ func TestQueue_UnreadableClientDoesNotStopTheWipe(t *testing.T) {
 	}
 }
 
+// A row whose permissions no longer decode must not block the user's
+// deletion: the wipe reads only its client, state and connected origin.
+func TestQueue_UndecodablePermissionsDoNotStopTheWipe(t *testing.T) {
+	a := newAppsFixture(t)
+	notes := a.deletingNotes(t)
+	a.approve(t, notes)
+	a.connect(t, notes, notesOrigin)
+	a.db.Exec(t, a.db.Rebind(`UPDATE oauth_app_installs SET granted_permissions = 'zzz read' WHERE client_id = ?`), notes.String())
+	if _, err := a.s.repo.ListUserInstalls(ctx, a.user); err == nil {
+		t.Fatal("the strict listing decoded a non-canonical permission set")
+	}
+	if err := a.s.tx.WithTx(ctx, func(ctx context.Context) error {
+		return a.s.QueueDataDeletionsForWipe(ctx, a.user)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if rows := deletionRows(t, a); len(rows) != 1 || rows[0].clientID != notes.String() {
+		t.Fatalf("%+v", rows)
+	}
+}
+
+type shareLockSpyRepo struct {
+	Repository
+	locked *[]vo.Id
+}
+
+func (r shareLockSpyRepo) ShareLockClient(ctx context.Context, id vo.Id) error {
+	*r.locked = append(*r.locked, id)
+	return r.Repository.ShareLockClient(ctx, id)
+}
+
+// The user's own apps are locked by DeleteAppsOwnedBy after their grantees'
+// user rows; a client lock taken before that would invert the order.
+func TestQueue_LocksOnlyOtherUsersClients(t *testing.T) {
+	a := newAppsFixture(t)
+	notes := a.deletingNotes(t)
+	a.approve(t, notes)
+	a.connect(t, notes, notesOrigin)
+	a.f.serve(calendarOrigin, deletingCalendar(), appLogo)
+	calendar := a.installCalendar(t, a.user)
+	a.connect(t, calendar, calendarOrigin)
+	if c, err := a.s.repo.GetClient(ctx, calendar); err != nil || c.OwnerUserID == nil || !c.OwnerUserID.Equal(a.user) {
+		t.Fatalf("calendar is not the user's own app: %+v %v", c, err)
+	}
+	var locked []vo.Id
+	a.s.repo = shareLockSpyRepo{Repository: a.s.repo, locked: &locked}
+	if err := a.s.tx.WithTx(ctx, func(ctx context.Context) error {
+		return a.s.QueueDataDeletionsForWipe(ctx, a.user)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(locked) != 1 || locked[0] != notes {
+		t.Fatalf("share-locked %v, want only %s", locked, notes)
+	}
+	if rows := deletionRows(t, a); len(rows) != 2 {
+		t.Fatalf("%+v", rows)
+	}
+}
+
 type countingClientRepo struct {
 	Repository
 	reads *int

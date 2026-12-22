@@ -171,8 +171,9 @@ func (w *UserDataWiper) Erase(ctx context.Context, userID vo.Id) error {
 	steps := []func(context.Context, vo.Id) error{
 		// First: it reads the install rows and the user's own apps, which
 		// DeleteAppsOwnedBy and the user row's cascade remove. It share-locks
-		// each client after the user row (user, client, as every writer), and
-		// its new rows are invisible until the commit.
+		// other users' clients after the user row (user, client, as every
+		// writer), never the user's own apps, which DeleteAppsOwnedBy locks
+		// after their grantees; its new rows are invisible until the commit.
 		w.apps.QueueDataDeletionsForWipe,
 		w.transactions.RewriteForDeletedUser,
 		w.currencies.MoveSharedCustomCurrencies,

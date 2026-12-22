@@ -910,6 +910,26 @@ func (r *Repo) ListUserInstalls(ctx context.Context, userID vo.Id) ([]*model.OAu
 	return out, nil
 }
 
+func (r *Repo) ListUserInstallOrigins(ctx context.Context, userID vo.Id) ([]*model.OAuthAppInstall, error) {
+	rows, err := r.q.ListUserOAuthAppInstalls(ctx, r.db(ctx), userID.String())
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*model.OAuthAppInstall, 0, len(rows))
+	for _, row := range rows {
+		clientID, err := vo.ParseId(row.ClientID)
+		if err != nil {
+			return nil, err
+		}
+		in := &model.OAuthAppInstall{UserID: userID, ClientID: clientID, State: row.State}
+		if row.ConnectedOrigin != nil {
+			in.ConnectedOrigin = *row.ConnectedOrigin
+		}
+		out = append(out, in)
+	}
+	return out, nil
+}
+
 func (r *Repo) UpsertApprovedInstall(ctx context.Context, in *model.OAuthAppInstall) error {
 	if in.Approved == nil || in.ApprovalID == nil {
 		return errors.New("authserverrepo: an approved install needs its permissions and approval id")
