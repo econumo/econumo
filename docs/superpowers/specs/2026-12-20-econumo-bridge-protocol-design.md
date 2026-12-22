@@ -182,15 +182,16 @@ bridge author serves https with a key from a file and checks one header; nothing
    - The access string holds the client id, that secret and the SHA-256 fingerprint of the
      public half of `tls.key`.
 2. Mount the folder into the bridge read-only and start it.
-3. In Econumo: `econumo bridge:add <name> <address> <access string>` (the string may also be
-   read from standard input or a file, to keep it out of shell history). Econumo connects, checks
+3. In Econumo: `econumo bridge:add <name> <address> <access string>` (better: leave
+   the string out and pass it on standard input or as a file, which keeps it out of shell
+   history and the process list; the guide shows that form). Econumo connects, checks
    that the bridge's TLS key matches the fingerprint, calls `/v1/info` with the secret, and
    only then stores the bridge and shows its services. A mismatch, a refused secret or no
    answer is reported in plain words and nothing is saved.
    Nothing is edited afterwards.
 
-- Econumo keeps bridges in a new table (id, name, address, client id, client secret, bridge
-  public key, added at). A running server picks up an added, renamed or removed bridge within
+- Econumo keeps bridges in a new table (id, name, address, client id, client secret, TLS key
+  fingerprint, answer public key, added at). A running server picks up an added, renamed or removed bridge within
   about a minute, with no restart.
 - Commands: `bridge:add`, `bridge:list`, `bridge:rename`, `bridge:remove`. Removing hides the
   bridge's services and keeps the users' data (connections, mappings, history); deleting that
@@ -322,8 +323,10 @@ relays it unread. The construction is fixed in the spec and reviewed.
   checks it on every poll, answer and cancel from the browser; the record lives in memory
   only, because with the client secret a run id would open a live run; a browser names a run, never a
   user or a service. A result is imported only if the connection still exists and belongs to
-  that user, with today's ordering checks of a sync (the credential check and pending fetch
-  number) kept.
+  that user, with today's ordering checks of a sync (the pending fetch number) kept. Today's credential check compares a stored ciphertext that
+  new connections do not have, so it is replaced by a connection epoch: a server-side number
+  raised by every completed `connect`, noted when a run starts and compared under the source
+  lock before an import.
 - Each step is answered once; an identical repeat returns the same result, a different
   second answer is refused. A corrected answer or a resend gets a new step id. Nothing that could send a code is retried automatically, by the
   bridge or by Econumo.
@@ -352,11 +355,14 @@ length-capped (no HTML), in the requested language when the service has it.
     the query, which Econumo's server receives but never logs or stores (request logs carry no
     query strings); this one-time code, useless without the bridge's PKCE value where the bank
     supports PKCE, is the only exception to "never holds a readable credential". The
-    page is static: it hands the callback address to the dialog that opened the tab (checked
-    by origin and window), clears it from the address bar, and sends nothing to analytics.
+    page is static: the bank's page is opened with `noopener`, so it cannot navigate Econumo's
+    window, and the callback page passes the address over a same-origin `BroadcastChannel` to
+    the dialog, which takes it only for its open step (`state` is checked by the bridge). It
+    clears the address bar and sends nothing to analytics.
     The dialog encrypts it like any answer. The bridge owns `state` (single use, bound to the
-    run and step), PKCE and every other check. Without a public URL the step shows one field
-    for the address the user ended on, encrypted the same way;
+    run and step), PKCE and every other check. The dialog always offers a field to paste
+    the address the user ended on as well, encrypted the same way: for an instance without a
+    public URL, or a browser that opened the bank's page elsewhere;
   - a link with instructions next to fields ("Create a token at api.monobank.ua, then paste
     it below").
 - **Image**: a size-capped PNG or JPEG data URL next to fields, for captchas.
@@ -384,7 +390,8 @@ A `completed` fetch returns, per account:
 - holds: `pending: complete | partial | unsupported` and the holds (id, amount, time, payee,
   description). Only a `complete` list may remove holds no longer returned.
 
-Ids never change and are unique per account (transactions) and per connection (accounts); the
+Ids never change and are unique per account (transactions) and per connection (accounts,
+ignoring case, as Econumo matches mappings that way); the
 bridge makes them stable. Each account is imported in its own database transaction, as
 today.
 
@@ -509,7 +516,7 @@ Stated in the user guide.
   `import_pending_transactions`, rules and suggestions work unchanged: they key on
   `source_id`. A new event payload shape (the protocol's row) gets its own parser.
 - `import_sources` gains the revocation number (integer, default 0).
-- A new bridges table: id, name, address, client id, client secret, bridge public key, added
+- A new bridges table: id, name, address, client id, client secret, TLS key fingerprint, answer public key, added
   at. Filled only by `bridge:add`.
 - The pseudonym instance key (random, created on first use) in a one-row table or an existing
   settings table (builder's call).
