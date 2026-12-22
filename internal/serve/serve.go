@@ -122,7 +122,19 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 	notificationsDone := built.Notifications.Start(workerCtx)
 	purgeDone := built.AuditPurge.Start(workerCtx)
 	codePurgeDone := built.CodePurge.Start(workerCtx)
-	dataDeletionsDone := built.DataDeletions.StartPolling(workerCtx)
+	// The dispatcher waits for the public listener: an app confirms a request
+	// while it is in flight, and a confirmation refused at boot would cost
+	// the request an attempt.
+	publicListening := make(chan struct{})
+	dataDeletionsDone := make(chan struct{})
+	go func() {
+		defer close(dataDeletionsDone)
+		select {
+		case <-publicListening:
+			<-built.DataDeletions.StartPolling(workerCtx)
+		case <-workerCtx.Done():
+		}
+	}()
 
 	// The audit event writer outlives ctx so requests still finishing during the
 	// shutdown are recorded; it stops after the listeners and drains, bounded,
@@ -176,8 +188,11 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 				return
 			}
 			slog.Info("listening", "addr", s.Addr)
-			if s == publicSrv && opts.OnListening != nil {
-				opts.OnListening(s.Addr)
+			if s == publicSrv {
+				close(publicListening)
+				if opts.OnListening != nil {
+					opts.OnListening(s.Addr)
+				}
 			}
 			if err := s.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 				errCh <- err
