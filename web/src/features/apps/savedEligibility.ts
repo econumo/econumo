@@ -238,6 +238,7 @@ export function recordAsApp(r: SavedRecord): AppDto {
     notificationSettings: { send: false, dot: false, status: false },
     hasNotifications: false,
     offline: r.offline,
+    deletesData: false,
     approval: r.approval,
   }
 }

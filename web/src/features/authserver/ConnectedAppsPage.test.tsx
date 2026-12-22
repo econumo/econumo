@@ -37,7 +37,7 @@ const embedded = [
 const plannerApp: AppDto = {
   id: 'app1', name: 'Planner', description: '', logo: '', icon: 'apps', origin: 'https://planner.example.test',
   page: '/', website: '', permissions: ['read', 'write', 'import'], granted: ['read', 'write', 'import'], launcherText: '',
-  isGlobal: true, isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true, status: true }, hasNotifications: false, offline: false, approval: 'appr-1',
+  isGlobal: true, isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true, status: true }, hasNotifications: false, offline: false, deletesData: false, approval: 'appr-1',
 }
 
 function renderPage() {

@@ -39,7 +39,7 @@ const app: AppDto = {
   id: ID, name: 'Checklists', description: '', logo: '', icon: 'apps', origin: 'https://app.test', page: '/embed',
   website: '', permissions: ['read', 'write'], granted: ['write', 'read'], launcherText: '', isGlobal: true,
   isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false,
-  notificationSettings: { send: true, dot: true, status: true }, hasNotifications: false, offline: true, approval: 'appr-1',
+  notificationSettings: { send: true, dot: true, status: true }, hasNotifications: false, offline: true, deletesData: false, approval: 'appr-1',
 }
 
 const ok = (data: unknown) => HttpResponse.json({ success: true, message: '', data })

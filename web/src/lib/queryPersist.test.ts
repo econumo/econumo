@@ -1224,6 +1224,7 @@ describe('the kept app list', () => {
     permissions: ['read'], granted: ['read'], launcherText: 'Two open', isGlobal: true, isInstalled: true, isApproved: true,
     approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true, status: true }, hasNotifications: true,
     offline: true, approval: 'appr-1',
+    deletesData: false,
   }
   const added: AppDto = { ...app, id: 'b2', name: 'Meals', origin: 'https://meals.example.test' }
   type Entry = { queryKey: unknown[]; econumoSession?: string; state: { data: AppDto[]; status: string } }

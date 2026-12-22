@@ -48,6 +48,7 @@ const APP: AppDto = {
   permissions: ['read', 'notifications'], granted: ['read'], launcherText: '', isGlobal: true, isInstalled: true, isApproved: true,
   approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true, status: true }, hasNotifications: false,
   offline: true, approval: 'appr-1',
+  deletesData: false,
 }
 const OTHER: AppDto = { ...APP, id: 'b2', name: 'Meals', origin: 'https://meals.example.test' }
 

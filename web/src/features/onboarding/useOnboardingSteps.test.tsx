@@ -370,7 +370,7 @@ describe('the Apps step', () => {
   const app = (id: string, over: Partial<AppDto> = {}): AppDto => ({
     id, name: `App ${id}`, description: '', logo: '', icon: 'apps', origin: `https://${id}.test`, page: '/', website: '',
     permissions: ['read'], granted: [], launcherText: '', isGlobal: true, isInstalled: false, isApproved: false, approvedByOperator: false,
-    notForServer: false, notificationSettings: { send: true, dot: true, status: true }, hasNotifications: false, offline: false, approval: '', ...over,
+    notForServer: false, notificationSettings: { send: true, dot: true, status: true }, hasNotifications: false, offline: false, deletesData: false, approval: '', ...over,
   })
   let listCalls = 0
   const serveApps = (apps: AppDto[] | 'error') => {

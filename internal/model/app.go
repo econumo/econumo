@@ -81,6 +81,9 @@ type AppManifest struct {
 	// Offline: the app keeps its code in the browser and serves the reset
 	// page. Not a permission, so no approval covers it.
 	Offline bool `json:"offline,omitempty"`
+	// DataDeletion is the path Econumo posts to when a user's data must go.
+	// Not a permission either: the request carries no access.
+	DataDeletion string `json:"dataDeletion,omitempty"`
 }
 
 const (
@@ -192,6 +195,10 @@ func (m AppManifest) validate(allowHTTP bool) error {
 	}
 	if m.Logo != "" && !ValidAppPath(m.Logo) {
 		return invalid("logo")
+	}
+	// The URL is built as origin + path, so a query or fragment has no place.
+	if m.DataDeletion != "" && (!ValidAppPath(m.DataDeletion) || strings.ContainsAny(m.DataDeletion, "?#")) {
+		return invalid("dataDeletion")
 	}
 	if m.Website != "" && !validAppWebsite(m.Website, allowHTTP) {
 		return invalid("website")

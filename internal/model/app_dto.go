@@ -352,6 +352,8 @@ type AppView struct {
 	NotForServer bool `json:"notForServer"`
 	// Offline: the app keeps its code in the browser and Econumo can reset it.
 	Offline bool `json:"offline"`
+	// DeletesData: uninstalling asks the app to delete the user's data.
+	DeletesData bool `json:"deletesData"`
 	// Approval is the stored approval's id while IsApproved; "" otherwise.
 	Approval string `json:"approval"`
 }

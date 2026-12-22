@@ -19148,6 +19148,10 @@ const docTemplate = `{
                     "description": "ApprovedByOperator: the approval is the operator's (app:install), not the user's.",
                     "type": "boolean"
                 },
+                "deletesData": {
+                    "description": "DeletesData: uninstalling asks the app to delete the user's data.",
+                    "type": "boolean"
+                },
                 "description": {
                     "type": "string"
                 },
