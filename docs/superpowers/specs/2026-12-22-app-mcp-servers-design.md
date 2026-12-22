@@ -334,3 +334,77 @@ field is dropped and no address is shown.
 - Share gets a server when there is something useful to offer.
 - Apps installed by address, once they have a credential of their own.
 - Client ID Metadata Documents, which the MCP specification now prefers over registration.
+
+## Addendum 2026-12-22: review round 1
+
+Two changes. Where this addendum and the text above differ, the addendum holds.
+
+1. **Any app can have an MCP server**: official apps with or without a secret, and apps a user
+   installed by address. The user adds the address to an assistant by hand and consents to that
+   one app, so the operator's choice of the app adds no protection here.
+2. The section in the app's settings is called **"MCP connector"**.
+
+### Asking about a token without a secret
+
+An app installed by address has one client per user and no secret. Its server receives only a bearer
+token, so it can name neither the user nor its client id before it has asked.
+
+- `POST /oauth/introspect` accepts `token` and `resource` (the app's own MCP address) without client
+  credentials. A missing `resource` is `invalid_request`.
+- Econumo compares `resource` with the address the grant was made for; a mismatch is
+  `{"active": false}`. A server that sends its own configured address therefore refuses a token
+  another app received, also when it forgets to check `aud`. It does not prove who asks: a server
+  that takes the address from the request or the token loses this protection, and the guide says so.
+- A token for an app **with** a secret still needs that secret: without it the answer is 401
+  `invalid_client`. So a stolen token of such an app cannot be looked up by its thief, and a
+  misconfigured server gets an error instead of a verdict.
+- An app without a secret that knows its client id (an official one) may send it; the token must then
+  be for that client too. `resource` is required from it as well. A client that is no app is
+  refused, as before. An app with a secret may leave `resource` out; when sent, it must match.
+- The metadata lists `none` among the introspection authentication methods.
+
+Why no proof of the caller is needed: a token has 32 random bytes, so it cannot be guessed, and
+whoever holds one can already use it at the app. The answer adds the user's id, the assistant's
+client id and the expiry. It opens nothing in Econumo.
+
+Rate limits stay as they are: only failed client authentication is counted. An inactive answer is
+not counted, because all of an app's calls come from one address, and a stranger who sends rubbish
+to the app would use up the budget of its real users. A rubbish token costs one indexed read, as it
+does on `/mcp`.
+
+### Which app a resource names
+
+Resolution now depends on the user: consent, exchange, refresh and introspection all know them.
+Among the apps at that origin whose origin and `mcp` path give exactly the address:
+
+1. the official one; two official ones are ambiguous (`invalid_target`);
+2. otherwise the one this user installed by address.
+
+That is the order the rest of the app uses for an address (`FindUserAppByOrigin`). Another user's app
+is never considered, and the answer for it is the same as for an unknown address. An official app
+registered later at an address users had installed takes over: their assistants' connections to their
+own copy are blocked while it holds the address, and the page asks them to open the official app
+first. They are not ended: should the official app leave, the same user's approval of the same
+address applies again.
+
+The address stays https, or http on loopback, whatever `ECONUMO_APPS_ALLOW_HTTP` says. An app
+installed by address on a plain http LAN address therefore has none.
+
+### Consent
+
+An app installed by address chose its own name, which may be that of an official app. The page shows
+"From notes.example.test" under the title for such an app, as the app's approval screen does.
+`get-authorization-request` gains `appHost`, "" for an official app and for Econumo itself.
+
+### What ends a connection
+
+Nothing new: uninstalling an app installed by address deletes its client, which ends its assistants'
+connections and tokens; so do a changed address or `mcp`, `ECONUMO_APPS_USER_INSTALL` off (blocked
+while it is off) and everything listed above. `app:make-global` keeps the owner's connections: the
+client and the approval stay the same.
+
+### Limits
+
+An address serves one Econumo server. An app that many self-hosted servers install from one public
+address cannot tell which of them issued a token, and must not learn it from the request; such an
+app leaves `mcp` out.
