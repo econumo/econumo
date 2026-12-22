@@ -502,7 +502,8 @@ func (a *assistantRig) wantActive(t *testing.T, step string) {
 	delete(out, "exp")
 	want := map[string]any{"active": true, "scope": "app_mcp", "token_type": "Bearer", "client_id": a.assistant,
 		"sub": a.principal(t, a.session).UserID.String(), "aud": a.address, "iss": rigAppURL}
-	if left := time.Until(time.Unix(int64(exp), 0)); !maps.Equal(out, want) || left < 55*time.Minute || left > time.Hour {
+	// PostgreSQL rounds the stored expiry to the nearest second, so it can lie just past the hour.
+	if left := time.Until(time.Unix(int64(exp), 0)); !maps.Equal(out, want) || left < 55*time.Minute || left > time.Hour+time.Second {
 		t.Fatalf("%s: %v (expires in %v), want %v", step, out, left, want)
 	}
 }
