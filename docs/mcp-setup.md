@@ -86,15 +86,18 @@ and the app's address gives no access to Econumo's tools.
 
 1. Open the app in Econumo at least once.
 2. Open its settings (the gear in the app's header, or Settings → Apps) and copy the address
-   under "AI assistants". An app without that section has no MCP server.
+   under "MCP connector". An app without that section has no MCP server. Apps you installed by
+   address can have one too.
 3. Add the address to the assistant as above, for example
    `claude mcp add --transport http checklists https://checklists.example.com/mcp`, and sign
    in when asked.
 
-The approval page must be headed "Connect an assistant to Checklists" and lists what the app
-may use from Econumo. **If it names Econumo instead ("Connect an app to Econumo", "It will be
-able to read and change your data."), press Deny**: that assistant did not say which app it
-connects to and would get access to all your Econumo data.
+The approval page must be headed "Connect an assistant to Checklists" and lists what the app may
+use from Econumo. For an app you installed by address it also says where the app comes from ("From
+notes.example.com"): such an app chose its own name, so check the address. **If it names Econumo
+instead ("Connect an app to Econumo", "It will be able to read and change your data."), press
+Deny**: that assistant did not say which app it connects to and would get access to all your
+Econumo data.
 
 "Open Checklists in Econumo first, then connect the assistant again." means that you haven't
 opened the app yet, or must approve it again. Open it and start the connection again from the

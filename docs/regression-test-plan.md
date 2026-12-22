@@ -6458,14 +6458,14 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       waiting.") and "Status text" ("A short line the app shows under its name in the
       menu."), each with a switch. The footer is a single Close. There is no Open, Uninstall or Check for
       updates in the popup, no frame of the app and no Activity section.
-- [ ] 📱 AI assistants in the popup: for an approved official app registered with `--confidential`
-      whose manifest has `"mcp": "/mcp"` (Checklists), an "AI assistants" section below
-      Notifications shows the app's address plus `/mcp` in full (a long one wraps, nothing
-      scrolls sideways at 320 px), "Copy address", which puts it on the clipboard and turns into
-      "Address copied" (offline too), and "Add this address to Claude or another AI assistant as
-      an MCP server. It signs in with your Econumo account.". There is no switch. The section is
-      absent for an app without `mcp`, one without a client secret, one installed by address and
-      one not approved yet.
+- [ ] 📱 MCP connector in the popup: for an approved app whose manifest has `"mcp": "/mcp"`
+      (Checklists), an "MCP connector" section below Notifications shows the app's address plus
+      `/mcp` in full (a long one wraps, nothing scrolls sideways at 320 px), "Copy address", which
+      puts it on the clipboard and turns into "Address copied" (offline too), and "Add this
+      address to Claude or another AI assistant as an MCP server. It signs in with your Econumo
+      account.". There is no switch. The section is there for an official app with or without a
+      client secret and for one installed by address, and absent for an app without `mcp`, one
+      installed from a plain `http://` address on the local network and one not approved yet.
 - [ ] 📱 Connecting an assistant to an app: add the copied address to an MCP client. The approval
       page is headed "Connect an assistant to Checklists" and shows the assistant's name, "wants
       to use Checklists as you.", "It can do what Checklists offers to AI assistants, which can
@@ -6486,14 +6486,26 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       has changed since you opened this page. Check again what it can use.", Allow is grey for
       a moment, and pressing it then connects. Changing the language on the page greys Allow
       out for a moment too.
+- [ ] 📱 The same with an app installed by address (`"mcp": "/mcp"` in its manifest, no secret): the
+      approval page shows "From notes.example.test" (the app's host) under "Connect an assistant
+      to …", also while it asks to open the app first; an official app shows no such line. After
+      Allow the assistant's tools work. A second user who installed the same address connects
+      an assistant of their own and reaches only their own data; for a user who did not install
+      it the page shows "This app sent an invalid request", as for an unknown address.
+      Uninstalling the app refuses the assistant's next call. With `ECONUMO_APPS_USER_INSTALL`
+      off the calls are refused too, and work again without a new sign-in once it is back on
+      (within the token's hour).
 - [ ] Uninstalling the app (or `app:disconnect <id>`) disconnects the assistants connected to it
       at once: their rows leave Connected apps, the next tool call is refused, and installing the
       app again does not bring them back. The assistant's own Econumo connection stays. Changing
       or removing `mcp` in the manifest (`app:update <id> --refresh`) disconnects them too, while
       the app itself keeps opening with no approval screen.
 - [ ] A token issued for the app answers 401 "Invalid access token" on Econumo's `/mcp` and on
-      every REST route, and `/oauth/introspect` with another app's credentials answers
-      `{"active":false}` for it.
+      every REST route, and `/oauth/introspect` with another app's credentials, or with another
+      address as `resource`, answers `{"active":false}` for it. With only `token` and the app's own
+      address as `resource` it answers the user for an app without a secret, and 401
+      `invalid_client` for an app with one; without `resource` and credentials it answers 400
+      `invalid_request`.
 - [ ] 📱 Every switch in the popup (Use AI with your data, Allow notifications, Alerts,
       Badge, Status text) saves at once (there is no Save): while one saves they are greyed out; offline and until the apps list has been refreshed it
       is greyed out too; a failed save shows "Couldn't save. Try again." and the switch

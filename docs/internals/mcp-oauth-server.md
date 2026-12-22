@@ -55,18 +55,25 @@ is `internal/test/mcpparity/`.
 
 ## Assistants connected to an app's own MCP server
 
-An official app with a client secret and a manifest `mcp` path is an OAuth resource of its own:
-`appAddress` = `app_origin` + `mcp`, compared as exact text (`internal/authserver/appresource.go`).
+An app with a manifest `mcp` path, official or installed by address, is an OAuth resource of its
+own: `appAddress` = `app_origin` + `mcp`, compared as exact text
+(`internal/authserver/appresource.go`); https, or http on loopback, whatever
+`ECONUMO_APPS_ALLOW_HTTP` says.
 The app side of the protocol is the guide's chapter "An MCP server for AI assistants"
 (`docs/apps.md`).
 
 - `resolveTarget` is the one rule for what `resource` and `scope` ask for, at consent, approval,
-  exchange and refresh. Empty or Econumo's `/mcp`: as above, but `app_mcp` there is
-  `invalid_target` (a client that dropped the `resource` must not get all Econumo data). An
-  app's address: scope `app_mcp`, asked for or left out; other scopes alone are `invalid_scope`.
-  Anything else, two apps at one address, an embeddable client asking, or a repeated `resource`:
-  `invalid_target`. The SPA joins repeated values with a space and `get-authorization-request`
-  does the same, so they name nothing; the token endpoint counts them.
+  exchange and refresh. Empty or Econumo's `/mcp`: as above, but `app_mcp` there is `invalid_target`
+  (a client that dropped the `resource` must not get all Econumo data). An app's address: scope
+  `app_mcp`, asked for or left out; other scopes alone are `invalid_scope`. Anything else, two
+  official apps at one address, an embeddable client asking, or a repeated `resource`:
+  `invalid_target`. The SPA joins repeated values with a space and `get-authorization-request` does
+  the same, so they name nothing; the token endpoint counts them.
+- `appAt` depends on the user: at one address the official app wins, else the one this user
+  installed (each user has their own client). `FindAppsByOrigin` reads only global apps and the
+  user's own, so another user's app gives the answer of an unknown address. An official app
+  registered later at such an address blocks the connections to users' own copies without ending
+  them; `app:make-global` keeps the owner's.
 - `app_mcp` is not in `scopes_supported` (clients of `/mcp` would start asking for it), no
   personal token can carry it, and `AuthWith` admits it nowhere: `user.Service.Authenticate`
   refuses it before any write (no last use, activity or timezone).
@@ -85,11 +92,18 @@ The app side of the protocol is the guide's chapter "An MCP server for AI assist
 - Lock order: the user row, then the client rows in id order, each in its strongest mode from
   the start (`lockClients`): approval locks the assistant exclusively and the app shared,
   exchange and refresh share both.
-- `POST /oauth/introspect` (RFC 7662), for the app's credentials only: every token not good for
-  that app now is a bare `{"active": false}`; a failure to find out is an error, which the app
-  answers as 503. Only refused client authentication is limited (60 a minute per address), and
-  only after the check, since all of an app's calls come from one address. An active answer
-  stamps the last use of token and grant; it does not prolong the grant, only a refresh does.
+- `POST /oauth/introspect` (RFC 7662). An app with a secret must show it, and may add `resource`.
+  One without a secret sends `resource`, its own configured address, and may leave out the client
+  id: installed by address, it has a client per user and can't know which before the answer. A sent
+  `resource` or client id that is not the grant's is inactive. A token for an app with a secret,
+  asked about without it, is 401 `invalid_client`, checked after the resource and before the app's
+  state, so a misconfigured server gets an error and not a verdict. A client that is no app is
+  refused. Without a secret nothing proves who asks, and nothing needs to: whoever holds a token can
+  already use it at the app. Every token not good for that app now is a bare `{"active": false}`; a
+  failure to find out is an error, which the app answers as 503. Only refused client authentication
+  is limited (60 a minute per address), and only after the check, since all of an app's calls come
+  from one address. An active answer stamps the last use of token and grant; it does not prolong the
+  grant, only a refresh does.
 - Ending: uninstall, `app:disconnect`, `app:delete`, a changed permission list or a new approval
   of the app takes the assistants' grants and codes along (`IsFor`, `RevokeClientGrants`,
   `DeleteClientCodes`). A changed or removed `mcp` path ends only those (`dropAssistants`), also

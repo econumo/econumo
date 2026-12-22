@@ -68,7 +68,7 @@ Serve a JSON document at `<origin>/.well-known/econumo.json`:
 | `issuers` | no | the Econumo origins the app works with: 1 to 10 canonical origins (`https://`, plain `http://` only on loopback; no path, wildcard, user info, query or default port; no duplicates), at most 200 bytes each. Leave it out to work with any Econumo. See [Limiting an app to your own Econumo](#limiting-an-app-to-your-own-econumo) |
 | `offline` | no | `true` or `false` (default `false`; `null` reads as left out, any other value makes the manifest invalid). `true` says the app keeps its code in the browser with a service worker and serves the reset page, so Econumo can clear that code. It is not a permission: changing it needs no new approval. See [Keeping the app's code in the browser](#keeping-the-apps-code-in-the-browser) |
 | `dataDeletion` | no | path on the app's origin where Econumo posts a request to delete a user's data; the path rules below, and no `?` or `#`. It may lie under `/.well-known`. It is not a permission: adding, changing or removing it needs no new approval. See [Deleting the user's data](#deleting-the-users-data) |
-| `mcp` | no | path of the app's own MCP server on its origin, for example `/mcp`: only letters, digits, `-`, `.`, `_`, `~` and `/`, at most 200 bytes, not `/` alone, not under `/.well-known`, no `.` or `..` segment, no doubled or trailing slash. It takes effect for official apps with a client secret only. It is not a permission: adding, changing or removing it needs no new approval. See [An MCP server for AI assistants](#an-mcp-server-for-ai-assistants) |
+| `mcp` | no | path of the app's own MCP server on its origin, for example `/mcp`: only letters, digits, `-`, `.`, `_`, `~` and `/`, at most 200 bytes, not `/` alone, not under `/.well-known`, no `.` or `..` segment, no doubled or trailing slash. Any app can have one, official or installed by address. It is not a permission: adding, changing or removing it needs no new approval. See [An MCP server for AI assistants](#an-mcp-server-for-ai-assistants) |
 
 - The document is at most 64 KB. Unknown fields are ignored. Control and format characters
   (bidi overrides, zero-width characters) are removed from names and descriptions.
@@ -1005,7 +1005,7 @@ about 30 seconds.
 An app can run its own MCP server, so that Claude, Codex or another AI assistant works in the
 app for the user ("add milk to the groceries list"). The app names the server's path in its
 manifest (`"mcp": "/mcp"`). Econumo shows the full address in the app's settings popup, under
-"AI assistants", with a copy button. The user adds it to the assistant like any other MCP
+"MCP connector", with a copy button. The user adds it to the assistant like any other MCP
 server and signs in with Econumo, whose OAuth server issues the token. The assistant then
 talks to the app directly:
 
@@ -1019,23 +1019,23 @@ assistant -- MCP, Bearer token --> app /mcp
 
 ### What it takes
 
-- **Official apps only**, registered with `--confidential`: the app proves with its client
-  secret that it may ask about a token. On any other app `mcp` is stored and does nothing.
-  `econumo app:show <id>` prints the address users see.
-- **An app already registered without a secret** can't be given one: `app:rotate-secret` only
-  replaces an existing one. Let open [data deletion requests](#deleting-the-users-data) finish
-  first (they carry the old client id), then remove the registration with
-  `econumo app:delete <old id>`, which sends the app no deletion request, register the app
-  again with `--confidential` and give your server the new client id and secret. Users then
-  install and approve it again; until you delete the old entry they must not uninstall it, as
-  that asks an app with `dataDeletion` to delete their data. For a user who never opens the new
-  registration Econumo sends no deletion request later, so your app has to delete such data itself.
+- **Any app**: an official one, with or without a client secret, and one a user installed by
+  address. What your server sends when it asks about a token depends on which it is, see
+  [Checking a token](#checking-a-token). An app without a secret needs none for this, and no new
+  registration. `econumo app:show <id>` prints the address users see.
 - The address is your origin plus the `mcp` path, `https://` (plain `http://` only on
-  loopback, also with `ECONUMO_APPS_ALLOW_HTTP=true`). Use exactly this text everywhere: it is
+  loopback, also with `ECONUMO_APPS_ALLOW_HTTP=true`, so an app installed from a plain
+  `http://` address on the home network has none). Use exactly this text everywhere: it is
   compared as text, so a trailing slash or another case is another address.
 - **One Econumo per address.** A token does not say which Econumo issued it, and you must not
   send it to the wrong one. Declare `mcp` only when the address serves one Econumo server, and
-  list that server in `issuers`.
+  list that server in `issuers`. An app that many Econumo servers install from one public
+  address can't tell which of them issued a token, and must not learn it from the request:
+  leave `mcp` out.
+- **One official app per address.** With two official apps registered at one address Econumo
+  refuses to connect an assistant to either. An official app also comes before an app installed
+  from the same address: while it is registered, assistants connected to users' own copies are
+  refused, and the approval page asks the user to open the official app.
 - The user can connect an assistant once they approved the app, opened it at its current
   address at least once, and have no data deletion under way there. Until then Econumo's
   approval page asks them to open the app first.
@@ -1074,20 +1074,36 @@ uninstall the app at any moment.
 POST {issuer}/oauth/introspect
 Content-Type: application/x-www-form-urlencoded
 
-token=eco_oat_…&client_id=<your client id>&client_secret=<your secret>
+token=eco_oat_…&resource=https%3A%2F%2Fchecklists.example.com%2Fmcp
 ```
 
-The credentials may also go in an HTTP Basic header, as at the token endpoint. Fields are read
-from the form body only, never the query string.
+What to send besides `token` depends on the app:
+
+| Your app | `resource` | `client_id` | `client_secret` |
+|---|---|---|---|
+| installed by address | required | leave it out: every user has another one | none |
+| official, without a secret | required | optional; the token must then be for that client too | none |
+| official, with a secret (`--confidential`) | optional; when sent, it must match | required | required |
+
+`resource` is your own MCP address, the exact text from your server's **configuration**. Econumo
+answers active only when the token was issued for that address, so a token that another app
+received is refused at yours. Never take the address from the request (its `Host` header, for
+example) or from the token: you would then confirm whatever the caller says. `resource` does not
+prove who is asking, so step 5 below still applies.
+
+The client id and secret may also go in an HTTP Basic header, as at the token endpoint. Fields
+are read from the form body only, never the query string. The token of an app with a secret can't
+be looked up without that secret.
 
 | Status | Body | When |
 |---|---|---|
 | 200 | the owner of the token, below | the token is good for your app now |
-| 200 | `{"active": false}` | anything else about the token, with no reason: unknown, expired, revoked, for another app or an older address, given under an earlier approval; also while your app is off, not for this server or waiting for a data deletion |
-| 400 | `{"error": "invalid_request"}` | the form body is malformed or over 64 KB, or `token` is missing |
-| 401 | `{"error": "invalid_client"}` | a wrong or missing secret, or not an official app with a secret; also credentials in a body of another content type (JSON, for example), which is not read |
+| 200 | `{"active": false}` | anything else about the token, with no reason: unknown, expired, revoked, for another app, another `resource` or an older address, given under an earlier approval; also while your app is off, not for this server or waiting for a data deletion |
+| 400 | `{"error": "invalid_request"}` | the form body is malformed or over 64 KB, or `token` is missing, or `resource` is and you sent no right secret; also a body of another content type (JSON, for example), which is not read |
+| 400 | `{"error": "invalid_target"}` | more than one `resource` |
+| 401 | `{"error": "invalid_client"}` | a wrong secret, an unknown client id or one that is not an app's; also a token for an app with a secret, asked about without that secret |
 | 404 | `{"error": "invalid_request"}` | the OAuth server is off |
-| 429 | `{"error": "temporarily_unavailable"}`, with `Retry-After` in seconds | more than 60 calls a minute with failed credentials (401) from one address; calls with the right secret are never limited |
+| 429 | `{"error": "temporarily_unavailable"}`, with `Retry-After` in seconds | more than 60 calls a minute with failed credentials (401) from one address; no other answer is counted, and a call with good credentials, or with none for an app without a secret, is never limited |
 
 ```json
 {"active": true, "scope": "app_mcp", "token_type": "Bearer", "client_id": "0194…",
@@ -1378,7 +1394,7 @@ would keep its old code.
 | Installed apps | 50 per user |
 | Requests per connection | `ECONUMO_RATE_LIMIT_APP` per minute (300 by default) |
 | Data deletion request | answer within 30 s; answer read up to 64 KB; no redirects; 15 attempts or 30 days |
-| Token introspection | not limited with the right secret; 60 calls with failed credentials per minute per caller address; form body 64 KB |
+| Token introspection | not limited, except 60 calls with failed credentials per minute per caller address; form body 64 KB |
 | Data deletion confirmation | 60 refused calls per minute per caller address (successful ones are not counted); form body 64 KB; the token lives while its attempt is in flight |
 
 The rate-limit window is `ECONUMO_RATE_LIMIT_WINDOW`, 15 minutes by default. Over a limit
@@ -1443,7 +1459,8 @@ its in-memory queue, can lose entries.
       `origin` is not exactly yours; delete in one transaction and answer 2xx only after it
       committed; answer anything refused with a non-2xx; the route works without a session
       and outside a single-page app's catch-all; never log the token or the user id.
-- [ ] With `mcp`: ask Econumo about the token on every request and cache nothing; check `aud`,
+- [ ] With `mcp`: ask Econumo about the token on every request and cache nothing; send your own
+      configured address as `resource` (required without a client secret); check `aud`,
       `iss` and `scope` exactly; answer 401 with the challenge naming `app_mcp`, and 503 when
       Econumo can't be asked; refuse a foreign `Origin` and JSON-RPC batches; never create a
       user, and never store, log or pass on the token; treat stored text as data. The address

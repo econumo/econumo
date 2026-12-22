@@ -94,15 +94,17 @@ unless `ECONUMO_APPS=true` (see Configuration switches below).
   for each install row the app signed in at its current origin (not `uninstalled`, the stored
   manifest has `dataDeletion`), owned apps included; it only reads and inserts, no client
   lock, and the dispatcher's next tick sends it (no wake from inside the transaction).
-- An app's own MCP server (manifest `mcp`): `AppView.mcpUrl` is its address, `""` unless the app
-  is global, has a client secret and is available here. `AppSettingsDialog` shows it for an
-  approved app (`AppMcpSection`): information with a copy button (`appMcpUrlCopy`), no switch,
-  and working offline. A list saved by an earlier build lacks the field and shows no section.
-  `ConsentPage` has an app variant (`appId` set) with the granted permissions and the
-  `appReady: false` state; an approval refused with a 400 fetches the request again, so the page
-  shows the app as it is now. `resourceName` in the connected apps list names the app an
-  assistant is connected to; such a row is never merged into the app's card. Sign-in, tokens and
-  how a connection ends: `mcp-oauth-server.md`.
+- An app's own MCP server (manifest `mcp`): `AppView.mcpUrl` is its address, `""` when the manifest
+  names none, the origin is plain http off loopback, or the app is not available here.
+  `AppSettingsDialog` shows it for an approved app, official or installed by address
+  (`AppMcpSection`, titled "MCP connector"): information with a copy button (`appMcpUrlCopy`), no
+  switch, and working offline. A list saved by an earlier build lacks the field and shows no
+  section. `ConsentPage` has an app variant (`appId` set) with the granted permissions and the
+  `appReady: false` state, both with "From {host}" (`appHost`) for an app installed by address,
+  which chose its own name; an approval refused with a 400 fetches the request again, so the page
+  shows the app as it is now. `resourceName` in the connected apps list names the app an assistant
+  is connected to; such a row is never merged into the app's card. Sign-in, tokens and how a
+  connection ends: `mcp-oauth-server.md`.
 - Data deletion requests (`internal/authserver/datadeletion*.go`, spec
   `2026-12-21-app-data-deletion-design.md`): an app whose stored manifest has `dataDeletion` is
   asked to delete a user's data on its server. Rows in `oauth_app_data_deletions` (migration
