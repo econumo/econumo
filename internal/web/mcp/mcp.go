@@ -41,12 +41,12 @@ const instructions = "Econumo personal bookkeeping and budgeting server. It reco
 func NewHandler(register Register, sink activity.Sink) http.Handler {
 	srv := sdk.NewServer(
 		&sdk.Implementation{Name: "econumo", Version: serverVersion()},
-		&sdk.ServerOptions{Instructions: instructions},
+		&sdk.ServerOptions{Instructions: instructions, Capabilities: capabilities()},
 	)
 	register(srv)
 	srv.AddReceivingMiddleware(toolActivity(sink))
 	addPrompts(srv)
-	return sdk.NewStreamableHTTPHandler(
+	return limitBatch(sdk.NewStreamableHTTPHandler(
 		func(*http.Request) *sdk.Server { return srv },
 		// DisableLocalhostProtection: /mcp sits behind a reverse proxy that
 		// dials the app over loopback, so the SDK's DNS-rebinding guard (added
@@ -56,7 +56,21 @@ func NewHandler(register Register, sink activity.Sink) http.Handler {
 		// HTTPS endpoint authenticated by a bearer PAT, so the threat model
 		// does not apply.
 		&sdk.StreamableHTTPOptions{Stateless: true, JSONResponse: true, DisableLocalhostProtection: true},
-	)
+	))
+}
+
+// capabilities declares no list-changed and no resource notifications: the
+// tools and prompts are fixed at start-up. Left to its defaults, the SDK
+// offers them, and subscriptions/listen then opens an event stream in spite of
+// JSONResponse, one that outlives its token and holds up the shutdown. With
+// nothing to subscribe to it answers and ends at once. Registering a
+// resource needs a Resources entry here: the SDK fills in a nil one.
+func capabilities() *sdk.ServerCapabilities {
+	return &sdk.ServerCapabilities{
+		Logging: &sdk.LoggingCapabilities{},
+		Tools:   &sdk.ToolCapabilities{},
+		Prompts: &sdk.PromptCapabilities{},
+	}
 }
 
 func serverVersion() string {

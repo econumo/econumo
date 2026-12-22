@@ -5697,6 +5697,10 @@ and an MCP client — Claude Code (`claude mcp add --transport http econumo
       token".
 - [ ] After an hour the client keeps working without asking you to sign in again
       (silent refresh).
+- [ ] With an MCP client connected and idle, stopping the server takes no longer than
+      without one (no request on `/mcp` stays open).
+- [ ] A JSON-RPC batch of 51 messages sent to `/mcp` answers 400 "JSON-RPC batch exceeds 50
+      messages" and none of its calls runs; a batch of 50 is answered in full.
 - [ ] Resetting the password through the emailed link (or the CLI
       `user:change-password`) disconnects every connected app: the list is empty
       and each client's next call is rejected.

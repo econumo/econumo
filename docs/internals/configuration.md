@@ -97,7 +97,7 @@ the quick-start subset. Non-obvious points:
 - `ECONUMO_RATE_LIMIT_APP` (default 300, `0` = off): requests per minute per OAuth GRANT, on
   its own one-minute limiter (not `ECONUMO_RATE_LIMIT_WINDOW`), never IP-counted, reserved by
   the auth middleware before any refusal, so refused requests count; 429 with `Retry-After`
-  on REST and `/mcp` (each extra tool call in a JSON-RPC batch costs one more). The bound is
+  on REST and `/mcp` (each extra tool call in a JSON-RPC batch, 50 messages at most, costs one more). The bound is
   per grant, not per app: one app can hold up to `MaxGlobalGrantsPerUser` (10) live grants
   per user.
 - `ECONUMO_DATA_SALT` and `ECONUMO_ANALYTICS` are deprecated: each is read only by its
