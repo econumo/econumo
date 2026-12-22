@@ -2743,7 +2743,8 @@
           "disable_all": "全部停用",
           "enable_all": "全部启用",
           "info": "您可以添加自己的货币——它们仅对您可见，汇率由您自行设定并保持固定——并将其用于账户和预算。Econumo 货币对本服务器上的所有用户开放，其汇率由系统统一管理；当服务器配置了汇率更新时，会自动更新。",
-          "rates_source": "汇率来源：<a>{provider}</a>"
+          "rates_source": "汇率来源：<a>{provider}</a>",
+          "rates_source_updated": "汇率来源：<a>{provider}</a>，最后更新：{date}"
         }
       },
       "modals": {

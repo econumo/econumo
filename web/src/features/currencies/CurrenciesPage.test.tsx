@@ -6,6 +6,7 @@ import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
 import { coreHandlers, fixtureDeRecipe, fixtureUser, fixtureUsd, fixtureEur, userWithRecipe } from '@/test/fixtures'
 import { queryKeys } from '@/app/queryKeys'
+import { formatDate, formatShortDay } from '@/lib/datetime'
 import { CurrenciesPage } from './CurrenciesPage'
 
 const fixturePts = { id: 'cur-pts', code: 'PTS', name: 'Points', symbol: 'pt', fractionDigits: 0, scope: 'own', isHidden: 0, isDeleted: 0 }
@@ -521,6 +522,47 @@ describe('rates source line', () => {
     expect(link).toHaveAttribute('target', '_blank')
     expect(link).toHaveAttribute('rel', expect.stringContaining('noopener'))
     expect(link.closest('p')).toHaveTextContent(`Exchange rates: ${name}`)
+  })
+
+  it('adds the day the provider rates were last updated, whatever a custom currency or the base row is dated', async () => {
+    window.econumoConfig = { RATES_PROVIDER: 'frankfurter' }
+    server.use(...coreHandlers({
+      currencies: [fixtureUsd, fixtureEur, fixturePts, fixtureGbp],
+      rates: [
+        { ...defaultRates[0], updatedAt: '2026-07-09 00:00:00' },
+        { ...defaultRates[1], updatedAt: '2026-07-01 00:00:00' },
+        { ...defaultRates[2], updatedAt: '2026-07-09 10:00:00' },
+        { currencyId: 'cur-gbp', baseCurrencyId: 'cur-usd', rate: '0.8', updatedAt: '2026-07-03 00:00:00' },
+      ],
+    }))
+    renderPage()
+    expect(await screen.findByText(/Exchange rates:/)).toBeInTheDocument()
+    await waitFor(() =>
+      expect(screen.getByRole('link', { name: 'Frankfurter' }).closest('p')).toHaveTextContent(
+        /^Exchange rates: Frankfurter, last updated Jul 3, 2026$/,
+      ),
+    )
+  })
+
+  it('never names a day after today: the wire day is UTC', async () => {
+    window.econumoConfig = { RATES_PROVIDER: 'frankfurter' }
+    const tomorrow = new Date()
+    tomorrow.setDate(tomorrow.getDate() + 1)
+    server.use(...coreHandlers({
+      currencies: [fixtureUsd, fixtureEur],
+      rates: [{ ...defaultRates[1], updatedAt: `${formatDate(tomorrow)} 00:00:00` }],
+    }))
+    renderPage()
+    const today = formatShortDay(formatDate(new Date()), 'en')
+    expect(await screen.findByText(new RegExp(`last updated ${today}$`))).toBeInTheDocument()
+  })
+
+  it('names only the source while no provider rate is stored', async () => {
+    window.econumoConfig = { RATES_PROVIDER: 'frankfurter' }
+    server.use(...coreHandlers({ currencies: [fixtureUsd, fixturePts], rates: [defaultRates[0], defaultRates[2]] }))
+    renderPage()
+    expect(await screen.findByText('$1 = pt 3.5')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Frankfurter' }).closest('p')).toHaveTextContent(/^Exchange rates: Frankfurter$/)
   })
 
   it('renders nothing when the server downloads no rates', async () => {

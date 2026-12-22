@@ -2743,7 +2743,8 @@
           "disable_all": "Disattiva tutte",
           "enable_all": "Attiva tutte",
           "info": "Puoi aggiungere valute personali — visibili solo a te, con un tasso di cambio fisso impostato da te — e usarle per i tuoi conti e budget. Le valute di Econumo sono disponibili per tutti gli utenti di questo server; i loro tassi di cambio sono gestiti centralmente e si aggiornano automaticamente se il server ha configurato l'aggiornamento dei tassi.",
-          "rates_source": "Tassi di cambio: <a>{provider}</a>"
+          "rates_source": "Tassi di cambio: <a>{provider}</a>",
+          "rates_source_updated": "Tassi di cambio: <a>{provider}</a>, ultimo aggiornamento: {date}"
         }
       },
       "modals": {
