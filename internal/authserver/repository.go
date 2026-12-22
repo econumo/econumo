@@ -49,11 +49,11 @@ type Repository interface {
 	ListVisibleAppRefs(ctx context.Context, userID vo.Id) ([]model.OAuthClient, error)
 	// FindUserAppByOrigin prefers a global app over the user's own (errs.NotFound when absent).
 	FindUserAppByOrigin(ctx context.Context, userID vo.Id, origin string) (*model.OAuthClient, error)
-	// FindOfficialAppsByOrigin lists the global apps with a secret at origin:
-	// nothing keeps two of them from sharing one. It fails closed: one
+	// FindAppsByOrigin lists the apps at origin that are global or owned by
+	// userID: nothing keeps two of them from sharing one. It fails closed: one
 	// unreadable match fails the call (model.ErrStoredClientUnreadable), since
-	// leaving it out could make an ambiguous address look like one app's.
-	FindOfficialAppsByOrigin(ctx context.Context, origin string) ([]model.OAuthClient, error)
+	// leaving it out could make an address look like another app's.
+	FindAppsByOrigin(ctx context.Context, userID vo.Id, origin string) ([]model.OAuthClient, error)
 	// GetGrantApp judges the grant's liveness at now; errs.NotFound when the grant is gone.
 	GetGrantApp(ctx context.Context, grantID vo.Id, now time.Time) (model.GrantApp, error)
 

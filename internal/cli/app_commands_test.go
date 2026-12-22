@@ -796,7 +796,7 @@ func TestAppShowMCPAddress(t *testing.T) {
 		t.Errorf("app:show:\n%s", stdout)
 	}
 	_, stdout, _ = runApp(t, "app:register", "Public notes", "--app-url", srv.URL)
-	if _, stdout, _ = runApp(t, "app:show", clientID(t, stdout)); !strings.Contains(stdout, "Embeddable: yes") || strings.Contains(stdout, "MCP address") {
+	if _, stdout, _ = runApp(t, "app:show", clientID(t, stdout)); !strings.Contains(stdout, "MCP address: "+srv.URL+"/mcp\n") {
 		t.Errorf("app:show of a public app:\n%s", stdout)
 	}
 }

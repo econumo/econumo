@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"log/slog"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/vo"
+	"github.com/econumo/econumo/internal/test/fixture"
 )
 
 const (
@@ -34,15 +36,19 @@ func TestAppResource(t *testing.T) {
 		"official":             {func(*model.OAuthClient) {}, checklistsAddress},
 		"http on loopback":     {func(c *model.OAuthClient) { c.App.Origin = "http://localhost:9100" }, "http://localhost:9100/mcp"},
 		"http on a local host": {func(c *model.OAuthClient) { c.App.Origin = "http://192.168.1.20" }, ""},
-		"public":               {func(c *model.OAuthClient) { c.SecretHash = nil }, ""},
-		"installed by a user":  {func(c *model.OAuthClient) { c.IsGlobal = false }, ""},
-		"no mcp":               {func(c *model.OAuthClient) { c.App.Manifest.MCP = "" }, ""},
-		"not embeddable":       {func(c *model.OAuthClient) { c.App = nil }, ""},
+		"public":               {func(c *model.OAuthClient) { c.SecretHash = nil }, checklistsAddress},
+		"installed by a user":  {func(c *model.OAuthClient) { c.SecretHash, c.IsGlobal = nil, false }, checklistsAddress},
+		"installed by a user, http on a local host": {func(c *model.OAuthClient) {
+			c.SecretHash, c.IsGlobal, c.App.Origin = nil, false, "http://192.168.1.20"
+		}, ""},
+		"no mcp":         {func(c *model.OAuthClient) { c.App.Manifest.MCP = "" }, ""},
+		"not embeddable": {func(c *model.OAuthClient) { c.App = nil }, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, _, _, _ := newTestServiceDB(t)
 			// An http app on the local network has no address even then.
 			s.SetAppsAllowHTTP(true)
+			s.SetUserInstall(true)
 			c := checklistsClient()
 			tc.change(c)
 			if got := appAddress(c); got != tc.want {
@@ -60,6 +66,10 @@ func TestAppResource_Unavailable(t *testing.T) {
 		"apps off":            func(s *Service, _ *model.OAuthClient) { s.SetAppsEnabled(false) },
 		"another server's":    func(_ *Service, c *model.OAuthClient) { c.App.Manifest.Issuers = []string{otherServer} },
 		"OAuth server is off": func(s *Service, _ *model.OAuthClient) { s.issuer, s.issuerKey = "", "" },
+		"user installs off": func(s *Service, c *model.OAuthClient) {
+			s.SetUserInstall(false)
+			c.SecretHash, c.IsGlobal = nil, false
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, _, _, _ := newTestServiceDB(t)
@@ -90,7 +100,7 @@ func TestListUserApps_MCPURL(t *testing.T) {
 	if v := a.viewOf(t, a.user, official.ID); v == nil || v.MCPURL != notesOrigin+"/mcp" {
 		t.Errorf("official app: %+v", v)
 	}
-	if v := a.viewOf(t, a.user, byAddress); v == nil || v.MCPURL != "" {
+	if v := a.viewOf(t, a.user, byAddress); v == nil || v.MCPURL != calendarOrigin+"/mcp" {
 		t.Errorf("app installed by address: %+v", v)
 	}
 }
@@ -122,6 +132,39 @@ func registerChecklists(t *testing.T, a appsFixture) vo.Id {
 		t.Fatal(err)
 	}
 	return c.ID
+}
+
+func (f mcpFixture) dropSecret(t *testing.T) {
+	t.Helper()
+	f.db.Exec(t, f.db.Rebind(`UPDATE oauth_clients SET secret_hash = NULL WHERE id = ?`), f.app.String())
+}
+
+// newOwnMCPFixture is newMCPFixture with Checklists installed by the user from
+// its address: no official app is there.
+func newOwnMCPFixture(t *testing.T) mcpFixture {
+	t.Helper()
+	a := newAppsFixture(t)
+	a.serveOwn("Checklists")
+	return mcpFixture{appsFixture: a}.installOwn(t, a.user)
+}
+
+func (a appsFixture) serveOwn(name string) {
+	m := checklistsClient().App.Manifest
+	m.Name = name
+	a.f.serve(checklistsOrigin, m, nil)
+}
+
+// installOwn is user's own copy of the app at the address, opened once, with an
+// assistant of theirs.
+func (f mcpFixture) installOwn(t *testing.T, user vo.Id) mcpFixture {
+	t.Helper()
+	v, err := f.s.InstallApp(ctx, user, session, model.InstallAppRequest{URL: checklistsOrigin, Permissions: []string{"read"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.user, f.app, f.assistant = user, vo.MustParseId(v.ID), register(t, f.s, "Claude", claudeCallback).ClientID
+	f.open(t, user, checklistsOrigin)
+	return f
 }
 
 func (f mcpFixture) approveChecklists(t *testing.T, user vo.Id) {
@@ -207,6 +250,11 @@ func TestResolveTarget(t *testing.T) {
 		"inert app":                    {resource: checklistsAddress, setup: func(_ *testing.T, f mcpFixture) { f.s.SetAppsEnabled(false) }, want: model.TokenScopeAppMCP},
 		"excluded app":                 {resource: checklistsAddress, setup: excluded, want: model.TokenScopeAppMCP},
 		"two apps at the address":      {resource: checklistsAddress, setup: twin, wantErr: "invalid_target"},
+		"two apps, one public": {resource: checklistsAddress, wantErr: "invalid_target", setup: func(t *testing.T, f mcpFixture) {
+			twin(t, f)
+			f.dropSecret(t)
+		}},
+		"official app without a secret": {resource: checklistsAddress, setup: func(t *testing.T, f mcpFixture) { f.dropSecret(t) }, want: model.TokenScopeAppMCP},
 		"two apps, one excluded": {resource: checklistsAddress, wantErr: "invalid_target", setup: func(t *testing.T, f mcpFixture) {
 			twin(t, f)
 			excluded(t, f)
@@ -221,7 +269,7 @@ func TestResolveTarget(t *testing.T) {
 			if tc.embeddable {
 				client = checklistsClient()
 			}
-			got, re, err := f.s.resolveTarget(ctx, client, tc.resource, tc.scope)
+			got, re, err := f.s.resolveTarget(ctx, f.user, client, tc.resource, tc.scope)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -321,7 +369,7 @@ func TestAppReady(t *testing.T) {
 			tc.change(t, f)
 			req := authReq(f.assistant)
 			req.Resource = checklistsAddress
-			target, re, err := f.s.resolveTarget(ctx, &model.OAuthClient{}, req.Resource, "")
+			target, re, err := f.s.resolveTarget(ctx, f.user, &model.OAuthClient{}, req.Resource, "")
 			if err != nil || re != nil {
 				t.Fatalf("the app must still resolve: %+v %v", re, err)
 			}
@@ -354,7 +402,7 @@ func TestDescribeForApp(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.ClientName != "Claude" || res.Scope != "app_mcp" || res.AppName != "Checklists" || res.AppID != f.app.String() ||
+	if res.ClientName != "Claude" || res.Scope != "app_mcp" || res.AppHost != "" || res.AppName != "Checklists" || res.AppID != f.app.String() ||
 		res.AppApproval != f.approval(t) || !res.AppReady || !slices.Equal(res.AppPermissions, []string{"read"}) {
 		t.Fatalf("%+v", res)
 	}
@@ -366,7 +414,7 @@ func TestDescribeForApp(t *testing.T) {
 	}
 
 	own, err := f.s.DescribeAuthorization(ctx, f.user, authReq(f.assistant))
-	if err != nil || own.Scope != "mcp" || own.AppName != "" || own.AppID != "" || own.AppApproval != "" || !own.AppReady ||
+	if err != nil || own.Scope != "mcp" || own.AppName != "" || own.AppID != "" || own.AppHost != "" || own.AppApproval != "" || !own.AppReady ||
 		own.AppPermissions == nil || len(own.AppPermissions) != 0 {
 		t.Fatalf("Econumo's own: %+v %v", own, err)
 	}
@@ -516,5 +564,150 @@ func TestApprove_ClientLocks(t *testing.T) {
 	locks = nil
 	if _, err := f.s.ApproveAuthorization(ctx, f.user, session, true, authReq(f.assistant)); err != nil || len(locks) != 0 {
 		t.Errorf("Econumo's own takes no client lock: %v %v", locks, err)
+	}
+}
+
+// Each user of an address nobody registered has their own client there, and
+// reaches only that one.
+func TestOwnApp_EachUserReachesTheirOwn(t *testing.T) {
+	mine := newOwnMCPFixture(t)
+	theirs := mine.installOwn(t, newUser(t, mine.db, fixture.User{}))
+	if mine.app.Equal(theirs.app) {
+		t.Fatal("one client for two users")
+	}
+	for _, f := range []mcpFixture{mine, theirs} {
+		res, err := f.s.DescribeAuthorization(ctx, f.user, f.request(t))
+		if err != nil || res.AppID != f.app.String() || !res.AppReady || res.AppApproval != f.approval(t) || res.AppHost != "checklists.example" {
+			t.Fatalf("describe = %+v %v", res, err)
+		}
+		tr, g := f.connectTo(t, f.assistant, checklistsAddress)
+		if !g.IsFor(f.app) || !g.UserID.Equal(f.user) || g.Resource != checklistsAddress {
+			t.Fatalf("grant = %+v, want one for %s", g, f.app)
+		}
+		if _, err := f.refresh(f.assistant, tr.RefreshToken, checklistsAddress); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// The answer to a user without the app is the one for an unknown address, also
+// when the other user's record cannot be read.
+func TestOwnApp_AnotherUsersIsUnknown(t *testing.T) {
+	for name, breakIt := range map[string]bool{"readable": false, "unreadable": true} {
+		t.Run(name, func(t *testing.T) {
+			f := newOwnMCPFixture(t)
+			if breakIt {
+				f.db.Exec(t, f.db.Rebind(`UPDATE oauth_apps SET manifest = '{not json' WHERE client_id = ?`), f.app.String())
+			}
+			stranger := newUser(t, f.db, fixture.User{})
+			req := authReq(register(t, f.s, "Codex", claudeCallback).ClientID)
+			answer := func(resource string) model.AuthorizationRequestResult {
+				t.Helper()
+				req.Resource, req.Scope = resource, "app_mcp"
+				res, err := f.s.DescribeAuthorization(ctx, stranger, req)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return res
+			}
+			got, unknown := answer(checklistsAddress), answer("https://unknown.example/mcp")
+			if !strings.Contains(got.ErrorRedirectURL, "error=invalid_target") || !reflect.DeepEqual(got, unknown) {
+				t.Fatalf("answer = %+v, for an unknown address %+v", got, unknown)
+			}
+			req.Resource = checklistsAddress
+			res, err := f.s.ApproveAuthorization(ctx, stranger, session, true, req)
+			if err != nil || !strings.Contains(res.RedirectURL, "error=invalid_target") || codeCount(t, f.db, stranger) != 0 {
+				t.Fatalf("approve = %+v %v", res, err)
+			}
+		})
+	}
+}
+
+// An official app registered at the address takes it over: connections to the
+// user's own copy are blocked while it is there, and stand when it leaves.
+func TestOwnApp_OfficialTakesOver(t *testing.T) {
+	f := newOwnMCPFixture(t)
+	tr, g := f.connectTo(t, f.assistant, checklistsAddress)
+	code := f.code(t, f.assistant, checklistsAddress)
+	req := f.request(t)
+	official := registerChecklists(t, f.appsFixture)
+
+	res, err := f.s.DescribeAuthorization(ctx, f.user, req)
+	if err != nil || res.AppID != official.String() || res.AppReady || res.AppHost != "" {
+		t.Fatalf("describe = %+v %v, want the official app, not ready", res, err)
+	}
+	if _, err := f.s.ApproveAuthorization(ctx, f.user, session, true, req); !hasCode(err, errs.CodeAuthServerAppMCPNotReady) {
+		t.Fatalf("approve = %v", err)
+	}
+	_, err = f.exchange(f.assistant, code, checklistsAddress)
+	wantOAuth(t, err, "invalid_grant")
+	_, err = f.refresh(f.assistant, tr.RefreshToken, checklistsAddress)
+	wantOAuth(t, err, "invalid_grant")
+	if g, err := f.s.repo.GetGrant(ctx, g.ID); err != nil || g.RevokedAt != nil {
+		t.Fatalf("the blocked grant = %+v %v, want it kept", g, err)
+	}
+
+	if _, err := f.s.DeleteApp(ctx, official); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.refresh(f.assistant, tr.RefreshToken, checklistsAddress); err != nil {
+		t.Fatalf("refresh once the official app left: %v", err)
+	}
+}
+
+// An official app at the origin with another path leaves the user's own its address.
+func TestOwnApp_OfficialAtAnotherPath(t *testing.T) {
+	f := newOwnMCPFixture(t)
+	official := registerChecklists(t, f.appsFixture)
+	mcpFixture{appsFixture: f.appsFixture, app: official}.setManifest(t, ctx, func(m *model.AppManifest) { m.MCP = "/other" })
+	if c, err := f.s.appAt(ctx, f.user, checklistsAddress); err != nil || c == nil || !c.ID.Equal(f.app) {
+		t.Fatalf("app = %+v %v, want the user's own", c, err)
+	}
+}
+
+func TestOwnApp_UserInstallOffBlocks(t *testing.T) {
+	f := newOwnMCPFixture(t)
+	tr, _ := f.connectTo(t, f.assistant, checklistsAddress)
+	req := f.request(t)
+	f.s.SetUserInstall(false)
+	if res, err := f.s.DescribeAuthorization(ctx, f.user, req); err != nil || res.AppReady || res.AppHost != "checklists.example" {
+		t.Fatalf("describe = %+v %v, want not ready", res, err)
+	}
+	_, err := f.refresh(f.assistant, tr.RefreshToken, checklistsAddress)
+	wantOAuth(t, err, "invalid_grant")
+	f.s.SetUserInstall(true)
+	if _, err := f.refresh(f.assistant, tr.RefreshToken, checklistsAddress); err != nil {
+		t.Fatalf("switched on again: %v", err)
+	}
+}
+
+func TestOwnApp_MakeGlobalKeepsTheConnection(t *testing.T) {
+	f := newOwnMCPFixture(t)
+	tr, _ := f.connectTo(t, f.assistant, checklistsAddress)
+	approval := f.approval(t)
+	if err := f.s.MakeAppGlobal(ctx, f.app); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := f.s.DescribeAuthorization(ctx, f.user, f.request(t)); err != nil || !res.AppReady || res.AppApproval != approval || res.AppHost != "" {
+		t.Fatalf("describe = %+v %v", res, err)
+	}
+	if _, err := f.refresh(f.assistant, tr.RefreshToken, checklistsAddress); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// ECONUMO_APPS_ALLOW_HTTP lets the app in, but a reusable token must not travel
+// to it in the clear.
+func TestOwnApp_LocalHTTPHasNoAddress(t *testing.T) {
+	const origin = "http://192.168.1.20:8080"
+	a := newAppsFixture(t)
+	a.s.SetAppsAllowHTTP(true)
+	a.f.serve(origin, checklistsClient().App.Manifest, nil)
+	v, err := a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{URL: origin, Permissions: []string{"read"}})
+	if err != nil || v.MCPURL != "" {
+		t.Fatalf("app = %+v %v, want no address", v, err)
+	}
+	if c, err := a.s.appAt(ctx, a.user, origin+"/mcp"); err != nil || c != nil {
+		t.Fatalf("the address names %+v %v", c, err)
 	}
 }

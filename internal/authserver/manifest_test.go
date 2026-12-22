@@ -773,6 +773,41 @@ func TestMCPAddressChange_EndsOnlyAssistants(t *testing.T) {
 	}
 }
 
+// The user's own update and the daily refresh of an app installed by address.
+func TestMCPAddressChange_OwnApp(t *testing.T) {
+	for how, store := range map[string]func(f mcpFixture) error{
+		"update": func(f mcpFixture) error {
+			_, err := f.s.UpdateUserApp(ctx, f.user, session, model.AppIDRequest{ID: f.app.String()})
+			return err
+		},
+		"refresh": func(f mcpFixture) error {
+			_, err := f.s.RefreshApp(ctx, f.app)
+			return err
+		},
+	} {
+		t.Run(how, func(t *testing.T) {
+			f := newOwnMCPFixture(t)
+			theirs := f.installOwn(t, newUser(t, f.db, fixture.User{}))
+			mine, other := f.link(t), theirs.link(t)
+			f.creds.revoked = nil
+			for _, mcp := range []string{"/other", "/mcp"} { // and back, which revives nothing
+				f.serveChecklists(t, func(m *model.AppManifest) { m.MCP = mcp })
+				if err := store(f); err != nil {
+					t.Fatal(err)
+				}
+				if c, err := f.s.repo.GetClient(ctx, f.app); err != nil || c.App.Manifest.MCP != mcp {
+					t.Fatalf("stored %+v %v, want mcp %q", c, err, mcp)
+				}
+				mine.want(t, false, true)
+				mine.wantApproval(t, true)
+			}
+			other.want(t, true, true) // their copy is a client of its own
+			_, err := f.refresh(f.assistant, mine.refreshToken, checklistsAddress)
+			wantOAuth(t, err, "invalid_grant")
+		})
+	}
+}
+
 func TestMCPAddressAdded_EndsNothing(t *testing.T) {
 	for how, store := range storeApp {
 		t.Run(how, func(t *testing.T) {

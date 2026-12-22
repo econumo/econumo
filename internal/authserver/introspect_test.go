@@ -32,10 +32,16 @@ type introspection struct {
 
 func newIntrospection(t *testing.T) *introspection {
 	t.Helper()
-	f := &introspection{mcpFixture: newMCPFixture(t)}
+	m := newMCPFixture(t)
+	m.db.Exec(t, m.db.Rebind(`UPDATE oauth_clients SET secret_hash = ? WHERE id = ?`), hashSecret(checklistsSecret), m.app.String())
+	return m.introspection(t)
+}
+
+func (m mcpFixture) introspection(t *testing.T) *introspection {
+	t.Helper()
+	f := &introspection{mcpFixture: m}
 	f.clock = f.s.clock.(*fixedClock)
 	f.issuedAt = f.clock.Now()
-	f.setSecret(t, f.app, checklistsSecret)
 	code := f.code(t, f.assistant, checklistsAddress)
 	f.tokens = userrepo.NewAccessTokenRepo(f.db.Engine, f.db.TX)
 	f.deletions = userrepo.NewDeletionRepo(f.db.Engine, f.db.TX)
@@ -63,7 +69,17 @@ func (f *introspection) setSecret(t *testing.T, client vo.Id, secret string) {
 }
 
 func (f *introspection) ask(token string) (model.Introspection, error) {
-	return f.s.Introspect(ctx, f.app.String(), checklistsSecret, token)
+	return f.s.Introspect(ctx, f.app.String(), checklistsSecret, token, "")
+}
+
+// bare asks as the server of an app without a secret does.
+func (f *introspection) bare(token, resource string) (model.Introspection, error) {
+	return f.s.Introspect(ctx, "", "", token, resource)
+}
+
+func (f *introspection) answer() model.Introspection {
+	return model.Introspection{Active: true, Scope: "app_mcp", TokenType: "Bearer", ClientID: f.assistant, Subject: f.user.String(),
+		Audience: checklistsAddress, Issuer: testURL, ExpiresAt: f.issuedAt.Add(time.Hour).Unix()}
 }
 
 func (f *introspection) wantInactive(t *testing.T, token string) {
@@ -112,8 +128,7 @@ func (f *introspection) uses(t *testing.T) uses {
 
 func TestIntrospect_Active(t *testing.T) {
 	f := newIntrospection(t)
-	want := model.Introspection{Active: true, Scope: "app_mcp", TokenType: "Bearer", ClientID: f.assistant, Subject: f.user.String(),
-		Audience: checklistsAddress, Issuer: testURL, ExpiresAt: f.issuedAt.Add(time.Hour).Unix()}
+	want := f.answer()
 	ask := func(at, used, active time.Time) {
 		t.Helper()
 		f.clock.t = at
@@ -240,7 +255,7 @@ func TestIntrospect_NoToken(t *testing.T) {
 	if got != (model.Introspection{}) || users.lookups != 0 {
 		t.Fatalf("answer = %+v after %d lookups", got, users.lookups)
 	}
-	_, err = f.s.Introspect(ctx, f.app.String(), "other", "")
+	_, err = f.s.Introspect(ctx, f.app.String(), "other", "", "")
 	wantOAuth(t, err, "invalid_client")
 }
 
@@ -250,13 +265,13 @@ func TestIntrospect_AnotherAppsToken(t *testing.T) {
 	f.s.creds = f.creds // the page's session is the fake's
 	notes := f.addNotes(t)
 	f.s.creds = users
-	c, err := f.s.appAt(ctx, notes)
+	c, err := f.s.appAt(ctx, f.user, notes)
 	if err != nil || c == nil {
 		t.Fatalf("notes = %+v %v", c, err)
 	}
 	f.setSecret(t, c.ID, "notes-secret")
 	before := f.uses(t)
-	if got, err := f.s.Introspect(ctx, c.ID.String(), "notes-secret", f.token); err != nil || got != (model.Introspection{}) {
+	if got, err := f.s.Introspect(ctx, c.ID.String(), "notes-secret", f.token, ""); err != nil || got != (model.Introspection{}) {
 		t.Fatalf("answer = %+v %v", got, err)
 	}
 	if got := f.uses(t); got != before {
@@ -390,33 +405,23 @@ func TestIntrospect_UnreadableTwinIsNoVerdict(t *testing.T) {
 func TestIntrospect_ClientAuthentication(t *testing.T) {
 	f := newIntrospection(t)
 	users := &hookCreds{Credentials: f.s.creds}
-	f.s.creds = f.creds
-	byAddress := f.installCalendar(t, f.user)
 	f.s.creds = users
-	f.setSecret(t, byAddress, "calendar-secret")
 	assistant := insertGlobalClient(t, f.s, f.clock.Now(), claudeCallback)
 	f.setSecret(t, assistant, "assistant-secret")
-	public := *checklistsClient()
-	public.SecretHash, public.App = nil, nil
-	if err := f.s.repo.InsertClient(ctx, &public); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.s.repo.SetClientApp(ctx, public.ID, model.OAuthClientApp{Origin: notesOrigin, Manifest: notesManifest("Notes", false, false)}, nil, true); err != nil {
-		t.Fatal(err)
-	}
 	for name, c := range map[string]struct{ id, secret string }{
 		"wrong secret":            {f.app.String(), "other"},
 		"no secret":               {f.app.String(), ""},
 		"unknown client":          {vo.NewId().String(), checklistsSecret},
 		"malformed id":            {"checklists", checklistsSecret},
-		"no client":               {"", ""},
-		"official app, no secret": {public.ID.String(), ""},
-		"app installed by a user": {byAddress.String(), "calendar-secret"},
+		"a secret alone":          {"", checklistsSecret},
 		"not an app":              {assistant.String(), "assistant-secret"},
+		"the assistant that asks": {f.assistant, ""},
 	} {
-		got, err := f.s.Introspect(ctx, c.id, c.secret, f.token)
-		if !errors.Is(err, errBadClient) || got != (model.Introspection{}) {
-			t.Errorf("%s: %+v %v, want invalid_client", name, got, err)
+		for _, resource := range []string{"", checklistsAddress} {
+			got, err := f.s.Introspect(ctx, c.id, c.secret, f.token, resource)
+			if !errors.Is(err, errBadClient) || got != (model.Introspection{}) {
+				t.Errorf("%s, resource %q: %+v %v, want invalid_client", name, resource, got, err)
+			}
 		}
 	}
 	if users.lookups != 0 {
@@ -424,6 +429,162 @@ func TestIntrospect_ClientAuthentication(t *testing.T) {
 	}
 	if got, err := f.ask(f.token); err != nil || !got.Active || users.lookups != 1 {
 		t.Fatalf("the app itself: %+v %v", got, err)
+	}
+}
+
+// The secret names the app, so resource adds a check but is not needed.
+func TestIntrospect_SecretAndResource(t *testing.T) {
+	f := newIntrospection(t)
+	for resource, want := range map[string]model.Introspection{checklistsAddress: f.answer(), checklistsAddress + "/": {}, testURL + "/mcp": {}} {
+		if got, err := f.s.Introspect(ctx, f.app.String(), checklistsSecret, f.token, resource); err != nil || got != want {
+			t.Errorf("resource %q: %+v %v, want %+v", resource, got, err, want)
+		}
+	}
+}
+
+// Without the secret such an app gets an error, not a verdict, but only for a
+// token it would have been told about.
+func TestIntrospect_SecretNotShown(t *testing.T) {
+	f := newIntrospection(t)
+	before := f.uses(t)
+	if got, err := f.bare(f.token, checklistsAddress); !errors.Is(err, errBadClient) || got != (model.Introspection{}) {
+		t.Fatalf("answer = %+v %v, want invalid_client", got, err)
+	}
+	// The secret comes before the app's state.
+	f.s.SetAppsEnabled(false)
+	if _, err := f.bare(f.token, checklistsAddress); !errors.Is(err, errBadClient) {
+		t.Fatalf("while apps are off: %v, want invalid_client", err)
+	}
+	f.s.SetAppsEnabled(true)
+	for name, q := range map[string][2]string{
+		"another resource": {f.token, notesOrigin + "/mcp"},
+		"unknown token":    {"eco_oat_unknown", checklistsAddress},
+	} {
+		if got, err := f.bare(q[0], q[1]); err != nil || got != (model.Introspection{}) {
+			t.Errorf("%s: %+v %v, want only active: false", name, got, err)
+		}
+	}
+	if got := f.uses(t); got != before {
+		t.Fatalf("a refusal wrote: %+v, was %+v", got, before)
+	}
+}
+
+func TestIntrospect_WithoutASecret(t *testing.T) {
+	official := func(t *testing.T) mcpFixture {
+		f := newMCPFixture(t)
+		f.dropSecret(t)
+		return f
+	}
+	for name, fixture := range map[string]func(t *testing.T) mcpFixture{"official": official, "installed by address": newOwnMCPFixture} {
+		t.Run(name, func(t *testing.T) {
+			f := fixture(t).introspection(t)
+			users := &hookCreds{Credentials: f.s.creds}
+			f.s.creds = users
+			other := *checklistsClient()
+			other.SecretHash, other.App = nil, nil
+			if err := f.s.repo.InsertClient(ctx, &other); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.s.repo.SetClientApp(ctx, other.ID, model.OAuthClientApp{Origin: notesOrigin, Manifest: notesManifest("Notes", false, false)}, nil, true); err != nil {
+				t.Fatal(err)
+			}
+			ask := func(id, token, resource string) (model.Introspection, error) {
+				return f.s.Introspect(ctx, id, "", token, resource)
+			}
+
+			_, err := ask("", "", checklistsAddress)
+			wantOAuth(t, err, "invalid_request")
+			for _, id := range []string{"", f.app.String()} {
+				_, err := ask(id, f.token, "")
+				wantOAuth(t, err, "invalid_request")
+			}
+			// A secret it does not have proves nothing.
+			_, err = f.s.Introspect(ctx, f.app.String(), "made up", f.token, "")
+			wantOAuth(t, err, "invalid_request")
+			for _, id := range []string{f.assistant, vo.NewId().String()} {
+				if _, err := ask(id, f.token, checklistsAddress); !errors.Is(err, errBadClient) {
+					t.Errorf("client %s: %v, want invalid_client", id, err)
+				}
+			}
+			if users.lookups != 0 {
+				t.Errorf("%d tokens looked at for refused questions", users.lookups)
+			}
+
+			before := f.uses(t)
+			for name, q := range map[string][3]string{
+				"another app's address":  {"", f.token, notesOrigin + "/mcp"},
+				"a trailing slash":       {"", f.token, checklistsAddress + "/"},
+				"Econumo's own address":  {"", f.token, testURL + "/mcp"},
+				"another app's client":   {other.ID.String(), f.token, checklistsAddress},
+				"a token nobody issued":  {"", "eco_oat_unknown", checklistsAddress},
+				"the app's client, same": {f.app.String(), "eco_oat_unknown", checklistsAddress},
+			} {
+				if got, err := ask(q[0], q[1], q[2]); err != nil || got != (model.Introspection{}) {
+					t.Errorf("%s: %+v %v, want only active: false", name, got, err)
+				}
+			}
+			if got := f.uses(t); got != before {
+				t.Fatalf("an inactive answer wrote: %+v, was %+v", got, before)
+			}
+			for _, id := range []string{"", f.app.String()} {
+				if got, err := ask(id, f.token, checklistsAddress); err != nil || got != f.answer() {
+					t.Errorf("client %q: %+v %v, want %+v", id, got, err, f.answer())
+				}
+			}
+			if got := f.uses(t); !got.token.Equal(f.clock.Now()) || !got.grant.Equal(f.clock.Now()) {
+				t.Fatalf("uses = %+v, want now", got)
+			}
+		})
+	}
+}
+
+// A token of Econumo's own /mcp names no app, whatever the caller claims.
+func TestIntrospect_WithoutASecret_EconumosToken(t *testing.T) {
+	f := newOwnMCPFixture(t).introspection(t)
+	_, g := f.migratedGrant(t, f.assistant)
+	for _, scope := range []model.TokenScope{model.TokenScopeMCP, model.TokenScopeAppMCP} {
+		raw, ok, err := f.s.creds.IssueOAuthAccessToken(ctx, f.user, g.ID, "Claude", scope, 0, AccessTokenTTL)
+		if err != nil || !ok {
+			t.Fatal(ok, err)
+		}
+		for _, resource := range []string{testURL + "/mcp", checklistsAddress} {
+			if got, err := f.bare(raw, resource); err != nil || got != (model.Introspection{}) {
+				t.Errorf("%s for %s: %+v %v, want only active: false", scope, resource, got, err)
+			}
+		}
+	}
+}
+
+// Which user's copy a token is for comes from the token alone.
+func TestIntrospect_OwnApps(t *testing.T) {
+	f := newOwnMCPFixture(t)
+	theirs := f.installOwn(t, newUser(t, f.db, fixture.User{}))
+	in := f.introspection(t)
+	if got, err := in.bare(in.token, checklistsAddress); err != nil || got.Subject != f.user.String() {
+		t.Fatalf("answer = %+v %v, want user %s", got, err, f.user)
+	}
+	if got, err := in.s.Introspect(ctx, theirs.app.String(), "", in.token, checklistsAddress); err != nil || got.Active {
+		t.Fatalf("asked with the other user's client: %+v %v", got, err)
+	}
+
+	in.s.SetUserInstall(false)
+	if got, err := in.bare(in.token, checklistsAddress); err != nil || got.Active {
+		t.Fatalf("user installs off: %+v %v", got, err)
+	}
+	in.s.SetUserInstall(true)
+	if got, err := in.bare(in.token, checklistsAddress); err != nil || !got.Active {
+		t.Fatalf("on again: %+v %v", got, err)
+	}
+
+	official := registerChecklists(t, in.appsFixture)
+	if got, err := in.bare(in.token, checklistsAddress); err != nil || got.Active {
+		t.Fatalf("an official app holds the address: %+v %v", got, err)
+	}
+	if _, err := in.s.DeleteApp(ctx, official); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := in.bare(in.token, checklistsAddress); err != nil || !got.Active {
+		t.Fatalf("the official app left: %+v %v", got, err)
 	}
 }
 

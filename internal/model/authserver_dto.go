@@ -57,6 +57,9 @@ type AuthorizationRequestResult struct {
 	// The app the assistant asks to use; "" and empty for Econumo itself.
 	AppName string `json:"appName"`
 	AppID   string `json:"appId"`
+	// AppHost is where an app the user installed by address comes from; "" for
+	// an official app.
+	AppHost string `json:"appHost"`
 	// AppPermissions is what the user granted the app, AppApproval that approval;
 	// both are empty while AppReady is false.
 	AppPermissions []string `json:"appPermissions"`

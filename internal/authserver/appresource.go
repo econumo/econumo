@@ -18,10 +18,9 @@ func appMCPNotReady() error {
 
 // appAddress is the address of an app's own MCP server, "" when it has none.
 // It is the app's identity as an OAuth resource, so it does not depend on
-// whether the app can be used now. Only an official app with a secret has one:
-// its server must prove who is asking about a token.
+// whether the app can be used now.
 func appAddress(c *model.OAuthClient) string {
-	if c.App == nil || !c.IsGlobal || c.SecretHash == nil || c.App.Manifest.MCP == "" {
+	if c.App == nil || c.App.Manifest.MCP == "" {
 		return ""
 	}
 	// https, or http on a loopback host, whatever ECONUMO_APPS_ALLOW_HTTP
@@ -54,9 +53,10 @@ func unknownResource() *redirectErr {
 	return &redirectErr{code: "invalid_target", desc: "unknown resource"}
 }
 
-// resolveTarget decides what a token asked for with resource and scope is for.
+// resolveTarget decides what a token userID asked for with resource and scope
+// is for.
 // An app that cannot be used now still resolves: that is appReady's answer.
-func (s *Service) resolveTarget(ctx context.Context, client *model.OAuthClient, resource, scope string) (target, *redirectErr, error) {
+func (s *Service) resolveTarget(ctx context.Context, userID vo.Id, client *model.OAuthClient, resource, scope string) (target, *redirectErr, error) {
 	asked := strings.Fields(scope)
 	asksApp := slices.Contains(asked, string(model.TokenScopeAppMCP))
 	if s.resourceOK(resource) {
@@ -73,7 +73,7 @@ func (s *Service) resolveTarget(ctx context.Context, client *model.OAuthClient, 
 	if client.App != nil {
 		return target{}, unknownResource(), nil
 	}
-	app, err := s.appAt(ctx, resource)
+	app, err := s.appAt(ctx, userID, resource)
 	if err != nil {
 		return target{}, nil, err
 	}
@@ -86,11 +86,12 @@ func (s *Service) resolveTarget(ctx context.Context, client *model.OAuthClient, 
 	return target{resource: resource, scope: model.TokenScopeAppMCP, app: app}, nil, nil
 }
 
-// appAt is the one official app whose address is exactly resource, nil when
-// there is none or more than one. model.ErrStoredClientUnreadable means that
+// appAt is the app whose address is exactly resource for userID: the official
+// one, else the one they installed by address, as elsewhere for an address. nil
+// when there is none, or two of the kind that decides. model.ErrStoredClientUnreadable means that
 // this cannot be told: sign-in and the token endpoint refuse then, an
 // introspection fails.
-func (s *Service) appAt(ctx context.Context, resource string) (*model.OAuthClient, error) {
+func (s *Service) appAt(ctx context.Context, userID vo.Id, resource string) (*model.OAuthClient, error) {
 	scheme, rest, _ := strings.Cut(resource, "://")
 	host, _, _ := strings.Cut(rest, "/")
 	origin := scheme + "://" + host
@@ -98,21 +99,28 @@ func (s *Service) appAt(ctx context.Context, resource string) (*model.OAuthClien
 	if norm, err := model.NormalizeAppOrigin(origin); err != nil || norm != origin {
 		return nil, nil
 	}
-	apps, err := s.repo.FindOfficialAppsByOrigin(ctx, origin)
+	apps, err := s.repo.FindAppsByOrigin(ctx, userID, origin)
 	if err != nil {
 		return nil, err
 	}
-	var found *model.OAuthClient
+	var official, own []*model.OAuthClient
 	for i := range apps {
-		if appAddress(&apps[i]) != resource {
-			continue
+		switch c := &apps[i]; {
+		case appAddress(c) != resource:
+		case c.IsGlobal:
+			official = append(official, c)
+		default:
+			own = append(own, c)
 		}
-		if found != nil {
-			return nil, nil
-		}
-		found = &apps[i]
 	}
-	return found, nil
+	matches := official
+	if len(official) == 0 {
+		matches = own
+	}
+	if len(matches) != 1 {
+		return nil, nil
+	}
+	return matches[0], nil
 }
 
 // appReady returns the user's current approval of the app, or ok=false when
@@ -158,7 +166,7 @@ func (s *Service) sameResource(stored, presented string) bool {
 // consent. A caller that writes holds the user lock and share locks on both
 // clients, and reads the client under them; an introspection holds none.
 func (s *Service) appStillReady(ctx context.Context, userID vo.Id, client *model.OAuthClient, resource string, appID, approvalID vo.Id) error {
-	t, re, err := s.resolveTarget(ctx, client, resource, string(model.TokenScopeAppMCP))
+	t, re, err := s.resolveTarget(ctx, userID, client, resource, string(model.TokenScopeAppMCP))
 	if err != nil {
 		return err
 	}

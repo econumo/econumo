@@ -43,6 +43,8 @@ const (
 	codeInvalidClient = "invalid_client"
 )
 
+var errManyResources = &authserver.OAuthError{Status: http.StatusBadRequest, Code: "invalid_target", Description: "only one resource is supported"}
+
 // Challenge is the WWW-Authenticate value for /mcp 401s; "" when the server is disabled.
 func Challenge(svc *authserver.Service) string {
 	if !svc.Enabled() {
@@ -111,7 +113,7 @@ func (h *handler) authServerMetadata(w http.ResponseWriter, _ *http.Request) {
 		"code_challenge_methods_supported":              []string{"S256"},
 		"token_endpoint_auth_methods_supported":         []string{"none", "client_secret_post", "client_secret_basic"},
 		"introspection_endpoint":                        iss + IntrospectPath,
-		"introspection_endpoint_auth_methods_supported": []string{"client_secret_post", "client_secret_basic"},
+		"introspection_endpoint_auth_methods_supported": []string{"none", "client_secret_post", "client_secret_basic"},
 		"scopes_supported":                              []string{authserver.Scope, authserver.ScopeRead},
 	})
 }
@@ -148,7 +150,7 @@ func (h *handler) token(w http.ResponseWriter, r *http.Request) {
 	f := r.PostForm
 	// A token is for one resource: refused before one of several is picked.
 	if len(f["resource"]) > 1 {
-		writeOAuthError(w, r, &authserver.OAuthError{Status: http.StatusBadRequest, Code: "invalid_target", Description: "only one resource is supported"})
+		writeOAuthError(w, r, errManyResources)
 		return
 	}
 	req := model.TokenRequest{
@@ -220,7 +222,11 @@ func (h *handler) introspection(w http.ResponseWriter, r *http.Request) (model.I
 		return model.Introspection{}, err
 	}
 	// PostForm only, as /oauth/token: the token must not reach access logs.
-	return h.svc.Introspect(r.Context(), id, secret, r.PostForm.Get("token"))
+	f := r.PostForm
+	if len(f["resource"]) > 1 {
+		return model.Introspection{}, errManyResources
+	}
+	return h.svc.Introspect(r.Context(), id, secret, f.Get("token"), f.Get("resource"))
 }
 
 // reserve counts the call against the client address's budget of refused calls

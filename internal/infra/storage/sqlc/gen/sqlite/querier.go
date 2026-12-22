@@ -229,7 +229,7 @@ type Querier interface {
 	// A write that takes the row lock held until COMMIT: a takeover cannot slip in
 	// between the check and the caller's writes.
 	FenceNotificationLease(ctx context.Context, arg FenceNotificationLeaseParams) (int64, error)
-	FindOfficialOAuthAppsByOrigin(ctx context.Context, appOrigin *string) ([]FindOfficialOAuthAppsByOriginRow, error)
+	FindOAuthAppsByOrigin(ctx context.Context, arg FindOAuthAppsByOriginParams) ([]FindOAuthAppsByOriginRow, error)
 	FindUserOAuthAppByOrigin(ctx context.Context, arg FindUserOAuthAppByOriginParams) (FindUserOAuthAppByOriginRow, error)
 	// Fenced by claim_id: a delivery re-claimed after an expiry is not touched.
 	FinishNotificationDelivery(ctx context.Context, arg FinishNotificationDeliveryParams) (int64, error)

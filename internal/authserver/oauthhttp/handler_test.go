@@ -113,7 +113,7 @@ func TestMetadata(t *testing.T) {
 			t.Fatalf("%d %v", rec.Code, m)
 		}
 		if m["introspection_endpoint"] != testURL+"/oauth/introspect" ||
-			fmt.Sprint(m["introspection_endpoint_auth_methods_supported"]) != "[client_secret_post client_secret_basic]" {
+			fmt.Sprint(m["introspection_endpoint_auth_methods_supported"]) != "[none client_secret_post client_secret_basic]" {
 			t.Fatalf("introspection metadata: %v", m)
 		}
 		if got := fmt.Sprint(m["scopes_supported"]); got != "[mcp read]" {

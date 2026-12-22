@@ -77,7 +77,7 @@ func (s *Service) validate(ctx context.Context, userID vo.Id, req model.Authoriz
 	case len(req.State) > maxState:
 		return c, refused, &redirectErr{code: "invalid_request", desc: "state is too long", dropState: true}, nil
 	}
-	t, re, err := s.resolveTarget(ctx, c, req.Resource, req.Scope)
+	t, re, err := s.resolveTarget(ctx, userID, c, req.Resource, req.Scope)
 	if errors.Is(err, model.ErrStoredClientUnreadable) {
 		warnUnreadableResource(ctx, err)
 		return c, refused, unknownResource(), nil
@@ -153,10 +153,20 @@ func (s *Service) DescribeAuthorization(ctx context.Context, userID vo.Id, req m
 		return model.AuthorizationRequestResult{}, err
 	}
 	res.AppName, res.AppID, res.AppReady = t.app.App.Manifest.LocalizedName(reqctx.Language(ctx)), t.app.ID.String(), ready
+	if !t.app.IsGlobal {
+		// The app chose its own name, which may be another app's.
+		res.AppHost = originHost(t.app.App.Origin)
+	}
 	if ready {
 		res.AppPermissions, res.AppApproval = in.Granted.Names(), in.ApprovalID.String()
 	}
 	return res, nil
+}
+
+// originHost is the host, with its port, of a stored canonical origin.
+func originHost(origin string) string {
+	_, host, _ := strings.Cut(origin, "://")
+	return host
 }
 
 // The generation is read under the user row lock, together with a check that

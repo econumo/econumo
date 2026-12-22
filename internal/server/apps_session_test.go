@@ -42,6 +42,13 @@ type rigFetcher struct {
 	write         bool
 	notifications bool
 	ai            bool
+	mcp           string
+}
+
+func (f *rigFetcher) setMCP(path string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.mcp = path
 }
 
 func (f *rigFetcher) setAI(on bool) {
@@ -82,7 +89,7 @@ func (f *rigFetcher) FetchManifest(_ context.Context, origin string, _ appauthse
 		perms = append(perms, "ai")
 	}
 	return model.FetchedApp{Origin: origin, Manifest: model.AppManifest{Version: 1, Name: "Notes",
-		Permissions: perms, Page: "/"}}, nil
+		Permissions: perms, Page: "/", MCP: f.mcp}}, nil
 }
 
 // rigPermissions is the list the Notes manifest asks: read, plus write and
@@ -411,8 +418,9 @@ func TestExchange_LegacyCodeAndRefreshUnchanged(t *testing.T) {
 	}
 }
 
-// assistantRig is an assistant connected through the public routes to an
-// official app with its own MCP server, with the real token store.
+// assistantRig is an assistant connected through the public routes to an app
+// with its own MCP server, with the real token store. The app has no secret
+// when it was installed by address.
 type assistantRig struct {
 	*appRig
 	session, app, secret, assistant, address string
@@ -451,6 +459,48 @@ func connectAssistant(t *testing.T, r *appRig) *assistantRig {
 	return a
 }
 
+// connectOwnAssistant is connectAssistant for an app the user installs from its
+// address and opens, all through the public routes.
+func connectOwnAssistant(t *testing.T, r *appRig, email string) *assistantRig {
+	t.Helper()
+	a := &assistantRig{appRig: r, address: rigCalendar + "/mcp"}
+	r.fetcher.setMCP("/mcp")
+	r.register(t, email, "assistant-password-1")
+	a.session = r.login(t, email, "assistant-password-1")
+	status, out := r.json(t, "POST", "/api/v1/apps/install-app", a.session,
+		map[string]any{"url": rigCalendar, "permissions": rigPermissions(r.fetcher.writes(), false)})
+	data, _ := out["data"].(map[string]any)
+	a.app, _ = data["id"].(string)
+	if status != 200 || a.app == "" || data["mcpUrl"] != a.address {
+		t.Fatalf("install-app: %d %v", status, out)
+	}
+	a.openApp(t)
+	a.assistant = vo.NewId().String()
+	if err := authserverrepo.NewRepo(r.db.Engine, r.db.TX).InsertClient(context.Background(),
+		&model.OAuthClient{ID: vo.MustParseId(a.assistant), Name: "Claude", RedirectURIs: []string{rigCallback}, CreatedAt: time.Now().UTC()}); err != nil {
+		t.Fatal(err)
+	}
+	a.take(t, "exchange", url.Values{"grant_type": {"authorization_code"}, "client_id": {a.assistant}, "code": {a.code(t)},
+		"redirect_uri": {rigCallback}, "code_verifier": {rigVerifier}, "resource": {a.address}})
+	return a
+}
+
+// openApp is the app's own sign-in in its frame.
+func (a *assistantRig) openApp(t *testing.T) {
+	t.Helper()
+	status, out := a.json(t, "POST", "/api/v1/apps/issue-app-code", a.session,
+		map[string]any{"id": a.app, "codeChallenge": rigChallenge, "origin": rigCalendar})
+	data, _ := out["data"].(map[string]any)
+	code, _ := data["code"].(string)
+	if status != 200 || code == "" {
+		t.Fatalf("issue-app-code: %d %v", status, out)
+	}
+	if status, out := a.token(t, url.Values{"grant_type": {"authorization_code"}, "client_id": {a.app}, "code": {code},
+		"redirect_uri": {rigCalendar}, "code_verifier": {rigVerifier}}); status != 200 {
+		t.Fatalf("the app's own sign-in: %d %v", status, out)
+	}
+}
+
 // code approves the assistant for the app through the consent routes.
 func (a *assistantRig) code(t *testing.T) string {
 	t.Helper()
@@ -485,10 +535,17 @@ func (a *assistantRig) take(t *testing.T, step string, form url.Values) {
 	}
 }
 
+func (a *assistantRig) introspectForm() url.Values {
+	if a.secret == "" {
+		return url.Values{"token": {a.access}, "resource": {a.address}}
+	}
+	return url.Values{"token": {a.access}, "client_id": {a.app}, "client_secret": {a.secret}}
+}
+
 func (a *assistantRig) introspect(t *testing.T) map[string]any {
 	t.Helper()
 	status, out := a.do(t, "POST", "/oauth/introspect", "", "application/x-www-form-urlencoded",
-		url.Values{"token": {a.access}, "client_id": {a.app}, "client_secret": {a.secret}}.Encode())
+		a.introspectForm().Encode())
 	if status != 200 {
 		t.Fatalf("introspect: %d %v", status, out)
 	}
@@ -520,6 +577,64 @@ func TestAppMCPSignIn_RealTokens(t *testing.T) {
 	a.wantActive(t, "exchange")
 	a.take(t, "refresh", url.Values{"grant_type": {"refresh_token"}, "client_id": {a.assistant}, "refresh_token": {a.refresh}, "resource": {a.address}})
 	a.wantActive(t, "refresh")
+}
+
+// Two users installed the same address: each assistant acts for its own user.
+func TestOwnAppMCPSignIn_RealTokens(t *testing.T) {
+	r := newAppRig(t, dbtest.New(t))
+	a, b := connectOwnAssistant(t, r, assistantEmail), connectOwnAssistant(t, r, "other@example.test")
+	if a.app == b.app {
+		t.Fatal("one client for two users")
+	}
+	for _, x := range []*assistantRig{a, b} {
+		x.wantActive(t, "exchange")
+		x.take(t, "refresh", url.Values{"grant_type": {"refresh_token"}, "client_id": {x.assistant}, "refresh_token": {x.refresh}, "resource": {x.address}})
+		x.wantActive(t, "refresh")
+	}
+}
+
+// Everything that ends the app's MCP server ends the assistant's grant and its
+// access token, not only the answer about it. The other user keeps theirs.
+func TestOwnAppMCP_ConnectionEnds(t *testing.T) {
+	for name, end := range map[string]func(t *testing.T, a *assistantRig) (path string, clients int){
+		"uninstalled": func(*testing.T, *assistantRig) (string, int) { return "/api/v1/apps/uninstall-app", 0 },
+		"address changed": func(_ *testing.T, a *assistantRig) (string, int) {
+			a.fetcher.setMCP("/other")
+			return "/api/v1/apps/update-app", 1
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newAppRig(t, dbtest.New(t))
+			a, b := connectOwnAssistant(t, r, assistantEmail), connectOwnAssistant(t, r, "other@example.test")
+			a.code(t) // and one never exchanged
+			left := func(x *assistantRig) [3]int {
+				user := x.principal(t, x.session).UserID
+				return [3]int{
+					x.count(t, "SELECT COUNT(*) FROM oauth_authorization_codes WHERE user_id = ? AND scope = 'app_mcp'", user),
+					x.count(t, "SELECT COUNT(*) FROM oauth_grants WHERE user_id = ? AND scope = 'app_mcp' AND revoked_at IS NULL", user),
+					x.count(t, "SELECT COUNT(*) FROM access_tokens WHERE user_id = ? AND scope = 'app_mcp' AND revoked_at IS NULL", user),
+				}
+			}
+			if n := left(a); n != [3]int{1, 1, 1} {
+				t.Fatalf("before: codes, grants, tokens = %v", n)
+			}
+			path, clients := end(t, a)
+			if status, out := a.json(t, "POST", path, a.session, map[string]any{"id": a.app}); status != 200 {
+				t.Fatalf("%s: %d %v", path, status, out)
+			}
+			if n := left(a); n != [3]int{} {
+				t.Errorf("left: codes, grants, tokens = %v", n)
+			}
+			if n := a.count(t, "SELECT COUNT(*) FROM oauth_clients WHERE id = ?", a.app); n != clients {
+				t.Errorf("%d app clients, want %d", n, clients)
+			}
+			a.wantInactive(t, name)
+			if n := left(b); n != [3]int{0, 1, 1} {
+				t.Errorf("the other user's codes, grants, tokens = %v", n)
+			}
+			b.wantActive(t, "the other user")
+		})
+	}
 }
 
 func TestIntrospect_ConnectionEnds(t *testing.T) {
@@ -657,7 +772,7 @@ func TestAppMCPToken_DoesNothingOnEconumo(t *testing.T) {
 func TestIntrospect_ThrottledPerAddress(t *testing.T) {
 	r := newAppRig(t, dbtest.New(t))
 	ask := func() (int, map[string]any) {
-		req := httptest.NewRequest("POST", "/oauth/introspect", strings.NewReader(url.Values{"token": {"x"}, "client_id": {r.notes.String()}}.Encode()))
+		req := httptest.NewRequest("POST", "/oauth/introspect", strings.NewReader(url.Values{"token": {"x"}, "client_id": {vo.NewId().String()}}.Encode()))
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		rec := httptest.NewRecorder()
 		r.h.ServeHTTP(rec, req)

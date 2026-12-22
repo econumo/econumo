@@ -303,9 +303,9 @@ func (pgsqlQuerier) FindUserOAuthAppByOrigin(ctx context.Context, db backend.DBT
 	return pgClientRow(pgsqlgen.GetOAuthClientRow(row)), err
 }
 
-func (pgsqlQuerier) FindOfficialOAuthAppsByOrigin(ctx context.Context, db backend.DBTX, origin *string) ([]clientRow, error) {
-	rows, err := pgsqlgen.New(db).FindOfficialOAuthAppsByOrigin(ctx, origin)
-	return convertRows(rows, err, func(r pgsqlgen.FindOfficialOAuthAppsByOriginRow) clientRow {
+func (pgsqlQuerier) FindOAuthAppsByOrigin(ctx context.Context, db backend.DBTX, p findAppsByOriginParams) ([]clientRow, error) {
+	rows, err := pgsqlgen.New(db).FindOAuthAppsByOrigin(ctx, pgsqlgen.FindOAuthAppsByOriginParams(p))
+	return convertRows(rows, err, func(r pgsqlgen.FindOAuthAppsByOriginRow) clientRow {
 		return pgClientRow(pgsqlgen.GetOAuthClientRow(r))
 	})
 }

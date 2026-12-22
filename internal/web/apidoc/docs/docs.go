@@ -19520,6 +19520,10 @@ const docTemplate = `{
                 "appApproval": {
                     "type": "string"
                 },
+                "appHost": {
+                    "description": "AppHost is where an app the user installed by address comes from; \"\" for\nan official app.",
+                    "type": "string"
+                },
                 "appId": {
                     "type": "string"
                 },

@@ -71,6 +71,8 @@ func init() {
 			{Label: "err:approve-authorization-another-approval", Method: "POST", Path: approve, Auth: "owner", Body: appBody(AppReaderApprovalID)},
 			{Label: "err:approve-authorization-not-opened", Method: "POST", Path: approve, Auth: "readonly", Body: appBody(AppChecklistsReadonlyApprovalID)},
 			{Label: "approve-authorization", Method: "POST", Path: approve, Auth: "owner", Body: appBody(AppChecklistsApprovalID)},
+			{Label: "get-authorization-request-app-installed-by-address", Method: "GET", Path: appQuery(AppOwnChecklistsOrigin+"/mcp", "app_mcp"), Auth: "owner", Setup: SeedOwnChecklistsApp},
+			{Label: "get-authorization-request-app-another-user-installed-redirects-invalid-target", Method: "GET", Path: appQuery(AppOwnChecklistsOrigin+"/mcp", "app_mcp"), Auth: "readonly"},
 		}
 	}})
 

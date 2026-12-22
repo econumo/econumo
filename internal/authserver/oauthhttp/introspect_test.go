@@ -30,12 +30,14 @@ const (
 	appSecret = "s3cret+/%&"
 
 	inactive      = `{"active":false}` + "\n"
+	noResource    = `{"error":"invalid_request","error_description":"resource is required"}` + "\n"
 	noToken       = `{"error":"invalid_request","error_description":"token is required"}` + "\n"
 	invalidClient = `{"error":"invalid_client","error_description":"client authentication failed"}` + "\n"
 )
 
 type introspectFixture struct {
 	h      http.Handler
+	db     *dbtest.DB
 	creds  *fakeCreds
 	app    string
 	active string // the whole answer for appToken
@@ -71,7 +73,7 @@ func newIntrospect(t *testing.T, limiter *ratelimit.Limiter) *introspectFixture 
 		appToken: {TokenID: vo.NewId(), UserID: user, GrantID: grant, Scope: model.TokenScopeAppMCP, LastUsedAt: now, ExpiresAt: exp},
 	}}
 	svc := authserver.NewService(repo, creds, db.TX, clock{}, nil, testURL)
-	return &introspectFixture{h: oauthhttp.Handler(svc, limiter), creds: creds, app: app.String(),
+	return &introspectFixture{h: oauthhttp.Handler(svc, limiter), db: db, creds: creds, app: app.String(),
 		active: `{"active":true,"scope":"app_mcp","token_type":"Bearer","client_id":"` + assistant.String() + `","sub":"` + user.String() +
 			`","aud":"` + checklists + `/mcp","iss":"` + testURL + `","exp":` + strconv.FormatInt(exp.Unix(), 10) + "}\n"}
 }
@@ -121,9 +123,45 @@ func TestIntrospect_QueryIsIgnored(t *testing.T) {
 	req.URL.RawQuery = url.Values{"token": {appToken}}.Encode()
 	wantAnswer(t, serve(f.h, req), 400, noToken)
 
-	req = introspectReq(url.Values{"token": {appToken}})
+	req = introspectReq(url.Values{"token": {appToken}, "resource": {checklists + "/mcp"}})
 	req.URL.RawQuery = url.Values{"client_id": {f.app}, "client_secret": {appSecret}}.Encode()
 	wantAnswer(t, serve(f.h, req), 401, invalidClient)
+
+	req = introspectReq(url.Values{"token": {appToken}})
+	req.URL.RawQuery = url.Values{"resource": {checklists + "/mcp"}}.Encode()
+	wantAnswer(t, serve(f.h, req), 400, noResource)
+}
+
+func TestIntrospect_WithoutASecret(t *testing.T) {
+	const limit = 1
+	f := newIntrospect(t, ratelimit.New(ratelimit.Config{Limits: map[string]int{oauthhttp.RateScopeIntrospect: limit}, Window: time.Minute}, clock{}))
+	f.db.Exec(t, f.db.Rebind(`UPDATE oauth_clients SET secret_hash = NULL WHERE id = ?`), f.app)
+	form := func(token string, resource ...string) url.Values {
+		return url.Values{"token": {token}, "resource": resource}
+	}
+	address := checklists + "/mcp"
+	named := form(appToken, address)
+	named.Set("client_id", f.app)
+	// Asked for more often than the limit: none of these answers is counted.
+	for range 2 * limit {
+		wantAnswer(t, serve(f.h, introspectReq(form(appToken, address))), 200, f.active)
+		wantAnswer(t, serve(f.h, introspectReq(named)), 200, f.active)
+		wantAnswer(t, serve(f.h, introspectReq(form("eco_oat_unknown", address))), 200, inactive)
+		wantAnswer(t, serve(f.h, introspectReq(form(appToken, "https://other.example.test/mcp"))), 200, inactive)
+		wantAnswer(t, serve(f.h, introspectReq(form(appToken))), 400, noResource)
+		wantAnswer(t, serve(f.h, introspectReq(form("", address))), 400, noToken)
+		wantAnswer(t, serve(f.h, introspectReq(form(appToken, address, address))), 400,
+			`{"error":"invalid_target","error_description":"only one resource is supported"}`+"\n")
+	}
+}
+
+// A server that forgot its secret is told so, and counted as failed
+// authentication.
+func TestIntrospect_SecretNotSent(t *testing.T) {
+	f := newIntrospect(t, ratelimit.New(ratelimit.Config{Limits: map[string]int{oauthhttp.RateScopeIntrospect: 1}, Window: time.Minute}, clock{}))
+	form := url.Values{"token": {appToken}, "resource": {checklists + "/mcp"}}
+	wantAnswer(t, serve(f.h, introspectReq(form)), 401, invalidClient)
+	wantAnswer(t, serve(f.h, introspectReq(form)), 429, `{"error":"temporarily_unavailable"}`+"\n")
 }
 
 func TestIntrospect_JSONBodyIsNotRead(t *testing.T) {

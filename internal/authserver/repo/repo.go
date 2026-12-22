@@ -55,6 +55,7 @@ type (
 	visibleAppsParams      = sqlitegen.ListVisibleOAuthAppsParams
 	visibleAppParams       = sqlitegen.GetVisibleOAuthAppParams
 	findAppByOriginParams  = sqlitegen.FindUserOAuthAppByOriginParams
+	findAppsByOriginParams = sqlitegen.FindOAuthAppsByOriginParams
 	installKeyParams       = sqlitegen.GetOAuthAppInstallParams
 	upsertApprovedParams   = sqlitegen.UpsertApprovedOAuthAppInstallParams
 	setUninstalledParams   = sqlitegen.SetOAuthAppInstallUninstalledParams
@@ -108,7 +109,7 @@ type querier interface {
 	ListVisibleOAuthApps(ctx context.Context, db backend.DBTX, p visibleAppsParams) ([]visibleAppRow, error)
 	GetVisibleOAuthApp(ctx context.Context, db backend.DBTX, p visibleAppParams) (visibleAppRow, error)
 	FindUserOAuthAppByOrigin(ctx context.Context, db backend.DBTX, p findAppByOriginParams) (clientRow, error)
-	FindOfficialOAuthAppsByOrigin(ctx context.Context, db backend.DBTX, origin *string) ([]clientRow, error)
+	FindOAuthAppsByOrigin(ctx context.Context, db backend.DBTX, p findAppsByOriginParams) ([]clientRow, error)
 	GetOAuthGrantApp(ctx context.Context, db backend.DBTX, grantID string) (grantAppRow, error)
 
 	GetOAuthAppInstall(ctx context.Context, db backend.DBTX, p installKeyParams) (installRow, error)
@@ -889,8 +890,9 @@ func (r *Repo) FindUserAppByOrigin(ctx context.Context, userID vo.Id, origin str
 	return hydrateClient(row)
 }
 
-func (r *Repo) FindOfficialAppsByOrigin(ctx context.Context, origin string) ([]model.OAuthClient, error) {
-	rows, err := r.q.FindOfficialOAuthAppsByOrigin(ctx, r.db(ctx), &origin)
+func (r *Repo) FindAppsByOrigin(ctx context.Context, userID vo.Id, origin string) ([]model.OAuthClient, error) {
+	uid := userID.String()
+	rows, err := r.q.FindOAuthAppsByOrigin(ctx, r.db(ctx), findAppsByOriginParams{AppOrigin: &origin, OwnerUserID: &uid})
 	if err != nil {
 		return nil, err
 	}

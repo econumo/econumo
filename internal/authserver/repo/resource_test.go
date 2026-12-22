@@ -1,6 +1,7 @@
 package repo_test
 
 import (
+	"errors"
 	"reflect"
 	"slices"
 	"testing"
@@ -309,7 +310,7 @@ func TestRepo_DeletingTheAppDeletesWhatIsForIt(t *testing.T) {
 	}
 }
 
-func TestRepo_FindOfficialAppsByOrigin(t *testing.T) {
+func TestRepo_FindAppsByOrigin(t *testing.T) {
 	e := newResourceEnv(t)
 	const origin = "https://checklists.test"
 	secret := "secret-hash"
@@ -325,11 +326,12 @@ func TestRepo_FindOfficialAppsByOrigin(t *testing.T) {
 		return c.ID
 	}
 	first, second := client(nil, true, &secret, origin), client(nil, true, &secret, origin)
-	client(nil, true, nil, origin)
-	client(&e.user, false, &secret, origin)
+	public, own := client(nil, true, nil, origin), client(&e.user, false, nil, origin)
+	other := vo.MustParseId(fixture.New(t, e.db).User(fixture.User{}))
+	foreign := client(&other, false, nil, origin)
 	client(nil, true, &secret, "https://other.test")
 
-	apps, err := e.r.FindOfficialAppsByOrigin(e.ctx, origin)
+	apps, err := e.r.FindAppsByOrigin(e.ctx, e.user, origin)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -340,10 +342,18 @@ func TestRepo_FindOfficialAppsByOrigin(t *testing.T) {
 			t.Errorf("app = %+v, want %+v (%v)", a, want, err)
 		}
 	}
-	if !slices.Equal(sortedIDs(ids...), sortedIDs(first, second)) {
-		t.Fatalf("apps at %s = %v, want the two official ones with a secret", origin, ids)
+	if !slices.Equal(sortedIDs(ids...), sortedIDs(first, second, public, own)) {
+		t.Fatalf("apps at %s = %v, want the official ones and the user's own", origin, ids)
 	}
-	if apps, err := e.r.FindOfficialAppsByOrigin(e.ctx, "https://unknown.test"); err != nil || len(apps) != 0 {
+	e.db.Exec(t, e.db.Rebind(`UPDATE oauth_apps SET manifest = '{not json' WHERE client_id = ?`), foreign.String())
+	if _, err := e.r.FindAppsByOrigin(e.ctx, e.user, origin); err != nil {
+		t.Fatalf("another user's unreadable app: %v", err)
+	}
+	e.db.Exec(t, e.db.Rebind(`UPDATE oauth_apps SET manifest = '{not json' WHERE client_id = ?`), own.String())
+	if _, err := e.r.FindAppsByOrigin(e.ctx, e.user, origin); !errors.Is(err, model.ErrStoredClientUnreadable) {
+		t.Fatalf("the user's own unreadable app: %v", err)
+	}
+	if apps, err := e.r.FindAppsByOrigin(e.ctx, e.user, "https://unknown.test"); err != nil || len(apps) != 0 {
 		t.Fatalf("an unknown origin = %v %v", apps, err)
 	}
 }

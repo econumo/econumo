@@ -307,17 +307,22 @@ func (q *Queries) DeleteUserOAuthCodes(ctx context.Context, userID string) (int6
 	return result.RowsAffected()
 }
 
-const findOfficialOAuthAppsByOrigin = `-- name: FindOfficialOAuthAppsByOrigin :many
+const findOAuthAppsByOrigin = `-- name: FindOAuthAppsByOrigin :many
 SELECT c.id, c.name, c.redirect_uris, c.secret_hash, c.created_at, c.last_used_at, c.owner_user_id, c.is_global, c.app_origin,
        a.manifest AS app_manifest, a.logo_type AS app_logo_type, a.fetched_at AS app_manifest_fetched_at, a.checked_at AS app_manifest_checked_at,
        a.preinstall_origin AS app_preinstall_origin, a.preinstall_requested AS app_preinstall_requested, a.preinstall_granted AS app_preinstall_granted, a.preinstalled_at AS app_preinstalled_at
 FROM oauth_clients c
 LEFT JOIN oauth_apps a ON a.client_id = c.id
-WHERE c.app_origin = ? AND c.is_global = true AND c.secret_hash IS NOT NULL
+WHERE c.app_origin = ? AND (c.is_global = true OR c.owner_user_id = ?)
 ORDER BY c.created_at, c.id
 `
 
-type FindOfficialOAuthAppsByOriginRow struct {
+type FindOAuthAppsByOriginParams struct {
+	AppOrigin   *string
+	OwnerUserID *string
+}
+
+type FindOAuthAppsByOriginRow struct {
 	ID                     string
 	Name                   string
 	RedirectUris           string
@@ -337,15 +342,15 @@ type FindOfficialOAuthAppsByOriginRow struct {
 	AppPreinstalledAt      *time.Time
 }
 
-func (q *Queries) FindOfficialOAuthAppsByOrigin(ctx context.Context, appOrigin *string) ([]FindOfficialOAuthAppsByOriginRow, error) {
-	rows, err := q.db.QueryContext(ctx, findOfficialOAuthAppsByOrigin, appOrigin)
+func (q *Queries) FindOAuthAppsByOrigin(ctx context.Context, arg FindOAuthAppsByOriginParams) ([]FindOAuthAppsByOriginRow, error) {
+	rows, err := q.db.QueryContext(ctx, findOAuthAppsByOrigin, arg.AppOrigin, arg.OwnerUserID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []FindOfficialOAuthAppsByOriginRow{}
+	items := []FindOAuthAppsByOriginRow{}
 	for rows.Next() {
-		var i FindOfficialOAuthAppsByOriginRow
+		var i FindOAuthAppsByOriginRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.Name,

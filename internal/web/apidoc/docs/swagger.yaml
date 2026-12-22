@@ -644,6 +644,11 @@ definitions:
     properties:
       appApproval:
         type: string
+      appHost:
+        description: |-
+          AppHost is where an app the user installed by address comes from; "" for
+          an official app.
+        type: string
       appId:
         type: string
       appName:

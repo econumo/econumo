@@ -232,9 +232,9 @@ func (sqliteQuerier) FindUserOAuthAppByOrigin(ctx context.Context, db backend.DB
 	return clientRow(row), err
 }
 
-func (sqliteQuerier) FindOfficialOAuthAppsByOrigin(ctx context.Context, db backend.DBTX, origin *string) ([]clientRow, error) {
-	rows, err := sqlitegen.New(db).FindOfficialOAuthAppsByOrigin(ctx, origin)
-	return convertRows(rows, err, func(r sqlitegen.FindOfficialOAuthAppsByOriginRow) clientRow { return clientRow(r) })
+func (sqliteQuerier) FindOAuthAppsByOrigin(ctx context.Context, db backend.DBTX, p findAppsByOriginParams) ([]clientRow, error) {
+	rows, err := sqlitegen.New(db).FindOAuthAppsByOrigin(ctx, p)
+	return convertRows(rows, err, func(r sqlitegen.FindOAuthAppsByOriginRow) clientRow { return clientRow(r) })
 }
 
 func (sqliteQuerier) GetOAuthGrantApp(ctx context.Context, db backend.DBTX, grantID string) (grantAppRow, error) {
