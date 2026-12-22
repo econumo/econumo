@@ -1022,6 +1022,13 @@ assistant -- MCP, Bearer token --> app /mcp
 - **Official apps only**, registered with `--confidential`: the app proves with its client
   secret that it may ask about a token. On any other app `mcp` is stored and does nothing.
   `econumo app:show <id>` prints the address users see.
+- **An app already registered without a secret** can't be given one: `app:rotate-secret` only
+  replaces an existing one. Let open [data deletion requests](#deleting-the-users-data) finish
+  first (they carry the old client id), then remove the registration with
+  `econumo app:delete <old id>`, which sends the app no deletion request, register the app
+  again with `--confidential` and give your server the new client id and secret. Users then
+  install and approve it again; until you delete the old entry they must not uninstall it, as
+  that asks an app with `dataDeletion` to delete their data.
 - The address is your origin plus the `mcp` path, `https://` (plain `http://` only on
   loopback, also with `ECONUMO_APPS_ALLOW_HTTP=true`). Use exactly this text everywhere: it is
   compared as text, so a trailing slash or another case is another address.
