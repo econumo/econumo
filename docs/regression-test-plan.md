@@ -5349,7 +5349,8 @@ User C sees none of it.
 - [ ] 📱 With ECONUMO_INACTIVE_USER_MONTHS=12, Settings → Profile → Delete my data starts with
       the row "Automatic deletion after inactivity" reading "12 months" for an account that never
       chose; below it the box "What will be deleted" (what goes, that people you share with
-      lose access, that they keep their own data; nothing about signing in) and the password.
+      lose access, that they keep their own data, "Apps you connected are asked to delete the
+      data they keep about you."; nothing about signing in) and the password.
       The row's dialog is titled "Automatic deletion after inactivity", says "We'll email you
       before deleting your inactive account. Signing in before deletion keeps your data. Your
       account is also kept while someone you share with keeps using Econumo." and
@@ -5556,8 +5557,8 @@ and an MCP client — Claude Code (`claude mcp add --transport http econumo
       header pointing at the protected-resource document and carrying
       `scope="mcp"`. With `ECONUMO_URL`
       unset, or set to a plain `http://` address on a non-loopback host (the log
-      shows one "mcp oauth disabled" warning at start-up), the well-known, `/oauth/register` and `/oauth/token` routes answer a
-      JSON 404 and `/mcp` sends no `WWW-Authenticate`.
+      shows one "mcp oauth disabled" warning at start-up), the well-known, `/oauth/register`, `/oauth/token` and
+      `/oauth/app-data-deletion` routes answer a JSON 404 and `/mcp` sends no `WWW-Authenticate`.
 - [ ] 📱 Signed in, the consent page (`/oauth/authorize?...`) is headed "Connect
       an app to Econumo" and shows the app's name followed by "wants to access
       your Econumo account.", "After you allow, you'll be sent to <host>." for a
@@ -6210,6 +6211,35 @@ the `/oauth/token` exchange. The app UI is checked in 12d.
       Econumo servers." and no frame, its old token answers 401 "Invalid access token",
       and its notifications are not delivered. A refresh that lists the server again opens
       it with no new approval screen and its pending notifications go out.
+- [ ] App data deletion on uninstall: an app whose manifest has `dataDeletion` (Checklists
+      declares it), opened once so it signed the user in, with some data in it (a checklist).
+      Uninstall it: within seconds the app's server gets a `POST` to its `dataDeletion` path
+      with `{"econumo": 1, "type": "delete-user-data", "issuer", "clientId", "token"}`,
+      confirms it at `/oauth/app-data-deletion` (200 with the user's id, the app's origin and
+      `"reason": "uninstalled"`), deletes the user's data and answers 2xx. Install and approve
+      it again: it opens empty, as a new user. The server log shows "app data deletion
+      delivered" with the deletion and client ids, and no token, URL or user id.
+- [ ] 📱 App data deletion, app unreachable: stop the app's server, uninstall it, Install and
+      approve it again, and open it: the app's page shows "This app is still deleting your
+      earlier data. Try again in a few minutes." with Try again, and no frame. Start the app's
+      server; after the next attempt (1 minute after the first failure, then 5, 30 minutes…)
+      Try again opens the app, which signs in as a new user.
+- [ ] App data deletion, who is asked: an official app installed with `app:install` and never
+      opened, an app without `dataDeletion`, and an app whose access was only revoked (Connected
+      `revoke-connected-app` on its grant, `app:disconnect`, `user:change-password`, a permission switched off) get no
+      request; neither does an app removed by `app:delete`. Uninstalling an app already
+      uninstalled sends nothing more.
+- [ ] App data deletion on account deletion: a user who opened two apps with `dataDeletion` (an
+      official one and one installed by address) and uninstalled neither is marked
+      (`user:mark-deleted`): no request is sent. After `user:delete` both apps get a request
+      within about 30 seconds and their confirmations answer `"reason": "user_deleted"`.
+- [ ] App data deletion, the confirmation route: with a request in flight, a confirmation with
+      another app's `client_id`, with the fields in the query string instead of the form body,
+      or with the token of an attempt that already ended answers 400 `{"error":"invalid_request"}`;
+      an app that answers 2xx without confirming gets the request again later. The 61st call
+      from one address within a minute answers 429 `{"error":"temporarily_unavailable"}` with
+      `Retry-After`. With `ECONUMO_APPS` off, an uninstall from Connected apps sends nothing until
+      apps are on again.
 
 ## 12d. Embedded apps (shell)
 
@@ -6343,7 +6373,9 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       it is allowed only on its own page. Offline, Check for updates and Uninstall
       are greyed out; Settings still opens the popup.
 - [ ] 📱 Uninstall from the row menu asks first ("<name> will lose access to your
-      Econumo data and leave the menu.", Cancel / Uninstall), then the row
+      Econumo data and leave the menu.", Cancel / Uninstall; for an app whose manifest has
+      `dataDeletion`, followed by "<name> will also be asked to delete the data it keeps about
+      you.", also in Connected apps' Uninstall dialog, and not for an app without it), then the row
       disappears and you stay on Settings > Apps; while it runs the item is greyed
       out, so it cannot be sent twice. It works in every state: allowed, not allowed
       yet, changed, and an app on Econumo's own address. Offline, the dialog's

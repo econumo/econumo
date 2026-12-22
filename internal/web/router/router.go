@@ -91,9 +91,9 @@ type Deps struct {
 	// applied by the composition root). Nil = endpoint not mounted.
 	MCP http.Handler
 
-	// OAuthServer serves the public OAuth discovery, registration and token
-	// routes (its own handler sets CORS, so the global CORS middleware is not
-	// applied). Nil = not mounted.
+	// OAuthServer serves the public OAuth discovery, registration, token and
+	// app data deletion confirmation routes (its own handler sets CORS, so the
+	// global CORS middleware is not applied). Nil = not mounted.
 	OAuthServer http.Handler
 
 	// SPA is the filesystem the SPA catch-all serves. In production it is the
