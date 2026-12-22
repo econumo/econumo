@@ -79,6 +79,15 @@ func (s *Service) IssueAppCode(ctx context.Context, userID, tokenID vo.Id, req m
 			!in.Covers(c.App.Manifest.Asks(c.App.Origin)) {
 			return appNotApproved()
 		}
+		// By origin, not client: a reinstall by address is a new client at
+		// the same origin, and the app must not tell old data from new.
+		pending, err := s.repo.HasOpenDataDeletion(ctx, userID, in.Approved.Origin)
+		if err != nil {
+			return err
+		}
+		if pending {
+			return dataDeletionPending()
+		}
 		approval = in.ApprovalID.String()
 		now := s.clock.Now().UTC()
 		return s.repo.InsertCode(ctx, &model.OAuthAuthorizationCode{

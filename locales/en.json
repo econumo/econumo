@@ -3309,7 +3309,8 @@
       "manifest_invalid": "This address doesn't serve a valid Econumo app.",
       "manifest_changed": "The app changed since you looked at it. Review it again.",
       "too_many_apps": "You have reached the limit of installed apps. Uninstall one to add another.",
-      "app_busy": "This app is being updated. Try again in a moment."
+      "app_busy": "This app is being updated. Try again in a moment.",
+      "app_data_deletion_pending": "This app is still deleting your earlier data. Try again in a few minutes."
     },
     "oauth": {
       "provider_not_configured": "Sign-in provider is not configured",
