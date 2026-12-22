@@ -81,6 +81,39 @@ it('typing an account name shows the Accounts group; selecting it navigates and 
   expect(trackEvent).toHaveBeenCalledWith(METRICS.GLOBAL_SEARCH_SELECT, { type: 'account' })
 })
 
+it('a new query or scope shows the results from the top; expanding a group keeps the position', async () => {
+  const stamp = { createdAt: '2026-01-01 00:00:00', updatedAt: '2026-01-01 00:00:00' }
+  const fuel = Array.from({ length: 7 }, (_, i) => ({
+    id: `cat-fuel-${i}`, ownerUserId: 'u1', name: `Fuel ${i}`, position: 10 + i, type: 'expense', icon: 'local_gas_station', isArchived: 0, ...stamp,
+  }))
+  server.use(...coreHandlers({ categories: [...fixtureCategories, ...fuel] }))
+  const user = userEvent.setup()
+  renderDialog()
+  await screen.findByTestId('tx-t1')
+  const list = document.querySelector('[cmdk-list]')!
+  // cmdk scrolls to the row highlighted before the query changed, after the new results are in
+  const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {
+    list.scrollTop = 266
+  })
+  try {
+    await user.type(input(), 'f')
+    expect(scrollIntoView).toHaveBeenCalled()
+    await waitFor(() => expect(list.scrollTop).toBe(0))
+
+    list.scrollTop = 120
+    await user.click(await screen.findByText(/^Show all/))
+    await act(() => new Promise((resolve) => requestAnimationFrame(resolve)))
+    expect(list.scrollTop).not.toBe(0)
+
+    list.scrollTop = 120
+    await user.click(screen.getByTestId('search-category-cat-fuel-6'))
+    await screen.findByRole('button', { name: 'Back' })
+    await waitFor(() => expect(list.scrollTop).toBe(0))
+  } finally {
+    scrollIntoView.mockRestore()
+  }
+})
+
 it('Enter selects the highlighted result and arrows move the highlight', async () => {
   const user = userEvent.setup()
   renderDialog()

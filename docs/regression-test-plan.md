@@ -2792,6 +2792,12 @@ and on tablet/phone only with a hardware keyboard.
       "Groceries"); amounts match the digits as typed or as displayed
       ("12.50" and "1,250.00" find those rows; "1250" does not find 12.50 —
       no skipped digits).
+- [ ] Results start at the top: in a short window (about 640px tall), type a
+      query that matches a category or a recurring template as well as many
+      transactions; the first group and its heading are visible without
+      scrolling up. The same after moving the mouse over the recent list or
+      scrolling it before typing, after changing the query, and after opening a
+      category/payee/tag/label and going Back.
 - [ ] Accounts in a hidden folder and shared accounts appear; a hidden-folder
       account shows an eye-off icon after its folder name ("Hidden folder" on
       hover); selecting one opens the account page and closes search; `⋯` shows
