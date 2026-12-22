@@ -80,7 +80,7 @@ func (s *Service) IssueAppCode(ctx context.Context, userID, tokenID vo.Id, req m
 			return appNotApproved()
 		}
 		// By origin, not client: a reinstall by address is a new client at
-		// the same origin, and the app must not tell old data from new.
+		// the same origin, and the app never has to tell old data from new.
 		pending, err := s.repo.HasOpenDataDeletion(ctx, userID, in.Approved.Origin)
 		if err != nil {
 			return err

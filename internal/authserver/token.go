@@ -143,6 +143,7 @@ func (s *Service) exchange(ctx context.Context, req model.TokenRequest) (model.T
 			}
 			// A code issued before an uninstall of another client at this
 			// origin must not sign the user in while that deletion is open.
+			// The rollback keeps the code, usable once the request ends.
 			pending, err := s.repo.HasOpenDataDeletion(ctx, code.UserID, code.RedirectURI)
 			if err != nil {
 				return err
