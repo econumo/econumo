@@ -739,7 +739,7 @@ func (s *Service) revokeUserAppGrants(ctx context.Context, userID, clientID vo.I
 	}
 	var app []model.OAuthGrant
 	for _, g := range grants {
-		if g.Grant.ClientID.Equal(clientID) && g.Grant.Scope == model.TokenScopeApp || g.Grant.IsFor(clientID) {
+		if (g.Grant.ClientID.Equal(clientID) && g.Grant.Scope == model.TokenScopeApp) || g.Grant.IsFor(clientID) {
 			app = append(app, g.Grant)
 		}
 	}

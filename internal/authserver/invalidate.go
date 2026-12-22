@@ -121,7 +121,7 @@ func (s *Service) invalidateAttempt(ctx context.Context, clientID vo.Id, inv inv
 			}
 		}
 		if inv.resourceOnly != nil && inv.resourceOnly() {
-			revoked, err = s.dropAssistants(ctx, clientID, grants, s.clock.Now())
+			revoked, err = s.dropAssistants(ctx, clientID, inv.scope, grants, s.clock.Now())
 		} else {
 			revoked, err = s.dropClientAccess(ctx, clientID, inv.scope, grants, s.clock.Now())
 		}
@@ -152,20 +152,35 @@ func (s *Service) dropClientAccess(ctx context.Context, clientID vo.Id, scope *v
 		return 0, err
 	}
 	if scope != nil {
-		mine := slices.DeleteFunc(current, func(g model.OAuthGrant) bool { return !g.UserID.Equal(*scope) })
-		return s.revokeGrants(ctx, mine, now)
+		return s.revokeGrants(ctx, grantsWhere(current, func(g *model.OAuthGrant) bool { return g.UserID.Equal(*scope) }), now)
 	}
 	return s.revokeAllGrants(ctx, clientID, current, now, s.repo.RevokeClientGrants)
 }
 
-// dropAssistants ends every assistant's connection to the app's MCP server and
-// nothing else, under the same locks as dropClientAccess.
-func (s *Service) dropAssistants(ctx context.Context, appID vo.Id, current []model.OAuthGrant, now time.Time) (int, error) {
-	if _, err := s.repo.DeleteResourceCodes(ctx, appID, nil); err != nil {
+// dropAssistants ends the assistants' connections to the app's MCP server, only
+// scope's when it is set, and nothing else, under the same locks as
+// dropClientAccess.
+func (s *Service) dropAssistants(ctx context.Context, appID vo.Id, scope *vo.Id, current []model.OAuthGrant, now time.Time) (int, error) {
+	if _, err := s.repo.DeleteResourceCodes(ctx, appID, scope); err != nil {
 		return 0, err
 	}
-	theirs := slices.DeleteFunc(current, func(g model.OAuthGrant) bool { return !g.IsFor(appID) })
+	theirs := grantsWhere(current, func(g *model.OAuthGrant) bool {
+		return g.IsFor(appID) && (scope == nil || g.UserID.Equal(*scope))
+	})
+	if scope != nil {
+		return s.revokeGrants(ctx, theirs, now)
+	}
 	return s.revokeAllGrants(ctx, appID, theirs, now, s.repo.RevokeResourceGrants)
+}
+
+func grantsWhere(grants []model.OAuthGrant, keep func(g *model.OAuthGrant) bool) []model.OAuthGrant {
+	var out []model.OAuthGrant
+	for i := range grants {
+		if keep(&grants[i]) {
+			out = append(out, grants[i])
+		}
+	}
+	return out
 }
 
 // revokeGrants counts only grants this call revoked.

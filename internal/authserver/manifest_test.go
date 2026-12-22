@@ -861,3 +861,27 @@ func TestRefreshApp_AddressChangeYieldsToANewerCopy(t *testing.T) {
 		t.Fatalf("stored %+v %v", c, err)
 	}
 }
+
+func TestMCPAddressChange_IsLogged(t *testing.T) {
+	const msg = "app mcp address changed, assistants disconnected"
+	for how, store := range storeApp {
+		t.Run(how, func(t *testing.T) {
+			f := newMCPFixture(t)
+			f.link(t)
+			f.second(t).link(t)
+			logs := captureWarnings(t)
+			f.serveChecklists(t, func(m *model.AppManifest) { m.MCP = "/other" })
+			if _, err := store(f); err != nil {
+				t.Fatal(err)
+			}
+			if got := logs.String(); strings.Count(got, msg) != 1 || !strings.Contains(got, "client_id="+f.app.String()+" grants=2") {
+				t.Fatalf("log: %s", got)
+			}
+			logs.Reset()
+			f.serveChecklists(t, func(m *model.AppManifest) { m.MCP, m.Permissions = "/third", []string{"read", "write"} })
+			if _, err := store(f); err != nil || strings.Contains(logs.String(), msg) {
+				t.Fatalf("a permission change: %v, log: %s", err, logs.String())
+			}
+		})
+	}
+}

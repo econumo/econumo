@@ -446,10 +446,17 @@ func connectAssistant(t *testing.T, r *appRig) *assistantRig {
 	}
 	fixture.New(t, r.db).OAuthAppInstall(fixture.OAuthAppInstall{UserID: r.principal(t, a.session).UserID.String(), ClientID: a.app,
 		Origin: origin, ApprovalID: vo.NewId().String(), ConnectedOrigin: origin})
+	a.take(t, "exchange", url.Values{"grant_type": {"authorization_code"}, "client_id": {a.assistant}, "code": {a.code(t)},
+		"redirect_uri": {rigCallback}, "code_verifier": {rigVerifier}, "resource": {a.address}})
+	return a
+}
 
+// code approves the assistant for the app through the consent routes.
+func (a *assistantRig) code(t *testing.T) string {
+	t.Helper()
 	q := url.Values{"clientId": {a.assistant}, "redirectUri": {rigCallback}, "responseType": {"code"}, "codeChallenge": {rigChallenge},
 		"codeChallengeMethod": {"S256"}, "resource": {a.address}, "scope": {"app_mcp"}}
-	status, out := r.json(t, "GET", "/api/v1/authserver/get-authorization-request?"+q.Encode(), a.session, nil)
+	status, out := a.json(t, "GET", "/api/v1/authserver/get-authorization-request?"+q.Encode(), a.session, nil)
 	data, _ := out["data"].(map[string]any)
 	if status != 200 || data["appReady"] != true {
 		t.Fatalf("get-authorization-request: %d %v", status, out)
@@ -458,16 +465,14 @@ func connectAssistant(t *testing.T, r *appRig) *assistantRig {
 	for k := range q {
 		body[k] = q.Get(k)
 	}
-	status, out = r.json(t, "POST", "/api/v1/authserver/approve-authorization", a.session, body)
+	status, out = a.json(t, "POST", "/api/v1/authserver/approve-authorization", a.session, body)
 	data, _ = out["data"].(map[string]any)
 	redirect, _ := data["redirectUrl"].(string)
 	u, err := url.Parse(redirect)
 	if status != 200 || err != nil || u.Query().Get("code") == "" {
 		t.Fatalf("approve-authorization: %d %v", status, out)
 	}
-	a.take(t, "exchange", url.Values{"grant_type": {"authorization_code"}, "client_id": {a.assistant}, "code": {u.Query().Get("code")},
-		"redirect_uri": {rigCallback}, "code_verifier": {rigVerifier}, "resource": {a.address}})
-	return a
+	return u.Query().Get("code")
 }
 
 func (a *assistantRig) take(t *testing.T, step string, form url.Values) {
@@ -538,6 +543,53 @@ func TestIntrospect_ConnectionEnds(t *testing.T) {
 			a := connectAssistant(t, newAppRig(t, dbtest.New(t)))
 			end(t, a)
 			a.wantInactive(t, name)
+		})
+	}
+}
+
+// An assistant's grant and outstanding code for an app go with everything else
+// of the user; the app stays for the others.
+func TestAssistantAccess_EndsWithTheUser(t *testing.T) {
+	ctx := context.Background()
+	for name, end := range map[string]func(a *assistantRig) error{
+		"reclaim": func(a *assistantRig) error {
+			return a.users.AdminChangePassword(ctx, assistantEmail, "assistant-password-2")
+		},
+		"wipe": func(a *assistantRig) error {
+			if err := a.users.AdminMarkDeleted(ctx, assistantEmail); err != nil {
+				return err
+			}
+			_, err := a.users.AdminDelete(ctx, assistantEmail)
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := connectAssistant(t, newAppRig(t, dbtest.New(t)))
+			a.code(t)
+			user := a.principal(t, a.session).UserID
+			left := func() [3]int {
+				return [3]int{
+					a.count(t, "SELECT COUNT(*) FROM oauth_authorization_codes WHERE user_id = ?", user),
+					a.count(t, "SELECT COUNT(*) FROM oauth_grants WHERE user_id = ? AND revoked_at IS NULL", user),
+					a.count(t, "SELECT COUNT(*) FROM access_tokens WHERE user_id = ? AND kind = 'oauth' AND revoked_at IS NULL", user),
+				}
+			}
+			if n := left(); n != [3]int{1, 1, 1} {
+				t.Fatalf("before: codes, grants, tokens = %v", n)
+			}
+			if err := end(a); err != nil {
+				t.Fatal(err)
+			}
+			if n := left(); n != [3]int{} {
+				t.Errorf("left: codes, grants, tokens = %v", n)
+			}
+			a.wantInactive(t, name)
+			if n := a.count(t, "SELECT COUNT(*) FROM oauth_clients WHERE id = ?", a.app); n != 1 {
+				t.Error("the app is gone")
+			}
+			if n := a.count(t, "SELECT COUNT(*) FROM users WHERE id = ?", user); (n == 0) != (name == "wipe") {
+				t.Errorf("%d user rows", n)
+			}
 		})
 	}
 }

@@ -136,8 +136,8 @@ func redirectRead(r AppRoute) AppRoute {
 // restricted owner can still approve scope read, and scope app_mcp, which
 // writes nothing in Econumo; the service itself refuses scope mcp for a
 // restricted caller with the same 402. apps/approve-app, uninstall-app and
-// set-app-order join too: approving an app, removing an app's access and ordering the launcher
-// add no data. apps/issue-app-code joins so a restricted user can still
+// set-app-order join too: approving an app, removing an app's access and
+// ordering the launcher add no data. apps/issue-app-code joins so a restricted user can still
 // open an approved app: the token it leads to carries the approved access,
 // and an app token's writes still get the 402. apps/set-app-launcher
 // joins too: the app's text under its own icon adds no data.

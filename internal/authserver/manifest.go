@@ -141,6 +141,14 @@ func lossFrom(held *model.OAuthClient, origin string, m model.AppManifest) acces
 	return losesNothing
 }
 
+// logAssistantsLost records a change that is not reported to the caller: it can
+// disconnect every user's assistants, also from the daily refresh.
+func logAssistantsLost(ctx context.Context, id vo.Id, loss accessLoss, revoked int, err error) {
+	if err == nil && loss == losesAssistants {
+		slog.InfoContext(ctx, "app mcp address changed, assistants disconnected", "client_id", id.String(), "grants", revoked)
+	}
+}
+
 // SetAppURL points a global app at a new address, replacing its previous
 // origin among the redirect URIs. Approvals and grants are invalidated only
 // when the app already had an address and the permission snapshot users
@@ -221,7 +229,7 @@ func (s *Service) SetAppURL(ctx context.Context, id vo.Id, appURL string) (bool,
 		if err != nil || !invalidate {
 			return false, err
 		}
-		_, err = s.invalidateApp(ctx, id, invalidation{
+		revoked, err := s.invalidateApp(ctx, id, invalidation{
 			before: func(ctx context.Context) error {
 				err := reread(ctx)
 				if err == nil && loss == losesNothing {
@@ -233,6 +241,7 @@ func (s *Service) SetAppURL(ctx context.Context, id vo.Id, appURL string) (bool,
 			after:        store,
 		})
 		if !errors.Is(err, errSkipInvalidation) {
+			logAssistantsLost(ctx, id, loss, revoked, err)
 			return err == nil && loss == losesAll, err
 		}
 	}
@@ -365,7 +374,7 @@ func (s *Service) RefreshApp(ctx context.Context, id vo.Id) (bool, error) {
 		}
 		return false, err
 	}
-	_, err = s.invalidateApp(ctx, id, invalidation{
+	revoked, err := s.invalidateApp(ctx, id, invalidation{
 		before: func(ctx context.Context) error {
 			var moved bool
 			var err error
@@ -386,6 +395,7 @@ func (s *Service) RefreshApp(ctx context.Context, id vo.Id) (bool, error) {
 	if errors.Is(err, errSkipInvalidation) {
 		return false, nil
 	}
+	logAssistantsLost(ctx, id, loss, revoked, err)
 	return err == nil && loss == losesAll, err
 }
 

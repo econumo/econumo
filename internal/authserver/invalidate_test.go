@@ -798,3 +798,57 @@ func TestApproveApp_NewApprovalEndsAssistants(t *testing.T) {
 	mine.wantApproval(t, false)
 	other.want(t, true, true)
 }
+
+func TestInvalidate_ResourceOnlyKeepsToTheScope(t *testing.T) {
+	f := newMCPFixture(t)
+	mine, other := f.link(t), f.second(t).link(t)
+	f.creds.revoked, f.creds.locked = nil, nil
+	n, err := f.s.invalidateApp(ctx, f.app, invalidation{scope: &f.user, resourceOnly: func() bool { return true }})
+	if err != nil || n != 1 {
+		t.Fatalf("%d %v", n, err)
+	}
+	if !slices.EqualFunc(f.creds.locked, []vo.Id{f.user}, vo.Id.Equal) {
+		t.Fatalf("locked %v", f.creds.locked)
+	}
+	mine.want(t, false, true)
+	mine.wantApproval(t, true)
+	other.want(t, true, true)
+}
+
+func TestEndingAnApp_KeepsTheAssistantsOtherApps(t *testing.T) {
+	for name, end := range map[string]func(t *testing.T, f mcpFixture) error{
+		"uninstall": func(_ *testing.T, f mcpFixture) error {
+			_, err := f.s.UninstallApp(ctx, f.user, session, model.AppIDRequest{ID: f.app.String()})
+			return err
+		},
+		"path change": func(t *testing.T, f mcpFixture) error {
+			f.serveChecklists(t, func(m *model.AppManifest) { m.MCP = "/other" })
+			_, err := f.s.RefreshApp(ctx, f.app)
+			return err
+		},
+		"new approval": func(t *testing.T, f mcpFixture) error {
+			f.setManifest(t, ctx, func(m *model.AppManifest) { m.Permissions = []string{"read", "notifications"} })
+			_, err := f.s.ApproveApp(ctx, f.user, session, model.ApproveAppRequest{ID: f.app.String(), Origin: checklistsOrigin,
+				Permissions: []string{"read", "notifications"}})
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newMCPFixture(t)
+			notes := f.addNotes(t)
+			l := f.link(t)
+			_, other := f.connectTo(t, f.assistant, notes)
+			otherCode := f.code(t, f.assistant, notes)
+			f.creds.revoked = nil
+			if err := end(t, f); err != nil {
+				t.Fatal(err)
+			}
+			if !l.ended(t, l.forApp) || l.codeStored(t, l.appCode) {
+				t.Error("the assistant keeps its access to the app")
+			}
+			if l.ended(t, other.ID) || !l.codeStored(t, otherCode) {
+				t.Error("the assistant lost its access to another app")
+			}
+		})
+	}
+}
