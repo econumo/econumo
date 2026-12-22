@@ -34,9 +34,7 @@ func (s *Service) queueDataDeletion(ctx context.Context, userID vo.Id, c *model.
 	if !s.dataDeletionDue(c, in) {
 		return nil
 	}
-	// PostgreSQL's TIMESTAMP(0) rounds and SQLite truncates; whole seconds
-	// keep the lease comparisons equal on both.
-	now := s.clock.Now().UTC().Truncate(time.Second)
+	now := wholeSecond(s.clock.Now())
 	return s.repo.InsertDataDeletion(ctx, model.AppDataDeletion{
 		ID: vo.NewId(), ClientID: c.ID, UserID: userID, Issuer: s.Issuer(), Origin: c.App.Origin,
 		URL: c.App.Origin + c.App.Manifest.DataDeletion, Reason: reason,

@@ -283,6 +283,29 @@ func TestDispatch_GivesUpAfter15(t *testing.T) {
 	}
 }
 
+type failingRescheduleRepo struct {
+	Repository
+}
+
+func (failingRescheduleRepo) RescheduleDataDeletion(context.Context, vo.Id, string, time.Time, time.Time) (bool, error) {
+	return false, errors.New("boom")
+}
+
+func TestDispatch_LogsAFailedWriteAfterTheSend(t *testing.T) {
+	f := newDispatch(t, testURL)
+	id := f.insertRow(t, f.official(t), testURL, f.now())
+	f.s.repo = failingRescheduleRepo{f.s.repo}
+	f.runAndExpectHits(t, 1)
+	logs := f.logs.String()
+	if !strings.Contains(logs, "app data deletion reschedule failed") || !strings.Contains(logs, "deletion_id="+id.String()) ||
+		!strings.Contains(logs, "err_type=") {
+		t.Fatalf("logs: %s", logs)
+	}
+	if strings.Contains(logs, f.srv.URL) || strings.Contains(logs, f.user.String()) {
+		t.Fatalf("the log names the address or the user: %s", logs)
+	}
+}
+
 func TestDispatch_StaleLeaseCannotFinish(t *testing.T) {
 	f := newDispatch(t, testURL)
 	client := f.official(t)

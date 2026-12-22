@@ -56,7 +56,6 @@ func Handler(svc *authserver.Service, deletionLimiter *ratelimit.Limiter) http.H
 	mux.HandleFunc("POST "+RegisterPath, h.register)
 	mux.HandleFunc("OPTIONS "+TokenPath, h.preflight)
 	mux.HandleFunc("POST "+TokenPath, h.token)
-	mux.HandleFunc("OPTIONS "+AppDataDeletionPath, h.preflight)
 	mux.HandleFunc("POST "+AppDataDeletionPath, h.confirmDataDeletion)
 	return mux
 }

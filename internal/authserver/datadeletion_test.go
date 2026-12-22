@@ -269,6 +269,64 @@ func TestUninstall_RollbackLeavesNoRow(t *testing.T) {
 	}
 }
 
+type failingDeleteClientRepo struct {
+	Repository
+}
+
+func (failingDeleteClientRepo) DeleteClient(context.Context, vo.Id) (int64, error) {
+	return 0, errors.New("boom")
+}
+
+func TestUninstall_UserAppRollbackLeavesNoRow(t *testing.T) {
+	a := newAppsFixture(t)
+	a.f.serve(calendarOrigin, deletingCalendar(), appLogo)
+	calendar := a.installCalendar(t, a.user)
+	a.connect(t, calendar, calendarOrigin)
+	a.s.repo = failingDeleteClientRepo{a.s.repo}
+	if _, err := a.s.UninstallApp(ctx, a.user, session, model.AppIDRequest{ID: calendar.String()}); err == nil {
+		t.Fatal("the uninstall succeeded")
+	}
+	if rows := deletionRows(t, a); len(rows) != 0 {
+		t.Fatalf("%+v", rows)
+	}
+	if woken(a.s) {
+		t.Fatal("woken by a rolled back uninstall")
+	}
+	if _, err := a.s.repo.GetClient(ctx, calendar); err != nil {
+		t.Fatalf("the rollback lost the client: %v", err)
+	}
+}
+
+type recordingDeletionRepo struct {
+	Repository
+	inserted *[]model.AppDataDeletion
+}
+
+func (r recordingDeletionRepo) InsertDataDeletion(ctx context.Context, d model.AppDataDeletion) error {
+	*r.inserted = append(*r.inserted, d)
+	return r.Repository.InsertDataDeletion(ctx, d)
+}
+
+func TestQueue_StoresWholeSeconds(t *testing.T) {
+	a := newAppsFixture(t)
+	notes := a.deletingNotes(t)
+	a.approve(t, notes)
+	a.connect(t, notes, notesOrigin)
+	a.s.clock = &fixedClock{t: time.Date(2026, 10, 3, 12, 0, 0, 987654321, time.UTC)}
+	var inserted []model.AppDataDeletion
+	a.s.repo = recordingDeletionRepo{a.s.repo, &inserted}
+	a.uninstall(t, notes)
+	if len(inserted) != 1 {
+		t.Fatalf("%d inserts", len(inserted))
+	}
+	d := inserted[0]
+	for name, v := range map[string]time.Time{"CreatedAt": d.CreatedAt, "NextAttemptAt": d.NextAttemptAt, "ClaimedUntil": d.ClaimedUntil} {
+		if v.Nanosecond() != 0 || v.Unix() != a.s.clock.Now().Unix() {
+			t.Errorf("%s = %v", name, v)
+		}
+	}
+}
+
 func TestIssueAppCode_RefusedWhileDeletionOpen(t *testing.T) {
 	a := newAppsFixture(t)
 	notes := a.deletingNotes(t)

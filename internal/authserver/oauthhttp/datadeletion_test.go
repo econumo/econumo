@@ -111,11 +111,10 @@ func TestAppDataDeletion_Confirms(t *testing.T) {
 	if ok, err := f.repo.FinishDataDeletion(ctx, f.id, hashToken("tok-1")); err != nil || !ok {
 		t.Fatalf("confirmed not set: %v %v", ok, err)
 	}
-	if rec := do(f.h, "OPTIONS", oauthhttp.AppDataDeletionPath, "", nil); rec.Code != 204 || rec.Header().Get("Access-Control-Allow-Origin") != "*" {
-		t.Fatalf("preflight %d %v", rec.Code, rec.Header())
-	}
-	if rec := do(f.h, "GET", oauthhttp.AppDataDeletionPath, "", nil); rec.Code != 405 {
-		t.Fatalf("GET = %d", rec.Code)
+	for _, m := range []string{"GET", "OPTIONS"} {
+		if rec := do(f.h, m, oauthhttp.AppDataDeletionPath, "", nil); rec.Code != 405 {
+			t.Fatalf("%s = %d", m, rec.Code)
+		}
 	}
 }
 

@@ -144,6 +144,7 @@ func (d *DataDeletionDispatcher) attempt(ctx context.Context) bool {
 	if class == "" {
 		finished, err := s.repo.FinishDataDeletion(ctx, row.ID, hash)
 		if err != nil {
+			logDataDeletionWriteFailed(ctx, "app data deletion finish failed", row, err)
 			return false
 		}
 		if finished {
@@ -159,14 +160,27 @@ func (d *DataDeletionDispatcher) attempt(ctx context.Context) bool {
 	after := wholeSecond(s.clock.Now())
 	if row.Attempts >= dataDeletionMaxAttempts {
 		gaveUp, err := s.repo.GiveUpDataDeletion(ctx, row.ID, hash)
+		if err != nil {
+			logDataDeletionWriteFailed(ctx, "app data deletion give-up failed", row, err)
+			return false
+		}
 		if gaveUp {
 			slog.Warn("app data deletion given up", attrs...)
 		}
-		return err == nil
+		return true
 	}
 	wait := dataDeletionBackoff[min(row.Attempts-1, len(dataDeletionBackoff)-1)]
-	_, err = s.repo.RescheduleDataDeletion(ctx, row.ID, hash, after.Add(wait), after)
-	return err == nil
+	if _, err = s.repo.RescheduleDataDeletion(ctx, row.ID, hash, after.Add(wait), after); err != nil {
+		logDataDeletionWriteFailed(ctx, "app data deletion reschedule failed", row, err)
+		return false
+	}
+	return true
+}
+
+func logDataDeletionWriteFailed(ctx context.Context, msg string, row *model.AppDataDeletion, err error) {
+	if ctx.Err() == nil {
+		slog.Warn(msg, "deletion_id", row.ID.String(), "err_type", fmt.Sprintf("%T", err))
+	}
 }
 
 // send returns the answer's status (0 when none) and, for anything but a

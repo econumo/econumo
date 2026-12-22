@@ -141,7 +141,7 @@ token at `POST /oauth/app-data-deletion`, which returns the user id and origin. 
 ### Task 6: Confirmation endpoint
 
 **Files:**
-- Modify: `internal/authserver/oauthhttp/handler.go` (`AppDataDeletionPath = "/oauth/app-data-deletion"`, `POST` + `OPTIONS`; calls Task 5's `ConfirmDataDeletion`; form body only (`r.PostForm`, body capped at 64 KB), Basic auth ignored, every refusal written as exactly `{"error":"invalid_request"}` with no `error_description`; rate limit per client IP, scope `oauth_app_data_deletion`, 60/min, its own `ratelimit.Limiter` passed into `Handler`)
+- Modify: `internal/authserver/oauthhttp/handler.go` (`AppDataDeletionPath = "/oauth/app-data-deletion"`, `POST` only (server to server, no preflight); calls Task 5's `ConfirmDataDeletion`; form body only (`r.PostForm`, body capped at 64 KB), Basic auth ignored, every refusal written as exactly `{"error":"invalid_request"}` with no `error_description`; rate limit per client IP, scope `oauth_app_data_deletion`, 60/min, its own `ratelimit.Limiter` passed into `Handler`)
 - Modify: `internal/web/router/router.go` (add the path to the OAuth list), `internal/server/services.go` (limiter)
 - Test: `internal/authserver/oauthhttp/handler_test.go`, `internal/authserver/datadeletion_test.go`
 
