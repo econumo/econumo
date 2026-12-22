@@ -224,9 +224,9 @@ are asked to delete the data they keep about you." (11 locales each.)
 ## Companion work
 
 - `econumo/skills`, `build-econumo-app`: the field, the request, confirming and its checks,
-  the sign-in-after rule, the 2xx rule.
+  the sign-in block, the 2xx rule.
 - `econumo/econumo-apps`: the confirm call in `internal/econumo`, the handler in
-  `internal/econumoapp`, the user deletion in `appauth` with the sign-in-after check;
+  `internal/econumoapp`, the user deletion in `appauth`;
   Checklists removes memberships and assignments that have no foreign key; Share and
   Checklists declare `dataDeletion`.
 
