@@ -187,6 +187,8 @@ type Querier interface {
 	// idempotent and never duplicates a pair.
 	DeleteRecurringLabels(ctx context.Context, recurringTransactionID string) error
 	DeleteRecurringTransaction(ctx context.Context, id string) error
+	DeleteResourceOAuthCodes(ctx context.Context, resourceClientID *string) (int64, error)
+	DeleteResourceUserOAuthCodes(ctx context.Context, arg DeleteResourceUserOAuthCodesParams) (int64, error)
 	DeleteStaleNotificationCandidates(ctx context.Context, firstSeenAt time.Time) error
 	// Transactions referencing this tag have tag_id set to NULL via the ON DELETE
 	// SET NULL FK, matching the PHP delete behaviour.
@@ -227,6 +229,7 @@ type Querier interface {
 	// A write that takes the row lock held until COMMIT: a takeover cannot slip in
 	// between the check and the caller's writes.
 	FenceNotificationLease(ctx context.Context, arg FenceNotificationLeaseParams) (int64, error)
+	FindOfficialOAuthAppsByOrigin(ctx context.Context, appOrigin *string) ([]FindOfficialOAuthAppsByOriginRow, error)
 	FindUserOAuthAppByOrigin(ctx context.Context, arg FindUserOAuthAppByOriginParams) (FindUserOAuthAppByOriginRow, error)
 	// Fenced by claim_id: a delivery re-claimed after an expiry is not touched.
 	FinishNotificationDelivery(ctx context.Context, arg FinishNotificationDeliveryParams) (int64, error)
@@ -995,9 +998,11 @@ type Querier interface {
 	RevokeClientOAuthGrants(ctx context.Context, arg RevokeClientOAuthGrantsParams) ([]string, error)
 	RevokeOAuthGrant(ctx context.Context, arg RevokeOAuthGrantParams) (int64, error)
 	// Re-authorizing a client replaces the user's earlier connection to it: every
-	// other unrevoked grant for the same (user, client) goes, returning the ids so
-	// their access tokens can be revoked too.
+	// other unrevoked grant for the same (user, client, resource) goes, returning
+	// the ids so their access tokens can be revoked too. An assistant may use one
+	// registration for Econumo and for apps, so other resources stay.
 	RevokeOtherOAuthGrants(ctx context.Context, arg RevokeOtherOAuthGrantsParams) ([]string, error)
+	RevokeResourceOAuthGrants(ctx context.Context, arg RevokeResourceOAuthGrantsParams) ([]string, error)
 	// Set-based, so a revoke sweep is one statement and cannot race a concurrent
 	// touch row by row. The excepted id is the presenting token (or an id that
 	// matches nothing when everything must go).

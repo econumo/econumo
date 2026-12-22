@@ -36,6 +36,10 @@ type OAuthAuthorizationCode struct {
 	// ApprovalID is the app approval the code was issued under; the exchange
 	// refuses it once that approval is no longer current.
 	ApprovalID *vo.Id
+	// ResourceClientID is the app whose MCP server the code is for, and
+	// ResourceApprovalID the user's approval of that app at consent. Both are
+	// set exactly when Scope is TokenScopeAppMCP.
+	ResourceClientID, ResourceApprovalID *vo.Id
 }
 
 // OAuthGrant is one user approval of one client; it holds the rotating refresh
@@ -54,6 +58,12 @@ type OAuthGrant struct {
 	// when Scope is TokenScopeApp; its tokens reach nothing once the install's
 	// approval id differs.
 	ApprovalID *vo.Id
+	// Resource is the address of the app's MCP server the grant is for, ""
+	// for Econumo's own /mcp.
+	Resource string
+	// ResourceClientID is that app and ResourceApprovalID the user's approval
+	// of it at consent. Both are set exactly when Scope is TokenScopeAppMCP.
+	ResourceClientID, ResourceApprovalID *vo.Id
 }
 
 func (g *OAuthGrant) IsLive(now time.Time) bool { return g.RevokedAt == nil && g.ExpiresAt.After(now) }
@@ -65,4 +75,6 @@ type ConnectedGrant struct {
 	RedirectURIs       []string
 	ClientIsGlobal     bool
 	ClientIsEmbeddable bool
+	// ResourceName is the name of the app the grant is for, "" for Econumo itself.
+	ResourceName string
 }

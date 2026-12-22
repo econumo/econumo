@@ -21,7 +21,8 @@ const (
 // can push transactions and do nothing else. An mcp token is issued by the
 // OAuth server for the /mcp resource only. A read token is issued by the
 // redirect consent flow; an app token to an embedded app, reaching what its
-// grant's current approval grants.
+// grant's current approval grants. An app_mcp token is for an app's own MCP
+// server and reaches nothing in Econumo.
 type TokenScope string
 
 const (
@@ -30,6 +31,7 @@ const (
 	TokenScopeMCP    TokenScope = "mcp"
 	TokenScopeRead   TokenScope = "read"
 	TokenScopeApp    TokenScope = "app"
+	TokenScopeAppMCP TokenScope = "app_mcp"
 )
 
 // ParseTokenScope fails closed: anything but the two user-selectable values is

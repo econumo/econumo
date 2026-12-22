@@ -573,6 +573,8 @@ type OauthAuthorizationCode struct {
 	ExpiresAt             time.Time
 	Scope                 string
 	ApprovalID            *string
+	ResourceClientID      *string
+	ResourceApprovalID    *string
 }
 
 type OauthClient struct {
@@ -600,6 +602,9 @@ type OauthGrant struct {
 	RevokedAt            *time.Time
 	Scope                string
 	ApprovalID           *string
+	Resource             string
+	ResourceClientID     *string
+	ResourceApprovalID   *string
 }
 
 type OauthHandoff struct {

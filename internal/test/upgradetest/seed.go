@@ -3,6 +3,7 @@
 package upgradetest
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"testing"
@@ -234,4 +235,39 @@ func createFolder(t *testing.T, c *client, name string) string {
 		t.Fatal("seed: create-folder returned no id")
 	}
 	return folder.Item.Id
+}
+
+// oauthGrantsVersion added the OAuth server's tables.
+const oauthGrantsVersion = "20261003000000"
+
+const (
+	seededClient = "0c000000-0000-4000-8000-000000000001"
+	seededGrant  = "0c000000-0000-4000-8000-000000000002"
+)
+
+// seedOAuthGrant writes a live MCP connection that has rotated its refresh
+// token twice. Straight into the database: signing in needs a public URL and a
+// consent flow that differs per release. The columns are the ones the first
+// release with these tables had.
+func seedOAuthGrant(t *testing.T, eng engine, url, userID string) {
+	t.Helper()
+	ctx := context.Background()
+	db, err := eng.open(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	const at = `'2026-10-10 10:00:00'`
+	for _, q := range []string{
+		`INSERT INTO oauth_clients (id, name, redirect_uris, created_at, last_used_at)
+			VALUES ('` + seededClient + `', 'Assistant', '["https://assistant.example.test/cb"]', ` + at + `, ` + at + `)`,
+		`INSERT INTO oauth_grants (id, user_id, client_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, created_at, last_used_at, expires_at)
+			VALUES ('` + seededGrant + `', '` + userID + `', '` + seededClient + `', 'refresh-current', 'refresh-second', ` + at + `, ` + at + `, ` + at + `, '2099-01-01 00:00:00')`,
+		`INSERT INTO oauth_refresh_tokens_spent (token_hash, grant_id, spent_at)
+			VALUES ('refresh-first', '` + seededGrant + `', ` + at + `), ('refresh-second', '` + seededGrant + `', ` + at + `)`,
+	} {
+		if _, err := db.ExecContext(ctx, q); err != nil {
+			t.Fatalf("seed: %s: %v", q, err)
+		}
+	}
 }

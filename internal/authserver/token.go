@@ -197,7 +197,7 @@ func (s *Service) exchange(ctx context.Context, req model.TokenRequest) (model.T
 		if cur.IsGlobal || cur.App != nil {
 			replaced, err = s.retireExcessGrants(ctx, code.UserID, c.ID, g.ID, now)
 		} else {
-			replaced, err = s.repo.RevokeOtherGrants(ctx, code.UserID, c.ID, g.ID, now)
+			replaced, err = s.repo.RevokeOtherGrants(ctx, code.UserID, c.ID, g.ID, "", now)
 		}
 		if err != nil {
 			return err

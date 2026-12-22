@@ -199,7 +199,7 @@ func TestRepo_RevokeOtherGrants(t *testing.T) {
 	sibling := newGrant(userID, otherClient)
 	foreign := newGrant(otherUser, client)
 
-	ids, err := r.RevokeOtherGrants(ctx, userID, client, keep, now)
+	ids, err := r.RevokeOtherGrants(ctx, userID, client, keep, "", now)
 	if err != nil || len(ids) != 2 {
 		t.Fatalf("revoked = %v %v", ids, err)
 	}
@@ -212,7 +212,7 @@ func TestRepo_RevokeOtherGrants(t *testing.T) {
 			t.Fatalf("grant %s must stay live", id)
 		}
 	}
-	if ids, err := r.RevokeOtherGrants(ctx, userID, client, keep, now); err != nil || len(ids) != 0 {
+	if ids, err := r.RevokeOtherGrants(ctx, userID, client, keep, "", now); err != nil || len(ids) != 0 {
 		t.Fatalf("already revoked grants must not be returned again: %v %v", ids, err)
 	}
 }

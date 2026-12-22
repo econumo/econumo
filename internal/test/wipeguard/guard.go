@@ -36,6 +36,8 @@ var handledLooseIDs = map[string]string{
 	"oauth_app_installs.approval_id":                   "a fresh marker per approval, not a row id; the install cascades with its user and its app",
 	"oauth_authorization_codes.approval_id":            "names the install's approval marker, not a row id; the code cascades with its user and its app",
 	"oauth_grants.approval_id":                         "names the install's approval marker, not a row id; the grant cascades with its user and its app",
+	"oauth_authorization_codes.resource_approval_id":   "names the approval marker of the app the code is for, not a row id; the code cascades with its user and with that app",
+	"oauth_grants.resource_approval_id":                "names the approval marker of the app the grant is for, not a row id; the grant cascades with its user and with that app",
 	"import_account_links.external_account_id":         "provider id, not an Econumo id",
 	"import_transaction_links.external_transaction_id": "provider id, not an Econumo id",
 	"import_transaction_links.external_account_id":     "provider id, not an Econumo id",
