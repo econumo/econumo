@@ -134,6 +134,10 @@ func (d *DataDeletionDispatcher) attempt(ctx context.Context) bool {
 	}
 	attrs := []any{"deletion_id", row.ID.String(), "client_id", row.ClientID.String(), "attempt", row.Attempts}
 	status, class := d.send(ctx, row, token)
+	if ctx.Err() != nil {
+		// Shutting down: the lease runs out and the attempt is already counted.
+		return false
+	}
 	if status != 0 {
 		attrs = append(attrs, "status", status)
 	}

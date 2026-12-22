@@ -345,10 +345,13 @@ func TestDispatch_RedirectNotFollowed(t *testing.T) {
 	f.serve(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/target" {
 			target.Add(1)
-			b := readDeletionBody(t, r)
-			_, _ = f.s.ConfirmDataDeletion(r.Context(), b.Token, b.ClientID)
 			w.WriteHeader(http.StatusNoContent)
 			return
+		}
+		// Confirmed first: only a 2xx may finish a confirmed attempt.
+		b := readDeletionBody(t, r)
+		if _, err := f.s.ConfirmDataDeletion(r.Context(), b.Token, b.ClientID); err != nil {
+			t.Error(err)
 		}
 		http.Redirect(w, r, "/target", http.StatusTemporaryRedirect)
 	})
@@ -359,7 +362,7 @@ func TestDispatch_RedirectNotFollowed(t *testing.T) {
 	if r := f.row(t, id); !r.found || r.attempts != 1 || r.tokenHash != "" {
 		t.Fatalf("%+v", r)
 	}
-	if !strings.Contains(f.logs.String(), "status=307") {
+	if !strings.Contains(f.logs.String(), "status=307") || !strings.Contains(f.logs.String(), "error=status") {
 		t.Fatalf("logs: %s", f.logs)
 	}
 }
@@ -405,10 +408,13 @@ func TestDispatch_UserAppUsesGuard(t *testing.T) {
 	}
 }
 
+// The production clients: plain http and a loopback address reach a user's
+// app only while ECONUMO_APPS_ALLOW_HTTP is on.
 func TestDispatch_PlainHTTPOnlyWithAllowance(t *testing.T) {
 	for _, allow := range []bool{false, true} {
 		f := newDispatch(t, testURL)
 		f.s.SetAppsAllowHTTP(allow)
+		d := NewDataDeletionDispatcher(f.s, nil, nil)
 		var plain atomic.Int32
 		app := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			plain.Add(1)
@@ -423,17 +429,24 @@ func TestDispatch_PlainHTTPOnlyWithAllowance(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		f.d.RunOnce(ctx)
-		used := f.clientsUsed()
-		if !allow && (len(used) != 0 || !strings.Contains(f.logs.String(), "error=blocked_address")) {
-			t.Fatalf("plain http sent without the allowance: %v %s", used, f.logs)
+		d.RunOnce(ctx)
+		if allow && plain.Load() != 1 {
+			t.Fatalf("allowed: %d requests", plain.Load())
 		}
-		if allow && !slices.Equal(used, []string{"guarded"}) {
-			t.Fatalf("allow: used %v", used)
+		if !allow && (plain.Load() != 0 || !strings.Contains(f.logs.String(), "error=blocked_address")) {
+			t.Fatalf("sent without the allowance: %d %s", plain.Load(), f.logs)
 		}
-		if plain.Load() != 0 {
-			t.Fatal("the guard let a loopback address through")
-		}
+	}
+}
+
+// The production guard refuses a loopback https address of a user's app.
+func TestDispatch_ProductionGuardRefusesLoopback(t *testing.T) {
+	f := newDispatch(t, testURL)
+	d := NewDataDeletionDispatcher(f.s, nil, nil)
+	f.insertRow(t, f.appClient(t, false, f.srv.URL), testURL, f.now())
+	d.RunOnce(ctx)
+	if f.hits.Load() != 0 || !strings.Contains(f.logs.String(), "error=blocked_address") {
+		t.Fatalf("hits %d, logs %s", f.hits.Load(), f.logs)
 	}
 }
 
