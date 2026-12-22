@@ -13,7 +13,10 @@ import (
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
-var errInvalidGrant = &OAuthError{400, "invalid_grant", "the grant is invalid, expired or revoked"}
+var (
+	errInvalidGrant  = &OAuthError{400, "invalid_grant", "the grant is invalid, expired or revoked"}
+	errWrongResource = &OAuthError{400, "invalid_target", "unknown resource"}
+)
 
 func (s *Service) Token(ctx context.Context, req model.TokenRequest) (model.TokenResponse, error) {
 	if !s.Enabled() {
@@ -91,11 +94,8 @@ func (s *Service) exchange(ctx context.Context, req model.TokenRequest) (model.T
 	var bad error
 	if !now.Before(code.ExpiresAt) || !code.ClientID.Equal(c.ID) || code.RedirectURI != req.RedirectURI || !VerifyPKCE(req.CodeVerifier, code.CodeChallenge) {
 		bad = errInvalidGrant
-	} else if !s.resourceOK(req.Resource) {
-		bad = &OAuthError{400, "invalid_target", "unknown resource"}
-	} else if code.Scope == model.TokenScopeAppMCP {
-		// No grant can be issued for an app's own MCP server yet.
-		bad = errInvalidGrant
+	} else if !s.sameResource(code.Resource, req.Resource) {
+		bad = errWrongResource
 	}
 	if bad != nil {
 		// A failed attempt burns the code too, in its own statement.
@@ -115,8 +115,12 @@ func (s *Service) exchange(ctx context.Context, req model.TokenRequest) (model.T
 		// Consumed under the client lock, which app:disconnect and app:delete
 		// hold while they drop codes and revoke grants: either they took the
 		// code first, or the grant below commits before they read the grants.
-		if err := s.repo.ShareLockClient(ctx, c.ID); err != nil {
-			if _, ok := errs.AsNotFound(err); ok {
+		clients := []vo.Id{c.ID}
+		if code.ResourceClientID != nil {
+			clients = append(clients, *code.ResourceClientID)
+		}
+		if err := s.lockClients(ctx, nil, clients); err != nil {
+			if isNotFound(err) {
 				return errInvalidGrant
 			}
 			return err
@@ -145,6 +149,13 @@ func (s *Service) exchange(ctx context.Context, req model.TokenRequest) (model.T
 				return errInvalidGrant
 			}
 		}
+		if code.ResourceClientID != nil {
+			// The rollback keeps the code, usable within CodeTTL if the app is
+			// ready again.
+			if err := s.appStillReady(ctx, code.UserID, cur, code.Resource, *code.ResourceClientID, *code.ResourceApprovalID); err != nil {
+				return err
+			}
+		}
 		// A code issued before an uninstall of another client at this origin
 		// must not sign the user in while that deletion is open, a
 		// redirect-flow code of an app client included: it reaches the same
@@ -171,6 +182,11 @@ func (s *Service) exchange(ctx context.Context, req model.TokenRequest) (model.T
 		}
 		g := &model.OAuthGrant{ID: vo.NewId(), UserID: code.UserID, ClientID: c.ID, RefreshTokenHash: refreshHash, Scope: code.Scope,
 			ApprovalID: code.ApprovalID, CreatedAt: now, LastUsedAt: now, ExpiresAt: now.Add(GrantIdleTTL)}
+		if code.ResourceClientID != nil {
+			// Only here: every other grant holds "", as those stored before
+			// apps had addresses do, so that both count as one kind.
+			g.Resource, g.ResourceClientID, g.ResourceApprovalID = code.Resource, code.ResourceClientID, code.ResourceApprovalID
+		}
 		if err := s.repo.InsertGrant(ctx, g); err != nil {
 			grantInsertFailed = true
 			return err
@@ -195,12 +211,14 @@ func (s *Service) exchange(ctx context.Context, req model.TokenRequest) (model.T
 		// it. A global app's client id is shared by every installation, so
 		// one user's connections from two of them (two Claude accounts) are
 		// separate and stay, up to MaxGlobalGrantsPerUser; so are an embedded
-		// app's, one per device it is open on.
+		// app's, one per device it is open on. Either way only connections to
+		// the same resource count: an assistant may use one registration for
+		// Econumo and for apps.
 		var replaced []vo.Id
 		if cur.IsGlobal || cur.App != nil {
-			replaced, err = s.retireExcessGrants(ctx, code.UserID, c.ID, g.ID, now)
+			replaced, err = s.retireExcessGrants(ctx, code.UserID, c.ID, g.ID, g.Resource, now)
 		} else {
-			replaced, err = s.repo.RevokeOtherGrants(ctx, code.UserID, c.ID, g.ID, "", now)
+			replaced, err = s.repo.RevokeOtherGrants(ctx, code.UserID, c.ID, g.ID, g.Resource, now)
 		}
 		if err != nil {
 			return err
@@ -266,18 +284,36 @@ func (s *Service) approvalStillCurrent(ctx context.Context, g *model.OAuthGrant)
 	return nil
 }
 
-// retireExcessGrants keeps the user's connections to a global app within
-// MaxGlobalGrantsPerUser by revoking the least recently used ones, never
-// keepID. It runs under the user row lock, so two exchanges of one user cannot
-// both count below the cap.
-func (s *Service) retireExcessGrants(ctx context.Context, userID, clientID, keepID vo.Id, now time.Time) ([]vo.Id, error) {
+// resourceStillReady is approvalStillCurrent for an assistant's grant for an
+// app. A refusal rotates and revokes nothing, so the connection works again
+// once the app does.
+func (s *Service) resourceStillReady(ctx context.Context, g *model.OAuthGrant) error {
+	err := s.lockClients(ctx, nil, []vo.Id{g.ClientID, *g.ResourceClientID})
+	if isNotFound(err) {
+		return errInvalidGrant
+	}
+	if err != nil {
+		return err
+	}
+	client, err := s.repo.GetClient(ctx, g.ClientID)
+	if err != nil {
+		return err
+	}
+	return s.appStillReady(ctx, g.UserID, client, g.Resource, *g.ResourceClientID, *g.ResourceApprovalID)
+}
+
+// retireExcessGrants keeps the user's connections of a global app to one
+// resource within MaxGlobalGrantsPerUser by revoking the least recently used
+// ones, never keepID. It runs under the user row lock, so two exchanges of one
+// user cannot both count below the cap.
+func (s *Service) retireExcessGrants(ctx context.Context, userID, clientID, keepID vo.Id, resource string, now time.Time) ([]vo.Id, error) {
 	all, err := s.repo.ListUnrevokedGrants(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
 	var others []model.OAuthGrant
 	for _, r := range all {
-		if r.Grant.ClientID.Equal(clientID) && !r.Grant.ID.Equal(keepID) {
+		if r.Grant.ClientID.Equal(clientID) && r.Grant.Resource == resource && !r.Grant.ID.Equal(keepID) {
 			others = append(others, r.Grant)
 		}
 	}
@@ -343,20 +379,20 @@ func (s *Service) refresh(ctx context.Context, req model.TokenRequest) (model.To
 	if s.inert(c) || s.excluded(c) {
 		return model.TokenResponse{}, errInvalidGrant
 	}
-	if !s.resourceOK(req.Resource) {
-		return model.TokenResponse{}, &OAuthError{400, "invalid_target", "unknown resource"}
-	}
 	now := s.clock.Now()
 	hash := hashSecret(req.RefreshToken)
 	g, err := s.repo.GetGrantByRefreshHash(ctx, hash)
 	if err != nil {
 		if _, ok := errs.AsNotFound(err); ok {
-			return model.TokenResponse{}, s.handleRotatedRefresh(ctx, hash, c.ID, now)
+			return model.TokenResponse{}, s.handleRotatedRefresh(ctx, hash, c.ID, req.Resource, now)
 		}
 		return model.TokenResponse{}, err
 	}
 	if !g.ClientID.Equal(c.ID) || !g.IsLive(now) {
 		return model.TokenResponse{}, errInvalidGrant
+	}
+	if !s.sameResource(g.Resource, req.Resource) {
+		return model.TokenResponse{}, errWrongResource
 	}
 	var resp model.TokenResponse
 	err = s.tx.WithTx(ctx, func(ctx context.Context) error {
@@ -366,6 +402,11 @@ func (s *Service) refresh(ctx context.Context, req model.TokenRequest) (model.To
 		}
 		if g.ApprovalID != nil {
 			if err := s.approvalStillCurrent(ctx, g); err != nil {
+				return err
+			}
+		}
+		if g.ResourceClientID != nil {
+			if err := s.resourceStillReady(ctx, g); err != nil {
 				return err
 			}
 		}
@@ -412,8 +453,9 @@ func (s *Service) refresh(ctx context.Context, req model.TokenRequest) (model.To
 // credentials) or a retry whose response was lost, so it is only refused.
 // Any other spent token, at any age, is circulating somewhere it should not
 // (a thief can rotate more than once before the legitimate client retries),
-// so the whole grant goes.
-func (s *Service) handleRotatedRefresh(ctx context.Context, hash string, clientID vo.Id, now time.Time) error {
+// so the whole grant goes. A request for another resource is refused for that
+// alone, as it is with a current token.
+func (s *Service) handleRotatedRefresh(ctx context.Context, hash string, clientID vo.Id, resource string, now time.Time) error {
 	g, err := s.repo.GetGrantBySpentRefreshHash(ctx, hash)
 	if err != nil {
 		if _, ok := errs.AsNotFound(err); ok {
@@ -423,6 +465,9 @@ func (s *Service) handleRotatedRefresh(ctx context.Context, hash string, clientI
 	}
 	if !g.ClientID.Equal(clientID) || g.RevokedAt != nil {
 		return errInvalidGrant
+	}
+	if !s.sameResource(g.Resource, resource) {
+		return errWrongResource
 	}
 	latest := g.PrevRefreshTokenHash != nil && *g.PrevRefreshTokenHash == hash
 	// Absolute: instance clocks may differ slightly, but a large backward step

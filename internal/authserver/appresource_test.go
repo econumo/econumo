@@ -478,27 +478,3 @@ func TestApprove_ClientLocks(t *testing.T) {
 		t.Errorf("Econumo's own takes no client lock: %v %v", locks, err)
 	}
 }
-
-// Until the token endpoint knows app grants, a code for an app must buy
-// nothing, whatever resource is sent with it.
-func TestExchange_RefusesAppMCPCode(t *testing.T) {
-	for name, tc := range map[string]struct{ resource, want string }{
-		"no resource":   {"", "invalid_grant"},
-		"Econumo's own": {testURL + "/mcp", "invalid_grant"},
-		"the app's":     {checklistsAddress, "invalid_target"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			f := newMCPFixture(t)
-			res, err := f.s.ApproveAuthorization(ctx, f.user, session, true, f.request(t))
-			if err != nil {
-				t.Fatal(err)
-			}
-			_, err = f.s.Token(ctx, model.TokenRequest{GrantType: "authorization_code", ClientID: f.assistant,
-				Code: mustCode(t, res.RedirectURL), RedirectURI: claudeCallback, CodeVerifier: verifier, Resource: tc.resource})
-			wantOAuth(t, err, tc.want)
-			if f.creds.issued != 0 || liveGrantCount(t, f.s, f.user, vo.MustParseId(f.assistant)) != 0 {
-				t.Fatal("a token was issued")
-			}
-		})
-	}
-}

@@ -207,6 +207,43 @@ func TestTokenEndpoint_FormAndBasicAuth(t *testing.T) {
 	}
 }
 
+// RFC 8707 allows several resources, but a token here is for one: a request
+// naming more is refused before one is picked, and nothing is consumed.
+func TestTokenEndpoint_RepeatedResource(t *testing.T) {
+	db := dbtest.New(t)
+	user := vo.MustParseId(fixture.New(t, db).User(fixture.User{}))
+	svc := newSvcOn(db, testURL)
+	h := oauthhttp.Handler(svc, nil)
+	reg, err := svc.Register(ctx, model.ClientRegistrationRequest{RedirectURIs: []string{callback}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	post := func(form url.Values, resources ...string) *httptest.ResponseRecorder {
+		form["resource"] = resources
+		return do(h, "POST", oauthhttp.TokenPath, "application/x-www-form-urlencoded", strings.NewReader(form.Encode()))
+	}
+	refusesRepeated := func(form url.Values) map[string]any {
+		t.Helper()
+		const own = testURL + "/mcp"
+		for _, resources := range [][]string{{own, own}, {own, "https://other.test/mcp"}, {"", own}, {own, ""}} {
+			rec := post(form, resources...)
+			if rec.Code != 400 || !strings.Contains(rec.Body.String(), `"error":"invalid_target"`) {
+				t.Fatalf("%q: %d %s", resources, rec.Code, rec.Body)
+			}
+		}
+		rec := post(form, own)
+		var body map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || rec.Code != 200 {
+			t.Fatalf("one resource after the refusals: %d %s", rec.Code, rec.Body)
+		}
+		return body
+	}
+	body := refusesRepeated(url.Values{"grant_type": {"authorization_code"}, "code": {approveCode(t, svc, user, reg.ClientID)},
+		"redirect_uri": {callback}, "code_verifier": {verifier}, "client_id": {reg.ClientID}})
+	refresh, _ := body["refresh_token"].(string)
+	refusesRepeated(url.Values{"grant_type": {"refresh_token"}, "refresh_token": {refresh}, "client_id": {reg.ClientID}})
+}
+
 func TestMethodsAndDisabled(t *testing.T) {
 	svc := newSvc(t, testURL)
 	h := oauthhttp.Handler(svc, nil)

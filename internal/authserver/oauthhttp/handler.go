@@ -134,6 +134,11 @@ func (h *handler) token(w http.ResponseWriter, r *http.Request) {
 	// PostForm, not Form: credentials and grants must not be accepted from the
 	// query string, where they would land in access logs.
 	f := r.PostForm
+	// A token is for one resource: refused before one of several is picked.
+	if len(f["resource"]) > 1 {
+		writeOAuthError(w, r, &authserver.OAuthError{Status: http.StatusBadRequest, Code: "invalid_target", Description: "only one resource is supported"})
+		return
+	}
 	req := model.TokenRequest{
 		GrantType: f.Get("grant_type"), Code: f.Get("code"), RedirectURI: f.Get("redirect_uri"),
 		CodeVerifier: f.Get("code_verifier"), RefreshToken: f.Get("refresh_token"),

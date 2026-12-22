@@ -139,6 +139,41 @@ func (s *Service) appReady(ctx context.Context, userID vo.Id, app *model.OAuthCl
 	return in, true, nil
 }
 
+// sameResource reports whether a token request's resource names what its code
+// or grant is for. A client may leave it out. Every grant for Econumo itself
+// stores "", and its client may send any form of Econumo's own address.
+func (s *Service) sameResource(stored, presented string) bool {
+	if presented == "" {
+		return true
+	}
+	if stored == "" || stored == s.ResourceURL() {
+		return s.resourceOK(presented)
+	}
+	return stored == presented
+}
+
+// appStillReady refuses a code or grant for an app's own MCP server unless its
+// address still names that app and the app is usable under the approval of the
+// consent. Called under the user lock and share locks on both clients, with the
+// client read under them.
+func (s *Service) appStillReady(ctx context.Context, userID vo.Id, client *model.OAuthClient, resource string, appID, approvalID vo.Id) error {
+	t, re, err := s.resolveTarget(ctx, client, resource, string(model.TokenScopeAppMCP))
+	if err != nil {
+		return err
+	}
+	if re != nil || !t.app.ID.Equal(appID) {
+		return errInvalidGrant
+	}
+	in, ready, err := s.appReady(ctx, userID, t.app)
+	if err != nil {
+		return err
+	}
+	if !ready || !in.ApprovalID.Equal(approvalID) {
+		return errInvalidGrant
+	}
+	return nil
+}
+
 // lockClients locks each client once, in id order; one in both lists is locked
 // exclusively, since upgrading a share lock would deadlock two callers.
 func (s *Service) lockClients(ctx context.Context, exclusive, shared []vo.Id) error {
