@@ -101,8 +101,9 @@ unless `ECONUMO_APPS=true` (see Configuration switches below).
   and `reason` `uninstalled`/`user_deleted` fixed at the event). Only a **connected** install
   gets one: `oauth_app_installs.connected_origin`, set to the code's origin by every app-grant
   code exchange in its transaction and never cleared (revoke, approval loss,
-  `consent_required` keep it); the migration backfilled it with `approved_origin` for approved
-  rows whose user has an app grant (`approval_id` set) of that client. `dataDeletionDue`: the
+  `consent_required` keep it); the migration backfilled it for rows whose user has an app grant
+  (`approval_id` set, revoked or not) of that client: `approved_origin` for approved rows, the
+  client's current `app_origin` for `consent_required` ones (they keep no origin). `dataDeletionDue`: the
   OAuth server on (no issuer otherwise; so desktop mode queues nothing), the manifest has
   `dataDeletion`, the row exists and is not `uninstalled`, and `connected_origin` equals the
   app's current origin (an official app moved to a new address asks nothing, the old address
@@ -116,12 +117,15 @@ unless `ECONUMO_APPS=true` (see Configuration switches below).
   client at the same origin), and the exchange of an app code at that origin answers
   `invalid_grant` (rolled back, so the code is kept), so the app never has to tell old data
   from new. Installing and approving stay allowed.
-  The dispatcher (`DataDeletionDispatcher`, started by `serve` with the awaited workers) runs
-  a pass at once, every 30 s and on a wake. Every pass purges rows older than 30 days, rows
-  exhausted (15 attempts) whose lease expired and, while the OAuth server is on, rows of
-  another issuer (warn log with the count); then, only while the OAuth server and
-  `ECONUMO_APPS` are on, up to 10 attempts one at a time, no transaction around a send. A
-  claim writes a new `token_hash` (the lease: every later write is conditioned on it, so a
+  The dispatcher (`DataDeletionDispatcher`, started by `serve` once the public listener is
+  bound, so a boot pass never meets a refused confirmation, and awaited with the workers) runs
+  at once, every 30 s and on a wake. Each run purges rows older than 30 days, rows exhausted
+  (15 attempts) whose lease expired and, while the OAuth server is on, rows of another issuer
+  (warn log with the count); then, only while the OAuth server and `ECONUMO_APPS` are on,
+  passes of up to 10 attempts on up to 4 workers, each claiming right before its own send, no
+  transaction around a send; a pass that used all 10 is followed by another at once. A claim
+  takes the due row with the fewest attempts, then the earliest `next_attempt_at`, then `id`,
+  so one app that keeps failing cannot hold back anyone's first attempt. A claim writes a new `token_hash` (the lease: every later write is conditioned on it, so a
   stale worker cannot touch the attempt that replaced it), `confirmed = 0`, `attempts + 1`
   and `claimed_until` now + 2 min; times are whole seconds (PostgreSQL rounds, SQLite
   truncates). The POST (30 s, no redirects, answer read up to 64 KB and discarded) goes

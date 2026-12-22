@@ -108,8 +108,9 @@ transaction) and never cleared by revocation, approval loss or `consent_required
 goes out only while it equals the app's current origin: an official app moved to a new
 address, which the user never opened there, learns nothing about them (the old address gets
 nothing either: Econumo does not keep its manifest; documented as an operator's migration
-duty). The migration backfills it with `approved_origin` for approved rows whose user has an
-app grant (`oauth_grants.approval_id` set) of that client.
+duty). The migration backfills it for rows whose user has an app grant
+(`oauth_grants.approval_id` set, revoked or not) of that client: `approved_origin` for approved
+rows, the client's current `app_origin` for `consent_required` rows, which keep no origin.
 
 | Event | Request |
 |---|---|
@@ -150,13 +151,17 @@ user-row cascade remove the rows it reads. A row is deleted when delivered or gi
 
 ### Delivery
 
-A dispatcher in `authserver`, started like the manifest poller, ticks every 30 seconds:
+A dispatcher in `authserver`, started once the public listener is bound (a confirmation
+must be able to arrive), ticks every 30 seconds:
 
 1. Always (also while apps or the OAuth server are off): delete rows older than 30 days with
    a warning log; while the OAuth server is on, also rows whose `issuer` is no longer its
    issuer (while it is off there is no issuer to compare, so nothing else goes).
-2. Only while the OAuth server and `ECONUMO_APPS` are on: up to 10 rows a tick, one at a time.
-   Claim one due row (`next_attempt_at <= now AND claimed_until <= now`) by writing a new
+2. Only while the OAuth server and `ECONUMO_APPS` are on: passes of up to 10 rows on up to 4
+   workers; a pass that used all 10 is followed by another at once. Each worker claims one
+   due row (`next_attempt_at <= now AND claimed_until <= now`; the fewest attempts first, then
+   the earliest `next_attempt_at`, so a failing app cannot hold back first attempts) right
+   before its own send by writing a new
    `token_hash`, `confirmed = 0`, `attempts + 1` and `claimed_until = now + 2 min` in one
    conditional update. The token hash is the lease: every later write is conditioned on it,
    so a stale worker can neither rotate a newer attempt's token nor finish or reschedule it.
