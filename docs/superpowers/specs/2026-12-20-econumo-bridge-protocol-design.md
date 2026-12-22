@@ -299,7 +299,7 @@ first step. `connection` is the sealed connection from the device (for `fetch`, 
 start anything that asks the user or makes the bank send a code, including a fresh sign-in;
 it may still make ordinary bank requests with the saved session, and fails with `needs_user`
 before the first request that would need the user.
-`range` follows today's rules: the user's local midnights, exclusive end, at most 400 days.
+`range` follows today's rules: the user's local midnights, exclusive end, at most 401 days (400 plus the day the exclusive end adds).
 
 **`GET /v1/runs/<id>`** returns the state. Econumo's SPA polls it through Econumo's server
 while a dialog or sync is open (a few seconds apart, with backoff). States: `running`,
@@ -338,7 +338,7 @@ relays it unread. The construction is fixed in the spec and reviewed.
 
 ### Steps
 
-`{id, title, text, expires_at?, error?, fields?, url?, image?, resend?}`. Text is plain and
+`{id, title, text, expires_at?, error?, fields?, url?, image?, resend?, ack?}`. Text is plain and
 length-capped (no HTML), in the requested language when the service has it.
 
 - **Fields**, up to 8: `{id, label, type: text | password | code | number | choice | phone | date,
@@ -369,6 +369,8 @@ length-capped (no HTML), in the requested language when the service has it.
 - **Waiting**: a step with no fields ("Approve the sign-in in your bank's app"); the run keeps
   checking the bank and moves on by itself; the dialog shows the text and Cancel (the cancel
   request).
+- **Message**: a step with no fields and `ack: true` shows its text and an OK button, answered
+  with `{"step": "s2", "action": "ok"}`. This is how a connector's `alert` waits for the user.
 - **`resend`**: the step offers "Send the code again".
 
 An unknown step kind or field type ends the run with "update Econumo to connect this
@@ -391,7 +393,8 @@ A `completed` fetch returns, per account:
   description). Only a `complete` list may remove holds no longer returned.
 
 Ids never change and are unique per account (transactions) and per connection (accounts,
-ignoring case, as Econumo matches mappings that way); the
+ignoring case and with no leading, trailing or repeated spaces, as Econumo matches mappings that
+way); the
 bridge makes them stable. Each account is imported in its own database transaction, as
 today.
 
@@ -506,7 +509,7 @@ Stated in the user guide.
 
 ### Effect on today's database
 
-**v1.x (additive; one new column, two new tables):**
+**v1.x (additive; two new columns, two new tables):**
 
 - A new connection is an `import_sources` row with `provider` = `ebridge:<bridge id>:<service
   id>` (free TEXT already) and `credential_ciphertext` NULL. Its id is the protocol's
@@ -515,7 +518,7 @@ Stated in the user guide.
 - `import_account_links`, `import_events`, `import_transaction_links`, `import_runs`,
   `import_pending_transactions`, rules and suggestions work unchanged: they key on
   `source_id`. A new event payload shape (the protocol's row) gets its own parser.
-- `import_sources` gains the revocation number (integer, default 0).
+- `import_sources` gains the revocation number and the connection epoch (integers, default 0).
 - A new bridges table: id, name, address, client id, client secret, TLS key fingerprint, answer public key, added
   at. Filled only by `bridge:add`.
 - The pseudonym instance key (random, created on first use) in a one-row table or an existing
