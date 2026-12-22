@@ -126,7 +126,9 @@ When found, the app must be usable by this user now:
 - no open data-deletion request for the user at that origin.
 
 If not, the consent page explains it ("Open Checklists in Econumo first, then connect again") with a
-link to the app, and nothing is redirected. New error code `authserver.app_mcp_not_ready`.
+link to the app, and nothing is redirected: `get-authorization-request` answers `appReady: false`
+with the app's name and id, and an approval sent anyway is refused with the new error code
+`authserver.app_mcp_not_ready`.
 
 ### Consent
 
@@ -308,9 +310,10 @@ advice.
 
 ## Order of work
 
-1. Experiment: the smallest version of the sign-in with a stub app and a real client. It confirms
-   that clients send `resource` and accept a sign-in server on another origin. If not, the design
-   changes before more is built.
+1. Experiment, done on 2026-12-22 with Claude Code 2.1.354 against a stub sign-in server and a stub
+   app on two origins: it followed the challenge, registered, sent `scope=app_mcp` and `resource` in
+   both requests, and connected. The Python MCP SDK sends `resource` too once it has the metadata
+   document (read in its source).
 2. Econumo: manifest, migration, sign-in, introspection, ending connections, interface, documents.
 3. `econumo-apps`: shared code, then the Checklists tools.
 4. `econumo/skills`.
