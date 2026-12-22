@@ -111,7 +111,8 @@ nothing either: Econumo does not keep its manifest; documented as an operator's 
 duty). The migration backfills it for rows whose user has an app grant
 (`oauth_grants.approval_id` set, revoked or not) of that client: `approved_origin` for approved
 rows (an official app's only by a grant of the current approval), a user app's `app_origin` for its `consent_required` rows, which keep no origin (a user
-app never moves; an official app's move is what resets its rows, so they stay NULL).
+app never moves; an official app's move is what resets its rows, so they stay NULL). Accepted: every approval mints a new id, so a user who approved an official app again at the
+same address and has not opened it since is left NULL and is not asked; the next open sets it.
 
 | Event | Request |
 |---|---|

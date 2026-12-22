@@ -77,6 +77,10 @@ func (s *Service) wipeClient(ctx context.Context, userID, id vo.Id) (*model.OAut
 	c, err := s.repo.GetClient(ctx, id)
 	if err == nil && (c.OwnerUserID == nil || !c.OwnerUserID.Equal(userID)) {
 		err = s.repo.ShareLockClient(ctx, id)
+		if err == nil {
+			// An operator write may have committed while the lock waited.
+			c, err = s.repo.GetClient(ctx, id)
+		}
 	}
 	if err == nil {
 		return c, nil

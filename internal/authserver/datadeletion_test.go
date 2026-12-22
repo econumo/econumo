@@ -567,8 +567,8 @@ func TestQueue_ReadsOnlyConnectedInstalls(t *testing.T) {
 		t.Fatalf("OAuth off: %d client reads, %v", reads, err)
 	}
 	a.s.issuer = testURL
-	if err := a.s.QueueDataDeletionsForWipe(ctx, a.user); err != nil || reads != 1 {
-		t.Fatalf("%d client reads, want 1 (the connected app only), %v", reads, err)
+	if err := a.s.QueueDataDeletionsForWipe(ctx, a.user); err != nil || reads != 2 {
+		t.Fatalf("%d client reads, want 2 (the connected app, before and after its lock), %v", reads, err)
 	}
 	a.s.repo = a.s.repo.(countingClientRepo).Repository
 	a.uninstall(t, notes)
