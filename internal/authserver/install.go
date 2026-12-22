@@ -581,7 +581,7 @@ func (s *Service) UninstallApp(ctx context.Context, userID, tokenID vo.Id, req m
 			return nil
 		}}
 		queue := func(ctx context.Context) error {
-			queued = dataDeletionDue(cur, in)
+			queued = s.dataDeletionDue(cur, in)
 			return s.queueDataDeletion(ctx, userID, cur, in, model.AppDataDeletionUninstalled)
 		}
 		if global {

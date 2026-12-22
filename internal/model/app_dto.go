@@ -3,6 +3,7 @@ package model
 import (
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/econumo/econumo/internal/shared/errs"
@@ -368,4 +369,11 @@ type AppPreviewResult struct {
 	Permissions []string `json:"permissions"`
 	ExistingID  string   `json:"existingId"` // "" when the caller has no app at this origin
 	IsGlobal    bool     `json:"isGlobal"`   // the address is an official app's
+}
+
+// AppDataDeletionConfirmation is what a confirmed deletion token tells the
+// app; every value comes from the stored request, never from the caller.
+type AppDataDeletionConfirmation struct {
+	ID, UserID, Origin, Reason string
+	RequestedAt                time.Time
 }

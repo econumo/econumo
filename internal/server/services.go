@@ -103,7 +103,7 @@ import (
 )
 
 // Built is the wired service graph: the two HTTP edges, the background workers
-// (rate updater, notification worker, apps' manifest refresher, expired authorization code purge, audit event writer and purge) and the fully wired user service, which
+// (rate updater, notification worker, apps' manifest refresher, app data deletion dispatcher, expired authorization code purge, audit event writer and purge) and the fully wired user service, which
 // the CLI needs for a wipe. Wiper is the
 // one installed on Users; it and the other services are exposed for tests
 // that drive or wrap them.
@@ -113,6 +113,7 @@ type Built struct {
 	Rates         *appcurrency.RateUpdater
 	Notifications *appnotification.Worker
 	Apps          *appauthserver.ManifestRefresher
+	DataDeletions *appauthserver.DataDeletionDispatcher
 	CodePurge     *appauthserver.CodePurger
 	Audit         *appaudit.Recorder
 	AuditPurge    *appaudit.Purger
@@ -863,14 +864,15 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 		Activity:           auditRecorder,
 	})
 	return &Built{API: api, Admin: adminHandler, Rates: rateUpdater, Notifications: notificationWorker,
-		Apps: appauthserver.NewManifestRefresher(authSrv), CodePurge: appauthserver.NewCodePurger(authRepo, clk),
-		Audit: auditRecorder, AuditPurge: appaudit.NewPurger(auditRepo, clk), Users: userSvc, Wiper: wiper,
+		Apps: appauthserver.NewManifestRefresher(authSrv), DataDeletions: appauthserver.NewDataDeletionDispatcher(authSrv, nil, nil),
+		CodePurge: appauthserver.NewCodePurger(authRepo, clk),
+		Audit:     auditRecorder, AuditPurge: appaudit.NewPurger(auditRepo, clk), Users: userSvc, Wiper: wiper,
 		Budgets: budgetSvc, Transactions: transactionSvc, Debts: debtSvc, Imports: importsSvc}, nil
 }
 
 // Workers returns the background workers serve starts.
 func (b *Built) Workers() Workers {
-	return Workers{Rates: b.Rates, Notifications: b.Notifications, Apps: b.Apps, CodePurge: b.CodePurge, Audit: b.Audit, AuditPurge: b.AuditPurge}
+	return Workers{Rates: b.Rates, Notifications: b.Notifications, Apps: b.Apps, DataDeletions: b.DataDeletions, CodePurge: b.CodePurge, Audit: b.Audit, AuditPurge: b.AuditPurge}
 }
 
 // DeletionConfig is the user deletion settings from cfg; the CLI shares it.

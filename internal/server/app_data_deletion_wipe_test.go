@@ -3,6 +3,7 @@ package server_test
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -72,7 +73,8 @@ func wantWipeDeletions(t *testing.T, db *dbtest.DB, user string, apps wipedApps)
 
 func TestWipe_AdminDeleteAsksConnectedAppsToDeleteData(t *testing.T) {
 	db := dbtest.New(t)
-	cfg := config.Config{DatabaseDriver: db.Engine, CurrencyBase: "USD", RateLimitWindow: 15 * time.Minute, UserDeletionDays: 30}
+	cfg := config.Config{DatabaseDriver: db.Engine, CurrencyBase: "USD", RateLimitWindow: 15 * time.Minute, UserDeletionDays: 30,
+		AppURL: "https://econumo.wipe.test"}
 	built, err := server.BuildWithServices(cfg, db.Raw, server.Seams{Avatars: appuser.FixedAvatarPicker(appuser.DefaultAvatar)})
 	if err != nil {
 		t.Fatal(err)
@@ -96,8 +98,18 @@ func TestWipe_AdminDeleteAsksConnectedAppsToDeleteData(t *testing.T) {
 }
 
 // The desktop marks and wipes in one transaction, through the same Erase.
+// The desktop app serves no OAuth, so no app could be connected there and
+// nothing would be queued: the issuer is set by hand to see its wipe queue.
 func TestWipe_DesktopDeletionAsksConnectedAppsToDeleteData(t *testing.T) {
-	ts, db := desktopServerDB(t, true)
+	db := dbtest.NewSQLite(t)
+	cfg := baseTestConfig(db.Engine)
+	if err := config.ApplyDesktopMode(&cfg); err != nil {
+		t.Fatal(err)
+	}
+	cfg.DesktopKey = testDesktopKey
+	cfg.AppURL = "http://127.0.0.1:8181"
+	ts := httptest.NewServer(server.BuildAPI(cfg, db.Raw, server.Seams{Avatars: appuser.FixedAvatarPicker(appuser.DefaultAvatar)}))
+	t.Cleanup(ts.Close)
 	token, alice := createDesktopProfile(t, ts, `{"name":"Alice","email":"alice@example.test","password":"alice-secret-1"}`)
 	apps := seedWipedApps(t, db, alice)
 	code := requestDesktopDeletion(t, ts, token, "alice-secret-1")

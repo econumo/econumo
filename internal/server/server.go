@@ -137,6 +137,7 @@ type Workers struct {
 	Rates         *appcurrency.RateUpdater
 	Notifications *appnotification.Worker
 	Apps          *appauthserver.ManifestRefresher
+	DataDeletions *appauthserver.DataDeletionDispatcher
 	CodePurge     *appauthserver.CodePurger
 	Audit         *appaudit.Recorder
 	AuditPurge    *appaudit.Purger

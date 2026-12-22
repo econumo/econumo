@@ -355,3 +355,26 @@ func TestExchange_RefusedWhileDeletionOpen(t *testing.T) {
 		t.Fatalf("%+v %v", in, err)
 	}
 }
+
+// While the OAuth server is off no app can be used, and a row without an
+// issuer could never be confirmed.
+func TestQueue_OAuthOffQueuesNothing(t *testing.T) {
+	a := newAppsFixture(t)
+	a.f.serve(calendarOrigin, deletingCalendar(), appLogo)
+	calendar := a.installCalendar(t, a.user)
+	a.connect(t, calendar, calendarOrigin)
+	a.s.issuer = ""
+	if err := a.s.QueueDataDeletionsForWipe(ctx, a.user); err != nil {
+		t.Fatal(err)
+	}
+	if rows := deletionRows(t, a); len(rows) != 0 {
+		t.Fatalf("%d rows while the OAuth server is off", len(rows))
+	}
+	a.s.issuer = testURL
+	if err := a.s.QueueDataDeletionsForWipe(ctx, a.user); err != nil {
+		t.Fatal(err)
+	}
+	if rows := deletionRows(t, a); len(rows) != 1 {
+		t.Fatalf("%d rows while the OAuth server is on", len(rows))
+	}
+}

@@ -335,7 +335,7 @@ func TestHTTPFetcher_ResetPageOnlyForOfflineApps(t *testing.T) {
 func TestHTTPFetcher_ResetPageClientKeepsThePolicy(t *testing.T) {
 	f := NewHTTPManifestFetcher(nil).(*httpManifestFetcher)
 	for _, c := range []*http.Client{f.guarded, f.trusted, f.private} {
-		r := resetClient(c)
+		r := noRedirects(c)
 		if r.Transport != c.Transport || r.Timeout != c.Timeout || r.CheckRedirect == nil {
 			t.Fatalf("reset client %+v of %+v", r, c)
 		}
