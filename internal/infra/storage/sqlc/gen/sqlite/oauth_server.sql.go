@@ -1332,6 +1332,53 @@ func (q *Queries) ListUnrevokedOAuthGrants(ctx context.Context, userID string) (
 	return items, nil
 }
 
+const listUserOAuthAppInstalls = `-- name: ListUserOAuthAppInstalls :many
+SELECT user_id, client_id, state, approved_origin, approval_id, approved_at, launcher_text, created_at, updated_at, notify_send, notify_dot, notify_send_since,
+       approved_by_operator, requested_permissions, granted_permissions, notify_status, connected_origin
+FROM oauth_app_installs WHERE user_id = ? ORDER BY client_id
+`
+
+func (q *Queries) ListUserOAuthAppInstalls(ctx context.Context, userID string) ([]OauthAppInstall, error) {
+	rows, err := q.db.QueryContext(ctx, listUserOAuthAppInstalls, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OauthAppInstall{}
+	for rows.Next() {
+		var i OauthAppInstall
+		if err := rows.Scan(
+			&i.UserID,
+			&i.ClientID,
+			&i.State,
+			&i.ApprovedOrigin,
+			&i.ApprovalID,
+			&i.ApprovedAt,
+			&i.LauncherText,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.NotifySend,
+			&i.NotifyDot,
+			&i.NotifySendSince,
+			&i.ApprovedByOperator,
+			&i.RequestedPermissions,
+			&i.GrantedPermissions,
+			&i.NotifyStatus,
+			&i.ConnectedOrigin,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUsersWithoutOAuthAppInstall = `-- name: ListUsersWithoutOAuthAppInstall :many
 SELECT u.id FROM users u
 LEFT JOIN oauth_app_installs i ON i.user_id = u.id AND i.client_id = ?

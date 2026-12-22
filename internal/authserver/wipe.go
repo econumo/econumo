@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
@@ -25,6 +26,27 @@ func (s *Service) DeleteAppsOwnedBy(ctx context.Context, userID vo.Id) error {
 			if errors.Is(err, errAppOwnerChanged) || errors.Is(err, errAppGone) {
 				continue
 			}
+			return err
+		}
+	}
+	return nil
+}
+
+// QueueDataDeletionsForWipe asks every app that signed the user in to delete
+// their data, in the wipe's transaction. It must run before the wipe deletes
+// the user's apps and install rows, which hold what it reads. Reads only, no
+// client lock: the wipe's lock order is left as it is.
+func (s *Service) QueueDataDeletionsForWipe(ctx context.Context, userID vo.Id) error {
+	installs, err := s.repo.ListUserInstalls(ctx, userID)
+	if err != nil {
+		return err
+	}
+	for _, in := range installs {
+		c, err := s.repo.GetClient(ctx, in.ClientID)
+		if err != nil {
+			return err
+		}
+		if err := s.queueDataDeletion(ctx, userID, c, in, model.AppDataDeletionUserDeleted); err != nil {
 			return err
 		}
 	}

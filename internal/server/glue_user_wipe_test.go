@@ -123,6 +123,10 @@ func (f fakeWipeCurrencies) MoveSharedCustomCurrencies(context.Context, vo.Id) e
 
 type fakeWipeApps struct{ r *wipeRecorder }
 
+func (f fakeWipeApps) QueueDataDeletionsForWipe(context.Context, vo.Id) error {
+	return f.r.rec("authserver.QueueDataDeletionsForWipe")
+}
+
 func (f fakeWipeApps) DeleteAppsOwnedBy(context.Context, vo.Id) error {
 	return f.r.rec("authserver.DeleteAppsOwnedBy")
 }
@@ -185,6 +189,7 @@ var (
 		"account.UnwindGrantsOf",
 		"debt.ReleaseCategory(" + wipeCat1.String() + ")",
 		"debt.ReleaseCategory(" + wipeCat2.String() + ")",
+		"authserver.QueueDataDeletionsForWipe",
 		"transaction.RewriteForDeletedUser",
 		"currency.MoveSharedCustomCurrencies",
 		"authserver.DeleteAppsOwnedBy",

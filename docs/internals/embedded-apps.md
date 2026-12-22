@@ -87,7 +87,11 @@ unless `ECONUMO_APPS=true` (see Configuration switches below).
   address) through `invalidateApp` (`DeleteAppsOwnedBy`, skipping one made global or deleted
   meanwhile), which drops every user's notifications from them, before its notification step
   (`DeleteForUserWipe`, every kind); the rest of the user's install rows go with the user-row
-  cascade. Audit log rows (`audit_events`) of other users are kept.
+  cascade. Audit log rows (`audit_events`) of other users are kept. The wipe's first step,
+  before any of that, is `QueueDataDeletionsForWipe`: a `user_deleted` data deletion request
+  for each install row the app signed in at its current origin (not `uninstalled`, the stored
+  manifest has `dataDeletion`), owned apps included; it only reads and inserts, no client
+  lock, and the dispatcher's next tick sends it (no wake from inside the transaction).
 - Silent sign-in: `issue-app-code` (its caller sends no `Idempotency-Key`: the server exempts
   nothing, and a replay must return a code) mints a code of scope `app` bound to the approved
   origin and `approval_id`; the grant keeps that `approval_id` (`oauth_grants.approval_id`:

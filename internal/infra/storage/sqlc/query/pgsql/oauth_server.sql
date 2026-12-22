@@ -258,6 +258,11 @@ SELECT user_id, client_id, state, approved_origin, approval_id, approved_at, lau
        approved_by_operator, requested_permissions, granted_permissions, notify_status, connected_origin
 FROM oauth_app_installs WHERE user_id = $1 AND client_id = $2;
 
+-- name: ListUserOAuthAppInstalls :many
+SELECT user_id, client_id, state, approved_origin, approval_id, approved_at, launcher_text, created_at, updated_at, notify_send, notify_dot, notify_send_since,
+       approved_by_operator, requested_permissions, granted_permissions, notify_status, connected_origin
+FROM oauth_app_installs WHERE user_id = $1 ORDER BY client_id;
+
 -- name: UpsertApprovedOAuthAppInstall :exec
 -- Re-approving under the same approval id keeps the app's launcher text and
 -- notification switches; a new approval starts without a launcher text, with

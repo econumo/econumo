@@ -220,6 +220,10 @@ func (sqliteQuerier) GetOAuthGrantApp(ctx context.Context, db backend.DBTX, gran
 	return sqlitegen.New(db).GetOAuthGrantApp(ctx, grantID)
 }
 
+func (sqliteQuerier) ListUserOAuthAppInstalls(ctx context.Context, db backend.DBTX, userID string) ([]installRow, error) {
+	return sqlitegen.New(db).ListUserOAuthAppInstalls(ctx, userID)
+}
+
 func (sqliteQuerier) GetOAuthAppInstall(ctx context.Context, db backend.DBTX, p installKeyParams) (installRow, error) {
 	return sqlitegen.New(db).GetOAuthAppInstall(ctx, p)
 }

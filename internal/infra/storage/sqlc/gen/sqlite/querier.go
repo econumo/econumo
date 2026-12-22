@@ -872,6 +872,7 @@ type Querier interface {
 	ListUserIDsMissingOption(ctx context.Context, name string) ([]string, error)
 	ListUserIDsWithOpenDailyReminders(ctx context.Context) ([]string, error)
 	ListUserIDsWithOpenNotifications(ctx context.Context) ([]string, error)
+	ListUserOAuthAppInstalls(ctx context.Context, userID string) ([]OauthAppInstall, error)
 	ListUsersWithoutOAuthAppInstall(ctx context.Context, clientID string) ([]string, error)
 	ListVisibleOAuthAppRefs(ctx context.Context, ownerUserID *string) ([]ListVisibleOAuthAppRefsRow, error)
 	ListVisibleOAuthApps(ctx context.Context, arg ListVisibleOAuthAppsParams) ([]ListVisibleOAuthAppsRow, error)

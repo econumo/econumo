@@ -108,6 +108,7 @@ type querier interface {
 	GetOAuthGrantApp(ctx context.Context, db backend.DBTX, grantID string) (grantAppRow, error)
 
 	GetOAuthAppInstall(ctx context.Context, db backend.DBTX, p installKeyParams) (installRow, error)
+	ListUserOAuthAppInstalls(ctx context.Context, db backend.DBTX, userID string) ([]installRow, error)
 	UpsertApprovedOAuthAppInstall(ctx context.Context, db backend.DBTX, p upsertApprovedParams) error
 	SetOAuthAppInstallUninstalled(ctx context.Context, db backend.DBTX, p setUninstalledParams) error
 	InsertOperatorOAuthAppInstall(ctx context.Context, db backend.DBTX, p insertOperatorParams) (int64, error)
@@ -893,6 +894,20 @@ func (r *Repo) GetInstall(ctx context.Context, userID, clientID vo.Id) (*model.O
 		return nil, err
 	}
 	return hydrateInstall(row)
+}
+
+func (r *Repo) ListUserInstalls(ctx context.Context, userID vo.Id) ([]*model.OAuthAppInstall, error) {
+	rows, err := r.q.ListUserOAuthAppInstalls(ctx, r.db(ctx), userID.String())
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*model.OAuthAppInstall, len(rows))
+	for i, row := range rows {
+		if out[i], err = hydrateInstall(row); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }
 
 func (r *Repo) UpsertApprovedInstall(ctx context.Context, in *model.OAuthAppInstall) error {

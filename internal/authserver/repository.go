@@ -53,6 +53,8 @@ type Repository interface {
 	GetGrantApp(ctx context.Context, grantID vo.Id, now time.Time) (model.GrantApp, error)
 
 	GetInstall(ctx context.Context, userID, clientID vo.Id) (*model.OAuthAppInstall, error) // errs.NotFound when absent
+	// ListUserInstalls lists every install row of the user, in client id order.
+	ListUserInstalls(ctx context.Context, userID vo.Id) ([]*model.OAuthAppInstall, error)
 	// UpsertApprovedInstall keeps the launcher text and the notification
 	// switches only when the approval id is unchanged; a new approval turns both
 	// switches on and stores in.NotifySendSince.

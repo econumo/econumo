@@ -297,6 +297,15 @@ func (pgsqlQuerier) GetOAuthAppInstall(ctx context.Context, db backend.DBTX, p i
 	return installRow(row), err
 }
 
+func (pgsqlQuerier) ListUserOAuthAppInstalls(ctx context.Context, db backend.DBTX, userID string) ([]installRow, error) {
+	rows, err := pgsqlgen.New(db).ListUserOAuthAppInstalls(ctx, userID)
+	out := make([]installRow, len(rows))
+	for i, r := range rows {
+		out[i] = installRow(r)
+	}
+	return out, err
+}
+
 func (pgsqlQuerier) UpsertApprovedOAuthAppInstall(ctx context.Context, db backend.DBTX, p upsertApprovedParams) error {
 	return pgsqlgen.New(db).UpsertApprovedOAuthAppInstall(ctx, pgsqlgen.UpsertApprovedOAuthAppInstallParams(p))
 }

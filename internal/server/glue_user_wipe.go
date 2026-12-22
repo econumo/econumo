@@ -45,6 +45,7 @@ type wipeCurrencies interface {
 }
 
 type wipeApps interface {
+	QueueDataDeletionsForWipe(ctx context.Context, userID vo.Id) error
 	DeleteAppsOwnedBy(ctx context.Context, userID vo.Id) error
 }
 
@@ -168,6 +169,10 @@ func (w *UserDataWiper) Erase(ctx context.Context, userID vo.Id) error {
 		}
 	}
 	steps := []func(context.Context, vo.Id) error{
+		// First: it reads the install rows and the user's own apps, which
+		// DeleteAppsOwnedBy and the user row's cascade remove. It only reads
+		// and inserts into a table nothing locks, so the order is unchanged.
+		w.apps.QueueDataDeletionsForWipe,
 		w.transactions.RewriteForDeletedUser,
 		w.currencies.MoveSharedCustomCurrencies,
 		// Before the notification step: it locks each app client, then drops
