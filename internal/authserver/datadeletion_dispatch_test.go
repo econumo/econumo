@@ -522,6 +522,54 @@ func TestDispatch_BodyShape(t *testing.T) {
 	}
 }
 
+func TestDispatch_SendsConcurrentlyWithoutDoubleClaim(t *testing.T) {
+	f := newDispatch(t, testURL)
+	client := f.official(t)
+	var ids []vo.Id
+	for range 6 {
+		ids = append(ids, f.insertRow(t, client, testURL, f.now()))
+	}
+	var inFlight, most atomic.Int32
+	full := make(chan struct{})
+	var once sync.Once
+	f.serve(func(w http.ResponseWriter, _ *http.Request) {
+		n := inFlight.Add(1)
+		defer inFlight.Add(-1)
+		for {
+			m := most.Load()
+			if n <= m || most.CompareAndSwap(m, n) {
+				break
+			}
+		}
+		if n == dataDeletionWorkers {
+			once.Do(func() { close(full) })
+		}
+		select {
+		case <-full:
+		case <-time.After(5 * time.Second):
+		}
+		w.WriteHeader(http.StatusInternalServerError)
+	})
+	f.runAndExpectHits(t, 6)
+	if got := most.Load(); got != dataDeletionWorkers {
+		t.Fatalf("at most %d sends in flight, want %d", got, dataDeletionWorkers)
+	}
+	for _, id := range ids {
+		if r := f.row(t, id); !r.found || r.attempts != 1 || r.tokenHash != "" {
+			t.Fatalf("row %s: %+v, want one finished attempt", id, r)
+		}
+	}
+}
+
+func TestDispatch_DrainsABurstLargerThanOnePass(t *testing.T) {
+	f := newDispatch(t, testURL)
+	client := f.official(t)
+	for range dataDeletionBatch + 2 {
+		f.insertRow(t, client, testURL, f.now())
+	}
+	f.runAndExpectHits(t, dataDeletionBatch+2)
+}
+
 func TestDispatch_StartPollingPurgesWithOAuthOff(t *testing.T) {
 	f := newDispatch(t, "")
 	client := f.official(t)
@@ -564,7 +612,7 @@ func TestDispatch_WakeSendsAtOnce(t *testing.T) {
 	}
 }
 
-// claimFor claims the oldest due row with token, as an attempt in flight.
+// claimFor claims the next due row with token, as an attempt in flight.
 func claimFor(t *testing.T, f *dispatchFixture, token string) *model.AppDataDeletion {
 	t.Helper()
 	now := f.now()

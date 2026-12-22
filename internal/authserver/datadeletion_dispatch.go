@@ -11,6 +11,8 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/econumo/econumo/internal/infra/safefetch"
@@ -23,6 +25,7 @@ const (
 	dataDeletionTimeout       = 30 * time.Second
 	dataDeletionRetention     = 30 * 24 * time.Hour
 	dataDeletionBatch         = 10
+	dataDeletionWorkers       = 4
 	dataDeletionAnswerMax     = 64 << 10
 	dataDeletionMaxAttempts   = model.AppDataDeletionMaxAttempts
 	dataDeletionRequestType   = "delete-user-data"
@@ -87,9 +90,9 @@ func (d *DataDeletionDispatcher) StartPolling(ctx context.Context) <-chan struct
 	return done
 }
 
-// RunOnce purges, then sends up to dataDeletionBatch due requests one at a
-// time while the OAuth server and apps are on. No transaction spans a send:
-// the app confirms while it is in flight.
+// RunOnce purges, then, while the OAuth server and apps are on, sends passes
+// of due requests until a pass finds fewer than dataDeletionBatch. No
+// transaction spans a send: the app confirms while it is in flight.
 func (d *DataDeletionDispatcher) RunOnce(ctx context.Context) {
 	s := d.svc
 	now := wholeSecond(s.clock.Now())
@@ -107,11 +110,30 @@ func (d *DataDeletionDispatcher) RunOnce(ctx context.Context) {
 	if !s.Enabled() || s.appsDisabled {
 		return
 	}
-	for range dataDeletionBatch {
-		if ctx.Err() != nil || !d.attempt(ctx) {
-			return
-		}
+	// A burst larger than one pass is drained now, not one pass per tick.
+	for ctx.Err() == nil && d.pass(ctx) == dataDeletionBatch {
 	}
+}
+
+// pass sends up to dataDeletionBatch requests, dataDeletionWorkers at a time,
+// and returns how many it claimed. Each worker claims right before its own
+// send, so a slow app holds one worker and no lease waits in a queue.
+func (d *DataDeletionDispatcher) pass(ctx context.Context) int {
+	var budget, sent atomic.Int32
+	budget.Store(dataDeletionBatch)
+	var wg sync.WaitGroup
+	for range dataDeletionWorkers {
+		wg.Go(func() {
+			for ctx.Err() == nil && budget.Add(-1) >= 0 {
+				if !d.attempt(ctx) {
+					return
+				}
+				sent.Add(1)
+			}
+		})
+	}
+	wg.Wait()
+	return int(sent.Load())
 }
 
 // attempt reports whether it claimed a request and the next may follow.

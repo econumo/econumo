@@ -98,9 +98,10 @@ type Repository interface {
 	InsertDataDeletion(ctx context.Context, d model.AppDataDeletion) error
 	// HasOpenDataDeletion reports whether a request for the user at origin is stored.
 	HasOpenDataDeletion(ctx context.Context, userID vo.Id, origin string) (bool, error)
-	// ClaimDataDeletion takes the oldest due request with attempts left: a new
-	// token hash, unconfirmed, one more attempt, leased until leaseUntil
-	// (errs.NotFound when none). Every later write is conditioned on the hash.
+	// ClaimDataDeletion takes the due request with attempts left that has the
+	// fewest attempts, then the earliest due: a new token hash, unconfirmed,
+	// one more attempt, leased until leaseUntil (errs.NotFound when none).
+	// Every later write is conditioned on the hash.
 	ClaimDataDeletion(ctx context.Context, now, leaseUntil time.Time, tokenHash string) (*model.AppDataDeletion, error)
 	// ConfirmDataDeletion confirms the live attempt of tokenHash for clientID
 	// while its lease runs past now (errs.NotFound otherwise).

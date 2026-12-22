@@ -1075,8 +1075,9 @@ func (r *Repo) HasOpenDataDeletion(ctx context.Context, userID vo.Id, origin str
 	return n > 0, err
 }
 
-// ClaimDataDeletion takes the oldest due request that has attempts left,
-// making tokenHash its lease until leaseUntil (errs.NotFound when none).
+// ClaimDataDeletion takes the due request with attempts left that has the
+// fewest attempts, then the earliest due, making tokenHash its lease until
+// leaseUntil (errs.NotFound when none).
 func (r *Repo) ClaimDataDeletion(ctx context.Context, now, leaseUntil time.Time, tokenHash string) (*model.AppDataDeletion, error) {
 	row, err := r.q.ClaimOAuthAppDataDeletion(ctx, r.db(ctx), claimDeletionParams{
 		TokenHash: tokenHash, LeaseUntil: leaseUntil, Now: now, MaxAttempts: model.AppDataDeletionMaxAttempts,

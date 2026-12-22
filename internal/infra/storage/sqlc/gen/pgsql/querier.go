@@ -25,6 +25,8 @@ type Querier interface {
 	ClaimOAuthAppCheck(ctx context.Context, arg ClaimOAuthAppCheckParams) (int64, error)
 	// The token hash is the lease: every later write is conditioned on it, so a
 	// worker whose lease expired cannot touch the attempt that replaced it.
+	// Fewest attempts first: an app that keeps failing cannot hold back the
+	// first attempt of anyone else's request.
 	ClaimOAuthAppDataDeletion(ctx context.Context, arg ClaimOAuthAppDataDeletionParams) (OauthAppDataDeletion, error)
 	ClaimOAuthClient(ctx context.Context, arg ClaimOAuthClientParams) (int64, error)
 	ClearExpiredNotificationFacts(ctx context.Context, arg ClearExpiredNotificationFactsParams) error

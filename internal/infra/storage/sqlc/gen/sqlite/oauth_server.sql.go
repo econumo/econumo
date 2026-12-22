@@ -36,7 +36,7 @@ SET token_hash = ?1, confirmed = false, attempts = attempts + 1, claimed_until =
 WHERE id = (
     SELECT d.id FROM oauth_app_data_deletions d
     WHERE d.next_attempt_at <= ?3 AND d.claimed_until <= ?3 AND d.attempts < ?4
-    ORDER BY d.created_at, d.id
+    ORDER BY d.attempts, d.next_attempt_at, d.id
     LIMIT 1)
   AND claimed_until <= ?3
 RETURNING id, client_id, user_id, issuer, origin, url, reason, token_hash, confirmed, attempts, next_attempt_at, claimed_until, created_at
@@ -51,6 +51,8 @@ type ClaimOAuthAppDataDeletionParams struct {
 
 // The token hash is the lease: every later write is conditioned on it, so a
 // worker whose lease expired cannot touch the attempt that replaced it.
+// Fewest attempts first: an app that keeps failing cannot hold back the
+// first attempt of anyone else's request.
 func (q *Queries) ClaimOAuthAppDataDeletion(ctx context.Context, arg ClaimOAuthAppDataDeletionParams) (OauthAppDataDeletion, error) {
 	row := q.db.QueryRowContext(ctx, claimOAuthAppDataDeletion,
 		arg.TokenHash,

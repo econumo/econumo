@@ -121,6 +121,23 @@ func TestDataDeletion_StaleLeaseCannotTouchTheNewAttempt(t *testing.T) {
 	}
 }
 
+func TestDataDeletion_ClaimPrefersAFirstAttempt(t *testing.T) {
+	e := newDeletionEnv(t)
+	failing := e.insert(e.now.Add(-time.Hour), "https://econumo.test", "https://stuck.test")
+	e.claim(e.now.Add(-time.Hour), "h1")
+	if ok, err := e.r.RescheduleDataDeletion(e.ctx, failing.ID, "h1", e.now.Add(-30*time.Minute), e.now.Add(-time.Hour)); err != nil || !ok {
+		t.Fatalf("reschedule = %v %v", ok, err)
+	}
+	fresh := e.insert(e.now.Add(-10*time.Minute), "https://econumo.test", "https://app.test")
+
+	if got := e.claim(e.now, "h2"); got.ID != fresh.ID {
+		t.Fatalf("first claim took %s, want the never-attempted %s", got.ID, fresh.ID)
+	}
+	if got := e.claim(e.now, "h3"); got.ID != failing.ID || got.Attempts != 2 {
+		t.Fatalf("second claim = %+v, want the failing row's second attempt", got)
+	}
+}
+
 func TestDataDeletion_RescheduleAndGiveUp(t *testing.T) {
 	e := newDeletionEnv(t)
 	d := e.insert(e.now, "https://econumo.test", "https://app.test")
