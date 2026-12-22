@@ -20,6 +20,7 @@ const (
 	ddConsent    = "00000000-0000-4000-8000-0000000006b4"
 	ddRevoked    = "00000000-0000-4000-8000-0000000006b5"
 	ddConsentNo  = "00000000-0000-4000-8000-0000000006b6"
+	ddConsentOff = "00000000-0000-4000-8000-0000000006b7"
 	ddOtherGrant = "00000000-0000-4000-8000-0000000006a2"
 )
 
@@ -57,9 +58,13 @@ func checkConnectedOriginBackfill(t *testing.T, db *sql.DB, rebind func(string) 
 		mustExec(`INSERT INTO users (id, identifier, email, name, avatar, password, salt, algorithm, created_at, updated_at, is_active)
 			VALUES (?, ?, ?, 'U', 'face:sky', 'x', 's', 'argon2id', `+ts+`, `+ts+`, TRUE)`, u, u, []string{"dd-a@x.test", "dd-b@x.test"}[i])
 	}
-	for _, c := range []string{ddConnected, ddRedirect, ddNoGrant, ddConsent, ddRevoked, ddConsentNo} {
+	for _, c := range []string{ddConnected, ddRedirect, ddNoGrant, ddConsent, ddRevoked, ddConsentNo, ddConsentOff} {
+		owner, global := any(nil), true
+		if c == ddConsent || c == ddConsentNo {
+			owner, global = ddUser, false
+		}
 		mustExec(`INSERT INTO oauth_clients (id, name, redirect_uris, secret_hash, created_at, last_used_at, owner_user_id, is_global, app_origin)
-			VALUES (?, 'C', '["https://c.test/cb"]', NULL, `+ts+`, NULL, NULL, TRUE, ?)`, c, "https://"+c[len(c)-2:]+".test")
+			VALUES (?, 'C', '["https://c.test/cb"]', NULL, `+ts+`, NULL, ?, ?, ?)`, c, owner, global, "https://"+c[len(c)-2:]+".test")
 		mustExec(`INSERT INTO oauth_apps (client_id, name, manifest, fetched_at) VALUES (?, 'C', '{}', `+ts+`)`, c)
 	}
 	approve := func(user, client string) {
@@ -91,8 +96,8 @@ func checkConnectedOriginBackfill(t *testing.T, db *sql.DB, rebind func(string) 
 	approve(ddUser, ddNoGrant)
 	// another user's app grant does not connect this user
 	grant(ddOtherGrant, ddNoGrant, true, false)
-	// a connected user who must approve again keeps no approved origin: the
-	// client's current one is backfilled
+	// a connected user who must approve a user app again keeps no approved
+	// origin: the app's own one is backfilled
 	consentRequired := func(client string) {
 		mustExec(`INSERT INTO oauth_app_installs (user_id, client_id, state, launcher_text, created_at, updated_at)
 			VALUES (?, ?, 'consent_required', '', `+ts+`, `+ts+`)`, ddUser, client)
@@ -102,6 +107,9 @@ func checkConnectedOriginBackfill(t *testing.T, db *sql.DB, rebind func(string) 
 	// consent_required with only a redirect-flow grant: never connected
 	consentRequired(ddConsentNo)
 	grant(ddUser, ddConsentNo, false, false)
+	// an official app may have moved: its current origin never met the user
+	consentRequired(ddConsentOff)
+	grant(ddUser, ddConsentOff, true, false)
 	// a revoked app grant still means the app learned who the user is
 	approve(ddUser, ddRevoked)
 	grant(ddUser, ddRevoked, true, true)
@@ -120,12 +128,13 @@ func checkConnectedOriginBackfill(t *testing.T, db *sql.DB, rebind func(string) 
 		return s.String
 	}
 	want := map[string]any{
-		ddConnected: "https://b1.test",
-		ddRedirect:  nil,
-		ddNoGrant:   nil,
-		ddConsent:   "https://b4.test",
-		ddRevoked:   "https://b5.test",
-		ddConsentNo: nil,
+		ddConnected:  "https://b1.test",
+		ddRedirect:   nil,
+		ddNoGrant:    nil,
+		ddConsent:    "https://b4.test",
+		ddRevoked:    "https://b5.test",
+		ddConsentNo:  nil,
+		ddConsentOff: nil,
 	}
 	for c, w := range want {
 		if got := origin(c); got != w {

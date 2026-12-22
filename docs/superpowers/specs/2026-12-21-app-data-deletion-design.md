@@ -110,7 +110,8 @@ address, which the user never opened there, learns nothing about them (the old a
 nothing either: Econumo does not keep its manifest; documented as an operator's migration
 duty). The migration backfills it for rows whose user has an app grant
 (`oauth_grants.approval_id` set, revoked or not) of that client: `approved_origin` for approved
-rows, the client's current `app_origin` for `consent_required` rows, which keep no origin.
+rows, a user app's `app_origin` for its `consent_required` rows, which keep no origin (a user
+app never moves; an official app's move is what resets its rows, so they stay NULL).
 
 | Event | Request |
 |---|---|
