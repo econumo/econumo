@@ -289,7 +289,7 @@ capabilities Econumo supports, fixed for that run:
   "capabilities": [],
   "language": "uk",
   "timezone": "Europe/Kyiv",
-  "range": { "from": 1797000000, "to": 1797700000 }
+  "range": { "from": 1797026400, "to": 1797717600 }
 }
 ```
 
@@ -452,8 +452,10 @@ bank knows. For SimpleFIN it is the access URL.
   device) means signing in again; mappings, history and seen transactions stay on the server.
   Sign-out and Disconnect delete the device copy.
 
-Econumo remembers each bridge's answer-encryption key. A change ends the sign-ins in progress
-and logs a warning; saved connections are not affected.
+Econumo remembers each bridge's answer-encryption key. It takes the
+key from `/v1/info` over the pinned connection, so a changed key needs no `bridge:add`: Econumo
+updates the stored copy, logs a warning, and an open step stays open for the browser to encrypt
+its answer once more. Saved connections are not affected.
 
 ### Threat model
 
@@ -520,7 +522,7 @@ Stated in the user guide.
   `source_id`. A new event payload shape (the protocol's row) gets its own parser.
 - `import_sources` gains the revocation number and the connection epoch (integers, default 0).
 - A new bridges table: id, name, address, client id, client secret, TLS key fingerprint, answer public key, added
-  at. Filled only by `bridge:add`.
+  at. Rows are made only by `bridge:add`; the answer public key follows `/v1/info`.
 - The pseudonym instance key (random, created on first use) in a one-row table or an existing
   settings table (builder's call).
 - Optional later columns (consent expiry) come with the features that need them.

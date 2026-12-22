@@ -93,7 +93,7 @@ completed, failed: terminal, readable for 5 minutes, then 404 (404 also after a 
 ```
 
 - [ ] **Step 2: Prove on paper that the two real bridges fit.** Add an appendix, "Compatibility", with two tables; every row names the protocol message that carries it, or a decision to drop it with the reason. A row that fits nowhere changes the spec now.
-  - SimpleFIN: the setup token claim, the access URL, `balances-only`, date ranges, `pending`, account and connection errors, every field `internal/imports/simplefin/client.go` reads, account and transaction ids kept byte for byte (existing mappings and seen rows depend on them), and SimpleFIN-style bridges listed by an operator.
+  - SimpleFIN: the setup token claim, the access URL, `balances-only`, date ranges, `pending`, account and connection errors, every field `internal/imports/simplefin/client.go` reads, account and transaction ids exactly as Econumo stores them today (spaces collapsed in account ids as `NormalizeExternalAccountID` does, transaction ids trimmed, otherwise unchanged; existing mappings and seen rows depend on them), and SimpleFIN-style bridges listed by an operator.
   - ZenPlugins, read at the commit to be pinned: every `ZenMoney.*` function and option its connectors call, every `preferences.xml` input type and attribute, every account and transaction field in `src/types/zenmoney.ts`, and its error classes. Count the connectors that use each one, and list by name those that cannot work.
 - [ ] **Step 3: Write the failing Go test.** `TestAnswerVectorsOpen` opens every `answer` entry with `hpke.Open` and compares the plaintext byte for byte; `TestSealVectors` recomputes `wire` from `salt`; `TestBindingVectors`; `TestAccessStringVectors`. `TestVectorsCoverTheHardCases` requires entries named `leading-zeros` (`"code":"004217"`), `unicode-password` (`"password":"pä ss\"wörd-пароль"`), `callback`, and `empty-field`, and at least one `answer` made by each of `go` and `js`.
 - [ ] **Step 4:** Run `go test ./internal/test/bridgevectors/`. Expected: FAIL, the vector file does not exist.
@@ -195,9 +195,10 @@ func Open(set *keys.Set, t Target, wire string) (Answer, error)
 
 ```go
 package core
-type Registration struct { // one per service; Hosts is private to the bridge, empty means no network
+type Registration struct { // one per service; Hosts and Origins are private to the bridge, both empty means no network
     Service  protocol.Service
     Hosts    []string
+    Origins  []string // exact scheme://host:port the operator listed, such as a SimpleFIN-style bridge
     Provider Provider
 }
 type Provider interface {
@@ -228,7 +229,7 @@ func New() Flow
 func (f *Flow) Check(callbackURL string, want Expect) (url.Values, error) // succeeds at most once
 
 package runs
-func New(set *keys.Set, regs []core.Registration, opts Options) *Manager // Options: limits, HTTPFor func(hosts []string) *http.Client
+func New(set *keys.Set, regs []core.Registration, opts Options) *Manager // Options: limits, HTTPFor func(hosts, origins []string) *http.Client
 func (m *Manager) Start(instance string, req protocol.StartRequest) (protocol.Run, error)
 func (m *Manager) Get(instance, id string, stored string) (protocol.Run, error)
 func (m *Manager) Answer(instance, id, step, wire, action string) error
@@ -274,13 +275,14 @@ var ErrNotFound, ErrStepClosed, ErrInvalid, ErrUnknownKey, ErrRateLimited, ErrCa
 package server
 func Handler(set *keys.Set, m *runs.Manager, info func() protocol.Info, log *slog.Logger) http.Handler
 package netguard
-func Client(hosts []string) *http.Client // exact host names, or "*.bank.example" for its subdomains
+func Client(hosts, origins []string) *http.Client // hosts: exact names, or "*.bank.example" for its subdomains
+// origins: http, an IP address, a custom port and a private address are allowed, for exactly that origin
 package bootstrap
 func Main(regs ...core.Registration) // reads KEYS_DIR (default /keys) and PORT (default 8443); serves until SIGTERM
 ```
 
 - [ ] **Step 1: Write the failing server tests:** `TestRequiresBearer` (missing, wrong and lowercase-scheme headers; the answer is the same 401 for each), `TestRequiresVersion`, `TestTLS13Only` (a real listener with bootstrap's own TLS configuration), `TestManagerErrorsMapToStatus`, `TestBodyLimit`, `TestUnknownRouteIs404WithAnErrorBody`, `TestLogsCarryNoSecrets` (a full sign-in at debug level: the log contains none of the secret, the password, the code, the sealed text, the step text, the run id, or a checkpoint id).
-- [ ] **Step 2: Write the failing guard tests** (an unexported constructor takes the resolver, dialer and trusted roots, so they can use local servers; the address rule itself is tested on the exported `Client`): a host off the list, `http:`, an IP literal, a listed name resolving to anything but a globally routable unicast address (IPv4-mapped IPv6 is unwrapped first; cases: `127.0.0.1`, `0.0.0.0`, `::`, `10.0.0.1`, `169.254.169.254`, `100.64.0.1`, `224.0.0.1`, `255.255.255.255`, `192.0.2.1`, `::ffff:127.0.0.1`, `fd00::1`, `fe80::1`, `64:ff9b::7f00:1`, `2002:7f00:1::`), a redirect to a host off the list, and `HTTPS_PROXY` in the environment (ignored). The address is checked in `net.Dialer.Control`, after DNS, so a second lookup cannot change it. `TestNoSilentRetry`: a server that reads a request and drops the connection sees it once; the client sets `DisableKeepAlives`, because Go repeats some requests on a reused connection.
+- [ ] **Step 2: Write the failing guard tests** (an unexported constructor takes the resolver, dialer and trusted roots, so they can use local servers; the address rule itself is tested on the exported `Client`): a host off the list, `http:`, an IP literal, a listed name resolving to anything but a globally routable unicast address (IPv4-mapped IPv6 is unwrapped first; cases: `127.0.0.1`, `0.0.0.0`, `::`, `10.0.0.1`, `169.254.169.254`, `100.64.0.1`, `224.0.0.1`, `255.255.255.255`, `192.0.2.1`, `::ffff:127.0.0.1`, `fd00::1`, `fe80::1`, `64:ff9b::7f00:1`, `2002:7f00:1::`), a redirect to a host off the list, and `HTTPS_PROXY` in the environment (ignored). The address is checked in `net.Dialer.Control`, after DNS, so a second lookup cannot change it. `TestOperatorOrigin`: `http://localhost:8192` listed as an origin is reached, while another port, another scheme, a redirect away from it, and the same address as a mere host are refused. `TestNoSilentRetry`: a server that reads a request and drops the connection sees it once; the client sets `DisableKeepAlives`, because Go repeats some requests on a reused connection.
 - [ ] **Step 3:** Run `go test ./core/...`. Expected: FAIL. Implement both and `bootstrap.Main`. After it starts listening, `Main` logs one JSON line with `"msg":"bridge ready"` and the port. When `PLAIN_HTTP=1`, `Main` listens on `127.0.0.1` only.
 - [ ] **Step 4:** Run `go test -race ./core/...`. Expected: PASS. Commit `feat(core): Serve the protocol over pinned TLS and guard outgoing requests`.
 
