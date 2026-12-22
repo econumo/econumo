@@ -57,7 +57,8 @@ What follows from the decision:
 ## Manifest
 
 `mcp`, optional: a path on the app's own origin, checked like `dataDeletion` (`ValidAppPath`, no
-query or fragment), not `/`, and not under `/.well-known/`. A bad value makes the manifest invalid,
+query or fragment), not `/`, not under `/.well-known/`, and in plain canonical form (letters, digits,
+`-._~` and `/`, no `.` segment, doubled or trailing slash), since the address is compared as text. A bad value makes the manifest invalid,
 as for the other fields. It is not a permission: adding or changing it asks for no new approval.
 Changing or removing it revokes the assistants' grants and codes for the old address, so that
 restoring the address later revives nothing; the app's own grants and approvals stay. Older servers
