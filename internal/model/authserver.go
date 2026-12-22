@@ -68,6 +68,11 @@ type OAuthGrant struct {
 
 func (g *OAuthGrant) IsLive(now time.Time) bool { return g.RevokedAt == nil && g.ExpiresAt.After(now) }
 
+// IsFor reports whether the grant is an assistant's for the app's MCP server.
+func (g *OAuthGrant) IsFor(appID vo.Id) bool {
+	return g.ResourceClientID != nil && g.ResourceClientID.Equal(appID)
+}
+
 // ConnectedGrant is a grant joined with its client, for the Settings list.
 type ConnectedGrant struct {
 	Grant              OAuthGrant

@@ -1189,6 +1189,12 @@ definitions:
         type: string
       redirectHost:
         type: string
+      resourceName:
+        description: |-
+          ResourceName is the app an assistant is connected to, "" for Econumo
+          itself. Such a connection is never IsEmbeddable, even when the assistant
+          has become an app: revoking it ends that connection only.
+        type: string
     type: object
   model.ConnectionInviteResult:
     properties:

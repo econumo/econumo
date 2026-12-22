@@ -82,6 +82,9 @@ func (s *Service) ListApps(ctx context.Context) ([]model.OAuthApp, error) {
 	for _, g := range grants {
 		if g.IsLive(now) {
 			byClient[g.ClientID] = append(byClient[g.ClientID], g)
+			if g.ResourceClientID != nil {
+				byClient[*g.ResourceClientID] = append(byClient[*g.ResourceClientID], g)
+			}
 		}
 	}
 	out := make([]model.OAuthApp, 0, len(clients))

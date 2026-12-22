@@ -24,6 +24,10 @@ type invalidation struct {
 	locked func(ctx context.Context) error
 	before func(ctx context.Context) error
 	after  func(ctx context.Context) error
+	// resourceOnly, read after before, narrows what is dropped to the
+	// assistants' connections to the app's MCP server. Every affected user is
+	// locked all the same: before may find that everything goes.
+	resourceOnly func() bool
 }
 
 // errSkipInvalidation, returned by a before hook, means the situation changed
@@ -116,7 +120,12 @@ func (s *Service) invalidateAttempt(ctx context.Context, clientID vo.Id, inv inv
 				return err
 			}
 		}
-		if revoked, err = s.dropClientAccess(ctx, clientID, inv.scope, grants, s.clock.Now()); err != nil {
+		if inv.resourceOnly != nil && inv.resourceOnly() {
+			revoked, err = s.dropAssistants(ctx, clientID, grants, s.clock.Now())
+		} else {
+			revoked, err = s.dropClientAccess(ctx, clientID, inv.scope, grants, s.clock.Now())
+		}
+		if err != nil {
 			return err
 		}
 		if inv.after != nil {
@@ -142,17 +151,27 @@ func (s *Service) dropClientAccess(ctx context.Context, clientID vo.Id, scope *v
 	if _, err := s.repo.DropClientApprovals(ctx, clientID, scope, now.UTC()); err != nil {
 		return 0, err
 	}
-	return s.revokeGrants(ctx, clientID, scope, current, now)
+	if scope != nil {
+		mine := slices.DeleteFunc(current, func(g model.OAuthGrant) bool { return !g.UserID.Equal(*scope) })
+		return s.revokeGrants(ctx, mine, now)
+	}
+	return s.revokeAllGrants(ctx, clientID, current, now, s.repo.RevokeClientGrants)
 }
 
-// revokeGrants counts only grants this call revoked; an unscoped run also
-// sweeps any grant the read under the lock missed.
-func (s *Service) revokeGrants(ctx context.Context, clientID vo.Id, scope *vo.Id, current []model.OAuthGrant, now time.Time) (int, error) {
+// dropAssistants ends every assistant's connection to the app's MCP server and
+// nothing else, under the same locks as dropClientAccess.
+func (s *Service) dropAssistants(ctx context.Context, appID vo.Id, current []model.OAuthGrant, now time.Time) (int, error) {
+	if _, err := s.repo.DeleteResourceCodes(ctx, appID, nil); err != nil {
+		return 0, err
+	}
+	theirs := slices.DeleteFunc(current, func(g model.OAuthGrant) bool { return !g.IsFor(appID) })
+	return s.revokeAllGrants(ctx, appID, theirs, now, s.repo.RevokeResourceGrants)
+}
+
+// revokeGrants counts only grants this call revoked.
+func (s *Service) revokeGrants(ctx context.Context, grants []model.OAuthGrant, now time.Time) (int, error) {
 	revoked := 0
-	for _, g := range current {
-		if scope != nil && !g.UserID.Equal(*scope) {
-			continue
-		}
+	for _, g := range grants {
 		n, err := s.repo.RevokeGrant(ctx, g.ID, now)
 		if err != nil {
 			return 0, err
@@ -167,10 +186,18 @@ func (s *Service) revokeGrants(ctx context.Context, clientID vo.Id, scope *vo.Id
 			revoked++
 		}
 	}
-	if scope != nil {
-		return revoked, nil
+	return revoked, nil
+}
+
+// revokeAllGrants is revokeGrants for every user of the client: sweep then
+// revokes any grant the read under the lock missed.
+func (s *Service) revokeAllGrants(ctx context.Context, clientID vo.Id, current []model.OAuthGrant, now time.Time,
+	sweep func(ctx context.Context, clientID vo.Id, now time.Time) ([]vo.Id, error)) (int, error) {
+	revoked, err := s.revokeGrants(ctx, current, now)
+	if err != nil {
+		return 0, err
 	}
-	missed, err := s.repo.RevokeClientGrants(ctx, clientID, now)
+	missed, err := sweep(ctx, clientID, now)
 	if err != nil {
 		return 0, err
 	}

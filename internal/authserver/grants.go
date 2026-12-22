@@ -48,7 +48,10 @@ func (s *Service) ListConnectedApps(ctx context.Context, userID vo.Id) ([]model.
 			continue
 		}
 		clientID := r.Grant.ClientID.String()
-		if _, seen := deletes[clientID]; !seen && r.ClientIsEmbeddable {
+		// An assistant's connection to an app is removed on its own, also when
+		// the assistant has become an app itself.
+		embeddable := r.ClientIsEmbeddable && r.Grant.ResourceClientID == nil
+		if _, seen := deletes[clientID]; !seen && embeddable {
 			if deletes[clientID], err = s.appDeletesData(ctx, r.Grant.ClientID); err != nil {
 				return nil, err
 			}
@@ -60,7 +63,7 @@ func (s *Service) ListConnectedApps(ctx context.Context, userID vo.Id) ([]model.
 		out = append(out, model.ConnectedAppResult{
 			ID: r.Grant.ID.String(), ClientName: r.ClientName, RedirectHost: host, IsLoopback: loopback, IsGlobal: r.ClientIsGlobal,
 			CreatedAt: r.Grant.CreatedAt.UTC().Format(datetime.Layout), LastUsedAt: r.Grant.LastUsedAt.UTC().Format(datetime.Layout),
-			ClientID: clientID, IsEmbeddable: r.ClientIsEmbeddable, DeletesData: deletes[clientID],
+			ClientID: clientID, IsEmbeddable: embeddable, DeletesData: embeddable && deletes[clientID], ResourceName: r.ResourceName,
 		})
 	}
 	return out, nil
@@ -105,7 +108,9 @@ func (s *Service) RevokeConnectedApp(ctx context.Context, userID, grantID vo.Id)
 			return err
 		}
 		now := s.clock.Now()
-		if c.App == nil {
+		// An assistant's connection to an app ends alone, whatever the
+		// assistant has become since.
+		if g.ResourceClientID != nil || c.App == nil {
 			if _, err := s.repo.RevokeGrant(ctx, grantID, now); err != nil {
 				return err
 			}

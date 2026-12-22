@@ -20307,6 +20307,10 @@ const docTemplate = `{
                 },
                 "redirectHost": {
                     "type": "string"
+                },
+                "resourceName": {
+                    "description": "ResourceName is the app an assistant is connected to, \"\" for Econumo\nitself. Such a connection is never IsEmbeddable, even when the assistant\nhas become an app: revoking it ends that connection only.",
+                    "type": "string"
                 }
             }
         },

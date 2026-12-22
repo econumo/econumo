@@ -732,3 +732,132 @@ func TestAppView_DeletesData(t *testing.T) {
 		t.Fatalf("view %+v err %v", v, err)
 	}
 }
+
+// storeApp is each way an operator's app gets a new manifest from the address
+// it already has.
+var storeApp = map[string]func(f mcpFixture) (bool, error){
+	"refresh": func(f mcpFixture) (bool, error) { return f.s.RefreshApp(ctx, f.app) },
+	"app URL": func(f mcpFixture) (bool, error) { return f.s.SetAppURL(ctx, f.app, checklistsOrigin) },
+}
+
+func TestMCPAddressChange_EndsOnlyAssistants(t *testing.T) {
+	for how, store := range storeApp {
+		for name, path := range map[string]string{"changed": "/other", "removed": ""} {
+			t.Run(how+", "+name, func(t *testing.T) {
+				f := newMCPFixture(t)
+				mine, other := f.link(t), f.second(t).link(t)
+				f.creds.revoked = nil
+				rec := watchNotifications(f.s, f.user, f.app)
+				for _, mcp := range []string{path, "/mcp"} { // and back, which revives nothing
+					f.serveChecklists(t, func(m *model.AppManifest) { m.MCP = mcp })
+					if changed, err := store(f); err != nil || changed {
+						t.Fatalf("mcp %q: permissions changed %v, %v", mcp, changed, err)
+					}
+					if c, err := f.s.repo.GetClient(ctx, f.app); err != nil || c.App.Manifest.MCP != mcp {
+						t.Fatalf("stored %+v %v, want mcp %q", c, err, mcp)
+					}
+					for _, l := range []assistantLinks{mine, other} {
+						l.want(t, false, true)
+						l.wantApproval(t, true)
+					}
+				}
+				if len(rec.calls) != 0 {
+					t.Errorf("notifications deleted: %+v", rec.calls)
+				}
+				_, err := f.refresh(f.assistant, mine.refreshToken, checklistsAddress)
+				wantOAuth(t, err, "invalid_grant")
+				_, err = f.exchange(f.assistant, mine.appCode, checklistsAddress)
+				wantOAuth(t, err, "invalid_grant")
+			})
+		}
+	}
+}
+
+func TestMCPAddressAdded_EndsNothing(t *testing.T) {
+	for how, store := range storeApp {
+		t.Run(how, func(t *testing.T) {
+			f := newMCPFixture(t)
+			f.setManifest(t, ctx, func(m *model.AppManifest) { m.MCP = "" })
+			own := insertAppGrant(t, f.s, f.user, f.app)
+			f.serveChecklists(t, func(m *model.AppManifest) { m.MCP = "/mcp" })
+			f.creds.locked = nil
+			if changed, err := store(f); err != nil || changed {
+				t.Fatalf("%v %v", changed, err)
+			}
+			if isRevoked(t, f.s, own) || len(f.creds.locked) != 0 {
+				t.Fatalf("an app without an address has no assistants to end: locked %v", f.creds.locked)
+			}
+		})
+	}
+}
+
+func TestMCPAddressAndPermissionsChange_EndEverything(t *testing.T) {
+	for how, store := range storeApp {
+		t.Run(how, func(t *testing.T) {
+			f := newMCPFixture(t)
+			l := f.link(t)
+			f.creds.revoked = nil
+			f.serveChecklists(t, func(m *model.AppManifest) { m.MCP, m.Permissions = "/other", []string{"read", "write"} })
+			if changed, err := store(f); err != nil || !changed {
+				t.Fatalf("%v %v", changed, err)
+			}
+			l.want(t, false, false)
+			l.wantApproval(t, false)
+		})
+	}
+}
+
+// What the first transaction saw is decided again under the final locks, on
+// the copy a concurrent update stored between the two.
+func TestSetAppURL_DecidesAgainUnderTheFinalLocks(t *testing.T) {
+	for name, tc := range map[string]struct {
+		served, meanwhile func(m *model.AppManifest)
+		all               bool
+	}{
+		"path, then permissions too": {
+			served:    func(m *model.AppManifest) { m.MCP = "/other" },
+			meanwhile: func(m *model.AppManifest) { m.Permissions = []string{"read", "write"} },
+			all:       true,
+		},
+		"permissions, then only the path": {
+			served:    func(m *model.AppManifest) { m.MCP, m.Permissions = "/other", []string{"read", "write"} },
+			meanwhile: func(m *model.AppManifest) { m.Permissions = []string{"read", "write"} },
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newMCPFixture(t)
+			l := f.link(t)
+			f.creds.revoked = nil
+			f.serveChecklists(t, tc.served)
+			f.creds.onLock = func(ctx context.Context) {
+				f.creds.onLock = nil
+				f.setManifest(t, ctx, tc.meanwhile)
+			}
+			if all, err := f.s.SetAppURL(ctx, f.app, checklistsOrigin); err != nil || all != tc.all {
+				t.Fatalf("%v %v, want %v", all, err, tc.all)
+			}
+			l.want(t, false, !tc.all)
+			l.wantApproval(t, !tc.all)
+		})
+	}
+}
+
+// A refresh judges only the copy it fetched against: the update that stored a
+// newer one has ended what it had to.
+func TestRefreshApp_AddressChangeYieldsToANewerCopy(t *testing.T) {
+	f := newMCPFixture(t)
+	l := f.link(t)
+	f.creds.revoked = nil
+	f.serveChecklists(t, func(m *model.AppManifest) { m.MCP = "/other" })
+	f.creds.onLock = func(ctx context.Context) {
+		f.creds.onLock = nil
+		f.setManifest(t, ctx, func(m *model.AppManifest) { m.Name = "Newer" })
+	}
+	if changed, err := f.s.RefreshApp(ctx, f.app); err != nil || changed {
+		t.Fatalf("%v %v", changed, err)
+	}
+	l.want(t, true, true)
+	if c, err := f.s.repo.GetClient(ctx, f.app); err != nil || c.App.Manifest.MCP != "/mcp" {
+		t.Fatalf("stored %+v %v", c, err)
+	}
+}

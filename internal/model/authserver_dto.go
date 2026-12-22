@@ -94,6 +94,10 @@ type ConnectedAppResult struct {
 	IsEmbeddable bool   `json:"isEmbeddable"`
 	// DeletesData: uninstalling asks the app to delete the user's data.
 	DeletesData bool `json:"deletesData"`
+	// ResourceName is the app an assistant is connected to, "" for Econumo
+	// itself. Such a connection is never IsEmbeddable, even when the assistant
+	// has become an app: revoking it ends that connection only.
+	ResourceName string `json:"resourceName"`
 }
 
 type RevokeConnectedAppRequest struct {
