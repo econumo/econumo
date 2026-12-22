@@ -413,6 +413,7 @@ export function DeleteDataPage() {
             <p>{t('user.delete_data.explain.what')}</p>
             <p>{t('user.delete_data.explain.shared_access')}</p>
             <p>{t('user.delete_data.explain.shared_kept')}</p>
+            <p>{t('user.delete_data.explain.apps')}</p>
             {hasConnections ? (
               <p>
                 {t('user.delete_data.sharing.information')}{' '}

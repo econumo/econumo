@@ -1485,6 +1485,7 @@
         "what": "Spowoduje to usunięcie Twoich kont wraz z transakcjami, budżetów, kategorii, odbiorców, tagów i ustawień.",
         "shared_access": "Osoby, którym udostępniasz dane, tracą dostęp do kont i budżetów, które im udostępniasz.",
         "shared_kept": "Zachowują własne dane. Transakcje wprowadzone przez Ciebie na ich kontach pozostają, a przelewy z Twoimi kontami stają się korektami z zachowanym opisem.",
+        "apps": "Połączone przez Ciebie aplikacje zostaną poproszone o usunięcie danych, które o Tobie przechowują.",
         "cancel": "Ponowne zalogowanie się przed usunięciem danych anuluje usunięcie."
       },
       "sharing": {
@@ -3658,6 +3659,7 @@
       "access": "Dostęp",
       "uninstall": "Odinstaluj",
       "uninstallConfirm": "{name} straci dostęp do Twoich danych w Econumo i zniknie z menu.",
+      "uninstallDeletesData": "Aplikacja {name} zostanie też poproszona o usunięcie danych, które o Tobie przechowuje.",
       "checkUpdates": "Sprawdź aktualizacje",
       "updated": "Sprawdzono aktualizacje.",
       "reset": "Zresetuj aplikację",

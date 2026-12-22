@@ -1485,6 +1485,7 @@
         "what": "Dadurch werden Ihre Konten mit ihren Transaktionen, Ihre Budgets, Kategorien, Zahlungsempfänger, Tags und Einstellungen gelöscht.",
         "shared_access": "Personen, mit denen Sie teilen, verlieren den Zugriff auf die Konten und Budgets, die Sie mit ihnen geteilt haben.",
         "shared_kept": "Diese Personen behalten ihre eigenen Daten. Transaktionen, die Sie in ihren Konten erfasst haben, bleiben erhalten, und Überweisungen mit Ihren Konten werden zu Korrekturen mit unveränderter Beschreibung.",
+        "apps": "Apps, die Sie verbunden haben, werden gebeten, die Daten zu löschen, die sie über Sie speichern.",
         "cancel": "Wenn Sie sich vor dem Löschen Ihrer Daten erneut anmelden, wird die Löschung abgebrochen."
       },
       "sharing": {
@@ -3658,6 +3659,7 @@
       "access": "Zugriff",
       "uninstall": "Deinstallieren",
       "uninstallConfirm": "{name} verliert den Zugriff auf Ihre Econumo-Daten und verschwindet aus dem Menü.",
+      "uninstallDeletesData": "{name} wird außerdem gebeten, die Daten zu löschen, die die App über Sie speichert.",
       "checkUpdates": "Nach Updates suchen",
       "updated": "Nach Updates gesucht.",
       "reset": "App zurücksetzen",

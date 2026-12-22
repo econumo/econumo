@@ -1485,6 +1485,7 @@
         "what": "Vengono eliminati i tuoi conti con le relative transazioni, i tuoi budget, le categorie, i beneficiari, i tag e le impostazioni.",
         "shared_access": "Le persone con cui condividi perdono l'accesso ai conti e ai budget che hai condiviso con loro.",
         "shared_kept": "Mantengono i propri dati. Le transazioni che hai inserito nei loro conti restano e i trasferimenti con i tuoi conti diventano correzioni che mantengono la descrizione.",
+        "apps": "Alle app che hai collegato viene chiesto di eliminare i dati che conservano su di te.",
         "cancel": "Se accedi di nuovo prima che i tuoi dati vengano eliminati, l'eliminazione viene annullata."
       },
       "sharing": {
@@ -3658,6 +3659,7 @@
       "access": "Accesso",
       "uninstall": "Disinstalla",
       "uninstallConfirm": "{name} perderà l'accesso ai tuoi dati di Econumo e sparirà dal menu.",
+      "uninstallDeletesData": "A {name} verrà anche chiesto di eliminare i dati che conserva su di te.",
       "checkUpdates": "Cerca aggiornamenti",
       "updated": "Aggiornamenti controllati.",
       "reset": "Reimposta app",

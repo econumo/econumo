@@ -1485,6 +1485,7 @@
         "what": "Hiermee worden uw rekeningen met hun transacties, uw budgetten, categorieën, begunstigden, tags en instellingen verwijderd.",
         "shared_access": "Mensen met wie u deelt, verliezen de toegang tot de rekeningen en budgetten die u met hen hebt gedeeld.",
         "shared_kept": "Zij behouden hun eigen gegevens. Transacties die u op hun rekeningen hebt ingevoerd, blijven staan, en overboekingen met uw rekeningen worden correcties die de omschrijving behouden.",
+        "apps": "Apps die u hebt gekoppeld, worden gevraagd de gegevens te verwijderen die ze over u bewaren.",
         "cancel": "Als u opnieuw inlogt voordat uw gegevens zijn verwijderd, wordt de verwijdering geannuleerd."
       },
       "sharing": {
@@ -3658,6 +3659,7 @@
       "access": "Toegang",
       "uninstall": "Verwijderen",
       "uninstallConfirm": "{name} verliest de toegang tot uw Econumo-gegevens en verdwijnt uit het menu.",
+      "uninstallDeletesData": "{name} wordt ook gevraagd de gegevens te verwijderen die de app over u bewaart.",
       "checkUpdates": "Controleren op updates",
       "updated": "Gecontroleerd op updates.",
       "reset": "App resetten",

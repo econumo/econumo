@@ -192,6 +192,7 @@ describe('the request phase', () => {
     expect(within(box).getByText(/This deletes your accounts with their transactions/)).toBeInTheDocument()
     expect(within(box).getByText('People you share with lose access to the accounts and budgets you shared with them.')).toBeInTheDocument()
     expect(within(box).getByText('They keep their own data. Transactions you entered in their accounts stay, and transfers with your accounts become corrections that keep the description.')).toBeInTheDocument()
+    expect(within(box).getByText('Apps you connected are asked to delete the data they keep about you.')).toBeInTheDocument()
     expect(screen.queryByText(/cancels the deletion/)).not.toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Delete my data now' })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Send confirmation code' }))

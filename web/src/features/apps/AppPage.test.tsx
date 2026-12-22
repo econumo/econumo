@@ -606,6 +606,33 @@ test('a not_for_server refusal replaces the frame with its notice, while the app
   expect(screen.queryByRole('button', { name: 'Allow' })).not.toBeInTheDocument()
 })
 
+test('a data_deletion_pending refusal shows why the app cannot open yet, with Try again', async () => {
+  renderPage()
+  const { iframe } = await readyFrame()
+  await refuseCode(iframe, refusal({ messageCode: 'authserver.app_data_deletion_pending' }))
+  expect(await screen.findByText('This app is still deleting your earlier data. Try again in a few minutes.')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+  expect(screen.queryByText("The app couldn't be opened.")).not.toBeInTheDocument()
+})
+
+test('after a data_deletion_pending refusal, another refusal shows the general failure', async () => {
+  renderPage()
+  const { iframe } = await readyFrame()
+  await refuseCode(iframe, refusal({ messageCode: 'authserver.app_data_deletion_pending' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Try again' }))
+  await waitFor(() => expect(frameEl()).not.toBe(iframe))
+  const next = await findFrame()
+  vi.spyOn(next.contentWindow!, 'postMessage').mockImplementation(() => {})
+  await sendReady(next)
+  fromFrame({ type: 'authorize', codeChallenge: C1 }, next)
+  await waitFor(() => expect(codes).toHaveLength(2))
+  await act(async () => {
+    codes[1].reject(refusal({}))
+  })
+  expect(await screen.findByText("The app couldn't be opened.")).toBeInTheDocument()
+  expect(screen.queryByText('This app is still deleting your earlier data. Try again in a few minutes.')).not.toBeInTheDocument()
+})
+
 test('a not_installed refusal follows the refetched list to Install', async () => {
   renderPage()
   const { iframe } = await readyFrame()

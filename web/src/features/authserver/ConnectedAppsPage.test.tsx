@@ -174,6 +174,18 @@ test('an embeddable app shows one card with Uninstall and no Revoke', async () =
   expect(screen.getAllByRole('button', { name: 'Revoke' })).toHaveLength(2)
 })
 
+test('Uninstall of an app that deletes data says it is asked to delete it', async () => {
+  window.econumoConfig = { MCP_URL: window.location.origin + '/mcp', APPS: true }
+  localStorage.setItem('token', 't1')
+  vi.mocked(getAppList).mockResolvedValue([{ ...plannerApp, deletesData: true }])
+  vi.mocked(getConnectedApps).mockResolvedValue([apps[0], ...embedded])
+  const user = userEvent.setup()
+  renderPage()
+  await waitFor(() => expect(getAppList).toHaveBeenCalledTimes(1))
+  await user.click(await screen.findByRole('button', { name: 'Uninstall' }))
+  expect(await screen.findByText('Planner will lose access to your Econumo data and leave the menu. Planner will also be asked to delete the data it keeps about you.')).toBeInTheDocument()
+})
+
 test('Uninstall confirms and calls uninstall-app with the client id, not a grant id', async () => {
   window.econumoConfig = { MCP_URL: window.location.origin + '/mcp', APPS: true }
   localStorage.setItem('token', 't1')

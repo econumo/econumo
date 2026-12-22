@@ -1485,6 +1485,7 @@
         "what": "This deletes your accounts with their transactions, your budgets, categories, payees, tags and settings.",
         "shared_access": "People you share with lose access to the accounts and budgets you shared with them.",
         "shared_kept": "They keep their own data. Transactions you entered in their accounts stay, and transfers with your accounts become corrections that keep the description.",
+        "apps": "Apps you connected are asked to delete the data they keep about you.",
         "cancel": "Signing in again before your data is deleted cancels the deletion."
       },
       "sharing": {
@@ -3658,6 +3659,7 @@
       "access": "Access",
       "uninstall": "Uninstall",
       "uninstallConfirm": "{name} will lose access to your Econumo data and leave the menu.",
+      "uninstallDeletesData": "{name} will also be asked to delete the data it keeps about you.",
       "checkUpdates": "Check for updates",
       "updated": "Checked for updates.",
       "reset": "Reset app",
