@@ -240,8 +240,9 @@ Shared code in the root `internal/` of `econumo-apps`, so any app can add a serv
 
 - `econumo.OAuth.Introspect`;
 - `econumoapp`: `Manifest.MCP`, the metadata document, the 401 challenge;
-- `appmcp`: bearer middleware (introspection on every request; a per-address limit on refused
-  tokens; anything without the `eco_oat_` form is refused without asking Econumo) and the go-sdk
+- `appmcp`: bearer middleware (introspection on every request; no limit on refused tokens, since only
+  Econumo can tell them from good ones, and a 429 would hide the 401 that others behind the same
+  address need to renew theirs; anything without the `eco_oat_` form is refused without asking Econumo) and the go-sdk
   Streamable HTTP server, stateless with JSON responses as in Econumo. A request with an `Origin`
   other than the app's own is refused with 403, as the MCP transport requires. It checks `aud` and `iss` against the app's own
   configuration. Econumo unreachable is 503, never 401, so the assistant does not start a new
@@ -304,7 +305,7 @@ advice.
 - HTTP: client authentication, the same bare answer for every inactive case, the limit counting
   only failed authentication.
 - Both engines: the repository suite, engine comparison and upgrade suite cover the migration.
-- `econumo-apps`: metadata and challenge, `Origin`, the limit, 503 when Econumo is down, every tool
+- `econumo-apps`: metadata and challenge, `Origin`, 503 when Econumo is down, every tool
   through the MCP protocol, and that no call creates a user.
 - End to end with a real client, first as an experiment and again at the end: Claude Code connects
   to a second origin through Econumo's sign-in, adds an item, and is refused after an uninstall.

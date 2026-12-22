@@ -198,14 +198,14 @@ Manifest.MCP string // `json:"mcp,omitempty"`
 type Config struct{ AppURL, Path, Issuer, Name, Version, Instructions string }
 type Authenticator interface{ Introspect(ctx context.Context, token string) (econumo.TokenOwner, error) }
 type Users interface{ UserExists(ctx context.Context, userID string) (bool, error) }
-func Register(mux *http.ServeMux, c Config, a Authenticator, u Users, clientIP func(*http.Request) string, tools func(*sdk.Server))
+func Register(mux *http.ServeMux, c Config, a Authenticator, u Users, tools func(*sdk.Server))
 func UserID(ctx context.Context) string
 func ToolError(err error) (*sdk.CallToolResult, error) // errs validation/not-found/forbidden become readable tool errors; others are logged and answered "Something went wrong"
 ```
 
-- [ ] **Step 1: Failing tests** with a fake Econumo: no token → 401 with the exact challenge of the spec and the metadata document at `/.well-known/oauth-protected-resource/mcp` (CORS `*`); a non-`eco_oat_` token → 401 without calling Econumo; inactive, wrong `aud`, wrong `iss` → 401; Econumo 500, timeout or 401 `invalid_client` → 503 without `WWW-Authenticate`; a foreign `Origin` → 403, own or none → served; 30 refused tokens a minute from one address → 429, valid tokens never limited; an unknown user → every tool answers the error "Open Checklists in Econumo first, then try again." (`Name` from `Config`) and creates no row; the token never appears in the log; body limit 1 MiB.
+- [ ] **Step 1: Failing tests** with a fake Econumo: no token → 401 with the exact challenge of the spec and the metadata document at `/.well-known/oauth-protected-resource/mcp` (CORS `*`); a non-`eco_oat_` token → 401 without calling Econumo; inactive, wrong `aud`, wrong `iss` → 401; Econumo 500, timeout or 401 `invalid_client` → 503 without `WWW-Authenticate`; a foreign `Origin` → 403, own or none → served; an unknown user → every tool answers the error "Open Checklists in Econumo first, then try again." (`Name` from `Config`) and creates no row; the token never appears in the log; body limit 1 MiB.
 - [ ] **Step 2: Run, expect FAIL.** `go test ./internal/econumo/ ./internal/econumoapp/ ./internal/appmcp/`
-- [ ] **Step 3: Implement**: `StreamableHTTPOptions{Stateless: true, JSONResponse: true, DisableLocalhostProtection: true}` as Econumo; reuse `internal/web/ratelimit`.
+- [ ] **Step 3: Implement**: `StreamableHTTPOptions{Stateless: true, JSONResponse: true, DisableLocalhostProtection: true}` as Econumo.
 - [ ] **Step 4: Run, expect PASS. Step 5: Commit** `feat: Shared MCP server for apps`.
 
 ### Task 9: Checklists tools (`econumo-apps`)
