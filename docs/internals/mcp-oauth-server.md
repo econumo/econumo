@@ -12,6 +12,13 @@ HTTP handler in stateless JSON-response mode, same bearer auth as REST. Shared i
 `internal/web/mcp/`; features register tools from `internal/<feature>/mcp/`. Its golden suite
 is `internal/test/mcpparity/`.
 
+- **No open streams**: the server declares its capabilities itself (`capabilities()`), without
+  list-changed or resource notifications. With the SDK's defaults `subscriptions/listen` opens
+  an event stream in spite of the JSON mode, which outlives a revoked token and holds up the
+  shutdown. A capability a client can subscribe to must not be added without solving both.
+- **Batches**: at most 50 messages in one JSON-RPC batch, else HTTP 400 and nothing runs
+  (`batch.go`). Protocol versions from 2025-06-18 on have no batches at all.
+
 ## OAuth server
 
 `internal/authserver` is a hand-written OAuth 2.1 server so MCP clients connect by URL (guide
