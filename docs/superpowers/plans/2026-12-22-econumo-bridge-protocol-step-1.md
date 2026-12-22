@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** A frozen, security-reviewed protocol spec; a public monorepo with the shared Go library, the key script, an example bridge and a checker; the bridge skill extended with the new protocol.
+**Goal:** A security-reviewed protocol spec, checked on paper against SimpleFIN and ZenPlugins and still open to change until both run on it; a public monorepo with the shared Go library, the key script, an example bridge and a checker; the bridge skill extended with the new protocol.
 
 **Architecture:** The spec and its test vectors live in `econumo/econumo` and are the contract. `econumo/econumo-bridges` implements the bridge side: `core/` owns everything a provider must not write itself, a provider is a blocking Go function that asks the user through a session, and `checker/` tests a running bridge over the wire only. No Econumo server or web code changes.
 
@@ -21,7 +21,8 @@
 - The Go module `github.com/econumo/econumo-bridges` has no third-party dependency in step 1.
 - Every commit in `econumo-bridges` carries `Signed-off-by` (`git commit -s`); Dependabot's commits are the one exception, stated in `CONTRIBUTING.md`.
 - The skill and docs say that no released Econumo speaks this protocol until build-order step 2 ships. Today's SimpleFIN-style protocol, its docs and `econumo/bridge-example` stay as they are.
-- Out of scope: Econumo server and web code, the SimpleFIN and ZenMoney bridges, the worker sandbox and `trustCertificates` (both arrive with the ZenMoney bridge, their first user).
+- **The spec is version 1 draft until the SimpleFIN and ZenMoney bridges pass the checker** (build-order steps 3 and 4). Until then a change to it is allowed, goes to the spec, vectors, core, checker and skill together, and gets a security review when it touches authentication, encryption, sealing, runs or callbacks. No Econumo release turns the protocol on before that.
+- Not in this plan, but in the same piece of work, each with its own plan: Econumo's server and web code, the SimpleFIN bridge, the ZenMoney bridge with the worker sandbox and `trustCertificates`.
 
 ## Protocol values fixed by this plan
 
@@ -91,12 +92,15 @@ awaiting_input -> running (answer, resend, or the bank approved) | failed
 completed, failed: terminal, readable for 5 minutes, then 404 (404 also after a restart)
 ```
 
-- [ ] **Step 2: Write the failing Go test.** `TestAnswerVectorsOpen` opens every `answer` entry with `hpke.Open` and compares the plaintext byte for byte; `TestSealVectors` recomputes `wire` from `salt`; `TestBindingVectors`; `TestAccessStringVectors`. `TestVectorsCoverTheHardCases` requires entries named `leading-zeros` (`"code":"004217"`), `unicode-password` (`"password":"pä ss\"wörd-пароль"`), `callback`, and `empty-field`, and at least one `answer` made by each of `go` and `js`.
-- [ ] **Step 3:** Run `go test ./internal/test/bridgevectors/`. Expected: FAIL, the vector file does not exist.
-- [ ] **Step 4: Write the vitest side.** It opens every `answer` entry, `go` ones included, with `@hpke/core` over WebCrypto, checks that the padded UTF-8 length is a multiple of 256, and trims it.
-- [ ] **Step 5: Generate the vectors.** Both suites have a separate generator that runs only with `UPDATE_VECTORS=1`, checks nothing, and replaces only its own language's entries: `UPDATE_VECTORS=1 go test -run TestGenerate ./internal/test/bridgevectors/`, then `UPDATE_VECTORS=1 pnpm vitest run src/test/bridge-vectors.test.ts -t generate`. Private keys in the file are made for it and labelled as test-only. Include plaintexts whose JSON is 255, 256 and 257 bytes.
-- [ ] **Step 6:** Run `go test ./internal/test/bridgevectors/` and, in `web/`, `pnpm vitest run src/test/bridge-vectors.test.ts`. Expected: PASS in both.
-- [ ] **Step 7: Commit** `docs(bridges): Specify the Econumo bridge protocol with test vectors`.
+- [ ] **Step 2: Prove on paper that the two real bridges fit.** Add an appendix, "Compatibility", with two tables; every row names the protocol message that carries it, or a decision to drop it with the reason. A row that fits nowhere changes the spec now.
+  - SimpleFIN: the setup token claim, the access URL, `balances-only`, date ranges, `pending`, account and connection errors, every field `internal/imports/simplefin/client.go` reads, account and transaction ids kept byte for byte (existing mappings and seen rows depend on them), and SimpleFIN-style bridges listed by an operator.
+  - ZenPlugins, read at the commit to be pinned: every `ZenMoney.*` function and option its connectors call, every `preferences.xml` input type and attribute, every account and transaction field in `src/types/zenmoney.ts`, and its error classes. Count the connectors that use each one, and list by name those that cannot work.
+- [ ] **Step 3: Write the failing Go test.** `TestAnswerVectorsOpen` opens every `answer` entry with `hpke.Open` and compares the plaintext byte for byte; `TestSealVectors` recomputes `wire` from `salt`; `TestBindingVectors`; `TestAccessStringVectors`. `TestVectorsCoverTheHardCases` requires entries named `leading-zeros` (`"code":"004217"`), `unicode-password` (`"password":"pä ss\"wörd-пароль"`), `callback`, and `empty-field`, and at least one `answer` made by each of `go` and `js`.
+- [ ] **Step 4:** Run `go test ./internal/test/bridgevectors/`. Expected: FAIL, the vector file does not exist.
+- [ ] **Step 5: Write the vitest side.** It opens every `answer` entry, `go` ones included, with `@hpke/core` over WebCrypto, checks that the padded UTF-8 length is a multiple of 256, and trims it.
+- [ ] **Step 6: Generate the vectors.** Both suites have a separate generator that runs only with `UPDATE_VECTORS=1`, checks nothing, and replaces only its own language's entries: `UPDATE_VECTORS=1 go test -run TestGenerate ./internal/test/bridgevectors/`, then `UPDATE_VECTORS=1 pnpm vitest run src/test/bridge-vectors.test.ts -t generate`. Private keys in the file are made for it and labelled as test-only. Include plaintexts whose JSON is 255, 256 and 257 bytes.
+- [ ] **Step 7:** Run `go test ./internal/test/bridgevectors/` and, in `web/`, `pnpm vitest run src/test/bridge-vectors.test.ts`. Expected: PASS in both.
+- [ ] **Step 8: Commit** `docs(bridges): Specify the Econumo bridge protocol with test vectors`.
 
 ### Task 2: Security review of the spec (gate)
 
@@ -104,7 +108,7 @@ completed, failed: terminal, readable for 5 minutes, then 404 (404 also after a 
 
 - [ ] **Step 1:** Run the `agent-review` skill with `--security` on the PR. Ask each reviewer to attack: the binding fields of both constructions, key rotation, checkpoints and their acknowledgement, revocation, answer repeats, instance isolation, what a compromised Econumo database gives, callback handling, and error or log leaks.
 - [ ] **Step 2:** Fix each finding in the spec and the vectors, or decline it in writing with a reason. A declined finding rated P0 or P1 stays open until the maintainer decides.
-- [ ] **Step 3:** Run both vector suites again (Task 1, step 6). Expected: PASS.
+- [ ] **Step 3:** Run both vector suites again (Task 1, step 7). Expected: PASS.
 - [ ] **Step 4:** Commit `docs(bridges): Close the security review of the bridge protocol`, wait for green CI. The PR is merged before Task 3 publishes anything.
 
 ---
@@ -349,7 +353,7 @@ func Main(regs ...core.Registration) // reads KEYS_DIR (default /keys) and PORT 
 
 ## Done when
 
-- The spec is merged with no open security finding, and its vectors pass in Go and in JavaScript.
+- The spec is merged with no open security finding, its vectors pass in Go and in JavaScript, and no row of its compatibility tables is without an answer.
 - The published example image passes the checker with no FAIL and no SKIP, and every mutant is caught.
 - The skill leads both test agents to the right protocol.
-- Build-order step 2 (Econumo's side) can be planned from the spec alone.
+- Econumo's side and the SimpleFIN and ZenMoney bridges can be planned from the spec alone.

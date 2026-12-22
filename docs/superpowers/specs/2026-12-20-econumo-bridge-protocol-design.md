@@ -662,6 +662,8 @@ The first bridges:
 3. SimpleFIN bridge.
 4. ZenMoney bridge with ZenPlugins' own `example` connector (for tests) and Ukrsibbank
    (password and SMS), tried against a real account by a volunteer.
+   Steps 1 to 4 are one piece of work: the protocol stays a draft, and no Econumo release turns
+   it on, until the SimpleFIN and ZenMoney bridges pass the checker and sync into Econumo.
 5. More ZenPlugins connectors, one review each.
 6. v2: remove the built-in provider code, migrate sources, the 90-day credential transition.
 
