@@ -282,6 +282,25 @@ describe('an assistant for one app', () => {
     expect(screen.queryByText('It will be able to read and change your data.')).not.toBeInTheDocument()
   })
 
+  it.each([
+    [false, "The assistant chose this name itself. Econumo doesn't verify it; check the address below."],
+    [true, "The assistant chose this name itself. Econumo doesn't verify it."],
+  ])('warns about the name of the assistant, not of the app, next to it (loopback %s)', async (isLoopback, text) => {
+    vi.mocked(getAuthorizationRequest).mockResolvedValue({ ...checklists, isLoopback })
+    renderPage()
+    const warning = await screen.findByText(text)
+    expect(screen.getByText('Claude').compareDocumentPosition(warning)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(warning.compareDocumentPosition(screen.getByText('wants to use Checklists as you.'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(screen.queryByText(/registered by the app itself/i)).not.toBeInTheDocument()
+  })
+
+  it('has no warning for an official client', async () => {
+    vi.mocked(getAuthorizationRequest).mockResolvedValue({ ...checklists, isGlobal: true })
+    renderPage()
+    await screen.findByText('Claude')
+    expect(screen.queryByText(/chose this name itself|registered by the app itself/i)).not.toBeInTheDocument()
+  })
+
   it('approves with the approval the page showed', async () => {
     vi.mocked(getAuthorizationRequest).mockResolvedValue(checklists)
     vi.mocked(approveAuthorization).mockResolvedValue({ redirectUrl: CALLBACK })
@@ -314,6 +333,49 @@ describe('an assistant for one app', () => {
     expect(await screen.findByRole('link', { name: 'Open Checklists' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /allow/i })).not.toBeInTheDocument()
     expect(assign).not.toHaveBeenCalled()
+  })
+
+  it('a refused approval must be read again before the new one can be allowed', async () => {
+    const refusal = 'Open the app in Econumo first, then connect the assistant again.'
+    let answer!: (r: AuthorizationRequestResultDto) => void
+    vi.mocked(getAuthorizationRequest)
+      .mockResolvedValueOnce(checklists)
+      .mockReturnValueOnce(new Promise((resolve) => { answer = resolve }))
+    vi.mocked(approveAuthorization).mockRejectedValueOnce(httpError(400, refusal)).mockResolvedValue({ redirectUrl: CALLBACK })
+    renderPage()
+    await clickAllow()
+    expect(await screen.findByText(refusal)).toBeInTheDocument()
+    await waitFor(() => expect(getAuthorizationRequest).toHaveBeenCalledTimes(2))
+    pointerMove(4)
+    expect(screen.getByRole('button', { name: /allow/i })).toBeDisabled()
+
+    // Enabled in any render that already shows the new list = a click the user never meant for it.
+    let enabledWithNewList = false
+    const observer = new MutationObserver(() => {
+      const allow = screen.queryByRole<HTMLButtonElement>('button', { name: /allow/i })
+      enabledWithNewList ||= !!screen.queryByText('Add and change transactions') && !!allow && !allow.disabled
+    })
+    observer.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true })
+    await act(async () => answer({ ...checklists, appPermissions: ['users', 'write'], appApproval: 'appr-2' }))
+    expect(await screen.findByText('Checklists has changed since you opened this page. Check again what it can use.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /allow/i })).toBeDisabled()
+    expect(screen.getByText('Add and change transactions')).toBeInTheDocument()
+    expect(enabledWithNewList).toBe(false)
+    observer.disconnect()
+    expect(screen.queryByText(refusal)).not.toBeInTheDocument()
+
+    await clickAllow()
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(CALLBACK))
+    expect(approveAuthorization).toHaveBeenLastCalledWith(expect.objectContaining({ appApproval: 'appr-2' }))
+  })
+
+  it('an answer without the app fields, from an older server, is the ordinary consent', async () => {
+    const { appName: _n, appId: _i, appPermissions: _p, appApproval: _a, appReady: _r, ...older } = claude
+    vi.mocked(getAuthorizationRequest).mockResolvedValue(older as AuthorizationRequestResultDto)
+    renderPage()
+    expect(await screen.findByRole('heading', { name: 'Connect an app to Econumo' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /allow/i })).toBeInTheDocument()
+    expect(screen.getByText("Registered by the app itself. Econumo doesn't verify its name; check the address below.")).toBeInTheDocument()
   })
 })
 

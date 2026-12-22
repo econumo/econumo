@@ -428,9 +428,9 @@ grant_type=authorization_code&code=…&redirect_uri=<your origin>&client_id=<ini
   | Status | `error` | When |
   |---|---|---|
   | 400 | `invalid_grant` | the code or refresh token is unknown, expired, used, revoked, for another client, `redirect_uri` or verifier; also every code and refresh token of an app while the server has apps off (`ECONUMO_APPS`), or of an app installed by address while installing by address is off; also a code while a data deletion request for the user at your origin is open (see [Deleting the user's data](#deleting-the-users-data)) |
-  | 400 | `invalid_request` | a required field is missing, or the body is not a form |
+  | 400 | `invalid_request` | a required field is missing, or the form body is malformed or over 64 KB |
   | 400 | `invalid_target` | a `resource` other than the server's own, or more than one, was sent (a `resource` is for [assistants](#an-mcp-server-for-ai-assistants), never for the app's own exchange) |
-  | 400 | `unsupported_grant_type` | `grant_type` is neither `authorization_code` nor `refresh_token` |
+  | 400 | `unsupported_grant_type` | `grant_type` is neither `authorization_code` nor `refresh_token`, or the body has another content type (JSON, for example), so no field is read |
   | 401 | `invalid_client` | unknown `client_id`, or a missing or wrong secret of a confidential app |
   | 404 | `invalid_request` | the OAuth server is off (`ECONUMO_URL` is not an https origin) |
 
@@ -1076,8 +1076,8 @@ from the form body only, never the query string.
 |---|---|---|
 | 200 | the owner of the token, below | the token is good for your app now |
 | 200 | `{"active": false}` | anything else about the token, with no reason: unknown, expired, revoked, for another app or an older address, given under an earlier approval; also while your app is off, not for this server or waiting for a data deletion |
-| 400 | `{"error": "invalid_request"}` | the body is not a form |
-| 401 | `{"error": "invalid_client"}` | a wrong or missing secret, or not an official app with a secret |
+| 400 | `{"error": "invalid_request"}` | the form body is malformed or over 64 KB |
+| 401 | `{"error": "invalid_client"}` | a wrong or missing secret, or not an official app with a secret; also credentials in a body of another content type (JSON, for example), which is not read |
 | 404 | `{"error": "invalid_request"}` | the OAuth server is off |
 | 429 | `{"error": "temporarily_unavailable"}`, with `Retry-After` in seconds | more than 60 calls a minute with failed credentials (401) from one address; calls with the right secret are never limited |
 

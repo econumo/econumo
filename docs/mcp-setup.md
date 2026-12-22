@@ -98,7 +98,8 @@ connects to and would get access to all your Econumo data.
 
 "Open Checklists in Econumo first, then connect the assistant again." means that you haven't
 opened the app yet, or must approve it again. Open it and start the connection again from the
-assistant.
+assistant. The same page appears while the app can't be used at all: the administrator switched
+apps off, the app isn't meant for this server, or it is still deleting your data.
 
 A read-only account can connect an assistant to an app too. Under Connected apps the
 connection has its own row ("Claude", "for Checklists"), so you can revoke it without

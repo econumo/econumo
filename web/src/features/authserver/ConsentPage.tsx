@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
 import { isAxiosError } from 'axios'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useSearchParams } from 'react-router'
@@ -40,8 +40,22 @@ function Shell({ children }: { children: ReactNode }) {
 const primaryButton = 'h-11 w-full bg-econumo-yellow text-econumo-yellow-text hover:bg-econumo-yellow/85'
 const secondaryButton = 'h-11 w-full'
 
-function AllowButton({ disabled, onClick, children }: { disabled: boolean; onClick: () => void; children: ReactNode }) {
-  const armed = useInteractionArmed()
+// Everything the user decides on: an answer that changes any of it under the
+// cursor disarms Allow until it could be read.
+function consentIdentity(r: AuthorizationRequestResultDto): string {
+  const app = r.appId ? [r.appId, r.appName, r.appApproval, orderedPermissions(r.appPermissions)] : []
+  return JSON.stringify([r.clientName, r.isGlobal, r.isLoopback, r.redirectHost, r.scope, ...app])
+}
+
+interface AllowButtonProps {
+  identity: string
+  disabled: boolean
+  onClick: () => void
+  children: ReactNode
+}
+
+function AllowButton({ identity, disabled, onClick, children }: AllowButtonProps) {
+  const armed = useInteractionArmed(identity)
   return (
     <Button className={primaryButton} disabled={disabled || !armed} onClick={onClick}>
       {children}
@@ -66,6 +80,13 @@ function SignedInAs({ email }: { email: string | undefined }) {
       </Link>
     </div>
   )
+}
+
+function unverifiedKey(forApp: boolean, isLoopback: boolean): string {
+  if (forApp) {
+    return isLoopback ? 'authserver.consent.unverifiedAssistantLoopback' : 'authserver.consent.unverifiedAssistant'
+  }
+  return isLoopback ? 'authserver.consent.unverifiedLoopback' : 'authserver.consent.unverified'
 }
 
 // What an assistant connected to an app's own MCP server gets: the app, and
@@ -94,6 +115,7 @@ export function ConsentPage() {
   const request = useAuthorizationRequest(req)
   const approve = useApproveAuthorization()
   const decline = useDeclineAuthorization()
+  const [appChanged, setAppChanged] = useState(false)
   const online = useOnline()
   const { data: user } = useUserData()
   const unavailable = useUnavailableOffline(request)
@@ -174,8 +196,9 @@ export function ConsentPage() {
     )
   }
 
-  const forApp = result.appId !== ''
-  if (!result.appReady) {
+  // An older server's answer has none of the app fields.
+  const forApp = !!result.appId
+  if (forApp && !result.appReady) {
     return (
       <Shell>
         <h1 className="text-lg font-semibold [overflow-wrap:anywhere]">{t('authserver.consent.titleApp', { app: result.appName })}</h1>
@@ -190,12 +213,20 @@ export function ConsentPage() {
     )
   }
 
+  const refreshAfterRefusal = async () => {
+    const { data, isSuccess } = await request.refetch()
+    if (isSuccess && data.appReady) {
+      approve.reset()
+      setAppChanged(true)
+    }
+  }
   const allow = () => {
+    setAppChanged(false)
     approve.mutate({ ...req, appApproval: result.appApproval }, {
       onError: (error) => {
         // The app or its approval may have changed since the page was shown.
         if (forApp && isAxiosError(error) && error.response?.status === 400) {
-          void request.refetch()
+          void refreshAfterRefusal()
         }
       },
     })
@@ -204,6 +235,9 @@ export function ConsentPage() {
   const readScope = result.scope === 'read'
   const busy = approve.isPending || approve.isSuccess || decline.isPending || decline.isSuccess || !online
   const failure = approve.error ?? decline.error
+  const unverified = !result.isGlobal && (
+    <p className="text-xs text-muted-foreground">{t(unverifiedKey(forApp, result.isLoopback))}</p>
+  )
 
   return (
     <Shell>
@@ -216,6 +250,7 @@ export function ConsentPage() {
           <p className="min-w-0 text-xl font-bold [overflow-wrap:anywhere]">{result.clientName}</p>
           {result.isGlobal && <Badge variant="secondary">{t('authserver.consent.official')}</Badge>}
         </div>
+        {forApp && unverified}
         <p className="[overflow-wrap:anywhere]">
           {forApp
             ? t('authserver.consent.wantsApp', { app: result.appName })
@@ -226,20 +261,21 @@ export function ConsentPage() {
         {forApp
           ? <AppAccess request={result} />
           : <p>{t(readScope ? 'authserver.consent.readAccess' : 'authserver.consent.fullAccess')}</p>}
-        {!result.isGlobal && (
-          <p className="text-xs text-muted-foreground">
-            {result.isLoopback ? t('authserver.consent.unverifiedLoopback') : t('authserver.consent.unverified')}
-          </p>
-        )}
+        {!forApp && unverified}
         <p>
           {result.isLoopback
             ? t('authserver.consent.loopback')
             : t('authserver.consent.redirect', { host: result.redirectHost })}
         </p>
       </div>
+      {appChanged && (
+        <p role="status" className="rounded-md bg-amber-500/15 px-3 py-2 text-sm text-amber-700 [overflow-wrap:anywhere] dark:text-amber-300">
+          {t('authserver.consent.appChanged', { app: result.appName })}
+        </p>
+      )}
       {failure && <p className="text-sm text-destructive">{apiErrorMessage(failure)}</p>}
       <div className="flex flex-col gap-3">
-        <AllowButton disabled={busy} onClick={allow}>
+        <AllowButton identity={consentIdentity(result)} disabled={busy || request.isFetching} onClick={allow}>
           {t('authserver.consent.allow')}
         </AllowButton>
         <Button variant="secondary" className={secondaryButton} disabled={busy} onClick={() => decline.mutate(req)}>
