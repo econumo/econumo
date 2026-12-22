@@ -30,6 +30,7 @@ const (
 	appSecret = "s3cret+/%&"
 
 	inactive      = `{"active":false}` + "\n"
+	noToken       = `{"error":"invalid_request","error_description":"token is required"}` + "\n"
 	invalidClient = `{"error":"invalid_client","error_description":"client authentication failed"}` + "\n"
 )
 
@@ -118,11 +119,23 @@ func TestIntrospect_QueryIsIgnored(t *testing.T) {
 	form.Del("token")
 	req := introspectReq(form)
 	req.URL.RawQuery = url.Values{"token": {appToken}}.Encode()
-	wantAnswer(t, serve(f.h, req), 200, inactive)
+	wantAnswer(t, serve(f.h, req), 400, noToken)
 
 	req = introspectReq(url.Values{"token": {appToken}})
 	req.URL.RawQuery = url.Values{"client_id": {f.app}, "client_secret": {appSecret}}.Encode()
 	wantAnswer(t, serve(f.h, req), 401, invalidClient)
+}
+
+func TestIntrospect_JSONBodyIsNotRead(t *testing.T) {
+	f := newIntrospect(t, nil)
+	ask := func(secret string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest("POST", oauthhttp.IntrospectPath, strings.NewReader(`{"token":"`+appToken+`"}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.SetBasicAuth(url.QueryEscape(f.app), url.QueryEscape(secret))
+		return serve(f.h, req)
+	}
+	wantAnswer(t, ask(appSecret), 400, noToken)
+	wantAnswer(t, ask("other"), 401, invalidClient)
 }
 
 func TestIntrospect_Refusals(t *testing.T) {

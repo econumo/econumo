@@ -23,6 +23,10 @@ func (s *Service) Introspect(ctx context.Context, clientID, clientSecret, token 
 	if app.App == nil || !app.IsGlobal || app.SecretHash == nil {
 		return model.Introspection{}, errBadClient
 	}
+	// A mistake of the app, such as a JSON body, not a verdict on a token.
+	if token == "" {
+		return model.Introspection{}, missingParam("token")
+	}
 	reqctx.AddLogAttr(ctx, "client_id", app.ID.String())
 	info, g, err := s.activeGrant(ctx, app, token)
 	if errors.Is(err, errInvalidGrant) || isNotFound(err) {

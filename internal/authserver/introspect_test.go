@@ -164,7 +164,6 @@ func TestIntrospect_Inactive(t *testing.T) {
 	}
 	for name, setup := range map[string]func(t *testing.T, f *introspection) string{
 		"unknown token": func(*testing.T, *introspection) string { return "eco_oat_unknown" },
-		"no token":      func(*testing.T, *introspection) string { return "" },
 		"expired token": func(_ *testing.T, f *introspection) string {
 			f.clock.t = f.issuedAt.Add(AccessTokenTTL)
 			return f.token
@@ -228,6 +227,21 @@ func TestIntrospect_Inactive(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The app forgot the token or sent it where it is not read, which says nothing
+// about the assistant's.
+func TestIntrospect_NoToken(t *testing.T) {
+	f := newIntrospection(t)
+	users := &hookCreds{Credentials: f.s.creds}
+	f.s.creds = users
+	got, err := f.ask("")
+	wantOAuth(t, err, "invalid_request")
+	if got != (model.Introspection{}) || users.lookups != 0 {
+		t.Fatalf("answer = %+v after %d lookups", got, users.lookups)
+	}
+	_, err = f.s.Introspect(ctx, f.app.String(), "other", "")
+	wantOAuth(t, err, "invalid_client")
 }
 
 func TestIntrospect_AnotherAppsToken(t *testing.T) {

@@ -1083,7 +1083,7 @@ from the form body only, never the query string.
 |---|---|---|
 | 200 | the owner of the token, below | the token is good for your app now |
 | 200 | `{"active": false}` | anything else about the token, with no reason: unknown, expired, revoked, for another app or an older address, given under an earlier approval; also while your app is off, not for this server or waiting for a data deletion |
-| 400 | `{"error": "invalid_request"}` | the form body is malformed or over 64 KB |
+| 400 | `{"error": "invalid_request"}` | the form body is malformed or over 64 KB, or `token` is missing |
 | 401 | `{"error": "invalid_client"}` | a wrong or missing secret, or not an official app with a secret; also credentials in a body of another content type (JSON, for example), which is not read |
 | 404 | `{"error": "invalid_request"}` | the OAuth server is off |
 | 429 | `{"error": "temporarily_unavailable"}`, with `Retry-After` in seconds | more than 60 calls a minute with failed credentials (401) from one address; calls with the right secret are never limited |

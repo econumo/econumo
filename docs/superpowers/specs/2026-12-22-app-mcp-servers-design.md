@@ -206,6 +206,8 @@ data deletion. So an app learns nothing about tokens that are not its own.
 
 - The lookup shares the bearer tokens' checks (expiry, deactivated users, users marked for
   deletion) but writes nothing, and returns the exact expiry.
+- A request without a `token` is 400 `invalid_request` once the client is authenticated: it says
+  nothing about a token, so it must not read as an inactive one.
 - Failed client authentication is 401 `invalid_client` and counts toward a per-address limit.
   Inactive answers do not: they come from the app's address, and a stranger sending rubbish to the
   app could otherwise lock it out.
