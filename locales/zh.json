@@ -2971,7 +2971,13 @@
       "invalidBody": "Econumo 无法连接该应用。请返回应用后重试。",
       "returnToHost": "返回 {host}",
       "returnToApp": "返回应用",
-      "readonly": "您的账户为只读，因此无法连接应用。"
+      "readonly": "您的账户为只读，因此无法连接应用。",
+      "titleApp": "将助手连接到 {app}",
+      "wantsApp": "请求以您的身份使用 {app}。",
+      "appAccess": "它可以执行 {app} 向 AI 助手提供的所有操作，其中可能包括更改、共享和删除。",
+      "appData": "它无法使用 Econumo 本身，但能看到 {app} 显示的内容。{app} 在 Econumo 中可以：",
+      "appNotReady": "请先在 Econumo 中打开 {app}，然后重新连接助手。",
+      "openApp": "打开 {app}"
     },
     "apps": {
       "title": "已连接的应用",
@@ -2988,7 +2994,9 @@
       "loopback": "在这台电脑上运行",
       "returnsTo": "会将您带回 {host}",
       "official": "官方",
-      "menuItem": "已连接的应用"
+      "menuItem": "已连接的应用",
+      "forApp": "用于 {app}",
+      "revokeConfirmApp": "{name} 将无法再访问 {app}。"
     }
   },
   "install": {
@@ -3697,6 +3705,12 @@
     },
     "connected": {
       "embedded": "在 Econumo 内打开"
+    },
+    "mcp": {
+      "title": "AI 助手",
+      "hint": "将此地址作为 MCP 服务器添加到 Claude 或其他 AI 助手。它会使用您的 Econumo 账户登录。",
+      "copy": "复制地址",
+      "copied": "已复制地址"
     }
   },
   "audit": {

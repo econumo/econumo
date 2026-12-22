@@ -1,8 +1,9 @@
-import { useEffect, useMemo, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, type ReactNode } from 'react'
 import { isAxiosError } from 'axios'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useSearchParams } from 'react-router'
 import { authorizationRequestFromSearch } from '@/api/authserver'
+import { orderedPermissions } from '@/api/dto/apps'
 import type { AuthorizationRequestResultDto } from '@/api/dto/authserver'
 import { CoinLoader } from '@/components/CoinLoader'
 import { OfflineNotice } from '@/components/OfflineNotice'
@@ -13,6 +14,7 @@ import { Button } from '@/components/ui/button'
 import { apiErrorMessage } from '@/lib/apiError'
 import { useOnline } from '@/hooks/useOnline'
 import { RouterPage } from '@/app/router-pages'
+import { permissionText } from '@/features/apps/appFields'
 import { useUserData } from '@/features/user/queries'
 import { AuthFrame } from '@/app/layouts/AuthFrame'
 import { clearPostLoginRedirect, rememberPostLoginRedirect } from './postLoginRedirect'
@@ -49,6 +51,39 @@ function AllowButton({ disabled, onClick, children }: { disabled: boolean; onCli
 
 function returnLabel(t: (key: string, opts?: Record<string, string>) => string, r: AuthorizationRequestResultDto) {
   return r.isLoopback ? t('authserver.consent.returnToApp') : t('authserver.consent.returnToHost', { host: r.redirectHost })
+}
+
+function SignedInAs({ email }: { email: string | undefined }) {
+  const { t } = useTranslation()
+  if (email === undefined) {
+    return null
+  }
+  return (
+    <div className="flex flex-col gap-1 text-sm text-muted-foreground">
+      <p className="break-words">{t('authserver.consent.signedInAs', { email })}</p>
+      <Link to={RouterPage.LOGOUT} className="w-fit underline hover:text-foreground">
+        {t('authserver.consent.switchAccount')}
+      </Link>
+    </div>
+  )
+}
+
+// What an assistant connected to an app's own MCP server gets: the app, and
+// through it what the app may use from Econumo.
+function AppAccess({ request }: { request: AuthorizationRequestResultDto }) {
+  const { t } = useTranslation()
+  const labelId = useId()
+  return (
+    <>
+      <p>{t('authserver.consent.appAccess', { app: request.appName })}</p>
+      <p id={labelId}>{t('authserver.consent.appData', { app: request.appName })}</p>
+      <ul aria-labelledby={labelId} className="flex list-disc flex-col gap-1 pl-5 text-foreground">
+        {orderedPermissions(request.appPermissions).map((permission) => (
+          <li key={permission}>{permissionText(t, permission).title}</li>
+        ))}
+      </ul>
+    </>
+  )
 }
 
 export function ConsentPage() {
@@ -139,6 +174,33 @@ export function ConsentPage() {
     )
   }
 
+  const forApp = result.appId !== ''
+  if (!result.appReady) {
+    return (
+      <Shell>
+        <h1 className="text-lg font-semibold [overflow-wrap:anywhere]">{t('authserver.consent.titleApp', { app: result.appName })}</h1>
+        <p className="text-sm text-muted-foreground">{t('authserver.consent.appNotReady', { app: result.appName })}</p>
+        <Button asChild className={primaryButton}>
+          <Link to={RouterPage.APP(result.appId)}>
+            <span className="truncate">{t('authserver.consent.openApp', { app: result.appName })}</span>
+          </Link>
+        </Button>
+        <SignedInAs email={user?.email} />
+      </Shell>
+    )
+  }
+
+  const allow = () => {
+    approve.mutate({ ...req, appApproval: result.appApproval }, {
+      onError: (error) => {
+        // The app or its approval may have changed since the page was shown.
+        if (forApp && isAxiosError(error) && error.response?.status === 400) {
+          void request.refetch()
+        }
+      },
+    })
+  }
+
   const readScope = result.scope === 'read'
   const busy = approve.isPending || approve.isSuccess || decline.isPending || decline.isSuccess || !online
   const failure = approve.error ?? decline.error
@@ -147,15 +209,23 @@ export function ConsentPage() {
     <Shell>
       <OfflineNotice />
       <div className="flex flex-col gap-1">
-        <h1 className="text-sm text-muted-foreground">{t('authserver.consent.title')}</h1>
+        <h1 className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
+          {forApp ? t('authserver.consent.titleApp', { app: result.appName }) : t('authserver.consent.title')}
+        </h1>
         <div className="flex flex-wrap items-center gap-2">
           <p className="min-w-0 text-xl font-bold [overflow-wrap:anywhere]">{result.clientName}</p>
           {result.isGlobal && <Badge variant="secondary">{t('authserver.consent.official')}</Badge>}
         </div>
-        <p>{t(readScope ? 'authserver.consent.wantsRead' : 'authserver.consent.wantsAccess')}</p>
+        <p className="[overflow-wrap:anywhere]">
+          {forApp
+            ? t('authserver.consent.wantsApp', { app: result.appName })
+            : t(readScope ? 'authserver.consent.wantsRead' : 'authserver.consent.wantsAccess')}
+        </p>
       </div>
       <div className="flex flex-col gap-2 text-sm text-muted-foreground">
-        <p>{t(readScope ? 'authserver.consent.readAccess' : 'authserver.consent.fullAccess')}</p>
+        {forApp
+          ? <AppAccess request={result} />
+          : <p>{t(readScope ? 'authserver.consent.readAccess' : 'authserver.consent.fullAccess')}</p>}
         {!result.isGlobal && (
           <p className="text-xs text-muted-foreground">
             {result.isLoopback ? t('authserver.consent.unverifiedLoopback') : t('authserver.consent.unverified')}
@@ -169,21 +239,14 @@ export function ConsentPage() {
       </div>
       {failure && <p className="text-sm text-destructive">{apiErrorMessage(failure)}</p>}
       <div className="flex flex-col gap-3">
-        <AllowButton disabled={busy} onClick={() => approve.mutate(req)}>
+        <AllowButton disabled={busy} onClick={allow}>
           {t('authserver.consent.allow')}
         </AllowButton>
         <Button variant="secondary" className={secondaryButton} disabled={busy} onClick={() => decline.mutate(req)}>
           {t('authserver.consent.deny')}
         </Button>
       </div>
-      {user && (
-        <div className="flex flex-col gap-1 text-sm text-muted-foreground">
-          <p className="break-words">{t('authserver.consent.signedInAs', { email: user.email })}</p>
-          <Link to={RouterPage.LOGOUT} className="w-fit underline hover:text-foreground">
-            {t('authserver.consent.switchAccount')}
-          </Link>
-        </div>
-      )}
+      <SignedInAs email={user?.email} />
     </Shell>
   )
 }

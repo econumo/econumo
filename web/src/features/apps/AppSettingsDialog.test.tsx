@@ -158,6 +158,57 @@ test('an app installed by address shows its address once, read-only, above Acces
   expect(address.compareDocumentPosition(access) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
 
+describe('AI assistants', () => {
+  const MCP_URL = 'https://app.test/mcp'
+  const section = () => screen.queryByRole('heading', { name: 'AI assistants' })
+
+  test('an approved app with its own MCP server shows the address, and copying it fires the event', async () => {
+    vi.mocked(getAppList).mockResolvedValue([{ ...app, mcpUrl: MCP_URL }])
+    const user = userEvent.setup()
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    renderPage()
+    expect(await screen.findByRole('heading', { name: 'AI assistants' })).toBeInTheDocument()
+    expect(screen.getByText(MCP_URL)).toBeInTheDocument()
+    expect(screen.getByText('Add this address to Claude or another AI assistant as an MCP server. It signs in with your Econumo account.')).toBeInTheDocument()
+    expect(trackEvent).not.toHaveBeenCalledWith(METRICS.APP_MCP_URL_COPY)
+    // Copying needs no connection.
+    act(() => onlineManager.setOnline(false))
+    await user.click(screen.getByRole('button', { name: 'Copy address' }))
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(MCP_URL)
+    expect(await screen.findByRole('button', { name: 'Address copied' })).toBeInTheDocument()
+    expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_MCP_URL_COPY)
+  })
+
+  test('a copy the browser refused is neither shown as done nor counted', async () => {
+    vi.mocked(getAppList).mockResolvedValue([{ ...app, mcpUrl: MCP_URL }])
+    const user = userEvent.setup()
+    const writeText = vi.fn().mockRejectedValue(new Error('denied'))
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    renderPage()
+    await user.click(await screen.findByRole('button', { name: 'Copy address' }))
+    await waitFor(() => expect(writeText).toHaveBeenCalled())
+    expect(screen.getByRole('button', { name: 'Copy address' })).toBeInTheDocument()
+    expect(trackEvent).not.toHaveBeenCalledWith(METRICS.APP_MCP_URL_COPY)
+  })
+
+  // A list saved before the upgrade lacks the field.
+  test.each([['no address', { ...app, mcpUrl: '' }], ['no field', app]])('an app with %s has no section', async (_name, target) => {
+    vi.mocked(getAppList).mockResolvedValue([target])
+    renderPage()
+    await screen.findByText('Read your data')
+    expect(section()).not.toBeInTheDocument()
+  })
+
+  test('an app not allowed yet has no section', async () => {
+    vi.mocked(getAppList).mockResolvedValue([{ ...app, mcpUrl: MCP_URL, isApproved: false, granted: [], approval: '' }])
+    renderPage()
+    await screen.findByText('Split bills.')
+    expect(section()).not.toBeInTheDocument()
+    expect(screen.queryByText(MCP_URL)).not.toBeInTheDocument()
+  })
+})
+
 function permissionRows(access: HTMLElement): (string | undefined)[] {
   return within(access).getAllByRole('listitem').map((li) => li.dataset.testid)
 }

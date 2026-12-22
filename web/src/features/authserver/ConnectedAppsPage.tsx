@@ -1,18 +1,18 @@
 import { useState } from 'react'
 import { OfflineUnavailable } from '@/components/OfflineUnavailable'
 import { useUnavailableOffline } from '@/lib/offlineQuery'
-import { Check, Copy, Plug } from 'lucide-react'
+import { Plug } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
+import { CopyAddress } from '@/components/CopyAddress'
 import { InfoBox } from '@/components/InfoBox'
 import { RouterPage } from '@/app/router-pages'
 import { useOnline } from '@/hooks/useOnline'
 import type { ConnectedAppDto } from '@/api/dto/authserver'
 import { DesktopAiConnect } from '@/features/desktop/DesktopAiConnect'
 import { isDesktop, mcpUrl } from '@/lib/config'
-import { copyText } from '@/lib/clipboard'
 import { formatDate } from '@/lib/datetime'
 import { parseUtcDateTime, relativeTime } from '@/features/settings/securityFormat'
 import { SettingsShell } from '@/features/settings/SettingsShell'
@@ -56,13 +56,8 @@ function ServerConnectedAppsPage() {
   const { data: appList } = useAppList()
   const uninstall = useAppUninstall()
   const [confirmUninstall, setConfirmUninstall] = useState<AppEntry | null>(null)
-  const [copied, setCopied] = useState(false)
 
   const address = mcpUrl()
-
-  const copy = () => {
-    void copyText(address).then(setCopied)
-  }
 
   return (
     <SettingsShell
@@ -82,13 +77,7 @@ function ServerConnectedAppsPage() {
             <p className="text-sm text-muted-foreground">{t('authserver.apps.empty')}</p>
             {address ? (
               <>
-                <div className="flex items-center gap-2 rounded-lg bg-econumo-card px-3 py-2">
-                  <code className="min-w-0 flex-1 break-all text-xs">{address}</code>
-                  <Button type="button" size="sm" variant="secondary" onClick={copy}>
-                    {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
-                    {copied ? t('authserver.apps.copied') : t('authserver.apps.copy')}
-                  </Button>
-                </div>
+                <CopyAddress address={address} copyLabel={t('authserver.apps.copy')} copiedLabel={t('authserver.apps.copied')} />
                 <p className="text-xs text-muted-foreground">{t('authserver.apps.howTo')}</p>
               </>
             ) : (
@@ -129,6 +118,11 @@ function ServerConnectedAppsPage() {
               <Plug className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <ClientName name={entry.grant.clientName} isGlobal={entry.grant.isGlobal} />
+                {entry.grant.resourceName && (
+                  <span className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
+                    {t('authserver.apps.forApp', { app: entry.grant.resourceName })}
+                  </span>
+                )}
                 <span className="truncate text-xs text-muted-foreground">
                   {entry.grant.isLoopback
                     ? t('authserver.apps.loopback')
@@ -160,7 +154,9 @@ function ServerConnectedAppsPage() {
           }
           setConfirmRevoke(null)
         }}
-        question={t('authserver.apps.revokeConfirm', { name: confirmRevoke?.clientName ?? '' })}
+        question={confirmRevoke?.resourceName
+          ? t('authserver.apps.revokeConfirmApp', { name: confirmRevoke.clientName, app: confirmRevoke.resourceName })
+          : t('authserver.apps.revokeConfirm', { name: confirmRevoke?.clientName ?? '' })}
         confirmLabel={t('authserver.apps.revoke')}
         cancelLabel={t('common.button.cancel.label')}
         destructive

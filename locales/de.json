@@ -2971,7 +2971,13 @@
       "invalidBody": "Econumo kann sie nicht verbinden. Kehren Sie zur App zurück und versuchen Sie es erneut.",
       "returnToHost": "Zurück zu {host}",
       "returnToApp": "Zurück zur App",
-      "readonly": "Ihr Konto ist schreibgeschützt, daher können keine Apps verbunden werden."
+      "readonly": "Ihr Konto ist schreibgeschützt, daher können keine Apps verbunden werden.",
+      "titleApp": "Assistenten mit {app} verbinden",
+      "wantsApp": "möchte {app} in Ihrem Namen nutzen.",
+      "appAccess": "Er kann alles tun, was {app} KI-Assistenten anbietet. Dazu können auch Ändern, Teilen und Löschen gehören.",
+      "appData": "Er kann Econumo selbst nicht nutzen, sieht aber, was {app} anzeigt. {app} darf in Econumo:",
+      "appNotReady": "Öffnen Sie zuerst {app} in Econumo und verbinden Sie den Assistenten dann erneut.",
+      "openApp": "{app} öffnen"
     },
     "apps": {
       "title": "Verbundene Apps",
@@ -2988,7 +2994,9 @@
       "loopback": "Läuft auf diesem Computer",
       "returnsTo": "Leitet Sie zurück zu {host}",
       "official": "Offiziell",
-      "menuItem": "Verbundene Apps"
+      "menuItem": "Verbundene Apps",
+      "forApp": "für {app}",
+      "revokeConfirmApp": "{name} verliert den Zugriff auf {app}."
     }
   },
   "install": {
@@ -3697,6 +3705,12 @@
     },
     "connected": {
       "embedded": "Öffnet sich in Econumo"
+    },
+    "mcp": {
+      "title": "KI-Assistenten",
+      "hint": "Fügen Sie diese Adresse in Claude oder einem anderen KI-Assistenten als MCP-Server hinzu. Die Anmeldung erfolgt mit Ihrem Econumo-Konto.",
+      "copy": "Adresse kopieren",
+      "copied": "Adresse kopiert"
     }
   },
   "audit": {

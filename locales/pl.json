@@ -2971,7 +2971,13 @@
       "invalidBody": "Econumo nie może jej połączyć. Wróć do aplikacji i spróbuj ponownie.",
       "returnToHost": "Wróć do {host}",
       "returnToApp": "Wróć do aplikacji",
-      "readonly": "Twoje konto jest tylko do odczytu, więc nie można łączyć aplikacji."
+      "readonly": "Twoje konto jest tylko do odczytu, więc nie można łączyć aplikacji.",
+      "titleApp": "Połącz asystenta z aplikacją {app}",
+      "wantsApp": "chce używać aplikacji {app} w Twoim imieniu.",
+      "appAccess": "Może robić wszystko, co aplikacja {app} udostępnia asystentom AI, a to może obejmować zmienianie, udostępnianie i usuwanie.",
+      "appData": "Nie może korzystać z samego Econumo, ale widzi to, co pokazuje aplikacja {app}. Uprawnienia aplikacji {app} w Econumo:",
+      "appNotReady": "Najpierw otwórz aplikację {app} w Econumo, a potem połącz asystenta ponownie.",
+      "openApp": "Otwórz {app}"
     },
     "apps": {
       "title": "Połączone aplikacje",
@@ -2988,7 +2994,9 @@
       "loopback": "Działa na tym komputerze",
       "returnsTo": "Odsyła Cię do {host}",
       "official": "Oficjalna",
-      "menuItem": "Połączone aplikacje"
+      "menuItem": "Połączone aplikacje",
+      "forApp": "dla aplikacji {app}",
+      "revokeConfirmApp": "{name} straci dostęp do aplikacji {app}."
     }
   },
   "install": {
@@ -3697,6 +3705,12 @@
     },
     "connected": {
       "embedded": "Otwiera się w Econumo"
+    },
+    "mcp": {
+      "title": "Asystenci AI",
+      "hint": "Dodaj ten adres w Claude lub innym asystencie AI jako serwer MCP. Asystent loguje się przez Twoje konto Econumo.",
+      "copy": "Kopiuj adres",
+      "copied": "Skopiowano adres"
     }
   },
   "audit": {

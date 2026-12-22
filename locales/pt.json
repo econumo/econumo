@@ -2971,7 +2971,13 @@
       "invalidBody": "O Econumo não consegue conectá-lo. Volte ao app e tente novamente.",
       "returnToHost": "Voltar para {host}",
       "returnToApp": "Voltar ao app",
-      "readonly": "Sua conta é somente leitura, então não é possível conectar apps."
+      "readonly": "Sua conta é somente leitura, então não é possível conectar apps.",
+      "titleApp": "Ligar um assistente a {app}",
+      "wantsApp": "quer usar {app} em seu nome.",
+      "appAccess": "Poderá fazer tudo o que {app} oferece aos assistentes de IA, o que pode incluir alterar, partilhar e eliminar.",
+      "appData": "Não pode usar o Econumo diretamente, mas vê o que {app} mostra. No Econumo, {app} pode:",
+      "appNotReady": "Abra primeiro {app} no Econumo e depois ligue novamente o assistente.",
+      "openApp": "Abrir {app}"
     },
     "apps": {
       "title": "Aplicativos conectados",
@@ -2988,7 +2994,9 @@
       "loopback": "Executa neste computador",
       "returnsTo": "Leva você de volta para {host}",
       "official": "Oficial",
-      "menuItem": "Aplicativos conectados"
+      "menuItem": "Aplicativos conectados",
+      "forApp": "para {app}",
+      "revokeConfirmApp": "{name} perderá o acesso a {app}."
     }
   },
   "install": {
@@ -3697,6 +3705,12 @@
     },
     "connected": {
       "embedded": "Abre dentro do Econumo"
+    },
+    "mcp": {
+      "title": "Assistentes de IA",
+      "hint": "Adicione este endereço ao Claude ou a outro assistente de IA como servidor MCP. O assistente inicia sessão com a sua conta Econumo.",
+      "copy": "Copiar endereço",
+      "copied": "Endereço copiado"
     }
   },
   "audit": {

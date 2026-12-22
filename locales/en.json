@@ -2971,7 +2971,13 @@
       "invalidBody": "Econumo can't connect it. Go back to the app and try again.",
       "returnToHost": "Return to {host}",
       "returnToApp": "Return to the app",
-      "readonly": "Your account is read-only, so apps can't be connected."
+      "readonly": "Your account is read-only, so apps can't be connected.",
+      "titleApp": "Connect an assistant to {app}",
+      "wantsApp": "wants to use {app} as you.",
+      "appAccess": "It can do what {app} offers to AI assistants, which can include changing, sharing and deleting.",
+      "appData": "It can't use Econumo itself, but it sees what {app} shows. {app} can use from Econumo:",
+      "appNotReady": "Open {app} in Econumo first, then connect the assistant again.",
+      "openApp": "Open {app}"
     },
     "apps": {
       "title": "Connected apps",
@@ -2988,7 +2994,9 @@
       "loopback": "Runs on this computer",
       "returnsTo": "Sends you back to {host}",
       "official": "Official",
-      "menuItem": "Connected apps"
+      "menuItem": "Connected apps",
+      "forApp": "for {app}",
+      "revokeConfirmApp": "{name} will lose access to {app}."
     }
   },
   "install": {
@@ -3697,6 +3705,12 @@
     },
     "connected": {
       "embedded": "Opens inside Econumo"
+    },
+    "mcp": {
+      "title": "AI assistants",
+      "hint": "Add this address to Claude or another AI assistant as an MCP server. It signs in with your Econumo account.",
+      "copy": "Copy address",
+      "copied": "Address copied"
     }
   },
   "audit": {

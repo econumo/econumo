@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AxiosError } from 'axios'
@@ -6,6 +6,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
 import { approveAuthorization, declineAuthorization, getAuthorizationRequest } from '@/api/authserver'
+import type { AuthorizationRequestResultDto } from '@/api/dto/authserver'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { takePostLoginRedirect } from './postLoginRedirect'
 import { ConsentPage } from './ConsentPage'
@@ -25,7 +26,10 @@ const SEARCH =
   '?client_id=abc&redirect_uri=https%3A%2F%2Fclaude.ai%2Fapi%2Fmcp%2Fauth_callback&response_type=code&code_challenge=x&code_challenge_method=S256&state=s'
 const CALLBACK = 'https://claude.ai/api/mcp/auth_callback?code=c&state=s'
 
-const claude = { clientName: 'Claude', redirectHost: 'claude.ai', isLoopback: false, isGlobal: false, scope: 'mcp' as const, errorRedirectUrl: '' }
+// What the server answers for Econumo's own /mcp.
+const econumoItself = { appName: '', appId: '', appPermissions: [], appApproval: '', appReady: true }
+
+const claude = { clientName: 'Claude', redirectHost: 'claude.ai', isLoopback: false, isGlobal: false, scope: 'mcp' as const, errorRedirectUrl: '', ...econumoItself }
 
 function httpError(status: number, message: string) {
   return new AxiosError('failed', String(status), undefined, undefined, {
@@ -40,6 +44,7 @@ function renderPage(search = SEARCH) {
     [
       { path: '/oauth/authorize', element: <ConsentPage /> },
       { path: '/logout', element: <div data-testid="logout" /> },
+      { path: '/apps/:appId', element: <div data-testid="app-page" /> },
     ],
     { initialEntries: [`/oauth/authorize${search}`] },
   )
@@ -109,7 +114,7 @@ it('shows the client and where it will send the user, then approves', async () =
 })
 
 it('reads a loopback client as an app on this computer', async () => {
-  vi.mocked(getAuthorizationRequest).mockResolvedValue({ clientName: 'Codex', redirectHost: '127.0.0.1', isLoopback: true, isGlobal: false, scope: 'mcp', errorRedirectUrl: '' })
+  vi.mocked(getAuthorizationRequest).mockResolvedValue({ clientName: 'Codex', redirectHost: '127.0.0.1', isLoopback: true, isGlobal: false, scope: 'mcp', errorRedirectUrl: '', ...econumoItself })
   renderPage()
   expect(await screen.findByText('Codex')).toBeInTheDocument()
   expect(screen.getByText(/app on this computer/)).toBeInTheDocument()
@@ -135,7 +140,7 @@ it('warns that a user app named itself, above the address line', async () => {
 })
 
 it('warns a loopback user app without pointing at an address it does not show', async () => {
-  vi.mocked(getAuthorizationRequest).mockResolvedValue({ clientName: 'Codex', redirectHost: '127.0.0.1', isLoopback: true, isGlobal: false, scope: 'mcp', errorRedirectUrl: '' })
+  vi.mocked(getAuthorizationRequest).mockResolvedValue({ clientName: 'Codex', redirectHost: '127.0.0.1', isLoopback: true, isGlobal: false, scope: 'mcp', errorRedirectUrl: '', ...econumoItself })
   renderPage()
   expect(await screen.findByText('Codex')).toBeInTheDocument()
   expect(screen.queryByText('Official')).toBeNull()
@@ -174,6 +179,7 @@ it('an invalid request from a loopback client offers a return to the app', async
   vi.mocked(getAuthorizationRequest).mockResolvedValue({
     clientName: 'Codex', redirectHost: '127.0.0.1', isLoopback: true, isGlobal: false, scope: 'mcp',
     errorRedirectUrl: 'http://127.0.0.1:1455/cb?error=invalid_request',
+    ...econumoItself,
   })
   renderPage()
   await userEvent.click(await screen.findByRole('button', { name: 'Return to the app' }))
@@ -251,6 +257,64 @@ it('remembers its URL for after login and links to switch account', async () => 
   await screen.findByText('Claude')
   expect(takePostLoginRedirect()).toBe(`/oauth/authorize${SEARCH}`)
   expect(screen.getByRole('link', { name: /switch account/i })).toHaveAttribute('href', '/logout')
+})
+
+describe('an assistant for one app', () => {
+  const APP_ID = '0190c4c2-7a3b-7c8d-9e0f-123456789abc'
+  const checklists: AuthorizationRequestResultDto = {
+    ...claude, scope: 'app_mcp', appName: 'Checklists', appId: APP_ID, appPermissions: ['users', 'notifications'], appApproval: 'appr-1',
+  }
+  const notReady: AuthorizationRequestResultDto = { ...checklists, appPermissions: [], appApproval: '', appReady: false }
+
+  it('names the assistant and the app, and lists what the app may use, not access to all Econumo data', async () => {
+    vi.mocked(getAuthorizationRequest).mockResolvedValue(checklists)
+    renderPage()
+    expect(await screen.findByRole('heading', { name: 'Connect an assistant to Checklists' })).toBeInTheDocument()
+    expect(screen.getByText('Claude')).toBeInTheDocument()
+    expect(screen.getByText('wants to use Checklists as you.')).toBeInTheDocument()
+    expect(screen.getByText('It can do what Checklists offers to AI assistants, which can include changing, sharing and deleting.')).toBeInTheDocument()
+    const list = screen.getByRole('list', { name: "It can't use Econumo itself, but it sees what Checklists shows. Checklists can use from Econumo:" })
+    expect(within(list).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      'See your profile and connected people', 'Send you notifications',
+    ])
+    expect(screen.queryByText('Connect an app to Econumo')).not.toBeInTheDocument()
+    expect(screen.queryByText('wants to access your Econumo account.')).not.toBeInTheDocument()
+    expect(screen.queryByText('It will be able to read and change your data.')).not.toBeInTheDocument()
+  })
+
+  it('approves with the approval the page showed', async () => {
+    vi.mocked(getAuthorizationRequest).mockResolvedValue(checklists)
+    vi.mocked(approveAuthorization).mockResolvedValue({ redirectUrl: CALLBACK })
+    renderPage(`${SEARCH}&resource=https%3A%2F%2Fchecklists.example.test%2Fmcp`)
+    await clickAllow()
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(CALLBACK))
+    expect(approveAuthorization).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ clientId: 'abc', resource: 'https://checklists.example.test/mcp', appApproval: 'appr-1' }),
+    )
+  })
+
+  it('an app not ready yet offers to open it and no decision', async () => {
+    vi.mocked(getAuthorizationRequest).mockResolvedValue(notReady)
+    const router = renderPage()
+    expect(await screen.findByRole('heading', { name: 'Connect an assistant to Checklists' })).toBeInTheDocument()
+    expect(screen.getByText('Open Checklists in Econumo first, then connect the assistant again.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /allow|deny/i })).not.toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: /switch account/i })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('link', { name: 'Open Checklists' }))
+    expect(await screen.findByTestId('app-page')).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe(`/apps/${APP_ID}`)
+    expect(assign).not.toHaveBeenCalled()
+  })
+
+  it('an approval refused because the app changed meanwhile shows the app as it is now', async () => {
+    vi.mocked(getAuthorizationRequest).mockResolvedValueOnce(checklists).mockResolvedValue(notReady)
+    vi.mocked(approveAuthorization).mockRejectedValue(httpError(400, 'Open the app in Econumo first, then connect the assistant again.'))
+    renderPage()
+    await clickAllow()
+    expect(await screen.findByRole('link', { name: 'Open Checklists' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /allow/i })).not.toBeInTheDocument()
+    expect(assign).not.toHaveBeenCalled()
+  })
 })
 
 describe('double-clickjacking guard', () => {
@@ -442,7 +506,7 @@ describe('double-clickjacking guard', () => {
 
 it('a read-scoped client says it only reads, with no verified line', async () => {
   vi.mocked(getAuthorizationRequest).mockResolvedValue({
-    clientName: 'Reports', redirectHost: 'reports.example.test', isLoopback: false, isGlobal: false, scope: 'read', errorRedirectUrl: '',
+    clientName: 'Reports', redirectHost: 'reports.example.test', isLoopback: false, isGlobal: false, scope: 'read', errorRedirectUrl: '', ...econumoItself,
   })
   renderPage()
   expect(await screen.findByText('Reports')).toBeInTheDocument()

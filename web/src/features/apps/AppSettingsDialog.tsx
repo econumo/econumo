@@ -8,6 +8,7 @@ import { useOnline } from '@/hooks/useOnline'
 import { isAnsweredByApiClient } from '@/lib/apiError'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { AppAccessList } from './AppAccessList'
+import { AppMcpSection } from './AppMcpSection'
 import { AppNotificationsSection } from './AppNotificationsSection'
 import { AppAddress, AppIdentity } from './AppIdentity'
 import { AppViewBody } from './AppViewBody'
@@ -173,6 +174,7 @@ function AppSettingsBody({ app, approved, usable, save, notifySave }: {
       {approved && failed && (
         <p role="alert" className="px-1 text-xs text-destructive">{t('apps.permission.saveFailed')}</p>
       )}
+      {approved && app.mcpUrl && <AppMcpSection address={app.mcpUrl} />}
     </>
   )
 }

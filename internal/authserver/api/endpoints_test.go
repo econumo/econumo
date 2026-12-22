@@ -197,6 +197,37 @@ func TestConsentEndpoints(t *testing.T) {
 	}
 }
 
+// A token is for one resource: two are refused as an unknown one is, never
+// answered for the first.
+func TestGetAuthorizationRequest_RepeatedResource(t *testing.T) {
+	h := newHarness(t, appURL)
+	cid := h.registerClient(t)
+	describe := func(resources ...string) string {
+		t.Helper()
+		q := url.Values{"clientId": {cid}, "redirectUri": {callbackURL}, "responseType": {"code"},
+			"codeChallenge": {challenge}, "codeChallengeMethod": {"S256"}, "resource": resources}
+		status, env := h.do(t, "GET", "/api/v1/authserver/get-authorization-request?"+q.Encode(), h.user, nil)
+		if status != http.StatusOK {
+			t.Fatalf("resources %q: status %d: %s", resources, status, env.raw)
+		}
+		redirect, _ := env.data["errorRedirectUrl"].(string)
+		return redirect
+	}
+	own := appURL + "/mcp"
+	if got := describe(own); got != "" {
+		t.Fatalf("one resource refused: %s", got)
+	}
+	unknown := describe("https://other.example.test/mcp")
+	if !strings.Contains(unknown, "error=invalid_target") {
+		t.Fatalf("unknown resource: %q", unknown)
+	}
+	for _, resources := range [][]string{{own, "https://other.example.test/mcp"}, {own, own}, {own, ""}, {"", own}, {"", ""}} {
+		if got := describe(resources...); got != unknown {
+			t.Errorf("resources %q: errorRedirectUrl %q, want %q", resources, got, unknown)
+		}
+	}
+}
+
 func TestConsentEndpoints_RequireAuth(t *testing.T) {
 	h := newHarness(t, appURL)
 	for _, c := range []struct{ method, path string }{

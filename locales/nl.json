@@ -2971,7 +2971,13 @@
       "invalidBody": "Econumo kan de app niet verbinden. Ga terug naar de app en probeer het opnieuw.",
       "returnToHost": "Terug naar {host}",
       "returnToApp": "Terug naar de app",
-      "readonly": "Uw account is alleen-lezen, dus er kunnen geen apps worden verbonden."
+      "readonly": "Uw account is alleen-lezen, dus er kunnen geen apps worden verbonden.",
+      "titleApp": "Een assistent met {app} verbinden",
+      "wantsApp": "wil {app} namens u gebruiken.",
+      "appAccess": "De assistent kan alles doen wat {app} aan AI-assistenten biedt. Daar kunnen ook wijzigen, delen en verwijderen onder vallen.",
+      "appData": "De assistent kan Econumo zelf niet gebruiken, maar ziet wel wat {app} toont. Dit mag {app} in Econumo:",
+      "appNotReady": "Open {app} eerst in Econumo en koppel de assistent daarna opnieuw.",
+      "openApp": "{app} openen"
     },
     "apps": {
       "title": "Gekoppelde apps",
@@ -2988,7 +2994,9 @@
       "loopback": "Draait op deze computer",
       "returnsTo": "Stuurt u terug naar {host}",
       "official": "Officieel",
-      "menuItem": "Gekoppelde apps"
+      "menuItem": "Gekoppelde apps",
+      "forApp": "voor {app}",
+      "revokeConfirmApp": "{name} verliest de toegang tot {app}."
     }
   },
   "install": {
@@ -3697,6 +3705,12 @@
     },
     "connected": {
       "embedded": "Opent binnen Econumo"
+    },
+    "mcp": {
+      "title": "AI-assistenten",
+      "hint": "Voeg dit adres als MCP-server toe aan Claude of een andere AI-assistent. De assistent logt in met uw Econumo-account.",
+      "copy": "Adres kopiëren",
+      "copied": "Adres gekopieerd"
     }
   },
   "audit": {

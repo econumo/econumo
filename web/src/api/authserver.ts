@@ -2,6 +2,7 @@ import { api, apiUrl } from './client'
 import type { Id } from './types'
 import type { AppRemovalDto } from './dto/apps'
 import type {
+  ApproveAuthorizationDto,
   AuthorizationDecisionDto,
   AuthorizationRequestDto,
   AuthorizationRequestResultDto,
@@ -23,7 +24,8 @@ export function authorizationRequestFromSearch(search: URLSearchParams): Authori
     responseType: get('response_type'),
     codeChallenge: get('code_challenge'),
     codeChallengeMethod: get('code_challenge_method'),
-    resource: get('resource'),
+    // Joined, several resources name none and the server refuses them.
+    resource: search.getAll('resource').join(' '),
     scope: get('scope'),
     state: get('state'),
   }
@@ -37,7 +39,7 @@ export async function getAuthorizationRequest(req: AuthorizationRequestDto): Pro
   return response.data.data
 }
 
-export async function approveAuthorization(req: AuthorizationRequestDto): Promise<AuthorizationDecisionDto> {
+export async function approveAuthorization(req: ApproveAuthorizationDto): Promise<AuthorizationDecisionDto> {
   const response = await api.post<Envelope<AuthorizationDecisionDto>>(
     apiUrl('/api/v1/authserver/approve-authorization'),
     req,

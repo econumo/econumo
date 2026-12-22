@@ -2971,7 +2971,13 @@
       "invalidBody": "Econumo ne peut pas la connecter. Retournez dans l'application et réessayez.",
       "returnToHost": "Retourner vers {host}",
       "returnToApp": "Retourner à l'application",
-      "readonly": "Votre compte est en lecture seule : il n'est pas possible de connecter des applications."
+      "readonly": "Votre compte est en lecture seule : il n'est pas possible de connecter des applications.",
+      "titleApp": "Connecter un assistant à {app}",
+      "wantsApp": "souhaite utiliser {app} en votre nom.",
+      "appAccess": "Il pourra faire tout ce que {app} propose aux assistants IA, ce qui peut inclure la modification, le partage et la suppression.",
+      "appData": "Il ne peut pas utiliser Econumo directement, mais il voit ce que {app} affiche. Dans Econumo, {app} peut :",
+      "appNotReady": "Ouvrez d'abord {app} dans Econumo, puis connectez à nouveau l'assistant.",
+      "openApp": "Ouvrir {app}"
     },
     "apps": {
       "title": "Applications connectées",
@@ -2988,7 +2994,9 @@
       "loopback": "S'exécute sur cet ordinateur",
       "returnsTo": "Vous renvoie vers {host}",
       "official": "Officielle",
-      "menuItem": "Applications connectées"
+      "menuItem": "Applications connectées",
+      "forApp": "pour {app}",
+      "revokeConfirmApp": "{name} perdra l'accès à {app}."
     }
   },
   "install": {
@@ -3697,6 +3705,12 @@
     },
     "connected": {
       "embedded": "S'ouvre dans Econumo"
+    },
+    "mcp": {
+      "title": "Assistants IA",
+      "hint": "Ajoutez cette adresse à Claude ou à un autre assistant IA en tant que serveur MCP. Il se connecte avec votre compte Econumo.",
+      "copy": "Copier l'adresse",
+      "copied": "Adresse copiée"
     }
   },
   "audit": {
