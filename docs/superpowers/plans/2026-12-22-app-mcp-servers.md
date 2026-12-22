@@ -38,10 +38,11 @@
 
 **Interfaces — Produces:**
 - `AppManifest.MCP string` (`json:"mcp,omitempty"`)
-- `func (s *Service) appResource(c *model.OAuthClient) string`: the address, or "" when the app has none (not global, no secret, no `MCP`, scheme rule, inert, excluded, server disabled)
+- `func appAddress(c *model.OAuthClient) string`: the address by identity alone, "" when the app has none (no `App`, not global, no secret, no `MCP`, scheme rule)
+- `func (s *Service) appResource(c *model.OAuthClient) string`: `appAddress`, or "" while the app is unavailable (inert, excluded, server disabled); for showing it
 - `AppView.MCPURL string` (`json:"mcpUrl"`)
 
-- [ ] **Step 1: Failing tests.** `TestAppManifestMCP`: `/mcp` and `/api/mcp` accepted; `/`, `mcp`, `//x/mcp`, `/../mcp`, `/mcp?x=1`, `/mcp#a`, `/.well-known/mcp`, `https://x/mcp` are `ErrAppManifestInvalid`; absent stays "". `TestAppResource`: global+secret at `https://checklists.example` gives `https://checklists.example/mcp`; "" for public, user-installed, inert, excluded and `http://192.168.1.20` apps; `http://localhost:9100` is allowed.
+- [ ] **Step 1: Failing tests.** `TestAppManifestMCP`: `/mcp` and `/api/mcp` accepted; `/`, `mcp`, `//x/mcp`, `/../mcp`, `/mcp?x=1`, `/mcp#a`, `/.well-known/mcp`, `https://x/mcp` are `ErrAppManifestInvalid`; absent stays "". `TestAppResource`: global+secret at `https://checklists.example` gives `https://checklists.example/mcp`; "" for public, user-installed and `http://192.168.1.20` apps; `http://localhost:9100` is allowed; an inert or excluded app keeps its `appAddress` and has no `appResource`.
 - [ ] **Step 2: Run, expect FAIL.** `go test ./internal/model/ ./internal/authserver/ -run 'MCP|AppResource'`
 - [ ] **Step 3: Implement.** Validation: `ValidAppPath`, no `?#`, not `/`, not `underWellKnown`. `app:show` prints `MCP address: <url>` when set.
 - [ ] **Step 4: Run, expect PASS**; regenerate OpenAPI and goldens (only `"mcpUrl"` appears).
@@ -56,7 +57,7 @@
 - `OAuthAuthorizationCode` and `OAuthGrant` gain `ResourceClientID, ResourceApprovalID *vo.Id`; `OAuthGrant` gains `Resource string` ("" = Econumo's own)
 - `ConnectedGrant.ResourceName string` (the resource client's name, "" for Econumo's own)
 - `ListClientGrants`, `RevokeClientGrants`, `DeleteClientCodes` match `client_id = ? OR resource_client_id = ?`
-- `RevokeOtherGrants(ctx, userID, clientID, keepID vo.Id, resource string, now)` only same-resource grants
+- `RevokeOtherGrants(ctx, userID, clientID, keepID vo.Id, resource string, now)` only same-resource grants; its caller in `token.go` passes "" until Task 4
 - `RevokeResourceGrants(ctx, resourceClientID vo.Id, now time.Time) ([]vo.Id, error)` and `DeleteResourceCodes(ctx, resourceClientID vo.Id, userID *vo.Id) (int64, error)`: matched by `resource_client_id` only
 - `FindOfficialAppsByOrigin(ctx, origin string) ([]model.OAuthClient, error)`
 
@@ -71,7 +72,7 @@ CHECK ((scope IN ('mcp', 'read') AND approval_id IS NULL AND resource_client_id 
 - [ ] **Step 1: Failing repo tests**: each of the three shapes round-trips for codes and grants; `app_mcp` without a resource client fails; `ListClientGrants(app)` returns an assistant's grant for that app; `RevokeOtherGrants` leaves a grant with another resource; deleting the app client deletes the assistant's grant; a migration test that a pre-migration live grant and its two spent hashes survive.
 - [ ] **Step 2: Run, expect FAIL.** `go test ./internal/authserver/repo/ ./internal/infra/storage/...`
 - [ ] **Step 3: Implement**; `.sql` files ASCII only, `;` on the last code line. PostgreSQL uses `SET LOCAL lock_timeout = '5s'` as before.
-- [ ] **Step 4: Run, expect PASS**, also with PostgreSQL: `make test-repo-pgsql` limited to `./internal/authserver/repo/`.
+- [ ] **Step 4: Run, expect PASS**, also with PostgreSQL: `make test-repo-pgsql` limited to `./internal/authserver/repo/`, `go test ./internal/authserver/...`, `make test-upgrade` and the engine comparison. The migration test uses the production runner on a database at the previous version, holding a live grant with two spent hashes, and also checks `resource = ''`, `PRAGMA foreign_key_check` and that every index is back.
 - [ ] **Step 5: Commit** `feat(oauth): Store the app an OAuth grant is for`.
 
 ### Task 3: Consent for an app
@@ -97,7 +98,7 @@ func (s *Service) lockClients(ctx context.Context, exclusive, shared []vo.Id) er
 
 - `AuthorizationRequest.AppApproval` (`appApproval`); `AuthorizationRequestResult` gains `appName`, `appId`, `appPermissions []string` (never null), `appApproval`, `appReady bool` (true for Econumo's own).
 
-- [ ] **Step 1: Failing tests.** `TestResolveTarget`, one row per line of the spec's table: ("", "") → mcp; ("", "app_mcp") → `invalid_target`; (app, "") and (app, "app_mcp") and (app, "app_mcp offline_access") → app_mcp; (app, "read") and (app, "mcp") → `invalid_scope`; (app+"/", "") , (unknown, ""), ("a b", "") → `invalid_target`; an embeddable client with an app resource → `invalid_target`; two official apps at one address → `invalid_target`. `TestAppReady`: false for no install, uninstalled, consent_required, `ConnectedOrigin` "" or another origin, an open data deletion; true otherwise. `TestApproveForApp`: a readonly user may approve; the stored code has the app's address, client and approval; a changed `appApproval` is refused with `app_mcp_not_ready` and stores no code; existing scopes behave as before.
+- [ ] **Step 1: Failing tests.** `TestResolveTarget`, one row per line of the spec's table: ("", "") → mcp; ("", "app_mcp") → `invalid_target`; (app, "") and (app, "app_mcp") and (app, "app_mcp offline_access") → app_mcp; (app, "read") and (app, "mcp") → `invalid_scope`; (app+"/", "") , (unknown, ""), ("a b", "") → `invalid_target`; an embeddable client with an app resource → `invalid_target`; two official apps at one address → `invalid_target`, also when one of them is excluded. `TestAppReady`: false for an inert or excluded app (which still resolves, so consent answers `appReady: false`, not `invalid_target`), no install, uninstalled, consent_required, `ConnectedOrigin` "" or another origin, an open data deletion; true otherwise. `TestApproveForApp`: a readonly user may approve; the stored code has the app's address, client and approval; a changed `appApproval` is refused with `app_mcp_not_ready` and stores no code; existing scopes behave as before.
 - [ ] **Step 2: Run, expect FAIL.**
 - [ ] **Step 3: Implement.** In `ApproveAuthorization`: `LockForOAuth`, then `lockClients({client}, {app})` (Econumo's own target keeps today's locking), then resolve and check readiness again, then insert. The 402 check applies only to scope `mcp`.
 - [ ] **Step 4: Run, expect PASS**: `go test ./internal/authserver/...`; add a PostgreSQL test with two users approving the same global client for one app at once (no deadlock).
@@ -105,13 +106,13 @@ func (s *Service) lockClients(ctx context.Context, exclusive, shared []vo.Id) er
 
 ### Task 4: Codes, refresh and replacement
 
-**Files:** Modify `internal/authserver/token.go`. Tests `token_test.go`.
+**Files:** Modify `internal/authserver/token.go`, `internal/authserver/oauthhttp/handler.go`. Tests `token_test.go`, `oauthhttp/handler_test.go`.
 
 **Interfaces — Produces:** `func (s *Service) sameResource(stored, presented string) bool`: true when `presented` is ""; a `stored` of "" or `s.ResourceURL()` matches Econumo's own (one trailing slash allowed, as today); anything else must be equal.
 
-- [ ] **Step 1: Failing tests**: exchange with the app's `resource` issues scope `app_mcp`; with Econumo's or another app's → `invalid_target`, code burnt; app uninstalled, or approval replaced, between approval and exchange → `invalid_grant`; the same two cases on refresh; a grant stored with `Resource` "" refreshes with `resource=<issuer>/mcp`, with a trailing slash, and with none; one client connected to Econumo then to an app keeps both grants, and connecting to the app again replaces only the app grant; the cap of 10 for a global client counts per resource.
+- [ ] **Step 1: Failing tests**: exchange with the app's `resource` issues scope `app_mcp`; with Econumo's or another app's → `invalid_target`, code burnt; app uninstalled, or approval replaced, between approval and exchange → `invalid_grant`; the same two cases on refresh; a grant stored with `Resource` "" refreshes with `resource=<issuer>/mcp`, with a trailing slash, and with none; one client connected to Econumo then to an app keeps both grants, and connecting to the app again replaces only the app grant; the cap of 10 for a global client counts per resource; a migrated grant (`Resource` "") is replaced by, and counted with, a new exchange for Econumo; a second official app at the same address, or the assistant turned embeddable, between consent and exchange, and between exchange and refresh → `invalid_grant`. HTTP: more than one `resource` form value (equal, different, or one empty) → `invalid_target` for both grant types, and the code is not consumed.
 - [ ] **Step 2: Run, expect FAIL.**
-- [ ] **Step 3: Implement.** For an `app_mcp` code or grant: `lockClients(nil, {client, app})` after the user lock, then `appReady` and the approval id must equal `ResourceApprovalID`, and `appResource(app)` must equal the stored resource. Such a grant never sets `connected_origin`.
+- [ ] **Step 3: Implement.** For an `app_mcp` code or grant: `lockClients(nil, {client, app})` after the user lock, load both clients again and call `resolveTarget` with the stored resource and scope; the app found must be `ResourceClientID`, `appReady` must hold and the approval id must equal `ResourceApprovalID`. Grants of every other scope always store `Resource` "", although their codes hold `ResourceURL()`. An `app_mcp` grant never sets `connected_origin`.
 - [ ] **Step 4: Run, expect PASS.**
 - [ ] **Step 5: Commit** `feat(oauth): Issue tokens bound to one app`.
 
@@ -123,7 +124,7 @@ func (s *Service) lockClients(ctx context.Context, exclusive, shared []vo.Id) er
 
 - [ ] **Step 1: Failing tests**: after each of `UninstallApp`, `DisconnectApp`, `DeleteApp`, a permission change by `RefreshApp`, and `ApproveApp` with another optional permission, the assistant's grant is revoked, its tokens too (`fakeCreds.revoked`), and its codes are gone, while the assistant's grant for Econumo stays; `RevokeConnectedApp` on an `app_mcp` grant ends that grant only and leaves the app's approval, also when the client has since become embeddable; `RefreshApp` and `SetAppURL` with a changed or removed `mcp` revoke the assistants' grants and codes and keep approvals and app grants; changing the path back revives nothing.
 - [ ] **Step 2: Run, expect FAIL.**
-- [ ] **Step 3: Implement.** `revokeUserAppGrants` also takes grants whose `ResourceClientID` is the client and deletes the user's resource codes. For a changed address, add `invalidation.keepApprovals bool`: `invalidateApp` then locks the affected users and drops only resource grants and codes. `RefreshApp`'s return value still means "the permissions changed".
+- [ ] **Step 3: Implement.** `revokeUserAppGrants` also takes grants whose `ResourceClientID` is the client and deletes the user's resource codes. For a changed address, add `invalidation.resourceOnly func() bool`, read after `before` ran under the final locks: when true only resource grants and codes are dropped. `before` decides it from the client read there; a changed origin or permission list always wins and drops everything. Test: the first transaction sees only a changed path, a concurrent update changes the permissions, and the approvals are dropped; and both changing at once. `RefreshApp`'s return value still means "the permissions changed".
 - [ ] **Step 4: Run, expect PASS** on both engines.
 - [ ] **Step 5: Commit** `feat(oauth): End an assistant's access together with the app`.
 
@@ -135,9 +136,11 @@ func (s *Service) lockClients(ctx context.Context, exclusive, shared []vo.Id) er
 
 ```go
 // user: a read of a live OAuth token by its raw value; writes nothing. ok=false for anything else.
-type OAuthTokenInfo struct { TokenID, UserID, GrantID vo.Id; Scope TokenScope; ExpiresAt time.Time } // package model
+type OAuthTokenInfo struct { TokenID, UserID, GrantID vo.Id; Scope TokenScope; LastUsedAt, ExpiresAt time.Time } // package model
 func (s *Service) LookupOAuthToken(ctx context.Context, raw string) (model.OAuthTokenInfo, bool, error)
-func (s *Service) TouchOAuthToken(ctx context.Context, info model.OAuthTokenInfo) error // same interval rule as Authenticate
+// live=false when a revocation won the race: the answer is then inactive. Same interval, activity stamp first, and
+// conditional update as Authenticate, whose code it shares; never moves the expiry.
+func (s *Service) TouchOAuthToken(ctx context.Context, info model.OAuthTokenInfo) (live bool, err error)
 // authserver
 func (s *Service) Introspect(ctx context.Context, clientID, clientSecret, token string) (model.Introspection, error)
 ```
@@ -145,7 +148,7 @@ func (s *Service) Introspect(ctx context.Context, clientID, clientSecret, token 
 - `model.Introspection`: `Active bool` (`active`), and with `omitempty` `scope, token_type, client_id, sub, aud, iss, exp`.
 - Route `POST /oauth/introspect`, `oauthhttp.RateScopeIntrospect = "oauth_introspect"`: counts only failed client authentication, 429 like `/oauth/app-data-deletion`. Metadata gains `introspection_endpoint` and `introspection_endpoint_auth_methods_supported` (`client_secret_post`, `client_secret_basic`).
 
-- [ ] **Step 1: Failing tests**: the spec's active answer with every value; exactly `{"active":false}` for an unknown token, expired token, revoked grant, scopes `mcp`/`read`/`app`, another app's token, uninstalled app, reinstalled app (new approval), changed path, inert, excluded, open deletion, deactivated user; an inactive answer changes neither token nor grant timestamps, an active one does; wrong secret, public client and user-installed app are 401 `invalid_client`; `no-store`; the token in the query string is ignored. In `internal/web/middleware`: an `app_mcp` principal is refused on `/mcp` with `AllowMCPScope` and on every `AppAccessRoutes` entry.
+- [ ] **Step 1: Failing tests**: the spec's active answer with every value; exactly `{"active":false}` for an unknown token, expired token, revoked grant, scopes `mcp`/`read`/`app`, another app's token, uninstalled app, reinstalled app (new approval), changed path, inert, excluded, open deletion, deactivated user, user marked for deletion, a token revoked between lookup and touch; both client authentication methods; repeated wrong secrets reach 429 while any number of inactive answers does not stop a following valid request; an inactive answer changes neither token nor grant timestamps, an active one does; wrong secret, public client and user-installed app are 401 `invalid_client`; `no-store`; the token in the query string is ignored. In `internal/web/middleware`: an `app_mcp` principal is refused on `/mcp` with `AllowMCPScope` and, through the real `server.BuildAPI` handler, on every authenticated `/api/v1` route.
 - [ ] **Step 2: Run, expect FAIL.**
 - [ ] **Step 3: Implement**; share the client-credential parsing with the token handler.
 - [ ] **Step 4: Run, expect PASS.**
@@ -236,9 +239,9 @@ func ToolError(err error) (*sdk.CallToolResult, error) // errs validation/not-fo
 
 Writes answer the checklist without its items, plus what changed (`items` added with ids; `tick_id`; the changed item), so a 500-item list is not repeated on each call.
 
-- [ ] **Step 1: Failing tests** through an SDK client over HTTP: exactly these 22 names with the annotations of the spec; `list` → `add_items ["milk"]` → `get` shows it and returns the ids; a member cannot `delete` ("Only the checklist's owner can do this"); another user's list is "Checklist not found"; `set_checked` on a repeating item says to use `checklists_tick_item`; `tick_item` twice with the same `due_on` moves the date once; with a user in `Pacific/Auckland` the agenda uses their day; with an expired app grant `add_items` works and `list_connections` says to open the app; `list` and `get` do not count as opening the app.
+- [ ] **Step 1: Failing tests** through an SDK client over HTTP: exactly these 22 names with the annotations of the spec; `list` → `add_items ["milk"]` → `get` shows it and returns the ids; a member cannot `delete` ("Only the checklist's owner can do this"); another user's list is "Checklist not found"; `set_checked` on a repeating item says to use `checklists_tick_item`; `tick_item` twice with the same `due_on` moves the date once; with a user in `Pacific/Auckland` the agenda uses their day; with an expired app grant `add_items` works, `list_connections` and adding a person say to open the app, and removing a person works; `list` and `get` do not call the watcher's `Opened`, while REST still does; every one of the 22 tools is called at least once with its effect checked, `set_assignee` with a person id taken from `get`; `tick_item` then `undo_tick` restores the date, a repeated tick answers `"applied": false` with no `tick_id`. Deletion race: for `create` and `set_timezone`, pause after the user check, delete the user, resume: no `users` row, list or preference of theirs exists.
 - [ ] **Step 2: Run, expect FAIL.** `make checklists/go-test` or `go test ./apps/checklists/internal/checklist/... ./apps/checklists/internal/server/`
-- [ ] **Step 3: Implement**, with the server instructions of the spec.
+- [ ] **Step 3: Implement**, with the server instructions of the spec. `Service` gains reads without `Opened` and a tick that reports whether it applied; the REST methods keep their behaviour by calling them. Where a foreign key does not already stop a write after deletion, make the write conditional on the `users` row.
 - [ ] **Step 4: Run, expect PASS. Step 5: Commit** `feat(checklists): Tools for AI assistants`.
 
 ### Task 10: `build-econumo-app` skill (`econumo/skills`, companion worktree)
