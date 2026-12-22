@@ -191,8 +191,10 @@ tell old data from new. Installing and approving again stay allowed. The dispatc
 right after an uninstall commits, so a reachable app is done within seconds; an app that
 cannot be reached cannot be used anyway, and the block ends when the request is given up.
 A sign-in that completed before the uninstall but writes the app's user row after the
-deletion leaves only a profile copy with revoked tokens; the app drops such a user when its
-refresh answers `invalid_grant` (already the rule for a revoked app).
+deletion leaves only a profile copy with revoked tokens (the exchange happens before the
+uninstall commits, the request is sent after it, so the window is the app's own write after a
+completed exchange). Accepted: the tokens are dead, Econumo's API refuses them, and the app's
+next refresh marks the user for a new sign-in.
 
 ### User interface
 
