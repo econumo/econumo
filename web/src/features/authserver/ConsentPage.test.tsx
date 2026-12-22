@@ -285,12 +285,12 @@ describe('an assistant for one app', () => {
   it.each([
     [false, "The assistant chose this name itself. Econumo doesn't verify it; check the address below."],
     [true, "The assistant chose this name itself. Econumo doesn't verify it."],
-  ])('warns about the name of the assistant, not of the app, next to it (loopback %s)', async (isLoopback, text) => {
+  ])('warns about the name of the assistant, not of the app, before what it can do (loopback %s)', async (isLoopback, text) => {
     vi.mocked(getAuthorizationRequest).mockResolvedValue({ ...checklists, isLoopback })
     renderPage()
     const warning = await screen.findByText(text)
-    expect(screen.getByText('Claude').compareDocumentPosition(warning)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
-    expect(warning.compareDocumentPosition(screen.getByText('wants to use Checklists as you.'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(screen.getByText('wants to use Checklists as you.').compareDocumentPosition(warning)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(warning.compareDocumentPosition(screen.getByText(/It can do what Checklists offers/))).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
     expect(screen.queryByText(/registered by the app itself/i)).not.toBeInTheDocument()
   })
 

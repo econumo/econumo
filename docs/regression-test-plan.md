@@ -6472,10 +6472,10 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       include changing, sharing and deleting." and "It can't use Econumo itself, but it sees what
       Checklists shows. Checklists can use from Econumo:" with the permissions granted to the
       app (one switched off in its settings is missing), and not "It will be able to read and
-      change your data.". Under the assistant's name: "The assistant chose this name itself.
-      Econumo doesn't verify it; check the address below." (a loopback client: without "check the
-      address below"), and nowhere "Registered by the app itself". Allow connects it and its tools work on the user's data in the app. A
-      read-only account can do this too.
+      change your data.". Right below "wants to use Checklists as you.": "The assistant chose this
+      name itself. Econumo doesn't verify it; check the address below." (a loopback client: without
+      "check the address below"), and nowhere "Registered by the app itself". Allow connects it and
+      its tools work on the user's data in the app. A read-only account can do this too.
 - [ ] 📱 The same with an app the user has not opened or not approved: the page shows "Open
       Checklists in Econumo first, then connect the assistant again." and "Open Checklists",
       which goes to the app; there is no Allow or Deny and nothing is sent to the assistant.

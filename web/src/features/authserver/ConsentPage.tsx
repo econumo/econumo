@@ -250,12 +250,12 @@ export function ConsentPage() {
           <p className="min-w-0 text-xl font-bold [overflow-wrap:anywhere]">{result.clientName}</p>
           {result.isGlobal && <Badge variant="secondary">{t('authserver.consent.official')}</Badge>}
         </div>
-        {forApp && unverified}
         <p className="[overflow-wrap:anywhere]">
           {forApp
             ? t('authserver.consent.wantsApp', { app: result.appName })
             : t(readScope ? 'authserver.consent.wantsRead' : 'authserver.consent.wantsAccess')}
         </p>
+        {forApp && unverified}
       </div>
       <div className="flex flex-col gap-2 text-sm text-muted-foreground">
         {forApp
