@@ -203,7 +203,7 @@ func (m AppManifest) validate(allowHTTP bool) error {
 	if m.DataDeletion != "" && (!ValidAppPath(m.DataDeletion) || strings.ContainsAny(m.DataDeletion, "?#")) {
 		return invalid("dataDeletion")
 	}
-	if m.MCP != "" && (!ValidAppPath(m.MCP) || strings.ContainsAny(m.MCP, "?#") || m.MCP == "/" || underWellKnown(m.MCP)) {
+	if m.MCP != "" && !validAppMCPPath(m.MCP) {
 		return invalid("mcp")
 	}
 	if m.Website != "" && !validAppWebsite(m.Website, allowHTTP) {
@@ -301,6 +301,14 @@ func ValidAppPath(p string) bool {
 // is, so that no service worker ever needs a scope that holds it.
 func ValidAppFramePath(p string) bool {
 	return ValidAppPath(p) && !underWellKnown(p)
+}
+
+var appMCPPathPattern = regexp.MustCompile(`^/[A-Za-z0-9._~/-]+$`)
+
+// validAppMCPPath is stricter than ValidAppPath: OAuth compares the address as
+// exact text, so a client must have nothing in it to normalize or encode.
+func validAppMCPPath(p string) bool {
+	return len(p) <= AppPathMax && appMCPPathPattern.MatchString(p) && path.Clean(p) == p && !underWellKnown(p)
 }
 
 // underWellKnown reads the path decoded once and, if that decodes again,

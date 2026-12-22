@@ -526,7 +526,7 @@ func TestAppManifestMCP(t *testing.T) {
 	if err != nil || plain.MCP != "" {
 		t.Fatalf("absent: got %q err %v", plain.MCP, err)
 	}
-	for _, p := range []string{"/mcp", "/api/mcp"} {
+	for _, p := range []string{"/mcp", "/api/mcp", "/v1.0/mcp_x~y-z"} {
 		m, err := ParseAppManifest([]byte(manifestWith("mcp", strconv.Quote(p))))
 		if err != nil || m.MCP != p {
 			t.Errorf("mcp %q: got %q err %v", p, m.MCP, err)
@@ -545,7 +545,8 @@ func TestAppManifestMCP(t *testing.T) {
 			t.Errorf("mcp %q changes what the user approves", p)
 		}
 	}
-	for _, p := range []string{"/", "mcp", "//x/mcp", "/../mcp", "/mcp?x=1", "/mcp#a", "/.well-known/mcp", "https://x/mcp"} {
+	for _, p := range []string{"/", "mcp", "//x/mcp", "/../mcp", "/mcp?x=1", "/mcp#a", "/.well-known/mcp", "https://x/mcp",
+		"/.", "/./mcp", "/mcp/", "/a//b", "/m cp", "/mcp%20x", "/mcpé", "/" + strings.Repeat("a", AppPathMax)} {
 		if _, err := ParseAppManifest([]byte(manifestWith("mcp", strconv.Quote(p)))); !errors.Is(err, ErrAppManifestInvalid) {
 			t.Errorf("mcp %q: err = %v, want ErrAppManifestInvalid", p, err)
 		}
