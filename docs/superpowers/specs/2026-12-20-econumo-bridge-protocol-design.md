@@ -283,6 +283,9 @@ capabilities Econumo supports, fixed for that run:
   "connection_id": "c_91",
   "connection": null,
   "interactive": true,
+  "callback_url": "https://econumo.example.com/import/bridge-callback",
+  "revocation": 0,
+  "capabilities": [],
   "language": "uk",
   "timezone": "Europe/Kyiv",
   "range": { "from": 1797000000, "to": 1797700000 }
@@ -334,7 +337,7 @@ relays it unread. The construction is fixed in the spec and reviewed.
 `{id, title, text, expires_at?, error?, fields?, url?, image?, resend?}`. Text is plain and
 length-capped (no HTML), in the requested language when the service has it.
 
-- **Fields**, up to 8: `{id, label, type: text | password | code | number | choice,
+- **Fields**, up to 8: `{id, label, type: text | password | code | number | choice | phone | date,
   options? [{value, label}], length?, hint?}`. Values are strings; codes keep leading
   zeros. Econumo draws them in its own dialog; `password` fields get a show/hide eye. A wrong
   answer comes back as a new step with `error` set and the same field ids; the browser keeps
@@ -414,9 +417,9 @@ bank knows. For SimpleFIN it is the access URL.
   transaction; one run per connection per device at a time (a Web Lock). It asks for
   persistent storage (`navigator.storage.persist`).
 - **Checkpoints**: whenever the connector saves state (a rotated token), the next poll answer
-  carries the new copy, and the browser stores it at once. Each poll names the generation the
-  device has stored; the run goes on only when that has caught up, so an answer lost on the
-  way does not lose the token. A crash between the bank rotating a token and the browser
+  carries the new copy, and the browser stores it at once. Each copy has a checkpoint id, and
+  the run goes on only when a poll names it as stored, so an answer lost on the way does not
+  lose the token. A crash between the bank rotating a token and the browser
   storing it can still lose the session; the user then signs in again.
 - `generation` only orders copies on one device. A completed `connect` replaces whatever the
   device holds for that connection, whatever its generation.
@@ -424,7 +427,8 @@ bank knows. For SimpleFIN it is the access URL.
   still accept an old token. Econumo therefore keeps a revocation number per connection
   (`import_sources`, a new column) and sends it with every run; the bridge binds it into the
   copy and refuses a copy whose number differs. Disconnect, and "Sign out other devices" for
-  a connection, raise it, which makes every existing copy useless at once.
+  a connection, raise it, which makes every existing copy useless at once; Econumo also
+  cancels the connection's live runs and drops whatever they still return.
 - Key rotation: the bridge keeps old keys to open copies and reseals with the new key on the
   next run; dropping an old key signs those users out.
 - Losing the device copy (cleared storage, a browser dropping an unused site's storage, a new
