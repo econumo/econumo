@@ -257,10 +257,12 @@ export function ConsentPage() {
     <Shell>
       <OfflineNotice />
       <div className="flex flex-col gap-1">
-        <h1 className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
-          {forApp ? t('authserver.consent.titleApp', { app: result.appName }) : t('authserver.consent.title')}
-        </h1>
-        <AppSource host={result.appHost} />
+        <div className={result.appHost ? 'mb-3' : undefined}>
+          <h1 className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
+            {forApp ? t('authserver.consent.titleApp', { app: result.appName }) : t('authserver.consent.title')}
+          </h1>
+          <AppSource host={result.appHost} />
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           <p className="min-w-0 text-xl font-bold [overflow-wrap:anywhere]">{result.clientName}</p>
           {result.isGlobal && <Badge variant="secondary">{t('authserver.consent.official')}</Badge>}
