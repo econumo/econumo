@@ -34,24 +34,34 @@ Not chosen:
 What follows from the decision:
 
 - Each app is its own connection in the assistant, added once per app.
-- App calls do not pass through Econumo: they are not in the Activity log and do not count toward
-  a grant's request ceiling. The app limits its own callers.
+- An assistant's calls to an app do not pass through Econumo: they are not in the Activity log and
+  do not count toward a request ceiling. The app limits its own callers. What the app itself then
+  asks Econumo for (say, the user's connections) uses the app's own grant, and is counted and
+  recorded for the app as today.
+- Official apps only: apps registered by the operator, with a client secret. An app installed by
+  address has no secret to prove who is asking about a token, and has a separate client per user,
+  so its server could not tell which one a token belongs to.
 - Tool names belong to the app. Apps still prefix them (`checklists_add_items`), so two servers in
   one assistant cannot be confused.
 
 ## Terms
 
-- **App**: the embedded app, an `oauth_clients` row with an app manifest.
+- **App**: the embedded app, a global `oauth_clients` row with an app manifest and a secret.
 - **Assistant**: the MCP client (Claude, Codex, Hermes), its own `oauth_clients` row, normally
   self-registered.
 - **App resource**: `app origin + manifest.mcp`, for example `https://checklists.example/mcp`.
+  This exact text is used everywhere: settings, challenge, metadata, `resource`, `aud`. No variant
+  (a trailing slash, another case) is equal to it. It must be `https`, or `http` on a loopback host,
+  whatever `ECONUMO_APPS_ALLOW_HTTP` says: a reusable token travels to it.
 
 ## Manifest
 
 `mcp`, optional: a path on the app's own origin, checked like `dataDeletion` (`ValidAppPath`, no
 query or fragment), not `/`, and not under `/.well-known/`. A bad value makes the manifest invalid,
 as for the other fields. It is not a permission: adding or changing it asks for no new approval.
-Older servers drop the field and ignore it.
+Changing or removing it revokes the assistants' grants and codes for the old address, so that
+restoring the address later revives nothing; the app's own grants and approvals stay. Older servers
+drop the field. On an app that is not official it is stored and has no effect.
 
 An app that works with several Econumo servers cannot tell from a token which one issued it, and
 must not send it to the wrong one. The standard therefore says: declare `mcp` only when the address
@@ -77,11 +87,14 @@ requests. It decides what a token is for:
 |---|---|---|
 | empty or Econumo's `/mcp` | without `app_mcp` | as today |
 | empty or Econumo's `/mcp` | contains `app_mcp` | `invalid_target` |
-| an app resource the user may use | anything | scope `app_mcp`, only for that app |
-| anything else | anything | `invalid_target` |
+| an app resource the user may use | none, or contains `app_mcp` | scope `app_mcp`, only for that app |
+| an app resource the user may use | others only (`read`, `mcp`) | `invalid_scope` |
+| anything else, or more than one `resource` | anything | `invalid_target` |
 
-- An app resource always yields `app_mcp`, whatever was asked: that is never more than requested,
-  and some clients request every scope they find.
+- `app_mcp` is everything the app offers, so a client that asked only for `read` is refused rather
+  than given more. Scopes next to `app_mcp` are ignored, as `mcp` beside `read` is today.
+- One function resolves resource and scope for consent, approval, exchange and refresh. Repeated
+  `resource` parameters are refused on the consent page and at the token endpoint before one is picked.
 - The second row fails closed: a client that takes the scope from the app's challenge but drops
   `resource` must not end up with a token for all Econumo data.
 - `app_mcp` is not listed in Econumo's `scopes_supported`, so clients of Econumo's own `/mcp` do
@@ -90,24 +103,26 @@ requests. It decides what a token is for:
   route, `/mcp` included: an app that receives the token cannot use it against Econumo. Personal
   tokens cannot carry it (`ParseTokenScope` is unchanged).
 - A client that sends neither `resource` nor scope gets today's Econumo token after today's
-  consent, which names full Econumo access. The app refuses that token. Only a client that breaks
-  the specification can get here.
+  consent, which names full Econumo access. The app refuses that token, but has seen it and could
+  use it on `/mcp`. Only a client that breaks the specification gets here, only after that consent,
+  and only with an app the operator chose. Requiring `resource` from everyone would break clients
+  that work today, so this stays, and `docs/mcp-setup.md` says to stop if the page names Econumo
+  instead of the app.
+- An embeddable client cannot be the assistant: it is refused an app resource (`invalid_target`).
 
 ### Which app a resource names
 
-Among the apps visible to the user (global, or their own), the one whose current origin and `mcp`
-path match exactly, one trailing slash ignored; a global app wins over the user's own at the same
-origin. An app the user cannot see answers like an unknown address, so another user's private app
-is not revealed.
+The official app with a secret whose current origin and `mcp` path give exactly that address. Two
+such apps at one address (nothing forbids it today) are ambiguous and answer `invalid_target`.
 
 When found, the app must be usable by this user now:
 
-- not inert (`ECONUMO_APPS`, `ECONUMO_APPS_USER_INSTALL`, `ECONUMO_APPS_ALLOW_HTTP`), and this server
-  is among its `issuers`;
+- not inert (`ECONUMO_APPS` off), and this server is among its `issuers`;
 - approved by the user;
 - opened by the user at its current origin at least once (`connected_origin`). Without that the app
-  does not know the user and holds no Econumo grant of theirs. The data-deletion request also
-  depends on it: otherwise an assistant could create data that an uninstall never deletes;
+  has never met the user, and the data-deletion request depends on it: otherwise an assistant could
+  create data that an uninstall never deletes. It says nothing about the app's own grant being live
+  today; see "Checklists" for tools that need one;
 - no open data-deletion request for the user at that origin.
 
 If not, the consent page explains it ("Open Checklists in Econumo first, then connect again") with a
@@ -117,8 +132,14 @@ link to the app, and nothing is redirected. New error code `authserver.app_mcp_n
 
 For an app resource the page names the assistant and the app: "Claude wants to use Checklists as
 you", "It can do what Checklists offers to AI assistants, which can include changing, sharing and
-deleting. It gets no access to your Econumo data." Today's text promising all Econumo data is not
-shown. `get-authorization-request` gains `appName` and `appId` ("" for Econumo itself).
+deleting. It cannot use Econumo itself, but it sees what the app shows, including what the app reads
+from Econumo:" followed by the permissions the user granted the app. Today's text promising all
+Econumo data is not shown.
+
+`get-authorization-request` gains `appName`, `appId`, `appPermissions` and `appApproval` ("" or empty
+for Econumo itself). `approve-authorization` sends `appApproval` back. The approval transaction takes
+the user lock, then the client locks, resolves the app again and refuses when the approval is no
+longer that one, so the user never consents to an app other than the one shown.
 
 A read-only account may approve: the token writes nothing in Econumo. What such a user may do in the
 app stays the app's decision, as on its page.
@@ -129,8 +150,15 @@ Migration on both engines, above `20261229000000`:
 
 - `oauth_authorization_codes`: `resource_client_id`, `resource_approval_id`. The existing `resource`
   column holds the app resource.
-- `oauth_grants`: `resource` (empty for Econumo's own), `resource_client_id` (foreign key to
-  `oauth_clients`, `ON DELETE CASCADE`, indexed), `resource_approval_id`.
+- `oauth_grants`: `resource`, `resource_client_id` (foreign key to `oauth_clients`,
+  `ON DELETE CASCADE`, indexed), `resource_approval_id`.
+- Both tables have a check that allows `approval_id` only with scope `app`. It is replaced by one
+  with three shapes: `mcp`/`read` with neither id, `app` with `approval_id` only, `app_mcp` with a
+  resource and both resource ids only. SQLite needs a table rebuild, which must keep every live
+  grant and its spent refresh tokens (they cascade from it); the upgrade suite covers that.
+
+A grant with an empty `resource` (every existing one) means Econumo's own `/mcp`. One helper does
+that comparison everywhere, so existing clients that send `resource` on refresh keep working.
 
 `resource_approval_id` is the user's approval of the app at consent time. Every check below requires
 it to be the current one, so uninstalling and installing again never revives an old connection.
@@ -138,6 +166,9 @@ it to be the current one, so uninstalling and installing again never revives an 
 - **Exchange**: `resource` must equal the code's (empty is accepted, as today). The checks from
   "Which app a resource names" run again in the transaction, under the user lock and share locks on
   both clients, taken in id order.
+- **Approval** updates the assistant's client row, so it takes that lock exclusively from the start
+  and the app's shared, also in id order. Upgrading a shared lock would deadlock two users approving
+  the same official assistant.
 - **Refresh**: `resource` must equal the grant's or be empty; the same checks. A failed check is
   `invalid_grant`.
 - **Replacement**: today a new exchange revokes the user's other grants of a self-registered
@@ -148,8 +179,9 @@ it to be the current one, so uninstalling and installing again never revives an 
 ### Introspection
 
 `POST /oauth/introspect` (RFC 7662), a new public route beside `/oauth/token`: form body `token`,
-and the **app's** client authentication exactly as at the token endpoint (`client_secret_basic` or
-`client_secret_post`; a public app sends only `client_id`). Listed in the server metadata as
+and the **app's** client id and secret, sent as at the token endpoint (`client_secret_basic` or
+`client_secret_post`). A client without a secret, or that is not an official app, is refused before
+the token is looked at. Listed in the server metadata as
 `introspection_endpoint`.
 
 Active answer:
@@ -165,30 +197,30 @@ another scope, a grant whose `resource_client_id` is not the calling app, a gran
 is no longer the app's address, a stale approval, or an app that is inert, excluded or waiting for a
 data deletion. So an app learns nothing about tokens that are not its own.
 
-- The token goes through the same lookup as every bearer token, so expiry, deactivated users and
-  users marked for deletion are covered in one place.
+- The lookup shares the bearer tokens' checks (expiry, deactivated users, users marked for
+  deletion) but writes nothing, and returns the exact expiry.
 - Failed client authentication is 401 `invalid_client` and counts toward a per-address limit.
   Inactive answers do not: they come from the app's address, and a stranger sending rubbish to the
   app could otherwise lock it out.
-- An active answer updates the grant's last use like a normal request does.
-- Apps may cache an active answer for at most 60 seconds and never past `exp`. Revoking an
-  assistant therefore takes effect within a minute; the standard says so.
+- Only an active answer updates the last use of the token and grant, after every check passed.
+- Apps ask on every request and cache nothing. Assistants make few calls, revoking takes effect at
+  once, and no old answer can outlive an uninstall followed by a new install.
 
 ### Ending a connection
 
 - **The user removes it** under Connected apps: that grant only. The list shows
   "Claude, for Checklists" (`resourceName`). `RevokeConnectedApp` ends all access when the *client*
-  is an app; here the client is the assistant, so the plain branch applies.
+  is an app. A grant with a `resource_client_id` is decided first and always takes the plain branch.
 - **The app goes** (uninstall, `app:disconnect`, `app:delete`, changed permissions, a new approval):
   `ListClientGrants` and `RevokeClientGrants` also match `resource_client_id`, and
   `DeleteClientCodes` drops matching codes. Everything built on them (locking the affected users,
-  revoking tokens) then covers assistants too. The approval check makes it safe even if a path is
-  missed.
+  revoking tokens) then covers assistants too. `revokeUserAppGrants`, used by a new approval,
+  filters by client and scope itself and is extended the same way. The approval check makes it safe
+  even if a path is missed.
 - **Reclaim, deactivation, user deletion**: unchanged, all of the user's grants go.
 
-After an uninstall, a cached answer could let a call reach the app for up to 60 seconds. The app must
-not recreate the user: its MCP calls act only for users it already has, and its deletion handler
-drops the user's cached answers.
+A call already running during an uninstall must not recreate the user: the app's MCP calls act only
+for users it already has.
 
 ## Econumo's interface
 
@@ -205,10 +237,10 @@ Shared code in the root `internal/` of `econumo-apps`, so any app can add a serv
 
 - `econumo.OAuth.Introspect`;
 - `econumoapp`: `Manifest.MCP`, the metadata document, the 401 challenge;
-- `appmcp`: bearer middleware (introspection, a cache keyed by the token's hash, 60 s for active
-  and 10 s for inactive answers, bounded; a per-address limit on refused tokens; anything without
-  the `eco_oat_` form is refused without asking Econumo) and the go-sdk Streamable HTTP server,
-  stateless with JSON responses as in Econumo. It checks `aud` and `iss` against the app's own
+- `appmcp`: bearer middleware (introspection on every request; a per-address limit on refused
+  tokens; anything without the `eco_oat_` form is refused without asking Econumo) and the go-sdk
+  Streamable HTTP server, stateless with JSON responses as in Econumo. A request with an `Origin`
+  other than the app's own is refused with 403, as the MCP transport requires. It checks `aud` and `iss` against the app's own
   configuration. Econumo unreachable is 503, never 401, so the assistant does not start a new
   sign-in.
 
@@ -247,8 +279,9 @@ advice.
 |---|---|
 | The app uses the assistant's token on Econumo | scope `app_mcp` is admitted nowhere |
 | App A presents a token to app B | introspection answers active only to the token's own app |
-| A token for Econumo's `/mcp` is sent to an app | inactive; the challenge scope prevents issuing it by accident |
-| A page imitates an app's address | only the exact address of an app visible to the user is accepted |
+| A token for Econumo's `/mcp` is sent to an app | the challenge scope prevents issuing it by accident; see "Resource and scope" for the rest |
+| A stranger asks about tokens | only an official app with its secret gets an answer |
+| A page imitates an app's address | only the exact address of an official app is accepted |
 | Uninstalled, then installed again | bound to the approval id |
 | Text in a shared list steers the assistant | instructions and annotations; the assistant's own approvals remain the real barrier |
 
@@ -268,7 +301,7 @@ advice.
 - HTTP: client authentication, the same bare answer for every inactive case, the limit counting
   only failed authentication.
 - Both engines: the repository suite, engine comparison and upgrade suite cover the migration.
-- `econumo-apps`: metadata and challenge, cache and limit, 503 when Econumo is down, every tool
+- `econumo-apps`: metadata and challenge, `Origin`, the limit, 503 when Econumo is down, every tool
   through the MCP protocol, and that no call creates a user.
 - End to end with a real client, first as an experiment and again at the end: Claude Code connects
   to a second origin through Econumo's sign-in, adds an item, and is refused after an uninstall.
@@ -288,4 +321,5 @@ field is dropped and no address is shown.
 ## Later
 
 - Share gets a server when there is something useful to offer.
+- Apps installed by address, once they have a credential of their own.
 - Client ID Metadata Documents, which the MCP specification now prefers over registration.
