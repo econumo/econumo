@@ -19186,6 +19186,10 @@ const docTemplate = `{
                 "logo": {
                     "type": "string"
                 },
+                "mcpUrl": {
+                    "description": "MCPURL is the address of the app's own MCP server; \"\" when it has none users can connect to.",
+                    "type": "string"
+                },
                 "name": {
                     "type": "string"
                 },

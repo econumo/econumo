@@ -84,6 +84,9 @@ type AppManifest struct {
 	// DataDeletion is the path Econumo posts to when a user's data must go.
 	// Not a permission either: the request carries no access.
 	DataDeletion string `json:"dataDeletion,omitempty"`
+	// MCP is the path of the app's own MCP server. Not a permission: a change
+	// asks for no new approval.
+	MCP string `json:"mcp,omitempty"`
 }
 
 const (
@@ -199,6 +202,9 @@ func (m AppManifest) validate(allowHTTP bool) error {
 	// The URL is built as origin + path, so a query or fragment has no place.
 	if m.DataDeletion != "" && (!ValidAppPath(m.DataDeletion) || strings.ContainsAny(m.DataDeletion, "?#")) {
 		return invalid("dataDeletion")
+	}
+	if m.MCP != "" && (!ValidAppPath(m.MCP) || strings.ContainsAny(m.MCP, "?#") || m.MCP == "/" || underWellKnown(m.MCP)) {
+		return invalid("mcp")
 	}
 	if m.Website != "" && !validAppWebsite(m.Website, allowHTTP) {
 		return invalid("website")

@@ -133,6 +133,7 @@ func (s *Service) appView(c model.OAuthClient, logo *model.AppLogo, in *model.OA
 		IsApproved:           in.Covers(perms),
 		Offline:              m.Offline,
 		DeletesData:          m.DataDeletion != "",
+		MCPURL:               s.appResource(&c),
 		NotificationSettings: model.AppNotificationSettings{Send: true, Dot: true, Status: true},
 		NotForServer:         s.excluded(&c),
 	}

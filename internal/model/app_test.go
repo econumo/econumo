@@ -520,3 +520,34 @@ func TestParseAppManifest_DataDeletion(t *testing.T) {
 		t.Errorf("absent: got %q err %v", m.DataDeletion, err)
 	}
 }
+
+func TestAppManifestMCP(t *testing.T) {
+	plain, err := ParseAppManifest([]byte(manifestWith("mcp", "")))
+	if err != nil || plain.MCP != "" {
+		t.Fatalf("absent: got %q err %v", plain.MCP, err)
+	}
+	for _, p := range []string{"/mcp", "/api/mcp"} {
+		m, err := ParseAppManifest([]byte(manifestWith("mcp", strconv.Quote(p))))
+		if err != nil || m.MCP != p {
+			t.Errorf("mcp %q: got %q err %v", p, m.MCP, err)
+			continue
+		}
+		raw, err := json.Marshal(m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var back AppManifest
+		if err := json.Unmarshal(raw, &back); err != nil || back.MCP != p {
+			t.Errorf("mcp %q lost on re-marshal: %s", p, raw)
+		}
+		const origin = "https://checklists.example"
+		if m.Asks(origin) != plain.Asks(origin) {
+			t.Errorf("mcp %q changes what the user approves", p)
+		}
+	}
+	for _, p := range []string{"/", "mcp", "//x/mcp", "/../mcp", "/mcp?x=1", "/mcp#a", "/.well-known/mcp", "https://x/mcp"} {
+		if _, err := ParseAppManifest([]byte(manifestWith("mcp", strconv.Quote(p)))); !errors.Is(err, ErrAppManifestInvalid) {
+			t.Errorf("mcp %q: err = %v, want ErrAppManifestInvalid", p, err)
+		}
+	}
+}

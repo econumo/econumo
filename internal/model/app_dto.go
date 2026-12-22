@@ -355,6 +355,8 @@ type AppView struct {
 	Offline bool `json:"offline"`
 	// DeletesData: uninstalling asks the app to delete the user's data.
 	DeletesData bool `json:"deletesData"`
+	// MCPURL is the address of the app's own MCP server; "" when it has none users can connect to.
+	MCPURL string `json:"mcpUrl"`
 	// Approval is the stored approval's id while IsApproved; "" otherwise.
 	Approval string `json:"approval"`
 }

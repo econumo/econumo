@@ -781,6 +781,26 @@ func TestAppIssuers(t *testing.T) {
 	}
 }
 
+func TestAppShowMCPAddress(t *testing.T) {
+	appDB(t, cliEnvDB(t))
+	t.Setenv("ECONUMO_APPS", "true")
+	t.Setenv("ECONUMO_URL", "https://econumo.example.test")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"version":1,"name":"Notes","permissions":["read"],"page":"/","mcp":"/mcp"}`))
+	}))
+	t.Cleanup(srv.Close)
+
+	_, stdout, _ := runApp(t, "app:register", "Notes", "--app-url", srv.URL, "--confidential")
+	if _, stdout, _ = runApp(t, "app:show", clientID(t, stdout)); !strings.Contains(stdout, "MCP address: "+srv.URL+"/mcp\n") {
+		t.Errorf("app:show:\n%s", stdout)
+	}
+	_, stdout, _ = runApp(t, "app:register", "Public notes", "--app-url", srv.URL)
+	if _, stdout, _ = runApp(t, "app:show", clientID(t, stdout)); !strings.Contains(stdout, "Embeddable: yes") || strings.Contains(stdout, "MCP address") {
+		t.Errorf("app:show of a public app:\n%s", stdout)
+	}
+}
+
 func TestAppRegisterConfidentialNeedsAppURL(t *testing.T) {
 	db := appDB(t, cliEnvDB(t))
 	code, _, stderr := runApp(t, "app:register", "X", "https://a.example.test/cb", "--confidential")
