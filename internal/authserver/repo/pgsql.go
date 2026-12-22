@@ -260,6 +260,7 @@ func pgVisibleAppRow(r pgsqlgen.ListVisibleOAuthAppsRow) visibleAppRow {
 		InstallNotifySendSince: r.InstallNotifySendSince, AppPreinstallOrigin: r.AppPreinstallOrigin,
 		AppPreinstallRequested: r.AppPreinstallRequested, AppPreinstallGranted: r.AppPreinstallGranted,
 		AppPreinstalledAt: r.AppPreinstalledAt, InstallApprovedByOperator: nullBool(r.InstallApprovedByOperator),
+		InstallConnectedOrigin: r.InstallConnectedOrigin,
 	}
 }
 
@@ -354,4 +355,42 @@ func (pgsqlQuerier) ListUsersWithoutOAuthAppInstall(ctx context.Context, db back
 
 func (pgsqlQuerier) ListPreinstalledOAuthAppClientIDs(ctx context.Context, db backend.DBTX) ([]string, error) {
 	return pgsqlgen.New(db).ListPreinstalledOAuthAppClientIDs(ctx)
+}
+
+func (pgsqlQuerier) SetOAuthAppInstallConnectedOrigin(ctx context.Context, db backend.DBTX, p connectedOriginParams) error {
+	return pgsqlgen.New(db).SetOAuthAppInstallConnectedOrigin(ctx, pgsqlgen.SetOAuthAppInstallConnectedOriginParams(p))
+}
+
+func (pgsqlQuerier) InsertOAuthAppDataDeletion(ctx context.Context, db backend.DBTX, p insertDeletionParams) error {
+	return pgsqlgen.New(db).InsertOAuthAppDataDeletion(ctx, pgsqlgen.InsertOAuthAppDataDeletionParams(p))
+}
+
+func (pgsqlQuerier) HasOpenOAuthAppDataDeletion(ctx context.Context, db backend.DBTX, p openDeletionParams) (int64, error) {
+	return pgsqlgen.New(db).HasOpenOAuthAppDataDeletion(ctx, pgsqlgen.HasOpenOAuthAppDataDeletionParams(p))
+}
+
+func (pgsqlQuerier) ClaimOAuthAppDataDeletion(ctx context.Context, db backend.DBTX, p claimDeletionParams) (deletionRow, error) {
+	row, err := pgsqlgen.New(db).ClaimOAuthAppDataDeletion(ctx, pgsqlgen.ClaimOAuthAppDataDeletionParams(p))
+	return deletionRow(row), err
+}
+
+func (pgsqlQuerier) ConfirmOAuthAppDataDeletion(ctx context.Context, db backend.DBTX, p confirmDeletionParams) (deletionRow, error) {
+	row, err := pgsqlgen.New(db).ConfirmOAuthAppDataDeletion(ctx, pgsqlgen.ConfirmOAuthAppDataDeletionParams(p))
+	return deletionRow(row), err
+}
+
+func (pgsqlQuerier) FinishOAuthAppDataDeletion(ctx context.Context, db backend.DBTX, p finishDeletionParams) (int64, error) {
+	return pgsqlgen.New(db).FinishOAuthAppDataDeletion(ctx, pgsqlgen.FinishOAuthAppDataDeletionParams(p))
+}
+
+func (pgsqlQuerier) RescheduleOAuthAppDataDeletion(ctx context.Context, db backend.DBTX, p rescheduleDelParams) (int64, error) {
+	return pgsqlgen.New(db).RescheduleOAuthAppDataDeletion(ctx, pgsqlgen.RescheduleOAuthAppDataDeletionParams(p))
+}
+
+func (pgsqlQuerier) GiveUpOAuthAppDataDeletion(ctx context.Context, db backend.DBTX, p giveUpDeletionParams) (int64, error) {
+	return pgsqlgen.New(db).GiveUpOAuthAppDataDeletion(ctx, pgsqlgen.GiveUpOAuthAppDataDeletionParams(p))
+}
+
+func (pgsqlQuerier) PurgeOAuthAppDataDeletions(ctx context.Context, db backend.DBTX, p purgeDeletionsParams) (int64, error) {
+	return pgsqlgen.New(db).PurgeOAuthAppDataDeletions(ctx, pgsqlgen.PurgeOAuthAppDataDeletionsParams(p))
 }

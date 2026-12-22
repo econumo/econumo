@@ -51,6 +51,8 @@ var handledLooseIDs = map[string]string{
 	"audit_events.client_id":                           "names an app or a personal token (source), kept as its viewer's history (app_name keeps it readable once the app is gone); the row belongs to its user and cascades with them",
 	"audit_events.grant_id":                            "names a grant (or repeats the personal token id), kept as history like client_id; the row belongs to its user and cascades with them",
 	"audit_events.resource_id":                         "an entity the app touched in the viewer's account; shown as a link only while the viewer can still open it, so a wiped account is plain text",
+	"oauth_app_data_deletions.user_id":                 "must outlive the wipe: the app is asked to delete the user's data after it",
+	"oauth_app_data_deletions.client_id":               "must outlive the deletion of a user app's client, which its uninstall deletes",
 }
 
 // looseUserColumns name a user without a foreign key; the wipe clears them by

@@ -536,6 +536,33 @@ type OAuthAppInstall struct {
 	Granted PermissionSet
 	// ApprovedByOperator: written by the operator's app:install.
 	ApprovedByOperator bool
+	// ConnectedOrigin is the origin the app last signed the user in at ("" when
+	// never): approval changes, consent resets and uninstalls keep it.
+	ConnectedOrigin string
+}
+
+const (
+	AppDataDeletionUninstalled = "uninstalled"
+	AppDataDeletionUserDeleted = "user_deleted"
+)
+
+// AppDataDeletionMaxAttempts: a request is given up after this attempt.
+const AppDataDeletionMaxAttempts = 15
+
+// AppDataDeletion is a stored request for an app's server to delete a user's
+// data. TokenHash is the live attempt's lease ("" between attempts).
+type AppDataDeletion struct {
+	ID, ClientID, UserID vo.Id
+	Issuer               string
+	Origin               string
+	URL                  string
+	Reason               string
+	TokenHash            string
+	Confirmed            bool
+	Attempts             int
+	NextAttemptAt        time.Time
+	ClaimedUntil         time.Time
+	CreatedAt            time.Time
 }
 
 func (in *OAuthAppInstall) NotifySwitches() AppNotificationSettings {

@@ -1,0 +1,35 @@
+-- App data deletion: a request for an app's server to delete a user's data,
+-- stored in the event's transaction and retried until the app confirms it or
+-- it is given up. No foreign keys: the row outlives the user's wipe and the
+-- deletion of a user app's client.
+CREATE TABLE oauth_app_data_deletions
+(
+    id                TEXT NOT NULL
+    , client_id       TEXT NOT NULL
+    , user_id         TEXT NOT NULL
+    , issuer          TEXT NOT NULL
+    , origin          TEXT NOT NULL
+    , url             TEXT NOT NULL
+    , reason          TEXT NOT NULL
+    -- hex SHA-256 of the live attempt's token, '' between attempts: the lease.
+    , token_hash      TEXT DEFAULT '' NOT NULL
+    , confirmed       BOOLEAN DEFAULT '0' NOT NULL
+    , attempts        BIGINT DEFAULT 0 NOT NULL
+    , next_attempt_at DATETIME NOT NULL
+    , claimed_until   DATETIME NOT NULL
+    , created_at      DATETIME NOT NULL
+    , PRIMARY KEY (id)
+    , CHECK (reason IN ('uninstalled', 'user_deleted'))
+);
+CREATE INDEX IDX_oauth_app_data_deletions_next_attempt ON oauth_app_data_deletions (next_attempt_at);
+CREATE INDEX IDX_oauth_app_data_deletions_user_origin ON oauth_app_data_deletions (user_id, origin);
+CREATE UNIQUE INDEX UNIQ_oauth_app_data_deletions_token_hash ON oauth_app_data_deletions (token_hash) WHERE token_hash <> '';
+
+-- The origin an app learned the user at: set by the code exchange of an app
+-- grant, never cleared. Backfilled for approvals whose user the app has
+-- already signed in (an app grant exists, revoked or not).
+ALTER TABLE oauth_app_installs ADD COLUMN connected_origin TEXT DEFAULT NULL;
+UPDATE oauth_app_installs SET connected_origin = approved_origin
+WHERE state = 'approved' AND EXISTS (
+    SELECT 1 FROM oauth_grants g
+    WHERE g.user_id = oauth_app_installs.user_id AND g.client_id = oauth_app_installs.client_id AND g.approval_id IS NOT NULL);
