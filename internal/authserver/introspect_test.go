@@ -359,6 +359,20 @@ func TestIntrospect_FailureIsNoVerdict(t *testing.T) {
 	}
 }
 
+// Another official app at the origin decides whether the address names one app,
+// so not being able to read it is no verdict either.
+func TestIntrospect_UnreadableTwinIsNoVerdict(t *testing.T) {
+	f := newIntrospection(t)
+	f.addUnreadableTwin(t)
+	before := f.uses(t)
+	if got, err := f.ask(f.token); !errors.Is(err, model.ErrStoredClientUnreadable) || got.Active {
+		t.Fatalf("answer = %+v %v, want the failure", got, err)
+	}
+	if got := f.uses(t); got != before {
+		t.Fatalf("a failure wrote: %+v, was %+v", got, before)
+	}
+}
+
 func TestIntrospect_ClientAuthentication(t *testing.T) {
 	f := newIntrospection(t)
 	users := &hookCreds{Credentials: f.s.creds}

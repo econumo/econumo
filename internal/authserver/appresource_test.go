@@ -1,7 +1,9 @@
 package authserver
 
 import (
+	"bytes"
 	"context"
+	"log/slog"
 	"slices"
 	"strings"
 	"testing"
@@ -209,9 +211,6 @@ func TestResolveTarget(t *testing.T) {
 			twin(t, f)
 			excluded(t, f)
 		}},
-		"unreadable app": {resource: checklistsAddress, wantErr: "invalid_target", setup: func(t *testing.T, f mcpFixture) {
-			f.db.Exec(t, f.db.Rebind(`UPDATE oauth_apps SET manifest = '{not json' WHERE client_id = ?`), f.app.String())
-		}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newMCPFixture(t)
@@ -244,6 +243,47 @@ func TestResolveTarget(t *testing.T) {
 			}
 		})
 	}
+}
+
+// addUnreadableTwin registers a second official app at the same origin, whose
+// stored record cannot be read.
+func (f mcpFixture) addUnreadableTwin(t *testing.T) {
+	t.Helper()
+	twin := registerChecklists(t, f.appsFixture)
+	f.db.Exec(t, f.db.Rebind(`UPDATE oauth_apps SET manifest = '{not json' WHERE client_id = ?`), twin.String())
+}
+
+// Whether the address names one app cannot be told then: nothing is issued, and
+// the operator gets a warning.
+func TestUnreadableApp_SignInAndTokensRefused(t *testing.T) {
+	f := newMCPFixture(t)
+	code := f.code(t, f.assistant, checklistsAddress)
+	tr, _ := f.connectTo(t, f.assistant, checklistsAddress)
+	req := f.request(t)
+	f.addUnreadableTwin(t)
+	var log bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	warned := func(call string) {
+		t.Helper()
+		if !strings.Contains(log.String(), "level=WARN") {
+			t.Fatalf("%s: no warning: %q", call, log.String())
+		}
+		log.Reset()
+	}
+
+	res, err := f.s.DescribeAuthorization(ctx, f.user, req)
+	if err != nil || !strings.Contains(res.ErrorRedirectURL, "error=invalid_target") {
+		t.Fatalf("describe = %+v %v", res, err)
+	}
+	warned("describe")
+	_, err = f.exchange(f.assistant, code, checklistsAddress)
+	wantOAuth(t, err, "invalid_grant")
+	warned("exchange")
+	_, err = f.refresh(f.assistant, tr.RefreshToken, checklistsAddress)
+	wantOAuth(t, err, "invalid_grant")
+	warned("refresh")
 }
 
 func TestAppReady(t *testing.T) {

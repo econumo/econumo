@@ -34,6 +34,7 @@ type fakeCreds struct {
 	// live is what LookupOAuthToken knows, by raw token.
 	live      map[string]model.OAuthTokenInfo
 	lookupErr error
+	onLookup  func()
 }
 
 func (f *fakeCreds) LockForOAuth(context.Context, vo.Id) (int64, error)      { return 0, nil }
@@ -49,6 +50,9 @@ func (f *fakeCreds) IssueOAuthAccessToken(context.Context, vo.Id, vo.Id, string,
 	return fmt.Sprintf("eco_oat_%d", f.issued), true, nil
 }
 func (f *fakeCreds) LookupOAuthToken(_ context.Context, raw string) (model.OAuthTokenInfo, bool, error) {
+	if f.onLookup != nil {
+		f.onLookup()
+	}
 	info, ok := f.live[raw]
 	return info, ok, f.lookupErr
 }

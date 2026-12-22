@@ -179,7 +179,40 @@ func TestIntrospect_LimitCountsOnlyFailedAuthentication(t *testing.T) {
 	if rec.Header().Get("Retry-After") != "60" {
 		t.Fatalf("Retry-After = %q", rec.Header().Get("Retry-After"))
 	}
-	other := introspectReq(f.form(appToken))
+	wantAnswer(t, serve(f.h, introspectReq(f.form(appToken))), 200, f.active)
+	wantAnswer(t, serve(f.h, introspectReq(f.form("eco_oat_unknown"))), 200, inactive)
+	other := introspectReq(wrong)
 	other = other.WithContext(reqctx.WithClientIP(ctx, "198.51.100.9"))
-	wantAnswer(t, serve(f.h, other), 200, f.active)
+	wantAnswer(t, serve(f.h, other), 401, invalidClient)
+}
+
+// All of an app's questions come from one address.
+func TestIntrospect_SimultaneousCallsAreNotThrottled(t *testing.T) {
+	const limit, calls = 3, 40
+	f := newIntrospect(t, ratelimit.New(ratelimit.Config{Limits: map[string]int{oauthhttp.RateScopeIntrospect: limit}, Window: time.Minute}, clock{}))
+	entered, release := make(chan struct{}, calls), make(chan struct{})
+	f.creds.onLookup = func() {
+		entered <- struct{}{}
+		<-release
+	}
+	answers := make(chan *httptest.ResponseRecorder, calls)
+	for range calls {
+		go func() { answers <- serve(f.h, introspectReq(f.form(appToken))) }()
+	}
+	// Every call is in progress at once, except those already answered.
+	var got []*httptest.ResponseRecorder
+	for range calls {
+		select {
+		case <-entered:
+		case rec := <-answers:
+			got = append(got, rec)
+		}
+	}
+	close(release)
+	for len(got) < calls {
+		got = append(got, <-answers)
+	}
+	for _, rec := range got {
+		wantAnswer(t, rec, 200, f.active)
+	}
 }

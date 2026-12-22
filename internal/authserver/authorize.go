@@ -2,6 +2,7 @@ package authserver
 
 import (
 	"context"
+	"errors"
 	"net/url"
 	"slices"
 	"strings"
@@ -77,6 +78,10 @@ func (s *Service) validate(ctx context.Context, userID vo.Id, req model.Authoriz
 		return c, refused, &redirectErr{code: "invalid_request", desc: "state is too long", dropState: true}, nil
 	}
 	t, re, err := s.resolveTarget(ctx, c, req.Resource, req.Scope)
+	if errors.Is(err, model.ErrStoredClientUnreadable) {
+		warnUnreadableResource(ctx, err)
+		return c, refused, unknownResource(), nil
+	}
 	if err != nil {
 		return nil, target{}, nil, err
 	}

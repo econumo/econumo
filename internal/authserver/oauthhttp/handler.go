@@ -191,19 +191,18 @@ func (h *handler) introspect(w http.ResponseWriter, r *http.Request) {
 	if !h.enabled(w) {
 		return
 	}
-	done, ok := h.reserve(w, r, RateScopeIntrospect)
-	if !ok {
-		return
-	}
-	// Only failed client authentication: an inactive answer comes from the
-	// app's address, and a stranger sending rubbish to the app could otherwise
-	// lock it out.
-	refused := false
-	defer func() { done(refused) }()
 	res, err := h.introspection(w, r)
 	if err != nil {
+		// Only failed client authentication meets the limiter, and only
+		// afterwards: all of an app's calls come from one address, so neither
+		// many at once, nor a stranger's rubbish tokens, nor another app's
+		// stale secret there may cost a correct secret its answer.
 		var oe *authserver.OAuthError
-		refused = errors.As(err, &oe) && oe.Code == codeInvalidClient
+		if errors.As(err, &oe) && oe.Code == codeInvalidClient {
+			if _, ok := h.reserve(w, r, RateScopeIntrospect); !ok {
+				return
+			}
+		}
 		writeOAuthError(w, r, err)
 		return
 	}
@@ -225,10 +224,11 @@ func (h *handler) introspection(w http.ResponseWriter, r *http.Request) (model.I
 }
 
 // reserve counts the call against the client address's budget of refused calls
-// in scope, or answers 429 and returns ok=false. The caller says at the end,
-// with done, whether it refused the call. Counting up front keeps a burst of
-// guesses from all passing the check; anything but a refusal is given back, so
-// an app server that makes all its calls from one address is not throttled.
+// in scope, or answers 429 and returns ok=false. A caller that reserves before
+// it knows the outcome, so that a burst of guesses cannot all pass, says at the
+// end with done whether it refused the call; anything else is given back. Such
+// calls hold a place while they run, so more of them at once than the limit are
+// answered 429 even when valid.
 func (h *handler) reserve(w http.ResponseWriter, r *http.Request, scope string) (done func(refused bool), ok bool) {
 	ip := reqctx.ClientIP(r.Context())
 	if h.limiter == nil || ip == "" {

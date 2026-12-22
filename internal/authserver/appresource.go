@@ -50,12 +50,15 @@ type target struct {
 	app      *model.OAuthClient // nil for Econumo's own
 }
 
+func unknownResource() *redirectErr {
+	return &redirectErr{code: "invalid_target", desc: "unknown resource"}
+}
+
 // resolveTarget decides what a token asked for with resource and scope is for.
 // An app that cannot be used now still resolves: that is appReady's answer.
 func (s *Service) resolveTarget(ctx context.Context, client *model.OAuthClient, resource, scope string) (target, *redirectErr, error) {
 	asked := strings.Fields(scope)
 	asksApp := slices.Contains(asked, string(model.TokenScopeAppMCP))
-	unknown := &redirectErr{code: "invalid_target", desc: "unknown resource"}
 	if s.resourceOK(resource) {
 		switch {
 		case asksApp:
@@ -68,14 +71,14 @@ func (s *Service) resolveTarget(ctx context.Context, client *model.OAuthClient, 
 		return target{scope: grantedScope(scope)}, nil, nil
 	}
 	if client.App != nil {
-		return target{}, unknown, nil
+		return target{}, unknownResource(), nil
 	}
 	app, err := s.appAt(ctx, resource)
 	if err != nil {
 		return target{}, nil, err
 	}
 	if app == nil {
-		return target{}, unknown, nil
+		return target{}, unknownResource(), nil
 	}
 	if len(asked) > 0 && !asksApp {
 		return target{}, &redirectErr{code: "invalid_scope", desc: "an app's resource needs the scope app_mcp"}, nil
@@ -84,7 +87,9 @@ func (s *Service) resolveTarget(ctx context.Context, client *model.OAuthClient, 
 }
 
 // appAt is the one official app whose address is exactly resource, nil when
-// there is none or more than one.
+// there is none or more than one. model.ErrStoredClientUnreadable means that
+// this cannot be told: sign-in and the token endpoint refuse then, an
+// introspection fails.
 func (s *Service) appAt(ctx context.Context, resource string) (*model.OAuthClient, error) {
 	scheme, rest, _ := strings.Cut(resource, "://")
 	host, _, _ := strings.Cut(rest, "/")
@@ -94,10 +99,6 @@ func (s *Service) appAt(ctx context.Context, resource string) (*model.OAuthClien
 		return nil, nil
 	}
 	apps, err := s.repo.FindOfficialAppsByOrigin(ctx, origin)
-	if errors.Is(err, model.ErrStoredClientUnreadable) {
-		slog.WarnContext(ctx, "oauth resource refused for an unreadable client", "err", err)
-		return nil, nil
-	}
 	if err != nil {
 		return nil, err
 	}
@@ -172,6 +173,21 @@ func (s *Service) appStillReady(ctx context.Context, userID vo.Id, client *model
 		return errInvalidGrant
 	}
 	return nil
+}
+
+// appStillReadyForToken is appStillReady for the token endpoint, which refuses
+// when an unreadable client leaves the answer open.
+func (s *Service) appStillReadyForToken(ctx context.Context, userID vo.Id, client *model.OAuthClient, resource string, appID, approvalID vo.Id) error {
+	err := s.appStillReady(ctx, userID, client, resource, appID, approvalID)
+	if errors.Is(err, model.ErrStoredClientUnreadable) {
+		warnUnreadableResource(ctx, err)
+		return errInvalidGrant
+	}
+	return err
+}
+
+func warnUnreadableResource(ctx context.Context, err error) {
+	slog.WarnContext(ctx, "oauth resource refused for an unreadable client", "err", err)
 }
 
 // lockClients locks each client once, in id order; one in both lists is locked

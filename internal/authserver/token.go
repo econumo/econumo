@@ -153,7 +153,7 @@ func (s *Service) exchange(ctx context.Context, req model.TokenRequest) (model.T
 		if code.ResourceClientID != nil {
 			// The rollback keeps the code, usable within CodeTTL if the app is
 			// ready again.
-			if err := s.appStillReady(ctx, code.UserID, cur, code.Resource, *code.ResourceClientID, *code.ResourceApprovalID); err != nil {
+			if err := s.appStillReadyForToken(ctx, code.UserID, cur, code.Resource, *code.ResourceClientID, *code.ResourceApprovalID); err != nil {
 				return err
 			}
 		}
@@ -300,7 +300,7 @@ func (s *Service) resourceStillReady(ctx context.Context, g *model.OAuthGrant) e
 	if err != nil {
 		return err
 	}
-	return s.appStillReady(ctx, g.UserID, client, g.Resource, *g.ResourceClientID, *g.ResourceApprovalID)
+	return s.appStillReadyForToken(ctx, g.UserID, client, g.Resource, *g.ResourceClientID, *g.ResourceApprovalID)
 }
 
 // retireExcessGrants keeps the user's connections of a global app to one
