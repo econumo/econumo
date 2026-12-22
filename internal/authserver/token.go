@@ -483,6 +483,19 @@ func (s *Service) handleRotatedRefresh(ctx context.Context, hash string, clientI
 		slog.WarnContext(ctx, "oauth-refresh-reuse", "grant_id", g.ID.String(), "revoked", false)
 		return errInvalidGrant
 	}
+	// Kept while its app is unavailable, as refresh does for the app's own grants.
+	if g.ResourceClientID != nil {
+		app, err := s.repo.GetClient(ctx, *g.ResourceClientID)
+		if isNotFound(err) {
+			return errInvalidGrant
+		}
+		if err != nil {
+			return err
+		}
+		if s.inert(app) || s.excluded(app) {
+			return errInvalidGrant
+		}
+	}
 	if _, err := s.revokeGrant(ctx, g.UserID, g.ID, now); err != nil {
 		return err
 	}

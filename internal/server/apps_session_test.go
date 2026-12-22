@@ -12,12 +12,14 @@ import (
 	"time"
 
 	appauthserver "github.com/econumo/econumo/internal/authserver"
+	authserverrepo "github.com/econumo/econumo/internal/authserver/repo"
 	"github.com/econumo/econumo/internal/config"
 	"github.com/econumo/econumo/internal/infra/mailer"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/vo"
 	"github.com/econumo/econumo/internal/test/dbtest"
+	"github.com/econumo/econumo/internal/test/fixture"
 	appuser "github.com/econumo/econumo/internal/user"
 )
 
@@ -402,5 +404,68 @@ func TestExchange_LegacyCodeAndRefreshUnchanged(t *testing.T) {
 	}
 	if n := r.count(t, "SELECT COUNT(*) FROM oauth_app_installs"); n != 0 {
 		t.Fatalf("%d install rows", n)
+	}
+}
+
+// An assistant signs in to an app's own MCP server through the public routes,
+// with the real token store.
+func TestAppMCPSignIn_RealTokens(t *testing.T) {
+	const origin = "https://checklists.example.test"
+	r := newAppRig(t, dbtest.New(t))
+	r.register(t, "assistant@example.test", "assistant-password-1")
+	session := r.login(t, "assistant@example.test", "assistant-password-1")
+	ctx, now, secret := context.Background(), time.Now().UTC(), "secret-hash"
+	app, assistant := vo.NewId(), vo.NewId()
+	repo := authserverrepo.NewRepo(r.db.Engine, r.db.TX)
+	for _, c := range []*model.OAuthClient{
+		{ID: app, Name: "Checklists", RedirectURIs: []string{origin}, SecretHash: &secret, CreatedAt: now, IsGlobal: true},
+		{ID: assistant, Name: "Claude", RedirectURIs: []string{rigCallback}, CreatedAt: now},
+	} {
+		if err := repo.InsertClient(ctx, c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := repo.SetClientApp(ctx, app, model.OAuthClientApp{Origin: origin, FetchedAt: now, CheckedAt: &now,
+		Manifest: model.AppManifest{Version: 1, Name: "Checklists", Permissions: []string{"read"}, Page: "/", MCP: "/mcp"}}, nil, false); err != nil {
+		t.Fatal(err)
+	}
+	fixture.New(t, r.db).OAuthAppInstall(fixture.OAuthAppInstall{UserID: r.principal(t, session).UserID.String(), ClientID: app.String(),
+		Origin: origin, ApprovalID: vo.NewId().String(), ConnectedOrigin: origin})
+
+	q := url.Values{"clientId": {assistant.String()}, "redirectUri": {rigCallback}, "responseType": {"code"}, "codeChallenge": {rigChallenge},
+		"codeChallengeMethod": {"S256"}, "resource": {origin + "/mcp"}, "scope": {"app_mcp"}}
+	status, out := r.json(t, "GET", "/api/v1/authserver/get-authorization-request?"+q.Encode(), session, nil)
+	data, _ := out["data"].(map[string]any)
+	if status != 200 || data["appReady"] != true {
+		t.Fatalf("get-authorization-request: %d %v", status, out)
+	}
+	body := map[string]any{"appApproval": data["appApproval"]}
+	for k := range q {
+		body[k] = q.Get(k)
+	}
+	status, out = r.json(t, "POST", "/api/v1/authserver/approve-authorization", session, body)
+	data, _ = out["data"].(map[string]any)
+	redirect, _ := data["redirectUrl"].(string)
+	u, err := url.Parse(redirect)
+	if status != 200 || err != nil || u.Query().Get("code") == "" {
+		t.Fatalf("approve-authorization: %d %v", status, out)
+	}
+	form := url.Values{"grant_type": {"authorization_code"}, "client_id": {assistant.String()}, "code": {u.Query().Get("code")},
+		"redirect_uri": {rigCallback}, "code_verifier": {rigVerifier}, "resource": {origin + "/mcp"}}
+	for _, step := range []string{"exchange", "refresh"} {
+		status, out = r.token(t, form)
+		access, _ := out["access_token"].(string)
+		refresh, _ := out["refresh_token"].(string)
+		if status != 200 || out["scope"] != "app_mcp" || refresh == "" {
+			t.Fatalf("%s: %d %v", step, status, out)
+		}
+		if p := r.principal(t, access); p.Scope != model.TokenScopeAppMCP {
+			t.Fatalf("%s: stored scope %q", step, p.Scope)
+		}
+		for _, route := range []struct{ method, path string }{{"GET", "/api/v1/user/get-user-data"}, {"POST", "/mcp"}} {
+			status, out := r.json(t, route.method, route.path, access, map[string]any{})
+			wantFrozen401(t, step+": "+route.path, status, out)
+		}
+		form = url.Values{"grant_type": {"refresh_token"}, "client_id": {assistant.String()}, "refresh_token": {refresh}, "resource": {origin + "/mcp"}}
 	}
 }

@@ -1196,6 +1196,39 @@ func TestRefresh_SpentTokenPerResource(t *testing.T) {
 	}
 }
 
+// While the app is unavailable its grants are kept as they are, so a replay is
+// refused but revokes nothing, as for the app's own grants.
+func TestRefresh_SpentTokenWhileAppUnavailable(t *testing.T) {
+	for name, set := range map[string]func(t *testing.T, f mcpFixture, available bool){
+		"apps off": func(_ *testing.T, f mcpFixture, available bool) { f.s.SetAppsEnabled(available) },
+		"another server's": func(t *testing.T, f mcpFixture, available bool) {
+			f.setManifest(t, ctx, func(m *model.AppManifest) {
+				m.Issuers = nil
+				if !available {
+					m.Issuers = []string{otherServer}
+				}
+			})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newMCPFixture(t)
+			first, g := f.connectTo(t, f.assistant, checklistsAddress)
+			if _, err := f.refresh(f.assistant, first.RefreshToken, ""); err != nil {
+				t.Fatal(err)
+			}
+			f.s.clock.(*fixedClock).Advance(RefreshGrace + time.Second)
+			set(t, f, false)
+			_, err := f.refresh(f.assistant, first.RefreshToken, "")
+			wantOAuth(t, err, "invalid_grant")
+			wantGrants(t, f, g)
+			set(t, f, true)
+			_, err = f.refresh(f.assistant, first.RefreshToken, "")
+			wantOAuth(t, err, "invalid_grant")
+			wantGrants(t, f)
+		})
+	}
+}
+
 func TestToken_ForAppLocks(t *testing.T) {
 	f := newMCPFixture(t)
 	code := f.code(t, f.assistant, checklistsAddress)

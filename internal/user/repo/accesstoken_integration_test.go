@@ -390,17 +390,19 @@ func oauthToken(userID string, scope model.TokenScope, hash string) *model.Acces
 	}
 }
 
-func TestInsertOAuthIfGeneration_AcceptsApp(t *testing.T) {
+func TestInsertOAuthIfGeneration_AcceptsAppScopes(t *testing.T) {
 	db := dbtest.New(t)
 	userID := fixture.New(t, db).User(fixture.User{})
 	repo := userrepo.NewAccessTokenRepo(db.Engine, db.TX)
-	tok := oauthToken(userID, model.TokenScopeApp, "h-oauth-app")
-	if n, err := repo.InsertOAuthIfGeneration(context.Background(), tok, 0); err != nil || n != 1 {
-		t.Fatalf("insert: %d %v", n, err)
-	}
-	var scope string
-	if err := db.Raw.QueryRowContext(context.Background(), db.Rebind("SELECT scope FROM access_tokens WHERE id = ?"), tok.ID.String()).Scan(&scope); err != nil || scope != "app" {
-		t.Fatalf("stored scope = %q, %v", scope, err)
+	for _, want := range []model.TokenScope{model.TokenScopeApp, model.TokenScopeAppMCP} {
+		tok := oauthToken(userID, want, "h-oauth-"+string(want))
+		if n, err := repo.InsertOAuthIfGeneration(context.Background(), tok, 0); err != nil || n != 1 {
+			t.Fatalf("%s: insert: %d %v", want, n, err)
+		}
+		var scope string
+		if err := db.Raw.QueryRowContext(context.Background(), db.Rebind("SELECT scope FROM access_tokens WHERE id = ?"), tok.ID.String()).Scan(&scope); err != nil || scope != string(want) {
+			t.Fatalf("%s: stored scope = %q, %v", want, scope, err)
+		}
 	}
 }
 
