@@ -36,8 +36,9 @@ func (s *Service) DeleteAppsOwnedBy(ctx context.Context, userID vo.Id) error {
 
 // QueueDataDeletionsForWipe asks every app that signed the user in to delete
 // their data, in the wipe's transaction. It must run before the wipe deletes
-// the user's apps and install rows, which hold what it reads. Reads only, no
-// client lock: the wipe's lock order is left as it is.
+// the user's apps and install rows, which hold what it reads. Each client is
+// share-locked, after the user row as every writer does, so an operator's
+// app:delete either commits first (nothing is asked) or waits for the wipe.
 func (s *Service) QueueDataDeletionsForWipe(ctx context.Context, userID vo.Id) error {
 	if !s.Enabled() {
 		return nil
@@ -50,10 +51,16 @@ func (s *Service) QueueDataDeletionsForWipe(ctx context.Context, userID vo.Id) e
 		if in.State == model.AppInstallUninstalled || in.ConnectedOrigin == "" {
 			continue
 		}
+		// An operator's app:delete committed after the listing: it asks the
+		// app for nothing, and the wipe must not fail on it.
+		if err := s.repo.ShareLockClient(ctx, in.ClientID); err != nil {
+			if _, ok := errs.AsNotFound(err); ok {
+				continue
+			}
+			return err
+		}
 		c, err := s.repo.GetClient(ctx, in.ClientID)
 		if err != nil {
-			// An operator's app:delete committed after the listing: it asks
-			// the app for nothing, and the wipe must not fail on it.
 			if _, ok := errs.AsNotFound(err); ok {
 				continue
 			}

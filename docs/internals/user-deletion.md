@@ -34,7 +34,9 @@ Mark, then wipe: `internal/user/deletion_*.go`. Fuller source: spec
   the user connected (signed in at its current origin, not uninstalled, manifest with
   `dataDeletion`), owned apps included (`authserver.QueueDataDeletionsForWipe`). First, because
   `DeleteAppsOwnedBy` and the user-row cascade remove the install rows and clients it reads;
-  it takes no lock, so the lock order is unchanged, and its rows exist only if the wipe commits.
+  it share-locks each client after the user row (user, client, the order every writer uses), so
+  an operator's `app:delete` either commits first and nothing is asked or waits for the wipe,
+  and its rows exist only if the wipe commits.
   The requests outlive the user (no foreign key) and go out on the dispatcher's next pass. The
   mark queues nothing: it can be cancelled. Nothing is queued while the OAuth server is off, so
   a desktop wipe asks no app. Detail: `embedded-apps.md`.
