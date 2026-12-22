@@ -6,7 +6,7 @@
 app's server to delete the user's data through a stored, retried, confirmable request.
 
 **Architecture:** A manifest field `dataDeletion` opts in. The event writes a row to
-`oauth_app_data_deletions` in its own transaction; a dispatcher in `authserver` claims rows
+`oauth_app_data_deletions` inside the event's own transaction (never a separate one); a dispatcher in `authserver` claims rows
 (the token hash is the lease), POSTs a one-time token to the app, and the app confirms the
 token at `POST /oauth/app-data-deletion`, which returns the user id and origin. A row ends on a
 2xx after a confirmation, or is given up. While a row is open for (user, origin),
@@ -31,7 +31,7 @@ token at `POST /oauth/app-data-deletion`, which returns the user id and origin. 
 
 ## Review Focus
 
-1. A malicious app relaying a genuine token to another app: the confirmation must return the row's origin; tested in Task 6 (`client_id` mismatch refused) and documented for apps.
+1. A malicious app relaying its genuine token and its own client id to another app: the confirmation must return the row's stored origin, also after the client was deleted or moved; Task 5 test `TestConfirm_ReturnsRowOriginAfterClientGoneOrMoved`.
 2. Two dispatchers or a stale worker after the lease expired: every write after the claim is conditioned on the token hash; Task 5 test `TestDispatch_StaleLeaseCannotFinish`.
 3. An app answering 2xx without confirming (SPA fallback page): row retried, not dropped; Task 5 test `TestDispatch_2xxWithoutConfirmRetries`.
 4. Repeated uninstall of an official app (row already `uninstalled`): no second request; Task 3 test `TestUninstall_RepeatedAddsNoDeletion`.
@@ -71,15 +71,16 @@ token at `POST /oauth/app-data-deletion`, which returns the user id and origin. 
 **Interfaces (Repository, all `ctx` first):**
 - `InsertDataDeletion(d model.AppDataDeletion) error`
 - `HasOpenDataDeletion(userID vo.Id, origin string) (bool, error)`
-- `ClaimDataDeletion(now, leaseUntil time.Time, tokenHash string) (*model.AppDataDeletion, error)` — one due row (`next_attempt_at <= now AND claimed_until <= now`, oldest first), sets `token_hash`, `confirmed=0`, `attempts+1`, `claimed_until`; not-found error when none. SQLite: `UPDATE … WHERE id = (SELECT … LIMIT 1) AND claimed_until <= ? RETURNING *`; PostgreSQL: `FOR UPDATE SKIP LOCKED` in the subselect.
+- `ClaimDataDeletion(now, leaseUntil time.Time, tokenHash string) (*model.AppDataDeletion, error)` — one due row (`next_attempt_at <= now AND claimed_until <= now AND attempts < 15`, oldest first), sets `token_hash`, `confirmed=0`, `attempts+1`, `claimed_until`; not-found error when none. SQLite: `UPDATE … WHERE id = (SELECT … LIMIT 1) AND claimed_until <= ? RETURNING *`; PostgreSQL: `FOR UPDATE SKIP LOCKED` in the subselect.
 - `ConfirmDataDeletion(tokenHash string, clientID vo.Id, now time.Time) (*model.AppDataDeletion, error)` — sets `confirmed=1` where `token_hash=? AND client_id=? AND claimed_until > ?`, returns the row; not-found otherwise.
 - `FinishDataDeletion(id vo.Id, tokenHash string) (bool, error)` — delete where `id` and `token_hash` and `confirmed=1`.
 - `RescheduleDataDeletion(id vo.Id, tokenHash string, next, now time.Time) (bool, error)` — `token_hash=''`, `claimed_until=now`, `next_attempt_at=next` where `id` and `token_hash`.
 - `GiveUpDataDeletion(id vo.Id, tokenHash string) (bool, error)`
-- `PurgeDataDeletions(olderThan time.Time, issuer string) (int64, error)` — deletes `created_at < olderThan`, and, when `issuer != ""`, `issuer <> ?`.
+- `PurgeDataDeletions(now, olderThan time.Time, issuer string) (int64, error)` — deletes `created_at < olderThan`, rows with `attempts >= 15 AND claimed_until <= now` (a crash on the last attempt), and, when `issuer != ""`, `issuer <> ?`.
 - `SetConnectedOrigin(userID, clientID vo.Id, origin string) error`
+- `model.OAuthAppInstall.ConnectedOrigin string` mapped by every install read; approval writes, `consent_required` resets and `SetInstallUninstalled` never touch the column.
 
-- [ ] **Step 1: Failing repo tests** (via `dbtest.New(t)`, both engines in CI): insert → claim returns it with attempts 1; second claim before lease end → not found; confirm with wrong client → not found; confirm after `claimed_until` → not found; finish without confirm → false; finish with old hash after reclaim → false; reschedule clears hash; purge by age and by issuer (empty issuer purges by age only); `HasOpenDataDeletion` true until finished; migration backfill sets `connected_origin` only for approved rows with an app grant.
+- [ ] **Step 1: Failing repo tests** (via `dbtest.New(t)`, both engines in CI): insert → claim returns it with attempts 1; second claim before lease end → not found; confirm with wrong client → not found; confirm after `claimed_until` → not found; finish without confirm → false; stale lease: reclaim, CONFIRM the new attempt, then finish / reschedule / give up with the old hash → each false and the new attempt's row unchanged; reschedule clears hash; claim skips `attempts >= 15`; purge removes an exhausted row once its lease expired; purge by age and by issuer (empty issuer purges by age only); `HasOpenDataDeletion` true until finished; migration backfill sets `connected_origin` only for approved rows with an app grant.
 - [ ] **Step 2:** `go test ./internal/authserver/repo/ -run DataDeletion` → FAIL.
 - [ ] **Step 3:** Write migrations, queries (ASCII, `;` placement), `sqlc generate`, adapters, repo methods; wipeguard entry.
 - [ ] **Step 4:** `go test ./internal/authserver/repo/ ./internal/test/wipeguard/` → PASS; `DBTEST_ENGINE=pgsql` run if `DATABASE_TEST_PGSQL_URL` is set, else leave to CI.
@@ -96,12 +97,12 @@ token at `POST /oauth/app-data-deletion`, which returns the user id and origin. 
 - Test: `internal/authserver/datadeletion_test.go`
 
 **Interfaces:**
-- Produces: `func (s *Service) queueDataDeletion(ctx context.Context, userID vo.Id, c *model.OAuthClient, in *model.AppInstall, reason string) error` — no-op unless `in != nil`, `in.State != uninstalled`, `in.ConnectedOrigin == current app origin`, stored manifest `DataDeletion != ""`; inserts with `issuer = s.Issuer()`, `url = origin + path`, `next_attempt_at = claimed_until = created_at = now`. `func (s *Service) WakeDataDeletions()` (non-blocking send on a buffered chan of 1), called after a commit that queued.
+- Produces: `func (s *Service) queueDataDeletion(ctx context.Context, userID vo.Id, c *model.OAuthClient, in *model.OAuthAppInstall, reason string) error` (runs in the caller's transaction) — no-op unless `in != nil`, `in.State != uninstalled`, `in.ConnectedOrigin == current app origin`, stored manifest `DataDeletion != ""`; inserts with `issuer = s.Issuer()`, `url = origin + path`, `next_attempt_at = claimed_until = created_at = now`. `func (s *Service) WakeDataDeletions()` (non-blocking send on a buffered chan of 1), called after a commit that queued.
 - Consumes: Task 2 repo methods; Task 1 `DataDeletion`.
 
-- [ ] **Step 1: Failing tests:** `TestExchange_SetsConnectedOrigin`; `TestUninstall_QueuesDeletion_UserApp` (row with origin, url, reason `uninstalled`, client deleted, row survives); `TestUninstall_QueuesDeletion_GlobalApp`; `TestUninstall_NeverConnectedQueuesNothing`; `TestUninstall_NoDataDeletionFieldQueuesNothing`; `TestUninstall_RepeatedAddsNoDeletion`; `TestUninstall_MovedOriginQueuesNothing` (connected at A, app now at B); `TestIssueAppCode_RefusedWhileDeletionOpen` (coded `authserver.app_data_deletion_pending`, also for a new user app at the same origin); `TestIssueAppCode_AllowedAfterFinish`.
+- [ ] **Step 1: Failing tests:** `TestExchange_SetsConnectedOrigin`; `TestUninstall_QueuesDeletion_UserApp` (row with origin, url, reason `uninstalled`, client deleted, row survives); `TestUninstall_QueuesDeletion_GlobalApp`; `TestUninstall_NeverConnectedQueuesNothing`; `TestUninstall_NoDataDeletionFieldQueuesNothing`; `TestUninstall_RepeatedAddsNoDeletion`; `TestUninstall_MovedOriginQueuesNothing` (connected at A, app now at B); `TestIssueAppCode_RefusedWhileDeletionOpen` (coded `authserver.app_data_deletion_pending`, also for a new user app at the same origin); `TestIssueAppCode_AllowedAfterFinish`; `TestExchange_RefusedWhileDeletionOpen` (a code issued for another client at the same origin before the uninstall answers `invalid_grant`); `TestUninstall_ConnectedSurvivesApprovalLoss` (exchange → revoke → uninstall still queues); `TestUninstall_RollbackLeavesNoRow` (failing `after` step after the queue).
 - [ ] **Step 2:** `go test ./internal/authserver/ -run 'DataDeletion|ConnectedOrigin|Uninstall_|IssueAppCode_'` → FAIL.
-- [ ] **Step 3:** Implement. In `UninstallApp`'s `before` hook read the install row and the client (it already reads `in`); queue in `after` before `DeleteClient` / `SetInstallUninstalled`. Wake after `invalidateApp` returns nil. In `IssueAppCode`, check `HasOpenDataDeletion(userID, app origin)` before minting, inside its transaction.
+- [ ] **Step 3:** Implement. In `UninstallApp`'s `before` hook read the install row and the client (it already reads `in`); queue in `after` before `DeleteClient` / `SetInstallUninstalled`. Wake after `invalidateApp` returns nil. In `IssueAppCode`, check `HasOpenDataDeletion(userID, app origin)` before minting, inside its transaction; in `exchange`, for a code with `ApprovalID`, the same check under the user lock → `errInvalidGrant`.
 - [ ] **Step 4:** `go test ./internal/authserver/ ./internal/test/i18ntest/` → PASS.
 - [ ] **Step 5:** Commit `feat(apps): Ask an uninstalled app to delete the user's data`.
 
@@ -109,13 +110,13 @@ token at `POST /oauth/app-data-deletion`, which returns the user id and origin. 
 
 **Files:**
 - Modify: `internal/authserver/wipe.go` (new `QueueDataDeletionsForWipe(ctx, userID vo.Id) error`)
-- Modify: `internal/server/glue_user_wipe.go` (interface + the step placed first in `steps`, so it runs before `DeleteAppsOwnedBy` and the cascade); wake after a top-level wipe commits (same hook as the data-deleted email, `TxManager.InTx` read first)
+- Modify: `internal/server/glue_user_wipe.go` (interface + the step placed first in `steps`, so it runs before `DeleteAppsOwnedBy` and the cascade); no wake: the next 30 s tick sends it
 - Modify: `internal/authserver/repository.go` (+ query `ListUserInstalls(userID)` if none exists)
 - Test: `internal/authserver/wipe_test.go`, `internal/server/` wipe test
 
 **Interfaces:** reuses `queueDataDeletion(..., "user_deleted")` per install row of the user (owned apps included, rows `uninstalled` skipped by the helper). Takes no client lock (reads only).
 
-- [ ] **Step 1: Failing tests:** `TestWipe_QueuesDeletionForConnectedApps` (official + owned user app; both rows exist after the wipe, reason `user_deleted`, owned client gone); `TestWipe_SkipsUninstalledAndNeverConnected`.
+- [ ] **Step 1: Failing tests:** `TestWipe_QueuesDeletionForConnectedApps` (official + owned user app; both rows exist after the wipe, reason `user_deleted`, owned client gone); `TestWipe_SkipsUninstalledAndNeverConnected`; `TestWipe_RollbackLeavesNoRow`.
 - [ ] **Step 2:** run → FAIL. **Step 3:** implement. **Step 4:** `go test ./internal/authserver/ ./internal/server/ -run Wipe ./internal/test/wipeguard/` → PASS.
 - [ ] **Step 5:** Commit `feat(apps): Ask apps to delete a wiped user's data`.
 
@@ -127,26 +128,26 @@ token at `POST /oauth/app-data-deletion`, which returns the user id and origin. 
 - Test: `internal/authserver/datadeletion_dispatch_test.go`
 
 **Interfaces:**
-- Produces: `NewDataDeletionDispatcher(s *Service, open *http.Client, guarded *http.Client) *DataDeletionDispatcher`; `(*DataDeletionDispatcher).StartPolling(ctx)` (tick 30 s and on `WakeDataDeletions`); `(*DataDeletionDispatcher).RunOnce(ctx) ` for tests. Clients: guarded = `safefetch.NewClient(Options{Timeout: 30s, AllowPrivate: <ECONUMO_APPS_ALLOW_HTTP as the manifest fetcher uses it>})` with `CheckRedirect` returning `http.ErrUseLastResponse`; open = same without the guard. Reuse the manifest fetcher's scheme policy for the URL.
+- Produces (in `datadeletion.go`): `func (s *Service) ConfirmDataDeletion(ctx context.Context, token, clientID string) (model.AppDataDeletionConfirmation, error)` — hash the token, `repo.ConfirmDataDeletion`, any miss or malformed id → `ErrDataDeletionInvalid`; needs only the OAuth server enabled, not apps. `model.AppDataDeletionConfirmation{ID, UserID, Origin, Reason string; RequestedAt time.Time}` (origin and the rest from the row, never from the client).
+- Produces: `NewDataDeletionDispatcher(s *Service, open *http.Client, guarded *http.Client) *DataDeletionDispatcher`; `(*DataDeletionDispatcher).StartPolling(ctx)` (ALWAYS starts, unlike the manifest refresher: the purge runs while OAuth or apps are off; tick 30 s and on `WakeDataDeletions`); `(*DataDeletionDispatcher).RunOnce(ctx) ` for tests. Clients: guarded = `safefetch.NewClient(Options{Timeout: 30s, AllowPrivate: <ECONUMO_APPS_ALLOW_HTTP as the manifest fetcher uses it>})` with `CheckRedirect` returning `http.ErrUseLastResponse`; open = same without the guard. Reuse the manifest fetcher's scheme policy for the URL.
 - Backoff: `var dataDeletionBackoff = []time.Duration{time.Minute, 5*time.Minute, 30*time.Minute, 2*time.Hour, 6*time.Hour, 12*time.Hour}` (last repeats); `const dataDeletionMaxAttempts = 15`.
 
 `RunOnce`: purge (always; issuer filter only while `s.Enabled()`); return unless `s.Enabled()` and apps are on; up to 10 times: new token → claim → choose client (open only if the client exists, `IsGlobal`, and its origin equals the row's) → POST JSON → 2xx: `FinishDataDeletion`; if it returns false (not confirmed) or non-2xx/error: give up when `attempts >= 15`, else reschedule `now + backoff[min(attempts-1, 5)]`. Error class for logs: `"timeout" | "blocked_address" | "network" | "status"`.
 
-- [ ] **Step 1: Failing tests** with `httptest` servers and a fake clock: `TestDispatch_ConfirmedAndAnswered2xxDeletesRow` (the test server calls the confirm service method with the token from the body, then answers 204); `TestDispatch_2xxWithoutConfirmRetries`; `TestDispatch_5xxReschedulesWithBackoff` (next attempt +1 min, then +5 min); `TestDispatch_GivesUpAfter15`; `TestDispatch_StaleLeaseCannotFinish`; `TestDispatch_OAuthOffKeepsRows`; `TestDispatch_PurgesAfter30Days` (also while apps are off); `TestDispatch_RedirectNotFollowed`; `TestDispatch_UserAppUsesGuard` (loopback test server refused for a row whose client is not official, accepted for an official one with matching origin); `TestDispatch_BodyShape` (exact JSON keys, token 43 chars, no user id).
+- [ ] **Step 1: Failing tests** with `httptest` servers and a fake clock: `TestDispatch_ConfirmedAndAnswered2xxDeletesRow` (the test server calls the confirm service method with the token from the body, then answers 204); `TestDispatch_2xxWithoutConfirmRetries`; `TestDispatch_5xxReschedulesWithBackoff` (next attempt +1 min, then +5 min); `TestDispatch_GivesUpAfter15`; `TestDispatch_StaleLeaseCannotFinish`; `TestDispatch_OAuthOffKeepsRows`; `TestDispatch_PurgesAfter30Days` (also while apps are off); `TestDispatch_RedirectNotFollowed`; `TestDispatch_UserAppUsesGuard` (loopback test server refused for a row whose client is not official, accepted for an official one with matching origin); `TestDispatch_BodyShape` (exact JSON keys, token 43 chars, no user id); `TestDispatch_StartPollingPurgesWithOAuthOff` (started with the OAuth server disabled, an expired row goes, a fresh one stays); `TestConfirm_ReturnsRowOriginAfterClientGoneOrMoved`; `TestConfirm_WorksWithAppsOff`. Guard tests use `httptest.NewTLSServer` with the test client trusting its certificate and private addresses NOT allowed: a row for a deleted or user client is refused (`blocked_address`), an official client whose current origin equals the row's is accepted, and one whose origin changed is refused. The confirmed-delivery test's server calls `svc.ConfirmDataDeletion` with the token from the body.
 - [ ] **Step 2:** run → FAIL. **Step 3:** implement. **Step 4:** `go test ./internal/authserver/ ./internal/server/` → PASS.
 - [ ] **Step 5:** Commit `feat(apps): Deliver app data deletion requests`.
 
 ### Task 6: Confirmation endpoint
 
 **Files:**
-- Modify: `internal/authserver/datadeletion.go` (`ConfirmDataDeletion(ctx, token, clientID string) (model.AppDataDeletionConfirmation, error)`)
-- Modify: `internal/authserver/oauthhttp/handler.go` (`AppDataDeletionPath = "/oauth/app-data-deletion"`, `POST` + `OPTIONS`; form body only, as `token`; rate limit per client IP, scope `oauth_app_data_deletion`, 60/min, its own `ratelimit.Limiter` passed into `Handler`)
+- Modify: `internal/authserver/oauthhttp/handler.go` (`AppDataDeletionPath = "/oauth/app-data-deletion"`, `POST` + `OPTIONS`; calls Task 5's `ConfirmDataDeletion`; form body only (`r.PostForm`, body capped at 64 KB), Basic auth ignored, every refusal written as exactly `{"error":"invalid_request"}` with no `error_description`; rate limit per client IP, scope `oauth_app_data_deletion`, 60/min, its own `ratelimit.Limiter` passed into `Handler`)
 - Modify: `internal/web/router/router.go` (add the path to the OAuth list), `internal/server/services.go` (limiter)
 - Test: `internal/authserver/oauthhttp/handler_test.go`, `internal/authserver/datadeletion_test.go`
 
-**Interfaces:** `model.AppDataDeletionConfirmation{ID, UserID, Origin, Reason string; RequestedAt time.Time}` rendered as the spec's snake_case JSON with `requested_at` RFC 3339 UTC.
+**Interfaces:** renders Task 5's `model.AppDataDeletionConfirmation` as the spec's snake_case JSON with `requested_at` RFC 3339 UTC.
 
-- [ ] **Step 1: Failing tests:** valid token + client → 200 with exact keys, `confirmed` set; wrong client → 400 `invalid_request`; unknown token, malformed id, token in the query string only → 400; after the lease → 400; OAuth server off → 404; 61st call in a minute from one address → 429; apps off → 400.
+- [ ] **Step 1: Failing tests:** valid token + client → 200 with exact keys, `confirmed` set; wrong client → 400 `invalid_request`; unknown token, malformed id, token in the query string only, malformed form, oversized body, client id only in Basic auth → 400 with the body exactly `{"error":"invalid_request"}`; after the lease → 400; OAuth server off → 404; 61st call in a minute from one address → 429.
 - [ ] **Step 2:** run → FAIL. **Step 3:** implement. **Step 4:** `go test ./internal/authserver/... ./internal/web/router/ ./internal/test/apiparity/` → PASS (regenerate goldens only if a golden covers `/oauth`).
 - [ ] **Step 5:** Commit `feat(apps): Let apps confirm a data deletion request`.
 
