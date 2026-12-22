@@ -1,6 +1,6 @@
 # Econumo bridge protocol
 
-Status: design, awaiting approval.
+Status: design approved 2026-12-22. Step 1 plan: `docs/superpowers/plans/2026-12-22-econumo-bridge-protocol-step-1.md`.
 
 ## Intent
 
@@ -171,8 +171,12 @@ bridge author serves https with a key from a file and checks one header; nothing
 1. Run `gen-bridge-keys.sh` (in `econumo-bridges`; needs only `openssl`). It writes a key
    folder and prints one line, the **access string**:
    - `tls.key`: the bridge's long-lived TLS key (ECDSA P-256, which every TLS stack
-     supports). The bridge makes a fresh self-signed certificate from it on each start.
-   - `answers.key`: X25519; the browser encrypts what the user types to its public key.
+     supports).
+   - `tls.crt`: a self-signed certificate for `tls.key`, so that a bridge in a language whose
+     standard library cannot make certificates needs no extra tool. Econumo pins the key and
+     ignores the certificate's name and dates.
+   - `answers.key`: 32 random bytes, which is a valid X25519 private key (no X25519 support in
+     `openssl` needed); the browser encrypts what the user types to its public key.
    - `sealing/<key id>.key`: 32 random bytes; seals the connection kept on devices.
    - `clients/<client id>.secret`: 32 random bytes for one Econumo instance.
    - The access string holds the client id, that secret and the SHA-256 fingerprint of the
@@ -214,7 +218,7 @@ bridge author serves https with a key from a file and checks one header; nothing
 
 - Econumo talks to a bridge over https and accepts the connection only if the bridge's TLS
   key matches the fingerprint from the access string (the key is pinned, not the certificate,
-  so the bridge may reissue its certificate at any time). No certificate authority is
+  so the certificate may be made again at any time). No certificate authority is
   consulted.
 - Every request carries `Authorization: Bearer <client secret>` and
   `Econumo-Bridge-Version: 1`. Only the real bridge can read the secret, because only it can
@@ -252,7 +256,7 @@ Nothing about any user on disk, and it never writes to disk at all.
 | TLS key | key folder | new key, `bridge:add` again | the holder can pose as the bridge, if it can also stand in Econumo's network path |
 | Answer-encryption key | key folder | sign-ins in progress are retried | answers captured in transit can be read |
 | Client secrets, one per Econumo | key folder | new secret, `bridge:add` again | the holder can call the bridge as that Econumo (no credential follows) |
-| https certificate | made from `tls.key` on each start, not kept | nothing | nothing |
+| https certificate | key folder (`tls.crt`), made from `tls.key` | make it again from `tls.key` | nothing, it is public |
 | Runs in progress, with the decrypted credentials, cookies and bank tokens while a run is active; the user's pseudonym | memory only | a restart ends runs as `expired` | only by compromising the running bridge |
 
 The provider list and ZenPlugins bundles are part of the image, not stored data. Backing up a
@@ -410,9 +414,10 @@ bank knows. For SimpleFIN it is the access URL.
   transaction; one run per connection per device at a time (a Web Lock). It asks for
   persistent storage (`navigator.storage.persist`).
 - **Checkpoints**: whenever the connector saves state (a rotated token), the next poll answer
-  carries the new copy before the run goes on, and the browser stores it at once. A crash
-  between the bank rotating a token and the browser storing it can still lose the session;
-  the user then signs in again.
+  carries the new copy, and the browser stores it at once. Each poll names the generation the
+  device has stored; the run goes on only when that has caught up, so an answer lost on the
+  way does not lose the token. A crash between the bank rotating a token and the browser
+  storing it can still lose the session; the user then signs in again.
 - `generation` only orders copies on one device. A completed `connect` replaces whatever the
   device holds for that connection, whatever its generation.
 - A bridge without storage cannot tell an old copy from the current one, and a bank may
@@ -426,8 +431,8 @@ bank knows. For SimpleFIN it is the access URL.
   device) means signing in again; mappings, history and seen transactions stay on the server.
   Sign-out and Disconnect delete the device copy.
 
-Econumo remembers each service's public key and treats a change as "sign in again", logging
-a warning.
+Econumo remembers each bridge's answer-encryption key. A change ends the sign-ins in progress
+and logs a warning; saved connections are not affected.
 
 ### Threat model
 
@@ -564,7 +569,7 @@ and the checker. Because a connector sees credentials, the maintainer reviews it
 code before merging (a provider may name its own reviewer in CODEOWNERS for bank-specific
 changes). Merged is not enabled: each deployment chooses which providers its bridges offer,
 and the cloud offers a provider only after the maintainer switches it on. Contributions come
-under AGPL-3 (whether a DCO sign-off is required is the maintainer's call).
+under AGPL-3 with a DCO sign-off on every commit, checked in CI.
 
 Today's `econumo/bridge-example` stays for today's SimpleFIN-style bridges until v2; the new
 example bridge lives in the monorepo.
@@ -625,10 +630,11 @@ The first bridges:
 
 ### Build order
 
-1. Protocol spec (`docs/econumo-bridge-protocol.md`), example bridge and checker, skill.
+1. Protocol spec (`docs/econumo-bridge-protocol.md`), the monorepo with the shared library and
+   the key script, example bridge and checker, skill.
    Security review of the spec before anything else is built.
 2. Econumo v1.x: orchestration layer and HTTP client, the bridges table, `bridge:*`
-   commands, the key script, device store, sign-in
+   commands, device store, sign-in
    dialog, callback page, connections list and page, Inbox item. Today's SimpleFIN path
    untouched.
 3. SimpleFIN bridge.
@@ -644,7 +650,6 @@ The first bridges:
   one cloud address for many users, a bank can block the address for everyone, and its terms
   may forbid this. Which services the cloud offers is the maintainer's call, service by service.
 - **Who reviews connector updates** when a bank changes its API.
-- **Contribution terms** for `econumo-bridges` (DCO or not).
 - **Licensing**: bridges are AGPL-3 and may include GPL-3 ZenPlugins code; publishing their
   source (the public repository) meets the obligations. Econumo ships none of it.
 
