@@ -100,6 +100,11 @@ func (t *AccessToken) IsLive(now time.Time) bool {
 	return t.ExpiresAt == nil || t.ExpiresAt.After(now)
 }
 
+// TouchInterval throttles last-used persistence of tokens and grants so
+// single-writer SQLite stays off the hot path ("last active" is accurate to
+// ±5 minutes).
+const TouchInterval = 5 * time.Minute
+
 // NeedsTouch reports whether the last-used stamp is stale enough to persist —
 // the write-throttle that keeps single-writer SQLite off the hot path.
 func (t *AccessToken) NeedsTouch(now time.Time, interval time.Duration) bool {
@@ -126,4 +131,11 @@ func (t *AccessToken) IsDead(now time.Time, retention time.Duration) bool {
 		return true
 	}
 	return false
+}
+
+// OAuthTokenInfo is a live OAuth access token, as an introspection reads it.
+type OAuthTokenInfo struct {
+	TokenID, UserID, GrantID vo.Id
+	Scope                    TokenScope
+	LastUsedAt, ExpiresAt    time.Time
 }

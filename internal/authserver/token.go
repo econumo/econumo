@@ -3,6 +3,7 @@ package authserver
 import (
 	"context"
 	"crypto/subtle"
+	"errors"
 	"log/slog"
 	"slices"
 	"time"
@@ -486,6 +487,10 @@ func (s *Service) handleRotatedRefresh(ctx context.Context, hash string, clientI
 	// Kept while its app is unavailable, as refresh does for the app's own grants.
 	if g.ResourceClientID != nil {
 		app, err := s.repo.GetClient(ctx, *g.ResourceClientID)
+		if errors.Is(err, model.ErrStoredClientUnreadable) {
+			slog.WarnContext(ctx, "oauth refresh refused for an unreadable client", "grant_id", g.ID.String(), "err", err)
+			return errInvalidGrant
+		}
 		if isNotFound(err) {
 			return errInvalidGrant
 		}

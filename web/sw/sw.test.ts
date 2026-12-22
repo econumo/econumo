@@ -241,6 +241,7 @@ it.each([
   ['/api/doc', 'navigate'],
   ['/mcp', 'cors'],
   ['/oauth/token', 'cors'],
+  ['/oauth/introspect', 'cors'],
   ['/.well-known/oauth-authorization-server', 'navigate'],
   ['/health', 'cors'],
   ['/liltag-config.json', 'cors'],

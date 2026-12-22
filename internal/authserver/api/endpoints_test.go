@@ -46,6 +46,12 @@ func (c *stubCreds) IsLiveSession(ctx context.Context, _, _ vo.Id) (bool, error)
 	}
 	return !c.notSession, nil
 }
+func (c *stubCreds) LookupOAuthToken(context.Context, string) (model.OAuthTokenInfo, bool, error) {
+	return model.OAuthTokenInfo{}, false, nil
+}
+func (c *stubCreds) TouchOAuthToken(context.Context, model.OAuthTokenInfo) (bool, error) {
+	return true, nil
+}
 func (c *stubCreds) RevokeOAuthGrantTokens(context.Context, vo.Id) error { return nil }
 func (c *stubCreds) OAuthTokenGrant(context.Context, vo.Id, vo.Id) (vo.Id, bool, error) {
 	return vo.Id{}, false, nil

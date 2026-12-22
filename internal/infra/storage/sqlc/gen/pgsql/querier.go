@@ -915,6 +915,8 @@ type Querier interface {
 	// See the sqlite sibling.
 	TouchAccessToken(ctx context.Context, arg TouchAccessTokenParams) (int64, error)
 	TouchImportSource(ctx context.Context, arg TouchImportSourceParams) error
+	// See the sqlite sibling.
+	TouchOAuthGrant(ctx context.Context, arg TouchOAuthGrantParams) (int64, error)
 	TouchOpenImportSuggestion(ctx context.Context, arg TouchOpenImportSuggestionParams) (int64, error)
 	TouchUserLastActive(ctx context.Context, arg TouchUserLastActiveParams) error
 	UnmarkUserDeletion(ctx context.Context, id string) (int64, error)

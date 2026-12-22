@@ -1,9 +1,11 @@
 package authserver
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"slices"
 	"strings"
@@ -1003,6 +1005,11 @@ func TestToken_WrongResource(t *testing.T) {
 			}
 		})
 	}
+	t.Run("an unknown refresh token", func(t *testing.T) {
+		f := newMCPFixture(t)
+		_, err := f.refresh(f.assistant, "never-issued", notesOrigin+"/mcp")
+		wantOAuth(t, err, "invalid_grant")
+	})
 }
 
 // Clients connected before the upgrade send any of these.
@@ -1020,18 +1027,16 @@ func TestRefresh_MigratedGrant(t *testing.T) {
 	wantOAuth(t, err, "invalid_target")
 }
 
-// The app must be the one the user approved and usable, at the exchange and at
-// every refresh. Each change lands just before the user lock and is undone
-// with the refused transaction: the code or refresh token then works, so a
-// passing condition costs the user nothing.
-func TestToken_AppNotUsable(t *testing.T) {
+// appNotUsable are the ways an approved connection to the app stops being
+// usable while its grant and tokens stay as they are.
+func appNotUsable() map[string]func(t *testing.T, ctx context.Context, f mcpFixture) error {
 	manifest := func(change func(m *model.AppManifest)) func(t *testing.T, ctx context.Context, f mcpFixture) error {
 		return func(t *testing.T, ctx context.Context, f mcpFixture) error {
 			f.setManifest(t, ctx, change)
 			return nil
 		}
 	}
-	for name, change := range map[string]func(t *testing.T, ctx context.Context, f mcpFixture) error{
+	return map[string]func(t *testing.T, ctx context.Context, f mcpFixture) error{
 		"uninstalled": func(_ *testing.T, ctx context.Context, f mcpFixture) error {
 			return f.s.repo.SetInstallUninstalled(ctx, f.user, f.app, f.s.clock.Now())
 		},
@@ -1084,7 +1089,15 @@ func TestToken_AppNotUsable(t *testing.T) {
 			_, err := f.s.repo.DeleteClient(ctx, vo.MustParseId(f.assistant))
 			return err
 		},
-	} {
+	}
+}
+
+// The app must be the one the user approved and usable, at the exchange and at
+// every refresh. Each change lands just before the user lock and is undone
+// with the refused transaction: the code or refresh token then works, so a
+// passing condition costs the user nothing.
+func TestToken_AppNotUsable(t *testing.T) {
+	for name, change := range appNotUsable() {
 		t.Run(name, func(t *testing.T) {
 			f := newMCPFixture(t)
 			refused := func(call func() (model.TokenResponse, error)) model.TokenResponse {
@@ -1229,13 +1242,37 @@ func TestRefresh_SpentTokenWhileAppUnavailable(t *testing.T) {
 	}
 }
 
+// An unreadable app is unavailable like any other: a replay is refused, revokes
+// nothing and leaves a warning for the operator.
+func TestRefresh_SpentTokenWhileAppUnreadable(t *testing.T) {
+	f := newMCPFixture(t)
+	first, g := f.connectTo(t, f.assistant, checklistsAddress)
+	if _, err := f.refresh(f.assistant, first.RefreshToken, ""); err != nil {
+		t.Fatal(err)
+	}
+	f.s.clock.(*fixedClock).Advance(RefreshGrace + time.Second)
+	f.db.Exec(t, f.db.Rebind(`UPDATE oauth_apps SET manifest = '{not json' WHERE client_id = ?`), f.app.String())
+	var log bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	_, err := f.refresh(f.assistant, first.RefreshToken, "")
+	wantOAuth(t, err, "invalid_grant")
+	wantGrants(t, f, g)
+	if out := log.String(); !strings.Contains(out, "level=WARN") || !strings.Contains(out, g.ID.String()) {
+		t.Fatalf("log = %q", out)
+	}
+}
+
 func TestToken_ForAppLocks(t *testing.T) {
 	f := newMCPFixture(t)
 	code := f.code(t, f.assistant, checklistsAddress)
 	want := []string{"share " + f.assistant, "share " + f.app.String()}
 	slices.Sort(want)
+	want = append([]string{"user"}, want...)
 	var locks []string
 	f.s.repo = lockSpyRepo{Repository: f.s.repo, locks: &locks}
+	f.creds.onLock = func(context.Context) { locks = append(locks, "user") }
 	tr, err := f.exchange(f.assistant, code, checklistsAddress)
 	if err != nil || !slices.Equal(locks, want) {
 		t.Fatalf("exchange: %v %v, want %v", locks, err, want)

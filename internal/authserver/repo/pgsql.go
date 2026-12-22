@@ -90,6 +90,10 @@ func (pgsqlQuerier) RotateOAuthGrant(ctx context.Context, db backend.DBTX, p rot
 	return pgsqlgen.New(db).RotateOAuthGrant(ctx, pgsqlgen.RotateOAuthGrantParams(p))
 }
 
+func (pgsqlQuerier) TouchOAuthGrant(ctx context.Context, db backend.DBTX, p touchGrantParams) (int64, error) {
+	return pgsqlgen.New(db).TouchOAuthGrant(ctx, pgsqlgen.TouchOAuthGrantParams(p))
+}
+
 func (pgsqlQuerier) RevokeOAuthGrant(ctx context.Context, db backend.DBTX, p revokeGrantParams) (int64, error) {
 	return pgsqlgen.New(db).RevokeOAuthGrant(ctx, pgsqlgen.RevokeOAuthGrantParams(p))
 }

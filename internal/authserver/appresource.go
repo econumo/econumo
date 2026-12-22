@@ -154,8 +154,8 @@ func (s *Service) sameResource(stored, presented string) bool {
 
 // appStillReady refuses a code or grant for an app's own MCP server unless its
 // address still names that app and the app is usable under the approval of the
-// consent. Called under the user lock and share locks on both clients, with the
-// client read under them.
+// consent. A caller that writes holds the user lock and share locks on both
+// clients, and reads the client under them; an introspection holds none.
 func (s *Service) appStillReady(ctx context.Context, userID vo.Id, client *model.OAuthClient, resource string, appID, approvalID vo.Id) error {
 	t, re, err := s.resolveTarget(ctx, client, resource, string(model.TokenScopeAppMCP))
 	if err != nil {

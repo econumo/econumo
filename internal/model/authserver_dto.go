@@ -82,6 +82,19 @@ type TokenResponse struct {
 	Scope        string `json:"scope"`
 }
 
+// Introspection is the RFC 7662 answer about one token: everything but Active
+// is set only when it is true.
+type Introspection struct {
+	Active    bool   `json:"active"`
+	Scope     string `json:"scope,omitempty"`
+	TokenType string `json:"token_type,omitempty"`
+	ClientID  string `json:"client_id,omitempty"`
+	Subject   string `json:"sub,omitempty"`
+	Audience  string `json:"aud,omitempty"`
+	Issuer    string `json:"iss,omitempty"`
+	ExpiresAt int64  `json:"exp,omitempty"` // Unix seconds
+}
+
 type ConnectedAppResult struct {
 	ID           string `json:"id"`
 	ClientName   string `json:"clientName"`

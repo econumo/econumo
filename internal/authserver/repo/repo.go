@@ -34,6 +34,7 @@ type (
 	insertCodeParams       = sqlitegen.InsertOAuthCodeParams
 	insertGrantParams      = sqlitegen.InsertOAuthGrantParams
 	rotateGrantParams      = sqlitegen.RotateOAuthGrantParams
+	touchGrantParams       = sqlitegen.TouchOAuthGrantParams
 	revokeGrantParams      = sqlitegen.RevokeOAuthGrantParams
 	revokeUserGrantsParams = sqlitegen.RevokeUserOAuthGrantsParams
 	revokeOtherGrantsParam = sqlitegen.RevokeOtherOAuthGrantsParams
@@ -154,6 +155,7 @@ type querier interface {
 	GetOAuthGrantBySpentRefreshHash(ctx context.Context, db backend.DBTX, hash string) (grantRow, error)
 	InsertOAuthSpentRefreshHash(ctx context.Context, db backend.DBTX, p insertSpentParams) error
 	RotateOAuthGrant(ctx context.Context, db backend.DBTX, p rotateGrantParams) (int64, error)
+	TouchOAuthGrant(ctx context.Context, db backend.DBTX, p touchGrantParams) (int64, error)
 	RevokeOAuthGrant(ctx context.Context, db backend.DBTX, p revokeGrantParams) (int64, error)
 	RevokeUserOAuthGrants(ctx context.Context, db backend.DBTX, p revokeUserGrantsParams) (int64, error)
 	RevokeOtherOAuthGrants(ctx context.Context, db backend.DBTX, p revokeOtherGrantsParam) ([]string, error)
@@ -391,6 +393,10 @@ func (r *Repo) RotateGrant(ctx context.Context, id vo.Id, oldHash, newHash strin
 		RefreshTokenHash: newHash, RotatedAt: &now, LastUsedAt: now, ExpiresAt: expiresAt,
 		ID: id.String(), RefreshTokenHash_2: oldHash,
 	})
+}
+
+func (r *Repo) TouchGrant(ctx context.Context, id vo.Id, now time.Time) (int64, error) {
+	return r.q.TouchOAuthGrant(ctx, r.db(ctx), touchGrantParams{LastUsedAt: now, ID: id.String()})
 }
 
 func (r *Repo) RevokeGrant(ctx context.Context, id vo.Id, now time.Time) (int64, error) {

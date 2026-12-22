@@ -83,6 +83,10 @@ UPDATE oauth_grants
 SET prev_refresh_token_hash = refresh_token_hash, refresh_token_hash = $1, rotated_at = $2, last_used_at = $3, expires_at = $4
 WHERE id = $5 AND refresh_token_hash = $6 AND revoked_at IS NULL;
 
+-- name: TouchOAuthGrant :execrows
+-- See the sqlite sibling.
+UPDATE oauth_grants SET last_used_at = $1 WHERE id = $2 AND revoked_at IS NULL;
+
 -- name: RevokeOAuthGrant :execrows
 UPDATE oauth_grants SET revoked_at = $1 WHERE id = $2 AND revoked_at IS NULL;
 

@@ -14,7 +14,7 @@
 //	                            wrapped in the global chain plus the caller-
 //	                            supplied auth/timezone-fallback handler; nil
 //	                            Deps.MCP leaves it unmounted
-//	/oauth/{register,token,app-data-deletion}, /.well-known/oauth-*
+//	/oauth/{register,token,app-data-deletion,introspect}, /.well-known/oauth-*
 //	                  (*)    -> OAuth authorization server for MCP clients
 //	                            (Deps.OAuthServer; it answers 404 itself while
 //	                            ECONUMO_URL is unset); /oauth/authorize is an
@@ -219,6 +219,7 @@ func New(deps Deps) http.Handler {
 			"/oauth/register",
 			"/oauth/token",
 			"/oauth/app-data-deletion",
+			"/oauth/introspect",
 		} {
 			root.Handle(p, oauth)
 		}

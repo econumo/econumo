@@ -2355,6 +2355,24 @@ func (q *Queries) ShareLockOAuthClient(ctx context.Context, id string) (string, 
 	return id, err
 }
 
+const touchOAuthGrant = `-- name: TouchOAuthGrant :execrows
+UPDATE oauth_grants SET last_used_at = $1 WHERE id = $2 AND revoked_at IS NULL
+`
+
+type TouchOAuthGrantParams struct {
+	LastUsedAt time.Time
+	ID         string
+}
+
+// See the sqlite sibling.
+func (q *Queries) TouchOAuthGrant(ctx context.Context, arg TouchOAuthGrantParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, touchOAuthGrant, arg.LastUsedAt, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const updateGlobalOAuthClient = `-- name: UpdateGlobalOAuthClient :execrows
 UPDATE oauth_clients SET name = $1, redirect_uris = $2 WHERE id = $3 AND is_global = true
 `

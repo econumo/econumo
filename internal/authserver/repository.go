@@ -144,6 +144,8 @@ type Repository interface {
 	GetGrantBySpentRefreshHash(ctx context.Context, hash string) (*model.OAuthGrant, error)
 	InsertSpentRefreshHash(ctx context.Context, grantID vo.Id, hash string, now time.Time) error
 	RotateGrant(ctx context.Context, id vo.Id, oldHash, newHash string, now, expiresAt time.Time) (int64, error)
+	// TouchGrant records a use without prolonging the grant; 0 rows once it is revoked.
+	TouchGrant(ctx context.Context, id vo.Id, now time.Time) (int64, error)
 	RevokeGrant(ctx context.Context, id vo.Id, now time.Time) (int64, error)
 	RevokeUserGrants(ctx context.Context, userID vo.Id, now time.Time) (int64, error)
 	// RevokeOtherGrants revokes the user's unrevoked grants of the client for

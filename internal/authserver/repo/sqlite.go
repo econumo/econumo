@@ -84,6 +84,10 @@ func (sqliteQuerier) RotateOAuthGrant(ctx context.Context, db backend.DBTX, p ro
 	return sqlitegen.New(db).RotateOAuthGrant(ctx, p)
 }
 
+func (sqliteQuerier) TouchOAuthGrant(ctx context.Context, db backend.DBTX, p touchGrantParams) (int64, error) {
+	return sqlitegen.New(db).TouchOAuthGrant(ctx, p)
+}
+
 func (sqliteQuerier) RevokeOAuthGrant(ctx context.Context, db backend.DBTX, p revokeGrantParams) (int64, error) {
 	return sqlitegen.New(db).RevokeOAuthGrant(ctx, p)
 }

@@ -83,6 +83,11 @@ UPDATE oauth_grants
 SET prev_refresh_token_hash = refresh_token_hash, refresh_token_hash = ?, rotated_at = ?, last_used_at = ?, expires_at = ?
 WHERE id = ? AND refresh_token_hash = ? AND revoked_at IS NULL;
 
+-- name: TouchOAuthGrant :execrows
+-- Never moves expires_at: only a refresh prolongs a grant. No row means a
+-- revocation came first.
+UPDATE oauth_grants SET last_used_at = ? WHERE id = ? AND revoked_at IS NULL;
+
 -- name: RevokeOAuthGrant :execrows
 UPDATE oauth_grants SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL;
 

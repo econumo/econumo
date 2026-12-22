@@ -29,7 +29,12 @@ const (
 
 var ctx = context.Background()
 
-type fakeCreds struct{ issued int }
+type fakeCreds struct {
+	issued int
+	// live is what LookupOAuthToken knows, by raw token.
+	live      map[string]model.OAuthTokenInfo
+	lookupErr error
+}
 
 func (f *fakeCreds) LockForOAuth(context.Context, vo.Id) (int64, error)      { return 0, nil }
 func (f *fakeCreds) IsTokenLive(context.Context, vo.Id, vo.Id) (bool, error) { return true, nil }
@@ -42,6 +47,13 @@ func (f *fakeCreds) PurgeDeadOAuthTokens(context.Context, time.Time) (int64, err
 func (f *fakeCreds) IssueOAuthAccessToken(context.Context, vo.Id, vo.Id, string, model.TokenScope, int64, time.Duration) (string, bool, error) {
 	f.issued++
 	return fmt.Sprintf("eco_oat_%d", f.issued), true, nil
+}
+func (f *fakeCreds) LookupOAuthToken(_ context.Context, raw string) (model.OAuthTokenInfo, bool, error) {
+	info, ok := f.live[raw]
+	return info, ok, f.lookupErr
+}
+func (f *fakeCreds) TouchOAuthToken(context.Context, model.OAuthTokenInfo) (bool, error) {
+	return true, nil
 }
 func (f *fakeCreds) RevokeOAuthGrantTokens(context.Context, vo.Id) error { return nil }
 func (f *fakeCreds) OAuthTokenGrant(context.Context, vo.Id, vo.Id) (vo.Id, bool, error) {
@@ -95,6 +107,10 @@ func TestMetadata(t *testing.T) {
 		if rec.Code != 200 || m["issuer"] != testURL || m["token_endpoint"] != testURL+"/oauth/token" ||
 			m["authorization_endpoint"] != testURL+"/oauth/authorize" || m["registration_endpoint"] != testURL+"/oauth/register" {
 			t.Fatalf("%d %v", rec.Code, m)
+		}
+		if m["introspection_endpoint"] != testURL+"/oauth/introspect" ||
+			fmt.Sprint(m["introspection_endpoint_auth_methods_supported"]) != "[client_secret_post client_secret_basic]" {
+			t.Fatalf("introspection metadata: %v", m)
 		}
 		if got := fmt.Sprint(m["scopes_supported"]); got != "[mcp read]" {
 			t.Fatalf("authorization server scopes_supported = %s", got)
@@ -261,7 +277,7 @@ func TestMethodsAndDisabled(t *testing.T) {
 			t.Errorf("%s = %d", p, rec.Code)
 		}
 	}
-	for _, p := range []string{oauthhttp.RegisterPath, oauthhttp.TokenPath} {
+	for _, p := range []string{oauthhttp.RegisterPath, oauthhttp.TokenPath, oauthhttp.IntrospectPath} {
 		if rec := do(h, "POST", p, "application/json", strings.NewReader("{}")); rec.Code != 404 || !strings.Contains(rec.Body.String(), `"error":"invalid_request"`) {
 			t.Errorf("%s = %d %s", p, rec.Code, rec.Body)
 		}

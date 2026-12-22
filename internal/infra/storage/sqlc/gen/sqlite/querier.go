@@ -1051,6 +1051,9 @@ type Querier interface {
 	// be able to write a stale NULL back.
 	TouchAccessToken(ctx context.Context, arg TouchAccessTokenParams) (int64, error)
 	TouchImportSource(ctx context.Context, arg TouchImportSourceParams) error
+	// Never moves expires_at: only a refresh prolongs a grant. No row means a
+	// revocation came first.
+	TouchOAuthGrant(ctx context.Context, arg TouchOAuthGrantParams) (int64, error)
 	TouchOpenImportSuggestion(ctx context.Context, arg TouchOpenImportSuggestionParams) (int64, error)
 	// Blind and monotonic: the stamp only moves forward, and at most once a day.
 	TouchUserLastActive(ctx context.Context, arg TouchUserLastActiveParams) error

@@ -2351,6 +2351,25 @@ func (q *Queries) ShareLockOAuthClient(ctx context.Context, id string) (string, 
 	return id, err
 }
 
+const touchOAuthGrant = `-- name: TouchOAuthGrant :execrows
+UPDATE oauth_grants SET last_used_at = ? WHERE id = ? AND revoked_at IS NULL
+`
+
+type TouchOAuthGrantParams struct {
+	LastUsedAt time.Time
+	ID         string
+}
+
+// Never moves expires_at: only a refresh prolongs a grant. No row means a
+// revocation came first.
+func (q *Queries) TouchOAuthGrant(ctx context.Context, arg TouchOAuthGrantParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, touchOAuthGrant, arg.LastUsedAt, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const updateGlobalOAuthClient = `-- name: UpdateGlobalOAuthClient :execrows
 UPDATE oauth_clients SET name = ?, redirect_uris = ? WHERE id = ? AND is_global = true
 `
