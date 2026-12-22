@@ -79,6 +79,8 @@ type ConnectedAppResult struct {
 	LastUsedAt   string `json:"lastUsedAt"`
 	ClientID     string `json:"clientId"`
 	IsEmbeddable bool   `json:"isEmbeddable"`
+	// DeletesData: uninstalling asks the app to delete the user's data.
+	DeletesData bool `json:"deletesData"`
 }
 
 type RevokeConnectedAppRequest struct {

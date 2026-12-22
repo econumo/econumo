@@ -20257,6 +20257,10 @@ const docTemplate = `{
                 "createdAt": {
                     "type": "string"
                 },
+                "deletesData": {
+                    "description": "DeletesData: uninstalling asks the app to delete the user's data.",
+                    "type": "boolean"
+                },
                 "id": {
                     "type": "string"
                 },

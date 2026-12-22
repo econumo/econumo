@@ -436,3 +436,66 @@ func TestQueue_OAuthOffQueuesNothing(t *testing.T) {
 		t.Fatalf("%d rows while the OAuth server is on", len(rows))
 	}
 }
+
+// An install whose client the server can no longer decode must not block the
+// user's deletion: it asks that app for nothing and the others as usual.
+func TestQueue_UnreadableClientDoesNotStopTheWipe(t *testing.T) {
+	a := newAppsFixture(t)
+	notes := a.deletingNotes(t)
+	a.approve(t, notes)
+	a.connect(t, notes, notesOrigin)
+	a.f.serve(calendarOrigin, deletingCalendar(), appLogo)
+	calendar := a.installCalendar(t, a.user)
+	a.connect(t, calendar, calendarOrigin)
+	a.db.Exec(t, a.db.Rebind(`UPDATE oauth_apps SET manifest = '{not json' WHERE client_id = ?`), notes.String())
+
+	if err := a.s.tx.WithTx(ctx, func(ctx context.Context) error {
+		return a.s.QueueDataDeletionsForWipe(ctx, a.user)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rows := deletionRows(t, a)
+	if len(rows) != 1 || rows[0].clientID != calendar.String() {
+		t.Fatalf("%+v", rows)
+	}
+}
+
+type countingClientRepo struct {
+	Repository
+	reads *int
+}
+
+func (r countingClientRepo) GetClient(ctx context.Context, id vo.Id) (*model.OAuthClient, error) {
+	*r.reads++
+	return r.Repository.GetClient(ctx, id)
+}
+
+// With the OAuth server off a client that cannot be read must not fail the
+// wipe, so none is read at all; uninstalled and never-connected rows are not
+// read either.
+func TestQueue_ReadsOnlyConnectedInstalls(t *testing.T) {
+	a := newAppsFixture(t)
+	notes := a.deletingNotes(t)
+	a.approve(t, notes)
+	a.connect(t, notes, notesOrigin)
+	a.f.serve(calendarOrigin, deletingCalendar(), appLogo)
+	a.installCalendar(t, a.user)
+	reads := 0
+	a.s.repo = countingClientRepo{Repository: a.s.repo, reads: &reads}
+
+	a.s.issuer = ""
+	if err := a.s.QueueDataDeletionsForWipe(ctx, a.user); err != nil || reads != 0 {
+		t.Fatalf("OAuth off: %d client reads, %v", reads, err)
+	}
+	a.s.issuer = testURL
+	if err := a.s.QueueDataDeletionsForWipe(ctx, a.user); err != nil || reads != 1 {
+		t.Fatalf("%d client reads, want 1 (the connected app only), %v", reads, err)
+	}
+	a.s.repo = a.s.repo.(countingClientRepo).Repository
+	a.uninstall(t, notes)
+	a.s.repo = countingClientRepo{Repository: a.s.repo, reads: &reads}
+	reads = 0
+	if err := a.s.QueueDataDeletionsForWipe(ctx, a.user); err != nil || reads != 0 {
+		t.Fatalf("%d client reads after the uninstall, %v", reads, err)
+	}
+}

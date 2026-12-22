@@ -3,6 +3,7 @@ package authserver
 import (
 	"context"
 	"errors"
+	"log/slog"
 
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/errs"
@@ -38,16 +39,28 @@ func (s *Service) DeleteAppsOwnedBy(ctx context.Context, userID vo.Id) error {
 // the user's apps and install rows, which hold what it reads. Reads only, no
 // client lock: the wipe's lock order is left as it is.
 func (s *Service) QueueDataDeletionsForWipe(ctx context.Context, userID vo.Id) error {
+	if !s.Enabled() {
+		return nil
+	}
 	installs, err := s.repo.ListUserInstalls(ctx, userID)
 	if err != nil {
 		return err
 	}
 	for _, in := range installs {
+		if in.State == model.AppInstallUninstalled || in.ConnectedOrigin == "" {
+			continue
+		}
 		c, err := s.repo.GetClient(ctx, in.ClientID)
 		if err != nil {
 			// An operator's app:delete committed after the listing: it asks
 			// the app for nothing, and the wipe must not fail on it.
 			if _, ok := errs.AsNotFound(err); ok {
+				continue
+			}
+			// A client the server cannot decode has no deletion URL to ask,
+			// and failing would block the user's deletion for good.
+			if errors.Is(err, model.ErrStoredClientUnreadable) {
+				slog.WarnContext(ctx, "app data deletion skipped for an unreadable client", "client_id", in.ClientID.String())
 				continue
 			}
 			return err

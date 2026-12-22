@@ -179,7 +179,7 @@ function ServerConnectedAppsPage() {
           }
           setConfirmUninstall(null)
         }}
-        question={uninstallQuestion(t, confirmUninstall?.clientName ?? '', appList?.find((a) => a.id === confirmUninstall?.clientId)?.deletesData === true)}
+        question={uninstallQuestion(t, confirmUninstall?.clientName ?? '', confirmUninstall?.grants.some((g) => g.deletesData) === true)}
         title={t('apps.app.uninstall')}
         confirmLabel={t('apps.app.uninstall')}
         cancelLabel={t('common.button.cancel.label')}
