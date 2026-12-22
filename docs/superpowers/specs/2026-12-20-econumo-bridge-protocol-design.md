@@ -319,7 +319,8 @@ relays it unread. The construction is fixed in the spec and reviewed.
 - A run id is random, bound to the service, connection, user and instance that started it,
   and answered only to that instance.
 - Econumo keeps its own record of every live run (run id, bridge, user, connection) and
-  checks it on every poll, answer and cancel from the browser; a browser names a run, never a
+  checks it on every poll, answer and cancel from the browser; the record lives in memory
+  only, because with the client secret a run id would open a live run; a browser names a run, never a
   user or a service. A result is imported only if the connection still exists and belongs to
   that user, with today's ordering checks of a sync (the credential check and pending fetch
   number) kept.
@@ -344,10 +345,12 @@ length-capped (no HTML), in the requested language when the service has it.
   what the user typed (the bridge never echoes values back).
 - **URL**: https only, opened in a new tab, never inside Econumo's window; the button names
   the site's host. Two uses:
-  - a sign-in that returns: the site redirects to Econumo's callback page
+  - a sign-in that returns (`returns: true`): the site redirects to Econumo's callback page
     (`/import/bridge-callback` on the instance's public URL). The bridge asks for the result
     in the URL fragment where the site supports it, so it never reaches a server; otherwise in
-    the query, which Econumo's server never logs (request logs carry no query strings). The
+    the query, which Econumo's server receives but never logs or stores (request logs carry no
+    query strings); this one-time code, useless without the bridge's PKCE value where the bank
+    supports PKCE, is the only exception to "never holds a readable credential". The
     page is static: it hands the callback address to the dialog that opened the tab (checked
     by origin and window), clears it from the address bar, and sends nothing to analytics.
     The dialog encrypts it like any answer. The bridge owns `state` (single use, bound to the
