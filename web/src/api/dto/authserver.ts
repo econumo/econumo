@@ -28,6 +28,9 @@ export interface AuthorizationRequestResultDto {
   // Econumo itself.
   appName: string
   appId: string
+  // Where an app the user installed by address comes from; "" for an official one.
+  // An older server's answer lacks the field.
+  appHost?: string
   appPermissions: AppPermission[]
   appApproval: string
   // false: the user must open the app in Econumo first.

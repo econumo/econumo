@@ -43,7 +43,7 @@ const secondaryButton = 'h-11 w-full'
 // Everything the user decides on: an answer that changes any of it under the
 // cursor disarms Allow until it could be read.
 function consentIdentity(r: AuthorizationRequestResultDto, language: string): string {
-  const app = r.appId ? [r.appId, r.appName, r.appApproval, orderedPermissions(r.appPermissions)] : []
+  const app = r.appId ? [r.appId, r.appName, r.appHost, r.appApproval, orderedPermissions(r.appPermissions)] : []
   return JSON.stringify([r.clientName, r.isGlobal, r.isLoopback, r.redirectHost, r.scope, language, ...app])
 }
 
@@ -80,6 +80,15 @@ function SignedInAs({ email }: { email: string | undefined }) {
       </Link>
     </div>
   )
+}
+
+// An app installed by address chose its own name, which may be an official app's.
+function AppSource({ host }: { host: string | undefined }) {
+  const { t } = useTranslation()
+  if (!host) {
+    return null
+  }
+  return <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{t('apps.approval.from', { host })}</p>
 }
 
 function unverifiedKey(forApp: boolean, isLoopback: boolean): string {
@@ -203,7 +212,10 @@ export function ConsentPage() {
   if (forApp && !result.appReady) {
     return (
       <Shell>
-        <h1 className="text-lg font-semibold [overflow-wrap:anywhere]">{t('authserver.consent.titleApp', { app: result.appName })}</h1>
+        <div className="flex flex-col gap-1">
+          <h1 className="text-lg font-semibold [overflow-wrap:anywhere]">{t('authserver.consent.titleApp', { app: result.appName })}</h1>
+          <AppSource host={result.appHost} />
+        </div>
         <p className="text-sm text-muted-foreground">{t('authserver.consent.appNotReady', { app: result.appName })}</p>
         <Button asChild className={primaryButton}>
           <Link to={RouterPage.APP(result.appId)}>
@@ -248,6 +260,7 @@ export function ConsentPage() {
         <h1 className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
           {forApp ? t('authserver.consent.titleApp', { app: result.appName }) : t('authserver.consent.title')}
         </h1>
+        <AppSource host={result.appHost} />
         <div className="flex flex-wrap items-center gap-2">
           <p className="min-w-0 text-xl font-bold [overflow-wrap:anywhere]">{result.clientName}</p>
           {result.isGlobal && <Badge variant="secondary">{t('authserver.consent.official')}</Badge>}

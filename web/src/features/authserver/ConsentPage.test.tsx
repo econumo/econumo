@@ -28,7 +28,7 @@ const SEARCH =
 const CALLBACK = 'https://claude.ai/api/mcp/auth_callback?code=c&state=s'
 
 // What the server answers for Econumo's own /mcp.
-const econumoItself = { appName: '', appId: '', appPermissions: [], appApproval: '', appReady: true }
+const econumoItself = { appName: '', appId: '', appHost: '', appPermissions: [], appApproval: '', appReady: true }
 
 const claude = { clientName: 'Claude', redirectHost: 'claude.ai', isLoopback: false, isGlobal: false, scope: 'mcp' as const, errorRedirectUrl: '', ...econumoItself }
 
@@ -300,6 +300,40 @@ describe('an assistant for one app', () => {
     renderPage()
     await screen.findByText('Claude')
     expect(screen.queryByText(/chose this name itself|registered by the app itself/i)).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['ready to approve', checklists],
+    ['not ready yet', notReady],
+  ])('says under the title where an app installed by address comes from (%s)', async (_name, answer) => {
+    vi.mocked(getAuthorizationRequest).mockResolvedValue({ ...answer, appHost: 'notes.example.test' })
+    renderPage()
+    const title = await screen.findByRole('heading', { name: 'Connect an assistant to Checklists' })
+    expect(title.nextElementSibling).toHaveTextContent(/^From notes\.example\.test$/)
+  })
+
+  it.each([['an official app', ''], ['an older server', undefined]])('names no address for %s', async (_name, appHost) => {
+    vi.mocked(getAuthorizationRequest).mockResolvedValue({ ...checklists, appHost })
+    renderPage()
+    await screen.findByRole('heading', { name: 'Connect an assistant to Checklists' })
+    expect(screen.queryByText(/^From/)).not.toBeInTheDocument()
+  })
+
+  it('an app that turns out to come from an address must be read again', async () => {
+    let answer!: (r: AuthorizationRequestResultDto) => void
+    vi.mocked(getAuthorizationRequest)
+      .mockResolvedValueOnce(checklists)
+      .mockReturnValueOnce(new Promise((resolve) => { answer = resolve }))
+    vi.mocked(approveAuthorization).mockRejectedValueOnce(httpError(400, 'refused')).mockResolvedValue({ redirectUrl: CALLBACK })
+    renderPage()
+    await clickAllow()
+    await waitFor(() => expect(getAuthorizationRequest).toHaveBeenCalledTimes(2))
+    // Only the host differs, so only it can disarm the button.
+    await act(async () => answer({ ...checklists, appHost: 'notes.example.test' }))
+    expect(await screen.findByText('From notes.example.test')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /allow/i })).toBeDisabled()
+    await clickAllow()
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(CALLBACK))
   })
 
   it('approves with the approval the page showed', async () => {
