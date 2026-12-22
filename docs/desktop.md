@@ -705,8 +705,11 @@ reach from Terminal; on Windows paste the path into Explorer's address bar.
 Releases do not attach the desktop downloads yet: Publish Release does not start the desktop
 workflows. The machinery is ready for when they should. Run `desktop-mac.yml` or
 `desktop-windows.yml` from `main` with `release_tag` set to a published release; the run
-checks that the tag's commit is on `main` or a protected `release/*` branch, builds the direct
-download of that commit and attaches it:
+checks that the tag's commit is on `main`, or on a `release/*` branch whose rules block deletion
+and force-pushes, builds the direct download of that commit and attaches it. The branch part
+needs a repository ruleset on `refs/heads/release/*` with the `deletion` and `non_fast_forward`
+rules; without it, a hotfix tag that is not on `main` is refused. The Store builds of a
+published release make the same check. The assets:
 
 - `Econumo-<tag>.dmg`: signed with the Developer ID, notarized and stapled, analytics on.
 - `Econumo-Setup-<tag>.exe`: attached only after the installer smoke passes. It is unsigned
