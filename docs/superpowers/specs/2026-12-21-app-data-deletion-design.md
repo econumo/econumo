@@ -64,9 +64,12 @@ token=…&client_id=<clientId from the body>
 Rules for the app:
 
 - Confirm only at an issuer it already signed a user in at (an app serving one Econumo: its
-  configured issuer, compared exactly). Never at an issuer it has never seen: that would let
-  anyone make the app's server post to an address of their choice. No redirects, an HTTPS
-  issuer (plain `http://` only on loopback), a short timeout.
+  configured issuer, compared exactly; a multi-tenant app: a list of issuers kept apart from
+  its user rows, so deleting an issuer's last user does not make the next retry unknown).
+  Never at an issuer it has never seen: that would let anyone make the app's server post to
+  an address of their choice. No redirects, an HTTPS issuer (plain `http://` only on
+  loopback), a short timeout, and a multi-tenant app connects through a guard that refuses
+  private addresses at connection time (DNS can change after the sign-in).
 - 200 `{"id": "…", "user_id": "…", "origin": "https://checklists.example.com",
   "reason": "uninstalled" | "user_deleted", "requested_at": "2026-12-21T10:00:00Z"}`.
   The app checks `origin` equals its own origin exactly; anything else is refused. This is
@@ -81,9 +84,10 @@ Rules for the app:
 
 ### What the app does
 
-1. Confirm. Then, in one transaction that locks the user's row: if the user signed in to the
-   app after `requested_at` (they installed it again), delete nothing; otherwise delete the
-   user's sessions, stored tokens, profile copy and what they own. What the user owns is the
+1. Confirm. Then, in one transaction, delete the user's sessions, stored tokens, profile copy
+   and what they own. Econumo signs the user in to the app again only after the request is
+   finished (see Reinstall), so everything the app holds for the user at that moment is
+   older than the uninstall. What the user owns is the
    app's call; data others share follows the app's rules (the checklist app deletes lists
    the user owns, members included, and removes the user from lists they only joined).
    Background work for the user stops or finds the user gone.
@@ -98,15 +102,18 @@ Rules for the app:
 ### Who gets a request
 
 An app has **connected** a user once it exchanged a code for them: only then does it know who
-they are. A new column `oauth_app_installs.connected_at`, set on the first successful
-authorization-code exchange of an app grant and never cleared by revocation, approval loss
-or `consent_required`. The migration backfills it from existing app grants
-(`oauth_grants.approval_id` set) of the same user and client.
+they are. A new column `oauth_app_installs.connected_origin`, set to the approved origin by
+every successful authorization-code exchange of an app grant (in the exchange's
+transaction) and never cleared by revocation, approval loss or `consent_required`. A request
+goes out only while it equals the app's current origin: an official app moved to a new
+address, which the user never opened there, learns nothing about them (the old address gets
+nothing either: Econumo does not keep its manifest; documented as an operator's migration
+duty). The migration backfills it with `approved_origin` for approved rows whose user has an
+app grant (`oauth_grants.approval_id` set) of that client.
 
 | Event | Request |
 |---|---|
 | The user uninstalls an app with a connected install row, and the row was not already `uninstalled` | yes, `reason: uninstalled` |
-| The same app at the same origin is still installed for the user through another client | no (the data is still in use) |
 | An app the user never connected (an official app installed by the operator and never opened, a row from the upgrade, an install never approved) | no: the app never learned who the user is |
 | The user's account is wiped (`user:delete`, timed deletion, desktop deletion) | yes, `reason: user_deleted`, for every connected install row that is not `uninstalled`, apps the user owns included |
 | Deletion mark (cancelable), revoke under Connected apps, `app:disconnect`, reclaim, deactivate, a permission change, an approval lost | no: the user can come back to their data |
@@ -145,17 +152,19 @@ user-row cascade remove the rows it reads. A row is deleted when delivered or gi
 
 A dispatcher in `authserver`, started like the manifest poller, ticks every 30 seconds:
 
-1. Always (also while apps or the OAuth server are off): delete rows older than 30 days, and
-   rows whose `issuer` is no longer the server's issuer, each with a warning log.
+1. Always (also while apps or the OAuth server are off): delete rows older than 30 days with
+   a warning log; while the OAuth server is on, also rows whose `issuer` is no longer its
+   issuer (while it is off there is no issuer to compare, so nothing else goes).
 2. Only while the OAuth server and `ECONUMO_APPS` are on: up to 10 rows a tick, one at a time.
    Claim one due row (`next_attempt_at <= now AND claimed_until <= now`) by writing a new
    `token_hash`, `confirmed = 0`, `attempts + 1` and `claimed_until = now + 2 min` in one
    conditional update. The token hash is the lease: every later write is conditioned on it,
    so a stale worker can neither rotate a newer attempt's token nor finish or reschedule it.
 3. POST with a 30-second limit, no redirects, the answer read up to 64 KB and discarded.
-   The client: the `safefetch` guard unless the client still exists and is an official app
-   now (decided at send time, so an operator's deletion or a user app made official is
-   honoured); the scheme policy of the manifest fetch, `ECONUMO_APPS_ALLOW_HTTP` included
+   The client: the `safefetch` guard unless the client still exists, is an official app now
+   and its current origin equals the row's (decided at send time, so an operator's deletion,
+   an address change or a user app made official never trusts an address the operator did
+   not register); the scheme policy of the manifest fetch, `ECONUMO_APPS_ALLOW_HTTP` included
    (the app's tokens already travel the same way under that setting).
 4. 2xx and `confirmed = 1`: delete the row. Otherwise: `token_hash = ''`,
    `claimed_until = now`, `next_attempt_at` from the schedule 1 min, 5 min, 30 min, 2 h,
@@ -173,12 +182,17 @@ installing by address off, the client deleted).
 
 ### Reinstall
 
-Installing an app again deletes the user's open requests for the same origin, in the install's
-transaction: in `Repo.Reinstall` (every path that puts an official app back, approval by
-address included) and in the insert of a new user app. The user came back before the app was
-reached, so the app keeps the data rather than delete what the user is about to use. A request
-confirmed in flight at that moment is covered by the app's rule: a sign-in after
-`requested_at` deletes nothing.
+A request is never cancelled. While the user has an open request for an origin,
+`issue-app-code` for any app at that origin refuses with the coded
+`authserver.app_data_deletion_pending` ("This app is still deleting your earlier data. Try
+again in a few minutes."), and the shell shows that text where the frame would be. So a
+deletion always finishes before the app can sign the user in again, and the app never has to
+tell old data from new. Installing and approving again stay allowed. The dispatcher is woken
+right after an uninstall commits, so a reachable app is done within seconds; an app that
+cannot be reached cannot be used anyway, and the block ends when the request is given up.
+A sign-in that completed before the uninstall but writes the app's user row after the
+deletion leaves only a profile copy with revoked tokens; the app drops such a user when its
+refresh answers `invalid_grant` (already the rule for a revoked app).
 
 ### User interface
 
