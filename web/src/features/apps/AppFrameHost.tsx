@@ -922,7 +922,9 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
         latest.current.onRefusal(refusal as PageRefusal)
         return
       }
-      setDeletionPending(refusal === 'data_deletion_pending' ? latest.current.attempts.frame?.key ?? null : null)
+      if (refusal === 'data_deletion_pending') {
+        setDeletionPending(latest.current.attempts.frame?.key ?? null)
+      }
       latest.current.attempts.show('refused')
     },
     onTimeout: () => {

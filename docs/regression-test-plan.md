@@ -5350,7 +5350,8 @@ User C sees none of it.
       the row "Automatic deletion after inactivity" reading "12 months" for an account that never
       chose; below it the box "What will be deleted" (what goes, that people you share with
       lose access, that they keep their own data, "Apps you connected are asked to delete the
-      data they keep about you."; nothing about signing in) and the password.
+      data they keep about you." only where apps are on (absent with ECONUMO_APPS off and in
+      the desktop app); nothing about signing in) and the password.
       The row's dialog is titled "Automatic deletion after inactivity", says "We'll email you
       before deleting your inactive account. Signing in before deletion keeps your data. Your
       account is also kept while someone you share with keeps using Econumo." and
@@ -6225,10 +6226,10 @@ the `/oauth/token` exchange. The app UI is checked in 12d.
       server; after the next attempt (1 minute after the first failure, then 5, 30 minutes…)
       Try again opens the app, which signs in as a new user.
 - [ ] App data deletion, who is asked: an official app installed with `app:install` and never
-      opened, an app without `dataDeletion`, and an app whose access was only revoked (Connected
-      `revoke-connected-app` on its grant, `app:disconnect`, `user:change-password`, a permission switched off) get no
-      request; neither does an app removed by `app:delete`. Uninstalling an app already
-      uninstalled sends nothing more.
+      opened, an app without `dataDeletion`, and an app whose access was only taken away but
+      that stays installed (revoked under Connected apps, `app:disconnect`,
+      `user:change-password`, a permission switched off) get no request; neither does an app
+      removed by `app:delete`. Uninstalling an app already uninstalled sends nothing more.
 - [ ] App data deletion on account deletion: a user who opened two apps with `dataDeletion` (an
       official one and one installed by address) and uninstalled neither is marked
       (`user:mark-deleted`): no request is sent. After `user:delete` both apps get a request

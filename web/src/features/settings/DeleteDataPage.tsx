@@ -11,7 +11,7 @@ import { useOnline } from '@/hooks/useOnline'
 import { apiErrorMessage, apiFieldErrors } from '@/lib/apiError'
 import { downloadBlob, localDateStamp } from '@/lib/download'
 import { METRICS, trackEvent } from '@/lib/metrics'
-import { isDesktop } from '@/lib/config'
+import { appsAvailable, isDesktop } from '@/lib/config'
 import { pluralPick } from '@/lib/plural'
 import { isNotEmpty, isValidRecoveryCode } from '@/lib/validation'
 import {
@@ -413,7 +413,7 @@ export function DeleteDataPage() {
             <p>{t('user.delete_data.explain.what')}</p>
             <p>{t('user.delete_data.explain.shared_access')}</p>
             <p>{t('user.delete_data.explain.shared_kept')}</p>
-            <p>{t('user.delete_data.explain.apps')}</p>
+            {appsAvailable() ? <p>{t('user.delete_data.explain.apps')}</p> : null}
             {hasConnections ? (
               <p>
                 {t('user.delete_data.sharing.information')}{' '}

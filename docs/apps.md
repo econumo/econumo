@@ -875,8 +875,8 @@ its current origin, so it knows who they are. Econumo asks for deletion when:
 - the user uninstalls the app (Settings > Apps, or Connected apps), unless it was already
   uninstalled;
 - the user's account is wiped: a deletion scheduled by the user or for inactivity, once its
-  waiting period has passed, or the operator's `user:delete`. Every connected app the user had not uninstalled is asked,
-  apps the user installed by address included.
+  waiting period has passed, or the operator's `user:delete`. Every connected app the user
+  had not uninstalled is asked, apps the user installed by address included.
 
 Nothing is sent:
 
@@ -1229,9 +1229,10 @@ the limit are counted together, one entry per minute.
 
 Nothing else is kept: no request bodies, amounts, names or other text from the user's data,
 and no addresses or query strings. Calls to `set-app-launcher`, the token exchange and data
-deletion requests and their confirmations are not recorded. Sends and clears are recorded as "Notification: sent" and "Notification: removed",
-never with the notification's id, text or path. AI calls are recorded as "AI: asked" and
-"AI: decided", never with the prompt, the questions or the answer.
+deletion requests and their confirmations are not recorded. Sends and clears are recorded as
+"Notification: sent" and "Notification: removed", never with the notification's id, text or
+path. AI calls are recorded as "AI: asked" and "AI: decided", never with the prompt, the
+questions or the answer.
 
 Users see the log under Settings > Profile > Security > Activity, filtered by app if they like. The same log lists the requests of the user's API
 tokens, each named by its label. Changes
