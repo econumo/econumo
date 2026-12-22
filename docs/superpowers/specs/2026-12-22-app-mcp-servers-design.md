@@ -139,6 +139,10 @@ deleting. It cannot use Econumo itself, but it sees what the app shows, includin
 from Econumo:" followed by the permissions the user granted the app. Today's text promising all
 Econumo data is not shown.
 
+The permissions listed are the state when the page was shown. The user may turn an optional one on
+later in the app's settings: that keeps the approval, so assistants stay connected, and an assistant
+always sees what the app shows at that moment.
+
 `get-authorization-request` gains `appName`, `appId`, `appPermissions` and `appApproval` ("" or empty
 for Econumo itself). `approve-authorization` sends `appApproval` back. The approval transaction takes
 the user lock, then the client locks, resolves the app again and refuses when the approval is no
