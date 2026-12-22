@@ -15,7 +15,7 @@
 - Three repositories, one PR each: `econumo/econumo` (Tasks 1-2), `econumo/econumo-bridges` (Tasks 3-9, new, public, AGPL-3), `econumo/skills` (Task 10, MIT).
 - **Gate:** Tasks 3-10 start only after the security review of the spec (Task 2) has no open finding.
 - Econumo stays MIT: nothing from `econumo-bridges` is copied into it. The vectors are written in `econumo` and copied from there.
-- A bridge never writes to disk. It logs no request or answer body, header, step text, field value, sealed connection or connector error text.
+- A bridge never writes to disk. It logs no request or answer body, header, URL, run or checkpoint id, step text, field value, sealed connection or connector error text.
 - TLS 1.3 only. Plain http only on a loopback address. Redirects are never followed.
 - Nothing that could make a bank send a code is retried automatically.
 - The Go module `github.com/econumo/econumo-bridges` has no third-party dependency in step 1.
@@ -31,29 +31,30 @@ The spec (Task 1) states these; every later task uses them.
 
 **Key folder:** `tls.key` (PEM PKCS#8, P-256), `tls.crt` (PEM), `answers.key`, `sealing/<key id>.key`, `clients/<client id>.secret`. The last three hold 32 random bytes as one line of unpadded base64url. Ids match `[a-z0-9-]{1,32}`. Sealing key ids are a counter, `k0001`, `k0002`...; the greatest in byte order seals, all of them open. Changes to the folder take effect when the bridge restarts.
 
-**Binding encoding:** each string as a 2-byte big-endian length followed by its UTF-8 bytes, concatenated; integers as decimal strings without sign or leading zeros. Every id on the wire matches `[A-Za-z0-9._-]{1,128}`, every integer is below 2^53, and both are checked before encoding.
+**Binding encoding:** each string as a 2-byte big-endian length followed by its UTF-8 bytes, concatenated; integers as decimal strings without sign or leading zeros. Every id on the wire matches `[A-Za-z0-9._-]{1,128}`, every integer is below 2^53, and both are checked before encoding; `Binding` panics on a longer part, which no checked input can reach.
 
 **Answer encryption:** HPKE base mode, DHKEM(X25519, HKDF-SHA256) / HKDF-SHA256 / AES-256-GCM. `info` = binding encoding of `econumo-bridge/1 answer`, answer key id, service, connection id, run id, step id. AAD is empty. The key id is the first 8 bytes of SHA-256 of the public key, in lowercase hex. Wire form: `<key id>.<base64url(enc || ciphertext)>`. The plaintext is JSON, `{"fields":{"<id>":"<value>"}}` or `{"callback_url":"..."}`, padded with trailing spaces to a multiple of 256 bytes, so its length shows only which 256-byte step it falls in. The spec states that remainder.
 
 **Sealed connection** (opaque to Econumo; the reference construction): `v1.<key id>.<base64url(salt || ciphertext)>`. The salt is 32 random bytes; HKDF-SHA256(sealing key, salt, `econumo-bridge/1 seal`) gives 44 bytes: an AES-256-GCM key and a 12-byte nonce. AAD = binding encoding of `v1`, key id, instance id, user, service, connection id, revocation, generation.
 
-**Requests:** `GET /v1/info`, `POST /v1/runs`, `GET /v1/runs/<id>?stored=<checkpoint>`, `POST /v1/runs/<id>/answer`, `POST /v1/runs/<id>/cancel`, all with `Authorization: Bearer <client secret>` and `Econumo-Bridge-Version: 1`.
+**Requests:** `GET /v1/info`, `POST /v1/runs`, `GET /v1/runs/<id>` (with the header `Econumo-Bridge-Stored: <checkpoint>` once the device stored one), `POST /v1/runs/<id>/answer`, `POST /v1/runs/<id>/cancel`, all with `Authorization: Bearer <client secret>` and `Econumo-Bridge-Version: 1`.
 
 - A start body is the design's example plus `"capabilities": []`, `"revocation": 0` and `"callback_url"` (the instance's `https://.../import/bridge-callback`, or `null` without a public URL). `connection` is `null` or `{"sealed","generation"}`. A `connect` with `interactive: false` is a 400.
 - A run answer is `{"id","state","step"?,"connection"?,"result"?,"error"?}`. `connection` is `{"sealed","generation","checkpoint"}`; the checkpoint id is random and belongs to this run.
-- **Checkpoints.** When a connector saves state, every poll repeats the new `connection` until a poll names its id in `stored`. Only that id releases the run: an unknown, older or other run's id changes nothing. Meanwhile the state stays `running`. During a `connect` the browser keeps checkpoints as a staged copy, which replaces the device's connection when the run completes and is dropped when it fails. The `connection` in a `completed` answer needs no acknowledgement; the answer stays readable for 5 minutes.
+- **Checkpoints.** When a connector saves state, every poll repeats the new `connection` until a poll names its id in `Econumo-Bridge-Stored`. Only that id releases the run: an unknown, older or other run's id changes nothing. Meanwhile the state stays `running`. A `connect` that started with `connection: null` keeps its checkpoints as a staged copy, which replaces the device's connection when the run completes and is dropped when it fails. A `fetch`, and a `connect` that renews a saved connection, write each checkpoint straight to the device's connection, because the bank may already have cancelled the token in the old copy. The `connection` in a `completed` answer needs no acknowledgement; the answer stays readable for 5 minutes.
 - **Generations.** A first connect starts from 0. Each checkpoint and each reseal with a newer key adds exactly 1; a `completed` answer repeats the latest copy, or a resealed one. A completed `connect` or `fetch` always has a `connection`; a first `connect` that never saved state fails with `bridge_error`.
 - **One terminal transition.** Completion, failure, cancel and expiry race for it once; the first wins, cancels the run's context, releases every waiter and drops later saves, answers and results.
 - Runs are per device: a new run does not touch another run of the same connection. One run per connection on a device is the browser's lock.
-- **Answers.** A submission is the step id plus its exact `answer` text or `action`. Its acceptance is recorded before the connector wakes. The same submission again gets the same 200 until the run is forgotten; any other one gets 409, also after the run ended; 404 only once it is forgotten. The bridge remembers a SHA-256 of the binding encoding of step, action and `answer`, not the text. Before accepting, it checks the submission against the open step: an offered `resend`, or an answer with exactly the step's field ids and values that fit their type, or a `callback_url` for a step that returns; nothing for a waiting step. A misfit is 400 and leaves the step open. A client that retries MUST resend the stored bytes, not encrypt again.
-- **URL steps.** `"url": {"href","returns"}`. With `returns: true` the answer is a `callback_url`: from the callback page, or pasted by the user when the start had `callback_url: null`. With `returns: false` it is a plain link beside fields. The connector checks the address's scheme, host and path against the one it asked for, refuses repeated parameters, and checks `state` (single use, bound to run and step), PKCE and issuer where the bank has them. A failed check is a new step with `error` and new `state` and PKCE values.
+- **Answers.** A submission is the step id plus its exact `answer` text or `action`. Its acceptance is recorded before the connector wakes. The same submission again gets the same 200 until the run is forgotten; any other one gets 409, also after the run ended; 404 only once it is forgotten. The bridge remembers a SHA-256 of the binding encoding of step, action and SHA-256 of `answer` (in hex), not the text. Before accepting, it checks the submission against the open step: an offered `resend`, or an answer with exactly the step's field ids and values that fit their type, or a `callback_url` for a step that returns; nothing for a waiting step. A misfit is 400 and leaves the step open. A client that retries MUST resend the stored bytes, not encrypt again.
+- **URL steps.** `"url": {"href","returns"}`. With `returns: true` the answer is a `callback_url`: from the callback page, or pasted by the user when the start had `callback_url: null`. With `returns: false` it is a plain link beside fields. The connector checks the address's scheme, host and path against the one it asked for, refuses repeated parameters, and checks `state` (single use, bound to run and step), PKCE and issuer where the bank has them. A failed check is a new step with `error` and new `state` and PKCE values. `core/callback` does all of this, so a connector does not write it itself.
 - **Expiry.** A step's `expires_at` passes: the run fails with `expired`, and a late answer gets 409. Polling does not extend a step; it does extend inactivity. Deadlines are compared with the clock when an answer, a checkpoint or a result arrives, not only by a timer. A run accepts at most 20 submissions and lives at most 60 minutes; then it fails with `expired`.
-- **Duties of Econumo**, in the spec and built in step 2: a 404 for a run it recorded as live means `expired`; raising a revocation number cancels the connection's live runs, and their later answers and results are dropped, with the number checked again before an import commits; live run and checkpoint ids stay in memory, never in the database, logs or audit log (with the client secret they would open a live run); the browser names a checkpoint as `stored` only after its IndexedDB transaction committed, and cancels the run when it cannot store it; each device run holds an ownership token, checked in the same transaction as every write and cleared by Disconnect, sign-out and a new connect, so a late answer cannot bring a connection back; the callback page is served with `Referrer-Policy: no-referrer` and `Cache-Control: no-store`.
+- **Duties of Econumo**, in the spec and built in step 2: a 404 for a run it recorded as live means `expired`; raising a revocation number cancels the connection's live runs, and their later answers and results are dropped, with the number checked again before an import commits; live run and checkpoint ids stay in memory, never in the database, logs or audit log (with the client secret they would open a live run); the browser names a checkpoint as stored only after its IndexedDB transaction committed, and cancels the run when it cannot store it; each device run holds an ownership token, checked in the same transaction as every write and cleared by Disconnect, sign-out and a new connect, so a late answer cannot bring a connection back; the callback page is served with `Referrer-Policy: no-referrer` and `Cache-Control: no-store`.
+- A step's `error` is one of `wrong_answer`, `code_expired`, `too_many_attempts`, `callback_rejected`, `try_again`; an unknown value reads as `try_again`. Econumo words it in the user's language.
 - Field types: `text`, `password`, `code`, `number`, `choice`, `phone`, `date` (`YYYY-MM-DD`).
 
 **HTTP errors:** `{"error":{"code","retryable","retry_after"?}}` with 400 `invalid_request` or `unsupported_version`, 401 `unauthorized`, 404 `not_found` (also another instance's run), 409 `step_closed`, 413 `too_large`, 429 `rate_limited`, 503 `bridge_error`. Errors of a run use the design's code list. A sealed copy that does not open, or carries another revocation number, fails the run with `credentials_rejected`.
 
-**Limits:** request body 2 MiB; `/v1/info` answer 8 MiB; run answer 16 MiB; sealed connection 1 MiB; logo 32 KiB; step image 512 KiB; step title 120 and text 2000 characters; 8 fields; field value 4096 bytes; 100 options; range 400 days plus 2 hours for clock changes; inactivity 10 minutes (30 for a URL step); terminal result kept 5 minutes; 4 live runs and 20 starts in 10 minutes per user, 200 live runs per bridge; retained results take at most 256 MiB in total, and a run whose result does not fit fails with `service_unavailable`, retryable. No result is dropped early.
+**Limits:** request body 2 MiB; `/v1/info` answer 8 MiB; run answer 16 MiB; sealed connection 1 MiB; logo 32 KiB; step image 512 KiB; step title 120 and text 2000 characters; 8 fields; field value 4096 bytes; `callback_url` 8192 bytes; `answer` text 256 KiB; 100 options; range 400 days plus 2 hours for clock changes; inactivity 10 minutes (30 for a URL step); terminal result kept 5 minutes; 4 live runs and 20 starts in 10 minutes per user, 200 live runs per bridge; retained results take at most 256 MiB in total, and a run whose result does not fit fails with `service_unavailable`, retryable. No result is dropped early.
 
 ## Review Focus
 
@@ -136,9 +137,9 @@ func Fingerprint(cert tls.Certificate) string
 func AnswerKeyID(pub *ecdh.PublicKey) string
 ```
 
-- Script usage: `gen-bridge-keys.sh <folder>`; `--add-client <id>`, `--rotate-client <id>`, `--rotate-sealing`, `--rotate-tls`, `--print <id>`, each followed by `<folder>`. The default client id is `econumo`. Stdout holds only access strings: one for a new folder, an added, rotated or printed client; one line per client after `--rotate-tls`; nothing after `--rotate-sealing`. Notes go to stderr, with the reminder to restart the bridge.
+- Script usage: `gen-bridge-keys.sh <folder>`; `--add-client <id>`, `--rotate-client <id>`, `--rotate-sealing`, `--rotate-tls`, `--rotate-answers`, `--print <id>`, each followed by `<folder>`. The default client id is `econumo`. Stdout holds only access strings: one for a new folder, an added, rotated or printed client; one line per client after `--rotate-tls`; nothing after `--rotate-sealing` or `--rotate-answers`. Notes go to stderr, with the reminder to restart the bridge.
 
-- [ ] **Step 1: Write the failing script tests** (Go, running the script in `t.TempDir()`): `TestGenerate` (the folder loads with `keys.Load`; the printed fingerprint equals `keys.Fingerprint`; files are 0600, folders 0700), `TestRefusesExistingFolder` (exit 1, nothing changed), `TestRotateClientKeepsIDAndOtherClients`, `TestRotateSealingAddsNewestKeepsOld`, `TestRotateTLSChangesFingerprintOnly`, `TestTwoSealingRotationsInOneSecond`, `TestConcurrentRunsRefuse`, `TestTLSKeyIsPKCS8`, `TestFailingOpensslLeavesNothing` (a stub `openssl` on PATH that fails or prints too little), `TestFolderNameWithSpaces`.
+- [ ] **Step 1: Write the failing script tests** (Go, running the script in `t.TempDir()`): `TestGenerate` (the folder loads with `keys.Load`; the printed fingerprint equals `keys.Fingerprint`; files are 0600, folders 0700), `TestRefusesExistingFolder` (exit 1, nothing changed), `TestRotateClientKeepsIDAndOtherClients`, `TestRotateSealingAddsNewestKeepsOld`, `TestRotateTLSChangesFingerprintOnly`, `TestRotateAnswersChangesOnlyThatKey`, `TestTwoSealingRotationsInOneSecond`, `TestConcurrentRunsRefuse`, `TestTLSKeyIsPKCS8`, `TestFailingOpensslLeavesNothing` (a stub `openssl` on PATH that fails or prints too little), `TestFolderNameWithSpaces`.
 - [ ] **Step 2: Write the failing key tests:** `TestLoadNamesTheUnreadableFile` (an unreadable file, and an unreadable folder: the error contains the path and `run the bridge as the user that owns the key folder`), `TestLoadRejects` (wrong length, bad id, no sealing key, no client, certificate not matching `tls.key`), `TestMatchClient`. Skip the mode test when running as root.
 - [ ] **Step 3:** Run `go test ./...`. Expected: FAIL.
 - [ ] **Step 4: Implement** `core/keys` (all functions above) and the script (`set -eu`, `umask 077`, POSIX sh, only `openssl` besides standard tools; a new folder is built beside the target and renamed; changes to an existing folder write each file beside its target and rename it, under a `mkdir` lock; no pipeline whose first command could fail unseen, and every generated value has its length checked). A half-replaced TLS pair is caught by `Load`.
@@ -182,7 +183,7 @@ func Open(set *keys.Set, t Target, wire string) (Answer, error)
 
 ### Task 5: Runs
 
-**Files:** Create: `core/provider.go`, `core/runs/{manager.go,session.go}`, tests beside each
+**Files:** Create: `core/provider.go`, `core/callback/callback.go`, `core/runs/{manager.go,session.go}`, tests beside each
 
 **Interfaces:**
 - Consumes: Task 4.
@@ -215,6 +216,12 @@ var ErrResend = errors.New("resend") // returned by Ask when the user pressed "S
 type Failure struct { Code protocol.Code; Retryable bool; RetryAfter time.Duration }
 func (f Failure) Error() string // the code only
 
+package callback
+type Flow struct { State, Verifier, Challenge string }           // one per step, made with crypto/rand
+type Expect struct { RedirectURL, Issuer string }               // Issuer empty: the bank sends none
+func New() Flow
+func (f *Flow) Check(callbackURL string, want Expect) (url.Values, error) // succeeds at most once
+
 package runs
 func New(set *keys.Set, regs []core.Registration, opts Options) *Manager // Options: limits, HTTPFor func(hosts []string) *http.Client
 func (m *Manager) Start(instance string, req protocol.StartRequest) (protocol.Run, error)
@@ -240,6 +247,7 @@ var ErrNotFound, ErrStepClosed, ErrInvalid, ErrRateLimited, ErrCapacity error //
   - `TestMisfitAnswerLeavesTheStepOpen`: an unknown or missing field, a value off the choice list, fields for a URL step, `resend` where none is offered, any answer to a waiting step
   - `TestSubmissionLimit`, `TestRunLifetime`, `TestGenerationsCountUp`, `TestFirstConnectWithoutStateFails`
   - `TestOldSealingKeyIsReplaced`: a fetch that never calls `Save` still completes with a connection sealed by the newest key, generation plus one
+  - `callback.TestCheck` refuses another scheme, host, port or path, a repeated parameter, a missing, wrong or already used `state`, and a wrong or missing issuer when one is expected; it accepts the values in the query or in the fragment, not in both
   - `TestCallbackURLStep`: with a callback address, and pasted without one
   - `TestServicesDoNotShareHosts`, `TestUnknownServiceIsRefused`
   - `TestPanicBecomesBridgeError`: neither the run nor the log contains the panic text
@@ -265,20 +273,20 @@ package bootstrap
 func Main(regs ...core.Registration) // reads KEYS_DIR (default /keys) and PORT (default 8443); serves until SIGTERM
 ```
 
-- [ ] **Step 1: Write the failing server tests:** `TestRequiresBearer` (missing, wrong and lowercase-scheme headers; the answer is the same 401 for each), `TestRequiresVersion`, `TestTLS13Only` (a real listener with bootstrap's own TLS configuration), `TestManagerErrorsMapToStatus`, `TestBodyLimit`, `TestUnknownRouteIs404WithAnErrorBody`, `TestLogsCarryNoSecrets` (a full sign-in at debug level: the log contains none of the secret, the password, the code, the sealed text, or the step text).
-- [ ] **Step 2: Write the failing guard tests** (an unexported constructor takes the resolver, dialer and trusted roots, so they can use local servers; the address rule itself is tested on the exported `Client`): a host off the list, `http:`, an IP literal, a listed name resolving to loopback, private, link-local, CGNAT or IPv6 unique-local addresses, a redirect to a host off the list, and `HTTPS_PROXY` in the environment (ignored). The address is checked in `net.Dialer.Control`, after DNS, so a second lookup cannot change it. `TestNoSilentRetry`: a server that reads a request and drops the connection sees it once; the client sets `DisableKeepAlives`, because Go repeats some requests on a reused connection.
-- [ ] **Step 3:** Run `go test ./core/...`. Expected: FAIL. Implement both and `bootstrap.Main`. When `PLAIN_HTTP=1`, `Main` listens on `127.0.0.1` only.
+- [ ] **Step 1: Write the failing server tests:** `TestRequiresBearer` (missing, wrong and lowercase-scheme headers; the answer is the same 401 for each), `TestRequiresVersion`, `TestTLS13Only` (a real listener with bootstrap's own TLS configuration), `TestManagerErrorsMapToStatus`, `TestBodyLimit`, `TestUnknownRouteIs404WithAnErrorBody`, `TestLogsCarryNoSecrets` (a full sign-in at debug level: the log contains none of the secret, the password, the code, the sealed text, the step text, the run id, or a checkpoint id).
+- [ ] **Step 2: Write the failing guard tests** (an unexported constructor takes the resolver, dialer and trusted roots, so they can use local servers; the address rule itself is tested on the exported `Client`): a host off the list, `http:`, an IP literal, a listed name resolving to anything but a globally routable unicast address (IPv4-mapped IPv6 is unwrapped first; cases: `127.0.0.1`, `0.0.0.0`, `::`, `10.0.0.1`, `169.254.169.254`, `100.64.0.1`, `224.0.0.1`, `255.255.255.255`, `192.0.2.1`, `::ffff:127.0.0.1`, `fd00::1`, `fe80::1`, `64:ff9b::7f00:1`, `2002:7f00:1::`), a redirect to a host off the list, and `HTTPS_PROXY` in the environment (ignored). The address is checked in `net.Dialer.Control`, after DNS, so a second lookup cannot change it. `TestNoSilentRetry`: a server that reads a request and drops the connection sees it once; the client sets `DisableKeepAlives`, because Go repeats some requests on a reused connection.
+- [ ] **Step 3:** Run `go test ./core/...`. Expected: FAIL. Implement both and `bootstrap.Main`. After it starts listening, `Main` logs one JSON line with `"msg":"bridge ready"` and the port. When `PLAIN_HTTP=1`, `Main` listens on `127.0.0.1` only.
 - [ ] **Step 4:** Run `go test -race ./core/...`. Expected: PASS. Commit `feat(core): Serve the protocol over pinned TLS and guard outgoing requests`.
 
 ### Task 7: The example bridge
 
 **Files:**
 - Create: `providers/fakebank/{provider.go,bank.go,logo.png}`, `providers/fakebank/provider_test.go`
-- Create: `bridges/example/{main.go,Dockerfile,compose.example.yml,README.md}`
+- Create: `bridges/example/{main.go,Dockerfile,compose.example.yml,compose.check.yml,README.md}`
 
 **Interfaces:**
 - Consumes: `core.Registration`, `bootstrap.Main`. `fakebank.New(now func() time.Time) *Bank` counts the codes it sent (`CodesSent() int`).
-- Produces: services used by the checker, with these sign-in values (documented in the README):
+- Produces: services used by the checker, with these sign-in values (documented in the README); `fake-redirect` uses `core/callback` and has a test for a refused address:
 
 | Service id | Shows | Values |
 |---|---|---|
@@ -296,7 +304,7 @@ func Main(regs ...core.Registration) // reads KEYS_DIR (default /keys) and PORT 
 
 ### Task 8: The checker
 
-**Files:** Create: `internal/testbridge/testbridge.go` (starts the example on a real listener for tests; it may import `core/runs` and `core/server`), `checker/{main.go,rules.go,client.go}`, `checker/{answers.example.json,mutants_test.go,README.md}`; modify `.github/workflows/ci.yml`
+**Files:** Create: `internal/testbridge/testbridge.go` (starts the example on a real listener for tests; it may import `core/runs` and `core/server`), `checker/{main.go,rules.go,client.go}`, `checker/{Dockerfile,answers.example.json,mutants_test.go,README.md}`, `.github/workflows/checks.yml`; modify `.github/workflows/ci.yml` (calls `checks.yml`), `bridges/example/compose.check.yml` (the checker service)
 
 **Interfaces:**
 - Consumes: the wire protocol, `core/protocol` types, `testdata/vectors.json`. Its non-test code never imports `core/runs` or `core/server`.
@@ -306,7 +314,7 @@ func Main(regs ...core.Registration) // reads KEYS_DIR (default /keys) and PORT 
 - [ ] **Step 2:** Run `go test ./checker/`. Expected: FAIL.
 - [ ] **Step 3: Implement.** The client sets `InsecureSkipVerify` (the certificate is self-signed) together with `VerifyConnection`, which compares the key's fingerprint and also runs on a resumed session; both sit in one function that cannot return a client without the pin. It and refuses redirects.
 - [ ] **Step 4:** Run `go test ./checker/`. Expected: PASS.
-- [ ] **Step 5: CI** builds the example image, starts it with Compose and runs the checker as a second container on the same network, so the plain http probe is real, with every option. Log capture (`docker compose logs -f`) starts first; the checker waits for the bridge's start line in the file, reads what was added after its last request, and fails if the file is missing or stays empty. These jobs are a reusable workflow (`checks.yml`, `workflow_call`); DCO stays in the pull request workflow, with full history, over base..head. Expected: no FAIL, no SKIP. Commit `feat(checker): Check a running bridge against the protocol`.
+- [ ] **Step 5: CI** builds the example image, starts it with Compose and runs the checker as a second container on the same network, so the plain http probe is real, with every option. Log capture (`docker compose logs -f`) starts first; the checker waits for the `bridge ready` line in the file, reads what was added after its last request, and fails if the file is missing or stays empty. These jobs are a reusable workflow (`checks.yml`, `workflow_call`); DCO stays in the pull request workflow, with full history, over base..head. Expected: no FAIL, no SKIP. Commit `feat(checker): Check a running bridge against the protocol`.
 
 ### Task 9: Docs and the image
 
@@ -331,6 +339,11 @@ func Main(regs ...core.Registration) // reads KEYS_DIR (default /keys) and PORT 
 - [ ] **Step 2:** `econumo-protocol.md`: the contract in short with the spec's rule ids; the spec wins on any difference. Two routes: a provider in `econumo-bridges`, or a bridge elsewhere in any language. For another language it lists what must be built (pinned TLS from `tls.key` and `tls.crt`, HPKE, sealing) and points to the vectors. `econumo-protocol-testing.md`: the key script, running the example, the checker.
 - [ ] **Step 3: Test the skill.** Two fresh agents get only the skill: one is asked for a bridge for a bank with a static API token (expected: today's protocol), one for a bank with password and SMS (expected: a provider in `econumo-bridges` that the checker passes, and a clear note that no released Econumo can use it yet). Fix what misled them.
 - [ ] **Step 4:** Commit `feat(bridge): Cover the Econumo bridge protocol`. Merge after PR 2.
+
+## Left for build-order step 2 (Econumo's side)
+
+- The browser and server duties listed under "Duties of Econumo" above.
+- The service worker (`web/sw/sw.js`) must not answer `/import/bridge-callback` from its cached shell: that would drop the page's `no-referrer` and `no-store` headers. Add the path to its bypass list, with a test.
 
 ## Done when
 

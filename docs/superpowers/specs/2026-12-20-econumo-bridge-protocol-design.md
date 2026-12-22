@@ -181,13 +181,13 @@ bridge author serves https with a key from a file and checks one header; nothing
    - `clients/<client id>.secret`: 32 random bytes for one Econumo instance.
    - The access string holds the client id, that secret and the SHA-256 fingerprint of the
      public half of `tls.key`.
-2. In Econumo: `econumo bridge:add <name> <address> <access string>` (the string may also be
+2. Mount the folder into the bridge read-only and start it.
+3. In Econumo: `econumo bridge:add <name> <address> <access string>` (the string may also be
    read from standard input or a file, to keep it out of shell history). Econumo connects, checks
    that the bridge's TLS key matches the fingerprint, calls `/v1/info` with the secret, and
    only then stores the bridge and shows its services. A mismatch, a refused secret or no
    answer is reported in plain words and nothing is saved.
-3. Mount the folder into the bridge read-only and start it. Nothing is edited after
-   `bridge:add`.
+   Nothing is edited afterwards.
 
 - Econumo keeps bridges in a new table (id, name, address, client id, client secret, bridge
   public key, added at). A running server picks up an added, renamed or removed bridge within
@@ -198,7 +198,7 @@ bridge author serves https with a key from a file and checks one header; nothing
   address and access string.
 - Rotation: a new sealing key is a new file under `sealing/` (the newest seals; old ones
   open, until every connection was resealed by a sync); a new client secret or TLS key
-  means running the script's rotate option and `bridge:add` again; removing an Econumo is
+  means running the script's rotate option, restarting the bridge and `bridge:add` again; removing an Econumo is
   deleting its file under `clients/`. Serving several Econumo instances: one client file and
   one access string each.
 - Why the client secret may live in Econumo's database: whoever reads the database can then
@@ -341,7 +341,8 @@ length-capped (no HTML), in the requested language when the service has it.
 - **Fields**, up to 8: `{id, label, type: text | password | code | number | choice | phone | date,
   options? [{value, label}], length?, hint?}`. Values are strings; codes keep leading
   zeros. Econumo draws them in its own dialog; `password` fields get a show/hide eye. A wrong
-  answer comes back as a new step with `error` set and the same field ids; the browser keeps
+  answer comes back as a new step with `error` set (a code Econumo words, never free text)
+  and the same field ids; the browser keeps
   what the user typed (the bridge never echoes values back).
 - **URL**: https only, opened in a new tab, never inside Econumo's window; the button names
   the site's host. Two uses:
@@ -431,7 +432,10 @@ bank knows. For SimpleFIN it is the access URL.
   (`import_sources`, a new column) and sends it with every run; the bridge binds it into the
   copy and refuses a copy whose number differs. Disconnect, and "Sign out other devices" for
   a connection, raise it, which makes every existing copy useless at once; Econumo also
-  cancels the connection's live runs and drops whatever they still return.
+  cancels the connection's live runs and drops whatever they still return. The number comes
+  from Econumo, so this holds for every caller that goes through Econumo. Someone with both a
+  stolen copy and a leaked client secret could name the old number; a new client secret stops
+  them.
 - Key rotation: the bridge keeps old keys to open copies and reseals with the new key on the
   next run; dropping an old key signs those users out.
 - Losing the device copy (cleared storage, a browser dropping an unused site's storage, a new
@@ -460,7 +464,8 @@ Stated in the user guide.
   as trusted code: step text, URLs, transaction text and diagnostics included); malware on
   the user's device. A leaked bridge sealing key together with a device copy exposes that
   connection. A leaked client secret (with Econumo's database, say) lets the holder call that
-  bridge as Econumo, which yields no credential; a new client secret ends it.
+  bridge as Econumo, which yields no credential by itself; together with a stolen device copy
+  it opens that connection, a revoked one included. A new client secret ends it.
 - **Scope:** these guarantees cover connections made through the protocol. Until v2, a
   SimpleFIN connection on today's built-in path still sends its access URL through Econumo's
   server during a sync, as now.
