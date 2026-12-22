@@ -472,7 +472,7 @@ func TestOAuthServer_MountedBesideSPA(t *testing.T) {
 
 	for _, p := range []string{
 		"/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp",
-		"/.well-known/oauth-authorization-server", "/oauth/register", "/oauth/token",
+		"/.well-known/oauth-authorization-server", "/oauth/register", "/oauth/token", "/oauth/app-data-deletion",
 	} {
 		resp := get(t, srv, http.MethodPost, p)
 		resp.Body.Close()

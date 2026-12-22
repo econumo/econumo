@@ -88,7 +88,7 @@ func approveCode(t *testing.T, svc *authserver.Service, user vo.Id, clientID str
 func TestMetadata(t *testing.T) {
 	for _, appURL := range []string{testURL, testURL + "/"} {
 		svc := newSvc(t, appURL)
-		h := oauthhttp.Handler(svc)
+		h := oauthhttp.Handler(svc, nil)
 		rec := do(h, "GET", oauthhttp.AuthServerMetadataPath, "", nil)
 		var m map[string]any
 		_ = json.Unmarshal(rec.Body.Bytes(), &m)
@@ -123,7 +123,7 @@ func TestMetadata(t *testing.T) {
 
 func TestRegisterEndpoint(t *testing.T) {
 	svc := newSvc(t, testURL)
-	h := oauthhttp.Handler(svc)
+	h := oauthhttp.Handler(svc, nil)
 	rec := do(h, "POST", oauthhttp.RegisterPath, "application/json", strings.NewReader(`{"client_name":"Claude","redirect_uris":["`+callback+`"],"token_endpoint_auth_method":"none"}`))
 	if rec.Code != 201 || rec.Header().Get("Cache-Control") != "no-store" || !strings.Contains(rec.Body.String(), `"client_id"`) {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
@@ -150,7 +150,7 @@ func TestTokenEndpoint_FormAndBasicAuth(t *testing.T) {
 	db := dbtest.New(t)
 	user := vo.MustParseId(fixture.New(t, db).User(fixture.User{}))
 	svc := newSvcOn(db, testURL)
-	h := oauthhttp.Handler(svc)
+	h := oauthhttp.Handler(svc, nil)
 	reg, err := svc.Register(ctx, model.ClientRegistrationRequest{RedirectURIs: []string{callback}, TokenEndpointAuthMethod: "client_secret_basic"})
 	if err != nil {
 		t.Fatal(err)
@@ -209,13 +209,13 @@ func TestTokenEndpoint_FormAndBasicAuth(t *testing.T) {
 
 func TestMethodsAndDisabled(t *testing.T) {
 	svc := newSvc(t, testURL)
-	h := oauthhttp.Handler(svc)
+	h := oauthhttp.Handler(svc, nil)
 	if rec := do(h, "GET", oauthhttp.TokenPath, "", nil); rec.Code != 405 {
 		t.Errorf("GET token = %d", rec.Code)
 	}
 
 	off := newSvc(t, "")
-	h = oauthhttp.Handler(off)
+	h = oauthhttp.Handler(off, nil)
 	if c := oauthhttp.Challenge(off); c != "" {
 		t.Errorf("challenge = %q", c)
 	}

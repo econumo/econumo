@@ -845,6 +845,9 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 		authSrv.SetAppOriginsChanged(originCache.Invalidate)
 		appOrigins = originCache
 	}
+	// Its own limiter: confirmations come from app servers, and must not spend
+	// or be starved by the budget of people signing in from the same address.
+	appDataDeletionLimiter := ratelimit.New(ratelimit.Config{IP: 60}, clk)
 	api := router.New(router.Deps{
 		Cfg:                cfg,
 		MCPURL:             mcpURL,
@@ -853,7 +856,7 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 		RegisterAPI:        registerAPI,
 		SupportedLanguages: i18n.Supported,
 		MCP:                mcpHandler,
-		OAuthServer:        oauthhttp.Handler(authSrv),
+		OAuthServer:        oauthhttp.Handler(authSrv, appDataDeletionLimiter),
 		SPA:                spaFS,
 		SPAVersion:         version.Version,
 		SPAVersionLabel:    cfg.Version,

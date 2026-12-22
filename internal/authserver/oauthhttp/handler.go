@@ -1,5 +1,6 @@
 // Package oauthhttp is the public HTTP edge of the OAuth authorization server:
-// discovery metadata, dynamic client registration and the token endpoint.
+// discovery metadata, dynamic client registration, the token endpoint and
+// the apps' confirmation of a data deletion request.
 // Responses are RFC 6749/7591/8414 JSON, not the API envelope.
 package oauthhttp
 
@@ -9,9 +10,13 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strconv"
+	"time"
 
 	"github.com/econumo/econumo/internal/authserver"
+	"github.com/econumo/econumo/internal/infra/ratelimit"
 	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/errs"
 )
 
 const (
@@ -20,7 +25,11 @@ const (
 	AuthServerMetadataPath   = "/.well-known/oauth-authorization-server"
 	RegisterPath             = "/oauth/register"
 	TokenPath                = "/oauth/token"
+	AppDataDeletionPath      = "/oauth/app-data-deletion"
 )
+
+// RateScopeAppDataDeletion is the per-address budget of AppDataDeletionPath.
+const RateScopeAppDataDeletion = "oauth_app_data_deletion"
 
 const maxBodyBytes = 64 << 10
 
@@ -32,8 +41,10 @@ func Challenge(svc *authserver.Service) string {
 	return `Bearer resource_metadata="` + svc.Issuer() + ProtectedResourceMCPPath + `", scope="` + authserver.Scope + `"`
 }
 
-func Handler(svc *authserver.Service) http.Handler {
-	h := &handler{svc: svc}
+// Handler serves the OAuth routes. deletionLimiter throttles AppDataDeletionPath
+// per client address; nil leaves it unthrottled.
+func Handler(svc *authserver.Service, deletionLimiter *ratelimit.Limiter) http.Handler {
+	h := &handler{svc: svc, deletionLimiter: deletionLimiter}
 	mux := http.NewServeMux()
 	for _, p := range []string{ProtectedResourcePath, ProtectedResourceMCPPath, AuthServerMetadataPath} {
 		mux.HandleFunc("OPTIONS "+p, h.preflight)
@@ -45,10 +56,15 @@ func Handler(svc *authserver.Service) http.Handler {
 	mux.HandleFunc("POST "+RegisterPath, h.register)
 	mux.HandleFunc("OPTIONS "+TokenPath, h.preflight)
 	mux.HandleFunc("POST "+TokenPath, h.token)
+	mux.HandleFunc("OPTIONS "+AppDataDeletionPath, h.preflight)
+	mux.HandleFunc("POST "+AppDataDeletionPath, h.confirmDataDeletion)
 	return mux
 }
 
-type handler struct{ svc *authserver.Service }
+type handler struct {
+	svc             *authserver.Service
+	deletionLimiter *ratelimit.Limiter
+}
 
 func (h *handler) preflight(w http.ResponseWriter, _ *http.Request) {
 	setCORS(w)
@@ -140,6 +156,61 @@ func (h *handler) token(w http.ResponseWriter, r *http.Request) {
 	}
 	noStore(w)
 	writeJSON(w, http.StatusOK, res)
+}
+
+type dataDeletionConfirmation struct {
+	ID          string `json:"id"`
+	UserID      string `json:"user_id"`
+	Origin      string `json:"origin"`
+	Reason      string `json:"reason"`
+	RequestedAt string `json:"requested_at"`
+}
+
+// confirmDataDeletion answers every refusal with the same bare invalid_request,
+// so a caller cannot tell an unknown token from another app's.
+func (h *handler) confirmDataDeletion(w http.ResponseWriter, r *http.Request) {
+	if !h.enabled(w) {
+		return
+	}
+	if h.deletionLimiter != nil {
+		if err := h.deletionLimiter.Allow(r.Context(), RateScopeAppDataDeletion, ""); err != nil {
+			tm, ok := errs.AsTooManyRequests(err)
+			if !ok {
+				writeOAuthError(w, r, err)
+				return
+			}
+			noStore(w)
+			if tm.RetryAfter > 0 {
+				w.Header().Set("Retry-After", strconv.Itoa(tm.RetryAfter))
+			}
+			writeJSON(w, http.StatusTooManyRequests, errorBody{Error: "temporarily_unavailable"})
+			return
+		}
+	}
+	invalid := func() {
+		noStore(w)
+		writeJSON(w, http.StatusBadRequest, errorBody{Error: "invalid_request"})
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
+	if err := r.ParseForm(); err != nil {
+		invalid()
+		return
+	}
+	// PostForm only, as /oauth/token: the token must not reach access logs.
+	c, err := h.svc.ConfirmDataDeletion(r.Context(), r.PostForm.Get("token"), r.PostForm.Get("client_id"))
+	if errors.Is(err, authserver.ErrDataDeletionInvalid) {
+		invalid()
+		return
+	}
+	if err != nil {
+		writeOAuthError(w, r, err)
+		return
+	}
+	noStore(w)
+	writeJSON(w, http.StatusOK, dataDeletionConfirmation{
+		ID: c.ID, UserID: c.UserID, Origin: c.Origin, Reason: c.Reason,
+		RequestedAt: c.RequestedAt.UTC().Format(time.RFC3339),
+	})
 }
 
 func (h *handler) enabled(w http.ResponseWriter) bool {
