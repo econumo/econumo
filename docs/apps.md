@@ -1028,7 +1028,8 @@ assistant -- MCP, Bearer token --> app /mcp
   `econumo app:delete <old id>`, which sends the app no deletion request, register the app
   again with `--confidential` and give your server the new client id and secret. Users then
   install and approve it again; until you delete the old entry they must not uninstall it, as
-  that asks an app with `dataDeletion` to delete their data.
+  that asks an app with `dataDeletion` to delete their data. For a user who never opens the new
+  registration Econumo sends no deletion request later, so your app has to delete such data itself.
 - The address is your origin plus the `mcp` path, `https://` (plain `http://` only on
   loopback, also with `ECONUMO_APPS_ALLOW_HTTP=true`). Use exactly this text everywhere: it is
   compared as text, so a trailing slash or another case is another address.
