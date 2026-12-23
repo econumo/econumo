@@ -3278,6 +3278,10 @@
       "provider_unavailable": "Impossibile raggiungere {name}. Riprova tra qualche minuto.",
       "sync_range_invalid": "L'intervallo di date non è valido: la data di inizio non deve essere successiva a quella di fine e l'intervallo non deve superare i 400 giorni.",
       "access_url_invalid": "La connessione {name} salvata non è valida. Riconnetti {name} con un nuovo token di configurazione.",
+      "bridge_connection_ended": "Questa connessione è stata chiusa. Accedi di nuovo.",
+      "bridge_needs_user": "La banca richiede l'accesso o una conferma. Apri la connessione e sincronizza da lì.",
+      "bridge_sign_in_again": "L'accesso salvato non funziona più. Accedi di nuovo.",
+      "bridge_unsupported": "Questo conto o questa banca non può essere usato con questa connessione.",
       "rule_skip_not_applicable": "Una regola di esclusione non può essere applicata a transazioni esistenti"
     },
     "label": {

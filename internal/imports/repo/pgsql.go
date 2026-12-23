@@ -582,3 +582,15 @@ func (pgsqlQuerier) ListImportEBridgeConnections(ctx context.Context, db backend
 	}
 	return out, nil
 }
+
+func (pgsqlQuerier) SetImportSourceLogin(ctx context.Context, db backend.DBTX, p setSourceLoginParams) (int64, error) {
+	return pgsqlgen.New(db).SetImportSourceLogin(ctx, pgsqlgen.SetImportSourceLoginParams(p))
+}
+
+func (pgsqlQuerier) EndImportSourceConnection(ctx context.Context, db backend.DBTX, p endConnectionParams) error {
+	return pgsqlgen.New(db).EndImportSourceConnection(ctx, pgsqlgen.EndImportSourceConnectionParams(p))
+}
+
+func (pgsqlQuerier) SetImportAccountLinkPendingFetchedAt(ctx context.Context, db backend.DBTX, p linkFetchedAtParams) error {
+	return pgsqlgen.New(db).SetImportAccountLinkPendingFetchedAt(ctx, pgsqlgen.SetImportAccountLinkPendingFetchedAtParams(p))
+}

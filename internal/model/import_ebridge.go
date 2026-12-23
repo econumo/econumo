@@ -2,6 +2,7 @@ package model
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -56,6 +57,12 @@ func EBridgeProviderIDs(provider string) (bridgeID, serviceID string, ok bool) {
 		return "", "", false
 	}
 	return bridgeID, serviceID, true
+}
+
+// EBridgeConnectionID is what a bridge gets as connection_id. Raising the
+// number ends every copy of the connection made before.
+func (s *ImportSource) EBridgeConnectionID() string {
+	return s.ID.String() + "." + strconv.FormatInt(s.ConnectionNumber, 10)
 }
 
 func ValidEBridgeServiceID(id string) bool {

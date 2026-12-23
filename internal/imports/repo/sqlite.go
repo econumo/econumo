@@ -401,3 +401,15 @@ func (sqliteQuerier) MarkImportBridgeAnswerKeySeen(ctx context.Context, db backe
 func (sqliteQuerier) ListImportEBridgeConnections(ctx context.Context, db backend.DBTX) ([]ebridgeConnectionsRow, error) {
 	return sqlitegen.New(db).ListImportEBridgeConnections(ctx)
 }
+
+func (sqliteQuerier) SetImportSourceLogin(ctx context.Context, db backend.DBTX, p setSourceLoginParams) (int64, error) {
+	return sqlitegen.New(db).SetImportSourceLogin(ctx, p)
+}
+
+func (sqliteQuerier) EndImportSourceConnection(ctx context.Context, db backend.DBTX, p endConnectionParams) error {
+	return sqlitegen.New(db).EndImportSourceConnection(ctx, p)
+}
+
+func (sqliteQuerier) SetImportAccountLinkPendingFetchedAt(ctx context.Context, db backend.DBTX, p linkFetchedAtParams) error {
+	return sqlitegen.New(db).SetImportAccountLinkPendingFetchedAt(ctx, p)
+}

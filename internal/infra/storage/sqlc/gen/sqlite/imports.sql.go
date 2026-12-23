@@ -1039,7 +1039,7 @@ func (q *Queries) ListImportLinkAppliedLabels(ctx context.Context, linkID string
 }
 
 const listImportPendingTransactionsByAccount = `-- name: ListImportPendingTransactionsByAccount :many
-SELECT p.id, p.account_link_id, p.external_id, p.amount, p.currency, p.payee, p.description, p.transacted_at, p.first_seen_at, p.last_seen_at, l.account_id, l.mode, l.pending_checked_at, l.source_id, s.user_id AS source_user_id, s.provider, s.pending_enabled AS source_pending_enabled
+SELECT p.id, p.account_link_id, p.external_id, p.amount, p.currency, p.payee, p.description, p.transacted_at, p.first_seen_at, p.last_seen_at, l.account_id, l.mode, l.pending_checked_at, l.source_id, s.user_id AS source_user_id, s.provider, s.pending_enabled AS source_pending_enabled, s.name AS source_name
 FROM import_pending_transactions p
 JOIN import_account_links l ON l.id = p.account_link_id
 JOIN import_sources s ON s.id = l.source_id
@@ -1065,6 +1065,7 @@ type ListImportPendingTransactionsByAccountRow struct {
 	SourceUserID         string
 	Provider             string
 	SourcePendingEnabled bool
+	SourceName           string
 }
 
 func (q *Queries) ListImportPendingTransactionsByAccount(ctx context.Context, accountID *string) ([]ListImportPendingTransactionsByAccountRow, error) {
@@ -1094,6 +1095,7 @@ func (q *Queries) ListImportPendingTransactionsByAccount(ctx context.Context, ac
 			&i.SourceUserID,
 			&i.Provider,
 			&i.SourcePendingEnabled,
+			&i.SourceName,
 		); err != nil {
 			return nil, err
 		}

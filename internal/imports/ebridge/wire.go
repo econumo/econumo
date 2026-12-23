@@ -47,10 +47,7 @@ const (
 	minStateChars = 22
 )
 
-var (
-	wireIDRe  = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
-	countryRe = regexp.MustCompile(`^[A-Z]{2}$`)
-)
+var countryRe = regexp.MustCompile(`^[A-Z]{2}$`)
 
 type ServiceList struct {
 	AnswerKey string
@@ -354,7 +351,7 @@ func readQuestion(raw json.RawMessage) (*model.EBridgeQuestion, string) {
 	if json.Unmarshal(raw, &w) != nil {
 		return nil, "the question is not the JSON of the guide"
 	}
-	if !wireIDRe.MatchString(w.ID) {
+	if !model.ValidEBridgeWireID(w.ID) {
 		return nil, "the question has no usable id"
 	}
 	q := &model.EBridgeQuestion{
@@ -396,7 +393,7 @@ func readQuestion(raw json.RawMessage) (*model.EBridgeQuestion, string) {
 	}
 	seen := map[string]bool{"resend": true, "callback_url": true}
 	for _, f := range w.Fields {
-		if !wireIDRe.MatchString(f.ID) || seen[f.ID] {
+		if !model.ValidEBridgeWireID(f.ID) || seen[f.ID] {
 			return nil, "a field's id is unusable, taken or repeated"
 		}
 		seen[f.ID] = true

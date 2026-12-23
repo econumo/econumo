@@ -3278,6 +3278,10 @@
       "provider_unavailable": "Não foi possível contactar o {name}. Tente novamente dentro de alguns minutos.",
       "sync_range_invalid": "O intervalo de datas é inválido: o início não pode ser posterior ao fim, e o intervalo não pode exceder 400 dias.",
       "access_url_invalid": "A ligação ao {name} guardada não é válida. Volte a ligar o {name} com um novo token de configuração.",
+      "bridge_connection_ended": "Esta ligação foi terminada. Inicie sessão novamente.",
+      "bridge_needs_user": "O banco precisa que inicie sessão ou confirme. Abra a ligação e sincronize a partir daí.",
+      "bridge_sign_in_again": "O início de sessão guardado já não funciona. Inicie sessão novamente.",
+      "bridge_unsupported": "Esta conta ou este banco não pode ser usado com esta ligação.",
       "rule_skip_not_applicable": "Uma regra de ignorar não pode ser aplicada a transações existentes"
     },
     "label": {

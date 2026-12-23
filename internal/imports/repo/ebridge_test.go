@@ -90,3 +90,47 @@ func TestEBridge_RemovedIsHiddenAndKeepsItsSources(t *testing.T) {
 		t.Fatalf("added again = %+v", got)
 	}
 }
+
+func TestEBridge_LoginAndSignOut(t *testing.T) {
+	repo, _, f := setupTwoUsers(t)
+	ctx := context.Background()
+	id := vo.MustParseId(f.ImportSource(fixture.ImportSource{UserID: userA, Provider: "ebridge:example:citybank", Name: "Old"}))
+	get := func() *model.ImportSource {
+		t.Helper()
+		s, err := repo.GetSource(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	end := func() {
+		t.Helper()
+		if err := repo.EndSourceConnection(ctx, id, ebridgeNow); err != nil {
+			t.Fatal(err)
+		}
+	}
+	end()
+	if s := get(); s.Connected || s.ConnectionNumber != 1 {
+		t.Fatalf("a source that never connected = %+v", s)
+	}
+	if ok, err := repo.SetSourceLogin(ctx, id, 0, "l0", "Late", ebridgeNow); err != nil || ok || get().Connected {
+		t.Fatalf("a login for an ended connection: %v, %v", ok, err)
+	}
+	if ok, err := repo.SetSourceLogin(ctx, id, 1, "l1", "City Bank", ebridgeNow); err != nil || !ok {
+		t.Fatalf("SetSourceLogin = %v, %v", ok, err)
+	}
+	if s := get(); !s.Connected || s.LoginID != "l1" || s.Name != "City Bank" || s.EBridgeConnectionID() != id.String()+".1" {
+		t.Fatalf("signed in = %+v", s)
+	}
+	end()
+	if s := get(); !s.Connected || s.LoginID != "" || s.ConnectionNumber != 2 {
+		t.Fatalf("signed out = %+v", s)
+	}
+	link := vo.MustParseId(f.ImportAccountLink(fixture.ImportAccountLink{SourceID: id.String(), ExternalAccountID: "A", Mode: model.ImportAccountLinkModeIgnore}))
+	if err := repo.SetAccountLinkPendingFetchedAt(ctx, link, ebridgeNow); err != nil {
+		t.Fatal(err)
+	}
+	if l, err := repo.GetAccountLink(ctx, link); err != nil || l.PendingFetchedAt == nil || !l.PendingFetchedAt.Equal(ebridgeNow) {
+		t.Fatalf("link = %+v, %v", l, err)
+	}
+}

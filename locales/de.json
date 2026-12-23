@@ -3278,6 +3278,10 @@
       "provider_unavailable": "{name} ist nicht erreichbar. Versuchen Sie es in einigen Minuten erneut.",
       "sync_range_invalid": "Der Zeitraum ist ungültig: Der Beginn darf nicht nach dem Ende liegen, und der Zeitraum darf 400 Tage nicht überschreiten.",
       "access_url_invalid": "Die gespeicherte {name}-Verbindung ist ungültig. Verbinden Sie {name} mit einem neuen Setup-Token erneut.",
+      "bridge_connection_ended": "Diese Verbindung wurde beendet. Melden Sie sich erneut an.",
+      "bridge_needs_user": "Die Bank verlangt eine Anmeldung oder Bestätigung. Öffnen Sie die Verbindung und synchronisieren Sie dort.",
+      "bridge_sign_in_again": "Die gespeicherte Anmeldung funktioniert nicht mehr. Melden Sie sich erneut an.",
+      "bridge_unsupported": "Dieses Konto oder diese Bank kann mit dieser Verbindung nicht verwendet werden.",
       "rule_skip_not_applicable": "Eine Ausschlussregel kann nicht auf vorhandene Transaktionen angewendet werden"
     },
     "label": {

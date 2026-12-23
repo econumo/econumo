@@ -199,6 +199,8 @@ type Querier interface {
 	DeleteUserPasswordRequestsByUser(ctx context.Context, userID string) error
 	// State only, whatever the kind: the caller has already judged the row.
 	DismissNotification(ctx context.Context, arg DismissNotificationParams) (int64, error)
+	// NULL stays NULL: a source that never connected stays out of every list.
+	EndImportSourceConnection(ctx context.Context, arg EndImportSourceConnectionParams) error
 	// Whether any row was created in [from_at, until_at) that the user wrote or
 	// that sits on either side of an account the user owns. Three separate
 	// EXISTS so each one is driven by its own index (user_id, account_id,
@@ -886,6 +888,9 @@ type Querier interface {
 	SetBudgetAccountSavings(ctx context.Context, arg SetBudgetAccountSavingsParams) error
 	SetImportAccountLinkPendingAppliedSeq(ctx context.Context, arg SetImportAccountLinkPendingAppliedSeqParams) error
 	SetImportAccountLinkPendingCheckedAt(ctx context.Context, arg SetImportAccountLinkPendingCheckedAtParams) error
+	SetImportAccountLinkPendingFetchedAt(ctx context.Context, arg SetImportAccountLinkPendingFetchedAtParams) error
+	// The number is compared again: a sign-out in between keeps the login out.
+	SetImportSourceLogin(ctx context.Context, arg SetImportSourceLoginParams) (int64, error)
 	SetImportSourcePendingEnabled(ctx context.Context, arg SetImportSourcePendingEnabledParams) error
 	// Changes what an approval grants without a new approval. A since is given
 	// only when notifications are added: every switch goes on, Send bounded by it.

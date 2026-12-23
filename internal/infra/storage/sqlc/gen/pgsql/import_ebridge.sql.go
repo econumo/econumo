@@ -10,6 +10,22 @@ import (
 	"time"
 )
 
+const endImportSourceConnection = `-- name: EndImportSourceConnection :exec
+UPDATE import_sources SET connection_number = connection_number + 1,
+    login_id = CASE WHEN login_id IS NULL THEN NULL ELSE '' END, updated_at = $1 WHERE id = $2
+`
+
+type EndImportSourceConnectionParams struct {
+	UpdatedAt time.Time
+	ID        string
+}
+
+// NULL stays NULL: a source that never connected stays out of every list.
+func (q *Queries) EndImportSourceConnection(ctx context.Context, arg EndImportSourceConnectionParams) error {
+	_, err := q.db.ExecContext(ctx, endImportSourceConnection, arg.UpdatedAt, arg.ID)
+	return err
+}
+
 const listImportBridges = `-- name: ListImportBridges :many
 SELECT id, name, address, secret, answer_key_seen, removed_at, created_at, updated_at
 FROM import_bridges
@@ -106,6 +122,47 @@ type RemoveImportBridgeParams struct {
 
 func (q *Queries) RemoveImportBridge(ctx context.Context, arg RemoveImportBridgeParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, removeImportBridge, arg.RemovedAt, arg.UpdatedAt, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const setImportAccountLinkPendingFetchedAt = `-- name: SetImportAccountLinkPendingFetchedAt :exec
+UPDATE import_account_links SET pending_fetched_at = $1 WHERE id = $2
+`
+
+type SetImportAccountLinkPendingFetchedAtParams struct {
+	PendingFetchedAt *time.Time
+	ID               string
+}
+
+func (q *Queries) SetImportAccountLinkPendingFetchedAt(ctx context.Context, arg SetImportAccountLinkPendingFetchedAtParams) error {
+	_, err := q.db.ExecContext(ctx, setImportAccountLinkPendingFetchedAt, arg.PendingFetchedAt, arg.ID)
+	return err
+}
+
+const setImportSourceLogin = `-- name: SetImportSourceLogin :execrows
+UPDATE import_sources SET login_id = $1, name = $2, updated_at = $3 WHERE id = $4 AND connection_number = $5
+`
+
+type SetImportSourceLoginParams struct {
+	LoginID          *string
+	Name             string
+	UpdatedAt        time.Time
+	ID               string
+	ConnectionNumber int64
+}
+
+// The number is compared again: a sign-out in between keeps the login out.
+func (q *Queries) SetImportSourceLogin(ctx context.Context, arg SetImportSourceLoginParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setImportSourceLogin,
+		arg.LoginID,
+		arg.Name,
+		arg.UpdatedAt,
+		arg.ID,
+		arg.ConnectionNumber,
+	)
 	if err != nil {
 		return 0, err
 	}

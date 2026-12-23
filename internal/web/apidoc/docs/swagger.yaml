@@ -903,6 +903,72 @@ definitions:
           income and accountId selectors.
         type: string
     type: object
+  model.CallBridgeRequest:
+    properties:
+      answers:
+        additionalProperties:
+          type: string
+        description: Answers is null when nothing is answered; {} answers a question
+          with OK.
+        type: object
+      answersSealed:
+        type: string
+      ask:
+        type: string
+      balancesOnly:
+        type: boolean
+      connection:
+        type: string
+      connectionId:
+        type: string
+      endDate:
+        type: string
+      interactive:
+        type: boolean
+      loginId:
+        description: LoginId is made up by the browser when it starts without a connection.
+        type: string
+      session:
+        type: string
+      sourceId:
+        type: string
+      startDate:
+        type: string
+    type: object
+  model.CallBridgeResult:
+    properties:
+      accounts:
+        items:
+          $ref: '#/definitions/model.ExternalAccountResult'
+        type: array
+      answerKey:
+        type: string
+      ask:
+        $ref: '#/definitions/model.EBridgeQuestion'
+      connection:
+        type: string
+      error:
+        type: string
+      kind:
+        type: string
+      pendingCount:
+        type: integer
+      retryAfter:
+        type: integer
+      run:
+        $ref: '#/definitions/model.ImportRunResult'
+    type: object
+  model.CancelBridgeSessionRequest:
+    properties:
+      connectionId:
+        type: string
+      session:
+        type: string
+      sourceId:
+        type: string
+    type: object
+  model.CancelBridgeSessionResult:
+    type: object
   model.CancelChannelLinkRequest:
     properties:
       provider:
@@ -2103,6 +2169,58 @@ definitions:
       id:
         type: string
     type: object
+  model.EBridgeField:
+    properties:
+      hint:
+        type: string
+      id:
+        type: string
+      label:
+        type: string
+      options:
+        items:
+          $ref: '#/definitions/model.EBridgeOption'
+        type: array
+      type:
+        type: string
+    type: object
+  model.EBridgeLink:
+    properties:
+      returns:
+        type: boolean
+      url:
+        type: string
+    type: object
+  model.EBridgeOption:
+    properties:
+      label:
+        type: string
+      value:
+        type: string
+    type: object
+  model.EBridgeQuestion:
+    properties:
+      error:
+        type: string
+      fields:
+        items:
+          $ref: '#/definitions/model.EBridgeField'
+        type: array
+      id:
+        type: string
+      image:
+        type: string
+      link:
+        $ref: '#/definitions/model.EBridgeLink'
+      ok:
+        type: boolean
+      resend:
+        type: boolean
+      text:
+        type: string
+      title:
+        type: string
+    type: object
   model.ElementDebtResult:
     properties:
       baseOverpaymentLeft:
@@ -2789,10 +2907,18 @@ definitions:
     type: object
   model.ImportSourceResult:
     properties:
+      background:
+        type: boolean
       cards:
         items:
           $ref: '#/definitions/model.ImportCardResult'
         type: array
+      connectionId:
+        description: |-
+          Only for a service of a bridge that speaks the Econumo protocol.
+          ConnectionId is the current one: a device's copy with another is dead.
+          Background: the service syncs without the user.
+        type: string
       createdAt:
         type: string
       credentialCiphertext:
@@ -4396,6 +4522,16 @@ definitions:
     type: object
   model.ShowFolderResult:
     type: object
+  model.SignOutBridgeRequest:
+    properties:
+      sourceId:
+        type: string
+    type: object
+  model.SignOutBridgeResult:
+    properties:
+      item:
+        $ref: '#/definitions/model.ImportSourceResult'
+    type: object
   model.SkipRecurringTransactionRequest:
     properties:
       expectedNextPaymentAt:
@@ -4567,6 +4703,23 @@ definitions:
         type: array
       summary:
         $ref: '#/definitions/model.SpendingReportRow'
+    type: object
+  model.StartBridgeConnectionRequest:
+    properties:
+      provider:
+        type: string
+    type: object
+  model.StartBridgeConnectionResult:
+    properties:
+      answerKey:
+        description: |-
+          AnswerKey is the bridge's public key for encrypted answers, "" when it
+          has none.
+        type: string
+      connectionId:
+        type: string
+      sourceId:
+        type: string
     type: object
   model.StartChannelLinkRequest:
     properties:
@@ -10534,6 +10687,103 @@ paths:
       summary: Apply a saved rule to existing imports
       tags:
       - Import
+  /api/v1/import/call-bridge:
+    post:
+      consumes:
+      - application/json
+      description: Sends the step to the bridge and returns its question, its error
+        or the accounts; with dates the accounts are imported and a run is returned.
+        The connection, the session and the answers are passed on and never stored.
+        Request bodies up to 2 MiB.
+      parameters:
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.CallBridgeRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.CallBridgeResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "402":
+          description: Payment Required
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Pass one step of a sign-in or sync to a bridge
+      tags:
+      - Import
+  /api/v1/import/cancel-bridge-session:
+    post:
+      consumes:
+      - application/json
+      description: Tells the bridge to forget the session. Its answer is not read.
+      parameters:
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.CancelBridgeSessionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.CancelBridgeSessionResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "402":
+          description: Payment Required
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: End an open sign-in at a bridge
+      tags:
+      - Import
   /api/v1/import/claim-setup-token:
     post:
       consumes:
@@ -11725,6 +11975,52 @@ paths:
       summary: Set the wrapped import credential key
       tags:
       - Import
+  /api/v1/import/sign-out-bridge:
+    post:
+      consumes:
+      - application/json
+      description: Ends every copy of the connection and removes its pending transactions.
+        The mapped accounts and the history stay.
+      parameters:
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.SignOutBridgeRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.SignOutBridgeResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "402":
+          description: Payment Required
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Sign out all devices of a bridge connection
+      tags:
+      - Import
   /api/v1/import/skip-queued-event:
     post:
       consumes:
@@ -11769,6 +12065,54 @@ paths:
       security:
       - Bearer: []
       summary: Skip a queued event
+      tags:
+      - Import
+  /api/v1/import/start-bridge-connection:
+    post:
+      consumes:
+      - application/json
+      description: Returns the source and connection id the browser needs before its
+        first request to a service of a bridge ("ebridge:<bridge>:<service>"). Makes
+        the source on the first visit; it stays out of get-source-list until accounts
+        arrive.
+      parameters:
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.StartBridgeConnectionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.StartBridgeConnectionResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "402":
+          description: Payment Required
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Prepare a connection to a bridge service
       tags:
       - Import
   /api/v1/import/suggest-match-text:

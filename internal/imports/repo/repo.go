@@ -71,6 +71,9 @@ type (
 	upsertEBridgeParams       = sqlitegen.UpsertImportBridgeParams
 	removeEBridgeParams       = sqlitegen.RemoveImportBridgeParams
 	ebridgeConnectionsRow     = sqlitegen.ListImportEBridgeConnectionsRow
+	setSourceLoginParams      = sqlitegen.SetImportSourceLoginParams
+	endConnectionParams       = sqlitegen.EndImportSourceConnectionParams
+	linkFetchedAtParams       = sqlitegen.SetImportAccountLinkPendingFetchedAtParams
 )
 
 // querier method signatures mirror the sqlc-generated ones exactly, including
@@ -121,6 +124,9 @@ type querier interface {
 	RemoveImportBridge(ctx context.Context, db backend.DBTX, p removeEBridgeParams) (int64, error)
 	MarkImportBridgeAnswerKeySeen(ctx context.Context, db backend.DBTX, id string) error
 	ListImportEBridgeConnections(ctx context.Context, db backend.DBTX) ([]ebridgeConnectionsRow, error)
+	SetImportSourceLogin(ctx context.Context, db backend.DBTX, p setSourceLoginParams) (int64, error)
+	EndImportSourceConnection(ctx context.Context, db backend.DBTX, p endConnectionParams) error
+	SetImportAccountLinkPendingFetchedAt(ctx context.Context, db backend.DBTX, p linkFetchedAtParams) error
 	RenameImportSourcesProvider(ctx context.Context, db backend.DBTX, p renameSourcesProviderPs) (int64, error)
 	RenameImportRunsProvider(ctx context.Context, db backend.DBTX, p renameRunsProviderPs) error
 	UpsertImportCredentialKey(ctx context.Context, db backend.DBTX, p upsertCredentialKeyParams) error
@@ -234,7 +240,7 @@ func sourceFromRow(row sourceRow) (*model.ImportSource, error) {
 		ConnectionNumber: row.ConnectionNumber,
 	}
 	if row.LoginID != nil {
-		s.LoginID = *row.LoginID
+		s.LoginID, s.Connected = *row.LoginID, true
 	}
 	return s, nil
 }

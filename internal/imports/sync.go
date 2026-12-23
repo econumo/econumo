@@ -104,6 +104,12 @@ func (s *Service) importFetched(ctx context.Context, src *model.ImportSource, ru
 	var created []model.ImportTransactionLink
 	for _, a := range fetched.Accounts {
 		if err := s.syncAccount(fin, src, run, a, byAccount[a.ID], rules, &created, ps); err != nil {
+			if errors.Is(err, errConnectionEnded) {
+				run.Errors = append(run.Errors, model.ImportRunError{Message: errConnectionEnded.Error(), Code: errs.CodeImportBridgeConnectionEnded})
+				s.failRun(ctx, fin, run, src.ID)
+				s.startSuggestJob(created)
+				return nil, err
+			}
 			run.Errors = append(run.Errors, model.ImportRunError{ExternalAccountId: a.ID, Message: accountFailedMessage})
 			reqctx.AddLogAttr(ctx, "account_error", a.ID)
 			// Type only, never the error text: it may originate from the
@@ -178,6 +184,11 @@ func (s *Service) syncAccount(ctx context.Context, src *model.ImportSource, run 
 	var placed []model.ImportTransactionLink
 	kept := 0
 	err := s.tx.WithTx(ctx, func(ctx context.Context) error {
+		if isEBridgeSource(src) {
+			if _, err := s.lockEBridgeConnection(ctx, src); err != nil {
+				return err
+			}
+		}
 		var gate pendingGate
 		if ps != nil {
 			// Before every other lock of the account: the pending lock order

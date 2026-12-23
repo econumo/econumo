@@ -337,6 +337,72 @@ func init() {
 		}
 	}})
 
+	// A bank sign-in over the Econumo bridge protocol: question, wrong code,
+	// accounts, a sync, an error of the bridge, and signing out everywhere,
+	// after which the old connection id is refused.
+	register(Scenario{Name: "import_ebridge", Calls: func() []Call {
+		start, end := ClockTime.AddDate(0, 0, -30).Format("2006-01-02"), ClockTime.Format("2006-01-02")
+		var source, connection string
+		begin := func(label, auth, provider string, status int) Call {
+			return Call{Label: label, Method: "POST", Path: "/api/v1/import/start-bridge-connection", Auth: auth,
+				Body: map[string]any{"provider": provider}, ExpectStatus: status}
+		}
+		begun := func(label, path string, into *string) Call {
+			c := begin(label, "guest", stubEBridgeProvider, 0)
+			c.CapturePath, c.CaptureIDInto = path, into
+			return c
+		}
+		call := func(label, auth string, status int, over map[string]any) Call {
+			body := map[string]any{"sourceId": &source, "connectionId": &connection, "loginId": "login-1", "session": stubEBridgeSession,
+				"connection": nil, "balancesOnly": true, "interactive": true}
+			for k, v := range over {
+				body[k] = v
+			}
+			return Call{Label: label, Method: "POST", Path: "/api/v1/import/call-bridge", Auth: auth, Body: body, ExpectStatus: status}
+		}
+		dated := func(connection string) map[string]any {
+			return map[string]any{"connection": connection, "balancesOnly": false, "interactive": false, "startDate": start, "endDate": end}
+		}
+		cancel := func(label, auth string, status int) Call {
+			return Call{Label: label, Method: "POST", Path: "/api/v1/import/cancel-bridge-session", Auth: auth, ExpectStatus: status,
+				Body: map[string]any{"sourceId": &source, "connectionId": &connection, "session": stubEBridgeSession}}
+		}
+		signOut := func(label, auth string, status int) Call {
+			return Call{Label: label, Method: "POST", Path: "/api/v1/import/sign-out-bridge", Auth: auth, ExpectStatus: status,
+				Body: map[string]any{"sourceId": &source}}
+		}
+		list := func(label string) Call {
+			return Call{Label: label, Method: "GET", Path: "/api/v1/import/get-source-list", Auth: "guest"}
+		}
+		return []Call{
+			begun("start-bridge-connection", "data.sourceId", &source),
+			begun("start-bridge-connection-again", "data.connectionId", &connection),
+			begin("err:start-bridge-connection-unknown", "guest", "ebridge:example:nope", 400),
+			begin("err:start-bridge-connection-blank", "guest", "", 400),
+			begin("err:start-bridge-connection-readonly", "readonly", stubEBridgeProvider, 402),
+			begin("err:start-bridge-connection-no-token", "", stubEBridgeProvider, 401),
+			list("get-source-list-not-connected"),
+			call("call-bridge-question", "guest", 0, nil),
+			call("call-bridge-wrong-code", "guest", 0, map[string]any{"ask": "code", "answers": map[string]any{"code": "1"}}),
+			cancel("cancel-bridge-session", "guest", 0),
+			call("call-bridge-accounts", "guest", 0, map[string]any{"ask": "code", "answers": map[string]any{"code": "004217"}}),
+			list("get-source-list-connected"),
+			call("call-bridge-sync", "guest", 0, dated("stub-connection")),
+			call("call-bridge-try-later", "guest", 0, dated("down")),
+			{Label: "err:create-source-ebridge", Method: "POST", Path: "/api/v1/import/create-source", Auth: "guest",
+				Body: map[string]any{"provider": stubEBridgeProvider, "name": "City Bank", "credentialCiphertext": "v1:aXY=:Y3Q="}, ExpectStatus: 400},
+			call("err:call-bridge-invalid", "guest", 400, map[string]any{"session": "short", "answers": map[string]any{"code": "1"}, "balancesOnly": false}),
+			call("err:call-bridge-foreign", "owner", 400, nil),
+			call("err:call-bridge-readonly", "readonly", 402, nil),
+			call("err:call-bridge-no-token", "", 401, nil),
+			cancel("err:cancel-bridge-session-foreign", "owner", 400),
+			signOut("err:sign-out-bridge-foreign", "owner", 400),
+			signOut("sign-out-bridge", "guest", 0),
+			call("err:call-bridge-ended", "guest", 400, map[string]any{"connection": "stub-connection"}),
+			cancel("err:cancel-bridge-session-ended", "guest", 400),
+		}
+	}})
+
 	register(Scenario{Name: "import_pending_no_providers", NoPullProviders: true, Calls: func() []Call {
 		return []Call{
 			{Label: "get-pending-transaction-list", Method: "GET", Path: "/api/v1/import/get-pending-transaction-list", Auth: "owner"},

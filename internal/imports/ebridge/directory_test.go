@@ -218,6 +218,25 @@ func TestDirectory_ALostKeyAsksNothing(t *testing.T) {
 	}
 }
 
+func TestDirectory_FindNeverWaitsForTheBridge(t *testing.T) {
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		<-release
+		_, _ = w.Write([]byte(cityList))
+	}))
+	t.Cleanup(srv.Close)
+	st, ctx := &store{}, context.Background()
+	st.set(model.EBridge{ID: "example", Name: "Example", Address: srv.URL, Secret: secret})
+	d := ebridge.NewDirectory(st, ebridge.New(nil), newClock().Now)
+	began := time.Now()
+	got, ok := d.Find(ctx, city)
+	if took := time.Since(began); !ok || got.Ready || took > time.Second {
+		t.Fatalf("Find = %+v, %v after %v", got, ok, took)
+	}
+	close(release)
+	eventually(t, "the list read in the background", func() bool { got, _ := d.Find(ctx, city); return got.Ready })
+}
+
 func TestDirectory_ManyCallersReadTheListOnce(t *testing.T) {
 	s := newListServer(t, cityList)
 	st, clk, ctx := &store{}, newClock(), context.Background()

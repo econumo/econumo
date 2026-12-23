@@ -153,6 +153,8 @@ func NewHarness(t *testing.T, db *dbtest.DB, opts ...HarnessOption) *Harness {
 		RateLimitIngest:          60,
 		RateLimitClaimSetupToken: 5,
 		RateLimitSync:            10,
+		RateLimitBridgeStart:     30,
+		RateLimitBridgeAnswer:    60,
 		ImportBridges:            []model.ImportBridge{{ID: "example", Name: "Example", Origin: model.BridgeOrigin{Scheme: "https", Host: "bridge.example", Port: 443}}},
 		// Production matcher defaults so the seeded queued tap adopts Txn1 by
 		// the same rules a real instance applies.
@@ -184,6 +186,7 @@ func NewHarness(t *testing.T, db *dbtest.DB, opts ...HarnessOption) *Harness {
 		Avatars:         appuser.FixedAvatarPicker(appuser.DefaultAvatar),
 		Mailer:          rec,
 		ImportProviders: map[string]appimports.Provider{model.ImportProviderSimpleFIN: stubProvider{}, "bridge:example": stubProvider{}},
+		ImportEBridges:  stubEBridge{},
 		// Every discovery/token/JWKS/userinfo call for the fixed issuer above is
 		// rewritten onto the fake's real loopback address.
 		OAuthHTTPClient: &http.Client{Transport: fakeIDP.Transport(), Timeout: 10 * time.Second},

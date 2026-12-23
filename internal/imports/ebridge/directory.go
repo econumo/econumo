@@ -172,7 +172,15 @@ func (d *Directory) target(k *known, s model.EBridgeService, ready bool) imports
 	}
 }
 
+func (d *Directory) Find(ctx context.Context, provider string) (imports.EBridgeTarget, bool) {
+	return d.lookup(ctx, provider, false)
+}
+
 func (d *Directory) Get(ctx context.Context, provider string) (imports.EBridgeTarget, bool) {
+	return d.lookup(ctx, provider, true)
+}
+
+func (d *Directory) lookup(ctx context.Context, provider string, wait bool) (imports.EBridgeTarget, bool) {
 	bridgeID, serviceID, ok := model.EBridgeProviderIDs(provider)
 	if !ok {
 		return imports.EBridgeTarget{}, false
@@ -187,7 +195,7 @@ func (d *Directory) Get(ctx context.Context, provider string) (imports.EBridgeTa
 	read := d.startRead(k, listAge, retryAge)
 	usable := d.ready(k)
 	d.mu.Unlock()
-	if read != nil && !usable {
+	if wait && read != nil && !usable {
 		d.await(ctx, []<-chan struct{}{read})
 	}
 	d.mu.Lock()

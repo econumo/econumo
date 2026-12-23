@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/vo"
 )
 
 func (r *Repo) ListEBridges(ctx context.Context) ([]model.EBridge, error) {
@@ -46,4 +47,17 @@ func (r *Repo) ListEBridgeConnections(ctx context.Context) ([]BridgeConnections,
 		out[i] = BridgeConnections{Provider: row.Provider, Count: int(row.Connections)}
 	}
 	return out, nil
+}
+
+func (r *Repo) SetSourceLogin(ctx context.Context, id vo.Id, number int64, loginID, name string, at time.Time) (bool, error) {
+	n, err := r.q.SetImportSourceLogin(ctx, r.db(ctx), setSourceLoginParams{LoginID: &loginID, Name: name, UpdatedAt: at, ID: id.String(), ConnectionNumber: number})
+	return n > 0, err
+}
+
+func (r *Repo) EndSourceConnection(ctx context.Context, id vo.Id, at time.Time) error {
+	return r.q.EndImportSourceConnection(ctx, r.db(ctx), endConnectionParams{UpdatedAt: at, ID: id.String()})
+}
+
+func (r *Repo) SetAccountLinkPendingFetchedAt(ctx context.Context, linkID vo.Id, at time.Time) error {
+	return r.q.SetImportAccountLinkPendingFetchedAt(ctx, r.db(ctx), linkFetchedAtParams{PendingFetchedAt: &at, ID: linkID.String()})
 }

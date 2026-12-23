@@ -22,3 +22,15 @@ SELECT provider, COUNT(*) AS connections FROM import_sources
 WHERE provider LIKE 'ebridge:%' AND login_id IS NOT NULL
 GROUP BY provider
 ORDER BY provider;
+
+-- name: SetImportSourceLogin :execrows
+-- The number is compared again: a sign-out in between keeps the login out.
+UPDATE import_sources SET login_id = ?, name = ?, updated_at = ? WHERE id = ? AND connection_number = ?;
+
+-- name: EndImportSourceConnection :exec
+-- NULL stays NULL: a source that never connected stays out of every list.
+UPDATE import_sources SET connection_number = connection_number + 1,
+    login_id = CASE WHEN login_id IS NULL THEN NULL ELSE '' END, updated_at = ? WHERE id = ?;
+
+-- name: SetImportAccountLinkPendingFetchedAt :exec
+UPDATE import_account_links SET pending_fetched_at = ? WHERE id = ?;

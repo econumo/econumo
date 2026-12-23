@@ -19,6 +19,11 @@ type Repository interface {
 	MarkSourceSynced(ctx context.Context, id vo.Id, at time.Time) error
 	TouchSource(ctx context.Context, id vo.Id, at time.Time) error
 	ReconnectSource(ctx context.Context, id vo.Id, name, credentialCiphertext string, at time.Time) error
+	// SetSourceLogin records a successful sign-in at a bridge and the
+	// service's current name, unless the connection's number has moved on.
+	SetSourceLogin(ctx context.Context, id vo.Id, number int64, loginID, name string, at time.Time) (current bool, err error)
+	// EndSourceConnection raises the number and empties the login id.
+	EndSourceConnection(ctx context.Context, id vo.Id, at time.Time) error
 	SetSourcePendingEnabled(ctx context.Context, id vo.Id, enabled bool, at time.Time) error
 	DeleteSource(ctx context.Context, id vo.Id) error
 
@@ -112,6 +117,7 @@ type Repository interface {
 	// returns the full current row; errs.NotFound when gone.
 	LockAccountLink(ctx context.Context, linkID vo.Id) (*model.ImportAccountLink, error)
 	SetAccountLinkPendingAppliedSeq(ctx context.Context, linkID vo.Id, seq int64) error
+	SetAccountLinkPendingFetchedAt(ctx context.Context, linkID vo.Id, at time.Time) error
 	SetAccountLinkPendingCheckedAt(ctx context.Context, linkID vo.Id, at time.Time) error
 	// UpsertPendingTransaction keys on (account link, external id): an existing
 	// row keeps its id and first_seen_at; every other column is replaced.

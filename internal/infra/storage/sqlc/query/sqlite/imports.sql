@@ -391,7 +391,7 @@ DELETE FROM import_pending_transactions WHERE account_link_id IN (SELECT id FROM
 UPDATE import_account_links SET pending_checked_at = NULL WHERE source_id = ?;
 
 -- name: ListImportPendingTransactionsByAccount :many
-SELECT p.id, p.account_link_id, p.external_id, p.amount, p.currency, p.payee, p.description, p.transacted_at, p.first_seen_at, p.last_seen_at, l.account_id, l.mode, l.pending_checked_at, l.source_id, s.user_id AS source_user_id, s.provider, s.pending_enabled AS source_pending_enabled
+SELECT p.id, p.account_link_id, p.external_id, p.amount, p.currency, p.payee, p.description, p.transacted_at, p.first_seen_at, p.last_seen_at, l.account_id, l.mode, l.pending_checked_at, l.source_id, s.user_id AS source_user_id, s.provider, s.pending_enabled AS source_pending_enabled, s.name AS source_name
 FROM import_pending_transactions p
 JOIN import_account_links l ON l.id = p.account_link_id
 JOIN import_sources s ON s.id = l.source_id

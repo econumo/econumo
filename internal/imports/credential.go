@@ -23,7 +23,7 @@ func (s *Service) ClaimSetupToken(ctx context.Context, userID vo.Id, req model.C
 		provider = model.ImportProviderSimpleFIN
 	}
 	c, ok := s.claimer(provider)
-	if model.ImportProviderIsPush(provider) || !ok || !s.providerEnabled(provider) {
+	if model.ImportProviderIsPush(provider) || !ok || !s.providerEnabled(ctx, provider) {
 		return nil, &errs.ValidationError{Msg: "Provider is not supported", MsgCode: errs.CodeImportProviderUnsupported}
 	}
 	accessURL, err := c.ClaimSetupToken(ctx, strings.TrimSpace(req.SetupToken))
@@ -90,7 +90,7 @@ func (s *Service) pullSource(ctx context.Context, userID vo.Id, rawID string) (*
 		return nil, nil, err
 	}
 	p, ok := s.provider(src.Provider)
-	if model.ImportProviderIsPush(src.Provider) || !ok || !s.providerEnabled(src.Provider) {
+	if model.ImportProviderIsPush(src.Provider) || !ok || !s.providerEnabled(ctx, src.Provider) {
 		return nil, nil, &errs.ValidationError{Msg: "Provider is not supported", MsgCode: errs.CodeImportProviderUnsupported}
 	}
 	return src, p, nil

@@ -67,9 +67,11 @@ type ImportSource struct {
 	PendingEnabled bool
 	// ConnectionNumber and LoginID belong to "ebridge:" sources. The number is
 	// raised to end every copy of the connection; the login id names the bank
-	// sign-in the accounts came from, "" until one succeeded.
+	// sign-in the accounts came from, "" after "Sign out all devices".
+	// Connected is false until the first sign-in succeeded.
 	ConnectionNumber int64
 	LoginID          string
+	Connected        bool
 }
 
 // ImportAccountLink is the user's decision for one external account (a
@@ -273,6 +275,7 @@ type ImportPendingView struct {
 	SourceUserID     vo.Id
 	Provider         string
 	SourcePending    bool
+	SourceName       string
 }
 
 const (

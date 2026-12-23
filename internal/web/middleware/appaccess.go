@@ -401,6 +401,11 @@ var AppAccessRoutes = map[string]AppRoute{
 	"POST /api/v1/import/set-credential-key":     denied,
 	"POST /api/v1/import/list-external-accounts": denied,
 	"POST /api/v1/import/sync-source":            denied,
+	// A bank's connection, passwords and codes travel in these requests.
+	"POST /api/v1/import/start-bridge-connection": denied,
+	"POST /api/v1/import/call-bridge":             denied,
+	"POST /api/v1/import/cancel-bridge-session":   denied,
+	"POST /api/v1/import/sign-out-bridge":         denied,
 
 	"POST /api/v1/label/create-label":    tokenWrites(activity.SubjectLabel, activity.VerbAdded),
 	"POST /api/v1/label/update-label":    tokenWrites(activity.SubjectLabel, activity.VerbChanged),

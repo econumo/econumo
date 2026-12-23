@@ -3278,6 +3278,10 @@
       "provider_unavailable": "无法连接到 {name}。请几分钟后重试。",
       "sync_range_invalid": "日期范围无效：开始日期不能晚于结束日期，且范围不能超过 400 天。",
       "access_url_invalid": "已保存的 {name} 连接无效。请使用新的设置令牌重新连接 {name}。",
+      "bridge_connection_ended": "此连接已结束。请重新登录。",
+      "bridge_needs_user": "银行需要您登录或确认。请打开该连接并在其中同步。",
+      "bridge_sign_in_again": "已保存的登录已失效。请重新登录。",
+      "bridge_unsupported": "此账户或银行无法通过此连接使用。",
       "rule_skip_not_applicable": "跳过规则无法应用于现有交易"
     },
     "label": {

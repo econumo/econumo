@@ -242,6 +242,11 @@ type ImportSourceResult struct {
 	// PendingEnabled is a bridge's "Show pending transactions" switch; true
 	// for every provider that has none.
 	PendingEnabled bool `json:"pendingEnabled"`
+	// Only for a service of a bridge that speaks the Econumo protocol.
+	// ConnectionId is the current one: a device's copy with another is dead.
+	// Background: the service syncs without the user.
+	ConnectionId string `json:"connectionId,omitempty"`
+	Background   bool   `json:"background,omitempty"`
 }
 
 type CreateImportSourceResult struct {

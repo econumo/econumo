@@ -3278,6 +3278,10 @@
       "provider_unavailable": "Impossible de joindre {name}. Réessayez dans quelques minutes.",
       "sync_range_invalid": "La plage de dates n'est pas valide : le début ne doit pas être postérieur à la fin, et la plage ne doit pas dépasser 400 jours.",
       "access_url_invalid": "La connexion {name} enregistrée n’est pas valide. Reconnectez {name} avec un nouveau jeton de configuration.",
+      "bridge_connection_ended": "Cette connexion a été fermée. Identifiez-vous à nouveau.",
+      "bridge_needs_user": "La banque vous demande de vous identifier ou de confirmer. Ouvrez la connexion et synchronisez depuis cette page.",
+      "bridge_sign_in_again": "L’identification enregistrée ne fonctionne plus. Identifiez-vous à nouveau.",
+      "bridge_unsupported": "Ce compte ou cette banque ne peut pas être utilisé avec cette connexion.",
       "rule_skip_not_applicable": "Une règle d'exclusion ne peut pas être appliquée à des transactions existantes"
     },
     "label": {

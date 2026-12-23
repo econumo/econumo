@@ -60,6 +60,9 @@ func (t EBridgeTarget) Provider() string {
 // EBridges finds the services of the bridges the operator added while the
 // server runs, and talks to them.
 type EBridges interface {
+	// Find never waits for a bridge, so it may be used inside a transaction.
+	// Get may wait a few seconds for a list that was not read yet.
+	Find(ctx context.Context, provider string) (EBridgeTarget, bool)
 	Get(ctx context.Context, provider string) (EBridgeTarget, bool)
 	All(ctx context.Context) []EBridgeTarget
 	Refresh(ctx context.Context, bridgeID string)
