@@ -694,6 +694,30 @@ definitions:
       rate:
         type: string
     type: object
+  model.BankSearchLink:
+    properties:
+      name:
+        type: string
+      url:
+        type: string
+    type: object
+  model.BankSearchResult:
+    properties:
+      connectedSourceId:
+        type: string
+      logo:
+        type: string
+      name:
+        type: string
+      needsNewerVersion:
+        type: boolean
+      provider:
+        type: string
+      signupUrl:
+        type: string
+      via:
+        type: string
+    type: object
   model.BillingAccessConnection:
     properties:
       id:
@@ -4390,6 +4414,17 @@ definitions:
         type: string
     type: object
   model.ScheduleUserDeletionResult:
+    type: object
+  model.SearchBankListResult:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/model.BankSearchResult'
+        type: array
+      links:
+        items:
+          $ref: '#/definitions/model.BankSearchLink'
+        type: array
     type: object
   model.SendAppNotificationRequest:
     properties:
@@ -11926,6 +11961,52 @@ paths:
       security:
       - Bearer: []
       summary: Retry a failed event
+      tags:
+      - Import
+  /api/v1/import/search-bank-list:
+    get:
+      description: Searches the services of the operator's bridges and the banks they
+        reach. "via" names the intermediary a bank is reached through. remote=1 (from
+        3 characters) asks the bridges that search elsewhere and returns only what
+        they add. At most 50 items, the best match first; links are pages where the
+        user can look for themselves.
+      parameters:
+      - description: What the user typed; empty lists the services
+        in: query
+        name: query
+        type: string
+      - description: 1 asks the bridges that search elsewhere
+        in: query
+        name: remote
+        type: integer
+      - description: Two-letter country codes, separated by commas; their services
+          come first among equal matches
+        in: query
+        name: country
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.SearchBankListResult'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Find a bank among the bridges
       tags:
       - Import
   /api/v1/import/set-credential-key:

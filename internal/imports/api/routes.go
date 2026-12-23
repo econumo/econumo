@@ -58,6 +58,7 @@ func RegisterAPI(h *Handlers, authn middleware.TokenAuthenticator, providers Pro
 		mux.Handle("POST /api/v1/import/call-bridge", auth(h.CallBridge))
 		mux.Handle("POST /api/v1/import/cancel-bridge-session", auth(h.CancelBridgeSession))
 		mux.Handle("POST /api/v1/import/sign-out-bridge", auth(h.SignOutBridge))
+		mux.Handle("GET /api/v1/import/search-bank-list", auth(h.SearchBankList))
 		mux.Handle("POST /api/v1/import/update-source-pending", auth(h.UpdateSourcePending))
 		if providers.AppleWallet {
 			// The only route an ingest-scoped PAT may call (middleware.IngestPathPrefix).

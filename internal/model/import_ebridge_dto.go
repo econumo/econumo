@@ -151,3 +151,38 @@ func (r SignOutBridgeRequest) Validate() error { return requireNonBlank("sourceI
 type SignOutBridgeResult struct {
 	Item ImportSourceResult `json:"item"`
 }
+
+// SearchBankListRequest: Query is what the user typed; it is never logged.
+type SearchBankListRequest struct {
+	Query string
+	// Remote asks the bridges that search elsewhere, and answers with what they
+	// add to the search without it.
+	Remote bool
+	// Countries are two-letter codes; their services come first among equal
+	// matches.
+	Countries []string
+}
+
+// BankSearchResult is one way to connect a bank. Via names the intermediary
+// the user needs an account with, "" for a direct connection.
+type BankSearchResult struct {
+	Provider          string `json:"provider"`
+	Name              string `json:"name"`
+	Via               string `json:"via"`
+	Logo              string `json:"logo"`
+	NeedsNewerVersion bool   `json:"needsNewerVersion"`
+	ConnectedSourceId string `json:"connectedSourceId"`
+	SignupUrl         string `json:"signupUrl"`
+}
+
+// BankSearchLink is a page where the user can look whether an intermediary
+// knows their bank.
+type BankSearchLink struct {
+	Name string `json:"name"`
+	Url  string `json:"url"`
+}
+
+type SearchBankListResult struct {
+	Items []BankSearchResult `json:"items"`
+	Links []BankSearchLink   `json:"links"`
+}

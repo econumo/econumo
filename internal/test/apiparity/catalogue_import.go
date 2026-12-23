@@ -374,6 +374,9 @@ func init() {
 		list := func(label string) Call {
 			return Call{Label: label, Method: "GET", Path: "/api/v1/import/get-source-list", Auth: "guest"}
 		}
+		search := func(label, query string, status int) Call {
+			return Call{Label: label, Method: "GET", Path: "/api/v1/import/search-bank-list?" + query, Auth: "guest", ExpectStatus: status}
+		}
 		return []Call{
 			begun("start-bridge-connection", "data.sourceId", &source),
 			begun("start-bridge-connection-again", "data.connectionId", &connection),
@@ -396,6 +399,10 @@ func init() {
 			call("err:call-bridge-readonly", "readonly", 402, nil),
 			call("err:call-bridge-no-token", "", 401, nil),
 			cancel("err:cancel-bridge-session-foreign", "owner", 400),
+			search("search-bank-list", "query=city%20bank&country=US", 0),
+			search("search-bank-list-remote", "query=city&remote=1", 0),
+			search("search-bank-list-empty", "", 0),
+			{Label: "err:search-bank-list-no-token", Method: "GET", Path: "/api/v1/import/search-bank-list", ExpectStatus: 401},
 			signOut("err:sign-out-bridge-foreign", "owner", 400),
 			signOut("sign-out-bridge", "guest", 0),
 			call("err:call-bridge-ended", "guest", 400, map[string]any{"connection": "stub-connection"}),

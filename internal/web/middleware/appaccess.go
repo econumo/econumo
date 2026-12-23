@@ -402,6 +402,7 @@ var AppAccessRoutes = map[string]AppRoute{
 	"POST /api/v1/import/list-external-accounts": denied,
 	"POST /api/v1/import/sync-source":            denied,
 	// A bank's connection, passwords and codes travel in these requests.
+	"GET /api/v1/import/search-bank-list":         denied,
 	"POST /api/v1/import/start-bridge-connection": denied,
 	"POST /api/v1/import/call-bridge":             denied,
 	"POST /api/v1/import/cancel-bridge-session":   denied,

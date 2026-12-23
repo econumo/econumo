@@ -58,6 +58,18 @@
 == err:cancel-bridge-session-foreign POST /api/v1/import/cancel-bridge-session [owner] -> 400
 {"success":false,"message":"Import source not found","code":0,"errors":{}}
 
+== search-bank-list GET /api/v1/import/search-bank-list?query=city%20bank&country=US [guest] -> 200
+{"success":true,"message":"","data":{"items":[{"provider":"ebridge:example:citybank","name":"City Bank","via":"","logo":"","needsNewerVersion":false,"connectedSourceId":"<generated-uuid>","signupUrl":""},{"provider":"ebridge:example:hub","name":"City Bank","via":"Bank Hub","logo":"","needsNewerVersion":false,"connectedSourceId":"","signupUrl":"https://hub.example"}],"links":[{"name":"Bank Hub","url":"https://hub.example/search"}]}}
+
+== search-bank-list-remote GET /api/v1/import/search-bank-list?query=city&remote=1 [guest] -> 200
+{"success":true,"message":"","data":{"items":[{"provider":"ebridge:example:hub","name":"City Savings","via":"Bank Hub","logo":"data:image/png;base64,iVBORw0KGgo=","needsNewerVersion":false,"connectedSourceId":"","signupUrl":"https://hub.example"}],"links":[{"name":"Bank Hub","url":"https://hub.example/search"}]}}
+
+== search-bank-list-empty GET /api/v1/import/search-bank-list? [guest] -> 200
+{"success":true,"message":"","data":{"items":[{"provider":"ebridge:example:hub","name":"Bank Hub","via":"","logo":"","needsNewerVersion":false,"connectedSourceId":"","signupUrl":"https://hub.example"},{"provider":"ebridge:example:citybank","name":"City Bank","via":"","logo":"","needsNewerVersion":false,"connectedSourceId":"<generated-uuid>","signupUrl":""}],"links":[{"name":"Bank Hub","url":"https://hub.example/search"}]}}
+
+== err:search-bank-list-no-token GET /api/v1/import/search-bank-list [] -> 401
+{"success":false,"message":"Access token not found","code":0,"errors":{}}
+
 == err:sign-out-bridge-foreign POST /api/v1/import/sign-out-bridge [owner] -> 400
 {"success":false,"message":"Import source not found","code":0,"errors":{}}
 

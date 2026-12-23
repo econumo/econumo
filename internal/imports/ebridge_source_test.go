@@ -2,6 +2,8 @@ package imports_test
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"sync"
 	"testing"
 
@@ -62,8 +64,8 @@ func (f *fakeEBridges) All(context.Context) []imports.EBridgeTarget {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var out []imports.EBridgeTarget
-	for _, t := range f.targets {
-		out = append(out, t)
+	for _, p := range slices.Sorted(maps.Keys(f.targets)) {
+		out = append(out, f.targets[p])
 	}
 	return out
 }

@@ -10140,6 +10140,75 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/import/search-bank-list": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Searches the services of the operator's bridges and the banks they reach. \"via\" names the intermediary a bank is reached through. remote=1 (from 3 characters) asks the bridges that search elsewhere and returns only what they add. At most 50 items, the best match first; links are pages where the user can look for themselves.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Import"
+                ],
+                "summary": "Find a bank among the bridges",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "What the user typed; empty lists the services",
+                        "name": "query",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "1 asks the bridges that search elsewhere",
+                        "name": "remote",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Two-letter country codes, separated by commas; their services come first among equal matches",
+                        "name": "country",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.SearchBankListResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/import/set-credential-key": {
             "post": {
                 "security": [
@@ -19890,6 +19959,43 @@ const docTemplate = `{
                 }
             }
         },
+        "model.BankSearchLink": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string"
+                },
+                "url": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.BankSearchResult": {
+            "type": "object",
+            "properties": {
+                "connectedSourceId": {
+                    "type": "string"
+                },
+                "logo": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "needsNewerVersion": {
+                    "type": "boolean"
+                },
+                "provider": {
+                    "type": "string"
+                },
+                "signupUrl": {
+                    "type": "string"
+                },
+                "via": {
+                    "type": "string"
+                }
+            }
+        },
         "model.BillingAccessConnection": {
             "type": "object",
             "properties": {
@@ -25421,6 +25527,23 @@ const docTemplate = `{
         },
         "model.ScheduleUserDeletionResult": {
             "type": "object"
+        },
+        "model.SearchBankListResult": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.BankSearchResult"
+                    }
+                },
+                "links": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.BankSearchLink"
+                    }
+                }
+            }
         },
         "model.SendAppNotificationRequest": {
             "type": "object",

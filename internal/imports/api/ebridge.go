@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/errs"
@@ -16,6 +17,8 @@ import (
 
 // maxRelayBody: a connection may be 1 MiB, more than the shared decoder takes.
 const maxRelayBody = 2 << 20
+
+const maxCountries = 8
 
 // StartBridgeConnection handles POST /api/v1/import/start-bridge-connection (auth).
 //
@@ -127,4 +130,34 @@ func (h *Handlers) CancelBridgeSession(w http.ResponseWriter, r *http.Request) {
 // @Router      /api/v1/import/sign-out-bridge [post]
 func (h *Handlers) SignOutBridge(w http.ResponseWriter, r *http.Request) {
 	endpoint.Handle(w, r, h.svc.SignOutBridge)
+}
+
+// SearchBankList handles GET /api/v1/import/search-bank-list (auth).
+//
+// @Summary     Find a bank among the bridges
+// @Description Searches the services of the operator's bridges and the banks they reach. "via" names the intermediary a bank is reached through. remote=1 (from 3 characters) asks the bridges that search elsewhere and returns only what they add. At most 50 items, the best match first; links are pages where the user can look for themselves.
+// @Tags        Import
+// @Produce     json
+// @Param       query   query    string false "What the user typed; empty lists the services"
+// @Param       remote  query    int    false "1 asks the bridges that search elsewhere"
+// @Param       country query    string false "Two-letter country codes, separated by commas; their services come first among equal matches"
+// @Success     200 {object} apidoc.JsonResponseOk{data=model.SearchBankListResult}
+// @Failure     401 {object} apidoc.JsonResponseUnauthorized
+// @Failure     500 {object} apidoc.JsonResponseException
+// @Security    Bearer
+// @Router      /api/v1/import/search-bank-list [get]
+func (h *Handlers) SearchBankList(w http.ResponseWriter, r *http.Request) {
+	userID, ok := middleware.RequireUser(w, r)
+	if !ok {
+		return
+	}
+	q := r.URL.Query()
+	res, err := h.svc.SearchBankList(r.Context(), userID, model.SearchBankListRequest{
+		Query: q.Get("query"), Remote: q.Get("remote") == "1", Countries: strings.SplitN(q.Get("country"), ",", maxCountries),
+	})
+	if err != nil {
+		httpx.WriteError(r.Context(), w, err)
+		return
+	}
+	httpx.OK(w, res)
 }

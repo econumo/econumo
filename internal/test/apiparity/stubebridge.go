@@ -36,7 +36,10 @@ func (s stubEBridge) Get(ctx context.Context, provider string) (imports.EBridgeT
 }
 
 func (s stubEBridge) All(context.Context) []imports.EBridgeTarget {
-	return []imports.EBridgeTarget{s.target()}
+	hub := s.target()
+	hub.Service = model.EBridgeService{ID: "hub", Name: "Bank Hub", Banks: []string{"City Bank", "Lakeside Bank"}, BankSearch: true,
+		BanksURL: "https://hub.example/search", SignupURL: "https://hub.example"}
+	return []imports.EBridgeTarget{hub, s.target()}
 }
 
 func (stubEBridge) Refresh(context.Context, string) {}
@@ -44,7 +47,7 @@ func (stubEBridge) Refresh(context.Context, string) {}
 func (stubEBridge) Cancel(context.Context, imports.EBridgeTarget, string, string) {}
 
 func (stubEBridge) SearchBanks(context.Context, imports.EBridgeTarget, string) []model.EBridgeBank {
-	return nil
+	return []model.EBridgeBank{{Name: "City Savings", Logo: "data:image/png;base64,iVBORw0KGgo="}}
 }
 
 func (stubEBridge) Call(_ context.Context, _ imports.EBridgeTarget, r imports.EBridgeRequest) (imports.EBridgeAnswer, error) {
