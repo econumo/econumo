@@ -218,7 +218,8 @@ the app") is shown first, as a question with `ok`.
   `returns: true` (OAuth) the bank sends the user back to Econumo's callback page, and the answer is
   `{"callback_url": "..."}`; the dialog also takes that address pasted. The `url` must carry a random
   `state`, new for each question. The dialog takes only an address with the same `state`, and the bridge
-  checks it too and accepts it once.
+  checks it too and accepts it once. Econumo refuses a returning link whose `state` is missing or shorter than 22 characters.
+  The bridge uses PKCE where the bank supports it.
 - **`ok: true`**: a message with an OK button; the answer is `{}`.
 - **`resend: true`**: shows "Send the code again", answered with `{"resend": "1"}`.
 - **None of these**: the bridge is still working, or waits for an approval in the bank's app.
@@ -247,11 +248,15 @@ A bridge that keeps a sign-in open (the bank waits for the code) keeps it in mem
   no fields, and goes on working.
 - It ends 10 minutes after the last request (or when the bank's code expires). The final answer is
   kept 5 minutes. A restart of the bridge ends all sessions.
+- At most 3 sessions per `service` and `connection_id`, finished ones included (a new one ends the oldest), a limit in total, and
+  30 minutes for each. After 5 wrong answers or 3 codes sent again the session ends with `try_later`.
 - `"cancel": true` with the session ends it. The answer is `{}`, also for a session the bridge does not know.
-  Econumo does not read it, so a bridge without sessions needs nothing for this.
+  Econumo does not read it, so a bridge without sessions needs nothing for this. The browser sends it only when no request
+  of that session is still on its way, so a delayed first request cannot start a sign-in after it.
 
 Econumo keeps nothing about a session on its server: it checks on every request that the connection
-belongs to the user and sends its current `connection_id`.
+belongs to the user and sends its current `connection_id`. It sets `callback_url` from its own configured address and never takes
+it from the browser, and it checks `service` against the connection, the format of the ids and the length of the period.
 
 ### Encrypted answers (optional)
 
@@ -275,7 +280,8 @@ The browser then encrypts the answers, and the request carries `answers_sealed` 
   of a password.
 - A bridge with a key refuses readable `answers`. Once Econumo has seen a key from a bridge it requires one: if the
   key later goes missing, Econumo asks no question for that bridge until the operator runs `bridge:add` again. So a
-  mistake in a bridge's settings never turns into a readable password.
+  mistake in a bridge's settings never turns into a readable password. An `answer_key` that is not a valid 32-byte key counts
+  as seen and unusable: Econumo asks nothing, and `bridge:add` fails.
 - Answers that do not open (the key changed) get the same question again with a new id and no `error`. Econumo reads
   `/v1/services` again before it shows it.
 - `core` does all of this and derives the key pair from the first `BRIDGE_KEY` entry, so an operator sets up nothing
@@ -286,7 +292,8 @@ The browser then encrypts the answers, and the request carries `answers_sealed` 
 
 This hides answers from a proxy, from Econumo's logs, memory and crash dumps. It does not stop someone
 who controls Econumo's server or the proxy, because both deliver the page that encrypts. A bank's OAuth return
-still passes the proxy as an address; its code works once and is bound to `state`.
+still passes the proxy as an address. Its code works once, and with PKCE only for the session that asked for it; without PKCE,
+whoever reads an unused code in the proxy's log could use it.
 
 ### The connection
 
@@ -390,7 +397,8 @@ its data kept.
   request; the bridge never sees it. When accounts arrive from a sign-in, Econumo stores its login id on the source and clears
   the holds if it changed. A sync writes holds only if its login id is the stored one and the number is unchanged. On a second
   device, signing in to the same bank clears the holds too; the next sync brings them back.
-- An accounts answer may carry `fetched_at` (Unix seconds; `core` sets it): when the bank was read. Without it the answer is new. A final
+- An accounts answer may carry `fetched_at` (Unix seconds; `core` sets it): when the bank was read. Without it, or with a time in the
+  future, the answer is new. A final
   answer that is asked for again keeps its time, and holds older than those already applied are not applied.
 - Before an import commits, the number is compared under the source lock, so a sync that was running
   when the user pressed Disconnect imports nothing.
@@ -402,9 +410,13 @@ its data kept.
   question or imports the accounts.
 - The browser keeps `connection` per source, runs one request at a time per source (a Web Lock), and deletes the
   copy on Disconnect and sign-out. Econumo checks the number again before it passes any answer on, and the browser
-  stores a `connection` only while its source and number are current, so a late answer cannot bring a copy back.
+  stores a `connection` only while its source, number and login id are current, so a late answer cannot bring back a deleted copy
+  or an earlier bank login. Accounts are imported on the same condition.
+- Econumo checks the bridge's limits itself. Images and logos are taken only as PNG or JPEG data URLs, checked by content, size and
+  dimensions, never as an address. At most 50 `errors` of 300 characters are kept. A question over a limit counts as `try_later`.
 - The relay route takes request bodies up to 2 MiB; the shared JSON decoder stops at 1 MiB.
-- `/v1/services` answers up to 4 MiB. Limits per user on starts and on requests held open. The browser waits before asking "what now?"
+- `/v1/services` answers up to 4 MiB. Limits per user on starts, on requests held open and on requests
+  that carry answers, so nobody can guess passwords or flood a phone through a bridge without sessions. The browser waits before asking "what now?"
   again if the bridge answered at once.
 
 ### What the user sees
@@ -442,7 +454,8 @@ its data kept.
 - **Sidebar sync**: only services with `background: true`. `needs_user` marks the row and the Inbox.
 - **Callback page** `/import/bridge-callback`: static, never from the service worker's cache, sent with
   `Referrer-Policy: no-referrer` and `no-store`. It hands the address to the open dialog over a
-  same-origin `BroadcastChannel`; the bank's page is opened with `noopener`.
+  same-origin `BroadcastChannel`; the bank's page is opened with `noopener`. It loads no analytics. If no open dialog takes the
+  address, it says: "Paste this only into your own Econumo. Never send it to anybody. If you did not start this, close the page."
 - Offline: connect and sync are disabled. Desktop local mode: a pointer to Cloud mode.
 - Today's SimpleFIN and bridge pages stay as they are until v2.
 
@@ -496,7 +509,8 @@ them. Checked on 2026-12-22: `rbc` gives 11 banks in 0.3 seconds.
   every account as skipped, asks for a short range and drops the rows.
 - **Banks that want the user at every sign-in** (an approval or a captcha each time, as in `postal-savings-rs` and
   `bidv-vn`) would ask twice to connect: once for the accounts, once for the first sync. For these the bridge fetches
-  400 days at once and keeps the result in memory for 5 minutes, so the first sync asks nothing. They get
+  400 days at once and keeps the result in memory for 5 minutes, so the first sync asks nothing. A random id in the returned
+  connection ties the result to that sign-in: a request with another connection does not get it. They get
   `background: false`.
 - **Errors.** What the user typed into the sign-in form goes into the connection only after the bank accepted it. Wrong
   details bring the form again with `wrong_answer`. A wrong code ends the connector, so

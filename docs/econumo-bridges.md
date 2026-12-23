@@ -16,7 +16,7 @@ Econumo, which keeps it in the user's browser and brings it back with the next r
 **What to read:** for a bank with an API token, the next two sections, [The
 connection](#the-connection) and the [rules](#rules) G, S, A and C. Read [Questions](#questions)
 when you ask for more than one text, and [Sessions](#sessions) only if the bank sends a code, waits
-for an approval or replaces its token at every use.
+for an approval, signs the user in on its own page or replaces its token at every use.
 
 ## A whole bridge
 
@@ -61,9 +61,9 @@ var (
 )
 
 func main() {
-	for _, value := range append(keys, secret) {
-		if len(value) < 32 {
-			log.Fatal("BRIDGE_SECRET and every key in BRIDGE_KEY need at least 32 characters")
+	for _, key := range keys {
+		if len(key) < 32 || len(secret) < 32 || key == secret {
+			log.Fatal("BRIDGE_SECRET and BRIDGE_KEY need at least 32 characters each and must differ")
 		}
 	}
 	http.HandleFunc("GET /v1/services", withSecret(services))
@@ -102,7 +102,8 @@ func answer(req request) object {
 	if req.Service != "examplebank" {
 		return object{"error": "unsupported"}
 	}
-	token, typed := req.Answers["token"]
+	token := strings.TrimSpace(req.Answers["token"])
+	typed := token != ""
 	if !typed {
 		if req.Connection == "" && req.Interactive {
 			return askToken("")
@@ -114,7 +115,7 @@ func answer(req request) object {
 			return object{"error": "sign_in_again"}
 		}
 	}
-	list, err := readBank(strings.TrimSpace(token), req)
+	list, err := readBank(token, req)
 	switch {
 	case errors.Is(err, errBadToken) && typed:
 		return askToken("wrong_answer")
@@ -177,9 +178,10 @@ func readBank(token string, req request) ([]object, error) {
 What each part does:
 
 - **`main`** reads two settings. `BRIDGE_SECRET` is the password Econumo sends. `BRIDGE_KEY`
-  encrypts the users' connections and never leaves the bridge. Both are long random texts.
-  `BRIDGE_KEY` may hold several, separated by commas: the first encrypts, all of them open, so you
-  can replace a key without signing anybody out.
+  encrypts the users' connections and never leaves the bridge. Both are long random texts, and never
+  the same one: Econumo stores the secret, and must not have the key. `BRIDGE_KEY` may hold several,
+  separated by commas: the first encrypts, all of them open, so you can replace a key without
+  signing anybody out.
 - **`withSecret`** refuses every request without the right secret with status 401, and compares in
   constant time.
 - **`services`** says which banks the bridge offers.
@@ -196,7 +198,7 @@ Try it:
 ```sh
 export BRIDGE_SECRET=$(openssl rand -hex 32) BRIDGE_KEY=$(openssl rand -hex 32)
 go run main.go &
-curl -H "Authorization: Bearer $BRIDGE_SECRET" -d '{"service": "examplebank", "connection_id": "u1.0",
+curl --retry 10 --retry-connrefused -H "Authorization: Bearer $BRIDGE_SECRET" -d '{"service": "examplebank", "connection_id": "u1.0",
   "session": "s1", "interactive": true, "start_date": 1772316000, "end_date": 1772402400,
   "ask": "any", "answers": {"token": "demo-token"}}' http://localhost:8192/v1/accounts
 ```
@@ -530,7 +532,9 @@ the whole address: `"answers": {"callback_url":
 "https://econumo.example.com/import/bridge-callback?code=a1b2&state=k3J9vT2mQx7LwR5sYb8NdA"}`. The
 `url` must carry a random `state` of at least 128 bits, new for every question. Keep it in the
 [session](#sessions), compare it with the one that comes back, and accept it once. Without this
-check somebody could connect *their* bank account to *your* user.
+check somebody could connect *their* bank account to *your* user. If the bank supports PKCE (S256),
+use it with a new `code_verifier` for every question, kept in the session. Without it, somebody who
+finds an unused code in a log could use it in a session of their own.
 
 **Nothing to answer.** A question with only a text says that you are waiting: for an approval in the
 bank's app, or for a slow bank.
@@ -547,8 +551,9 @@ not for an approval.
 ## Sessions
 
 **You need this only if a request can make the bank do something**: send a code, ask for an
-approval, or replace the token you hold. Also if the bank expects the code in the same sign-in that
-asked for it. The example above has no sessions: reading accounts twice with a token harms nobody.
+approval, or replace the token you hold. Also if the bank signs the user in on its own page, because
+you have to remember `state`. Also if the bank expects the code in the same sign-in that asked for
+it. The example above has no sessions: reading accounts twice with a token harms nobody.
 
 Networks lose answers and people click twice. Without care, each repeat sends another SMS. So
 Econumo gives each connect and each sync a random `session`, and the bridge keeps the sign-in in
@@ -567,8 +572,12 @@ memory under it:
   5 minutes after it finished.
 - **End an unfinished session 10 minutes after its last request**, or when it is cancelled. Stop its
   work at the bank too.
-- **Limit how many sessions can be open** in total, to a few hundred for example, and answer
-  `try_later` above that.
+- **Limit the sessions**, finished ones included, so that one user cannot use up the bridge: 3 for
+  the same `service` and `connection_id`, where a new one ends the oldest, and a few hundred in
+  total, above which you answer `try_later`. No session lasts longer than 30 minutes.
+- **Limit the tries.** After 5 wrong answers or 3 codes sent again, end the session with
+  `try_later`. Otherwise somebody could guess passwords or flood a stranger's phone through your
+  bridge.
 
 A restart of the bridge ends all sessions. That is fine.
 
@@ -695,7 +704,7 @@ Requests then carry `answers_sealed` in place of `answers`:
   `error` out, as the user typed nothing wrong. With sessions, check first that `ask` is the open
   question: a late repeat changes nothing.
 - Once Econumo has seen a key from your bridge, it asks no question without one until the operator
-  adds the bridge again.
+  adds the bridge again. A key that is not valid counts as unusable, never as missing.
 
 Make the key pair once and keep it. The simplest is to derive it from `BRIDGE_KEY`, so that there is
 nothing more to set up: take 32 bytes of HKDF-SHA256 with the first entry as input, no salt and
@@ -759,7 +768,8 @@ example bridges. An id never changes its meaning, and a dropped one is not used 
 - **Q3** With `interactive: false` you ask nothing, start no sign-in and cause no code. Answer
   `needs_user`. A question with nothing to answer is allowed while a slow sync runs.
 - **Q4** Never repeat by yourself a bank request that sends a code.
-- **Q5** An OAuth `url` has a new random `state`, which you check and accept once.
+- **Q5** An OAuth `url` has a new random `state`, which you check and accept once, and uses PKCE if
+  the bank supports it.
 - **Q6** Addresses in `link` are https and do not come unchecked from the bank's answer.
 
 **Sessions** (if a request can make the bank do something)
@@ -772,10 +782,14 @@ example bridges. An id never changes its meaning, and a dropped one is not used 
 - **N6** The final answer is kept for 5 minutes, and an unfinished session ends 10 minutes after its
   last request.
 - **N7** `cancel` ends the session and gets `{}`.
+- **N8** At most 3 sessions per `service` and `connection_id`, a limit in total, and 30 minutes for
+  each.
+- **N9** A session ends after 5 wrong answers or 3 codes sent again.
 
 **The connection**
 
-- **C1** It is encrypted with a key only the bridge has, with authenticated encryption.
+- **C1** It is encrypted with a key only the bridge has, with authenticated encryption. The bridge
+  does not start if the key is also its secret.
 - **C2** It opens only for the `service` and `connection_id` it was made for.
 - **C3** One that does not open gets `sign_in_again`.
 - **C4** It is at most 1 MiB, and a replaced bank token is returned at once.
@@ -828,7 +842,8 @@ What stays possible: whoever controls Econumo's server can read what users type,
 misuse the bank access it is given, and malware on a user's device sees what the user sees.
 `BRIDGE_KEY` together with a copy from a user's browser opens that user's bank connection, so keep
 the key as safe as a password. If it leaks, replace it without keeping the old one: everybody signs
-in again.
+in again. Copies made before stay readable for whoever has the old key, so users should also revoke
+the access at their bank and change passwords they typed.
 
 ## Moving one of today's bridges
 
