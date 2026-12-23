@@ -158,7 +158,7 @@ has 3 to 100 characters. Any failure is an empty list for the user, with the `ba
   sign-in or make the bank send a code. If it would need to, it answers `needs_user`. "Still working"
   (a question with nothing to answer) is allowed: some syncs take minutes.
 
-The answer is one of three, always with status 200.
+The answer is one of three, with status 200 (400 for a request the bridge cannot read).
 
 **1. Accounts**, exactly in today's format, `errors` and `pending` rows included:
 
@@ -190,8 +190,8 @@ Only `connection` may differ from the first request: it is always the newest one
 
 | Code | Means | Econumo |
 |---|---|---|
-| `sign_in_again` | the connection no longer works | asks the user to connect again, with `connection: null` |
-| `needs_user` | a sidebar sync needs the user | marks the connection "Sign-in needed"; asks nothing |
+| `sign_in_again` | the connection no longer works, whatever `interactive` says | asks the user to connect again, with `connection: null` |
+| `needs_user` | a sidebar sync has no connection, or one that still works but the bank wants the user | marks the connection "Sign-in needed"; asks nothing. The next sync by hand sends the same connection |
 | `try_later` | the bank or the bridge has a problem; optional `retry_after` in seconds | says so; also used for an unknown code, any status but 200 and 401, and no answer |
 | `unsupported` | this account or bank cannot be used | says so |
 
@@ -211,7 +211,8 @@ the app") is shown first, as a question with `ok`.
   passed on unchanged (`004217` keeps its zeros). `resend` and `callback_url` are taken and cannot be field ids.
 - Every question has a new id, also when the same one is asked again after a wrong answer. A bridge without sessions
   makes up a random one and need not look at the `ask` it gets back.
-- **`error`**: `wrong_answer` or `code_expired`, worded by Econumo above the question.
+  A field left empty arrives as an empty text.
+- **`error`**: `wrong_answer` or `code_expired`, worded by Econumo above the question. Allowed on every kind of question.
 - **`image`**: a PNG or JPEG data URL up to 512 KiB, for a captcha.
 - **`link`**: `{url, returns?}`, https only, opened in a new tab; the button names the site. With
   `returns: true` (OAuth) the bank sends the user back to Econumo's callback page, and the answer is
@@ -247,6 +248,7 @@ A bridge that keeps a sign-in open (the bank waits for the code) keeps it in mem
 - It ends 10 minutes after the last request (or when the bank's code expires). The final answer is
   kept 5 minutes. A restart of the bridge ends all sessions.
 - `"cancel": true` with the session ends it. The answer is `{}`, also for a session the bridge does not know.
+  Econumo does not read it, so a bridge without sessions needs nothing for this.
 
 Econumo keeps nothing about a session on its server: it checks on every request that the connection
 belongs to the user and sends its current `connection_id`.
@@ -274,7 +276,7 @@ The browser then encrypts the answers, and the request carries `answers_sealed` 
 - A bridge with a key refuses readable `answers`. Once Econumo has seen a key from a bridge it requires one: if the
   key later goes missing, Econumo asks no question for that bridge until the operator runs `bridge:add` again. So a
   mistake in a bridge's settings never turns into a readable password.
-- Answers that do not open (the key changed) get the same question again with a new id. Econumo reads
+- Answers that do not open (the key changed) get the same question again with a new id and no `error`. Econumo reads
   `/v1/services` again before it shows it.
 - `core` does all of this and derives the key pair from the first `BRIDGE_KEY` entry, so an operator sets up nothing
   more: HKDF-SHA256 over the entry's text as written, no salt, info `econumo-bridge answer key`, 32 bytes used as the X25519

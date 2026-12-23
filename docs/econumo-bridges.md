@@ -13,9 +13,10 @@ request again with the answer.
 A bridge has no database. What it needs next time, such as a bank token, it encrypts and hands to
 Econumo, which keeps it in the user's browser and brings it back with the next request.
 
-**What to read:** the next two sections are enough for a bank with an API token. Read
-[Questions](#questions) when you ask for more than one text, and [Sessions](#sessions) only if the
-bank sends a code or waits for an approval. [Rules](#rules) is the checklist for the end.
+**What to read:** for a bank with an API token, the next two sections, [The
+connection](#the-connection) and the [rules](#rules) G, S, A and C. Read [Questions](#questions)
+when you ask for more than one text, and [Sessions](#sessions) only if the bank sends a code, waits
+for an approval or replaces its token at every use.
 
 ## A whole bridge
 
@@ -186,8 +187,9 @@ What each part does:
   accounts. A token the bank refuses: ask again, or say that the user has to sign in again.
 - **`seal` and `open`** encrypt the token for the user's browser. The service and the user's
   `connection_id` are part of the encryption, so nobody can use somebody else's copy.
-- **`readBank`** is your part. Here it returns one made-up transaction, of 1 March 2026. Give every
-  request to the bank a timeout of its own, well under 30 seconds.
+- **`readBank`** is your part. Here it returns one made-up transaction, of 1 March 2026. All its
+  requests to the bank together must stay well under 30 seconds, and it must not follow a redirect
+  to another host, which would get the user's token.
 
 Try it:
 
@@ -196,8 +198,11 @@ export BRIDGE_SECRET=$(openssl rand -hex 32) BRIDGE_KEY=$(openssl rand -hex 32)
 go run main.go &
 curl -H "Authorization: Bearer $BRIDGE_SECRET" -d '{"service": "examplebank", "connection_id": "u1.0",
   "session": "s1", "interactive": true, "start_date": 1772316000, "end_date": 1772402400,
-  "answers": {"token": "demo-token"}}' http://localhost:8192/v1/accounts
+  "ask": "any", "answers": {"token": "demo-token"}}' http://localhost:8192/v1/accounts
 ```
+
+The example does not look at `session` and `ask`. It gets the whole request again with the answers
+and needs nothing else, so any id will do.
 
 ## The requests
 
@@ -230,9 +235,9 @@ Which banks can be connected here.
 | `name` | Required. Shown as it is, up to 100 characters |
 | `background` | `true` if a sync can run without the user. Otherwise the user starts each sync from the bank's own page |
 | `aliases` | Other names people type, in other alphabets too |
-| `countries` | Two-letter codes, such as `UA` |
+| `countries` | Two-letter codes, such as `UA`. Without them the service is offered everywhere |
 | `logo` | A PNG or JPEG data URL, up to 32 KiB |
-| `max_days` | The longest history the bank gives, in days |
+| `max_days` | The longest history the bank gives, in days. Without it Econumo may ask for 400 days: return what there is |
 | `needs` | Names of protocol features the service cannot work without. There are none yet. An Econumo that does not know one says that it is too old for the service |
 
 The whole answer stays under 4 MiB. Econumo caches it for a few minutes.
@@ -301,20 +306,21 @@ each one belongs to. Every sync after that is a request with dates and a new `se
 | Field | |
 |---|---|
 | `service` | One of your service ids |
-| `connection_id` | Stands for one user at one service. Do not read anything into it |
+| `connection_id` | Stands for one user at one service. It is the same on all devices of the user, who may be signed in differently on each and may sync two at once |
 | `connection` | What you returned last time, or `null` the first time |
 | `session` | The same in every request of one connect or one sync. See [Sessions](#sessions) |
 | `balances_only` | `true`: return the accounts without transactions. Econumo does this to connect. There are no dates then |
 | `start_date`, `end_date` | Unix seconds. Return every booked transaction with `start_date <= posted < end_date`. They are the user's local midnights, at most 400 days apart |
-| `interactive` | `false`: the user is not there. Do not ask, do not sign in, do not make the bank send a code. If you would have to, answer `needs_user` |
-| `language`, `timezone` | The user's, for texts and for banks that give dates without a time |
+| `interactive` | `false`: the user is not there. Do not ask, do not start a sign-in, do not make the bank send a code. If you would have to, answer `needs_user`. Refreshing a token without the user is fine. Answers never come with `false` |
+| `language`, `timezone` | The user's, such as `uk` and `Europe/Kyiv` |
 | `callback_url` | Where a bank's OAuth page sends the user back |
 
-Connection ids, sessions, question ids and field ids have 1 to 128 characters from `A-Z a-z 0-9 . _
--`.
+All of these are always there, except the dates. Connection ids, sessions, question ids and field
+ids have 1 to 128 characters from `A-Z a-z 0-9 . _ -`.
 
-The answer always has status 200, or 401 for a wrong secret. It is one of three things, within 30
-seconds.
+The answer has status 200 and comes within 30 seconds. (Status 401 is for a wrong secret and 400 for
+a request you cannot read. Econumo treats every status but 200 and 401 as `try_later`.) It is one of
+three things.
 
 **1. The accounts**
 
@@ -349,19 +355,31 @@ seconds.
 }
 ```
 
+- An account needs `id`, `name`, `currency` and `balance`, which is the booked balance without the
+  holds. With `balances_only`, leave `transactions` empty or out.
+- A booked transaction needs `id`, `posted` and `amount`. `payee` and `description` are optional.
 - `amount` and `balance` are decimal texts in the account's currency. A negative amount is an
-  expense, a positive one is income.
-- `posted` is when the bank booked the transaction, in Unix seconds. `payee` and `description` are
-  optional.
+  expense, a positive one is income. If the bank gives the amount only in another currency, leave
+  the transaction out and name it in `errors`. If it gives cents, do not convert them through a
+  floating-point number.
+- `posted` is when the bank booked the transaction, in Unix seconds. **Banks usually filter by their
+  own dates, not by yours:** ask the bank for a day more on both sides, then keep what is inside
+  `start_date` and `end_date`. If the bank gives a date without a time, use noon of that day in the
+  user's `timezone`. A transaction booked late is not lost: each sync asks again for at least the
+  last 30 days.
 - `pending: true` marks a hold the bank has not booked yet. Return all holds the bank shows now,
-  whatever the requested dates; `transacted_at` is optional. A hold missing from an answer without
-  `errors` disappears in Econumo. Never return one id as both held and booked. If your bank does not
-  show holds, leave them out.
+  whatever the requested dates; `transacted_at` is optional. A hold you no longer return disappears
+  in Econumo, but only after an answer without `errors`, or after 14 days. A hold may keep its id
+  when it is booked, but one answer never has an id as both. If your bank does not show holds, leave
+  them out.
 - An account may carry `"org": {"name": "Lakeside Bank"}` when your service reaches several banks.
-- `errors` lists what could not be read, in plain words. The user finds them in the import history.
-  Everything else is still imported.
-- `fetched_at` (optional, Unix seconds) says when the bank was read, if you return an answer you had
-  kept.
+- `errors` lists what could not be read, one short sentence each. The user finds them in the import
+  history of this sync, so name the same problem again next time. Everything else is still imported.
+  If you could not read an account's transactions, return the account without them. If you could
+  read nothing, answer `try_later`.
+- `fetched_at` (optional, Unix seconds) says when the bank was read. It helps when a
+  [session](#sessions) repeats an answer it has kept.
+- `connection` is what you need next time. If you leave it out, the old one stays.
 
 **2. A question**
 
@@ -405,13 +423,14 @@ change: it is always the newest one you returned.
 
 | `error` | When | What Econumo does |
 |---|---|---|
-| `sign_in_again` | The connection no longer opens, or the bank no longer accepts it | Asks the user to connect again, with `connection: null` |
-| `needs_user` | `interactive` is `false` and you would have to ask | Marks the connection "Sign-in needed" |
-| `try_later` | The bank or the bridge has a problem. `retry_after`, in seconds, is optional | Says so. Any other status, an unknown error or no answer counts as this one |
+| `sign_in_again` | The connection does not open or the bank no longer accepts it, whatever `interactive` says | Asks the user to connect again, with `connection: null` |
+| `needs_user` | `interactive` is `false`, and there is no connection, or it still works but the bank wants the user | Marks the connection "Sign-in needed". The user's next sync brings the same connection, and you may ask |
+| `try_later` | The bank or the bridge has a problem. `retry_after`, in seconds, is optional | Says so |
 | `unsupported` | This bank or account cannot be used | Says so |
 
-An error has no text. If the bank says something the user should read ("Set a new password in the
-app"), show it first, as a [question with `ok`](#questions).
+An unknown error code and no answer at all count as `try_later`. An error has no text. If the bank
+says something the user should read ("Set a new password in the app"), show it first, as a [question
+with `ok`](#questions).
 
 Any of the three may carry a new `connection`.
 
@@ -444,13 +463,16 @@ Any of the three may carry a new `connection`.
 - **`id`** is new for every question, also when you ask the same thing again after a wrong answer.
 - **`text`** is required, up to 2,000 characters. It is shown as plain text, never as HTML. Write it
   in the user's `language` if you can.
-- **`error`** is `wrong_answer` or `code_expired`. Econumo words it.
-- **`fields`**: up to 8. `type` is `text`, `password`, `code`, `choice` or `date` (answered as
-  `2026-03-01`). An unknown type is shown as `text`. A field may have a `hint`. The ids `resend` and
-  `callback_url` are taken.
+- **`title`** is optional, up to 100 characters.
+- **`error`** in a question of any kind says why you ask again: `wrong_answer` or `code_expired`.
+  Econumo words it.
+- **`fields`**: up to 8, with a `label` and perhaps a `hint` of up to 200 characters each. `type` is
+  `text`, `password`, `code`, `choice` or `date` (answered as `2026-03-01`). An unknown type is
+  shown as `text`. The ids `resend` and `callback_url` are taken.
 
 Every answer is a text and arrives exactly as typed: `004217` keeps its zeros and a password its
 spaces. Do not turn a code into a number. Trim only what cannot have spaces, such as a pasted token.
+A field the user left empty arrives as an empty text: ask again without calling the bank.
 
 The other kinds of question:
 
@@ -473,9 +495,9 @@ The other kinds of question:
 }
 ```
 
-**A code that can be sent again.** `resend` adds a "Send the code again" button. If the user presses
-it, the answer is `"answers": {"resend": "1"}`: have the bank send a new code and ask a new
-question.
+**A code that can be sent again.** `resend`, together with `fields`, adds a "Send the code again"
+button. If the user presses it, the answer is `"answers": {"resend": "1"}`: have the bank send a new
+code and ask a new question.
 
 ```json
 {
@@ -524,9 +546,9 @@ not for an approval.
 
 ## Sessions
 
-**You need this only if a request can make the bank do something**, such as send a code, or if the
-bank expects the code in the same sign-in that asked for it. The example above has no sessions:
-reading accounts twice with a token harms nobody.
+**You need this only if a request can make the bank do something**: send a code, ask for an
+approval, or replace the token you hold. Also if the bank expects the code in the same sign-in that
+asked for it. The example above has no sessions: reading accounts twice with a token harms nobody.
 
 Networks lose answers and people click twice. Without care, each repeat sends another SMS. So
 Econumo gives each connect and each sync a random `session`, and the bridge keeps the sign-in in
@@ -541,15 +563,18 @@ memory under it:
 - **An `ask` for a session you do not know** gets `{"error": "try_later"}`, never a new sign-in.
 - **Answer within 30 seconds.** If the bank needs longer, answer with a question that has nothing to
   answer and go on working in the background.
-- **Keep the final answer for 5 minutes** (accounts or an error) and return it to every repeat.
-- **End a session 10 minutes after its last request**, or when it is cancelled. Stop its work at the
-  bank too.
-- **Limit how many sessions can be open**, and answer `try_later` above that.
+- **Keep the final answer** (accounts or an error) and return it to every repeat. Forget the session
+  5 minutes after it finished.
+- **End an unfinished session 10 minutes after its last request**, or when it is cancelled. Stop its
+  work at the bank too.
+- **Limit how many sessions can be open** in total, to a few hundred for example, and answer
+  `try_later` above that.
 
 A restart of the bridge ends all sessions. That is fine.
 
-To end a session, for example when the user closes the dialog, Econumo sends its request with
-`"cancel": true`. The answer is `{}`, also for a session you do not know:
+To end a session, for example when the user closes the dialog, Econumo sends these fields only. The
+answer is `{}`, also for a session you do not know. Econumo does not read it, so a bridge without
+sessions needs nothing for this.
 
 ```json
 {
@@ -576,23 +601,30 @@ on a request:
         hand the answers to the waiting thread
     s.last_request = now
     unlock
-    wait until s has an open question or a final answer, at most 25 seconds
-    answer with it, or with s.working_question ("The bank is still working")
+    wait, at most 25 seconds, until s has an open question or a final answer,
+        or s.connection is set and is not request.connection
+    answer with the open question or the final answer,
+        else with s.working_question ("The bank is still working"),
+        and always with s.connection if it is set
 
 sign_in(s, request):
     login = ask(s, login and password)           # waits here
     bank.sign_in(login)                          # the bank sends the SMS, once
     code = ask(s, code from the SMS)             # waits here
     token = bank.confirm(code)
-    s.final = accounts and the sealed token
+    s.connection = seal(token)                   # reaches the browser at once
+    s.final = accounts
 ```
 
 `ask` puts up a question with a new id and waits for the answers. The thread belongs to the session,
 not to the request that started it: it must go on when that request ends. `working_question` keeps
-one id for the whole session, and nobody can answer it.
+one id for the whole session, and nobody can answer it. A request that still waits when its session
+is cancelled gets `try_later`.
 
-If the user types a wrong code, ask again with `"error": "wrong_answer"` and a new id. Let the user
-decide about a new code: never repeat a bank request that sends one by yourself.
+If the user types a wrong code, ask again with `"error": "wrong_answer"` and a new id. Never repeat
+a bank request that sends a code by yourself: let the user decide. If the code is dead, because it
+expired or was wrong too often, ask with `"error": "code_expired"`, `"ok": true` and a text such as
+"Press OK to get a new code", and send it after the OK.
 
 ## The connection
 
@@ -603,14 +635,17 @@ the old one at once.
 - **Encrypt it.** Use a key that only the bridge has, and authenticated encryption (AES-256-GCM, for
   example) with `service` and `connection_id` as additional data. The copy in the browser is then
   useless to anybody without the bridge, and useless for any other user.
+- **Return a freshly encrypted one with the accounts**, even if nothing in it changed. After you put
+  a new key in front, users move to it with their next sync.
 - **If it does not open, answer `sign_in_again`.** This also happens on purpose: when a user chooses
   "Sign out all devices", Econumo changes the `connection_id`, and no old copy opens any more.
 - **If the bank replaces its token at every use**, return the new connection as soon as you have it,
-  together with a question that has nothing to answer, and go on. If you wait for the end of the
-  sync and the user closes the tab, the token is lost.
+  together with a question that has nothing to answer, and go on. The outline above does this. If
+  you wait for the end of the sync and the user closes the tab, the token is lost and the user has
+  to sign in again.
 - **It may be unfinished.** You can return a connection with only a device id before the user has
   signed in. The user counts as connected when accounts arrive, so be ready to go on from such a
-  connection.
+  connection. With `interactive: true` you may ask questions whether there is a connection or not.
 - Do not put the bank password in it if the bank gives you a token instead.
 
 Your own format is fine. The example's is: `v1.` and then, in base64url without padding, a random
@@ -656,16 +691,18 @@ Requests then carry `answers_sealed` in place of `answers`:
 - Inside is the JSON of `answers`, filled up with spaces to a multiple of 256 bytes. JSON parsers
   ignore the spaces.
 - **A bridge with a key refuses readable `answers`.** Treat them like answers that do not open.
-- **Answers that do not open** get the same question again, with a new id. Never act on them. With
-  sessions, check first that `ask` is the open question: a late repeat changes nothing.
+- **Answers that do not open** get the same question again, with a new id. Never act on them. Leave
+  `error` out, as the user typed nothing wrong. With sessions, check first that `ask` is the open
+  question: a late repeat changes nothing.
 - Once Econumo has seen a key from your bridge, it asks no question without one until the operator
   adds the bridge again.
 
 Make the key pair once and keep it. The simplest is to derive it from `BRIDGE_KEY`, so that there is
 nothing more to set up: take 32 bytes of HKDF-SHA256 with the first entry as input, no salt and
 `econumo-bridge answer key` as info, and use them as the X25519 private key itself. (Do not pass
-them to an HPKE library's `DeriveKeyPair`: that gives another key.) After you put a new entry in
-front, answers for the older ones should still open.
+them to an HPKE library's `DeriveKeyPair`: that gives another key. Some libraries change a few bits
+when they print a private key, so compare public keys.) After you put a new entry in front, answers
+for the older ones should still open.
 
 [econumo-bridges-vectors.json](econumo-bridges-vectors.json) holds examples to test against.
 
@@ -674,21 +711,23 @@ controls Econumo's server, because that server delivers the page that encrypts.
 
 ## Rules
 
-Every rule has an id, which the checker prints. An id never changes its meaning, and a dropped one
-is not used again.
+Every rule has an id. A checker that tests a running bridge and prints these ids will come with the
+example bridges. An id never changes its meaning, and a dropped one is not used again.
 
 **All requests**
 
 - **G1** A wrong or missing secret gets status 401 and nothing else. The secret has at least 32
   characters and is compared in constant time.
 - **G2** Unknown fields are ignored.
-- **G3** Every answer is under 16 MiB, `/v1/services` under 4 MiB. Requests up to 2 MiB are
-  accepted.
+- **G3** Every answer is under 16 MiB, `/v1/services` under 4 MiB. If there is more, leave out the
+  oldest transactions and say so in `errors`. Requests up to 2 MiB are accepted.
 - **G4** Never log a request, an answer, a header, a session id or an error text from the bank. Log
-  that something failed, and where.
+  that something failed, and where. Check what your web server and HTTP client log by themselves.
 - **G5** No passwords, codes, tokens or keys in a `text`, a `hint` or `errors`.
 - **G6** Write nothing about a user to a disk. Keep nothing in memory longer than its session and
-  the 5 minutes after it. Without sessions, keep nothing at all.
+  the 5 minutes after it. Without sessions, keep nothing about a user at all.
+- **G7** Requests to the bank have a time limit, and do not follow a redirect to a host you did not
+  choose.
 
 **Services**
 
@@ -718,7 +757,7 @@ is not used again.
   wait.
 - **Q2** Answers are used exactly as typed.
 - **Q3** With `interactive: false` you ask nothing, start no sign-in and cause no code. Answer
-  `needs_user`.
+  `needs_user`. A question with nothing to answer is allowed while a slow sync runs.
 - **Q4** Never repeat by yourself a bank request that sends a code.
 - **Q5** An OAuth `url` has a new random `state`, which you check and accept once.
 - **Q6** Addresses in `link` are https and do not come unchecked from the bank's answer.
@@ -730,7 +769,8 @@ is not used again.
 - **N3** A question is answered once. Late and repeated answers get what is open now.
 - **N4** An `ask` for an unknown session gets `try_later`.
 - **N5** Every answer comes within 30 seconds.
-- **N6** The final answer is kept for 5 minutes, and an unused session ends after 10.
+- **N6** The final answer is kept for 5 minutes, and an unfinished session ends 10 minutes after its
+  last request.
 - **N7** `cancel` ends the session and gets `{}`.
 
 **The connection**
@@ -751,9 +791,9 @@ is not used again.
 For whoever runs Econumo and its bridges. Passwords and codes go from the browser through Econumo's
 server to the bridge.
 
-1. **Keep the bridge private.** Publish no port. On one machine use the Compose network; between
-   machines a WireGuard or Tailscale link, or https. With plain http, everybody on the way can read
-   the secret and the answers.
+1. **Keep the bridge private.** In a container it listens on all addresses, so publish no port. On
+   one machine use the Compose network; between machines a WireGuard or Tailscale link, or https.
+   With plain http, everybody on the way can read the secret and the answers.
 2. **If a CDN or another company's proxy stands in front of Econumo, use bridges with encrypted
    answers.** Without them the proxy can read passwords and codes.
 3. **Keep memory off the disk.** Turn off core dumps and swap for Econumo and the bridge.
