@@ -4,9 +4,9 @@
 
 **Goal:** Prove the protocol on real connectors, write the guide for bridge authors, and publish a monorepo with two one-file examples, a helper library, a fake bank and a checker.
 
-**Architecture:** The guide in `econumo/econumo` is the contract. The one-file examples use nothing but the guide. `core/` is a convenience for bridges in the monorepo. The checker tests a running bridge over the wire only. No Econumo server or web code changes.
+**Architecture:** The guide in `econumo/econumo` is the contract. The one-file examples use nothing but the guide. `core/` is a convenience for bridges in the monorepo. The checker tests a running bridge over the wire only. No Econumo server or web code changes, only tests of the encryption vectors.
 
-**Tech Stack:** Go 1.27 (standard library only), Python 3 with `cryptography` for one example, Docker (distroless static).
+**Tech Stack:** Go 1.27 (standard library only), `crypto/hpke` for the optional encrypted answers, Python 3 with `cryptography` for one example, Docker (distroless static).
 
 **Spec:** `docs/superpowers/specs/2026-12-20-econumo-bridge-protocol-design.md` ("the design").
 
@@ -60,17 +60,18 @@ The connectors come from one ZenPlugins commit, are built with its own `yarn bui
 ### Task 1: The guide for bridge authors
 
 **Files:**
-- Create: `docs/econumo-bridges.md`
+- Create: `docs/econumo-bridges.md`, `docs/econumo-bridges-vectors.json`, `internal/test/bridgevectors/vectors_test.go`, `web/src/test/bridge-vectors.test.ts`
 - Modify: `docs/import-bridges.md` (one paragraph: a protocol for many users and second steps is coming; today's stays until v2), `docs/internals/imports.md`, `CLAUDE.md` ("Bridge protocol" rule and the "Where the detail lives" table)
 
-- [ ] **Step 1: Write the guide** in this order: what a bridge is; the token example, whole, with a sentence per part; the two requests; questions; sessions ("you need this only if the bank waits for a code"); the connection; rules (each with a short id such as `Q3`, used by the checker); running a bridge safely (the design's five points, for an operator); moving one of today's bridges over. Every message has one full JSON example on made-up data.
-- [ ] **Step 2: Check it on paper** against what `internal/imports/simplefin/client.go` reads and sends, and against the design's connector types. Anything without a place changes the design first.
-- [ ] **Step 3: Test it on a fresh agent** that gets only the guide: "write a bridge in a language of your choice for a bank with an API token", then "for a bank with a password and an SMS code". Note every question it had and every rule it broke, and fix the guide.
-- [ ] **Step 4:** Commit `docs(bridges): Add the guide for bridges with second steps and many users`.
+- [ ] **Step 1: Write the guide** in this order: what a bridge is; the token example, whole, with a sentence per part; the two requests; questions; sessions ("you need this only if the bank waits for a code"); the connection; encrypted answers (optional, after everything a first bridge needs); rules (each with a short id such as `Q3`, used by the checker); running a bridge safely (the design's five points, for an operator); moving one of today's bridges over. Every message has one full JSON example on made-up data.
+- [ ] **Step 2: Test vectors for encrypted answers.** `docs/econumo-bridges-vectors.json`, with made-up keys labelled test-only: a code with leading zeros, a password with quotes and Cyrillic, a callback address, texts of 255, 256 and 257 bytes, with and without a session, and the key pair derived from one `BRIDGE_KEY` entry. `internal/test/bridgevectors/` (Go, `crypto/hpke`) and `web/src/test/bridge-vectors.test.ts` (`@hpke/core`, a new devDependency until Econumo's side uses it) each open what the other made. Add the file to the paths of both CI workflows.
+- [ ] **Step 3: Check it on paper** against what `internal/imports/simplefin/client.go` reads and sends, and against the design's connector types. Anything without a place changes the design first.
+- [ ] **Step 4: Test it on a fresh agent** that gets only the guide: "write a bridge in a language of your choice for a bank with an API token", then "for a bank with a password and an SMS code". Note every question it had and every rule it broke, and fix the guide.
+- [ ] **Step 5:** Commit `docs(bridges): Add the guide for bridges with second steps and many users`.
 
 ### Task 2: Security review of the guide (gate)
 
-- [ ] **Step 1:** Run the `agent-review` skill with `--security` on the PR. Ask each reviewer to attack: the connection's encryption and what it is bound to, sessions used by another user, repeated answers, `interactive: false`, the callback page and `state`, what a stolen Econumo database gives, and leaks through errors and logs. Tell them what is accepted: Econumo's server sees answers readable.
+- [ ] **Step 1:** Run the `agent-review` skill with `--security` on the PR. Ask each reviewer to attack: the connection's encryption and what it is bound to, sessions used by another user, repeated answers, `interactive: false`, the callback page and `state`, what a stolen Econumo database gives, and leaks through errors and logs. Include the encrypted answers: what they are bound to, a changed key, and any way to make Econumo or a bridge fall back to readable ones. Tell them what is accepted: without a key Econumo's server sees answers readable, and with one whoever delivers the page can still catch them.
 - [ ] **Step 2:** Fix each finding or decline it in writing with a reason. A declined P0 or P1 stays open until the maintainer decides. A fix that makes the token example longer than 150 lines goes to the maintainer.
 - [ ] **Step 3:** Wait for green CI and merge.
 
@@ -96,7 +97,7 @@ The connectors come from one ZenPlugins commit, are built with its own `yarn bui
 
 ### Task 4: The helper library
 
-**Files:** Create: `core/{types.go,server.go,session.go,connection.go,client.go}`, tests beside each
+**Files:** Create: `core/{types.go,server.go,session.go,connection.go,answers.go,client.go}`, tests beside each
 
 **Interfaces:**
 
@@ -141,6 +142,7 @@ func Serve(services ...Service) // reads BRIDGE_SECRET, BRIDGE_KEY, PORT; until 
   - `TestLinkThatReturnsNeedsState`, `TestStateIsAcceptedOnce`
   - `TestNotInteractiveAsksNothing`: `Ask` returns `ErrNeedsUser` and no question is seen. A provider must check `Interactive` before the bank request that sends a code; `Ask` alone comes too late, and the docs say so
   - `TestLimits`: request 2 MiB, answer 16 MiB, connection 1 MiB, 8 fields, 200 sessions
+  - `TestAnswerVectors` (copied from `econumo/econumo`), `TestReadableAnswersAreRefused`, `TestSealedAnswerFitsOnlyItsQuestion` (service, connection, session and question changed in turn), `TestUnopenableAnswerAsksAgain`, `TestAnswerKeyIsStableAcrossRestarts`, `TestAnswerKeyRotation` (a new first entry publishes a new key; an answer to the old one still opens). `core` always publishes a key; a provider never sees any of this
   - `TestPanicIsTryLater`, `TestLogsHoldNoSecrets` (a full sign-in at debug level: no secret, password, code, connection, session id or question text)
   - `TestClientReachesOnlyListedHosts`: another host, `http:`, an IP address, a redirect elsewhere, a listed name that resolves to a private address (checked when connecting) and `HTTPS_PROXY` (ignored); `TestClientDoesNotRepeatARequest`: a server that reads and hangs up sees it once
 - [ ] **Step 2:** Run `go test ./core/...`. Expected: FAIL. Implement: one goroutine per session, ids of 32 random bytes. Run `go test -race ./core/...`. Expected: PASS.
@@ -170,7 +172,7 @@ func Serve(services ...Service) // reads BRIDGE_SECRET, BRIDGE_KEY, PORT; until 
 
 **Interfaces:** `BRIDGE_SECRET=... go run ./checker --url http://host:8192 [--answers answers.json] [--log-file <file>]`. It prints `PASS|FAIL|SKIP <rule id> <text>` and exits 1 on a FAIL; a rule it has no answers or log for is SKIP. It uses the wire only, never prints a secret, and its README lists the rules it cannot see.
 
-- [ ] **Step 1: Write the failing mutant tests.** Each runs the fake bank with one thing broken and expects the named rule to fail: no secret check; a connection accepted under another `connection_id`; a readable connection (the token or password found in it, also base64-decoded); another connection's session accepted; the same answers used twice; a question for a non-interactive request; a row outside the dates; an id that changes; account ids that differ only by case; a redirect; an answer after 30 seconds; a password echoed in a question; a secret in the log; a service id that is not unique; an `http:` address in `link`, `banks_url` or `signup_url`; a returning link without `state`. `TestFakeBankIsClean` and `TestTokenExamplesAreClean` (both languages) expect no FAIL.
+- [ ] **Step 1: Write the failing mutant tests.** Each runs the fake bank with one thing broken and expects the named rule to fail: no secret check; a connection accepted under another `connection_id`; a readable connection (the token or password found in it, also base64-decoded); another connection's session accepted; the same answers used twice; a question for a non-interactive request; a row outside the dates; an id that changes; account ids that differ only by case; a redirect; an answer after 30 seconds; a password echoed in a question; readable answers accepted by a bridge with a key; an encrypted answer accepted for another question; a secret in the log; a service id that is not unique; an `http:` address in `link`, `banks_url` or `signup_url`; a returning link without `state`. `TestFakeBankIsClean` and `TestTokenExamplesAreClean` (both languages) expect no FAIL.
 - [ ] **Step 2:** Run `go test ./checker/`. Expected: FAIL. Implement. Expected: PASS.
 - [ ] **Step 3: CI** builds the example image, starts it with Compose, runs the checker as a second container on the same network with every option, and runs it against both token examples.
 - [ ] **Step 4:** Commit `feat(checker): Check a running bridge against the guide`.
@@ -203,7 +205,7 @@ func Serve(services ...Service) // reads BRIDGE_SECRET, BRIDGE_KEY, PORT; until 
 - Everything under "Econumo's side" in the design, and Econumo's half of the leak check in CI.
 - The service worker (`web/sw/sw.js`) must not answer `/import/bridge-callback` from its cache.
 - The server's 60-second write timeout covers a bridge's 30 seconds; the request to the bridge ends when the browser goes away.
-- The deployment rules for our cloud: whether a CDN proxy is in front of the app, core dumps and swap, the bridge's firewall. Checked on the servers with the maintainer.
+- The deployment rules for our cloud: an answer key on every bridge, core dumps and swap, the bridge's firewall. Checked on the servers with the maintainer.
 
 ## Done when
 

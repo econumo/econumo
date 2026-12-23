@@ -25,6 +25,8 @@ one common package. A rule that breaks this is dropped or made optional.
 - **Simple to build for comes first.** Rare failures may cost the user a new sign-in.
 - **Bank passwords and codes may pass through Econumo's server readable.** They are never stored or
   logged. Cheap protection at the infrastructure level is wanted (see "Keeping passwords safe").
+- **A bridge may publish a public key, and the browser then encrypts the answers to it.** Optional for
+  bridge authors, required for every bridge our cloud runs, because a CDN proxy stands in front of it.
 - Integrations run as bridges: services Econumo calls. Bridges are not publicly reachable.
 - Sign-in, second steps included, happens in Econumo's own dialog, drawn from the fields a bridge
   asks for (a password field has a show/hide eye). A bank's own page opens in a new tab only when
@@ -73,7 +75,7 @@ Everything else is the designer's call.
 ## Approaches
 
 1. **Extend today's protocol with a question (chosen).** Few new ideas; today's transaction format
-   and parser stay. Costs: passwords cross Econumo's server readable, and a connection lost at a bad
+   and parser stay. Costs: without the optional key, passwords cross Econumo's server readable, and a connection lost at a bad
    moment can mean signing in again.
 2. **A new protocol with versioned runs, answers encrypted to the bridge, pinned TLS and a key
    folder.** Hides passwords from Econumo's server and never loses a rotated token except in a
@@ -223,6 +225,40 @@ A bridge that must keep a sign-in open (the bank waits for the code) returns one
 Econumo keeps nothing about a session on its server: it checks on every request that the connection
 belongs to the user and sends its current `connection_id`.
 
+### Encrypted answers (optional)
+
+A bridge that wants its answers unreadable on the way adds a public key next to `services`:
+
+```json
+{ "answer_key": "mXb0...", "services": [ ] }
+```
+
+The browser then encrypts the answers, and the request carries `answers_sealed` in place of `answers`:
+
+```json
+{ "...": "everything above", "session": "s_81", "ask": "q2", "answers_sealed": "Zk3v..." }
+```
+
+- The scheme is HPKE (RFC 9180), base mode, with X25519, HKDF-SHA256 and AES-256-GCM. `answer_key` is the
+  32-byte public key; `answers_sealed` is the 32-byte `enc` followed by the ciphertext; both base64url without padding.
+- `info` is `econumo-bridge answers`, `service`, `connection_id`, `session` (empty without one) and the `ask` id, joined
+  by line feeds; none of them may contain one. So a copied answer fits no other question or connection.
+- The text inside is the JSON of `answers`, filled up with spaces to a multiple of 256 bytes, which hides the length
+  of a password.
+- A bridge with a key refuses readable `answers`. Once Econumo has seen a key from a bridge it requires one: if the
+  key later goes missing, Econumo asks no question for that bridge until the operator runs `bridge:add` again. So a
+  mistake in a bridge's settings never turns into a readable password.
+- Answers that do not open (the key changed) get the same question again with a new id. Econumo reads
+  `/v1/services` again before it shows it.
+- `core` does all of this and derives the key pair from the first `BRIDGE_KEY` entry, so an operator sets up nothing
+  more: HKDF-SHA256 over the entry's text as written, no salt, info `econumo-bridge answer key`, 32 bytes used as the X25519
+  private key. Answers encrypted to the key of a later entry still open. A bridge author may make the key pair any other way.
+  A bridge without a key works as described above.
+
+This hides answers from a proxy, from Econumo's logs, memory and crash dumps. It does not stop someone
+who controls Econumo's server or the proxy, because both deliver the page that encrypts. A bank's OAuth return
+still passes the proxy as an address; its code works once and is bound to `state`.
+
 ### The connection
 
 `connection` is any text up to 1 MiB that the bridge needs next time: a token, cookies, a device id.
@@ -253,29 +289,26 @@ is under 16 MiB; no secrets in any text. New ones:
 
 A new optional feature gets a name. A service that cannot work without it lists the name in `needs`, and
 an Econumo that does not know the name shows the service as "needs a newer Econumo". Nothing that
-exists changes its meaning. Reserved now, built only when needed:
-
-- `answer_key` beside `services`: a public key. Econumo would then encrypt `answers` in the browser, and
-  its server would no longer see them. A bridge that does not publish one is not affected.
-- `file` as a field type (statement upload).
+exists changes its meaning. Reserved now, built only when needed: `file` as a field type (statement upload).
 
 ## Keeping passwords safe
 
-Passwords and codes cross three places in memory: the browser, Econumo's server, the bridge. Rules
-for our cloud, and advice in the self-hosting guide:
+Passwords and codes start in the browser and end in the bridge. In between they pass Econumo's server and whatever
+stands in front of it. Rules for our cloud, and advice in the self-hosting guide:
 
 1. **A private network between Econumo and the bridge.** The bridge publishes no port. On one
    machine it is the Compose network; between machines a WireGuard or Tailscale link, or https.
    Plain http is allowed, as today, because the operator chose the address.
-2. **https ends on our own server.** A CDN proxy in front of the app could read passwords,
-   Econumo's own included, so the app's address goes around it.
+2. **Encrypted answers wherever a proxy stands in front.** A CDN proxy can read what passes, so every bridge of
+   our cloud must publish an `answer_key`; `bridge:add` says whether one does. The guide recommends the same to
+   self-hosters with a proxy.
 3. **Nothing reaches a disk by accident.** Core dumps and swap are off for both services.
 4. **A locked-down bridge.** Read-only container, no volume but its settings, no capabilities, no route to
    Econumo's database, and a firewall that lets it reach only the hosts of its enabled banks. This matters
    most: a bridge runs connector code written by others.
 5. **A leak check in CI, on both sides.** It connects to the fake bank with a marker password
    and code, syncs, fails a sign-in and times one out, then searches Econumo's logs at debug level, its
-   whole database and the audit log, and the bridge's logs. Any hit fails the build.
+   whole database and the audit log, and the bridge's logs. With a key it also searches the requests that reach Econumo. Any hit fails the build.
 
 In Econumo, request and answer bodies of these routes are never logged, and the values are never
 part of an error, trace, analytics event or audit entry.
@@ -309,7 +342,7 @@ its data kept.
 
 ### Database
 
-- A `bridges` table: id, name, address, secret, added at.
+- A `bridges` table: id, name, address, secret, whether an answer key was seen, added at.
 - A connection is an `import_sources` row: `provider` = `ebridge:<bridge id>:<service id>`,
   `credential_ciphertext` NULL, and a new integer column for the number in `connection_id`.
 - Mappings, links, events, runs, rules and suggestions work unchanged: they key on `source_id`.
@@ -462,8 +495,7 @@ leave some movement ids empty. An empty id on the other side of a transfer (as i
   address a bank can block everyone, and its terms may forbid it. Which services the cloud offers is the
   maintainer's call, one by one.
 - **Who reviews connector updates** when a bank changes its API.
-- **Our infrastructure.** Rule 2 (no CDN proxy in front of the app) has not been checked against how the cloud
-  runs today.
+- **The proxy in front of the cloud** still sees everything else Econumo shows, transactions included, as it does today.
 
 ## Left to the builder
 
