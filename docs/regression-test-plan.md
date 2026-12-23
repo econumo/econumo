@@ -1699,11 +1699,12 @@ needs two bridges in `ECONUMO_IMPORT_BRIDGES` and is run once with SimpleFIN on 
 items marked so, once with `ECONUMO_IMPORT_SIMPLEFIN=false`.
 
 - [ ] Econumo opened over plain http from another machine (e.g. `http://192.168.1.10:8181`):
-      Settings → SimpleFIN shows only "SimpleFIN needs Econumo opened over https (or on
+      Settings → Automatic import → SimpleFIN shows only "SimpleFIN needs Econumo opened over https (or on
       localhost)…", no connect form. Over https or on localhost the form shows as usual. 📱
-- [ ] With `ECONUMO_IMPORT_SIMPLEFIN` unset, Settings lists SimpleFIN (on by default);
-      with `ECONUMO_IMPORT_SIMPLEFIN=false`, Apple Wallet and Import rules are
-      available; SimpleFIN stays hidden, `/settings/simplefin` shows the
+- [ ] With `ECONUMO_IMPORT_SIMPLEFIN` unset, Settings → Automatic import offers SimpleFIN (on
+      by default); with `ECONUMO_IMPORT_SIMPLEFIN=false` and no bridge, Settings has no
+      Automatic import row, Apple Wallet and Import rules are
+      available, `/settings/simplefin` shows the
       not-found page (configured bridges still show, see §5d). Apple Wallet
       has no switch: a leftover `ECONUMO_IMPORT_APPLE_WALLET=false` in the
       environment changes nothing, and `econumo-config.js` carries
@@ -1711,8 +1712,8 @@ items marked so, once with `ECONUMO_IMPORT_SIMPLEFIN=false`.
 
 - [ ] Settings → Data group 📱 lists, in order: "Import & export" (only the CSV
       import/export rows; "Import file" opens the import wizard, with AI on or off), "Apple Wallet" (its own page;
-      back returns to Settings), then SimpleFIN (while it is on), one row per
-      configured bridge, and "Import rules", followed by "Clear cache and reload" as the
+      back returns to Settings), then one row "Automatic import" (SimpleFIN and every bridge
+      are on its page, see §5e; no row while there is neither), and "Import rules", followed by "Clear cache and reload" as the
       group's last row on the Settings page itself (not inside Import & export).
 - [ ] Before connecting 📱: the Apple Wallet page explains the feature, lists
       what is needed (an iPhone with Apple Pay, the Shortcuts app, about 5
@@ -2128,7 +2129,7 @@ items marked so, once with `ECONUMO_IMPORT_SIMPLEFIN=false`.
 
 Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fresh setup token.
 
-- [ ] Settings → SimpleFIN on a device with no key: one card holds the intro, the setup
+- [ ] Settings → Automatic import → SimpleFIN on a device with no key: one card holds the intro, the setup
       token and passphrase (+ repeat) fields, each a card-style field with its label
       inside (as in the transaction and account dialogs); a passphrase under 8
       characters or a mismatch is rejected inline before any request. 📱
@@ -2143,16 +2144,16 @@ Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fr
       URL appears in no request other than `list-external-accounts`/`sync-source`
       bodies.
 - [ ] A used/invalid setup token shows the server's error inline; nothing is
-      created (Settings → SimpleFIN still shows the connect form after reload).
-- [ ] Sign out and back in on an unlocked browser (same user): Settings → SimpleFIN asks for
+      created (Settings → Automatic import → SimpleFIN still shows the connect form after reload).
+- [ ] Sign out and back in on an unlocked browser (same user): Settings → Automatic import → SimpleFIN asks for
       the passphrase again; the login form still has the remembered email when "Remember
       me" was on. 📱
 - [ ] Second device (or the same browser after its site data is cleared): the page shows
       the unlock prompt; a wrong passphrase reads "Wrong passphrase."; the right
       one lists the accounts. 📱
-- [ ] Two devices, no passphrase yet: open Settings → SimpleFIN on device B (it shows the
+- [ ] Two devices, no passphrase yet: open Settings → Automatic import → SimpleFIN on device B (it shows the
       "create a passphrase" form), then set a passphrase and connect on device A. More than
-      10 minutes later (or after a tap of the sidebar sync button), open Settings → SimpleFIN
+      10 minutes later (or after a tap of the sidebar sync button), open Settings → Automatic import → SimpleFIN
       on device B: the page settles on the unlock prompt ("Enter your passphrase to use
       SimpleFIN on this device."); the reconnect form, if it shows for a moment, does not
       stay. 📱
@@ -2170,7 +2171,7 @@ Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fr
       pressing "Set new passphrase and connect" again after unblocking connects without a new
       token.
 - [ ] Failed key read 📱: in a browser profile that never loaded the key (a private window),
-      sign in with `get-credential-key` blocked in DevTools: Settings → SimpleFIN shows the
+      sign in with `get-credential-key` blocked in DevTools: Settings → Automatic import → SimpleFIN shows the
       error with a "Retry" button and no passphrase fields, never the "create a passphrase"
       form; Retry after unblocking shows the usual form. The same holds in a profile that
       last saw "no passphrase yet" (a second device, before the first one set it): with the
@@ -2191,7 +2192,7 @@ Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fr
       source (the page shows the connect form without a passphrase, the key stays on
       the device) and keeps the previously imported transactions, no longer marked as imported.
 - [ ] After that passphrase reset, a device still unlocked under the OLD
-      passphrase opens Settings → SimpleFIN to the unlock prompt reading "Your
+      passphrase opens Settings → Automatic import → SimpleFIN to the unlock prompt reading "Your
       passphrase was changed on another device…" (not the reconnect form); the
       new passphrase unlocks it and Sync now works. 📱
 - [ ] Map a bridge account to an owned account: the queue replays immediately and
@@ -2432,10 +2433,12 @@ Preconditions: two copies of the example bridge (`github.com/econumo/bridge-exam
 Run the section once with SimpleFIN on; run the items marked **(SimpleFIN off)** again with
 `ECONUMO_IMPORT_SIMPLEFIN=false`. The guide is `docs/import-bridges.md`.
 
-- [ ] Settings rows 📱: the Data group lists "Example" and "Second Bank" (in the setting's
-      order) right under SimpleFIN and above Import rules; they open
+- [ ] Where they are 📱: Settings → Automatic import lists "Example" and "Second Bank" (in the
+      setting's order) after SimpleFIN under "Connect an institution"; Settings itself has no
+      row per bridge. They open
       `/settings/bridges/example` and `/settings/bridges/second-bank`, titled with the
-      bridge's name, back returns to Settings. An unknown id (`/settings/bridges/nope`)
+      bridge's name, back returns to Automatic import. Once connected, a bridge moves up to
+      "Connected institutions" with the time of its last sync. An unknown id (`/settings/bridges/nope`)
       returns to Settings.
 - [ ] Boot check: `ECONUMO_IMPORT_BRIDGES=Bad_Name=http://x:1` (or a host with an underscore,
       a path, a doubled comma, two entries on one address, 11 entries) stops the server with
@@ -2510,9 +2513,9 @@ Run the section once with SimpleFIN on; run the items marked **(SimpleFIN off)**
       the group heading and that line wrap onto a second line (the source's name is never cut
       off), and "Map to account"/"Ignore" keep their size. Mapping "Savings" replays the queue.
 - [ ] History 📱: Example → "Import history" (`/settings/bridges/example/history`; crumbs
-      Settings › Example) lists Example's runs only, never Second Bank's or SimpleFIN's; a
-      run opens at `/settings/bridges/example/history/<id>` with crumbs Settings › Example ›
-      Import history. On a phone (no breadcrumbs) both pages read "Example" under the
+      Settings › Automatic import › Example) lists Example's runs only, never Second Bank's or SimpleFIN's; a
+      run opens at `/settings/bridges/example/history/<id>` with crumbs Settings ›
+      Automatic import › Example › Import history. On a phone (no breadcrumbs) both pages read "Example" under the
       "Import history" / "Import run" title, and Second Bank's read "Second Bank" (SimpleFIN's
       read "SimpleFIN"). Opening that run's id under another provider's address
       (`/settings/bridges/second-bank/history/<id>` or `/settings/simplefin/history/<id>`)
@@ -2540,21 +2543,21 @@ Run the section once with SimpleFIN on; run the items marked **(SimpleFIN off)**
 - [ ] One passphrase 📱: with SimpleFIN and both bridges connected, sign out and back in
       (or open a second browser): each page asks for the passphrase; unlocking on one page
       unlocks the other two without asking again.
-- [ ] **(SimpleFIN off)** Bridges without SimpleFIN 📱: Settings lists Example and Second
-      Bank, no SimpleFIN row; connecting, mapping, Sync now and the sidebar sync
+- [ ] **(SimpleFIN off)** Bridges without SimpleFIN 📱: Automatic import lists Example and
+      Second Bank, not SimpleFIN; connecting, mapping, Sync now and the sidebar sync
       work; SimpleFIN appears nowhere and
       `/settings/simplefin` shows the not-found page. A SimpleFIN connection made earlier is
       not listed and not synced, and is back when SimpleFIN is switched on again.
 - [ ] Renamed bridge, same id 📱: change the entry to `example=http://localhost:8192` and
       restart. After a reload, opening the bridge's page shows "example" as title and
       heading, the connection, mappings and history are intact, and the provenance line
-      reads "example · …". Settings and the Inbox show "example" once
+      reads "example · …". Automatic import and the Inbox show "example" once
       the app has read the bridge list again (opening the page does it at once).
 - [ ] Removed bridge 📱: remove Second Bank from the setting and restart. An open
       `/settings/bridges/second-bank` page (or its history, or a run) returns to Settings,
-      whose Data group then has no Second Bank row, and the sidebar sync leaves it out. Put the entry back and restart: the
+      Automatic import then has no Second Bank row, and the sidebar sync leaves it out. Put the entry back and restart: the
       connection, mappings and history are back.
-- [ ] Empty setting 📱: with `ECONUMO_IMPORT_BRIDGES` unset there are no bridge rows anywhere
+- [ ] Empty setting 📱: with `ECONUMO_IMPORT_BRIDGES` unset Automatic import has no bridge rows
       and `/settings/bridges/example` returns to Settings. SimpleFIN looks as before except
       the forgot-passphrase sentence, the key-read Retry and the queue wording ("Account not
       mapped", "Bank amount").
@@ -2564,17 +2567,18 @@ Run the section once with SimpleFIN on; run the items marked **(SimpleFIN off)**
 - [ ] Failed bridge list 📱: block `get-bridge-list` in DevTools while online, then reload a
       bridge page visited before (a bridge page always reads the list again): the page
       still shows its form, with the error row ("The list of bank connections could not be
-      refreshed.") and "Retry" above it. Back in
-      Settings the Data group shows the same error with "Retry" below the bridge rows from
-      the earlier visit (never as "no bridges"). Still blocked, reload Settings and the
+      refreshed.") and "Retry" above it. Automatic import
+      shows the same error with "Retry" below the bridge rows from
+      the earlier visit (never as "no bridges"). Still blocked, reload it and the
       bridge page again, more than once: the rows and the page title ("Example") stay, with the
       error row and "Retry" once the read fails. Retry after unblocking removes the error.
-      In a profile that never loaded the list, blocked, Settings shows only the error row.
+      With SimpleFIN off, in a profile that never loaded the list, blocked, Settings still
+      shows the Automatic import row and its page the error row.
 - [ ] Plain http 📱: opened over plain http from another machine, a bridge's page shows only
       "Example needs Econumo opened over https (or on localhost)…".
 - [ ] Offline 📱: a bridge's page opened offline after a visit shows the cached page with
       Sync now, Connect, Reconnect, Disconnect and Map disabled; never visited on this
-      device, it shows the offline notice. Settings keeps bridge rows from the last visit.
+      device, it shows the offline notice. Automatic import keeps bridge rows from the last visit.
 - [ ] CLI `bridge:list`: prints one line per bridge, `<name>  configured  <n>
       connection(s)` for each entry and `<id>  not configured  <n> connection(s)` for a
       bridge found only in stored connections; with neither, `No bridges.`
@@ -2646,6 +2650,65 @@ pending rows for `pending=1`, such as the example bridge with its companion chan
       user's attempt fails with the read-only message and the switch returns to its state.
 - [ ] Switch on again 📱: turning it back on shows the holds at once, with no sync (the
       sync kept them while hidden: a hold the bank added meanwhile is there too).
+
+## 5e. Imports — Automatic import and bank connections
+
+Preconditions: the fake bank of `github.com/econumo/econumo-bridges` (`bridges/example`),
+added with `bridge:add "Example" <address>` (its secret on standard input). Its services and
+the answers they take are in its README; the common ones: name `demo`, password `pä ss"wörd`,
+code `004217`. The protocol is described in `docs/econumo-bridges.md`.
+
+- [ ] One page 📱: Settings → Automatic import lists what is connected first ("Connected
+      institutions": name, last sync or "The last sync had a problem"), then "Connect an
+      institution" with a search field, SimpleFIN and the bridges of §5d by name, and the
+      services of every added bridge. A row opens that connection's own page, back returns.
+- [ ] Search 📱: typing a bank's name searches all bridges at once; results that need an
+      intermediary read "via <name>"; from three letters on, banks the bridges look up
+      elsewhere are added below without moving the rows above. A name nobody knows reads
+      "Nothing found for this name." and, when a bridge names a site, offers
+      "See if <name> supports it" (opens in a new tab).
+- [ ] Password and code 📱: the first question asks for name and password, the second for the
+      code. A wrong code reads "This was not accepted. Check it and try again." and the field
+      is asked again; "Send the code again" is disabled until its time has passed.
+      "Econumo passes this on to connect you and never saves it." is under the fields. After
+      the last answer the page of the connection opens with its accounts to map.
+- [ ] Approval 📱: "Waiting for an answer. This goes on by itself." shows and the dialog goes on
+      without a tap once the approval is there.
+- [ ] Captcha and choice 📱: the picture shows (it can be read aloud as "Picture with the
+      characters to type"), then the choice.
+- [ ] The bank's own page 📱: "Open <host>" names the host and opens it in a new tab; the dialog
+      waits. Coming back on `/import/bridge-callback` in the same browser reads "You can close
+      this page" and the dialog goes on. In another browser it offers the address to copy with
+      the warning to paste it only into one's own Econumo; pasting it into the dialog goes on,
+      an address of another sign-in is refused. The address bar of that page never keeps the
+      code.
+- [ ] Through an intermediary 📱: choosing a "via" bank explains the account it needs, with a
+      link to get one; Continue connects the intermediary. With the intermediary connected
+      already it says to add the bank there and offers to open it.
+- [ ] Cancel: closing the dialog ends the sign-in; starting again asks from the beginning.
+- [ ] Sync from the page 📱: "Sync now" imports the mapped accounts and toasts the counts; a bank
+      that wants a code asks for it there. The run is in that connection's own "Import
+      history" only.
+- [ ] Sidebar sync 📱: a tap syncs the connections signed in on this device; one that needs an
+      answer asks nothing and shows in the Inbox as a sync problem that opens its page.
+- [ ] Another device 📱: the page reads "The sign-in to <name> is kept only on the device where
+      it was made." with "Sign in on this device"; mappings and history are the same there.
+      Signing in on the second device does not sign out the first.
+- [ ] "Sign out all devices" 📱 asks first; afterwards every device offers the sign-in again,
+      and accounts, transactions, mappings and history stay.
+- [ ] Disconnect 📱 removes the connection, its mappings and its history, keeps the imported
+      transactions and returns to Automatic import.
+- [ ] Signing out of Econumo, or another user signing in, removes the sign-ins from the browser
+      (IndexedDB has none).
+- [ ] Bridge gone 📱: with the bridge stopped a sync reads "<name> cannot be reached right now.
+      Try again later." and changes nothing. After `bridge:remove Example` its services are not
+      offered any more.
+- [ ] Nothing leaks: after connecting, neither Econumo's log nor its database holds the
+      password, the code or the token typed.
+- [ ] Offline 📱: Automatic import and a visited connection's page show what was loaded before,
+      with the search, Connect, Sync now and both sign-outs disabled.
+- [ ] Plain http 📱: over http from another machine the page explains that connecting needs
+      https, and the services cannot be chosen.
 
 ## 6. Recurring transactions
 
@@ -7593,7 +7656,7 @@ unless they name the direct build. None of these is a phone item.
 - [ ] Settings -> Data has no Apple Wallet row and the Getting started Connect
       step does not offer Apple Wallet, even on a Mac.
 - [ ] SimpleFIN is off in the local app, also when the app is started from a terminal with
-      `ECONUMO_IMPORT_SIMPLEFIN=true`: Settings has no SimpleFIN row, the Getting started
+      `ECONUMO_IMPORT_SIMPLEFIN=true`: Settings has no Automatic import row, the Getting started
       Connect step offers no SimpleFIN card, and `/settings/simplefin` shows the not-found page.
 - [ ] Settings -> Personal settings -> Connected apps and the Getting started
       Connect step offer "Create a token": it shows the token once, the Claude
