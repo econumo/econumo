@@ -103,7 +103,8 @@ unless `ECONUMO_APPS=true` (see Configuration switches below).
   `appReady: false` state, both with "From {host}" (`appHost`) for an app installed by address,
   which chose its own name; an approval refused with a 400 fetches the request again, so the page
   shows the app as it is now. `resourceName` in the connected apps list names the app an assistant
-  is connected to; such a row is never merged into the app's card. Sign-in, tokens and how a
+  is connected to (both it and an app's own `clientName` are the stored manifest's name, not the
+  one the client was registered with); such a row is never merged into the app's card. Sign-in, tokens and how a
   connection ends: `mcp-oauth-server.md`.
 - Data deletion requests (`internal/authserver/datadeletion*.go`, spec
   `2026-12-21-app-data-deletion-design.md`): an app whose stored manifest has `dataDeletion` is

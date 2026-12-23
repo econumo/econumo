@@ -142,7 +142,7 @@ func TestRevokeConnectedApp_AnswersAppAndApproval(t *testing.T) {
 func TestListConnectedApps_ForApp(t *testing.T) {
 	f := newMCPFixture(t)
 	l := f.link(t)
-	check := func() {
+	check := func(assistant, app string) {
 		t.Helper()
 		list, err := f.s.ListConnectedApps(ctx, f.user)
 		if err != nil || len(list) != 3 {
@@ -151,24 +151,27 @@ func TestListConnectedApps_ForApp(t *testing.T) {
 		for _, r := range list {
 			switch r.ID {
 			case l.forApp.String():
-				if r.ClientName != "Claude" || r.ResourceName != "Checklists" || r.IsEmbeddable || r.DeletesData {
+				if r.ClientName != assistant || r.ResourceName != app || r.IsEmbeddable || r.DeletesData {
 					t.Errorf("the assistant for the app: %+v", r)
 				}
 			case l.forEconumo.String():
-				if r.ClientName != "Claude" || r.ResourceName != "" {
+				if r.ClientName != assistant || r.ResourceName != "" {
 					t.Errorf("the assistant for Econumo: %+v", r)
 				}
 			case l.own.String():
-				if r.ClientName != "Checklists" || r.ResourceName != "" || !r.IsEmbeddable || !r.DeletesData {
+				if r.ClientName != app || r.ResourceName != "" || !r.IsEmbeddable || !r.DeletesData {
 					t.Errorf("the app itself: %+v", r)
 				}
 			}
 		}
 	}
-	check()
+	check("Claude", "Checklists")
+	// The manifest's name wins over the one the client was registered with.
+	f.setManifest(t, ctx, func(m *model.AppManifest) { m.Name = "Lists" })
+	check("Claude", "Lists")
 	// Removing the row still ends that connection only, so it promises no more.
 	f.makeAssistantAnApp(t)
-	check()
+	check("Notes", "Lists")
 }
 
 func (f mcpFixture) makeAssistantAnApp(t *testing.T) {

@@ -515,6 +515,25 @@ func TestApproveForApp_Refused(t *testing.T) {
 	}
 }
 
+// Uninstalling an app installed by address deletes its client, so the request
+// names no app any more: a read-only user must hear that too.
+func TestApproveForApp_OwnAppUninstalledSince(t *testing.T) {
+	for name, fullAccess := range map[string]bool{"full access": true, "read-only": false} {
+		t.Run(name, func(t *testing.T) {
+			f := newOwnMCPFixture(t)
+			req := f.request(t)
+			f.uninstall(t, f.app)
+			res, err := f.s.ApproveAuthorization(ctx, f.user, session, fullAccess, req)
+			if err != nil || !strings.Contains(res.RedirectURL, "error=invalid_target") {
+				t.Fatalf("want the unknown resource refusal, got %+v %v", res, err)
+			}
+			if n := codeCount(t, f.db, f.user); n != 0 {
+				t.Fatalf("%d codes stored", n)
+			}
+		})
+	}
+}
+
 // lockSpyRepo records the client locks in the order they are taken.
 type lockSpyRepo struct {
 	Repository
