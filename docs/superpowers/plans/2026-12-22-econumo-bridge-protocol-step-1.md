@@ -26,7 +26,7 @@
 ## Review Focus
 
 1. The user double-clicks Submit, or the browser repeats the request: the bank gets one code. Tests in Tasks 4 and 6.
-2. The answer gets lost on the way: asking again returns the same question or result. Tests in Tasks 4 and 6.
+2. The answer gets lost on the way, the first one included: asking again returns the same question or result. Tests in Tasks 4 and 6.
 3. A sidebar sync of a bank that needs a code: nothing is sent, the answer is `needs_user`. Tests in Tasks 5 and 6.
 4. A code with leading zeros, a password with spaces, quotes or non-Latin letters: it arrives unchanged. Tests in Tasks 5 and 6.
 5. One user's connection or session sent under another `connection_id`: refused. Tests in Tasks 3, 4 and 6.
@@ -64,7 +64,7 @@ The connectors come from one ZenPlugins commit, are built with its own `yarn bui
 - Modify: `docs/import-bridges.md` (one paragraph: a protocol for many users and second steps is coming; today's stays until v2), `docs/internals/imports.md`, `CLAUDE.md` ("Bridge protocol" rule and the "Where the detail lives" table)
 
 - [ ] **Step 1: Write the guide** in this order: what a bridge is; the token example, whole, with a sentence per part; the two requests; questions; sessions ("you need this only if the bank waits for a code"); the connection; encrypted answers (optional, after everything a first bridge needs); rules (each with a short id such as `Q3`, used by the checker); running a bridge safely (the design's five points, for an operator); moving one of today's bridges over. Every message has one full JSON example on made-up data.
-- [ ] **Step 2: Test vectors for encrypted answers.** `docs/econumo-bridges-vectors.json`, with made-up keys labelled test-only: a code with leading zeros, a password with quotes and Cyrillic, a callback address, texts of 255, 256 and 257 bytes, with and without a session, and the key pair derived from one `BRIDGE_KEY` entry. `internal/test/bridgevectors/` (Go, `crypto/hpke`) and `web/src/test/bridge-vectors.test.ts` (`@hpke/core`, a new devDependency until Econumo's side uses it) each open what the other made. Add the file to the paths of both CI workflows.
+- [ ] **Step 2: Test vectors for encrypted answers.** `docs/econumo-bridges-vectors.json`, with made-up keys labelled test-only: a code with leading zeros, a password with quotes and Cyrillic, a callback address, texts of 255, 256 and 257 bytes, and the key pair derived from one `BRIDGE_KEY` entry. `internal/test/bridgevectors/` (Go, `crypto/hpke`) and `web/src/test/bridge-vectors.test.ts` (`@hpke/core`, a new devDependency until Econumo's side uses it) each open what the other made. Add the file to the paths of both CI workflows.
 - [ ] **Step 3: Check it on paper** against what `internal/imports/simplefin/client.go` reads and sends, and against the design's connector types. Anything without a place changes the design first.
 - [ ] **Step 4: Test it on a fresh agent** that gets only the guide: "write a bridge in a language of your choice for a bank with an API token", then "for a bank with a password and an SMS code". Note every question it had and every rule it broke, and fix the guide.
 - [ ] **Step 5:** Commit `docs(bridges): Add the guide for bridges with second steps and many users`.
@@ -87,7 +87,7 @@ The connectors come from one ZenPlugins commit, are built with its own `yarn bui
 - Create: `examples/token-go/{main.go,main_test.go}`, `examples/token-python/{bridge.py,test_bridge.py,requirements.txt}`
 
 **Interfaces:**
-- Both read `BRIDGE_SECRET`, `BRIDGE_KEY` and `PORT` (default 8192) and offer one service, `token-bank`. With no connection they ask for the token (`demo-token`), without a session; then they return two accounts with fixed rows and the encrypted token.
+- Both read `BRIDGE_SECRET`, `BRIDGE_KEY` and `PORT` (default 8192) and offer one service, `token-bank`. With no connection they ask for the token (`demo-token`), ignoring the session; then they return two accounts with fixed rows and the encrypted token.
 - Connection format, used by every example and by `core`, opaque to Econumo: `v1.` + base64url(12-byte nonce + AES-256-GCM ciphertext). Key: SHA-256 of one `BRIDGE_KEY` entry. Additional data: `service + "\n" + connection_id`.
 
 - [ ] **Step 1: Write the failing tests**, the same list for both: no or wrong secret gives 401; the first request asks for the token; the right token gives accounts and a connection; a wrong one asks again with a new id and `wrong_answer`; the connection works in the next request; one changed byte, another `connection_id` or another service gives `sign_in_again`; `interactive: false` without a connection gives `needs_user`; a row at `end_date` is left out; two keys in `BRIDGE_KEY` open an old connection and encrypt with the first; the log holds no token.
@@ -135,11 +135,11 @@ func Serve(services ...Service) // reads BRIDGE_SECRET, BRIDGE_KEY, PORT; until 
 ```
 
 - [ ] **Step 1: Write the failing tests**, with `testing/synctest` for time:
-  - `TestAskPausesAndGoesOn`, `TestAnswerReachesRunOnce` (the same answers twice, and at the same moment), `TestWrongCodeGetsANewID`
+  - `TestAskPausesAndGoesOn`, `TestFirstRequestTwiceIsOneSession` (at the same moment, and after a lost answer), `TestAnswerReachesRunOnce` (the same answers twice, and at the same moment), `TestWrongCodeGetsANewID`
   - `TestAskingAgainRepeatsTheQuestion`, `TestAskingAgainRepeatsTheResultForFiveMinutes`
   - `TestSlowRunAnswersWithinThirtySeconds` with a question that has no fields, and the result comes later
-  - `TestSessionOfAnotherConnectionIsRefused`, `TestUnknownSession`, `TestSessionEndsAfterTenMinutes`, `TestCancel`: `Run`'s context ends and no goroutine is left
-  - `TestReplacedConnectionIsAnsweredAtOnce`, `TestOldConnectionGoesOnWithTheNewOne` (for 5 minutes, only the exact old one and the same `connection_id`)
+  - `TestSessionOfAnotherConnectionIsRefused`, `TestAskForAnUnknownSessionStartsNothing`, `TestSessionEndsAfterTenMinutes`, `TestCancel`: `Run`'s context ends and no goroutine is left
+  - `TestReplacedConnectionIsAnsweredAtOnce`, `TestRepeatedResultKeepsFetchedAt`
   - `TestSaveIsInTheNextAnswer`, also when that is a question or an error; `TestErrorsComeWithAccounts`; `TestRetryAfter`
   - `TestLinkThatReturnsNeedsState`, `TestStateIsAcceptedOnce`
   - `TestNotInteractiveAsksNothing`: `Ask` returns `ErrNeedsUser` and no question is seen, while `Waiting` still works. A provider must check `Interactive` before the bank request that sends a code; `Ask` alone comes too late, and the docs say so
@@ -148,7 +148,7 @@ func Serve(services ...Service) // reads BRIDGE_SECRET, BRIDGE_KEY, PORT; until 
   - `TestBankSearch`: limits on the query, 50 banks and 5 seconds; a failure is an empty list; the query is not logged
   - `TestPanicIsTryLater`, `TestLogsHoldNoSecrets` (a full sign-in at debug level: no secret, password, code, connection, session id or question text)
   - `TestClientReachesOnlyListedHosts`: another host, `http:`, an IP address, a redirect elsewhere, a listed name that resolves to a private address (checked when connecting) and `HTTPS_PROXY` (ignored); `TestClientDoesNotRepeatARequest`: a server that reads and hangs up sees it once
-- [ ] **Step 2:** Run `go test ./core/...`. Expected: FAIL. Implement: one goroutine per session, ids of 32 random bytes. Run `go test -race ./core/...`. Expected: PASS.
+- [ ] **Step 2:** Run `go test ./core/...`. Expected: FAIL. Implement: one goroutine per session, keyed by service, `connection_id` and the browser's session id. Run `go test -race ./core/...`. Expected: PASS.
 - [ ] **Step 3:** Commit `feat(core): Add sessions, connections and a guarded client for bridges`.
 
 ### Task 5: The fake bank
@@ -175,7 +175,7 @@ func Serve(services ...Service) // reads BRIDGE_SECRET, BRIDGE_KEY, PORT; until 
 
 **Interfaces:** `BRIDGE_SECRET=... go run ./checker --url http://host:8192 [--answers answers.json] [--log-file <file>]`. It prints `PASS|FAIL|SKIP <rule id> <text>` and exits 1 on a FAIL; a rule it has no answers or log for is SKIP. It uses the wire only, never prints a secret, and its README lists the rules it cannot see.
 
-- [ ] **Step 1: Write the failing mutant tests.** Each runs the fake bank with one thing broken and expects the named rule to fail: no secret check; a connection accepted under another `connection_id`; a readable connection (the token or password found in it, also base64-decoded); another connection's session accepted; the same answers used twice; a question with something to answer for a non-interactive request; a row outside the dates; an id that changes; account ids that differ only by case; a redirect; an answer after 30 seconds; a password echoed in a question; readable answers accepted by a bridge with a key; an encrypted answer accepted for another question; a secret in the log; a service id that is not unique; an `http:` address in `link`, `banks_url` or `signup_url`; a returning link without `state`. `TestFakeBankIsClean` and `TestTokenExamplesAreClean` (both languages) expect no FAIL.
+- [ ] **Step 1: Write the failing mutant tests.** Each runs the fake bank with one thing broken and expects the named rule to fail: no secret check; a connection accepted under another `connection_id`; a readable connection (the token or password found in it, also base64-decoded); another connection's session accepted; the same answers used twice; the first request sent twice sending two codes; a question with something to answer for a non-interactive request; a row outside the dates; an id that changes; account ids that differ only by case; a redirect; an answer after 30 seconds; a password echoed in a question; readable answers accepted by a bridge with a key; an encrypted answer accepted for another question; a secret in the log; a service id that is not unique; an `http:` address in `link`, `banks_url` or `signup_url`; a returning link without `state`. `TestFakeBankIsClean` and `TestTokenExamplesAreClean` (both languages) expect no FAIL.
 - [ ] **Step 2:** Run `go test ./checker/`. Expected: FAIL. Implement. Expected: PASS.
 - [ ] **Step 3: CI** builds the example image, starts it with Compose, runs the checker as a second container on the same network with every option, and runs it against both token examples.
 - [ ] **Step 4:** Commit `feat(checker): Check a running bridge against the guide`.

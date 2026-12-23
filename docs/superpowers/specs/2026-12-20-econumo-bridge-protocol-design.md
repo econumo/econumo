@@ -135,6 +135,7 @@ has 3 to 100 characters. Any failure is an empty list for the user, with the `ba
   "service": "citybank",
   "connection_id": "0197a1c2-....0",
   "connection": null,
+  "session": "Jx0v...",
   "balances_only": false,
   "start_date": 1772316000,
   "end_date": 1772402400,
@@ -168,14 +169,13 @@ The answer is one of three, always with status 200.
 
 ```json
 { "ask": { "id": "q2", "text": "Code from the SMS",
-           "fields": [ { "id": "code", "type": "code", "label": "Code" } ] },
-  "session": "s_81" }
+           "fields": [ { "id": "code", "type": "code", "label": "Code" } ] } }
 ```
 
 Econumo shows it and sends **the same request again** with the answers added:
 
 ```json
-{ "...": "everything above", "session": "s_81", "ask": "q2", "answers": { "code": "004217" } }
+{ "...": "everything above", "ask": "q2", "answers": { "code": "004217" } }
 ```
 
 Only `connection` may differ from the first request: it is always the newest one the bridge returned.
@@ -213,24 +213,27 @@ the app") is shown first, as a question with `ok`.
 - **`ok: true`**: a message with an OK button; the answer is `{}`.
 - **`resend: true`**: shows "Send the code again", answered with `{"resend": "1"}`.
 - **None of these**: the bridge is still working, or waits for an approval in the bank's app.
-  Econumo shows the text and sends the request again with the `session` and no `ask`.
+  Econumo shows the text and sends the request again with this `ask` id and no `answers`.
 
 ### Sessions
 
-`session` is optional. **A bridge that needs nothing between two requests leaves it out**: it gets the
-whole request again, with the answers, and simply goes on. That is right only when handling the same answer
-twice does no harm, such as reading accounts with a token. **If an answer makes the bank do something, such as
-send a code, the question needs a session**, because a lost answer is sent again.
+Every connect and every sync has a `session`: a random id (128 bits) the browser makes up before the first request, sends
+with each request and keeps beside the connection until it has the final answer. **A bridge that needs nothing between two
+requests ignores it**: it gets the whole request again, with the answers, and simply goes on. That is right only when
+handling the same request twice does no harm, such as reading accounts with a token. **If a request can make the bank do
+something, such as send a code, the bridge must use the session.**
 
-A bridge that must keep a sign-in open (the bank waits for the code) returns one:
+A bridge that keeps a sign-in open (the bank waits for the code) keeps it in memory under the `service`,
+`connection_id` and `session` together:
 
-- It is random (at least 128 bits), kept in memory and bound to the `service` and `connection_id`. A
-  request that names it with others, or names an unknown one, gets `{"error": "try_later"}`.
-- A request with a session and no `ask` means "what now?". It gets the open question or the
-  final answer again, so a lost answer is repaired by asking again.
-- **A question is answered once.** A repeat of an answered `ask` id does nothing and is treated as
-  "what now?", so a double click or a resend never sends a code twice. A wrong code
+- The first request with a session starts it. The same request again joins it: it gets the open question or the
+  final answer. So an answer that was lost, even the very first, is repaired by asking again.
+- **A question is answered once.** A repeat of an answered `ask` id does nothing and gets what is open now,
+  so a double click or a resend never sends a code twice. A wrong code
   comes back as a new question with a new id.
+- To ask "what now?" after a question with nothing to answer, the browser sends its `ask` id without `answers`.
+- A request with an `ask` for a session the bridge does not know gets `{"error": "try_later"}`, never a new sign-in. For
+  the same reason the browser repeats a first request only when the user presses the button again.
 - A bridge answers within 30 seconds; if it needs longer, it answers with a question that has
   no fields, and goes on working.
 - It ends 10 minutes after the last request (or when the bank's code expires). The final answer is
@@ -251,12 +254,12 @@ A bridge that wants its answers unreadable on the way adds a public key next to 
 The browser then encrypts the answers, and the request carries `answers_sealed` in place of `answers`:
 
 ```json
-{ "...": "everything above", "session": "s_81", "ask": "q2", "answers_sealed": "Zk3v..." }
+{ "...": "everything above", "ask": "q2", "answers_sealed": "Zk3v..." }
 ```
 
 - The scheme is HPKE (RFC 9180), base mode, with X25519, HKDF-SHA256 and AES-256-GCM. `answer_key` is the
   32-byte public key; `answers_sealed` is the 32-byte `enc` followed by the ciphertext; both base64url without padding.
-- `info` is `econumo-bridge answers`, `service`, `connection_id`, `session` (empty without one) and the `ask` id, joined
+- `info` is `econumo-bridge answers`, `service`, `connection_id`, `session` and the `ask` id, joined
   by line feeds; none of them may contain one. So a copied answer fits no other question or connection.
 - The text inside is the JSON of `answers`, filled up with spaces to a multiple of 256 bytes, which hides the length
   of a password.
@@ -283,10 +286,10 @@ Econumo keeps it only in the browser (IndexedDB) and passes it along.
   (AES-256-GCM or similar) with `service` and `connection_id` as additional data. One that does not open is
   `sign_in_again`. That is one function of about ten lines; the examples show it in Go and Python.
 - **A bank that replaces its token at every use**: the bridge answers as soon as it has the new connection, with "still
-  working", and does not wait for the end of the sync. `core` also remembers the replacement for 5 minutes: a
-  request with exactly the old `connection` and the same `connection_id` goes on with the new one. Without both,
-  a tab closed during a sync costs a new sign-in. A bridge whose tokens stay the same needs neither.
-- A bridge returns no connection from a sign-in that failed.
+  working", and does not wait for the end of the sync. If that answer is lost, the browser gets it again with the
+  session's id for 5 minutes. After that the user signs in again.
+- A connection may be unfinished, for example hold only a device id the bank should see again. The bridge must be able to go on from
+  it. The user is connected when accounts arrive, not when a `connection` does.
 - So a copied database, a log or a stolen device copy alone reveals nothing, and a copy cannot be used for
   another user.
 - **Signing out all devices**: `connection_id` is `<source id>.<number>`. Econumo raises the number on
@@ -366,10 +369,16 @@ its data kept.
 - A `bridges` table: id, name, address, secret, whether an answer key was seen, added at.
 - A connection is an `import_sources` row: `provider` = `ebridge:<bridge id>:<service id>`,
   `credential_ciphertext` NULL, and a new integer column for the number in `connection_id`.
-- Mappings, links, events, runs, rules and suggestions work unchanged: they key on `source_id`.
-- Holds need changes in three places that recognise a bridge by the provider prefix `bridge:`
-  (`isBridgeSource` and its uses in `internal/imports/pending.go`, `source.go` and `pending_read.go`). The check that
-  compares `credential_ciphertext` before writing holds compares the new number instead.
+- Mappings, links, events, runs, rules and suggestions keep their tables: they key on `source_id`. But parser, name and
+  enabled state are looked up by the exact provider and filled at start (`ingest.go`, `internal/server/services.go`), so services
+  found at runtime need a lookup by the `ebridge:` prefix that is safe to use from several requests.
+- Holds need changes wherever `isBridgeSource` is used (`internal/imports/pending.go`, `source.go`, `pending_read.go`,
+  `sync.go`, `accountlink.go`, `service.go`). Today a reconnect changes `credential_ciphertext`, which clears the holds and
+  rejects late answers of the old bank login. Here a second counter does that: it goes up when a run that started with
+  `connection: null` brings accounts, the source's holds are cleared, and the check before writing holds compares it and
+  the number.
+- An accounts answer may carry `fetched_at` (Unix seconds; `core` sets it): when the bank was read. Without it the answer is new. A final
+  answer that is asked for again keeps its time, and holds older than those already applied are not applied.
 - Before an import commits, the number is compared under the source lock, so a sync that was running
   when the user pressed Disconnect imports nothing.
 
@@ -476,7 +485,8 @@ them. Checked on 2026-12-22: `rbc` gives 11 banks in 0.3 seconds.
   `bidv-vn`) would ask twice to connect: once for the accounts, once for the first sync. For these the bridge fetches
   400 days at once and keeps the result in memory for 5 minutes, so the first sync asks nothing. They get
   `background: false`.
-- **Errors.** Wrong sign-in details bring the sign-in form again with `wrong_answer`. A wrong code ends the connector, so
+- **Errors.** What the user typed into the sign-in form goes into the connection only after the bank accepted it. Wrong
+  details bring the form again with `wrong_answer`. A wrong code ends the connector, so
   the user reads its message and starts again; the bridge never restarts it by itself, because that sends a new code.
 - **Amounts.** A movement without an amount in the account's currency is left out and named in `errors`.
 - **OAuth app details** (id, secret, registered return address) come from the operator's settings file, not
@@ -515,10 +525,12 @@ real banks behave (whether they replace tokens, or block a server) is still open
 
 **Changed because of it** (the rules above already say so)
 
+- The browser makes up the session id. In the first version the bridge did, so a lost first answer could not be asked for again
+  and a second try sent a second code. With the browser's id, three lost first requests sent one code.
 - `trading212` waits at least a minute for its export, in every sync and even for `balances_only`.
 - `ukrsibbank` replaces its tokens at each sync. If the bank refuses the old ones, as the fake one did, a tab closed
-  mid-sync cost a new sign-in and a new code. Handing the connection out at once avoided it, and so did remembering the
-  replacement. One case is left: that very answer is lost and the user returns after more than 5 minutes.
+  mid-sync cost a new sign-in and a new code. Handing the connection out at once avoided it, and so did coming back with
+  the same session. One case is left: that very answer is lost and the user returns after more than 5 minutes.
 - `postal-savings-rs` asked for two approvals to connect; with the result kept, one.
 - Dates by local midnight, failed sign-ins that still save, and wrong codes that end the connector.
 
