@@ -5693,7 +5693,8 @@ and an MCP client — Claude Code (`claude mcp add --transport http econumo
       asks "<assistant> will lose access to Checklists."; confirming removes that row only, and
       the assistant still works with Econumo (and the other way round).
 - [ ] After an app changes its name in the manifest (Checklists to Lists, `app:update <id> --refresh`),
-      Connected apps shows "Lists" for the app and "for Lists" under its assistants, as the menu does.
+      Connected apps shows "Lists" for the app and "for Lists" under its assistants (the manifest's
+      `name`, not its translations).
 - [ ] With no connected apps the page shows "No apps are connected yet.", the MCP
       address the server reports (`<ECONUMO_URL>/mcp`, the same address the
       client is told to use) with a Copy button (the button shows
