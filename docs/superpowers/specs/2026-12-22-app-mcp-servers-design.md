@@ -408,3 +408,8 @@ client and the approval stay the same.
 An address serves one Econumo server. An app that many self-hosted servers install from one public
 address cannot tell which of them issued a token, and must not learn it from the request; such an
 app leaves `mcp` out.
+
+### The settings section, final form
+
+The "MCP connector" section is one row: the address and a copy icon, without the line of text
+under it. Reset app is a row of the same kind with a shorter hint.

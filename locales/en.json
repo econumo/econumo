@@ -3676,8 +3676,7 @@
       "checkUpdates": "Check for updates",
       "updated": "Checked for updates.",
       "reset": "Reset app",
-      "resetHint": "Downloads the app again. Changes you have not saved in the app are lost. Nothing in your account is deleted.",
-      "resetSavedHint": "The data this app saved on this device is deleted too.",
+      "resetHint": "Downloads the app again. Unsaved changes are lost.",
       "resetDone": "The app was reset."
     },
     "permission": {
@@ -3711,7 +3710,6 @@
     },
     "mcp": {
       "title": "MCP connector",
-      "hint": "Add this address to Claude or another AI assistant as an MCP server. It signs in with your Econumo account.",
       "copy": "Copy address",
       "copied": "Address copied"
     }

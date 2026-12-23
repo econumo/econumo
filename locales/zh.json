@@ -3676,8 +3676,7 @@
       "checkUpdates": "检查更新",
       "updated": "已检查更新。",
       "reset": "重置应用",
-      "resetHint": "重新下载该应用。在应用中未保存的更改将会丢失。您账户中的任何内容都不会被删除。",
-      "resetSavedHint": "该应用在本设备上保存的数据也会被删除。",
+      "resetHint": "重新下载该应用。未保存的更改将会丢失。",
       "resetDone": "应用已重置。"
     },
     "permission": {
@@ -3711,7 +3710,6 @@
     },
     "mcp": {
       "title": "MCP 连接器",
-      "hint": "将此地址作为 MCP 服务器添加到 Claude 或其他 AI 助手。它会使用您的 Econumo 账户登录。",
       "copy": "复制地址",
       "copied": "已复制地址"
     }

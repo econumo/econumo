@@ -482,8 +482,8 @@ without running any of it (spec `2026-12-15-embedded-apps-offline-design.md`, pl
   approved app for this server with `appCodeResettable` (`offline: true` and not a shell
   origin), disabled offline and while the list reads offline for the app (`view.listOffline`,
   also with the browser online: it would delete the only readable copy), before a fresh list,
-  while it runs and while a permission save runs. With a saved record it adds "The data this
-  app saved on this device is deleted too." Over the app it calls the host's `resetRef`; with
+  while it runs and while a permission save runs. A saved record is deleted with it, which the
+  hint does not say. Over the app it calls the host's `resetRef`; with
   no host mounted, and in Settings > Apps, it runs `resetAppAndRows` itself: one owed code
   reset and `deleteAppRows(appId)` together, reported `done` only when both went
   (`resetAppReported`). A deletion not committed within 1.5 s moves the app's repair key

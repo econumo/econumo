@@ -3676,8 +3676,7 @@
       "checkUpdates": "Procurar atualizações",
       "updated": "Atualizações verificadas.",
       "reset": "Repor aplicação",
-      "resetHint": "Transfere a aplicação novamente. As alterações que não guardou na aplicação perdem-se. Nada é eliminado da sua conta.",
-      "resetSavedHint": "Os dados que a aplicação guardou neste dispositivo também são eliminados.",
+      "resetHint": "Transfere a aplicação novamente. As alterações não guardadas perdem-se.",
       "resetDone": "A aplicação foi reposta."
     },
     "permission": {
@@ -3711,7 +3710,6 @@
     },
     "mcp": {
       "title": "Conector MCP",
-      "hint": "Adicione este endereço ao Claude ou a outro assistente de IA como servidor MCP. O assistente inicia sessão com a sua conta Econumo.",
       "copy": "Copiar endereço",
       "copied": "Endereço copiado"
     }

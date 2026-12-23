@@ -170,7 +170,6 @@ describe('MCP connector', () => {
     renderPage()
     expect(await screen.findByRole('heading', { name: 'MCP connector' })).toBeInTheDocument()
     expect(screen.getByText(MCP_URL)).toBeInTheDocument()
-    expect(screen.getByText('Add this address to Claude or another AI assistant as an MCP server. It signs in with your Econumo account.')).toBeInTheDocument()
     expect(trackEvent).not.toHaveBeenCalledWith(METRICS.APP_MCP_URL_COPY)
     // Copying needs no connection.
     act(() => onlineManager.setOnline(false))
@@ -1009,7 +1008,7 @@ describe('Reset app', () => {
   const offlineApp: AppDto = { ...app, offline: true }
   const RESET_SRC = 'https://app.test/.well-known/econumo-reset.html'
   const REQUESTED = 'econumo-app-reset:https://app.test'
-  const HINT = 'Downloads the app again. Changes you have not saved in the app are lost. Nothing in your account is deleted.'
+  const HINT = 'Downloads the app again. Unsaved changes are lost.'
   const DONE = 'The app was reset.'
   const FAILED = 'Could not reset the app. Check your connection and try again.'
 
@@ -1214,7 +1213,6 @@ describe('Reset app', () => {
   })
 
   describe('with saved data', () => {
-    const SAVED_HINT = 'The data this app saved on this device is deleted too.'
 
     beforeEach(async () => {
       globalThis.indexedDB = new IDBFactory()
@@ -1240,11 +1238,11 @@ describe('Reset app', () => {
       removeLocks()
     })
 
-    test('shows resetSavedHint when a record exists, and deletes it with the reset', async () => {
+    test('deletes the saved record with the reset', async () => {
       renderPage()
       const button = await resetButton()
-      expect(await screen.findByText(SAVED_HINT)).toBeInTheDocument()
       await waitFor(() => expect(button).toBeEnabled())
+      expect(await savedRowCount()).toBe(1)
       await userEvent.click(button)
       await answerReset(true)
       expect(await screen.findByText(DONE)).toBeInTheDocument()

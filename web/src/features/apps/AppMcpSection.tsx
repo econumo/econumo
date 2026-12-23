@@ -18,11 +18,8 @@ export function AppMcpSection({ address }: { address: string }) {
         <h3>{t('apps.mcp.title')}</h3>
       </Label>
       <div className="flex items-center justify-between gap-4 rounded-lg bg-econumo-card px-4 py-3.5">
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <span className="select-text text-sm [overflow-wrap:anywhere]">{address}</span>
-          <span className="text-xs text-muted-foreground">{t('apps.mcp.hint')}</span>
-        </div>
-        <Button type="button" size="icon" variant="ghost" className="-mr-2 shrink-0" aria-label={label} title={label} onClick={() => void copy()}>
+        <span className="min-w-0 select-text text-sm [overflow-wrap:anywhere]">{address}</span>
+        <Button type="button" size="icon" variant="ghost" className="-my-2 -mr-2 shrink-0" aria-label={label} title={label} onClick={() => void copy()}>
           {copied ? <Check className="size-5" /> : <Copy className="size-5" />}
         </Button>
       </div>

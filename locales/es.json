@@ -3676,8 +3676,7 @@
       "checkUpdates": "Buscar actualizaciones",
       "updated": "Actualizaciones comprobadas.",
       "reset": "Restablecer aplicación",
-      "resetHint": "Vuelve a descargar la aplicación. Se pierden los cambios que no hayas guardado en la aplicación. No se elimina nada de tu cuenta.",
-      "resetSavedHint": "También se eliminan los datos que la aplicación guardó en este dispositivo.",
+      "resetHint": "Vuelve a descargar la aplicación. Se pierden los cambios sin guardar.",
       "resetDone": "La aplicación se ha restablecido."
     },
     "permission": {
@@ -3711,7 +3710,6 @@
     },
     "mcp": {
       "title": "Conector MCP",
-      "hint": "Añade esta dirección a Claude o a otro asistente de IA como servidor MCP. El asistente inicia sesión con tu cuenta de Econumo.",
       "copy": "Copiar dirección",
       "copied": "Dirección copiada"
     }

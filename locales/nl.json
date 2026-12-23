@@ -3676,8 +3676,7 @@
       "checkUpdates": "Controleren op updates",
       "updated": "Gecontroleerd op updates.",
       "reset": "App resetten",
-      "resetHint": "Downloadt de app opnieuw. Wijzigingen die u niet in de app hebt opgeslagen, gaan verloren. Er wordt niets uit uw account verwijderd.",
-      "resetSavedHint": "De gegevens die de app op dit apparaat heeft opgeslagen, worden ook verwijderd.",
+      "resetHint": "Downloadt de app opnieuw. Niet-opgeslagen wijzigingen gaan verloren.",
       "resetDone": "De app is gereset."
     },
     "permission": {
@@ -3711,7 +3710,6 @@
     },
     "mcp": {
       "title": "MCP-connector",
-      "hint": "Voeg dit adres als MCP-server toe aan Claude of een andere AI-assistent. De assistent logt in met uw Econumo-account.",
       "copy": "Adres kopiëren",
       "copied": "Adres gekopieerd"
     }

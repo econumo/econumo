@@ -98,16 +98,13 @@ export function AppSettingsDialog({ appId, onClose, inApp = false, onReset }: Ap
               type="button"
               className="flex w-full items-center justify-between gap-4 rounded-lg bg-econumo-card px-4 py-3.5 text-left outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
               aria-labelledby="app-reset-title"
-              aria-describedby={view.record !== null ? 'app-reset-hint app-reset-saved-hint' : 'app-reset-hint'}
+              aria-describedby="app-reset-hint"
               disabled={!online || view.listOffline || !listUsable || reset.pending || permissionSave.isPending || notifySave.isPending}
               onClick={() => reset.reset(app)}
             >
               <span className="flex min-w-0 flex-col gap-0.5">
                 <span id="app-reset-title" className="text-sm">{t('apps.app.reset')}</span>
-                <span className="text-xs text-muted-foreground">
-                  <span id="app-reset-hint">{t('apps.app.resetHint')}</span>
-                  {view.record !== null && <>{' '}<span id="app-reset-saved-hint">{t('apps.app.resetSavedHint')}</span></>}
-                </span>
+                <span id="app-reset-hint" className="text-xs text-muted-foreground">{t('apps.app.resetHint')}</span>
               </span>
               <RotateCcw className="size-5 shrink-0" aria-hidden="true" />
             </button>

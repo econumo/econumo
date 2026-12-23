@@ -3676,8 +3676,7 @@
       "checkUpdates": "Rechercher des mises à jour",
       "updated": "Mises à jour recherchées.",
       "reset": "Réinitialiser l'application",
-      "resetHint": "Télécharge de nouveau l'application. Les modifications que vous n'avez pas enregistrées dans l'application sont perdues. Rien n'est supprimé de votre compte.",
-      "resetSavedHint": "Les données que l'application a enregistrées sur cet appareil sont aussi supprimées.",
+      "resetHint": "Télécharge de nouveau l'application. Les modifications non enregistrées sont perdues.",
       "resetDone": "L'application a été réinitialisée."
     },
     "permission": {
@@ -3711,7 +3710,6 @@
     },
     "mcp": {
       "title": "Connecteur MCP",
-      "hint": "Ajoutez cette adresse à Claude ou à un autre assistant IA en tant que serveur MCP. Il se connecte avec votre compte Econumo.",
       "copy": "Copier l'adresse",
       "copied": "Adresse copiée"
     }

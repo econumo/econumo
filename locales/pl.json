@@ -3676,8 +3676,7 @@
       "checkUpdates": "Sprawdź aktualizacje",
       "updated": "Sprawdzono aktualizacje.",
       "reset": "Zresetuj aplikację",
-      "resetHint": "Pobiera aplikację ponownie. Zmiany niezapisane w aplikacji zostaną utracone. Nic nie zostanie usunięte z Twojego konta.",
-      "resetSavedHint": "Dane zapisane przez aplikację na tym urządzeniu również zostaną usunięte.",
+      "resetHint": "Pobiera aplikację ponownie. Niezapisane zmiany zostaną utracone.",
       "resetDone": "Aplikacja została zresetowana."
     },
     "permission": {
@@ -3711,7 +3710,6 @@
     },
     "mcp": {
       "title": "Konektor MCP",
-      "hint": "Dodaj ten adres w Claude lub innym asystencie AI jako serwer MCP. Asystent loguje się przez Twoje konto Econumo.",
       "copy": "Kopiuj adres",
       "copied": "Skopiowano adres"
     }

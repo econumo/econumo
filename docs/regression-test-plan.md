@@ -6460,9 +6460,8 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       updates in the popup, no frame of the app and no Activity section.
 - [ ] 📱 MCP connector in the popup: for an approved app whose manifest has `"mcp": "/mcp"`
       (Checklists), an "MCP connector" section below Notifications shows the app's address plus
-      `/mcp` in full (a long one wraps, nothing scrolls sideways at 320 px) with "Add this
-      address to Claude or another AI assistant as an MCP server. It signs in with your Econumo
-      account." under it, and a copy icon on the right, without text ("Copy address" on hover). It
+      `/mcp` in full (a long one wraps, nothing scrolls sideways at 320 px) and
+      nothing else but a copy icon on the right, without text ("Copy address" on hover). It
       puts the address on the clipboard and turns into a check mark ("Address copied"), offline
       too. There is no switch. The section is there for an official app with or without a
       client secret and for one installed by address, and absent for an app without `mcp`, one
@@ -6599,11 +6598,9 @@ service workers and Cache Storage.
 
 - [ ] 📱 Reset app: the app's settings popup ends with a "Reset app" row, pressed as a
       whole, with a reset icon on the right and the hint
-      "Downloads the app again. Changes you have not saved in the app are lost. Nothing in
-      your account is deleted." in it, only for an allowed app with `offline: true`
-      (not for an app without it, not for an app not allowed yet); with data the app
-      saved on this device it adds "The data this app saved on this device is deleted
-      too." It is greyed out offline, and also while Econumo's server does not answer
+      "Downloads the app again. Unsaved changes are lost." in it, only for an allowed app with `offline: true`
+      (not for an app without it, not for an app not allowed yet). The data the app
+      saved on this device is deleted too. It is greyed out offline, and also while Econumo's server does not answer
       with the browser online. Pressed over the app, the app goes away at once, "The app was reset." shows,
       and once the popup is closed the app loads again at the page it was on and works.
       With a permission switched in the same popup, the app starts once, after the popup
