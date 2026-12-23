@@ -73,9 +73,9 @@ export function bankDescriptor(provider: EBridgeProvider, name: string): SourceD
   return {
     provider,
     name,
-    page: path(RouterPage.SETTINGS_BANK),
-    history: path(RouterPage.SETTINGS_BANK_HISTORY),
-    run: (runId) => path(RouterPage.SETTINGS_BANK_RUN).replace(':id', runId),
+    page: path(RouterPage.SETTINGS_INSTITUTION),
+    history: path(RouterPage.SETTINGS_INSTITUTION_HISTORY),
+    run: (runId) => path(RouterPage.SETTINGS_INSTITUTION_RUN).replace(':id', runId),
   }
 }
 

@@ -421,11 +421,14 @@ its data kept.
 
 ### What the user sees
 
-- **Settings, bank connections**: the connected ones, and "Connect a bank": one field where the user
-  types a bank's name. Econumo searches the names, aliases and banks of all services of all bridges:
+- **Settings, Automatic import** (`/settings/institutions`): one page for every connector, in place of a Settings entry per provider. It lists
+  the connected ones (SimpleFIN and today's bridges included), and "Connect an institution": one field where the
+  user types a bank's name. SimpleFIN and today's bridges have no bank list to search, so the ones not
+  connected yet are rows under the field, filtered by their own name as the user types. Each connector
+  opens its own page, with its own import history. Apple Wallet is not a bank connection and keeps its entry. Econumo searches the names, aliases and banks of all services of all bridges:
 
   ```
-  Connect a bank
+  Connect an institution
   [ lake                                   ]
 
   Lakeside Bank
@@ -457,7 +460,7 @@ its data kept.
   same-origin `BroadcastChannel`; the bank's page is opened with `noopener`. It loads no analytics. If no open dialog takes the
   address, it says: "Paste this only into your own Econumo. Never send it to anybody. If you did not start this, close the page."
 - Offline: connect and sync are disabled. Desktop local mode: a pointer to Cloud mode.
-- Today's SimpleFIN and bridge pages stay as they are until v2.
+- Today's SimpleFIN and bridge pages keep their addresses and behavior until v2; the Automatic import page links to them.
 
 ### v2
 
