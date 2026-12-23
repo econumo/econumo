@@ -85,7 +85,8 @@ Everything else is the designer's call.
 ## The protocol
 
 Two requests, both with `Authorization: Bearer <secret>`. JSON in UTF-8. Unknown fields are ignored on
-both sides; a missing optional field and `null` mean the same.
+both sides; a missing optional field and `null` mean the same. Every text from a bridge is shown as plain
+text, never HTML, and every address a user can open (`link`, `banks_url`, `signup_url`) is https or ignored.
 
 ### `GET /v1/services`
 
@@ -120,8 +121,8 @@ A service is one way to connect: a bank itself, or an intermediary that reaches 
   "connection_id": "0197a1c2-....0",
   "connection": null,
   "balances_only": false,
-  "start_date": 1772341200,
-  "end_date": 1772427600,
+  "start_date": 1772316000,
+  "end_date": 1772402400,
   "interactive": true,
   "language": "uk",
   "timezone": "Europe/Kyiv",
@@ -158,8 +159,10 @@ The answer is one of three, always with status 200.
 Econumo shows it and sends **the same request again** with the answers added:
 
 ```json
-{ "...": "everything above, unchanged", "session": "s_81", "ask": "q2", "answers": { "code": "004217" } }
+{ "...": "everything above", "session": "s_81", "ask": "q2", "answers": { "code": "004217" } }
 ```
+
+Only `connection` may differ from the first request: it is always the newest one the bridge returned.
 
 **3. An error:** `{ "error": "sign_in_again" }`, one of
 
@@ -187,7 +190,9 @@ place of the old one.
 - **`image`**: a PNG or JPEG data URL up to 512 KiB, for a captcha.
 - **`link`**: `{url, returns?}`, https only, opened in a new tab; the button names the site. With
   `returns: true` (OAuth) the bank sends the user back to Econumo's callback page, and the answer is
-  `{"callback_url": "..."}`; the dialog also takes that address pasted.
+  `{"callback_url": "..."}`; the dialog also takes that address pasted. The `url` must carry a random
+  `state`, new for each question. The dialog takes only an address with the same `state`, and the bridge
+  checks it too and accepts it once.
 - **`ok: true`**: a message with an OK button; the answer is `{}`.
 - **`resend: true`**: shows "Send the code again", answered with `{"resend": "1"}`.
 - **None of these**: the bridge is still working, or waits for an approval in the bank's app.
@@ -196,7 +201,9 @@ place of the old one.
 ### Sessions
 
 `session` is optional. **A bridge that needs nothing between two requests leaves it out**: it gets the
-whole request again, with the answers, and simply goes on.
+whole request again, with the answers, and simply goes on. That is right only when handling the same answer
+twice does no harm, such as reading accounts with a token. **If an answer makes the bank do something, such as
+send a code, the question needs a session**, because a lost answer is sent again.
 
 A bridge that must keep a sign-in open (the bank waits for the code) returns one:
 
@@ -226,9 +233,9 @@ Econumo keeps it only in the browser (IndexedDB) and passes it along.
   `sign_in_again`. That is one function of about ten lines; the examples show it in Go and Python.
 - So a copied database, a log or a stolen device copy alone reveals nothing, and a copy cannot be used for
   another user.
-- **Signing out other devices**: `connection_id` is `<source id>.<number>`. Econumo raises the number on
-  "Sign out other devices" and Disconnect, and no older copy opens any more. A bridge does nothing
-  for this.
+- **Signing out all devices**: `connection_id` is `<source id>.<number>`. Econumo raises the number on
+  "Sign out all devices" and Disconnect, and no older copy opens any more, the one on this device
+  included, so the user signs in again. A bridge does nothing for this.
 
 ### Rules a bridge must follow
 
@@ -305,7 +312,10 @@ its data kept.
 - A `bridges` table: id, name, address, secret, added at.
 - A connection is an `import_sources` row: `provider` = `ebridge:<bridge id>:<service id>`,
   `credential_ciphertext` NULL, and a new integer column for the number in `connection_id`.
-- Mappings, links, events, runs, holds, rules and suggestions work unchanged: they key on `source_id`.
+- Mappings, links, events, runs, rules and suggestions work unchanged: they key on `source_id`.
+- Holds need changes in three places that recognise a bridge by the provider prefix `bridge:`
+  (`isBridgeSource` and its uses in `internal/imports/pending.go`, `source.go` and `pending_read.go`). The check that
+  compares `credential_ciphertext` before writing holds compares the new number instead.
 - Before an import commits, the number is compared under the source lock, so a sync that was running
   when the user pressed Disconnect imports nothing.
 
@@ -315,7 +325,9 @@ its data kept.
   transactions. One new route relays a request from the browser and either returns the
   question or imports the accounts.
 - The browser keeps `connection` per source, runs one request at a time per source (a Web Lock), and deletes the
-  copy on Disconnect and sign-out.
+  copy on Disconnect and sign-out. Econumo checks the number again before it passes any answer on, and the browser
+  stores a `connection` only while its source and number are current, so a late answer cannot bring a copy back.
+- The relay route takes request bodies up to 2 MiB; the shared JSON decoder stops at 1 MiB.
 - `/v1/services` answers up to 4 MiB. Limits per user on starts and on requests held open. The browser waits before asking "what now?"
   again if the bridge answered at once.
 
@@ -346,7 +358,7 @@ its data kept.
     lists; what the user types is not logged and not sent to a bridge or to analytics.
   - The last line is shown for each intermediary with a `banks_url`, also when nothing was found.
 - **Connect**: the dialog walks the questions, then account mapping as today.
-- **A connection's page**: Sync, history, Disconnect, pending holds as today, plus "Sign out other
+- **A connection's page**: Sync, history, Disconnect, pending holds as today, plus "Sign out all
   devices". A device without a copy shows "Sign in on this device".
 - **Sidebar sync**: only services with `background: true`. `needs_user` marks the row and the Inbox.
 - **Callback page** `/import/bridge-callback`: static, never from the service worker's cache, sent with
@@ -397,9 +409,11 @@ that page, and `banks_url` points there. The page is not scraped; asking SimpleF
 - **OAuth app details** (id, secret, registered return address) come from the operator's settings file, not
   from the public image: the build puts placeholders into `config.json` and the bridge replaces them at start. Without
   them the service is not offered. If the registered address is not this instance's callback page, the user pastes the
-  address. The bridge adds and checks `state` when a connector sends none (`yandex-money`).
+  address. The bridge always sets its own `state` in the address and checks it, and gives the connector back the one it
+  sent, or none (`yandex-money`).
 - **No unattended codes.** 27 of the 52 connector codebases that use a code, a captcha or an approval never
-  check whether they run unattended. A connector gets `background: true` only after a review of its code.
+  check whether they run unattended. A connector gets `background: true` only after a review of its code and a test
+  that runs it with `interactive: false` from the start of a sign-in and sees no code requested.
 - **Silent approvals.** `postal-savings-rs` and `raiffeisen-business-rs` wait for an approval without telling the
   user; the bridge's own list supplies the text and the request that starts the wait.
 - Each session is its own process: no files, clean environment, limits on memory and time, network only to the connector's
