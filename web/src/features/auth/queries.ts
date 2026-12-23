@@ -4,6 +4,7 @@ import type { UserLoginItemDto } from '@/api/dto/user'
 import { refreshAuthMethodFlags } from '@/api/oauth'
 import { endAppsSession } from '@/features/apps/session'
 import { endAuditSession } from '@/features/audit/session'
+import { forgetOtherUsersBankConnections } from '@/features/imports/bridge/forget'
 import { clearPersistedQueryCache } from '@/lib/queryPersist'
 import { primeSessionAnalytics } from '@/lib/sessionAnalytics'
 import { setToken } from '@/lib/storage'
@@ -26,6 +27,7 @@ export async function startSession(queryClient: QueryClient, session: UserLoginI
   endAppsSession(queryClient)
   endAuditSession(queryClient)
   await clearPersistedQueryCache()
+  await forgetOtherUsersBankConnections(session.user.id)
   queryClient.clear()
   setToken(session.token, session.user.id)
   // After the token is stored, never before: the probe is fired without

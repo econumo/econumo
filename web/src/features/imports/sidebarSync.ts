@@ -2,13 +2,16 @@ import { onlineManager, type QueryClient } from '@tanstack/react-query'
 import axios from 'axios'
 import * as importsApi from '@/api/imports'
 import type { Id } from '@/api/types'
-import type { SyncImportSourceResultDto } from '@/api/dto/imports'
+import type { ImportSourceDto, SyncImportSourceResultDto } from '@/api/dto/imports'
 import { queryKeys, TEN_MINUTES } from '@/app/queryKeys'
 import { decryptCredential, loadStoredKey } from '@/lib/importCrypto'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { invalidateLedgerViews, scheduleSuggestionRefresh } from './suggestionRefresh'
+import { formatDate } from '@/lib/datetime'
+import { connectionStore } from './bridge/connectionStore'
+import { runSession } from './bridge/runSession'
 import { syncStartDate } from './syncWindow'
-import { descriptorFor, isPullProvider } from './providers'
+import { descriptorFor, isEBridgeProvider, isPullProvider } from './providers'
 import { credentialBinding } from './usePullCredential'
 import { bridgesQueryOptions } from './useBridges'
 import { refreshPendingBank } from './queries'
@@ -86,7 +89,8 @@ export function afterPullSync(queryClient: QueryClient, sourceId: Id, binding: s
   if (result.run.importedCount + result.run.matchedCount + result.run.amountsUpdatedCount > 0) {
     invalidateLedgerViews(queryClient)
   }
-  trackEvent(METRICS.IMPORT_SYNC, { trigger: result.run.trigger, imported: result.run.importedCount, matched: result.run.matchedCount, pending: result.pendingCount ?? 0, from })
+  const metric = isEBridgeProvider(result.run.provider) ? METRICS.BRIDGE_SYNC : METRICS.IMPORT_SYNC
+  trackEvent(metric, { trigger: result.run.trigger, imported: result.run.importedCount, matched: result.run.matchedCount, pending: result.pendingCount ?? 0, from })
 }
 
 // a failed sync still wrote a run row, and the source's lastRunStatus must
@@ -107,9 +111,36 @@ export interface SidebarSyncTotals {
   pending: number
 }
 
-// Syncs each connected pull source that is due and whose access URL this device can decrypt,
-// least recently attempted first; resolves null when nothing was attempted. Silent on failure:
-// a failing sync shows up in the Inbox.
+// A bank may keep saying "still working"; the other sources wait behind it.
+const BANK_SYNC_LIMIT_MS = 5 * 60_000
+
+type Outcome = SyncImportSourceResultDto | 'failed' | 'not-attempted'
+
+// Nobody is there to answer the bank: a sync that needs the user ends as a failed run.
+async function syncBank(queryClient: QueryClient, source: ImportSourceDto): Promise<Outcome> {
+  if (!isEBridgeProvider(source.provider) || !source.connectionId) {
+    return 'not-attempted'
+  }
+  const period = { startDate: syncStartDate(source), endDate: formatDate(new Date()) }
+  const done = await runSession(
+    { sourceId: source.id, connectionId: source.connectionId, provider: source.provider, interactive: false, period, skipIfBusy: true },
+    { signal: AbortSignal.timeout(BANK_SYNC_LIMIT_MS) },
+  )
+  if (done.kind === 'accounts' && done.answer.run) {
+    const result = { run: done.answer.run, accounts: done.answer.accounts, pendingCount: done.answer.pendingCount }
+    afterPullSync(queryClient, source.id, source.connectionId, result, 'sidebar')
+    return result
+  }
+  if (done.kind === 'busy') {
+    return 'not-attempted'
+  }
+  afterFailedPullSync(queryClient)
+  return 'failed'
+}
+
+// Syncs each connected source that is due and whose access this device holds, least recently
+// attempted first; resolves null when nothing was attempted. Silent on failure: a failing sync
+// shows up in the Inbox.
 export async function syncPullSourcesIfDue(queryClient: QueryClient, now = Date.now()): Promise<SidebarSyncTotals | null> {
   if (running || !window.isSecureContext || !onlineManager.isOnline()) {
     return null
@@ -117,42 +148,62 @@ export async function syncPullSourcesIfDue(queryClient: QueryClient, now = Date.
   running = true
   try {
     const sources = await queryClient.fetchQuery({ queryKey: queryKeys.importSources, queryFn: importsApi.getImportSourceList, staleTime: TEN_MINUTES })
-    if (!sources.some((s) => isPullProvider(s.provider) && s.credentialCiphertext)) {
+    const hasPull = sources.some((s) => isPullProvider(s.provider) && s.credentialCiphertext)
+    const hasBank = sources.some((s) => isEBridgeProvider(s.provider) && s.background)
+    if (!hasPull && !hasBank) {
       return null
     }
     // a failed list leaves SimpleFIN's sources: it never reads as "these bridges are gone" anywhere else
-    const bridges = await queryClient.fetchQuery(bridgesQueryOptions()).catch(() => [])
-    const due = sources
-      .filter((s) => s.credentialCiphertext && descriptorFor(s.provider, bridges) !== null)
+    const bridges = hasPull ? await queryClient.fetchQuery(bridgesQueryOptions()).catch(() => []) : []
+    const signedIn = new Set(hasBank ? await connectionStore.sourceIds().catch(() => []) : [])
+    let due = sources
+      .filter((s) => (isEBridgeProvider(s.provider) ? s.background && signedIn.has(s.id) : s.credentialCiphertext && descriptorFor(s.provider, bridges) !== null))
       .map((source) => ({ source, last: lastPullSync(source.id, now) }))
       .filter(({ last }) => now - last >= SIDEBAR_SYNC_INTERVAL_MS)
       .sort((a, b) => a.last - b.last)
       .map(({ source }) => source)
-    if (due.length === 0) {
-      return null
-    }
-    const [wrapped, local] = await Promise.all([
-      queryClient.fetchQuery({ queryKey: queryKeys.importCredentialKey, queryFn: importsApi.getImportCredentialKey, staleTime: TEN_MINUTES }),
-      loadStoredKey(),
-    ])
-    if (!wrapped || local?.tag !== wrapped.wrappedDataKey) {
-      return null // locked on this device: only a source's page asks for the passphrase
+    let keyTag: string | null = null
+    if (due.some((s) => isPullProvider(s.provider))) {
+      const [wrapped, local] = await Promise.all([
+        queryClient.fetchQuery({ queryKey: queryKeys.importCredentialKey, queryFn: importsApi.getImportCredentialKey, staleTime: TEN_MINUTES }),
+        loadStoredKey(),
+      ])
+      if (wrapped && local?.tag === wrapped.wrappedDataKey) {
+        keyTag = wrapped.wrappedDataKey
+      } else {
+        // locked on this device: only a source's page asks for the passphrase
+        due = due.filter((s) => !isPullProvider(s.provider))
+      }
     }
     const totals: SidebarSyncTotals = { imported: 0, matched: 0, failed: 0, pending: 0 }
     let attempted = false
     // one source at a time: each sync holds the single SQLite writer
     for (const source of due) {
-      let accessUrl: string
-      try {
-        accessUrl = await decryptCredential(source.credentialCiphertext)
-      } catch {
-        continue // under an older key: its page asks for a reconnect, the others go on
+      let accessUrl = ''
+      if (isPullProvider(source.provider)) {
+        try {
+          accessUrl = await decryptCredential(source.credentialCiphertext)
+        } catch {
+          continue // under an older key: its page asks for a reconnect, the others go on
+        }
       }
       try {
-        const result = await importsApi.syncImportSource(source.id, accessUrl, syncStartDate(source))
+        let result: Outcome
+        if (isPullProvider(source.provider)) {
+          result = await importsApi.syncImportSource(source.id, accessUrl, syncStartDate(source))
+          afterPullSync(queryClient, source.id, credentialBinding(source, keyTag ?? ''), result, 'sidebar')
+        } else {
+          result = await syncBank(queryClient, source)
+          if (result === 'not-attempted') {
+            continue
+          }
+        }
         attempted = true
-        afterPullSync(queryClient, source.id, credentialBinding(source, wrapped.wrappedDataKey), result, 'sidebar')
         notePullSync(source.id, now)
+        if (result === 'failed') {
+          totals.failed += 1
+          continue
+        }
         totals.imported += result.run.importedCount
         totals.matched += result.run.matchedCount
         totals.pending += result.pendingCount ?? 0

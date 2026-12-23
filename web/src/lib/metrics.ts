@@ -260,6 +260,7 @@ export const METRICS = {
   IMPORT_SETUP_GUIDE_OPEN: 'appImportSetupGuideOpen',
   IMPORT_SETUP_SHORTCUTS_OPEN: 'appImportSetupShortcutsOpen',
   IMPORT_SYNC: 'appImportSync',
+  BRIDGE_SYNC: 'appBridgeSynced',
   IMPORT_PENDING_TOGGLE: 'appImportPendingToggle',
   IMPORT_RULE_CREATE: 'appImportRuleCreate',
   IMPORT_RULE_APPLY: 'appImportRuleApply',

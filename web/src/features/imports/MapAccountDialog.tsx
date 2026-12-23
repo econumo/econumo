@@ -11,13 +11,13 @@ import { useUserData } from '@/features/user/queries'
 import { apiErrorMessage } from '@/lib/apiError'
 import { EntitySelect } from '@/features/transactions/EntitySelect'
 import { SelectCard } from '@/features/transactions/SelectCard'
-import { isPullProvider } from './providers'
+import { isBankProvider } from './providers'
 import { useLinkImportAccount } from './queries'
 
 export function MapAccountDialog({ sourceId, provider, card, onClose }: { sourceId: string; provider: ImportProvider | undefined; card: ImportCardDto | null; onClose: () => void }) {
   const { t } = useTranslation()
   const online = useOnline()
-  const ns = isPullProvider(provider) ? 'imports.simplefin.accounts' : 'imports.apple_wallet.cards'
+  const ns = isBankProvider(provider) ? 'imports.simplefin.accounts' : 'imports.apple_wallet.cards'
   const { data: accounts = [] } = useAccounts()
   const { data: user } = useUserData()
   const link = useLinkImportAccount()
@@ -38,7 +38,7 @@ export function MapAccountDialog({ sourceId, provider, card, onClose }: { source
   // first sync converts every amount, so the user is told instead.
   const pickedCurrency = accounts.find((a) => a.id === accountId)?.currency.code ?? ''
   const bankCurrency = card?.externalCurrency ?? ''
-  const convertWarning = isPullProvider(provider) && card !== null && card.tapCount === 0 &&
+  const convertWarning = isBankProvider(provider) && card !== null && card.tapCount === 0 &&
     bankCurrency !== '' && pickedCurrency !== '' && bankCurrency.toUpperCase() !== pickedCurrency.toUpperCase()
 
   const close = () => {

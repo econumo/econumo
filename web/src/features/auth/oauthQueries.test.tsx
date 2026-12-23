@@ -4,6 +4,9 @@ import { http, HttpResponse } from 'msw'
 import type { ReactNode } from 'react'
 import { server } from '@/test/msw'
 import { installFakeShell } from '@/test/fakeDesktopShell'
+import { connectionStore } from '@/features/imports/bridge/connectionStore'
+import { STORE_BRIDGE_CONNECTIONS, dbRequest } from '@/lib/db'
+import { setToken } from '@/lib/storage'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { isFreshAccount, openAuthorizationUrl, resetDesktopSignInForTests, storedDesktopNonce, takeOAuthFlow, useDesktopSignIn, useExchangeHandoff, useStartOAuth } from './oauthQueries'
 
@@ -163,6 +166,19 @@ it('useStartOAuth posts to start-login for login and start-link for link, then n
   expect(assign).toHaveBeenNthCalledWith(2, 'https://idp/2')
   expect(takeOAuthFlow()).toBe('f2')
   expect(takeOAuthFlow()).toBe('') // single use
+})
+
+it('useExchangeHandoff keeps the bank connections of that user and nobody else', async () => {
+  setToken('old', 'somebody-else')
+  await connectionStore.begin('theirs', { connectionId: 'theirs.0', loginId: 'l1', connection: 'c1' })
+  setToken('old', 'u1')
+  await connectionStore.begin('mine', { connectionId: 'mine.0', loginId: 'l2', connection: 'c2' })
+  localStorage.clear()
+  server.use(http.post('*/api/v1/oauth/exchange-handoff', () =>
+    HttpResponse.json({ token: 'eco_ses_new', user: { id: 'u1', options: [], accessLevel: 'full', accessUntil: '' } })))
+  const { result } = renderHook(() => useExchangeHandoff(), { wrapper })
+  await result.current.mutateAsync({ code: 'code', flow: 'f1' })
+  expect(await dbRequest(STORE_BRIDGE_CONNECTIONS, 'readonly', (s) => s.getAllKeys())).toEqual(['mine'])
 })
 
 it('useExchangeHandoff stores the token and clears the persisted cache', async () => {

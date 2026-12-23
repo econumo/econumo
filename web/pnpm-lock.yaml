@@ -23,6 +23,9 @@ importers:
       '@fontsource/roboto':
         specifier: ^5.3.1
         version: 5.3.1
+      '@hpke/core':
+        specifier: 1.10.1
+        version: 1.10.1
       '@noble/hashes':
         specifier: 2.5.1
         version: 2.5.1
@@ -123,9 +126,6 @@ importers:
         specifier: ^5.0.16
         version: 5.0.16(@types/react@19.3.4)(immer@11.1.18)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
     devDependencies:
-      '@hpke/core':
-        specifier: 1.10.1
-        version: 1.10.1
       '@tailwindcss/cli':
         specifier: ^4.3.5
         version: 4.3.5

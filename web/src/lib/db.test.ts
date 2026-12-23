@@ -1,5 +1,5 @@
 import { IDBFactory } from 'fake-indexeddb'
-import { STORE_ACCOUNT_TRANSACTIONS, STORE_IMPORT_KEYS, STORE_META, STORE_PENDING_WRITES, dbRequest, dbTransaction, openDb, resetDbForTests } from './db'
+import { STORE_ACCOUNT_TRANSACTIONS, STORE_BRIDGE_CONNECTIONS, STORE_IMPORT_KEYS, STORE_META, STORE_PENDING_WRITES, dbRequest, dbTransaction, openDb, resetDbForTests } from './db'
 import { loadStoredKey } from './importCrypto'
 
 beforeEach(() => {
@@ -26,7 +26,7 @@ function seedLegacy(record: unknown): Promise<void> {
 
 const newKey = () => crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt'])
 
-it('a database of the first version gains the queue and keeps its data', async () => {
+it('a database of the first version gains the later stores and keeps its data', async () => {
   await new Promise<void>((resolve, reject) => {
     const req = indexedDB.open('econumo', 1)
     req.onupgradeneeded = () => {
@@ -43,13 +43,14 @@ it('a database of the first version gains the queue and keeps its data', async (
   })
   const db = await openDb()
   expect(db.transaction(STORE_PENDING_WRITES).objectStore(STORE_PENDING_WRITES).keyPath).toBe('key')
+  expect(db.transaction(STORE_BRIDGE_CONNECTIONS).objectStore(STORE_BRIDGE_CONNECTIONS).keyPath).toBe('sourceId')
   expect(await dbRequest(STORE_META, 'readonly', (s) => s.get('state'))).toBe('kept')
 })
 
 it('a fresh open creates the stores', async () => {
   const db = await openDb()
   expect(db.name).toBe('econumo')
-  expect([...db.objectStoreNames].sort()).toEqual([STORE_ACCOUNT_TRANSACTIONS, STORE_IMPORT_KEYS, STORE_META, STORE_PENDING_WRITES].sort())
+  expect([...db.objectStoreNames].sort()).toEqual([STORE_ACCOUNT_TRANSACTIONS, STORE_IMPORT_KEYS, STORE_BRIDGE_CONNECTIONS, STORE_META, STORE_PENDING_WRITES].sort())
   expect(db.transaction(STORE_ACCOUNT_TRANSACTIONS).objectStore(STORE_ACCOUNT_TRANSACTIONS).keyPath).toBe('accountId')
 })
 
@@ -143,7 +144,7 @@ it('dbTransaction resolves on commit and rejects on abort', async () => {
 it('a versionchange from another tab closes the cached connection instead of blocking it', async () => {
   const db = await openDb()
   const upgraded = await new Promise<IDBDatabase>((resolve, reject) => {
-    const req = indexedDB.open('econumo', 3)
+    const req = indexedDB.open('econumo', 99)
     req.onblocked = () => reject(new Error('blocked by the cached connection'))
     req.onsuccess = () => resolve(req.result)
     req.onerror = () => reject(req.error)
@@ -162,5 +163,5 @@ it('after the database is deleted elsewhere, openDb reopens a fresh one', async 
   })
   const second = await openDb()
   expect(second).not.toBe(first)
-  expect([...second.objectStoreNames]).toHaveLength(4)
+  expect([...second.objectStoreNames]).toHaveLength(5)
 })

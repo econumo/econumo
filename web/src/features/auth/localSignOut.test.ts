@@ -2,6 +2,7 @@ import { isResetOwed, oweReset } from '@/features/apps/codeReset'
 import { rememberPostLoginRedirect, takePostLoginRedirect } from '@/features/authserver/postLoginRedirect'
 import { setToken } from '@/lib/storage'
 import { retireSession } from '@/lib/retiredSession'
+import { connectionStore } from '@/features/imports/bridge/connectionStore'
 import { signOutLocally } from './localSignOut'
 
 beforeEach(() => {
@@ -119,4 +120,12 @@ it('leaves a new session alone: a token stored between retirement and the awaits
   expect(localStorage.getItem('econumo-day0:u2')).toBe('{}')
   expect(localStorage.getItem('econumo.query-cache')).toBe('{"owner":"u2"}')
   expect(localStorage.getItem('authMethods')).toBe('{"password":true}')
+})
+
+it('deletes the bank connections kept on this device', async () => {
+  setToken('tok', 'u1')
+  await connectionStore.begin('s1', { connectionId: 's1.0', loginId: 'l1', connection: 'c1' })
+  await signOutLocally()
+  setToken('tok2', 'u1')
+  expect(await connectionStore.get('s1')).toBeNull()
 })

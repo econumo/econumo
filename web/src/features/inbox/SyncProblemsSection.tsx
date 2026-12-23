@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import type { ImportSourceDto } from '@/api/dto/imports'
 import { RouterPage } from '@/app/router-pages'
-import { descriptorFor, isPullProvider, sourceDisplayName } from '@/features/imports/providers'
+import { sourceDescriptor, isBankProvider, sourceDisplayName } from '@/features/imports/providers'
 import { runErrorMessage } from '@/features/imports/runErrors'
 import { useBridges } from '@/features/imports/useBridges'
 import { formatDateTime, parseDateTime } from '@/lib/datetime'
@@ -22,7 +22,7 @@ export function SyncProblemsSection({ sources }: { sources: ImportSourceDto[] })
   return (
     <div className="flex flex-col gap-2">
       {sources.map((s) => {
-        const descriptor = isPullProvider(s.provider) ? descriptorFor(s.provider, bridges) : null
+        const descriptor = isBankProvider(s.provider) ? sourceDescriptor(s, bridges) : null
         return (
           <Link
             key={s.id}

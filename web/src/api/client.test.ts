@@ -663,7 +663,7 @@ it('a 401 from open-profile reaches the caller without clearing the token or nav
 })
 
 it('sends no Idempotency-Key to issue-app-code, whatever the backend host', async () => {
-  expect(NO_IDEMPOTENCY_KEY_PATHS).toEqual(['/api/v1/apps/issue-app-code'])
+  expect(NO_IDEMPOTENCY_KEY_PATHS).toEqual(['/api/v1/apps/issue-app-code', '/api/v1/import/call-bridge', '/api/v1/import/cancel-bridge-session'])
   let captured: Headers | undefined
   server.use(
     http.post('*/api/v1/apps/issue-app-code', ({ request }) => {

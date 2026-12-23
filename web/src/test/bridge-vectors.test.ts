@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { Aes256Gcm, CipherSuite, DhkemX25519HkdfSha256, HkdfSha256 } from '@hpke/core'
 import { describe, expect, test } from 'vitest'
+import { answerInfo, paddedAnswers, sealAnswers } from '@/features/imports/bridge/answers'
 
 interface VectorCase {
   name: string
@@ -29,26 +30,14 @@ const suite = new CipherSuite({ kem: new DhkemX25519HkdfSha256(), kdf: new HkdfS
 
 const decode = (text: string) => new Uint8Array(Buffer.from(text, 'base64url'))
 
-const info = (c: VectorCase) =>
-  new TextEncoder().encode(['econumo-bridge answers', c.service, c.connection_id, c.session, c.ask].join('\n'))
+const context = (c: VectorCase) => ({ service: c.service, connectionId: c.connection_id, session: c.session, ask: c.ask })
 
-function pad(text: string): Uint8Array<ArrayBuffer> {
-  const bytes = new TextEncoder().encode(text)
-  const out = new Uint8Array(Math.ceil(bytes.length / 256) * 256).fill(0x20)
-  out.set(bytes)
-  return out
-}
-
-async function seal(c: VectorCase): Promise<string> {
-  const recipientPublicKey = await suite.kem.importKey('raw', decode(vectors.answer_key).buffer, true)
-  const { enc, ct } = await suite.seal({ recipientPublicKey, info: info(c) }, pad(c.answers))
-  return Buffer.concat([new Uint8Array(enc), new Uint8Array(ct)]).toString('base64url')
-}
+const seal = (c: VectorCase) => sealAnswers(vectors.answer_key, context(c), JSON.parse(c.answers) as Record<string, string>)
 
 async function open(c: VectorCase, sealed: string): Promise<Uint8Array> {
   const recipientKey = await suite.kem.importKey('raw', decode(vectors.private_key).buffer, false)
   const raw = decode(sealed)
-  const plain = await suite.open({ recipientKey, enc: raw.slice(0, ENC_LENGTH), info: info(c) }, raw.slice(ENC_LENGTH))
+  const plain = await suite.open({ recipientKey, enc: raw.slice(0, ENC_LENGTH), info: answerInfo(context(c)) }, raw.slice(ENC_LENGTH))
   return new Uint8Array(plain)
 }
 
@@ -62,7 +51,13 @@ if (process.env.UPDATE_GOLDEN === '1') {
 describe.each(vectors.cases)('$name', (c) => {
   test.each(['sealed_by_go', 'sealed_by_web'] as const)('%s opens to the same text', async (by) => {
     const plain = await open(c, c[by])
-    expect(plain).toEqual(pad(c.answers))
+    expect(plain).toEqual(paddedAnswers(c.answers))
+    expect(JSON.parse(new TextDecoder().decode(plain))).toEqual(JSON.parse(c.answers))
+  })
+
+  test('what the browser seals now opens to the same answers', async () => {
+    const plain = await open(c, await seal(c))
+    expect(plain.length % 256).toBe(0)
     expect(JSON.parse(new TextDecoder().decode(plain))).toEqual(JSON.parse(c.answers))
   })
 
