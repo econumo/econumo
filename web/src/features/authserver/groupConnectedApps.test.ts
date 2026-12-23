@@ -13,6 +13,7 @@ function grant(id: string, clientId: string, isEmbeddable: boolean, extra: Parti
     clientId,
     isEmbeddable,
     deletesData: false,
+    resourceName: '',
     ...extra,
   }
 }

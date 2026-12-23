@@ -149,6 +149,13 @@ func TestOAuthScopeGate_DropsAppWhenDisabled(t *testing.T) {
 	}
 }
 
+func TestOAuthScopeGate_DropsAppMCPWhenDisabled(t *testing.T) {
+	grant := vo.NewId()
+	apps := &fakeGrantApps{app: model.GrantApp{Scope: model.TokenScopeAppMCP, Live: true}}
+	_, err := NewOAuthScopeGate(grantAuthenticator{scope: model.TokenScopeAppMCP, grant: &grant}, false, apps, nil).Authenticate(context.Background(), "t")
+	requireInvalidToken(t, err)
+}
+
 func TestOAuthScopeGate_ResolvesGrantApp(t *testing.T) {
 	grant, user := vo.NewId(), vo.NewId()
 	for _, scope := range []model.TokenScope{model.TokenScopeApp, model.TokenScopeRead, model.TokenScopeMCP} {

@@ -19186,6 +19186,10 @@ const docTemplate = `{
                 "logo": {
                     "type": "string"
                 },
+                "mcpUrl": {
+                    "description": "MCPURL is the address of the app's own MCP server; \"\" when it has none users can connect to.",
+                    "type": "string"
+                },
                 "name": {
                     "type": "string"
                 },
@@ -19480,6 +19484,10 @@ const docTemplate = `{
         "model.AuthorizationRequest": {
             "type": "object",
             "properties": {
+                "appApproval": {
+                    "description": "AppApproval is the approval the consent page was shown for the app the\nresource names, sent back by approve-authorization.",
+                    "type": "string"
+                },
                 "clientId": {
                     "type": "string"
                 },
@@ -19509,6 +19517,31 @@ const docTemplate = `{
         "model.AuthorizationRequestResult": {
             "type": "object",
             "properties": {
+                "appApproval": {
+                    "type": "string"
+                },
+                "appHost": {
+                    "description": "AppHost is where an app the user installed by address comes from; \"\" for\nan official app.",
+                    "type": "string"
+                },
+                "appId": {
+                    "type": "string"
+                },
+                "appName": {
+                    "description": "The app the assistant asks to use; \"\" and empty for Econumo itself.",
+                    "type": "string"
+                },
+                "appPermissions": {
+                    "description": "AppPermissions is what the user granted the app, AppApproval that approval;\nboth are empty while AppReady is false.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "appReady": {
+                    "description": "AppReady is false when the user must open the app in Econumo before an\nassistant can be connected to it.",
+                    "type": "boolean"
+                },
                 "clientName": {
                     "type": "string"
                 },
@@ -19526,7 +19559,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "scope": {
-                    "description": "\"mcp\" | \"read\"",
+                    "description": "\"mcp\" | \"read\" | \"app_mcp\"",
                     "type": "string"
                 }
             }
@@ -20277,6 +20310,10 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "redirectHost": {
+                    "type": "string"
+                },
+                "resourceName": {
+                    "description": "ResourceName is the app an assistant is connected to, \"\" for Econumo\nitself. Such a connection is never IsEmbeddable, even when the assistant\nhas become an app: revoking it ends that connection only.",
                     "type": "string"
                 }
             }

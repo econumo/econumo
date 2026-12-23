@@ -2,6 +2,7 @@ package authserver
 
 import (
 	"context"
+	"errors"
 	"net/url"
 	"slices"
 	"strings"
@@ -36,48 +37,58 @@ func ownedByOther(c *model.OAuthClient, userID vo.Id) bool {
 	return !c.IsGlobal && c.OwnerUserID != nil && !c.OwnerUserID.Equal(userID)
 }
 
-func (s *Service) validate(ctx context.Context, userID vo.Id, req model.AuthorizationRequest) (*model.OAuthClient, *redirectErr, error) {
+func (s *Service) validate(ctx context.Context, userID vo.Id, req model.AuthorizationRequest) (*model.OAuthClient, target, *redirectErr, error) {
 	if !s.Enabled() {
-		return nil, nil, &errs.ValidationError{Msg: "Connecting apps is not available on this server.", MsgCode: errs.CodeAuthServerDisabled}
+		return nil, target{}, nil, &errs.ValidationError{Msg: "Connecting apps is not available on this server.", MsgCode: errs.CodeAuthServerDisabled}
 	}
 	id, err := vo.ParseId(req.ClientID)
 	if err != nil {
-		return nil, nil, clientNotFound()
+		return nil, target{}, nil, clientNotFound()
 	}
 	c, err := s.repo.GetClient(ctx, id)
 	if err != nil {
 		if _, ok := errs.AsNotFound(err); ok {
-			return nil, nil, clientNotFound()
+			return nil, target{}, nil, clientNotFound()
 		}
-		return nil, nil, err
+		return nil, target{}, nil, err
 	}
 	// Before the redirect check, so a stranger cannot probe the registered URIs.
 	if ownedByOther(c, userID) {
-		return nil, nil, appNotYours()
+		return nil, target{}, nil, appNotYours()
 	}
 	// Its code would only be refused at the token endpoint.
 	if s.inert(c) {
-		return nil, nil, clientNotFound()
+		return nil, target{}, nil, clientNotFound()
 	}
 	if s.excluded(c) {
-		return nil, nil, appNotForServer()
+		return nil, target{}, nil, appNotForServer()
 	}
 	if !MatchRedirectURI(c.RedirectURIs, req.RedirectURI) {
-		return nil, nil, &errs.ValidationError{Msg: "This sign-in link is not valid for this app. Start the connection again from the app.", MsgCode: errs.CodeAuthServerRedirectMismatch}
+		return nil, target{}, nil, &errs.ValidationError{Msg: "This sign-in link is not valid for this app. Start the connection again from the app.", MsgCode: errs.CodeAuthServerRedirectMismatch}
 	}
+	// A refused request keeps the scope it would have had, for the read-only
+	// check and the answer.
+	refused := target{scope: grantedScope(req.Scope)}
 	switch {
 	case req.ResponseType != "code":
-		return c, &redirectErr{code: "unsupported_response_type", desc: "response_type must be code"}, nil
+		return c, refused, &redirectErr{code: "unsupported_response_type", desc: "response_type must be code"}, nil
 	case req.CodeChallengeMethod != "S256" || !validChallenge(req.CodeChallenge):
-		return c, &redirectErr{code: "invalid_request", desc: "PKCE with S256 is required"}, nil
+		return c, refused, &redirectErr{code: "invalid_request", desc: "PKCE with S256 is required"}, nil
 	case len(req.State) > maxState:
-		return c, &redirectErr{code: "invalid_request", desc: "state is too long", dropState: true}, nil
-	case !s.resourceOK(req.Resource):
-		return c, &redirectErr{code: "invalid_target", desc: "unknown resource"}, nil
-	case appOnlyScope(req.Scope):
-		return c, &redirectErr{code: "invalid_scope", desc: "app permissions are granted only to embedded apps"}, nil
+		return c, refused, &redirectErr{code: "invalid_request", desc: "state is too long", dropState: true}, nil
 	}
-	return c, nil, nil
+	t, re, err := s.resolveTarget(ctx, userID, c, req.Resource, req.Scope)
+	if errors.Is(err, model.ErrStoredClientUnreadable) {
+		warnUnreadableResource(ctx, err)
+		return c, refused, unknownResource(), nil
+	}
+	if err != nil {
+		return nil, target{}, nil, err
+	}
+	if re != nil {
+		return c, refused, re, nil
+	}
+	return c, t, nil, nil
 }
 
 // An S256 challenge is the unpadded base64url of a SHA-256 digest: 43 characters.
@@ -124,28 +135,50 @@ func (s *Service) errorRedirect(req model.AuthorizationRequest, re redirectErr) 
 }
 
 func (s *Service) DescribeAuthorization(ctx context.Context, userID vo.Id, req model.AuthorizationRequest) (model.AuthorizationRequestResult, error) {
-	c, re, err := s.validate(ctx, userID, req)
+	c, t, re, err := s.validate(ctx, userID, req)
 	if err != nil {
 		return model.AuthorizationRequestResult{}, err
 	}
 	host, loopback := RedirectHost(req.RedirectURI)
 	res := model.AuthorizationRequestResult{ClientName: c.Name, RedirectHost: host, IsLoopback: loopback,
-		IsGlobal: c.IsGlobal, Scope: string(grantedScope(req.Scope))}
+		IsGlobal: c.IsGlobal, Scope: string(t.scope), AppPermissions: []string{}, AppReady: true}
 	if re != nil {
 		res.ErrorRedirectURL = s.errorRedirect(req, *re)
 	}
+	if t.app == nil {
+		return res, nil
+	}
+	in, ready, err := s.appReady(ctx, userID, t.app)
+	if err != nil {
+		return model.AuthorizationRequestResult{}, err
+	}
+	res.AppName, res.AppID, res.AppReady = t.app.App.Manifest.LocalizedName(reqctx.Language(ctx)), t.app.ID.String(), ready
+	if !t.app.IsGlobal {
+		// The app chose its own name, which may be another app's.
+		res.AppHost = originHost(t.app.App.Origin)
+	}
+	if ready {
+		res.AppPermissions, res.AppApproval = in.Granted.Names(), in.ApprovalID.String()
+	}
 	return res, nil
+}
+
+// originHost is the host, with its port, of a stored canonical origin.
+func originHost(origin string) string {
+	_, host, _ := strings.Cut(origin, "://")
+	return host
 }
 
 // The generation is read under the user row lock, together with a check that
 // the presenting session is still live: a reclaim that committed after the
 // auth middleware accepted the session has revoked it, so no code is issued.
 func (s *Service) ApproveAuthorization(ctx context.Context, userID, tokenID vo.Id, fullAccess bool, req model.AuthorizationRequest) (model.AuthorizationDecisionResult, error) {
-	c, re, err := s.validate(ctx, userID, req)
+	c, t, re, err := s.validate(ctx, userID, req)
 	if err != nil {
 		return model.AuthorizationDecisionResult{}, err
 	}
-	if !fullAccess && grantedScope(req.Scope) != model.TokenScopeRead {
+	// A token for an app writes nothing in Econumo.
+	if !fullAccess && t.scope == model.TokenScopeMCP {
 		return model.AuthorizationDecisionResult{}, &errs.PaymentRequiredError{Msg: "Read-only access. Write operations are disabled.", Code: errs.CodeReadonlyAccess}
 	}
 	if re != nil {
@@ -169,13 +202,22 @@ func (s *Service) ApproveAuthorization(ctx context.Context, userID, tokenID vo.I
 		if !live {
 			return errs.NewUnauthorized("Invalid access token")
 		}
+		var in *model.OAuthAppInstall
+		if t.app != nil {
+			if in, err = s.lockShownApp(ctx, userID, c.ID, t.app.ID, req); err != nil {
+				return err
+			}
+		}
 		if err := s.claim(ctx, c, userID); err != nil {
 			return err
 		}
 		code := &model.OAuthAuthorizationCode{
 			CodeHash: hash, ClientID: c.ID, UserID: userID,
 			RedirectURI: req.RedirectURI, CodeChallenge: req.CodeChallenge, Resource: s.ResourceURL(),
-			Scope: grantedScope(req.Scope), CredentialsGeneration: gen, CreatedAt: now, ExpiresAt: now.Add(CodeTTL),
+			Scope: t.scope, CredentialsGeneration: gen, CreatedAt: now, ExpiresAt: now.Add(CodeTTL),
+		}
+		if t.app != nil {
+			code.Resource, code.ResourceClientID, code.ResourceApprovalID = t.resource, &t.app.ID, in.ApprovalID
 		}
 		if err := s.repo.InsertCode(ctx, code); err != nil {
 			codeInsertFailed = true
@@ -198,6 +240,32 @@ func (s *Service) ApproveAuthorization(ctx context.Context, userID, tokenID vo.I
 		p.Set("state", req.State)
 	}
 	return model.AuthorizationDecisionResult{RedirectURL: s.redirectWith(req.RedirectURI, p)}, nil
+}
+
+// lockShownApp locks both clients and checks the whole request again, so the
+// user never consents to an app or an approval other than the one the page
+// showed. The assistant's row is locked exclusively from the start, since the
+// approval goes on to update it.
+func (s *Service) lockShownApp(ctx context.Context, userID, clientID, appID vo.Id, req model.AuthorizationRequest) (*model.OAuthAppInstall, error) {
+	// A client deleted meanwhile is left to validate, which tells which one it was.
+	if err := s.lockClients(ctx, []vo.Id{clientID}, []vo.Id{appID}); err != nil && !isNotFound(err) {
+		return nil, err
+	}
+	_, t, re, err := s.validate(ctx, userID, req)
+	if err != nil {
+		return nil, err
+	}
+	if re != nil || t.app == nil || !t.app.ID.Equal(appID) {
+		return nil, appMCPNotReady()
+	}
+	in, ready, err := s.appReady(ctx, userID, t.app)
+	if err != nil {
+		return nil, err
+	}
+	if !ready || in.ApprovalID.String() != req.AppApproval {
+		return nil, appMCPNotReady()
+	}
+	return in, nil
 }
 
 // claim makes the first approver the owner of a user app. A claim that matches
@@ -225,7 +293,7 @@ func (s *Service) claim(ctx context.Context, c *model.OAuthClient, userID vo.Id)
 }
 
 func (s *Service) DeclineAuthorization(ctx context.Context, userID vo.Id, req model.AuthorizationRequest) (model.AuthorizationDecisionResult, error) {
-	_, re, err := s.validate(ctx, userID, req)
+	_, _, re, err := s.validate(ctx, userID, req)
 	if err != nil {
 		return model.AuthorizationDecisionResult{}, err
 	}

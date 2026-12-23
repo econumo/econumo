@@ -179,6 +179,8 @@ type Querier interface {
 	// sqlite variant for documentation.
 	DeleteRecurringLabels(ctx context.Context, recurringTransactionID string) error
 	DeleteRecurringTransaction(ctx context.Context, id string) error
+	DeleteResourceOAuthCodes(ctx context.Context, resourceClientID *string) (int64, error)
+	DeleteResourceUserOAuthCodes(ctx context.Context, arg DeleteResourceUserOAuthCodesParams) (int64, error)
 	DeleteStaleNotificationCandidates(ctx context.Context, firstSeenAt time.Time) error
 	DeleteTag(ctx context.Context, id string) error
 	DeleteTransaction(ctx context.Context, id string) error
@@ -208,6 +210,7 @@ type Querier interface {
 	// A write that takes the row lock held until COMMIT: a takeover cannot slip in
 	// between the check and the caller's writes.
 	FenceNotificationLease(ctx context.Context, arg FenceNotificationLeaseParams) (int64, error)
+	FindOAuthAppsByOrigin(ctx context.Context, arg FindOAuthAppsByOriginParams) ([]FindOAuthAppsByOriginRow, error)
 	FindUserOAuthAppByOrigin(ctx context.Context, arg FindUserOAuthAppByOriginParams) (FindUserOAuthAppByOriginRow, error)
 	// Fenced by claim_id: a delivery re-claimed after an expiry is not touched.
 	FinishNotificationDelivery(ctx context.Context, arg FinishNotificationDeliveryParams) (int64, error)
@@ -861,9 +864,11 @@ type Querier interface {
 	RevokeClientOAuthGrants(ctx context.Context, arg RevokeClientOAuthGrantsParams) ([]string, error)
 	RevokeOAuthGrant(ctx context.Context, arg RevokeOAuthGrantParams) (int64, error)
 	// Re-authorizing a client replaces the user's earlier connection to it: every
-	// other unrevoked grant for the same (user, client) goes, returning the ids so
-	// their access tokens can be revoked too.
+	// other unrevoked grant for the same (user, client, resource) goes, returning
+	// the ids so their access tokens can be revoked too. An assistant may use one
+	// registration for Econumo and for apps, so other resources stay.
 	RevokeOtherOAuthGrants(ctx context.Context, arg RevokeOtherOAuthGrantsParams) ([]string, error)
+	RevokeResourceOAuthGrants(ctx context.Context, arg RevokeResourceOAuthGrantsParams) ([]string, error)
 	// See the sqlite sibling.
 	RevokeUserAccessTokens(ctx context.Context, arg RevokeUserAccessTokensParams) error
 	RevokeUserOAuthGrants(ctx context.Context, arg RevokeUserOAuthGrantsParams) (int64, error)
@@ -910,6 +915,8 @@ type Querier interface {
 	// See the sqlite sibling.
 	TouchAccessToken(ctx context.Context, arg TouchAccessTokenParams) (int64, error)
 	TouchImportSource(ctx context.Context, arg TouchImportSourceParams) error
+	// See the sqlite sibling.
+	TouchOAuthGrant(ctx context.Context, arg TouchOAuthGrantParams) (int64, error)
 	TouchOpenImportSuggestion(ctx context.Context, arg TouchOpenImportSuggestionParams) (int64, error)
 	TouchUserLastActive(ctx context.Context, arg TouchUserLastActiveParams) error
 	UnmarkUserDeletion(ctx context.Context, id string) (int64, error)

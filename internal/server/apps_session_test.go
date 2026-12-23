@@ -2,7 +2,10 @@ package server
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -12,13 +15,16 @@ import (
 	"time"
 
 	appauthserver "github.com/econumo/econumo/internal/authserver"
+	authserverrepo "github.com/econumo/econumo/internal/authserver/repo"
 	"github.com/econumo/econumo/internal/config"
 	"github.com/econumo/econumo/internal/infra/mailer"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/vo"
 	"github.com/econumo/econumo/internal/test/dbtest"
+	"github.com/econumo/econumo/internal/test/fixture"
 	appuser "github.com/econumo/econumo/internal/user"
+	"github.com/econumo/econumo/internal/web/middleware"
 )
 
 const (
@@ -36,6 +42,13 @@ type rigFetcher struct {
 	write         bool
 	notifications bool
 	ai            bool
+	mcp           string
+}
+
+func (f *rigFetcher) setMCP(path string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.mcp = path
 }
 
 func (f *rigFetcher) setAI(on bool) {
@@ -76,7 +89,7 @@ func (f *rigFetcher) FetchManifest(_ context.Context, origin string, _ appauthse
 		perms = append(perms, "ai")
 	}
 	return model.FetchedApp{Origin: origin, Manifest: model.AppManifest{Version: 1, Name: "Notes",
-		Permissions: perms, Page: "/"}}, nil
+		Permissions: perms, Page: "/", MCP: f.mcp}}, nil
 }
 
 // rigPermissions is the list the Notes manifest asks: read, plus write and
@@ -402,5 +415,377 @@ func TestExchange_LegacyCodeAndRefreshUnchanged(t *testing.T) {
 	}
 	if n := r.count(t, "SELECT COUNT(*) FROM oauth_app_installs"); n != 0 {
 		t.Fatalf("%d install rows", n)
+	}
+}
+
+// assistantRig is an assistant connected through the public routes to an app
+// with its own MCP server, with the real token store. The app has no secret
+// when it was installed by address.
+type assistantRig struct {
+	*appRig
+	session, app, secret, assistant, address string
+	access, refresh                          string
+}
+
+const assistantEmail = "assistant@example.test"
+
+func connectAssistant(t *testing.T, r *appRig) *assistantRig {
+	t.Helper()
+	const origin = "https://checklists.example.test"
+	a := &assistantRig{appRig: r, secret: "checklists-secret", address: origin + "/mcp"}
+	r.register(t, assistantEmail, "assistant-password-1")
+	a.session = r.login(t, assistantEmail, "assistant-password-1")
+	ctx, now, sum := context.Background(), time.Now().UTC(), sha256.Sum256([]byte(a.secret))
+	secretHash := hex.EncodeToString(sum[:])
+	app, assistant := vo.NewId(), vo.NewId()
+	a.app, a.assistant = app.String(), assistant.String()
+	repo := authserverrepo.NewRepo(r.db.Engine, r.db.TX)
+	for _, c := range []*model.OAuthClient{
+		{ID: app, Name: "Checklists", RedirectURIs: []string{origin}, SecretHash: &secretHash, CreatedAt: now, IsGlobal: true},
+		{ID: assistant, Name: "Claude", RedirectURIs: []string{rigCallback}, CreatedAt: now},
+	} {
+		if err := repo.InsertClient(ctx, c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := repo.SetClientApp(ctx, app, model.OAuthClientApp{Origin: origin, FetchedAt: now, CheckedAt: &now,
+		Manifest: model.AppManifest{Version: 1, Name: "Checklists", Permissions: []string{"read"}, Page: "/", MCP: "/mcp"}}, nil, false); err != nil {
+		t.Fatal(err)
+	}
+	fixture.New(t, r.db).OAuthAppInstall(fixture.OAuthAppInstall{UserID: r.principal(t, a.session).UserID.String(), ClientID: a.app,
+		Origin: origin, ApprovalID: vo.NewId().String(), ConnectedOrigin: origin})
+	a.take(t, "exchange", url.Values{"grant_type": {"authorization_code"}, "client_id": {a.assistant}, "code": {a.code(t)},
+		"redirect_uri": {rigCallback}, "code_verifier": {rigVerifier}, "resource": {a.address}})
+	return a
+}
+
+// connectOwnAssistant is connectAssistant for an app the user installs from its
+// address and opens, all through the public routes.
+func connectOwnAssistant(t *testing.T, r *appRig, email string) *assistantRig {
+	t.Helper()
+	a := &assistantRig{appRig: r, address: rigCalendar + "/mcp"}
+	r.fetcher.setMCP("/mcp")
+	r.register(t, email, "assistant-password-1")
+	a.session = r.login(t, email, "assistant-password-1")
+	status, out := r.json(t, "POST", "/api/v1/apps/install-app", a.session,
+		map[string]any{"url": rigCalendar, "permissions": rigPermissions(r.fetcher.writes(), false)})
+	data, _ := out["data"].(map[string]any)
+	a.app, _ = data["id"].(string)
+	if status != 200 || a.app == "" || data["mcpUrl"] != a.address {
+		t.Fatalf("install-app: %d %v", status, out)
+	}
+	a.openApp(t)
+	a.assistant = vo.NewId().String()
+	if err := authserverrepo.NewRepo(r.db.Engine, r.db.TX).InsertClient(context.Background(),
+		&model.OAuthClient{ID: vo.MustParseId(a.assistant), Name: "Claude", RedirectURIs: []string{rigCallback}, CreatedAt: time.Now().UTC()}); err != nil {
+		t.Fatal(err)
+	}
+	a.take(t, "exchange", url.Values{"grant_type": {"authorization_code"}, "client_id": {a.assistant}, "code": {a.code(t)},
+		"redirect_uri": {rigCallback}, "code_verifier": {rigVerifier}, "resource": {a.address}})
+	return a
+}
+
+// openApp is the app's own sign-in in its frame.
+func (a *assistantRig) openApp(t *testing.T) {
+	t.Helper()
+	status, out := a.json(t, "POST", "/api/v1/apps/issue-app-code", a.session,
+		map[string]any{"id": a.app, "codeChallenge": rigChallenge, "origin": rigCalendar})
+	data, _ := out["data"].(map[string]any)
+	code, _ := data["code"].(string)
+	if status != 200 || code == "" {
+		t.Fatalf("issue-app-code: %d %v", status, out)
+	}
+	if status, out := a.token(t, url.Values{"grant_type": {"authorization_code"}, "client_id": {a.app}, "code": {code},
+		"redirect_uri": {rigCalendar}, "code_verifier": {rigVerifier}}); status != 200 {
+		t.Fatalf("the app's own sign-in: %d %v", status, out)
+	}
+}
+
+// code approves the assistant for the app through the consent routes.
+func (a *assistantRig) code(t *testing.T) string {
+	t.Helper()
+	q := url.Values{"clientId": {a.assistant}, "redirectUri": {rigCallback}, "responseType": {"code"}, "codeChallenge": {rigChallenge},
+		"codeChallengeMethod": {"S256"}, "resource": {a.address}, "scope": {"app_mcp"}}
+	status, out := a.json(t, "GET", "/api/v1/authserver/get-authorization-request?"+q.Encode(), a.session, nil)
+	data, _ := out["data"].(map[string]any)
+	if status != 200 || data["appReady"] != true {
+		t.Fatalf("get-authorization-request: %d %v", status, out)
+	}
+	body := map[string]any{"appApproval": data["appApproval"]}
+	for k := range q {
+		body[k] = q.Get(k)
+	}
+	status, out = a.json(t, "POST", "/api/v1/authserver/approve-authorization", a.session, body)
+	data, _ = out["data"].(map[string]any)
+	redirect, _ := data["redirectUrl"].(string)
+	u, err := url.Parse(redirect)
+	if status != 200 || err != nil || u.Query().Get("code") == "" {
+		t.Fatalf("approve-authorization: %d %v", status, out)
+	}
+	return u.Query().Get("code")
+}
+
+func (a *assistantRig) take(t *testing.T, step string, form url.Values) {
+	t.Helper()
+	status, out := a.token(t, form)
+	a.access, _ = out["access_token"].(string)
+	a.refresh, _ = out["refresh_token"].(string)
+	if status != 200 || out["scope"] != "app_mcp" || a.access == "" || a.refresh == "" {
+		t.Fatalf("%s: %d %v", step, status, out)
+	}
+}
+
+func (a *assistantRig) introspectForm() url.Values {
+	if a.secret == "" {
+		return url.Values{"token": {a.access}, "resource": {a.address}}
+	}
+	return url.Values{"token": {a.access}, "client_id": {a.app}, "client_secret": {a.secret}}
+}
+
+func (a *assistantRig) introspect(t *testing.T) map[string]any {
+	t.Helper()
+	status, out := a.do(t, "POST", "/oauth/introspect", "", "application/x-www-form-urlencoded",
+		a.introspectForm().Encode())
+	if status != 200 {
+		t.Fatalf("introspect: %d %v", status, out)
+	}
+	return out
+}
+
+func (a *assistantRig) wantActive(t *testing.T, step string) {
+	t.Helper()
+	out := a.introspect(t)
+	exp, _ := out["exp"].(float64)
+	delete(out, "exp")
+	want := map[string]any{"active": true, "scope": "app_mcp", "token_type": "Bearer", "client_id": a.assistant,
+		"sub": a.principal(t, a.session).UserID.String(), "aud": a.address, "iss": rigAppURL}
+	// PostgreSQL rounds the stored expiry to the nearest second, so it can lie just past the hour.
+	if left := time.Until(time.Unix(int64(exp), 0)); !maps.Equal(out, want) || left < 55*time.Minute || left > time.Hour+time.Second {
+		t.Fatalf("%s: %v (expires in %v), want %v", step, out, left, want)
+	}
+}
+
+func (a *assistantRig) wantInactive(t *testing.T, step string) {
+	t.Helper()
+	if out := a.introspect(t); !maps.Equal(out, map[string]any{"active": false}) {
+		t.Fatalf("%s: %v", step, out)
+	}
+}
+
+func TestAppMCPSignIn_RealTokens(t *testing.T) {
+	a := connectAssistant(t, newAppRig(t, dbtest.New(t)))
+	a.wantActive(t, "exchange")
+	a.take(t, "refresh", url.Values{"grant_type": {"refresh_token"}, "client_id": {a.assistant}, "refresh_token": {a.refresh}, "resource": {a.address}})
+	a.wantActive(t, "refresh")
+}
+
+// Two users installed the same address: each assistant acts for its own user.
+func TestOwnAppMCPSignIn_RealTokens(t *testing.T) {
+	r := newAppRig(t, dbtest.New(t))
+	a, b := connectOwnAssistant(t, r, assistantEmail), connectOwnAssistant(t, r, "other@example.test")
+	if a.app == b.app {
+		t.Fatal("one client for two users")
+	}
+	for _, x := range []*assistantRig{a, b} {
+		x.wantActive(t, "exchange")
+		x.take(t, "refresh", url.Values{"grant_type": {"refresh_token"}, "client_id": {x.assistant}, "refresh_token": {x.refresh}, "resource": {x.address}})
+		x.wantActive(t, "refresh")
+	}
+}
+
+// Everything that ends the app's MCP server ends the assistant's grant and its
+// access token, not only the answer about it. The other user keeps theirs.
+func TestOwnAppMCP_ConnectionEnds(t *testing.T) {
+	for name, end := range map[string]func(t *testing.T, a *assistantRig) (path string, clients int){
+		"uninstalled": func(*testing.T, *assistantRig) (string, int) { return "/api/v1/apps/uninstall-app", 0 },
+		"address changed": func(_ *testing.T, a *assistantRig) (string, int) {
+			a.fetcher.setMCP("/other")
+			return "/api/v1/apps/update-app", 1
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newAppRig(t, dbtest.New(t))
+			a, b := connectOwnAssistant(t, r, assistantEmail), connectOwnAssistant(t, r, "other@example.test")
+			a.code(t) // and one never exchanged
+			left := func(x *assistantRig) [3]int {
+				user := x.principal(t, x.session).UserID
+				return [3]int{
+					x.count(t, "SELECT COUNT(*) FROM oauth_authorization_codes WHERE user_id = ? AND scope = 'app_mcp'", user),
+					x.count(t, "SELECT COUNT(*) FROM oauth_grants WHERE user_id = ? AND scope = 'app_mcp' AND revoked_at IS NULL", user),
+					x.count(t, "SELECT COUNT(*) FROM access_tokens WHERE user_id = ? AND scope = 'app_mcp' AND revoked_at IS NULL", user),
+				}
+			}
+			if n := left(a); n != [3]int{1, 1, 1} {
+				t.Fatalf("before: codes, grants, tokens = %v", n)
+			}
+			path, clients := end(t, a)
+			if status, out := a.json(t, "POST", path, a.session, map[string]any{"id": a.app}); status != 200 {
+				t.Fatalf("%s: %d %v", path, status, out)
+			}
+			if n := left(a); n != [3]int{} {
+				t.Errorf("left: codes, grants, tokens = %v", n)
+			}
+			if n := a.count(t, "SELECT COUNT(*) FROM oauth_clients WHERE id = ?", a.app); n != clients {
+				t.Errorf("%d app clients, want %d", n, clients)
+			}
+			a.wantInactive(t, name)
+			if n := left(b); n != [3]int{0, 1, 1} {
+				t.Errorf("the other user's codes, grants, tokens = %v", n)
+			}
+			b.wantActive(t, "the other user")
+		})
+	}
+}
+
+func TestIntrospect_ConnectionEnds(t *testing.T) {
+	for name, end := range map[string]func(t *testing.T, a *assistantRig){
+		"app uninstalled": func(t *testing.T, a *assistantRig) {
+			if status, out := a.json(t, "POST", "/api/v1/apps/uninstall-app", a.session, map[string]any{"id": a.app}); status != 200 {
+				t.Fatalf("uninstall-app: %d %v", status, out)
+			}
+		},
+		"user deactivated": func(t *testing.T, a *assistantRig) {
+			if err := a.users.AdminDeactivate(context.Background(), assistantEmail); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"user marked for deletion": func(t *testing.T, a *assistantRig) {
+			if err := a.users.AdminMarkDeleted(context.Background(), assistantEmail); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := connectAssistant(t, newAppRig(t, dbtest.New(t)))
+			end(t, a)
+			a.wantInactive(t, name)
+		})
+	}
+}
+
+// An assistant's grant and outstanding code for an app go with everything else
+// of the user; the app stays for the others.
+func TestAssistantAccess_EndsWithTheUser(t *testing.T) {
+	ctx := context.Background()
+	for name, end := range map[string]func(a *assistantRig) error{
+		"reclaim": func(a *assistantRig) error {
+			return a.users.AdminChangePassword(ctx, assistantEmail, "assistant-password-2")
+		},
+		"wipe": func(a *assistantRig) error {
+			if err := a.users.AdminMarkDeleted(ctx, assistantEmail); err != nil {
+				return err
+			}
+			_, err := a.users.AdminDelete(ctx, assistantEmail)
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := connectAssistant(t, newAppRig(t, dbtest.New(t)))
+			a.code(t)
+			user := a.principal(t, a.session).UserID
+			left := func() [3]int {
+				return [3]int{
+					a.count(t, "SELECT COUNT(*) FROM oauth_authorization_codes WHERE user_id = ?", user),
+					a.count(t, "SELECT COUNT(*) FROM oauth_grants WHERE user_id = ? AND revoked_at IS NULL", user),
+					a.count(t, "SELECT COUNT(*) FROM access_tokens WHERE user_id = ? AND kind = 'oauth' AND revoked_at IS NULL", user),
+				}
+			}
+			if n := left(); n != [3]int{1, 1, 1} {
+				t.Fatalf("before: codes, grants, tokens = %v", n)
+			}
+			if err := end(a); err != nil {
+				t.Fatal(err)
+			}
+			if n := left(); n != [3]int{} {
+				t.Errorf("left: codes, grants, tokens = %v", n)
+			}
+			a.wantInactive(t, name)
+			if n := a.count(t, "SELECT COUNT(*) FROM oauth_clients WHERE id = ?", a.app); n != 1 {
+				t.Error("the app is gone")
+			}
+			if n := a.count(t, "SELECT COUNT(*) FROM users WHERE id = ?", user); (n == 0) != (name == "wipe") {
+				t.Errorf("%d user rows", n)
+			}
+		})
+	}
+}
+
+// The app holds this token, so on Econumo itself it must open nothing and
+// change nothing: not the timezone, the last uses or the grant's ceiling.
+func TestAppMCPToken_DoesNothingOnEconumo(t *testing.T) {
+	a := connectAssistant(t, newAppRig(t, dbtest.New(t), func(cfg *config.Config, _ *Seams) { cfg.RateLimitApp = 2 }))
+	ctx := context.Background()
+	user := a.principal(t, a.session).UserID
+	if err := a.users.PersistTimezone(ctx, user, "Asia/Tokyo"); err != nil {
+		t.Fatal(err)
+	}
+	// Long ago, so that a use would be recorded: activity is stamped once a day.
+	old := time.Now().UTC().Add(-48 * time.Hour).Truncate(time.Second)
+	a.db.Exec(t, a.db.Rebind(`UPDATE access_tokens SET last_used_at = ? WHERE kind = 'oauth'`), old)
+	a.db.Exec(t, a.db.Rebind(`UPDATE users SET last_active_at = ? WHERE id = ?`), old, user.String())
+
+	call := func(method, path, token string) (int, map[string]any) {
+		req := httptest.NewRequest(method, path, strings.NewReader("{}"))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Timezone", "Europe/Amsterdam")
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		rec := httptest.NewRecorder()
+		a.h.ServeHTTP(rec, req)
+		var out map[string]any
+		_ = json.Unmarshal(rec.Body.Bytes(), &out)
+		return rec.Code, out
+	}
+	checked := 0
+	for route := range middleware.AppAccessRoutes {
+		method, path, _ := strings.Cut(route, " ")
+		// Public routes do not ask for a token, and the desktop ones are not mounted.
+		if status, out := call(method, path, ""); status != 401 || out["message"] != "Access token not found" {
+			continue
+		}
+		checked++
+		status, out := call(method, path, a.access)
+		wantFrozen401(t, route, status, out)
+	}
+	if checked < 150 {
+		t.Fatalf("only %d authenticated routes checked", checked)
+	}
+	status, out := call("POST", "/mcp", a.access)
+	wantFrozen401(t, "/mcp", status, out)
+
+	if tz, err := a.users.GetTimezone(ctx, user); err != nil || tz != "Asia/Tokyo" {
+		t.Errorf("stored timezone = %q %v", tz, err)
+	}
+	for _, q := range []string{
+		`SELECT COUNT(*) FROM access_tokens WHERE kind = 'oauth' AND last_used_at = ?`,
+		`SELECT COUNT(*) FROM users WHERE last_active_at = ?`,
+	} {
+		var n int
+		if err := a.db.Raw.QueryRowContext(ctx, a.db.Rebind(q), old).Scan(&n); err != nil || n != 1 {
+			t.Errorf("%s: %d %v, want the time unchanged", q, n, err)
+		}
+	}
+	a.wantActive(t, "after the refusals")
+}
+
+func TestIntrospect_ThrottledPerAddress(t *testing.T) {
+	r := newAppRig(t, dbtest.New(t))
+	ask := func() (int, map[string]any) {
+		req := httptest.NewRequest("POST", "/oauth/introspect", strings.NewReader(url.Values{"token": {"x"}, "client_id": {vo.NewId().String()}}.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rec := httptest.NewRecorder()
+		r.h.ServeHTTP(rec, req)
+		var out map[string]any
+		_ = json.Unmarshal(rec.Body.Bytes(), &out)
+		return rec.Code, out
+	}
+	for i := range 60 {
+		if status, out := ask(); status != 401 || out["error"] != "invalid_client" {
+			t.Fatalf("call %d = %d %v", i+1, status, out)
+		}
+	}
+	if status, out := ask(); status != 429 {
+		t.Fatalf("61st call = %d %v, want 429", status, out)
 	}
 }

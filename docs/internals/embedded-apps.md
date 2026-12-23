@@ -6,7 +6,8 @@ An OAuth client with an app URL, shown inside Econumo in a frame: server rules, 
 spec `2026-12-13-app-permissions-and-ai-design.md` (the permission list and app AI), plan
 `2026-12-14-app-ai.md`, spec `2026-12-15-embedded-apps-offline-design.md` (code reset, saved
 data, opening offline), spec `2026-12-21-app-data-deletion-design.md` (data deletion
-requests), guide `docs/apps.md`. The OAuth server underneath is in `mcp-oauth-server.md`, the record of
+requests), spec `2026-12-22-app-mcp-servers-design.md` (an app's own MCP server), guide
+`docs/apps.md`. The OAuth server underneath is in `mcp-oauth-server.md`, the record of
 what apps did in `audit-log.md`.
 
 ## Server
@@ -93,6 +94,17 @@ unless `ECONUMO_APPS=true` (see Configuration switches below).
   for each install row the app signed in at its current origin (not `uninstalled`, the stored
   manifest has `dataDeletion`), owned apps included; it only reads and inserts, no client
   lock, and the dispatcher's next tick sends it (no wake from inside the transaction).
+- An app's own MCP server (manifest `mcp`): `AppView.mcpUrl` is its address, `""` when the manifest
+  names none, the origin is plain http off loopback, or the app is not available here.
+  `AppSettingsDialog` shows it for an approved app, official or installed by address
+  (`AppMcpSection`, titled "MCP connector"): information with a copy button (`appMcpUrlCopy`), no
+  switch, and working offline. A list saved by an earlier build lacks the field and shows no
+  section. `ConsentPage` has an app variant (`appId` set) with the granted permissions and the
+  `appReady: false` state, both with "From {host}" (`appHost`) for an app installed by address,
+  which chose its own name; an approval refused with a 400 fetches the request again, so the page
+  shows the app as it is now. `resourceName` in the connected apps list names the app an assistant
+  is connected to; such a row is never merged into the app's card. Sign-in, tokens and how a
+  connection ends: `mcp-oauth-server.md`.
 - Data deletion requests (`internal/authserver/datadeletion*.go`, spec
   `2026-12-21-app-data-deletion-design.md`): an app whose stored manifest has `dataDeletion` is
   asked to delete a user's data on its server. Rows in `oauth_app_data_deletions` (migration
@@ -470,8 +482,8 @@ without running any of it (spec `2026-12-15-embedded-apps-offline-design.md`, pl
   approved app for this server with `appCodeResettable` (`offline: true` and not a shell
   origin), disabled offline and while the list reads offline for the app (`view.listOffline`,
   also with the browser online: it would delete the only readable copy), before a fresh list,
-  while it runs and while a permission save runs. With a saved record it adds "The data this
-  app saved on this device is deleted too." Over the app it calls the host's `resetRef`; with
+  while it runs and while a permission save runs. A saved record is deleted with it, which the
+  hint does not say. Over the app it calls the host's `resetRef`; with
   no host mounted, and in Settings > Apps, it runs `resetAppAndRows` itself: one owed code
   reset and `deleteAppRows(appId)` together, reported `done` only when both went
   (`resetAppReported`). A deletion not committed within 1.5 s moves the app's repair key

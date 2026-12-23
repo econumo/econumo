@@ -2960,6 +2960,9 @@
       "loopback": "After you allow, you'll return to an app on this computer.",
       "unverified": "Registered by the app itself. Econumo doesn't verify its name; check the address below.",
       "unverifiedLoopback": "Registered by the app itself. Econumo doesn't verify its name.",
+      "unverifiedAssistant": "The assistant chose this name itself. Econumo doesn't verify it; check the address below.",
+      "unverifiedAssistantLoopback": "The assistant chose this name itself. Econumo doesn't verify it.",
+      "appChanged": "{app} has changed since you opened this page. Check again what it can use.",
       "wantsRead": "wants to read your Econumo data.",
       "readAccess": "It can't change anything.",
       "fullAccess": "It will be able to read and change your data.",
@@ -2971,7 +2974,13 @@
       "invalidBody": "Econumo can't connect it. Go back to the app and try again.",
       "returnToHost": "Return to {host}",
       "returnToApp": "Return to the app",
-      "readonly": "Your account is read-only, so apps can't be connected."
+      "readonly": "Your account is read-only, so apps can't be connected.",
+      "titleApp": "Connect an assistant to {app}",
+      "wantsApp": "wants to use {app} as you.",
+      "appAccess": "It can do what {app} offers to AI assistants, which can include changing, sharing and deleting.",
+      "appData": "It can't use Econumo itself, but it sees what {app} shows. {app} can use from Econumo:",
+      "appNotReady": "Open {app} in Econumo first, then connect the assistant again.",
+      "openApp": "Open {app}"
     },
     "apps": {
       "title": "Connected apps",
@@ -2988,7 +2997,9 @@
       "loopback": "Runs on this computer",
       "returnsTo": "Sends you back to {host}",
       "official": "Official",
-      "menuItem": "Connected apps"
+      "menuItem": "Connected apps",
+      "forApp": "for {app}",
+      "revokeConfirmApp": "{name} will lose access to {app}."
     }
   },
   "install": {
@@ -3312,7 +3323,8 @@
       "manifest_changed": "The app changed since you looked at it. Review it again.",
       "too_many_apps": "You have reached the limit of installed apps. Uninstall one to add another.",
       "app_busy": "This app is being updated. Try again in a moment.",
-      "app_data_deletion_pending": "This app is still deleting your earlier data. Try again in a few minutes."
+      "app_data_deletion_pending": "This app is still deleting your earlier data. Try again in a few minutes.",
+      "app_mcp_not_ready": "Open the app in Econumo first, then connect the assistant again."
     },
     "oauth": {
       "provider_not_configured": "Sign-in provider is not configured",
@@ -3664,8 +3676,7 @@
       "checkUpdates": "Check for updates",
       "updated": "Checked for updates.",
       "reset": "Reset app",
-      "resetHint": "Downloads the app again. Changes you have not saved in the app are lost. Nothing in your account is deleted.",
-      "resetSavedHint": "The data this app saved on this device is deleted too.",
+      "resetHint": "Downloads the app again. Unsaved changes are lost.",
       "resetDone": "The app was reset."
     },
     "permission": {
@@ -3696,6 +3707,11 @@
     },
     "connected": {
       "embedded": "Opens inside Econumo"
+    },
+    "mcp": {
+      "title": "MCP connector",
+      "copy": "Copy address",
+      "copied": "Address copied"
     }
   },
   "audit": {

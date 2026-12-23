@@ -2960,6 +2960,9 @@
       "loopback": "Depois de permitir, você voltará para um app neste computador.",
       "unverified": "Registada pela própria aplicação. O Econumo não verifica o nome; confirme o endereço abaixo.",
       "unverifiedLoopback": "Registada pela própria aplicação. O Econumo não verifica o nome.",
+      "unverifiedAssistant": "O próprio assistente escolheu este nome. O Econumo não o verifica; confirme o endereço abaixo.",
+      "unverifiedAssistantLoopback": "O próprio assistente escolheu este nome. O Econumo não o verifica.",
+      "appChanged": "{app} mudou desde que abriu esta página. Reveja novamente o que pode usar.",
       "wantsRead": "quer ler os seus dados do Econumo.",
       "readAccess": "Não poderá alterar nada.",
       "fullAccess": "Ele poderá ler e alterar os seus dados.",
@@ -2971,7 +2974,13 @@
       "invalidBody": "O Econumo não consegue conectá-lo. Volte ao app e tente novamente.",
       "returnToHost": "Voltar para {host}",
       "returnToApp": "Voltar ao app",
-      "readonly": "Sua conta é somente leitura, então não é possível conectar apps."
+      "readonly": "Sua conta é somente leitura, então não é possível conectar apps.",
+      "titleApp": "Ligar um assistente a {app}",
+      "wantsApp": "quer usar {app} em seu nome.",
+      "appAccess": "Poderá fazer tudo o que {app} oferece aos assistentes de IA, o que pode incluir alterar, partilhar e eliminar.",
+      "appData": "Não pode usar o Econumo diretamente, mas vê o que {app} mostra. No Econumo, {app} pode:",
+      "appNotReady": "Abra primeiro {app} no Econumo e depois ligue novamente o assistente.",
+      "openApp": "Abrir {app}"
     },
     "apps": {
       "title": "Aplicativos conectados",
@@ -2988,7 +2997,9 @@
       "loopback": "Executa neste computador",
       "returnsTo": "Leva você de volta para {host}",
       "official": "Oficial",
-      "menuItem": "Aplicativos conectados"
+      "menuItem": "Aplicativos conectados",
+      "forApp": "para {app}",
+      "revokeConfirmApp": "{name} perderá o acesso a {app}."
     }
   },
   "install": {
@@ -3312,7 +3323,8 @@
       "manifest_changed": "A aplicação mudou desde que a consultou. Reveja-a novamente.",
       "too_many_apps": "Atingiu o limite de aplicações instaladas. Desinstale uma para adicionar outra.",
       "app_busy": "Esta aplicação está a ser atualizada. Tente novamente dentro de momentos.",
-      "app_data_deletion_pending": "Esta aplicação ainda está a eliminar os seus dados anteriores. Tente novamente dentro de alguns minutos."
+      "app_data_deletion_pending": "Esta aplicação ainda está a eliminar os seus dados anteriores. Tente novamente dentro de alguns minutos.",
+      "app_mcp_not_ready": "Abra primeiro a aplicação no Econumo e depois ligue novamente o assistente."
     },
     "oauth": {
       "provider_not_configured": "O provedor de início de sessão não está configurado",
@@ -3664,8 +3676,7 @@
       "checkUpdates": "Procurar atualizações",
       "updated": "Atualizações verificadas.",
       "reset": "Repor aplicação",
-      "resetHint": "Transfere a aplicação novamente. As alterações que não guardou na aplicação perdem-se. Nada é eliminado da sua conta.",
-      "resetSavedHint": "Os dados que a aplicação guardou neste dispositivo também são eliminados.",
+      "resetHint": "Transfere a aplicação novamente. As alterações não guardadas perdem-se.",
       "resetDone": "A aplicação foi reposta."
     },
     "permission": {
@@ -3696,6 +3707,11 @@
     },
     "connected": {
       "embedded": "Abre dentro do Econumo"
+    },
+    "mcp": {
+      "title": "Conector MCP",
+      "copy": "Copiar endereço",
+      "copied": "Endereço copiado"
     }
   },
   "audit": {

@@ -135,6 +135,10 @@ func upgrade(t *testing.T, eng engine, release, oldBin, current string, fresh in
 	if !slices.Contains(released, accountKindsVersion) {
 		setAccountType(t, eng, url, s.wallet, 1)
 	}
+	hasGrants := slices.Contains(released, oauthGrantsVersion)
+	if hasGrants {
+		seedOAuthGrant(t, eng, url, s.ownerID)
+	}
 
 	cur := startServer(t, "current", current, url)
 	defer func() {
@@ -144,6 +148,9 @@ func upgrade(t *testing.T, eng engine, release, oldBin, current string, fresh in
 	}()
 	upgraded := readInstalled(t, eng, url)
 	checkAccountKinds(t, eng, url, s)
+	if hasGrants {
+		checkOAuthGrant(t, eng, url)
+	}
 
 	if diff := diffLines(fresh.schema, upgraded.schema); len(diff) > 0 {
 		t.Errorf("schema after upgrading from %s differs from a fresh install:\n  %s", release, strings.Join(diff, "\n  "))
@@ -304,6 +311,31 @@ func checkAccountKinds(t *testing.T, eng engine, url string, s seeded) {
 	for name, id := range map[string]string{"Wallet": s.wallet, "Euro card": s.card, "deleted Old cash": s.cash} {
 		if !seen[id] {
 			t.Errorf("%s (%s) is missing from the accounts table", name, id)
+		}
+	}
+}
+
+// checkOAuthGrant: the grant is still live, is for Econumo's own /mcp and keeps
+// its spent refresh tokens, which a rebuild of oauth_grants could cascade away.
+func checkOAuthGrant(t *testing.T, eng engine, url string) {
+	t.Helper()
+	ctx := context.Background()
+	db, err := eng.open(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	for q, want := range map[string]int{
+		`SELECT COUNT(*) FROM oauth_grants WHERE id = '` + seededGrant + `' AND refresh_token_hash = 'refresh-current'
+			AND revoked_at IS NULL AND scope = 'mcp' AND resource = '' AND resource_client_id IS NULL`: 1,
+		`SELECT COUNT(*) FROM oauth_refresh_tokens_spent WHERE grant_id = '` + seededGrant + `' AND token_hash IN ('refresh-first', 'refresh-second')`: 2,
+	} {
+		var n int
+		if err := db.QueryRowContext(ctx, q).Scan(&n); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+		if n != want {
+			t.Errorf("%s = %d after the upgrade, want %d", q, n, want)
 		}
 	}
 }

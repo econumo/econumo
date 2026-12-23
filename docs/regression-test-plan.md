@@ -5568,8 +5568,8 @@ and an MCP client — Claude Code (`claude mcp add --transport http econumo
       header pointing at the protected-resource document and carrying
       `scope="mcp"`. With `ECONUMO_URL`
       unset, or set to a plain `http://` address on a non-loopback host (the log
-      shows one "mcp oauth disabled" warning at start-up), the well-known, `/oauth/register`, `/oauth/token` and
-      `/oauth/app-data-deletion` routes answer a JSON 404 and `/mcp` sends no `WWW-Authenticate`.
+      shows one "mcp oauth disabled" warning at start-up), the well-known, `/oauth/register`, `/oauth/token`,
+      `/oauth/introspect` and `/oauth/app-data-deletion` routes answer a JSON 404 and `/mcp` sends no `WWW-Authenticate`.
 - [ ] 📱 Signed in, the consent page (`/oauth/authorize?...`) is headed "Connect
       an app to Econumo" and shows the app's name followed by "wants to access
       your Econumo account.", "After you allow, you'll be sent to <host>." for a
@@ -5645,7 +5645,7 @@ and an MCP client — Claude Code (`claude mcp add --transport http econumo
       An unusual `scope` value (for example `scope=openid`) does not fail: the
       app is connected with full MCP access as usual.
       One with only a malformed parameter (missing PKCE challenge, wrong
-      `resource`) shows "This app sent an invalid request" and does
+      `resource`, two `resource` parameters even if both are the server's own) shows "This app sent an invalid request" and does
       NOT leave the page until you press "Return to <host>" (or "Return to the
       app" for a loopback client).
 - [ ] Signed in as user B, opening a consent link for an app user A already
@@ -5688,6 +5688,10 @@ and an MCP client — Claude Code (`claude mcp add --transport http econumo
       to your Econumo data."); confirming removes it from the list and the
       client's next tool call is rejected with 401 and it prompts to sign in
       again; Cancel keeps it. Works on a read-only account too.
+- [ ] 📱 An assistant connected to both Econumo and an app's own MCP server (12d) has two rows in
+      Connected apps with the same name; the app's one has "for Checklists" under it. Its Revoke
+      asks "<assistant> will lose access to Checklists."; confirming removes that row only, and
+      the assistant still works with Econumo (and the other way round).
 - [ ] With no connected apps the page shows "No apps are connected yet.", the MCP
       address the server reports (`<ECONUMO_URL>/mcp`, the same address the
       client is told to use) with a Copy button (the button shows
@@ -6454,6 +6458,54 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       waiting.") and "Status text" ("A short line the app shows under its name in the
       menu."), each with a switch. The footer is a single Close. There is no Open, Uninstall or Check for
       updates in the popup, no frame of the app and no Activity section.
+- [ ] 📱 MCP connector in the popup: for an approved app whose manifest has `"mcp": "/mcp"`
+      (Checklists), an "MCP connector" section below Notifications shows the app's address plus
+      `/mcp` in full (a long one wraps, nothing scrolls sideways at 320 px) and
+      nothing else but a copy icon on the right, without text ("Copy address" on hover). It
+      puts the address on the clipboard and turns into a check mark ("Address copied"), offline
+      too. There is no switch. The section is there for an official app with or without a
+      client secret and for one installed by address, and absent for an app without `mcp`, one
+      installed from a plain `http://` address on the local network and one not approved yet.
+- [ ] 📱 Connecting an assistant to an app: add the copied address to an MCP client. The approval
+      page is headed "Connect an assistant to Checklists" and shows the assistant's name, "wants
+      to use Checklists as you.", "It can do what Checklists offers to AI assistants, which can
+      include changing, sharing and deleting." and "It can't use Econumo itself, but it sees what
+      Checklists shows. Checklists can use from Econumo:" with the permissions granted to the
+      app (one switched off in its settings is missing), and not "It will be able to read and
+      change your data.". Right below "wants to use Checklists as you.": "The assistant chose this
+      name itself. Econumo doesn't verify it; check the address below." (a loopback client: without
+      "check the address below"), and nowhere "Registered by the app itself". Allow connects it and
+      its tools work on the user's data in the app. A read-only account can do this too.
+- [ ] 📱 The same with an app the user has not opened or not approved: the page shows "Open
+      Checklists in Econumo first, then connect the assistant again." and "Open Checklists",
+      which goes to the app; there is no Allow or Deny and nothing is sent to the assistant.
+      After opening the app, connecting again shows the approval page. If the app is uninstalled
+      in another tab while the approval page is open, Allow connects nothing and the page
+      changes to this state. If it is uninstalled, installed and opened again there, Allow
+      connects nothing either: the page shows the permissions as they are now and "Checklists
+      has changed since you opened this page. Check again what it can use.", Allow is grey for
+      a moment, and pressing it then connects. Changing the language on the page greys Allow
+      out for a moment too.
+- [ ] 📱 The same with an app installed by address (`"mcp": "/mcp"` in its manifest, no secret): the
+      approval page shows "From notes.example.test" (the app's host) under "Connect an assistant
+      to …", also while it asks to open the app first; an official app shows no such line. After
+      Allow the assistant's tools work. A second user who installed the same address connects
+      an assistant of their own and reaches only their own data; for a user who did not install
+      it the page shows "This app sent an invalid request", as for an unknown address.
+      Uninstalling the app refuses the assistant's next call. With `ECONUMO_APPS_USER_INSTALL`
+      off the calls are refused too, and work again without a new sign-in once it is back on
+      (within the token's hour).
+- [ ] Uninstalling the app (or `app:disconnect <id>`) disconnects the assistants connected to it
+      at once: their rows leave Connected apps, the next tool call is refused, and installing the
+      app again does not bring them back. The assistant's own Econumo connection stays. Changing
+      or removing `mcp` in the manifest (`app:update <id> --refresh`) disconnects them too, while
+      the app itself keeps opening with no approval screen.
+- [ ] A token issued for the app answers 401 "Invalid access token" on Econumo's `/mcp` and on
+      every REST route, and `/oauth/introspect` with another app's credentials, or with another
+      address as `resource`, answers `{"active":false}` for it. With only `token` and the app's own
+      address as `resource` it answers the user for an app without a secret, and 401
+      `invalid_client` for an app with one; without `resource` and credentials it answers 400
+      `invalid_request`.
 - [ ] 📱 Every switch in the popup (Use AI with your data, Allow notifications, Alerts,
       Badge, Status text) saves at once (there is no Save): while one saves they are greyed out; offline and until the apps list has been refreshed it
       is greyed out too; a failed save shows "Couldn't save. Try again." and the switch
@@ -6544,12 +6596,11 @@ browser"), for example Checklists from `econumo-apps` as a production build. Ope
 first, so its code comes from the worker. DevTools > Application shows the app origin's
 service workers and Cache Storage.
 
-- [ ] 📱 Reset app: the app's settings popup has a "Reset app" button with the hint
-      "Downloads the app again. Changes you have not saved in the app are lost. Nothing in
-      your account is deleted." under it, only for an allowed app with `offline: true`
-      (not for an app without it, not for an app not allowed yet); with data the app
-      saved on this device it adds "The data this app saved on this device is deleted
-      too." It is greyed out offline, and also while Econumo's server does not answer
+- [ ] 📱 Reset app: the app's settings popup ends with a "Reset app" row, pressed as a
+      whole, with a reset icon on the right and the hint
+      "Downloads the app again. Unsaved changes are lost." in it, only for an allowed app with `offline: true`
+      (not for an app without it, not for an app not allowed yet). The data the app
+      saved on this device is deleted too. It is greyed out offline, and also while Econumo's server does not answer
       with the browser online. Pressed over the app, the app goes away at once, "The app was reset." shows,
       and once the popup is closed the app loads again at the page it was on and works.
       With a permission switched in the same popup, the app starts once, after the popup

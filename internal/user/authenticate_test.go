@@ -289,7 +289,7 @@ func TestAuthenticate_RevokeBetweenReadAndTouchFailsClosed(t *testing.T) {
 	exp := authT0.Add(appuser.SessionTTL)
 	tokID := seedToken(t, tokens, uid, model.TokenKindSession, "eco_ses_raced", &exp)
 	ctx := context.Background()
-	clk.now = authT0.Add(10 * time.Minute) // past touchInterval, so a touch is due
+	clk.now = authT0.Add(10 * time.Minute) // past model.TouchInterval, so a touch is due
 	reclaim.armed = true
 
 	_, err := svc.Authenticate(ctx, "eco_ses_raced")

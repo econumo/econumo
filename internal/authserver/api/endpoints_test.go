@@ -46,6 +46,12 @@ func (c *stubCreds) IsLiveSession(ctx context.Context, _, _ vo.Id) (bool, error)
 	}
 	return !c.notSession, nil
 }
+func (c *stubCreds) LookupOAuthToken(context.Context, string) (model.OAuthTokenInfo, bool, error) {
+	return model.OAuthTokenInfo{}, false, nil
+}
+func (c *stubCreds) TouchOAuthToken(context.Context, model.OAuthTokenInfo) (bool, error) {
+	return true, nil
+}
 func (c *stubCreds) RevokeOAuthGrantTokens(context.Context, vo.Id) error { return nil }
 func (c *stubCreds) OAuthTokenGrant(context.Context, vo.Id, vo.Id) (vo.Id, bool, error) {
 	return vo.Id{}, false, nil
@@ -188,6 +194,37 @@ func TestConsentEndpoints(t *testing.T) {
 	status, env = h.do(t, "POST", "/api/v1/authserver/approve-authorization", h.user, body)
 	if status != 400 || !strings.Contains(string(env.raw), "registration has expired or is unknown") {
 		t.Fatalf("unknown client: %d %s", status, env.raw)
+	}
+}
+
+// A token is for one resource: two are refused as an unknown one is, never
+// answered for the first.
+func TestGetAuthorizationRequest_RepeatedResource(t *testing.T) {
+	h := newHarness(t, appURL)
+	cid := h.registerClient(t)
+	describe := func(resources ...string) string {
+		t.Helper()
+		q := url.Values{"clientId": {cid}, "redirectUri": {callbackURL}, "responseType": {"code"},
+			"codeChallenge": {challenge}, "codeChallengeMethod": {"S256"}, "resource": resources}
+		status, env := h.do(t, "GET", "/api/v1/authserver/get-authorization-request?"+q.Encode(), h.user, nil)
+		if status != http.StatusOK {
+			t.Fatalf("resources %q: status %d: %s", resources, status, env.raw)
+		}
+		redirect, _ := env.data["errorRedirectUrl"].(string)
+		return redirect
+	}
+	own := appURL + "/mcp"
+	if got := describe(own); got != "" {
+		t.Fatalf("one resource refused: %s", got)
+	}
+	unknown := describe("https://other.example.test/mcp")
+	if !strings.Contains(unknown, "error=invalid_target") {
+		t.Fatalf("unknown resource: %q", unknown)
+	}
+	for _, resources := range [][]string{{own, "https://other.example.test/mcp"}, {own, own}, {own, ""}, {"", own}, {"", ""}} {
+		if got := describe(resources...); got != unknown {
+			t.Errorf("resources %q: errorRedirectUrl %q, want %q", resources, got, unknown)
+		}
 	}
 }
 

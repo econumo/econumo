@@ -2960,6 +2960,9 @@
       "loopback": "Nach Ihrer Zustimmung kehren Sie zu einer App auf diesem Computer zurück.",
       "unverified": "Von der App selbst registriert. Econumo prüft ihren Namen nicht; prüfen Sie die Adresse unten.",
       "unverifiedLoopback": "Von der App selbst registriert. Econumo prüft ihren Namen nicht.",
+      "unverifiedAssistant": "Der Assistent hat diesen Namen selbst gewählt. Econumo prüft ihn nicht; prüfen Sie die Adresse unten.",
+      "unverifiedAssistantLoopback": "Der Assistent hat diesen Namen selbst gewählt. Econumo prüft ihn nicht.",
+      "appChanged": "{app} hat sich geändert, seit Sie diese Seite geöffnet haben. Prüfen Sie erneut, was {app} nutzen darf.",
       "wantsRead": "möchte Ihre Econumo-Daten lesen.",
       "readAccess": "Sie kann nichts ändern.",
       "fullAccess": "Die App kann Ihre Daten lesen und ändern.",
@@ -2971,7 +2974,13 @@
       "invalidBody": "Econumo kann sie nicht verbinden. Kehren Sie zur App zurück und versuchen Sie es erneut.",
       "returnToHost": "Zurück zu {host}",
       "returnToApp": "Zurück zur App",
-      "readonly": "Ihr Konto ist schreibgeschützt, daher können keine Apps verbunden werden."
+      "readonly": "Ihr Konto ist schreibgeschützt, daher können keine Apps verbunden werden.",
+      "titleApp": "Assistenten mit {app} verbinden",
+      "wantsApp": "möchte {app} in Ihrem Namen nutzen.",
+      "appAccess": "Er kann alles tun, was {app} KI-Assistenten anbietet. Dazu können auch Ändern, Teilen und Löschen gehören.",
+      "appData": "Er kann Econumo selbst nicht nutzen, sieht aber, was {app} anzeigt. {app} darf in Econumo:",
+      "appNotReady": "Öffnen Sie zuerst {app} in Econumo und verbinden Sie den Assistenten dann erneut.",
+      "openApp": "{app} öffnen"
     },
     "apps": {
       "title": "Verbundene Apps",
@@ -2988,7 +2997,9 @@
       "loopback": "Läuft auf diesem Computer",
       "returnsTo": "Leitet Sie zurück zu {host}",
       "official": "Offiziell",
-      "menuItem": "Verbundene Apps"
+      "menuItem": "Verbundene Apps",
+      "forApp": "für {app}",
+      "revokeConfirmApp": "{name} verliert den Zugriff auf {app}."
     }
   },
   "install": {
@@ -3312,7 +3323,8 @@
       "manifest_changed": "Die App hat sich geändert, seit Sie sie angesehen haben. Prüfen Sie sie erneut.",
       "too_many_apps": "Sie haben die Höchstzahl installierter Apps erreicht. Deinstallieren Sie eine, um eine weitere hinzuzufügen.",
       "app_busy": "Diese App wird gerade aktualisiert. Versuchen Sie es gleich noch einmal.",
-      "app_data_deletion_pending": "Diese App löscht noch Ihre früheren Daten. Versuchen Sie es in ein paar Minuten erneut."
+      "app_data_deletion_pending": "Diese App löscht noch Ihre früheren Daten. Versuchen Sie es in ein paar Minuten erneut.",
+      "app_mcp_not_ready": "Öffnen Sie zuerst die App in Econumo und verbinden Sie den Assistenten dann erneut."
     },
     "oauth": {
       "provider_not_configured": "Der Anbieter für die Anmeldung ist nicht konfiguriert",
@@ -3664,8 +3676,7 @@
       "checkUpdates": "Nach Updates suchen",
       "updated": "Nach Updates gesucht.",
       "reset": "App zurücksetzen",
-      "resetHint": "Lädt die App erneut herunter. Änderungen, die Sie in der App nicht gespeichert haben, gehen verloren. In Ihrem Konto wird nichts gelöscht.",
-      "resetSavedHint": "Die Daten, die die App auf diesem Gerät gespeichert hat, werden ebenfalls gelöscht.",
+      "resetHint": "Lädt die App erneut herunter. Nicht gespeicherte Änderungen gehen verloren.",
       "resetDone": "Die App wurde zurückgesetzt."
     },
     "permission": {
@@ -3696,6 +3707,11 @@
     },
     "connected": {
       "embedded": "Öffnet sich in Econumo"
+    },
+    "mcp": {
+      "title": "MCP-Konnektor",
+      "copy": "Adresse kopieren",
+      "copied": "Adresse kopiert"
     }
   },
   "audit": {

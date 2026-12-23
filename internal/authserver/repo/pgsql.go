@@ -55,6 +55,14 @@ func (pgsqlQuerier) DeleteClientUserOAuthCodes(ctx context.Context, db backend.D
 	return pgsqlgen.New(db).DeleteClientUserOAuthCodes(ctx, pgsqlgen.DeleteClientUserOAuthCodesParams(p))
 }
 
+func (pgsqlQuerier) DeleteResourceOAuthCodes(ctx context.Context, db backend.DBTX, resourceClientID *string) (int64, error) {
+	return pgsqlgen.New(db).DeleteResourceOAuthCodes(ctx, resourceClientID)
+}
+
+func (pgsqlQuerier) DeleteResourceUserOAuthCodes(ctx context.Context, db backend.DBTX, p deleteResCodesParams) (int64, error) {
+	return pgsqlgen.New(db).DeleteResourceUserOAuthCodes(ctx, pgsqlgen.DeleteResourceUserOAuthCodesParams(p))
+}
+
 func (pgsqlQuerier) InsertOAuthGrant(ctx context.Context, db backend.DBTX, p insertGrantParams) error {
 	return pgsqlgen.New(db).InsertOAuthGrant(ctx, pgsqlgen.InsertOAuthGrantParams(p))
 }
@@ -80,6 +88,10 @@ func (pgsqlQuerier) InsertOAuthSpentRefreshHash(ctx context.Context, db backend.
 
 func (pgsqlQuerier) RotateOAuthGrant(ctx context.Context, db backend.DBTX, p rotateGrantParams) (int64, error) {
 	return pgsqlgen.New(db).RotateOAuthGrant(ctx, pgsqlgen.RotateOAuthGrantParams(p))
+}
+
+func (pgsqlQuerier) TouchOAuthGrant(ctx context.Context, db backend.DBTX, p touchGrantParams) (int64, error) {
+	return pgsqlgen.New(db).TouchOAuthGrant(ctx, pgsqlgen.TouchOAuthGrantParams(p))
 }
 
 func (pgsqlQuerier) RevokeOAuthGrant(ctx context.Context, db backend.DBTX, p revokeGrantParams) (int64, error) {
@@ -184,6 +196,10 @@ func convertGrantRows(rows []pgsqlgen.OauthGrant) []grantRow {
 	return out
 }
 
+func (pgsqlQuerier) RevokeResourceOAuthGrants(ctx context.Context, db backend.DBTX, p revokeResourceParams) ([]string, error) {
+	return pgsqlgen.New(db).RevokeResourceOAuthGrants(ctx, pgsqlgen.RevokeResourceOAuthGrantsParams(p))
+}
+
 func (pgsqlQuerier) DeleteUserOAuthCodes(ctx context.Context, db backend.DBTX, userID string) (int64, error) {
 	return pgsqlgen.New(db).DeleteUserOAuthCodes(ctx, userID)
 }
@@ -285,6 +301,13 @@ func nullBool(b sql.NullBool) *bool {
 func (pgsqlQuerier) FindUserOAuthAppByOrigin(ctx context.Context, db backend.DBTX, p findAppByOriginParams) (clientRow, error) {
 	row, err := pgsqlgen.New(db).FindUserOAuthAppByOrigin(ctx, pgsqlgen.FindUserOAuthAppByOriginParams(p))
 	return pgClientRow(pgsqlgen.GetOAuthClientRow(row)), err
+}
+
+func (pgsqlQuerier) FindOAuthAppsByOrigin(ctx context.Context, db backend.DBTX, p findAppsByOriginParams) ([]clientRow, error) {
+	rows, err := pgsqlgen.New(db).FindOAuthAppsByOrigin(ctx, pgsqlgen.FindOAuthAppsByOriginParams(p))
+	return convertRows(rows, err, func(r pgsqlgen.FindOAuthAppsByOriginRow) clientRow {
+		return pgClientRow(pgsqlgen.GetOAuthClientRow(r))
+	})
 }
 
 func (pgsqlQuerier) GetOAuthGrantApp(ctx context.Context, db backend.DBTX, grantID string) (grantAppRow, error) {

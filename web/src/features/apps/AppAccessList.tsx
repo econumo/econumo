@@ -1,29 +1,11 @@
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { TFunction } from 'i18next'
 import { isOptionalPermission, orderedPermissions, type AppPermission } from '@/api/dto/apps'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
+import { permissionText } from './appFields'
 
 const settingsRowClass = 'rounded-lg bg-econumo-card px-4 py-3.5'
-
-// Literal keys, so the catalogue guard sees each one.
-function permissionText(t: TFunction, permission: AppPermission): { title: string; hint: string } {
-  switch (permission) {
-    case 'read':
-      return { title: t('apps.permission.read'), hint: t('apps.permission.readHint') }
-    case 'users':
-      return { title: t('apps.permission.users'), hint: t('apps.permission.usersHint') }
-    case 'write':
-      return { title: t('apps.permission.write'), hint: t('apps.permission.writeHint') }
-    case 'import':
-      return { title: t('apps.permission.import'), hint: t('apps.permission.importHint') }
-    case 'notifications':
-      return { title: t('apps.permission.notifications'), hint: t('apps.permission.notificationsHint') }
-    case 'ai':
-      return { title: t('apps.permission.ai'), hint: t('apps.permission.aiHint') }
-  }
-}
 
 interface AppAccessListProps {
   // What the app asks for.

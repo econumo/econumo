@@ -117,12 +117,45 @@ func (s *Service) RegisterEmbeddableApp(ctx context.Context, name, appURL string
 	return c, raw, nil
 }
 
+// accessLoss is what storing a new copy of an app ends.
+type accessLoss int
+
+const (
+	losesNothing accessLoss = iota
+	// losesAssistants: the app's MCP server moved or is gone. Its assistants'
+	// connections end, so that the old address, restored later, revives none.
+	losesAssistants
+	// losesAll: the permission snapshot users approved changed.
+	losesAll
+)
+
+func lossFrom(held *model.OAuthClient, origin string, m model.AppManifest) accessLoss {
+	switch {
+	case held.App == nil:
+		return losesNothing
+	case held.App.Manifest.Asks(held.App.Origin) != m.Asks(origin):
+		return losesAll
+	case appAddress(held) != "" && held.App.Manifest.MCP != m.MCP:
+		return losesAssistants
+	}
+	return losesNothing
+}
+
+// logAssistantsLost records a change that is not reported to the caller: it can
+// disconnect every user's assistants, also from the daily refresh.
+func logAssistantsLost(ctx context.Context, id vo.Id, loss accessLoss, revoked int, err error) {
+	if err == nil && loss == losesAssistants {
+		slog.InfoContext(ctx, "app mcp address changed, assistants disconnected", "client_id", id.String(), "grants", revoked)
+	}
+}
+
 // SetAppURL points a global app at a new address, replacing its previous
 // origin among the redirect URIs. Approvals and grants are invalidated only
 // when the app already had an address and the permission snapshot users
 // approved (origin and permission list) changes: a client that had none has
 // no approvals, and its grants come from the redirect consent flow. It
-// reports whether it invalidated.
+// reports whether it invalidated them; a changed MCP address alone ends only
+// the assistants' connections and is not reported.
 func (s *Service) SetAppURL(ctx context.Context, id vo.Id, appURL string) (bool, error) {
 	origin, err := model.NormalizeAppOrigin(appURL)
 	if err != nil {
@@ -143,19 +176,19 @@ func (s *Service) SetAppURL(ctx context.Context, id vo.Id, appURL string) (bool,
 		return false, ErrAppNotForServer
 	}
 	now := s.clock.Now().UTC()
-	perms := fetched.Manifest.Asks(origin)
-	// current is read under the client lock; needsInvalidation decides on it.
+	// current is read under the client lock; loss is decided on it.
 	var current *model.OAuthClient
-	reread := func(ctx context.Context) (needsInvalidation bool, err error) {
+	var loss accessLoss
+	reread := func(ctx context.Context) error {
 		cur, err := s.getApp(ctx, id)
 		if err != nil {
-			return false, err
+			return err
 		}
 		if !cur.IsGlobal {
-			return false, ErrAppNotGlobal
+			return ErrAppNotGlobal
 		}
-		current = cur
-		return cur.App != nil && cur.App.Manifest.Asks(cur.App.Origin) != perms, nil
+		current, loss = cur, lossFrom(cur, origin, fetched.Manifest)
+		return nil
 	}
 	store := func(ctx context.Context) error {
 		previous := ""
@@ -181,11 +214,10 @@ func (s *Service) SetAppURL(ctx context.Context, id vo.Id, appURL string) (bool,
 			if err := s.repo.LockClient(ctx, id); err != nil {
 				return err
 			}
-			needs, err := reread(ctx)
-			if err != nil {
+			if err := reread(ctx); err != nil {
 				return err
 			}
-			if needs {
+			if loss != losesNothing {
 				invalidate = true
 				return nil
 			}
@@ -197,18 +229,20 @@ func (s *Service) SetAppURL(ctx context.Context, id vo.Id, appURL string) (bool,
 		if err != nil || !invalidate {
 			return false, err
 		}
-		_, err = s.invalidateApp(ctx, id, invalidation{
+		revoked, err := s.invalidateApp(ctx, id, invalidation{
 			before: func(ctx context.Context) error {
-				needs, err := reread(ctx)
-				if err == nil && !needs {
+				err := reread(ctx)
+				if err == nil && loss == losesNothing {
 					return errSkipInvalidation
 				}
 				return err
 			},
-			after: store,
+			resourceOnly: func() bool { return loss == losesAssistants },
+			after:        store,
 		})
 		if !errors.Is(err, errSkipInvalidation) {
-			return err == nil, err
+			logAssistantsLost(ctx, id, loss, revoked, err)
+			return err == nil && loss == losesAll, err
 		}
 	}
 	return false, ErrAppBusy
@@ -255,8 +289,9 @@ func (s *Service) ClearAppURL(ctx context.Context, id vo.Id) (bool, error) {
 }
 
 // RefreshApp reports whether the permission snapshot changed (approvals and
-// grants were then invalidated). A failed fetch keeps the stored copy and only
-// stamps the check time.
+// grants were then invalidated); a changed MCP address alone ends only the
+// assistants' connections and is not reported. A failed fetch keeps the stored
+// copy and only stamps the check time.
 func (s *Service) RefreshApp(ctx context.Context, id vo.Id) (bool, error) {
 	c, err := s.getApp(ctx, id)
 	if err != nil {
@@ -301,65 +336,67 @@ func (s *Service) RefreshApp(ctx context.Context, id vo.Id) (bool, error) {
 	}
 	// Compared against the copy re-read under the client lock, not against c:
 	// a concurrent --app-url or another refresher may have moved it meanwhile.
-	stale := func(ctx context.Context) (moved, changed bool, err error) {
+	stale := func(ctx context.Context) (moved bool, loss accessLoss, err error) {
 		cur, err := s.getApp(ctx, id)
 		if err != nil {
-			return false, false, err
+			return false, losesNothing, err
 		}
 		held = cur.App
 		if cur.App == nil || cur.App.Origin != origin {
-			return true, false, nil
+			return true, losesNothing, nil
 		}
 		if err := aiNeedsGlobal(perms.Requested, cur); err != nil {
-			return false, false, err
+			return false, losesNothing, err
 		}
 		// A copy stored while this one was being fetched is the newer one:
 		// this answer may predate it, so it neither replaces nor judges it.
 		if !cur.App.FetchedAt.Equal(c.App.FetchedAt) || !reflect.DeepEqual(cur.App.Manifest, c.App.Manifest) {
-			return true, false, nil
+			return true, losesNothing, nil
 		}
-		return false, cur.App.Manifest.Asks(origin) != perms, nil
+		return false, lossFrom(cur, origin, fetched.Manifest), nil
 	}
-	changed := false
+	loss := losesNothing
 	err = s.tx.WithTx(ctx, func(ctx context.Context) error {
 		if err := s.repo.LockClient(ctx, id); err != nil {
 			return err
 		}
-		moved, diff, err := stale(ctx)
-		if err != nil || moved {
+		var moved bool
+		var err error
+		moved, loss, err = stale(ctx)
+		if err != nil || moved || loss != losesNothing {
 			return err
-		}
-		if diff {
-			changed = true
-			return nil
 		}
 		return store(ctx)
 	})
-	if err != nil || !changed {
+	if err != nil || loss == losesNothing {
 		if isNotFound(err) {
 			return false, appNotFound()
 		}
 		return false, err
 	}
-	_, err = s.invalidateApp(ctx, id, invalidation{
+	revoked, err := s.invalidateApp(ctx, id, invalidation{
 		before: func(ctx context.Context) error {
-			moved, diff, err := stale(ctx)
+			var moved bool
+			var err error
+			moved, loss, err = stale(ctx)
 			if err != nil {
 				return err
 			}
 			// Another refresher may have applied the same change and users
 			// approved it since: theirs are not to be dropped again.
-			if moved || !diff {
+			if moved || loss == losesNothing {
 				return errSkipInvalidation
 			}
 			return nil
 		},
-		after: store,
+		resourceOnly: func() bool { return loss == losesAssistants },
+		after:        store,
 	})
 	if errors.Is(err, errSkipInvalidation) {
 		return false, nil
 	}
-	return err == nil, err
+	logAssistantsLost(ctx, id, loss, revoked, err)
+	return err == nil && loss == losesAll, err
 }
 
 // RefreshDueApps refreshes the apps whose last check is older than

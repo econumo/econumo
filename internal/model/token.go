@@ -21,7 +21,8 @@ const (
 // can push transactions and do nothing else. An mcp token is issued by the
 // OAuth server for the /mcp resource only. A read token is issued by the
 // redirect consent flow; an app token to an embedded app, reaching what its
-// grant's current approval grants.
+// grant's current approval grants. An app_mcp token is for an app's own MCP
+// server and reaches nothing in Econumo.
 type TokenScope string
 
 const (
@@ -30,6 +31,7 @@ const (
 	TokenScopeMCP    TokenScope = "mcp"
 	TokenScopeRead   TokenScope = "read"
 	TokenScopeApp    TokenScope = "app"
+	TokenScopeAppMCP TokenScope = "app_mcp"
 )
 
 // ParseTokenScope fails closed: anything but the two user-selectable values is
@@ -98,6 +100,11 @@ func (t *AccessToken) IsLive(now time.Time) bool {
 	return t.ExpiresAt == nil || t.ExpiresAt.After(now)
 }
 
+// TouchInterval throttles last-used persistence of tokens and grants so
+// single-writer SQLite stays off the hot path ("last active" is accurate to
+// ±5 minutes).
+const TouchInterval = 5 * time.Minute
+
 // NeedsTouch reports whether the last-used stamp is stale enough to persist —
 // the write-throttle that keeps single-writer SQLite off the hot path.
 func (t *AccessToken) NeedsTouch(now time.Time, interval time.Duration) bool {
@@ -124,4 +131,11 @@ func (t *AccessToken) IsDead(now time.Time, retention time.Duration) bool {
 		return true
 	}
 	return false
+}
+
+// OAuthTokenInfo is a live OAuth access token, as an introspection reads it.
+type OAuthTokenInfo struct {
+	TokenID, UserID, GrantID vo.Id
+	Scope                    TokenScope
+	LastUsedAt, ExpiresAt    time.Time
 }

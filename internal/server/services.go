@@ -845,11 +845,11 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 		authSrv.SetAppOriginsChanged(originCache.Invalidate)
 		appOrigins = originCache
 	}
-	// Its own limiter: confirmations come from app servers, and must not spend
+	// Its own limiter: these calls come from app servers, and must not spend
 	// or be starved by the budget of people signing in from the same address.
-	// Keyed by address, it counts refused confirmations only.
-	appDataDeletionLimiter := ratelimit.New(ratelimit.Config{
-		Limits: map[string]int{oauthhttp.RateScopeAppDataDeletion: 60}, Window: time.Minute,
+	// Keyed by address, it counts refused calls only.
+	appServerLimiter := ratelimit.New(ratelimit.Config{
+		Limits: map[string]int{oauthhttp.RateScopeAppDataDeletion: 60, oauthhttp.RateScopeIntrospect: 60}, Window: time.Minute,
 	}, clk)
 	api := router.New(router.Deps{
 		Cfg:                cfg,
@@ -859,7 +859,7 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 		RegisterAPI:        registerAPI,
 		SupportedLanguages: i18n.Supported,
 		MCP:                mcpHandler,
-		OAuthServer:        oauthhttp.Handler(authSrv, appDataDeletionLimiter),
+		OAuthServer:        oauthhttp.Handler(authSrv, appServerLimiter),
 		SPA:                spaFS,
 		SPAVersion:         version.Version,
 		SPAVersionLabel:    cfg.Version,

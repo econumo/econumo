@@ -1,6 +1,8 @@
 // Tokens the MCP OAuth server mints. They live in access_tokens so the
 // per-request authenticator and every revocation cascade see them, but only
-// the /mcp edge admits their scope (see middleware.Auth).
+// the /mcp edge admits their scope (see middleware.Auth). Those of scope
+// app_mcp are for an app's own MCP server, which asks about them through
+// authserver.Introspect.
 package user
 
 import (
@@ -57,6 +59,30 @@ func (s *Service) OAuthTokenGrant(ctx context.Context, userID, tokenID vo.Id) (v
 		return vo.Id{}, false, nil
 	}
 	return *t.GrantID, true, nil
+}
+
+// LookupOAuthToken reads a live OAuth access token by its raw value, under
+// Authenticate's checks but writing nothing; ok is false for anything else.
+func (s *Service) LookupOAuthToken(ctx context.Context, raw string) (model.OAuthTokenInfo, bool, error) {
+	t, _, _, err := s.liveToken(ctx, raw, s.clock.Now())
+	if _, ok := errs.AsUnauthorized(err); ok {
+		return model.OAuthTokenInfo{}, false, nil
+	}
+	if err != nil {
+		return model.OAuthTokenInfo{}, false, err
+	}
+	if t.Kind != model.TokenKindOAuth || t.GrantID == nil || t.ExpiresAt == nil {
+		return model.OAuthTokenInfo{}, false, nil
+	}
+	return model.OAuthTokenInfo{TokenID: t.ID, UserID: t.UserID, GrantID: *t.GrantID, Scope: t.Scope,
+		LastUsedAt: t.LastUsedAt, ExpiresAt: *t.ExpiresAt}, true, nil
+}
+
+// TouchOAuthToken records a use of the token as Authenticate does; live is
+// false when a revocation came first.
+func (s *Service) TouchOAuthToken(ctx context.Context, info model.OAuthTokenInfo) (live bool, err error) {
+	return s.touchToken(ctx, &model.AccessToken{ID: info.TokenID, UserID: info.UserID, Kind: model.TokenKindOAuth,
+		LastUsedAt: info.LastUsedAt, ExpiresAt: &info.ExpiresAt}, s.clock.Now())
 }
 
 // IssueOAuthAccessToken mints an eco_oat_ token for the grant. The expiry is

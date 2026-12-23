@@ -10,7 +10,9 @@ i18n keys `audit.subject.*`, `audit.subjects.*`, `audit.verb.*` (guard `i18ntest
 Activity): every request made with an OAuth token that resolves to a grant (embedded apps and
 MCP clients, `source` `app`) or with a live personal token, full or ingest (`source` `token`: the token id stands in
 for client and grant, its label at request time for the name, no ceiling); never sessions, an app's
-`set-app-launcher`, `/oauth/token` or a token that does not resolve (expired, revoked).
+`set-app-launcher`, `/oauth/token`, `/oauth/introspect` or a token that does not resolve (expired,
+revoked). An assistant connected to an app's own MCP server calls the app, not Econumo, so none of
+that is here; what the app then asks Econumo for with its own grant is recorded as the app's.
 
 - The accumulator `internal/shared/activity` is installed by `middleware.Activity` outside
   Recover (a panic is one `failed` row); the auth middleware attributes the request once the

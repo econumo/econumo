@@ -25,13 +25,13 @@ vi.mock('@/lib/metrics', async (importOriginal) => ({
 }))
 
 const apps = [
-  { id: 'g1', clientName: 'Claude', redirectHost: 'claude.ai', isLoopback: false, isGlobal: false, createdAt: '2026-10-01 10:00:00', lastUsedAt: '2026-10-03 09:00:00', clientId: 'c1', isEmbeddable: false, deletesData: false },
-  { id: 'g2', clientName: 'Codex', redirectHost: '127.0.0.1', isLoopback: true, isGlobal: false, createdAt: '2026-10-02 10:00:00', lastUsedAt: '2026-10-02 10:00:00', clientId: 'c2', isEmbeddable: false, deletesData: false },
+  { id: 'g1', clientName: 'Claude', redirectHost: 'claude.ai', isLoopback: false, isGlobal: false, createdAt: '2026-10-01 10:00:00', lastUsedAt: '2026-10-03 09:00:00', clientId: 'c1', isEmbeddable: false, deletesData: false, resourceName: '' },
+  { id: 'g2', clientName: 'Codex', redirectHost: '127.0.0.1', isLoopback: true, isGlobal: false, createdAt: '2026-10-02 10:00:00', lastUsedAt: '2026-10-02 10:00:00', clientId: 'c2', isEmbeddable: false, deletesData: false, resourceName: '' },
 ]
 
 const embedded = [
-  { id: 'g3', clientName: 'Planner', redirectHost: 'planner.example.test', isLoopback: false, isGlobal: true, createdAt: '2026-10-04 10:00:00', lastUsedAt: '2026-10-05 10:00:00', clientId: 'app1', isEmbeddable: true, deletesData: false },
-  { id: 'g4', clientName: 'Planner', redirectHost: 'planner.example.test', isLoopback: false, isGlobal: true, createdAt: '2026-10-06 10:00:00', lastUsedAt: '2026-10-06 11:00:00', clientId: 'app1', isEmbeddable: true, deletesData: false },
+  { id: 'g3', clientName: 'Planner', redirectHost: 'planner.example.test', isLoopback: false, isGlobal: true, createdAt: '2026-10-04 10:00:00', lastUsedAt: '2026-10-05 10:00:00', clientId: 'app1', isEmbeddable: true, deletesData: false, resourceName: '' },
+  { id: 'g4', clientName: 'Planner', redirectHost: 'planner.example.test', isLoopback: false, isGlobal: true, createdAt: '2026-10-06 10:00:00', lastUsedAt: '2026-10-06 11:00:00', clientId: 'app1', isEmbeddable: true, deletesData: false, resourceName: '' },
 ]
 
 const plannerApp: AppDto = {
@@ -99,6 +99,22 @@ test('revoke asks for confirmation, calls the API and fires the metric', async (
 
   await waitFor(() => expect(revokeConnectedApp).toHaveBeenCalledWith('g1'))
   await waitFor(() => expect(trackEvent).toHaveBeenCalledWith(METRICS.CONNECTED_APP_REVOKE, {}))
+})
+
+test('an assistant connected to an app is a row of its own, named for that app, beside its Econumo connection', async () => {
+  vi.mocked(getConnectedApps).mockResolvedValue([apps[0], { ...apps[0], id: 'g5', resourceName: 'Checklists' }])
+  const user = userEvent.setup()
+  renderPage()
+  const forApp = await screen.findByTestId('connected-app-g5')
+  expect(forApp).toHaveTextContent('Claude')
+  expect(within(forApp).getByText('for Checklists')).toBeInTheDocument()
+  expect(within(screen.getByTestId('connected-app-g1')).queryByText(/^for /)).not.toBeInTheDocument()
+
+  await user.click(within(forApp).getByRole('button', { name: 'Revoke' }))
+  const dialog = await screen.findByRole('dialog')
+  expect(dialog).toHaveTextContent('Claude will lose access to Checklists.')
+  await user.click(within(dialog).getByRole('button', { name: 'Revoke' }))
+  await waitFor(() => expect(revokeConnectedApp).toHaveBeenCalledWith('g5'))
 })
 
 test('cancelling the confirmation revokes nothing', async () => {

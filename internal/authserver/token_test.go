@@ -1,10 +1,13 @@
 package authserver
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -782,4 +785,520 @@ func TestRefresh_RefusesReplacedApproval(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestSameResource(t *testing.T) {
+	s, _, _, _ := newTestServiceDB(t)
+	const own = testURL + "/mcp"
+	for _, tc := range []struct {
+		stored, presented string
+		want              bool
+	}{
+		{"", "", true},
+		{"", own, true},
+		{"", own + "/", true},
+		{"", checklistsAddress, false},
+		{own, "", true},
+		{own, own, true},
+		{own, own + "/", true},
+		{own, checklistsAddress, false},
+		{checklistsAddress, "", true},
+		{checklistsAddress, checklistsAddress, true},
+		{checklistsAddress, checklistsAddress + "/", false},
+		{checklistsAddress, "https://Checklists.example/mcp", false},
+		{checklistsAddress, own, false},
+		{checklistsAddress, notesOrigin + "/mcp", false},
+	} {
+		if got := s.sameResource(tc.stored, tc.presented); got != tc.want {
+			t.Errorf("sameResource(%q, %q) = %v, want %v", tc.stored, tc.presented, got, tc.want)
+		}
+	}
+}
+
+// code is an approved code of client for resource, "" for Econumo itself.
+func (f mcpFixture) code(t *testing.T, client, resource string) string {
+	t.Helper()
+	req := authReq(client)
+	if resource != "" {
+		req.Resource = resource
+		res, err := f.s.DescribeAuthorization(ctx, f.user, req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.AppApproval = res.AppApproval
+	}
+	res, err := f.s.ApproveAuthorization(ctx, f.user, session, true, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return mustCode(t, res.RedirectURL)
+}
+
+func (f mcpFixture) exchange(client, code, resource string) (model.TokenResponse, error) {
+	return f.s.Token(ctx, model.TokenRequest{GrantType: "authorization_code", ClientID: client, Code: code,
+		RedirectURI: claudeCallback, CodeVerifier: verifier, Resource: resource})
+}
+
+func (f mcpFixture) refresh(client, token, resource string) (model.TokenResponse, error) {
+	return f.s.Token(ctx, model.TokenRequest{GrantType: "refresh_token", ClientID: client, RefreshToken: token, Resource: resource})
+}
+
+// connectTo takes a new connection of client to resource and returns its
+// tokens and its grant.
+func (f mcpFixture) connectTo(t *testing.T, client, resource string) (model.TokenResponse, *model.OAuthGrant) {
+	t.Helper()
+	tr, err := f.exchange(client, f.code(t, client, resource), resource)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, err := f.s.repo.GetGrantByRefreshHash(ctx, hashSecret(tr.RefreshToken))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tr, g
+}
+
+func (f mcpFixture) grantIDs(t *testing.T) []vo.Id {
+	t.Helper()
+	all, err := f.s.repo.ListUnrevokedGrants(ctx, f.user)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []vo.Id
+	for _, g := range all {
+		ids = append(ids, g.Grant.ID)
+	}
+	return ids
+}
+
+func wantGrants(t *testing.T, f mcpFixture, want ...*model.OAuthGrant) {
+	t.Helper()
+	got := f.grantIDs(t)
+	if len(got) != len(want) {
+		t.Fatalf("%d grants, want %d", len(got), len(want))
+	}
+	for _, g := range want {
+		if !slices.ContainsFunc(got, g.ID.Equal) {
+			t.Fatalf("the grant for %q is gone", g.Resource)
+		}
+	}
+}
+
+// migratedGrant stores a grant as the migration left the ones issued before
+// apps had addresses of their own.
+func (f mcpFixture) migratedGrant(t *testing.T, client string) (string, *model.OAuthGrant) {
+	t.Helper()
+	raw, hash, err := newSecret()
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := f.s.clock.Now()
+	g := &model.OAuthGrant{ID: vo.NewId(), UserID: f.user, ClientID: vo.MustParseId(client), RefreshTokenHash: hash,
+		Scope: model.TokenScopeMCP, CreatedAt: now, LastUsedAt: now, ExpiresAt: now.Add(GrantIdleTTL)}
+	if err := f.s.repo.InsertGrant(ctx, g); err != nil {
+		t.Fatal(err)
+	}
+	return raw, g
+}
+
+// addNotes registers a second official app with an MCP server and has the
+// user approve and open it.
+func (f mcpFixture) addNotes(t *testing.T) (address string) {
+	t.Helper()
+	m := notesManifest("Notes", false, false)
+	m.MCP = "/mcp"
+	f.f.serve(notesOrigin, m, nil)
+	c, _, err := f.s.RegisterEmbeddableApp(ctx, "Notes", notesOrigin, nil, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := approveApp(t, f.s, f.user, session, model.ApproveAppRequest{ID: c.ID.String(), Origin: notesOrigin, Permissions: []string{"read"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.s.repo.SetConnectedOrigin(ctx, f.user, c.ID, notesOrigin); err != nil {
+		t.Fatal(err)
+	}
+	return notesOrigin + "/mcp"
+}
+
+func TestToken_ForApp(t *testing.T) {
+	for name, resource := range map[string]string{"with resource": checklistsAddress, "without resource": ""} {
+		t.Run(name, func(t *testing.T) {
+			f := newMCPFixture(t)
+			tr, err := f.exchange(f.assistant, f.code(t, f.assistant, checklistsAddress), resource)
+			if err != nil || tr.Scope != "app_mcp" || f.creds.scopes[tr.AccessToken] != model.TokenScopeAppMCP {
+				t.Fatalf("exchange = %+v %v, token scope %q", tr, err, f.creds.scopes[tr.AccessToken])
+			}
+			g, err := f.s.repo.GetGrantByRefreshHash(ctx, hashSecret(tr.RefreshToken))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if g.Scope != model.TokenScopeAppMCP || g.Resource != checklistsAddress || g.ClientID.String() != f.assistant || g.ApprovalID != nil ||
+				g.ResourceClientID == nil || !g.ResourceClientID.Equal(f.app) ||
+				g.ResourceApprovalID == nil || g.ResourceApprovalID.String() != f.approval(t) {
+				t.Fatalf("grant = %+v", g)
+			}
+			tr, err = f.refresh(f.assistant, tr.RefreshToken, resource)
+			if err != nil || tr.Scope != "app_mcp" || f.creds.scopes[tr.AccessToken] != model.TokenScopeAppMCP {
+				t.Fatalf("refresh = %+v %v, token scope %q", tr, err, f.creds.scopes[tr.AccessToken])
+			}
+		})
+	}
+}
+
+// A grant for Econumo itself names no resource, whatever its code held, so it
+// is one kind with the grants stored before there was a resource.
+func TestExchange_OnlyAppMCPGrantsHoldAResource(t *testing.T) {
+	f := newMCPFixture(t)
+	read := authReq(f.assistant)
+	read.Scope = "read"
+	res, err := f.s.ApproveAuthorization(ctx, f.user, session, true, read)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.exchange(f.assistant, mustCode(t, res.RedirectURL), testURL+"/mcp"); err != nil {
+		t.Fatal(err)
+	}
+	f.connectTo(t, register(t, f.s, "Codex", claudeCallback).ClientID, "")
+	f.connect(t, f.approvedNotes(t), notesOrigin)
+	all, err := f.s.repo.ListUnrevokedGrants(ctx, f.user)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var scopes []string
+	for _, g := range all {
+		scopes = append(scopes, string(g.Grant.Scope))
+		if g.Grant.Resource != "" || g.Grant.ResourceClientID != nil || g.Grant.ResourceApprovalID != nil {
+			t.Errorf("%s grant = %+v", g.Grant.Scope, g.Grant)
+		}
+	}
+	if slices.Sort(scopes); !slices.Equal(scopes, []string{"app", "mcp", "read"}) {
+		t.Fatalf("scopes = %v", scopes)
+	}
+}
+
+func TestToken_WrongResource(t *testing.T) {
+	for name, tc := range map[string]struct{ resource, presented string }{
+		"app, Econumo's own":       {checklistsAddress, testURL + "/mcp"},
+		"app, another app's":       {checklistsAddress, notesOrigin + "/mcp"},
+		"app, with trailing slash": {checklistsAddress, checklistsAddress + "/"},
+		"Econumo's own, an app's":  {"", checklistsAddress},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newMCPFixture(t)
+			f.addNotes(t)
+			code := f.code(t, f.assistant, tc.resource)
+			_, err := f.exchange(f.assistant, code, tc.presented)
+			wantOAuth(t, err, "invalid_target")
+			_, err = f.exchange(f.assistant, code, tc.resource)
+			wantOAuth(t, err, "invalid_grant") // burnt
+			if f.creds.issued != 0 {
+				t.Fatal("a token was issued")
+			}
+
+			tr, g := f.connectTo(t, f.assistant, tc.resource)
+			_, err = f.refresh(f.assistant, tr.RefreshToken, tc.presented)
+			wantOAuth(t, err, "invalid_target")
+			wantGrants(t, f, g)
+			if _, err := f.refresh(f.assistant, tr.RefreshToken, tc.resource); err != nil {
+				t.Fatalf("the refusal must leave the refresh token usable: %v", err)
+			}
+		})
+	}
+	t.Run("an unknown refresh token", func(t *testing.T) {
+		f := newMCPFixture(t)
+		_, err := f.refresh(f.assistant, "never-issued", notesOrigin+"/mcp")
+		wantOAuth(t, err, "invalid_grant")
+	})
+}
+
+// Clients connected before the upgrade send any of these.
+func TestRefresh_MigratedGrant(t *testing.T) {
+	f := newMCPFixture(t)
+	token, _ := f.migratedGrant(t, f.assistant)
+	for _, resource := range []string{testURL + "/mcp", testURL + "/mcp/", ""} {
+		tr, err := f.refresh(f.assistant, token, resource)
+		if err != nil || tr.Scope != "mcp" {
+			t.Fatalf("resource %q: %+v %v", resource, tr, err)
+		}
+		token = tr.RefreshToken
+	}
+	_, err := f.refresh(f.assistant, token, checklistsAddress)
+	wantOAuth(t, err, "invalid_target")
+}
+
+// appNotUsable are the ways an approved connection to the app stops being
+// usable while its grant and tokens stay as they are.
+func appNotUsable() map[string]func(t *testing.T, ctx context.Context, f mcpFixture) error {
+	manifest := func(change func(m *model.AppManifest)) func(t *testing.T, ctx context.Context, f mcpFixture) error {
+		return func(t *testing.T, ctx context.Context, f mcpFixture) error {
+			f.setManifest(t, ctx, change)
+			return nil
+		}
+	}
+	return map[string]func(t *testing.T, ctx context.Context, f mcpFixture) error{
+		"uninstalled": func(_ *testing.T, ctx context.Context, f mcpFixture) error {
+			return f.s.repo.SetInstallUninstalled(ctx, f.user, f.app, f.s.clock.Now())
+		},
+		"approval replaced": func(_ *testing.T, ctx context.Context, f mcpFixture) error {
+			asks := checklistsClient().App.Manifest.Asks(checklistsOrigin)
+			return f.s.repo.UpsertApprovedInstall(ctx, newApproval(f.user, f.app, asks, "read", f.s.clock.Now()))
+		},
+		"consent required": func(_ *testing.T, ctx context.Context, f mcpFixture) error {
+			_, err := f.s.repo.RequireUserConsent(ctx, f.user, f.s.clock.Now())
+			return err
+		},
+		"not opened at its origin": func(_ *testing.T, ctx context.Context, f mcpFixture) error {
+			return f.s.repo.SetConnectedOrigin(ctx, f.user, f.app, notesOrigin)
+		},
+		"data deletion open": func(_ *testing.T, ctx context.Context, f mcpFixture) error {
+			now := f.s.clock.Now()
+			return f.s.repo.InsertDataDeletion(ctx, model.AppDataDeletion{ID: vo.NewId(), ClientID: f.app, UserID: f.user, Issuer: testURL,
+				Origin: checklistsOrigin, URL: checklistsOrigin + deletePath, Reason: model.AppDataDeletionUninstalled,
+				NextAttemptAt: now, ClaimedUntil: now, CreatedAt: now})
+		},
+		"address changed":  manifest(func(m *model.AppManifest) { m.MCP = "/other" }),
+		"address removed":  manifest(func(m *model.AppManifest) { m.MCP = "" }),
+		"another server's": manifest(func(m *model.AppManifest) { m.Issuers = []string{otherServer} }),
+		"apps off": func(_ *testing.T, _ context.Context, f mcpFixture) error {
+			f.s.SetAppsEnabled(false)
+			return nil
+		},
+		"two apps at the address": func(_ *testing.T, ctx context.Context, f mcpFixture) error {
+			c, err := f.s.repo.GetClient(ctx, f.app)
+			if err != nil {
+				return err
+			}
+			c.ID = vo.NewId()
+			if err := f.s.repo.InsertClient(ctx, c); err != nil {
+				return err
+			}
+			_, err = f.s.repo.SetClientApp(ctx, c.ID, *c.App, nil, true)
+			return err
+		},
+		"the assistant is an app now": func(_ *testing.T, ctx context.Context, f mcpFixture) error {
+			app := model.OAuthClientApp{Origin: notesOrigin, Manifest: notesManifest("Notes", false, false)}
+			_, err := f.s.repo.SetClientApp(ctx, vo.MustParseId(f.assistant), app, nil, true)
+			return err
+		},
+		"app deleted": func(_ *testing.T, ctx context.Context, f mcpFixture) error {
+			_, err := f.s.repo.DeleteClient(ctx, f.app)
+			return err
+		},
+		"assistant deleted": func(_ *testing.T, ctx context.Context, f mcpFixture) error {
+			_, err := f.s.repo.DeleteClient(ctx, vo.MustParseId(f.assistant))
+			return err
+		},
+	}
+}
+
+// The app must be the one the user approved and usable, at the exchange and at
+// every refresh. Each change lands just before the user lock and is undone
+// with the refused transaction: the code or refresh token then works, so a
+// passing condition costs the user nothing.
+func TestToken_AppNotUsable(t *testing.T) {
+	for name, change := range appNotUsable() {
+		t.Run(name, func(t *testing.T) {
+			f := newMCPFixture(t)
+			refused := func(call func() (model.TokenResponse, error)) model.TokenResponse {
+				t.Helper()
+				issued := f.creds.issued
+				f.creds.onLock = func(ctx context.Context) {
+					if err := change(t, ctx, f); err != nil {
+						t.Error(err)
+					}
+				}
+				_, err := call()
+				wantOAuth(t, err, "invalid_grant")
+				if f.creds.issued != issued || len(f.creds.revoked) != 0 {
+					t.Fatalf("issued %d tokens, revoked those of %v", f.creds.issued-issued, f.creds.revoked)
+				}
+				f.creds.onLock = nil
+				f.s.SetAppsEnabled(true)
+				tr, err := call()
+				if err != nil {
+					t.Fatalf("once the app is usable again: %v", err)
+				}
+				return tr
+			}
+			code := f.code(t, f.assistant, checklistsAddress)
+			tr := refused(func() (model.TokenResponse, error) { return f.exchange(f.assistant, code, checklistsAddress) })
+			refused(func() (model.TokenResponse, error) {
+				return f.refresh(f.assistant, tr.RefreshToken, checklistsAddress)
+			})
+		})
+	}
+}
+
+// One registration serves several servers: a new connection replaces only the
+// one to the same server.
+func TestExchange_ReplacesPerResource(t *testing.T) {
+	f := newMCPFixture(t)
+	notes := f.addNotes(t)
+	_, migrated := f.migratedGrant(t, f.assistant)
+	_, app := f.connectTo(t, f.assistant, checklistsAddress)
+	_, other := f.connectTo(t, f.assistant, notes)
+	wantGrants(t, f, migrated, app, other)
+
+	_, app2 := f.connectTo(t, f.assistant, checklistsAddress)
+	wantGrants(t, f, migrated, app2, other)
+	_, own := f.connectTo(t, f.assistant, "")
+	wantGrants(t, f, own, app2, other)
+	_, own2 := f.connectTo(t, f.assistant, testURL+"/mcp")
+	wantGrants(t, f, own2, app2, other)
+	if want := []vo.Id{app.ID, migrated.ID, own.ID}; !slices.EqualFunc(f.creds.revoked, want, vo.Id.Equal) {
+		t.Fatalf("tokens revoked of %v, want %v", f.creds.revoked, want)
+	}
+}
+
+func TestExchange_CapPerResource(t *testing.T) {
+	f := newMCPFixture(t)
+	clock := f.s.clock.(*fixedClock)
+	global := insertGlobalClient(t, f.s, clock.Now(), claudeCallback).String()
+	_, migrated := f.migratedGrant(t, global)
+	clock.Advance(time.Minute)
+	_, app := f.connectTo(t, global, checklistsAddress)
+	for range MaxGlobalGrantsPerUser - 1 {
+		clock.Advance(time.Second)
+		f.connectTo(t, global, "")
+		f.connectTo(t, global, checklistsAddress)
+	}
+	if n := len(f.grantIDs(t)); n != 2*MaxGlobalGrantsPerUser || len(f.creds.revoked) != 0 {
+		t.Fatalf("%d grants, tokens revoked of %v", n, f.creds.revoked)
+	}
+	// The app's oldest grant is newer than Econumo's, so a shared count would
+	// retire the wrong one.
+	f.connectTo(t, global, checklistsAddress)
+	f.connectTo(t, global, "")
+	if want := []vo.Id{app.ID, migrated.ID}; !slices.EqualFunc(f.creds.revoked, want, vo.Id.Equal) {
+		t.Fatalf("tokens revoked of %v, want %v", f.creds.revoked, want)
+	}
+	if n := len(f.grantIDs(t)); n != 2*MaxGlobalGrantsPerUser {
+		t.Fatalf("%d grants", n)
+	}
+}
+
+// A spent token of an app grant is a replay like any other; one sent for
+// another server is refused for that before it counts as one.
+func TestRefresh_SpentTokenPerResource(t *testing.T) {
+	for name, tc := range map[string]struct{ resource, other string }{
+		"app":           {checklistsAddress, testURL + "/mcp"},
+		"Econumo's own": {"", checklistsAddress},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newMCPFixture(t)
+			first, g := f.connectTo(t, f.assistant, tc.resource)
+			second, err := f.refresh(f.assistant, first.RefreshToken, tc.resource)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = f.refresh(f.assistant, first.RefreshToken, tc.resource)
+			wantOAuth(t, err, "invalid_grant")
+			wantGrants(t, f, g) // inside the grace window
+
+			f.s.clock.(*fixedClock).Advance(RefreshGrace + time.Second)
+			_, err = f.refresh(f.assistant, first.RefreshToken, tc.other)
+			wantOAuth(t, err, "invalid_target")
+			wantGrants(t, f, g)
+			_, err = f.refresh(f.assistant, first.RefreshToken, tc.resource)
+			wantOAuth(t, err, "invalid_grant")
+			wantGrants(t, f)
+			_, err = f.refresh(f.assistant, second.RefreshToken, tc.resource)
+			wantOAuth(t, err, "invalid_grant")
+		})
+	}
+}
+
+// While the app is unavailable its grants are kept as they are, so a replay is
+// refused but revokes nothing, as for the app's own grants.
+func TestRefresh_SpentTokenWhileAppUnavailable(t *testing.T) {
+	for name, set := range map[string]func(t *testing.T, f mcpFixture, available bool){
+		"apps off": func(_ *testing.T, f mcpFixture, available bool) { f.s.SetAppsEnabled(available) },
+		"another server's": func(t *testing.T, f mcpFixture, available bool) {
+			f.setManifest(t, ctx, func(m *model.AppManifest) {
+				m.Issuers = nil
+				if !available {
+					m.Issuers = []string{otherServer}
+				}
+			})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newMCPFixture(t)
+			first, g := f.connectTo(t, f.assistant, checklistsAddress)
+			if _, err := f.refresh(f.assistant, first.RefreshToken, ""); err != nil {
+				t.Fatal(err)
+			}
+			f.s.clock.(*fixedClock).Advance(RefreshGrace + time.Second)
+			set(t, f, false)
+			_, err := f.refresh(f.assistant, first.RefreshToken, "")
+			wantOAuth(t, err, "invalid_grant")
+			wantGrants(t, f, g)
+			set(t, f, true)
+			_, err = f.refresh(f.assistant, first.RefreshToken, "")
+			wantOAuth(t, err, "invalid_grant")
+			wantGrants(t, f)
+		})
+	}
+}
+
+// An unreadable app is unavailable like any other: a replay is refused, revokes
+// nothing and leaves a warning for the operator.
+func TestRefresh_SpentTokenWhileAppUnreadable(t *testing.T) {
+	f := newMCPFixture(t)
+	first, g := f.connectTo(t, f.assistant, checklistsAddress)
+	if _, err := f.refresh(f.assistant, first.RefreshToken, ""); err != nil {
+		t.Fatal(err)
+	}
+	f.s.clock.(*fixedClock).Advance(RefreshGrace + time.Second)
+	f.db.Exec(t, f.db.Rebind(`UPDATE oauth_apps SET manifest = '{not json' WHERE client_id = ?`), f.app.String())
+	var log bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	_, err := f.refresh(f.assistant, first.RefreshToken, "")
+	wantOAuth(t, err, "invalid_grant")
+	wantGrants(t, f, g)
+	if out := log.String(); !strings.Contains(out, "level=WARN") || !strings.Contains(out, g.ID.String()) {
+		t.Fatalf("log = %q", out)
+	}
+}
+
+func TestToken_ForAppLocks(t *testing.T) {
+	f := newMCPFixture(t)
+	code := f.code(t, f.assistant, checklistsAddress)
+	want := []string{"share " + f.assistant, "share " + f.app.String()}
+	slices.Sort(want)
+	want = append([]string{"user"}, want...)
+	var locks []string
+	f.s.repo = lockSpyRepo{Repository: f.s.repo, locks: &locks}
+	f.creds.onLock = func(context.Context) { locks = append(locks, "user") }
+	tr, err := f.exchange(f.assistant, code, checklistsAddress)
+	if err != nil || !slices.Equal(locks, want) {
+		t.Fatalf("exchange: %v %v, want %v", locks, err, want)
+	}
+	locks = nil
+	if _, err := f.refresh(f.assistant, tr.RefreshToken, checklistsAddress); err != nil || !slices.Equal(locks, want) {
+		t.Fatalf("refresh: %v %v, want %v", locks, err, want)
+	}
+}
+
+// connected_origin says that the app itself signed the user in.
+func TestExchange_ForAppLeavesConnectedOrigin(t *testing.T) {
+	f := newMCPFixture(t)
+	code := f.code(t, f.assistant, checklistsAddress)
+	f.s.repo = noConnectRepo{Repository: f.s.repo, t: t}
+	if _, err := f.exchange(f.assistant, code, checklistsAddress); err != nil {
+		t.Fatal(err)
+	}
+}
+
+type noConnectRepo struct {
+	Repository
+	t *testing.T
+}
+
+func (r noConnectRepo) SetConnectedOrigin(context.Context, vo.Id, vo.Id, string) error {
+	r.t.Error("connected_origin written")
+	return nil
 }

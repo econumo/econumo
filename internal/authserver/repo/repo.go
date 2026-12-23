@@ -34,6 +34,7 @@ type (
 	insertCodeParams       = sqlitegen.InsertOAuthCodeParams
 	insertGrantParams      = sqlitegen.InsertOAuthGrantParams
 	rotateGrantParams      = sqlitegen.RotateOAuthGrantParams
+	touchGrantParams       = sqlitegen.TouchOAuthGrantParams
 	revokeGrantParams      = sqlitegen.RevokeOAuthGrantParams
 	revokeUserGrantsParams = sqlitegen.RevokeUserOAuthGrantsParams
 	revokeOtherGrantsParam = sqlitegen.RevokeOtherOAuthGrantsParams
@@ -43,7 +44,9 @@ type (
 	updateGlobalParams     = sqlitegen.UpdateGlobalOAuthClientParams
 	setClientSecretParams  = sqlitegen.SetOAuthClientSecretParams
 	revokeClientParams     = sqlitegen.RevokeClientOAuthGrantsParams
+	revokeResourceParams   = sqlitegen.RevokeResourceOAuthGrantsParams
 	deleteUserCodesParams  = sqlitegen.DeleteClientUserOAuthCodesParams
+	deleteResCodesParams   = sqlitegen.DeleteResourceUserOAuthCodesParams
 	setAppOriginParams     = sqlitegen.SetOAuthClientAppOriginParams
 	upsertAppParams        = sqlitegen.UpsertOAuthAppParams
 	upsertAppKeepParams    = sqlitegen.UpsertOAuthAppKeepLogoParams
@@ -52,6 +55,7 @@ type (
 	visibleAppsParams      = sqlitegen.ListVisibleOAuthAppsParams
 	visibleAppParams       = sqlitegen.GetVisibleOAuthAppParams
 	findAppByOriginParams  = sqlitegen.FindUserOAuthAppByOriginParams
+	findAppsByOriginParams = sqlitegen.FindOAuthAppsByOriginParams
 	installKeyParams       = sqlitegen.GetOAuthAppInstallParams
 	upsertApprovedParams   = sqlitegen.UpsertApprovedOAuthAppInstallParams
 	setUninstalledParams   = sqlitegen.SetOAuthAppInstallUninstalledParams
@@ -105,6 +109,7 @@ type querier interface {
 	ListVisibleOAuthApps(ctx context.Context, db backend.DBTX, p visibleAppsParams) ([]visibleAppRow, error)
 	GetVisibleOAuthApp(ctx context.Context, db backend.DBTX, p visibleAppParams) (visibleAppRow, error)
 	FindUserOAuthAppByOrigin(ctx context.Context, db backend.DBTX, p findAppByOriginParams) (clientRow, error)
+	FindOAuthAppsByOrigin(ctx context.Context, db backend.DBTX, p findAppsByOriginParams) ([]clientRow, error)
 	GetOAuthGrantApp(ctx context.Context, db backend.DBTX, grantID string) (grantAppRow, error)
 
 	GetOAuthAppInstall(ctx context.Context, db backend.DBTX, p installKeyParams) (installRow, error)
@@ -141,6 +146,8 @@ type querier interface {
 	PurgeExpiredOAuthCodes(ctx context.Context, db backend.DBTX, p purgeCodesParams) (int64, error)
 	DeleteClientOAuthCodes(ctx context.Context, db backend.DBTX, clientID string) (int64, error)
 	DeleteClientUserOAuthCodes(ctx context.Context, db backend.DBTX, p deleteUserCodesParams) (int64, error)
+	DeleteResourceOAuthCodes(ctx context.Context, db backend.DBTX, resourceClientID *string) (int64, error)
+	DeleteResourceUserOAuthCodes(ctx context.Context, db backend.DBTX, p deleteResCodesParams) (int64, error)
 	DeleteUserOAuthCodes(ctx context.Context, db backend.DBTX, userID string) (int64, error)
 
 	InsertOAuthGrant(ctx context.Context, db backend.DBTX, p insertGrantParams) error
@@ -149,6 +156,7 @@ type querier interface {
 	GetOAuthGrantBySpentRefreshHash(ctx context.Context, db backend.DBTX, hash string) (grantRow, error)
 	InsertOAuthSpentRefreshHash(ctx context.Context, db backend.DBTX, p insertSpentParams) error
 	RotateOAuthGrant(ctx context.Context, db backend.DBTX, p rotateGrantParams) (int64, error)
+	TouchOAuthGrant(ctx context.Context, db backend.DBTX, p touchGrantParams) (int64, error)
 	RevokeOAuthGrant(ctx context.Context, db backend.DBTX, p revokeGrantParams) (int64, error)
 	RevokeUserOAuthGrants(ctx context.Context, db backend.DBTX, p revokeUserGrantsParams) (int64, error)
 	RevokeOtherOAuthGrants(ctx context.Context, db backend.DBTX, p revokeOtherGrantsParam) ([]string, error)
@@ -158,6 +166,7 @@ type querier interface {
 	ListOAuthClientGrants(ctx context.Context, db backend.DBTX, clientID string) ([]grantRow, error)
 	ListAllUnrevokedOAuthGrants(ctx context.Context, db backend.DBTX) ([]grantRow, error)
 	RevokeClientOAuthGrants(ctx context.Context, db backend.DBTX, p revokeClientParams) ([]string, error)
+	RevokeResourceOAuthGrants(ctx context.Context, db backend.DBTX, p revokeResourceParams) ([]string, error)
 }
 
 type Repo struct {
@@ -281,6 +290,7 @@ func (r *Repo) InsertCode(ctx context.Context, c *model.OAuthAuthorizationCode) 
 		RedirectUri: c.RedirectURI, CodeChallenge: c.CodeChallenge, Resource: c.Resource,
 		CredentialsGeneration: c.CredentialsGeneration, CreatedAt: c.CreatedAt, ExpiresAt: c.ExpiresAt,
 		Scope: string(c.Scope), ApprovalID: idPtrString(c.ApprovalID),
+		ResourceClientID: idPtrString(c.ResourceClientID), ResourceApprovalID: idPtrString(c.ResourceApprovalID),
 	})
 }
 
@@ -311,10 +321,19 @@ func codeFromRow(row codeRow, err error) (*model.OAuthAuthorizationCode, error) 
 	if err != nil {
 		return nil, err
 	}
+	resourceClientID, err := parseIDPtr(row.ResourceClientID)
+	if err != nil {
+		return nil, err
+	}
+	resourceApprovalID, err := parseIDPtr(row.ResourceApprovalID)
+	if err != nil {
+		return nil, err
+	}
 	return &model.OAuthAuthorizationCode{
 		CodeHash: row.CodeHash, ClientID: clientID, UserID: userID, RedirectURI: row.RedirectUri,
 		CodeChallenge: row.CodeChallenge, Resource: row.Resource, CredentialsGeneration: row.CredentialsGeneration,
 		CreatedAt: row.CreatedAt, ExpiresAt: row.ExpiresAt, Scope: model.TokenScope(row.Scope), ApprovalID: approvalID,
+		ResourceClientID: resourceClientID, ResourceApprovalID: resourceApprovalID,
 	}, nil
 }
 
@@ -333,12 +352,21 @@ func (r *Repo) DeleteClientCodes(ctx context.Context, clientID vo.Id, userID *vo
 	return r.q.DeleteClientUserOAuthCodes(ctx, r.db(ctx), deleteUserCodesParams{ClientID: clientID.String(), UserID: userID.String()})
 }
 
+func (r *Repo) DeleteResourceCodes(ctx context.Context, resourceClientID vo.Id, userID *vo.Id) (int64, error) {
+	client := resourceClientID.String()
+	if userID == nil {
+		return r.q.DeleteResourceOAuthCodes(ctx, r.db(ctx), &client)
+	}
+	return r.q.DeleteResourceUserOAuthCodes(ctx, r.db(ctx), deleteResCodesParams{ResourceClientID: &client, UserID: userID.String()})
+}
+
 func (r *Repo) InsertGrant(ctx context.Context, g *model.OAuthGrant) error {
 	return r.q.InsertOAuthGrant(ctx, r.db(ctx), insertGrantParams{
 		ID: g.ID.String(), UserID: g.UserID.String(), ClientID: g.ClientID.String(),
 		RefreshTokenHash: g.RefreshTokenHash, PrevRefreshTokenHash: g.PrevRefreshTokenHash, RotatedAt: g.RotatedAt,
 		CreatedAt: g.CreatedAt, LastUsedAt: g.LastUsedAt, ExpiresAt: g.ExpiresAt, RevokedAt: g.RevokedAt,
-		Scope: string(g.Scope), ApprovalID: idPtrString(g.ApprovalID),
+		Scope: string(g.Scope), ApprovalID: idPtrString(g.ApprovalID), Resource: g.Resource,
+		ResourceClientID: idPtrString(g.ResourceClientID), ResourceApprovalID: idPtrString(g.ResourceApprovalID),
 	})
 }
 
@@ -368,6 +396,10 @@ func (r *Repo) RotateGrant(ctx context.Context, id vo.Id, oldHash, newHash strin
 	})
 }
 
+func (r *Repo) TouchGrant(ctx context.Context, id vo.Id, now time.Time) (int64, error) {
+	return r.q.TouchOAuthGrant(ctx, r.db(ctx), touchGrantParams{LastUsedAt: now, ID: id.String()})
+}
+
 func (r *Repo) RevokeGrant(ctx context.Context, id vo.Id, now time.Time) (int64, error) {
 	return r.q.RevokeOAuthGrant(ctx, r.db(ctx), revokeGrantParams{RevokedAt: &now, ID: id.String()})
 }
@@ -376,9 +408,9 @@ func (r *Repo) RevokeUserGrants(ctx context.Context, userID vo.Id, now time.Time
 	return r.q.RevokeUserOAuthGrants(ctx, r.db(ctx), revokeUserGrantsParams{RevokedAt: &now, UserID: userID.String()})
 }
 
-func (r *Repo) RevokeOtherGrants(ctx context.Context, userID, clientID, keepID vo.Id, now time.Time) ([]vo.Id, error) {
+func (r *Repo) RevokeOtherGrants(ctx context.Context, userID, clientID, keepID vo.Id, resource string, now time.Time) ([]vo.Id, error) {
 	rows, err := r.q.RevokeOtherOAuthGrants(ctx, r.db(ctx), revokeOtherGrantsParam{
-		RevokedAt: &now, UserID: userID.String(), ClientID: clientID.String(), ID: keepID.String(),
+		RevokedAt: &now, UserID: userID.String(), ClientID: clientID.String(), ID: keepID.String(), Resource: resource,
 	})
 	if err != nil {
 		return nil, err
@@ -405,7 +437,8 @@ func (r *Repo) ListUnrevokedGrants(ctx context.Context, userID vo.Id) ([]model.C
 			ID: row.ID, UserID: row.UserID, ClientID: row.ClientID, RefreshTokenHash: row.RefreshTokenHash,
 			PrevRefreshTokenHash: row.PrevRefreshTokenHash, RotatedAt: row.RotatedAt, CreatedAt: row.CreatedAt,
 			LastUsedAt: row.LastUsedAt, ExpiresAt: row.ExpiresAt, RevokedAt: row.RevokedAt, Scope: row.Scope,
-			ApprovalID: row.ApprovalID,
+			ApprovalID: row.ApprovalID, Resource: row.Resource, ResourceClientID: row.ResourceClientID,
+			ResourceApprovalID: row.ResourceApprovalID,
 		})
 		if err != nil {
 			return nil, err
@@ -414,8 +447,12 @@ func (r *Repo) ListUnrevokedGrants(ctx context.Context, userID vo.Id) ([]model.C
 		if err != nil {
 			return nil, err
 		}
+		resourceName := ""
+		if row.ResourceName != nil {
+			resourceName = *row.ResourceName
+		}
 		out = append(out, model.ConnectedGrant{Grant: *g, ClientName: row.Name, RedirectURIs: uris, ClientIsGlobal: row.IsGlobal,
-			ClientIsEmbeddable: row.AppOrigin != nil,
+			ClientIsEmbeddable: row.AppOrigin != nil, ResourceName: resourceName,
 		})
 	}
 	return out, nil
@@ -439,6 +476,15 @@ func (r *Repo) ListAllUnrevokedGrants(ctx context.Context) ([]model.OAuthGrant, 
 
 func (r *Repo) RevokeClientGrants(ctx context.Context, clientID vo.Id, now time.Time) ([]vo.Id, error) {
 	rows, err := r.q.RevokeClientOAuthGrants(ctx, r.db(ctx), revokeClientParams{RevokedAt: &now, ClientID: clientID.String()})
+	if err != nil {
+		return nil, err
+	}
+	return parseIDs(rows)
+}
+
+func (r *Repo) RevokeResourceGrants(ctx context.Context, resourceClientID vo.Id, now time.Time) ([]vo.Id, error) {
+	client := resourceClientID.String()
+	rows, err := r.q.RevokeResourceOAuthGrants(ctx, r.db(ctx), revokeResourceParams{RevokedAt: &now, ResourceClientID: &client})
 	if err != nil {
 		return nil, err
 	}
@@ -617,11 +663,20 @@ func hydrateGrant(row grantRow) (*model.OAuthGrant, error) {
 	if err != nil {
 		return nil, err
 	}
+	resourceClientID, err := parseIDPtr(row.ResourceClientID)
+	if err != nil {
+		return nil, err
+	}
+	resourceApprovalID, err := parseIDPtr(row.ResourceApprovalID)
+	if err != nil {
+		return nil, err
+	}
 	return &model.OAuthGrant{
 		ID: id, UserID: userID, ClientID: clientID,
 		RefreshTokenHash: row.RefreshTokenHash, PrevRefreshTokenHash: row.PrevRefreshTokenHash, RotatedAt: row.RotatedAt,
 		CreatedAt: row.CreatedAt, LastUsedAt: row.LastUsedAt, ExpiresAt: row.ExpiresAt, RevokedAt: row.RevokedAt,
-		Scope: model.TokenScope(row.Scope), ApprovalID: approvalID,
+		Scope: model.TokenScope(row.Scope), ApprovalID: approvalID, Resource: row.Resource,
+		ResourceClientID: resourceClientID, ResourceApprovalID: resourceApprovalID,
 	}, nil
 }
 
@@ -833,6 +888,15 @@ func (r *Repo) FindUserAppByOrigin(ctx context.Context, userID vo.Id, origin str
 		return nil, err
 	}
 	return hydrateClient(row)
+}
+
+func (r *Repo) FindAppsByOrigin(ctx context.Context, userID vo.Id, origin string) ([]model.OAuthClient, error) {
+	uid := userID.String()
+	rows, err := r.q.FindOAuthAppsByOrigin(ctx, r.db(ctx), findAppsByOriginParams{AppOrigin: &origin, OwnerUserID: &uid})
+	if err != nil {
+		return nil, err
+	}
+	return hydrateClients(rows)
 }
 
 func (r *Repo) GetGrantApp(ctx context.Context, grantID vo.Id, now time.Time) (model.GrantApp, error) {

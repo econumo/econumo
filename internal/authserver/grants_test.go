@@ -138,3 +138,75 @@ func TestRevokeConnectedApp_AnswersAppAndApproval(t *testing.T) {
 		t.Fatalf("MCP client: %+v %v", got, err)
 	}
 }
+
+func TestListConnectedApps_ForApp(t *testing.T) {
+	f := newMCPFixture(t)
+	l := f.link(t)
+	check := func() {
+		t.Helper()
+		list, err := f.s.ListConnectedApps(ctx, f.user)
+		if err != nil || len(list) != 3 {
+			t.Fatalf("%+v %v", list, err)
+		}
+		for _, r := range list {
+			switch r.ID {
+			case l.forApp.String():
+				if r.ClientName != "Claude" || r.ResourceName != "Checklists" || r.IsEmbeddable || r.DeletesData {
+					t.Errorf("the assistant for the app: %+v", r)
+				}
+			case l.forEconumo.String():
+				if r.ClientName != "Claude" || r.ResourceName != "" {
+					t.Errorf("the assistant for Econumo: %+v", r)
+				}
+			case l.own.String():
+				if r.ClientName != "Checklists" || r.ResourceName != "" || !r.IsEmbeddable || !r.DeletesData {
+					t.Errorf("the app itself: %+v", r)
+				}
+			}
+		}
+	}
+	check()
+	// Removing the row still ends that connection only, so it promises no more.
+	f.makeAssistantAnApp(t)
+	check()
+}
+
+func (f mcpFixture) makeAssistantAnApp(t *testing.T) {
+	t.Helper()
+	m := notesManifest("Notes", false, false)
+	m.DataDeletion = deletePath
+	app := model.OAuthClientApp{Origin: notesOrigin, Manifest: m}
+	if n, err := f.s.repo.SetClientApp(ctx, vo.MustParseId(f.assistant), app, nil, false); err != nil || n != 1 {
+		t.Fatalf("SetClientApp = %d %v", n, err)
+	}
+}
+
+func TestRevokeConnectedApp_ForApp(t *testing.T) {
+	for name, embeddable := range map[string]bool{"an assistant": false, "an assistant that is an app now": true} {
+		t.Run(name, func(t *testing.T) {
+			f := newMCPFixture(t)
+			l := f.link(t)
+			_, forNotes := f.connectTo(t, f.assistant, f.addNotes(t))
+			if embeddable {
+				f.makeAssistantAnApp(t)
+			}
+			f.creds.revoked = nil
+			got, err := f.s.RevokeConnectedApp(ctx, f.user, l.forApp)
+			if err != nil || got != (model.AppRemovalResult{}) {
+				t.Fatalf("%+v %v", got, err)
+			}
+			for _, g := range []vo.Id{l.own, l.forEconumo, forNotes.ID} {
+				if l.ended(t, g) {
+					t.Error("another connection ended too")
+				}
+			}
+			if !l.ended(t, l.forApp) {
+				t.Error("the connection is still there")
+			}
+			l.wantApproval(t, true)
+			if _, err := f.s.RevokeConnectedApp(ctx, f.user, l.forApp); !hasCode(err, errs.CodeAuthServerGrantNotFound) {
+				t.Errorf("again: %v", err)
+			}
+		})
+	}
+}

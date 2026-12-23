@@ -597,3 +597,258 @@ func TestPurge_NeverTakesAUserInstalledApp(t *testing.T) {
 		t.Fatalf("the client was purged: %v", err)
 	}
 }
+
+// assistantLinks is everything one user has around the Checklists app: an
+// assistant's connection and outstanding code for the app and for Econumo
+// itself, and the app's own.
+type assistantLinks struct {
+	f                             mcpFixture
+	forApp, forEconumo, own       vo.Id
+	appCode, econumoCode, ownCode string
+	refreshToken, approval        string
+}
+
+func (f mcpFixture) link(t *testing.T) assistantLinks {
+	t.Helper()
+	l := assistantLinks{f: f, approval: f.approval(t), own: insertAppGrant(t, f.s, f.user, f.app)}
+	tr, g := f.connectTo(t, f.assistant, checklistsAddress)
+	l.refreshToken, l.forApp = tr.RefreshToken, g.ID
+	_, g = f.connectTo(t, f.assistant, "")
+	l.forEconumo = g.ID
+	l.appCode, l.econumoCode = f.code(t, f.assistant, checklistsAddress), f.code(t, f.assistant, "")
+	l.ownCode = f.issue(t, f.app, checklistsOrigin)
+	return l
+}
+
+// second is the same app for another user, with an assistant of their own.
+func (f mcpFixture) second(t *testing.T) mcpFixture {
+	t.Helper()
+	f.user = newUser(t, f.db, fixture.User{})
+	f.assistant = register(t, f.s, "Codex", claudeCallback).ClientID
+	f.approveChecklists(t, f.user)
+	f.open(t, f.user, checklistsOrigin)
+	return f
+}
+
+func (l assistantLinks) codeStored(t *testing.T, raw string) bool {
+	t.Helper()
+	_, err := l.f.s.repo.GetCode(ctx, hashSecret(raw))
+	if err != nil && !isNotFound(err) {
+		t.Fatal(err)
+	}
+	return err == nil
+}
+
+// ended reports whether the grant (revoked, or deleted with its client) and
+// its tokens are gone, failing when only one of them is.
+func (l assistantLinks) ended(t *testing.T, grant vo.Id) bool {
+	t.Helper()
+	g, err := l.f.s.repo.GetGrant(ctx, grant)
+	if err != nil && !isNotFound(err) {
+		t.Fatal(err)
+	}
+	gone := err != nil || g.RevokedAt != nil
+	if tokens := slices.ContainsFunc(l.f.creds.revoked, grant.Equal); tokens != gone {
+		t.Fatalf("grant ended %v, its tokens %v", gone, tokens)
+	}
+	return gone
+}
+
+// want checks what is left. The assistant's connection to Econumo itself
+// must survive everything that happens to the app.
+func (l assistantLinks) want(t *testing.T, assistant, own bool) {
+	t.Helper()
+	if l.ended(t, l.forEconumo) || !l.codeStored(t, l.econumoCode) {
+		t.Error("the assistant lost its access to Econumo itself")
+	}
+	if g, c := !l.ended(t, l.forApp), l.codeStored(t, l.appCode); g != assistant || c != assistant {
+		t.Errorf("the assistant's grant for the app stays %v, its code %v, want %v", g, c, assistant)
+	}
+	if g := !l.ended(t, l.own); g != own {
+		t.Errorf("the app's own grant stays %v, want %v", g, own)
+	}
+}
+
+func (l assistantLinks) wantApproval(t *testing.T, kept bool) {
+	t.Helper()
+	in, err := l.f.s.repo.GetInstall(ctx, l.f.user, l.f.app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if same := in.ApprovalID != nil && in.ApprovalID.String() == l.approval; same != kept {
+		t.Errorf("the approval stays %v, want %v", same, kept)
+	}
+	if kept && !l.codeStored(t, l.ownCode) {
+		t.Error("the app's own code is gone")
+	}
+}
+
+// serveChecklists changes what the app's address serves from now on.
+func (f mcpFixture) serveChecklists(t *testing.T, change func(m *model.AppManifest)) {
+	t.Helper()
+	c, err := f.s.repo.GetClient(ctx, f.app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := c.App.Manifest
+	change(&m)
+	f.f.serve(checklistsOrigin, m, nil)
+}
+
+func TestEndingAnApp_EndsAssistants(t *testing.T) {
+	for name, tc := range map[string]struct {
+		run      func(t *testing.T, l assistantLinks) error
+		everyone bool // also for the app's other user
+	}{
+		"uninstall": {run: func(_ *testing.T, l assistantLinks) error {
+			_, err := l.f.s.UninstallApp(ctx, l.f.user, session, model.AppIDRequest{ID: l.f.app.String()})
+			return err
+		}},
+		"revoke of the app's own connection": {run: func(_ *testing.T, l assistantLinks) error {
+			_, err := l.f.s.RevokeConnectedApp(ctx, l.f.user, l.own)
+			return err
+		}},
+		"disconnect of one user": {run: func(t *testing.T, l assistantLinks) error {
+			n, err := l.f.s.DisconnectApp(ctx, l.f.app, &l.f.user)
+			if n != 2 {
+				t.Errorf("%d connections, want 2", n)
+			}
+			return err
+		}},
+		"disconnect of everyone": {everyone: true, run: func(t *testing.T, l assistantLinks) error {
+			n, err := l.f.s.DisconnectApp(ctx, l.f.app, nil)
+			if n != 4 {
+				t.Errorf("%d connections, want 4", n)
+			}
+			return err
+		}},
+		"delete": {everyone: true, run: func(_ *testing.T, l assistantLinks) error {
+			_, err := l.f.s.DeleteApp(ctx, l.f.app)
+			return err
+		}},
+		"no app URL": {everyone: true, run: func(_ *testing.T, l assistantLinks) error {
+			_, err := l.f.s.ClearAppURL(ctx, l.f.app)
+			return err
+		}},
+		"changed permissions": {everyone: true, run: func(t *testing.T, l assistantLinks) error {
+			l.f.serveChecklists(t, func(m *model.AppManifest) { m.Permissions = []string{"read", "write"} })
+			changed, err := l.f.s.RefreshApp(ctx, l.f.app)
+			if !changed {
+				t.Error("no permission change reported")
+			}
+			return err
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newMCPFixture(t)
+			mine, other := f.link(t), f.second(t).link(t)
+			f.creds.revoked = nil
+			if err := tc.run(t, mine); err != nil {
+				t.Fatal(err)
+			}
+			mine.want(t, false, false)
+			other.want(t, !tc.everyone, !tc.everyone)
+		})
+	}
+}
+
+// An assistant's user may hold neither an approval nor a grant of the app
+// itself any more; revoking their tokens still needs their row lock.
+func TestInvalidate_LocksAssistantUsers(t *testing.T) {
+	f := newMCPFixture(t)
+	other := f.second(t)
+	other.connectTo(t, other.assistant, checklistsAddress)
+	if _, err := f.s.repo.RequireUserConsent(ctx, other.user, f.s.clock.Now()); err != nil {
+		t.Fatal(err)
+	}
+	f.creds.locked = nil
+	if _, err := f.s.DisconnectApp(ctx, f.app, nil); err != nil {
+		t.Fatal(err)
+	}
+	if want := sortedIds(f.user, other.user); !slices.EqualFunc(f.creds.locked, want, vo.Id.Equal) {
+		t.Fatalf("locked %v, want %v", f.creds.locked, want)
+	}
+}
+
+func TestApproveApp_NewApprovalEndsAssistants(t *testing.T) {
+	f := newMCPFixture(t)
+	f.setManifest(t, ctx, func(m *model.AppManifest) { m.Permissions = []string{"read", "notifications"} })
+	approve := func(user vo.Id, grant ...string) {
+		t.Helper()
+		if _, err := f.s.ApproveApp(ctx, user, session, model.ApproveAppRequest{ID: f.app.String(), Origin: checklistsOrigin,
+			Permissions: []string{"read", "notifications"}, Grant: grant}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	g := f
+	g.user, g.assistant = newUser(t, f.db, fixture.User{}), register(t, f.s, "Codex", claudeCallback).ClientID
+	optIn(t, f.s, g.user, f.app)
+	approve(f.user)
+	approve(g.user)
+	g.open(t, g.user, checklistsOrigin)
+	mine, other := f.link(t), g.link(t)
+	f.creds.revoked = nil
+
+	approve(f.user) // the same consent again
+	mine.want(t, true, true)
+	mine.wantApproval(t, true)
+
+	approve(f.user, "notifications")
+	mine.want(t, false, false)
+	mine.wantApproval(t, false)
+	other.want(t, true, true)
+}
+
+func TestInvalidate_ResourceOnlyKeepsToTheScope(t *testing.T) {
+	f := newMCPFixture(t)
+	mine, other := f.link(t), f.second(t).link(t)
+	f.creds.revoked, f.creds.locked = nil, nil
+	n, err := f.s.invalidateApp(ctx, f.app, invalidation{scope: &f.user, resourceOnly: func() bool { return true }})
+	if err != nil || n != 1 {
+		t.Fatalf("%d %v", n, err)
+	}
+	if !slices.EqualFunc(f.creds.locked, []vo.Id{f.user}, vo.Id.Equal) {
+		t.Fatalf("locked %v", f.creds.locked)
+	}
+	mine.want(t, false, true)
+	mine.wantApproval(t, true)
+	other.want(t, true, true)
+}
+
+func TestEndingAnApp_KeepsTheAssistantsOtherApps(t *testing.T) {
+	for name, end := range map[string]func(t *testing.T, f mcpFixture) error{
+		"uninstall": func(_ *testing.T, f mcpFixture) error {
+			_, err := f.s.UninstallApp(ctx, f.user, session, model.AppIDRequest{ID: f.app.String()})
+			return err
+		},
+		"path change": func(t *testing.T, f mcpFixture) error {
+			f.serveChecklists(t, func(m *model.AppManifest) { m.MCP = "/other" })
+			_, err := f.s.RefreshApp(ctx, f.app)
+			return err
+		},
+		"new approval": func(t *testing.T, f mcpFixture) error {
+			f.setManifest(t, ctx, func(m *model.AppManifest) { m.Permissions = []string{"read", "notifications"} })
+			_, err := f.s.ApproveApp(ctx, f.user, session, model.ApproveAppRequest{ID: f.app.String(), Origin: checklistsOrigin,
+				Permissions: []string{"read", "notifications"}})
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newMCPFixture(t)
+			notes := f.addNotes(t)
+			l := f.link(t)
+			_, other := f.connectTo(t, f.assistant, notes)
+			otherCode := f.code(t, f.assistant, notes)
+			f.creds.revoked = nil
+			if err := end(t, f); err != nil {
+				t.Fatal(err)
+			}
+			if !l.ended(t, l.forApp) || l.codeStored(t, l.appCode) {
+				t.Error("the assistant keeps its access to the app")
+			}
+			if l.ended(t, other.ID) || !l.codeStored(t, otherCode) {
+				t.Error("the assistant lost its access to another app")
+			}
+		})
+	}
+}

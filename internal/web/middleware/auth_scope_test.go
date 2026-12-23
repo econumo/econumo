@@ -99,6 +99,8 @@ func TestAuthWith_MCPScopeNeedsAllowMCPScope(t *testing.T) {
 		{"mcp token on /mcp, allowed", model.TokenScopeMCP, "/mcp", true, http.StatusOK},
 		{"mcp token off /mcp, allowed", model.TokenScopeMCP, "/api/v1/user/get-user-data", true, http.StatusUnauthorized},
 		{"read token on /mcp, allowed", model.TokenScopeRead, "/mcp", true, http.StatusUnauthorized},
+		{"app_mcp token on /mcp, allowed", model.TokenScopeAppMCP, "/mcp", true, http.StatusUnauthorized},
+		{"app_mcp token off /mcp, allowed", model.TokenScopeAppMCP, "/api/v1/user/get-user-data", true, http.StatusUnauthorized},
 		{"full token on /mcp, not allowed", model.TokenScopeFull, "/mcp", false, http.StatusOK},
 		{"full token on /mcp, allowed", model.TokenScopeFull, "/mcp", true, http.StatusOK},
 	}

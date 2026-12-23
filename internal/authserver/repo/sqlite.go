@@ -52,6 +52,14 @@ func (sqliteQuerier) DeleteClientUserOAuthCodes(ctx context.Context, db backend.
 	return sqlitegen.New(db).DeleteClientUserOAuthCodes(ctx, p)
 }
 
+func (sqliteQuerier) DeleteResourceOAuthCodes(ctx context.Context, db backend.DBTX, resourceClientID *string) (int64, error) {
+	return sqlitegen.New(db).DeleteResourceOAuthCodes(ctx, resourceClientID)
+}
+
+func (sqliteQuerier) DeleteResourceUserOAuthCodes(ctx context.Context, db backend.DBTX, p deleteResCodesParams) (int64, error) {
+	return sqlitegen.New(db).DeleteResourceUserOAuthCodes(ctx, p)
+}
+
 func (sqliteQuerier) InsertOAuthGrant(ctx context.Context, db backend.DBTX, p insertGrantParams) error {
 	return sqlitegen.New(db).InsertOAuthGrant(ctx, p)
 }
@@ -74,6 +82,10 @@ func (sqliteQuerier) InsertOAuthSpentRefreshHash(ctx context.Context, db backend
 
 func (sqliteQuerier) RotateOAuthGrant(ctx context.Context, db backend.DBTX, p rotateGrantParams) (int64, error) {
 	return sqlitegen.New(db).RotateOAuthGrant(ctx, p)
+}
+
+func (sqliteQuerier) TouchOAuthGrant(ctx context.Context, db backend.DBTX, p touchGrantParams) (int64, error) {
+	return sqlitegen.New(db).TouchOAuthGrant(ctx, p)
 }
 
 func (sqliteQuerier) RevokeOAuthGrant(ctx context.Context, db backend.DBTX, p revokeGrantParams) (int64, error) {
@@ -153,6 +165,10 @@ func (sqliteQuerier) RevokeClientOAuthGrants(ctx context.Context, db backend.DBT
 	return sqlitegen.New(db).RevokeClientOAuthGrants(ctx, p)
 }
 
+func (sqliteQuerier) RevokeResourceOAuthGrants(ctx context.Context, db backend.DBTX, p revokeResourceParams) ([]string, error) {
+	return sqlitegen.New(db).RevokeResourceOAuthGrants(ctx, p)
+}
+
 func (sqliteQuerier) DeleteUserOAuthCodes(ctx context.Context, db backend.DBTX, userID string) (int64, error) {
 	return sqlitegen.New(db).DeleteUserOAuthCodes(ctx, userID)
 }
@@ -214,6 +230,11 @@ func (sqliteQuerier) ListVisibleOAuthApps(ctx context.Context, db backend.DBTX, 
 func (sqliteQuerier) FindUserOAuthAppByOrigin(ctx context.Context, db backend.DBTX, p findAppByOriginParams) (clientRow, error) {
 	row, err := sqlitegen.New(db).FindUserOAuthAppByOrigin(ctx, p)
 	return clientRow(row), err
+}
+
+func (sqliteQuerier) FindOAuthAppsByOrigin(ctx context.Context, db backend.DBTX, p findAppsByOriginParams) ([]clientRow, error) {
+	rows, err := sqlitegen.New(db).FindOAuthAppsByOrigin(ctx, p)
+	return convertRows(rows, err, func(r sqlitegen.FindOAuthAppsByOriginRow) clientRow { return clientRow(r) })
 }
 
 func (sqliteQuerier) GetOAuthGrantApp(ctx context.Context, db backend.DBTX, grantID string) (grantAppRow, error) {

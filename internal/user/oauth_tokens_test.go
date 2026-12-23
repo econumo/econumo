@@ -23,12 +23,17 @@ func (f *fakeGrantRevoker) RevokeAllForUser(_ context.Context, id vo.Id) (int64,
 
 func issueOAuth(t *testing.T, svc *appuser.Service, uid, grantID vo.Id) string {
 	t.Helper()
+	return issueOAuthScope(t, svc, uid, grantID, model.TokenScopeMCP)
+}
+
+func issueOAuthScope(t *testing.T, svc *appuser.Service, uid, grantID vo.Id, scope model.TokenScope) string {
+	t.Helper()
 	ctx := context.Background()
 	gen, err := svc.LockForOAuth(ctx, uid)
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw, ok, err := svc.IssueOAuthAccessToken(ctx, uid, grantID, "Claude", model.TokenScopeMCP, gen, time.Hour)
+	raw, ok, err := svc.IssueOAuthAccessToken(ctx, uid, grantID, "Claude", scope, gen, time.Hour)
 	if err != nil || !ok {
 		t.Fatalf("issue = %v %v", ok, err)
 	}
@@ -303,5 +308,150 @@ func TestIssueOAuthAccessToken_ReadScope(t *testing.T) {
 	}
 	if _, _, err := svc.IssueOAuthAccessToken(ctx, uid, vo.NewId(), "x", model.TokenScopeFull, gen, time.Hour); err == nil {
 		t.Fatal("full scope must be refused")
+	}
+}
+
+func TestLookupOAuthToken(t *testing.T) {
+	ctx := context.Background()
+	grant := vo.NewId()
+	seed := func(t *testing.T) (*deletionEnv, string) {
+		t.Helper()
+		e := newDeletionEnv(t)
+		return e, issueOAuthScope(t, e.svc, e.uid, grant, model.TokenScopeAppMCP)
+	}
+
+	t.Run("live", func(t *testing.T) {
+		e, raw := seed(t)
+		rows, err := e.tokens.ListByUser(ctx, e.uid, model.TokenKindOAuth)
+		if err != nil || len(rows) != 1 {
+			t.Fatalf("rows = %+v %v", rows, err)
+		}
+		longAgo := authT0.Add(-48 * time.Hour)
+		e.setLastActive(t, longAgo)
+		e.clk.now = authT0.Add(30 * time.Minute) // a use would be recorded
+		info, ok, err := e.svc.LookupOAuthToken(ctx, raw)
+		if err != nil || !ok || !info.TokenID.Equal(rows[0].ID) || !info.UserID.Equal(e.uid) || !info.GrantID.Equal(grant) ||
+			info.Scope != model.TokenScopeAppMCP || !info.LastUsedAt.Equal(authT0) || !info.ExpiresAt.Equal(authT0.Add(time.Hour)) {
+			t.Fatalf("info = %+v %v %v", info, ok, err)
+		}
+		after, err := e.tokens.GetByID(ctx, info.TokenID)
+		if err != nil || !after.LastUsedAt.Equal(authT0) {
+			t.Fatalf("a lookup wrote the token: %+v %v", after, err)
+		}
+		if got := e.state(t).LastActiveAt; got == nil || !got.Equal(longAgo) {
+			t.Fatalf("a lookup stamped activity: %v, was %v", got, longAgo)
+		}
+	})
+
+	for name, tc := range map[string]struct {
+		change func(t *testing.T, e *deletionEnv)
+		raw    string // "" = the issued token
+	}{
+		"expired": {change: func(_ *testing.T, e *deletionEnv) { e.clk.now = authT0.Add(time.Hour) }},
+		"revoked": {change: func(t *testing.T, e *deletionEnv) {
+			if err := e.svc.RevokeOAuthGrantTokens(ctx, grant); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		"deactivated user": {change: func(t *testing.T, e *deletionEnv) {
+			if err := e.svc.AdminDeactivate(ctx, oauthTestEmail); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		"user marked for deletion": {change: func(t *testing.T, e *deletionEnv) {
+			if err := e.svc.AdminMarkDeleted(ctx, oauthTestEmail); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		"a session": {raw: "eco_ses_lookup", change: func(t *testing.T, e *deletionEnv) {
+			exp := authT0.Add(appuser.SessionTTL)
+			seedToken(t, e.tokens, e.uid, model.TokenKindSession, "eco_ses_lookup", &exp)
+		}},
+		"a personal token": {raw: "eco_pat_lookup", change: func(t *testing.T, e *deletionEnv) {
+			seedToken(t, e.tokens, e.uid, model.TokenKindPersonal, "eco_pat_lookup", nil)
+		}},
+		"unknown": {raw: "eco_oat_unknown"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, raw := seed(t)
+			if tc.change != nil {
+				tc.change(t, e)
+			}
+			if tc.raw != "" {
+				raw = tc.raw
+			}
+			if info, ok, err := e.svc.LookupOAuthToken(ctx, raw); err != nil || ok || info != (model.OAuthTokenInfo{}) {
+				t.Fatalf("info = %+v %v %v", info, ok, err)
+			}
+		})
+	}
+}
+
+func TestTouchOAuthToken(t *testing.T) {
+	ctx := context.Background()
+	e := newDeletionEnv(t)
+	grant := vo.NewId()
+	raw := issueOAuthScope(t, e.svc, e.uid, grant, model.TokenScopeAppMCP)
+	touch := func(want bool) model.OAuthTokenInfo {
+		t.Helper()
+		info, ok, err := e.svc.LookupOAuthToken(ctx, raw)
+		if err != nil || !ok {
+			t.Fatalf("lookup = %v %v", ok, err)
+		}
+		if !want {
+			if err := e.svc.RevokeOAuthGrantTokens(ctx, grant); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if live, err := e.svc.TouchOAuthToken(ctx, info); err != nil || live != want {
+			t.Fatalf("live = %v %v, want %v", live, err, want)
+		}
+		return info
+	}
+	longAgo := authT0.Add(-48 * time.Hour) // activity is stamped once a day
+	e.setLastActive(t, longAgo)
+	wantUse := func(id vo.Id, at, active time.Time) {
+		t.Helper()
+		row, err := e.tokens.GetByID(ctx, id)
+		if err != nil || !row.LastUsedAt.Equal(at) || row.ExpiresAt == nil || !row.ExpiresAt.Equal(authT0.Add(time.Hour)) {
+			t.Fatalf("token = %+v %v, want last use %v and the first expiry", row, err, at)
+		}
+		if got := e.state(t).LastActiveAt; got == nil || !got.Equal(active) {
+			t.Fatalf("last activity = %v, want %v", got, active)
+		}
+	}
+
+	e.clk.now = authT0.Add(model.TouchInterval - time.Second)
+	id := touch(true).TokenID
+	wantUse(id, authT0, longAgo)
+	e.clk.now = authT0.Add(model.TouchInterval)
+	touch(true)
+	wantUse(id, e.clk.now, e.clk.now)
+
+	e.clk.now = e.clk.now.Add(model.TouchInterval)
+	touch(false)
+	if row, err := e.tokens.GetByID(ctx, id); err != nil || row.RevokedAt == nil || !row.LastUsedAt.Equal(authT0.Add(model.TouchInterval)) {
+		t.Fatalf("a touch wrote the revoked token: %+v %v", row, err)
+	}
+}
+
+// An app's own MCP server receives these tokens: here they must neither sign
+// anyone in nor leave a trace.
+func TestAuthenticate_RefusesAppMCPBeforeAnyWrite(t *testing.T) {
+	ctx := context.Background()
+	e := newDeletionEnv(t)
+	raw := issueOAuthScope(t, e.svc, e.uid, vo.NewId(), model.TokenScopeAppMCP)
+	longAgo := authT0.Add(-48 * time.Hour)
+	e.setLastActive(t, longAgo)
+	e.clk.now = authT0.Add(30 * time.Minute)
+	if _, err := e.svc.Authenticate(ctx, raw); !isUnauthorized(err) || err.Error() != "Invalid access token" {
+		t.Fatalf("err = %v", err)
+	}
+	rows, err := e.tokens.ListByUser(ctx, e.uid, model.TokenKindOAuth)
+	if err != nil || len(rows) != 1 || !rows[0].LastUsedAt.Equal(authT0) {
+		t.Fatalf("tokens = %+v %v", rows, err)
+	}
+	if got := e.state(t).LastActiveAt; got == nil || !got.Equal(longAgo) {
+		t.Fatalf("last activity = %v, want %v", got, longAgo)
 	}
 }
