@@ -196,6 +196,7 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 		appimports.RateScopeSync:              cfg.RateLimitSync,
 		appimports.RateScopeBridgeStart:       cfg.RateLimitBridgeStart,
 		appimports.RateScopeBridgeAnswer:      cfg.RateLimitBridgeAnswer,
+		appimports.RateScopeBridgeSearch:      cfg.RateLimitBridgeSearch,
 		appimports.RateScopePreviewRule:       cfg.RateLimitPreviewRule,
 		// A background AI round trip per import batch; the job is skipped over the cap.
 		appimports.RateScopeSuggest: 30,

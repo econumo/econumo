@@ -6,6 +6,7 @@ import (
 	"errors"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -484,6 +485,7 @@ func TestCancelBridgeSession(t *testing.T) {
 }
 
 type bridgeLimiter struct {
+	mu     sync.Mutex
 	counts map[string]int
 	deny   string
 }
@@ -495,7 +497,12 @@ func (l *bridgeLimiter) Allow(_ context.Context, scope, _ string) error {
 	return nil
 }
 
-func (l *bridgeLimiter) Reserve(scope, _ string) error { l.counts[scope]++; return nil }
+func (l *bridgeLimiter) Reserve(scope, _ string) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.counts[scope]++
+	return nil
+}
 
 func (h *harness) withEBridgeLimiter(l imports.AttemptLimiter, f *fakeEBridges) {
 	h.svc = imports.NewService(h.repo, h.accounts, h.conv, h.txns, h.txns, h.entities, l, h.db.TX, clock{now}, imports.DefaultMatcherConfig())

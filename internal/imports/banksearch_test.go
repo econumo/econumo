@@ -191,3 +191,49 @@ func BenchmarkSearchBankList(b *testing.B) {
 		imports.MatchBanks(targets, "savngs distr", nil)
 	}
 }
+
+func TestSearchBankList_Limits(t *testing.T) {
+	h, f := searchHarness(t, model.EBridgeService{ID: "hub", Name: "Hub", BankSearch: true, Banks: []string{strings.Repeat("a", 200)}})
+	if res := search(t, h, strings.Repeat("a", 101)); len(res.Items) != 0 {
+		t.Errorf("a query over the limit found %d", len(res.Items))
+	}
+	l := &bridgeLimiter{counts: map[string]int{}}
+	h.withEBridgeLimiter(l, f)
+	started, release := make(chan struct{}, 3), make(chan struct{})
+	f.banks = func(context.Context, imports.EBridgeTarget, string) []model.EBridgeBank {
+		started <- struct{}{}
+		<-release
+		return nil
+	}
+	ask := func() error {
+		_, err := h.svc.SearchBankList(context.Background(), vo.MustParseId(userA), model.SearchBankListRequest{Query: "lake", Remote: true})
+		return err
+	}
+	var wg sync.WaitGroup
+	for range 3 {
+		wg.Go(func() {
+			if err := ask(); err != nil {
+				t.Errorf("a search within the limit: %v", err)
+			}
+		})
+	}
+	for range 3 {
+		<-started
+	}
+	if err := ask(); !isTooMany(err) {
+		t.Errorf("a fourth search at once: %v", err)
+	}
+	close(release)
+	wg.Wait()
+	// Only what reaches a bridge counts.
+	l.counts = map[string]int{}
+	search(t, h, "lake")
+	search(t, h, "la", remote)
+	if l.counts[imports.RateScopeBridgeSearch] != 0 {
+		t.Errorf("counted %v", l.counts)
+	}
+	l.deny = imports.RateScopeBridgeSearch
+	if err := ask(); !isTooMany(err) {
+		t.Errorf("over the limit: %v", err)
+	}
+}

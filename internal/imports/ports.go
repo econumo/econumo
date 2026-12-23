@@ -151,4 +151,5 @@ const (
 	RateScopeClassify        = "import-classify"
 	RateScopeBridgeStart     = "import-bridge-start"
 	RateScopeBridgeAnswer    = "import-bridge-answer"
+	RateScopeBridgeSearch    = "import-bridge-search"
 )

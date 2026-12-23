@@ -10,13 +10,15 @@ import (
 	"unicode/utf8"
 
 	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
 const (
 	maxBankResults = 50
-	// The query a bridge may get, in characters.
-	minRemoteQuery, maxRemoteQuery = 3, 100
+	maxBankQuery   = 100
+	// minRemoteQuery is the shortest query a bridge gets.
+	minRemoteQuery = 3
 	// minFuzzyTerm: two letters in the right order are in half of all words.
 	minFuzzyTerm = 3
 )
@@ -54,11 +56,16 @@ func (s *Service) SearchBankList(ctx context.Context, userID vo.Id, req model.Se
 		}
 	}
 	query := strings.TrimSpace(req.Query)
+	length := utf8.RuneCountInString(query)
 	var found []BankMatch
-	if req.Remote {
-		found = s.searchRemote(ctx, targets, query)
-	} else {
+	switch {
+	case length > maxBankQuery:
+	case !req.Remote:
 		found = MatchBanks(targets, query, req.Countries)
+	case length >= minRemoteQuery:
+		if found, err = s.searchRemote(ctx, userID, targets, query); err != nil {
+			return nil, err
+		}
 	}
 	for _, m := range found {
 		provider := m.Target.Provider()
@@ -72,16 +79,28 @@ func (s *Service) SearchBankList(ctx context.Context, userID vo.Id, req model.Se
 
 // searchRemote asks every service that searches elsewhere, all at once; one
 // that fails adds nothing.
-func (s *Service) searchRemote(ctx context.Context, targets []EBridgeTarget, query string) []BankMatch {
-	if n := utf8.RuneCountInString(query); n < minRemoteQuery || n > maxRemoteQuery {
-		return nil
+func (s *Service) searchRemote(ctx context.Context, userID vo.Id, all []EBridgeTarget, query string) ([]BankMatch, error) {
+	var targets []EBridgeTarget
+	for _, t := range all {
+		if t.Service.BankSearch && !t.Service.NeedsNewer {
+			targets = append(targets, t)
+		}
 	}
+	if len(targets) == 0 {
+		return nil, nil
+	}
+	if err := s.countAttempt(ctx, RateScopeBridgeSearch, userID); err != nil {
+		return nil, err
+	}
+	release, ok := s.openSearches.take(userID)
+	if !ok {
+		return nil, errs.NewTooManyRequests("Too many attempts. Try again later.")
+	}
+	defer release()
 	answers := make([][]model.EBridgeBank, len(targets))
 	var wg sync.WaitGroup
 	for i, t := range targets {
-		if t.Service.BankSearch && !t.Service.NeedsNewer {
-			wg.Go(func() { answers[i] = s.ebridges.SearchBanks(ctx, t, query) })
-		}
+		wg.Go(func() { answers[i] = s.ebridges.SearchBanks(ctx, t, query) })
 	}
 	wg.Wait()
 	q := newBankQuery(query)
@@ -104,7 +123,7 @@ func (s *Service) searchRemote(ctx context.Context, targets []EBridgeTarget, que
 			rows = append(rows, rankedBank{BankMatch{targets[i], b.Name, targets[i].Service.Name, b.Logo}, rank, false})
 		}
 	}
-	return bestBanks(rows)
+	return bestBanks(rows), nil
 }
 
 // MatchBanks searches what the bridges listed. An empty query returns the

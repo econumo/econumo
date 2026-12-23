@@ -43,6 +43,7 @@ type Service struct {
 	ebridgeParser EventParser
 	bridgeReturn  string // where a bank sends the user back to
 	openCalls     openCalls
+	openSearches  openCalls
 	// suggestLocks runs one owner's suggestion jobs one at a time, so two
 	// imports landing together cannot each open a suggestion for the same
 	// merchant.
