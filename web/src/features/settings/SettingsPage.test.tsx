@@ -2,7 +2,6 @@ import { formatAccessDate } from '@/lib/access'
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
-import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client'
 import { http, HttpResponse } from 'msw'
 import { createMemoryRouter, RouterProvider, useLocation } from 'react-router'
 import { server } from '@/test/msw'
@@ -16,29 +15,12 @@ import { METRICS, trackEvent } from '@/lib/metrics'
 import { loadBuckets } from '@/lib/transactionStore'
 import { useUiStore } from '@/app/uiStore'
 import type { AvailableUpdate } from '@/hooks/useAvailableUpdate'
-import { createPersistOptions } from '@/lib/queryPersist'
 import { SettingsPage } from './SettingsPage'
-
-// the bridge-list error row says what failed, whatever the server's message
-const LIST_FAILED = 'The list of bank connections could not be refreshed.'
 
 const mockUpdate = vi.hoisted(() => ({ value: null as AvailableUpdate | null }))
 vi.mock('@/hooks/useAvailableUpdate', () => ({
   useAvailableUpdate: () => mockUpdate.value,
 }))
-
-// counts every render of the bridge list's error row, so a one-render flash is seen too
-const bridgeErrorRenders = vi.hoisted(() => ({ count: 0 }))
-vi.mock('@/features/imports/BridgeListStatus', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/features/imports/BridgeListStatus')>()
-  return {
-    ...actual,
-    BridgeListError: (props: Parameters<typeof actual.BridgeListError>[0]) => {
-      bridgeErrorRenders.count += 1
-      return actual.BridgeListError(props)
-    },
-  }
-})
 
 vi.mock('@/lib/metrics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/metrics')>()),
@@ -186,20 +168,6 @@ it('the Data group links to the Import & export page', async () => {
   renderPage()
   await user.click(await screen.findByText('Import & export'))
   expect(await screen.findByText('DATA PAGE')).toBeInTheDocument()
-})
-
-it('the Data group always shows Apple Wallet and Import rules, SimpleFIN only while it is on', async () => {
-  renderPage()
-  expect(await screen.findByText('Apple Wallet')).toBeInTheDocument()
-  expect(screen.getByText('Import rules')).toBeInTheDocument()
-  expect(screen.queryByText('SimpleFIN')).not.toBeInTheDocument()
-})
-
-it('shows SimpleFIN while it is on', async () => {
-  window.econumoConfig = { IMPORT_SIMPLEFIN: true }
-  renderPage()
-  expect(await screen.findByText('SimpleFIN')).toBeInTheDocument()
-  expect(screen.getByText('Apple Wallet')).toBeInTheDocument()
 })
 
 it('the Data group links to the Apple Wallet page', async () => {
@@ -617,107 +585,59 @@ describe('desktop mode', () => {
   })
 })
 
-describe('bridges', () => {
+describe('automatic import', () => {
+  const ROW = { name: 'Automatic import' }
   const monobank = { provider: 'bridge:monobank', name: 'Monobank' }
-  const citybank = { provider: 'bridge:citybank', name: 'Citybank' }
-  const LONG_AGO = Date.now() - 60 * 60_000
-  const restore = (items: unknown[]) => (qc: QueryClient) => qc.setQueryData(queryKeys.importBridges(backendHost()), items, { updatedAt: LONG_AGO })
-  const failBridgeList = () =>
-    server.use(http.get('*/api/v1/import/get-bridge-list', () => HttpResponse.json({ success: false, message: 'Bridges are down', code: 0, errors: {} }, { status: 500 })))
-  const dataLinks = () => screen.getAllByRole('link').map((a) => a.getAttribute('href')).filter((h) => h === '/settings/simplefin' || h?.startsWith('/settings/bridges/') || h === '/settings/import-rules')
+  const service = { provider: 'ebridge:hub:northwind', name: 'Northwind Bank', via: '', logo: '', needsNewerVersion: false, connectedSourceId: '', signupUrl: '' }
+  const source = { id: 's1', provider: 'ebridge:hub:northwind', name: 'Northwind Bank', status: 'active', createdAt: '2026-12-01 00:00:00', lastSyncedAt: '', lastRunStatus: '', credentialCiphertext: '', cards: [] }
+  const fail = (path: string) => server.use(http.get(path, () => HttpResponse.json({ success: false, message: 'down', code: 0, errors: {} }, { status: 500 })))
+  const dataLinks = () => screen.getAllByRole('link').map((a) => a.getAttribute('href'))
 
-  beforeEach(() => {
+  it('is one row, however many sources there are', async () => {
     window.econumoConfig = { IMPORT_SIMPLEFIN: true }
-  })
-
-  it('lists one row per bridge under SimpleFIN, titled with its name', async () => {
-    server.use(...coreHandlers({ importBridges: [monobank, citybank] }))
+    server.use(...coreHandlers({ importBridges: [monobank], bankSearch: { items: [service], links: [] }, importSources: [source] }))
     renderPage()
-    expect(await screen.findByRole('link', { name: 'Monobank' })).toHaveAttribute('href', '/settings/bridges/monobank')
-    expect(screen.getByRole('link', { name: 'Citybank' })).toHaveAttribute('href', '/settings/bridges/citybank')
-    expect(dataLinks()).toEqual(['/settings/simplefin', '/settings/bridges/monobank', '/settings/bridges/citybank', '/settings/import-rules'])
+    expect(await screen.findByRole('link', ROW)).toHaveAttribute('href', '/settings/institutions')
+    await waitFor(() => expect(screen.queryByText('SimpleFIN')).toBeNull())
+    expect(screen.queryByText('Monobank')).toBeNull()
+    expect(screen.queryByText('Northwind Bank')).toBeNull()
+    const links = dataLinks()
+    const wallet = links.indexOf('/settings/apple-wallet')
+    expect(links.slice(wallet, wallet + 3)).toEqual(['/settings/apple-wallet', '/settings/institutions', '/settings/import-rules'])
   })
 
-  it('a bridge named SimpleFIN gives two rows with different links', async () => {
-    server.use(...coreHandlers({ importBridges: [{ provider: 'bridge:simplefin', name: 'SimpleFIN' }] }))
+  it('is absent while this server has nothing to connect', async () => {
+    const queryClient = renderPage()
+    expect(await screen.findByText('Import rules')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(queryClient.getQueryState(queryKeys.importBridges(backendHost()))?.status).toBe('success')
+      expect(queryClient.getQueryState(queryKeys.bridgeServices)?.status).toBe('success')
+      expect(queryClient.getQueryState(queryKeys.importSources)?.status).toBe('success')
+    })
+    expect(screen.queryByRole('link', ROW)).toBeNull()
+  })
+
+  it.each([
+    ['a bridge', { importBridges: [monobank] }],
+    ['a service of a bridge', { bankSearch: { items: [service], links: [] } }],
+    ['a source from before its bridge was removed', { importSources: [source] }],
+  ])('shows with SimpleFIN off and only %s', async (_, data) => {
+    server.use(...coreHandlers(data))
     renderPage()
-    await waitFor(() => expect(screen.getAllByRole('link', { name: 'SimpleFIN' })).toHaveLength(2))
-    expect(screen.getAllByRole('link', { name: 'SimpleFIN' }).map((a) => a.getAttribute('href'))).toEqual(['/settings/simplefin', '/settings/bridges/simplefin'])
+    expect(await screen.findByRole('link', ROW)).toBeInTheDocument()
   })
 
-  it('no bridge rows with an empty list', async () => {
-    renderPage()
-    expect(await screen.findByRole('link', { name: 'SimpleFIN' })).toBeInTheDocument()
-    await waitFor(() => expect(dataLinks()).toEqual(['/settings/simplefin', '/settings/import-rules']))
-    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
+  it('an Apple Wallet source alone does not show it', async () => {
+    server.use(...coreHandlers({ importSources: [{ ...source, provider: 'apple-wallet' }] }))
+    const queryClient = renderPage()
+    await waitFor(() => expect(queryClient.getQueryState(queryKeys.importSources)?.status).toBe('success'))
+    await waitFor(() => expect(queryClient.getQueryState(queryKeys.bridgeServices)?.status).toBe('success'))
+    expect(screen.queryByRole('link', ROW)).toBeNull()
   })
 
-  it('a failed bridge list shows an error row with Retry, and Retry loads the rows', async () => {
-    failBridgeList()
+  it.each(['*/api/v1/import/get-bridge-list', '*/api/v1/import/search-bank-list'])('a failed %s does not pass for nothing to connect', async (path) => {
+    fail(path)
     renderPage(false, { retryDelay: 0 })
-    expect(await screen.findByText(LIST_FAILED)).toBeInTheDocument()
-    server.use(...coreHandlers({ importBridges: [monobank] }))
-    await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
-    expect(await screen.findByRole('link', { name: 'Monobank' })).toBeInTheDocument()
-    await waitFor(() => expect(screen.queryByText(LIST_FAILED)).toBeNull())
-  })
-
-  it('a restored empty list whose refresh fails still shows the error row with Retry', async () => {
-    failBridgeList()
-    renderPage(false, { retryDelay: 0, seed: restore([]) })
-    expect(await screen.findByText(LIST_FAILED)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
-  })
-
-  it('restored rows stay next to the error row when the refresh fails', async () => {
-    failBridgeList()
-    renderPage(false, { retryDelay: 0, seed: restore([monobank]) })
-    expect(await screen.findByText(LIST_FAILED)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Monobank' })).toHaveAttribute('href', '/settings/bridges/monobank')
-  })
-
-  describe('on the first load, with nothing cached and online', () => {
-    let requested = 0
-    let release: () => void = () => {}
-    beforeEach(() => {
-      requested = 0
-      bridgeErrorRenders.count = 0
-      const released = new Promise<void>((r) => { release = r })
-      server.use(http.get('*/api/v1/import/get-bridge-list', async () => {
-        requested += 1
-        await released
-        return HttpResponse.json({ success: true, message: '', data: { items: [monobank] } })
-      }))
-    })
-
-    const settle = async () => {
-      await waitFor(() => expect(requested).toBe(1))
-      expect(bridgeErrorRenders.count).toBe(0)
-      release()
-      expect(await screen.findByRole('link', { name: 'Monobank' })).toBeInTheDocument()
-      expect(bridgeErrorRenders.count).toBe(0)
-    }
-
-    it('never renders the error row before or while the list loads', async () => {
-      renderPage()
-      await settle()
-    })
-
-    it('never renders the error row under the persisted cache either', async () => {
-      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
-      const router = createMemoryRouter([{ path: '/settings', element: <SettingsPage /> }], { initialEntries: ['/settings'] })
-      render(
-        <PersistQueryClientProvider client={queryClient} persistOptions={createPersistOptions({ throttleTime: 0 })}>
-          <RouterProvider router={router} />
-        </PersistQueryClientProvider>,
-      )
-      await settle()
-    })
-  })
-
-  it('a restored row disappears after the server stops listing it', async () => {
-    renderPage(false, { seed: restore([monobank]) })
-    expect(screen.getByRole('link', { name: 'Monobank' })).toBeInTheDocument()
-    await waitFor(() => expect(screen.queryByRole('link', { name: 'Monobank' })).toBeNull())
+    expect(await screen.findByRole('link', ROW)).toBeInTheDocument()
   })
 })

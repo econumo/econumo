@@ -6,7 +6,7 @@ import { ChevronLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { SignOutDialog } from './SignOutDialog'
 import { UserAvatar } from '@/components/UserAvatar'
-import { appsAvailable, getVersionLabel, backendHost, isAppleWalletImportEnabled, isDesktop, isFeedbackEnabled, isSimpleFINImportEnabled } from '@/lib/config'
+import { appsAvailable, getVersionLabel, backendHost, isAppleWalletImportEnabled, isDesktop, isFeedbackEnabled } from '@/lib/config'
 import { useAvailableUpdate } from '@/hooks/useAvailableUpdate'
 import { websiteLink } from '@/lib/websiteLink'
 import { useIsCompact } from '@/hooks/useIsCompact'
@@ -21,11 +21,7 @@ import { useInstallApp } from '@/features/install/useInstallApp'
 import { InstallInstructionsDialog } from '@/features/install/InstallInstructionsDialog'
 import { useUiStore } from '@/app/uiStore'
 import { OfflineNotice } from '@/components/OfflineNotice'
-import { useOnline } from '@/hooks/useOnline'
-import { useBridgeListFailed } from '@/features/imports/bridgeGate'
-import { BridgeListError } from '@/features/imports/BridgeListStatus'
-import { bridgeDescriptor, simplefinDescriptor } from '@/features/imports/providers'
-import { useBridges } from '@/features/imports/useBridges'
+import { useAutomaticImport } from '@/features/imports/bridge/useAutomaticImport'
 
 function MenuGroup({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -91,9 +87,7 @@ export function SettingsPage() {
   const reloading = useFullReloadPending()
   const install = useInstallApp()
   const openFeedback = useUiStore((s) => s.openFeedback)
-  const online = useOnline()
-  const bridgeList = useBridges()
-  const bridgeListFailed = useBridgeListFailed(bridgeList.query)
+  const automaticImport = useAutomaticImport()
 
   return (
     <div className="flex h-full flex-col gap-3 p-4">
@@ -204,12 +198,7 @@ export function SettingsPage() {
           <MenuGroup label={t('settings.page.groups.data')}>
             <MenuRow label={t('imports.data_page.menu_item')} to={RouterPage.SETTINGS_DATA} />
             {isAppleWalletImportEnabled() ? <MenuRow label={t('imports.apple_wallet.menu_item')} to={RouterPage.SETTINGS_APPLE_WALLET} /> : null}
-            {isSimpleFINImportEnabled() ? <MenuRow label={t('imports.simplefin.menu_item', { name: simplefinDescriptor.name })} to={RouterPage.SETTINGS_SIMPLEFIN} /> : null}
-            {bridgeList.bridges.map((bridge) => (
-              <MenuRow key={bridge.provider} label={t('imports.simplefin.menu_item', { name: bridge.name })} to={bridgeDescriptor(bridge).page} />
-            ))}
-            {/* rows restored from an earlier visit stay; a failed read must not pass for "no bridges" */}
-            {online && bridgeListFailed ? <BridgeListError retry={bridgeList.refetch} /> : null}
+            {automaticImport ? <MenuRow label={t('imports.institutions.title')} to={RouterPage.SETTINGS_INSTITUTIONS} /> : null}
             <MenuRow label={t('imports.rules.page.menu_item')} to={RouterPage.SETTINGS_IMPORT_RULES} />
             <MenuRow
               label={t('settings.data.reload_all')}

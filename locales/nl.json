@@ -1048,6 +1048,68 @@
       "sync_all_pending_only": "Niets nieuws geïmporteerd, {pending} in afwachting bij de bank",
       "sync_all_pending_failed": "Niets nieuws geïmporteerd, {pending} in afwachting bij de bank, {failed} mislukt"
     },
+    "institutions": {
+      "title": "Automatisch importeren",
+      "connected": "Verbonden financiële instellingen",
+      "connect": "Financiële instelling verbinden",
+      "search_placeholder": "Typ de naam van uw bank of instelling",
+      "via": "via {name}",
+      "via_dialog": {
+        "text": "{bank} wordt verbonden via {name}. U hebt een {name}-account nodig waaraan deze instelling is toegevoegd.",
+        "signup": "Een {name}-account aanmaken",
+        "connected_text": "U gebruikt {name} al. Voeg {bank} toe op de website van {name}; de rekeningen verschijnen hier bij de volgende synchronisatie.",
+        "open": "{name} openen"
+      },
+      "update_needed": "Vereist een nieuwere versie van Econumo",
+      "nothing_found": "Niets gevonden voor deze naam.",
+      "searching": "Zoeken…",
+      "search_failed": "Het zoeken is niet gelukt. Probeer het later opnieuw.",
+      "not_here": "Staat uw instelling er niet bij?",
+      "check_site": "Kijk of {name} deze ondersteunt",
+      "sync_problem": "Bij de laatste synchronisatie was er een probleem",
+      "question": {
+        "note": "Econumo geeft dit door om u te verbinden en slaat het nooit op.",
+        "wrong_answer": "Dit is niet geaccepteerd. Controleer het en probeer het opnieuw.",
+        "code_expired": "Deze code is verlopen. Voer de nieuwe in.",
+        "continue": "Doorgaan",
+        "resend": "Code opnieuw verzenden",
+        "image": "Afbeelding met de tekens die u moet typen",
+        "waiting": "Wachten op een antwoord. Dit gaat vanzelf verder.",
+        "open_site": "{host} openen",
+        "coming_back": "Wachten tot u terugkomt van die pagina.",
+        "paste": "Gebeurt er niets? Plak het adres van de pagina waarop u bent uitgekomen",
+        "paste_wrong": "Dit adres hoort niet bij deze aanmelding. Kopieer het volledige adres van de pagina waarop u bent uitgekomen."
+      },
+      "connecting": "Verbinden…",
+      "retry": "Opnieuw proberen",
+      "errors": {
+        "sign_in_again": "U moet opnieuw inloggen bij {name}.",
+        "needs_user": "{name} heeft een bevestiging van u nodig. Start de synchronisatie hier om verder te gaan.",
+        "try_later": "{name} is nu niet bereikbaar. Probeer het later opnieuw.",
+        "unsupported": "Deze rekening kan niet met Econumo worden gebruikt."
+      },
+      "connected_toast": "{name} is verbonden. Kies waar de rekeningen naartoe gaan.",
+      "device_text": "De aanmelding bij {name} wordt alleen bewaard op het apparaat waarop die is gedaan. Log hier in om ook vanaf dit apparaat te synchroniseren.",
+      "device_button": "Inloggen op dit apparaat",
+      "sign_out": {
+        "button": "Alle apparaten uitloggen",
+        "title": "Op alle apparaten uitloggen bij {name}?",
+        "question": "Niemand kan {name} synchroniseren totdat u opnieuw inlogt. Uw rekeningen, transacties en importgeschiedenis blijven behouden.",
+        "confirm": "Uitloggen"
+      },
+      "disclaimer": "Econumo is niet verbonden aan {name}.",
+      "callback": {
+        "title": "Ga terug naar Econumo",
+        "text": "Econumo heeft dit niet vanzelf opgepakt. Kopieer het adres hieronder en plak het in het venster waarin u de verbinding maakt.",
+        "copy": "Adres kopiëren",
+        "copied": "Gekopieerd",
+        "warning": "Plak dit alleen in uw eigen Econumo. Stuur het nooit naar iemand. Sluit de pagina als u dit niet zelf bent gestart.",
+        "taken_title": "U kunt deze pagina sluiten",
+        "taken_text": "Econumo gaat verder waar u bent begonnen."
+      },
+      "sign_in": "Inloggen",
+      "insecure": "Om te verbinden moet Econumo via https (of op localhost) zijn geopend: alleen dan beschermt de browser uw aanmelding. Vraag uw beheerder Econumo via https aan te bieden."
+    },
     "apple_wallet": {
       "header": "Apple Wallet",
       "menu_item": "Apple Wallet",
@@ -1157,7 +1219,6 @@
         "label": "Transacties in afwachting tonen",
         "note": "Aankopen die uw bank nog niet heeft geboekt. Ze worden bij de rekening getoond en niet meegeteld."
       },
-      "menu_item": "{name}",
       "title": "{name}",
       "intro": "Stel synchronisatie in via {name} Bridge. Uw {name}-gegevens worden op dit apparaat versleuteld met een wachtwoordzin die alleen u kent; de server bewaart ze versleuteld.",
       "disclaimer": "Econumo is niet verbonden aan {name}. {name} Bridge is een dienst van derden met eigen voorwaarden; u gebruikt deze op eigen risico.",

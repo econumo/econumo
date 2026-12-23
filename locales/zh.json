@@ -1048,6 +1048,68 @@
       "sync_all_pending_only": "没有导入新内容，银行待入账 {pending}",
       "sync_all_pending_failed": "没有导入新内容，银行待入账 {pending}，失败 {failed}"
     },
+    "institutions": {
+      "title": "自动导入",
+      "connected": "已连接的机构",
+      "connect": "连接机构",
+      "search_placeholder": "输入您的银行或机构名称",
+      "via": "通过 {name}",
+      "via_dialog": {
+        "text": "{bank} 通过 {name} 连接。您需要一个已添加该机构的 {name} 账号。",
+        "signup": "注册 {name} 账号",
+        "connected_text": "您已在使用 {name}。请在其网站上添加 {bank}，其账户将在下次同步时显示在这里。",
+        "open": "打开 {name}"
+      },
+      "update_needed": "需要更新版本的 Econumo",
+      "nothing_found": "未找到与此名称匹配的结果。",
+      "searching": "正在搜索…",
+      "search_failed": "搜索失败。请稍后重试。",
+      "not_here": "没有找到？",
+      "check_site": "查看 {name} 是否支持",
+      "sync_problem": "上次同步出现问题",
+      "question": {
+        "note": "Econumo 仅转发此信息以建立连接，绝不会保存。",
+        "wrong_answer": "未被接受。请检查后重试。",
+        "code_expired": "此验证码已过期。请输入新的验证码。",
+        "continue": "继续",
+        "resend": "重新发送验证码",
+        "image": "包含需输入字符的图片",
+        "waiting": "正在等待响应，之后会自动继续。",
+        "open_site": "打开 {host}",
+        "coming_back": "正在等待您从该页面返回。",
+        "paste": "没有反应？请粘贴您最后到达的页面地址",
+        "paste_wrong": "此地址不属于本次登录。请复制您最后到达的页面的完整地址。"
+      },
+      "connecting": "正在连接…",
+      "retry": "重试",
+      "errors": {
+        "sign_in_again": "您需要重新登录 {name}。",
+        "needs_user": "{name} 需要您进行确认。请在此处开始同步以继续。",
+        "try_later": "目前无法连接 {name}。请稍后重试。",
+        "unsupported": "此账户无法与 Econumo 一起使用。"
+      },
+      "connected_toast": "{name} 已连接。请选择其账户的导入位置。",
+      "device_text": "{name} 的登录信息仅保存在登录时所用的设备上。在此登录即可从本设备同步。",
+      "device_button": "在此设备上登录",
+      "sign_out": {
+        "button": "退出所有设备",
+        "title": "要在所有设备上退出 {name} 吗？",
+        "question": "在您重新登录之前，任何人都无法同步 {name}。您的账户、交易和导入历史会保留。",
+        "confirm": "退出登录"
+      },
+      "disclaimer": "Econumo 与 {name} 没有关联。",
+      "callback": {
+        "title": "返回 Econumo",
+        "text": "Econumo 未能自动继续。请复制下面的地址，并粘贴到您正在进行连接的窗口中。",
+        "copy": "复制地址",
+        "copied": "已复制",
+        "warning": "仅粘贴到您自己的 Econumo 中。切勿发送给任何人。如果这不是您发起的操作，请关闭此页面。",
+        "taken_title": "您可以关闭此页面",
+        "taken_text": "Econumo 将从您开始的地方继续。"
+      },
+      "sign_in": "登录",
+      "insecure": "连接需要通过 https（或在 localhost 上）打开 Econumo：只有这样浏览器才能保护您的登录信息。请让管理员通过 https 提供 Econumo。"
+    },
     "apple_wallet": {
       "header": "Apple Wallet",
       "menu_item": "Apple Wallet",
@@ -1157,7 +1219,6 @@
         "label": "显示待处理交易",
         "note": "银行尚未入账的消费。它们会显示在账户上，但不计入余额。"
       },
-      "menu_item": "{name}",
       "title": "{name}",
       "intro": "通过 {name} Bridge 设置同步。您的 {name} 凭据会在此设备上使用只有您知道的密码加密；服务器只存储加密后的凭据。",
       "disclaimer": "Econumo 与 {name} 没有关联。{name} Bridge 是第三方服务，适用其自身条款；使用风险由您自行承担。",

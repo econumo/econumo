@@ -1048,6 +1048,68 @@
       "sync_all_pending_only": "Nichts Neues importiert, {pending} bei der Bank ausstehend",
       "sync_all_pending_failed": "Nichts Neues importiert, {pending} bei der Bank ausstehend, {failed} fehlgeschlagen"
     },
+    "institutions": {
+      "title": "Automatischer Import",
+      "connected": "Verbundene Institute",
+      "connect": "Institut verbinden",
+      "search_placeholder": "Namen Ihrer Bank oder Ihres Instituts eingeben",
+      "via": "über {name}",
+      "via_dialog": {
+        "text": "{bank} wird über {name} verbunden. Sie benötigen ein {name}-Konto, dem dieses Institut hinzugefügt wurde.",
+        "signup": "{name}-Konto erstellen",
+        "connected_text": "Sie nutzen {name} bereits. Fügen Sie {bank} auf der Website von {name} hinzu; die Konten erscheinen hier bei der nächsten Synchronisierung.",
+        "open": "{name} öffnen"
+      },
+      "update_needed": "Benötigt eine neuere Version von Econumo",
+      "nothing_found": "Zu diesem Namen wurde nichts gefunden.",
+      "searching": "Suche läuft …",
+      "search_failed": "Die Suche hat nicht funktioniert. Versuchen Sie es später erneut.",
+      "not_here": "Nicht dabei?",
+      "check_site": "Prüfen, ob {name} es unterstützt",
+      "sync_problem": "Bei der letzten Synchronisierung gab es ein Problem",
+      "question": {
+        "note": "Econumo gibt diese Angaben zum Verbinden weiter und speichert sie nie.",
+        "wrong_answer": "Die Eingabe wurde nicht akzeptiert. Prüfen Sie sie und versuchen Sie es erneut.",
+        "code_expired": "Dieser Code ist abgelaufen. Geben Sie den neuen ein.",
+        "continue": "Weiter",
+        "resend": "Code erneut senden",
+        "image": "Bild mit den einzugebenden Zeichen",
+        "waiting": "Warten auf eine Antwort. Es geht von selbst weiter.",
+        "open_site": "{host} öffnen",
+        "coming_back": "Warten, bis Sie von dieser Seite zurückkehren.",
+        "paste": "Nichts passiert? Fügen Sie die Adresse der Seite ein, auf der Sie gelandet sind",
+        "paste_wrong": "Diese Adresse gehört nicht zu dieser Anmeldung. Kopieren Sie die vollständige Adresse der Seite, auf der Sie gelandet sind."
+      },
+      "connecting": "Verbindung wird hergestellt …",
+      "retry": "Erneut versuchen",
+      "errors": {
+        "sign_in_again": "Sie müssen sich erneut bei {name} anmelden.",
+        "needs_user": "{name} benötigt eine Bestätigung von Ihnen. Starten Sie die Synchronisierung hier, um fortzufahren.",
+        "try_later": "{name} ist derzeit nicht erreichbar. Versuchen Sie es später erneut.",
+        "unsupported": "Dieses Konto kann nicht mit Econumo verwendet werden."
+      },
+      "connected_toast": "{name} ist verbunden. Wählen Sie, wohin die Konten importiert werden.",
+      "device_text": "Die Anmeldung bei {name} bleibt nur auf dem Gerät, auf dem sie erfolgt ist. Melden Sie sich hier an, um auch von diesem Gerät zu synchronisieren.",
+      "device_button": "Auf diesem Gerät anmelden",
+      "sign_out": {
+        "button": "Alle Geräte abmelden",
+        "title": "Auf allen Geräten von {name} abmelden?",
+        "question": "{name} kann erst wieder synchronisiert werden, wenn Sie sich erneut anmelden. Ihre Konten, Transaktionen und der Importverlauf bleiben erhalten.",
+        "confirm": "Abmelden"
+      },
+      "disclaimer": "Econumo steht in keiner Verbindung zu {name}.",
+      "callback": {
+        "title": "Kehren Sie zu Econumo zurück",
+        "text": "Econumo hat dies nicht von selbst übernommen. Kopieren Sie die Adresse unten und fügen Sie sie in das Fenster ein, in dem Sie die Verbindung herstellen.",
+        "copy": "Adresse kopieren",
+        "copied": "Kopiert",
+        "warning": "Fügen Sie dies nur in Ihr eigenes Econumo ein. Senden Sie es niemals an andere. Wenn Sie dies nicht gestartet haben, schließen Sie die Seite.",
+        "taken_title": "Sie können diese Seite schließen",
+        "taken_text": "Econumo macht dort weiter, wo Sie begonnen haben."
+      },
+      "sign_in": "Anmelden",
+      "insecure": "Zum Verbinden muss Econumo über https (oder auf localhost) geöffnet sein: Nur dann schützt der Browser Ihre Anmeldung. Bitten Sie Ihre Administration, Econumo über https bereitzustellen."
+    },
     "apple_wallet": {
       "header": "Apple Wallet",
       "menu_item": "Apple Wallet",
@@ -1157,7 +1219,6 @@
         "label": "Ausstehende Transaktionen anzeigen",
         "note": "Käufe, die Ihre Bank noch nicht gebucht hat. Sie werden beim Konto angezeigt und nicht mitgezählt."
       },
-      "menu_item": "{name}",
       "title": "{name}",
       "intro": "Richten Sie die Synchronisierung über {name} Bridge ein. Ihre {name}-Zugangsdaten werden auf diesem Gerät mit einer Passphrase verschlüsselt, die nur Sie kennen; der Server speichert sie verschlüsselt.",
       "disclaimer": "Econumo steht in keiner Verbindung zu {name}. {name} Bridge ist ein Dienst eines Drittanbieters mit eigenen Bedingungen; Sie nutzen ihn auf eigenes Risiko.",

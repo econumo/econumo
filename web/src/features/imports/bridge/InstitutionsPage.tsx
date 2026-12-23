@@ -65,6 +65,7 @@ export function InstitutionsPage() {
   const { bridges, query: bridgeQuery, refetch: refetchBridges } = useBridges()
   const bridgesFailed = useBridgeListFailed(bridgeQuery)
   const services = useBridgeServices()
+  const servicesFailed = useBridgeListFailed(services)
   const unavailableOffline = useUnavailableOffline(sourcesQuery)
   const [text, setText] = useState('')
   const search = useBankSearch(text)
@@ -161,7 +162,14 @@ export function InstitutionsPage() {
             {query !== '' && search.searching ? t('imports.institutions.searching') : nothing ? t('imports.institutions.nothing_found') : null}
           </p>
           {query !== '' && search.failed ? <p role="alert" className="px-1 text-sm text-destructive">{t('imports.institutions.search_failed')}</p> : null}
-          {online && bridgesFailed ? <BridgeListError retry={refetchBridges} /> : null}
+          {online && (bridgesFailed || servicesFailed) ? (
+            <BridgeListError
+              retry={() => {
+                if (bridgesFailed) refetchBridges()
+                if (servicesFailed) void services.refetch()
+              }}
+            />
+          ) : null}
           {links.length > 0 ? (
             <p className="flex flex-wrap gap-x-3 gap-y-1 px-1 pt-1 text-sm text-muted-foreground">
               {t('imports.institutions.not_here')}

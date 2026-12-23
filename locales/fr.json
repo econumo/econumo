@@ -1048,6 +1048,68 @@
       "sync_all_pending_only": "Rien de nouveau importé, {pending} en attente à la banque",
       "sync_all_pending_failed": "Rien de nouveau importé, {pending} en attente à la banque, {failed} échouées"
     },
+    "institutions": {
+      "title": "Import automatique",
+      "connected": "Établissements connectés",
+      "connect": "Connecter un établissement",
+      "search_placeholder": "Saisissez le nom de votre banque ou établissement",
+      "via": "via {name}",
+      "via_dialog": {
+        "text": "{bank} se connecte via {name}. Il vous faut un compte {name} auquel cet établissement est ajouté.",
+        "signup": "Créer un compte {name}",
+        "connected_text": "Vous utilisez déjà {name}. Ajoutez {bank} sur son site web et ses comptes apparaîtront ici à la prochaine synchronisation.",
+        "open": "Ouvrir {name}"
+      },
+      "update_needed": "Nécessite une version plus récente d’Econumo",
+      "nothing_found": "Aucun résultat pour ce nom.",
+      "searching": "Recherche…",
+      "search_failed": "La recherche n’a pas fonctionné. Réessayez plus tard.",
+      "not_here": "Absent de la liste ?",
+      "check_site": "Vérifier si {name} le prend en charge",
+      "sync_problem": "La dernière synchronisation a rencontré un problème",
+      "question": {
+        "note": "Econumo transmet ces informations pour vous connecter et ne les enregistre jamais.",
+        "wrong_answer": "La saisie n’a pas été acceptée. Vérifiez-la et réessayez.",
+        "code_expired": "Ce code a expiré. Saisissez le nouveau.",
+        "continue": "Continuer",
+        "resend": "Renvoyer le code",
+        "image": "Image contenant les caractères à saisir",
+        "waiting": "En attente d’une réponse. La suite est automatique.",
+        "open_site": "Ouvrir {host}",
+        "coming_back": "En attente de votre retour depuis cette page.",
+        "paste": "Rien ne s’est passé ? Collez l’adresse de la page sur laquelle vous êtes arrivé",
+        "paste_wrong": "Cette adresse ne correspond pas à cette connexion. Copiez l’adresse complète de la page sur laquelle vous êtes arrivé."
+      },
+      "connecting": "Connexion…",
+      "retry": "Réessayer",
+      "errors": {
+        "sign_in_again": "Vous devez vous reconnecter à {name}.",
+        "needs_user": "{name} vous demande une confirmation. Lancez la synchronisation ici pour continuer.",
+        "try_later": "{name} est injoignable pour le moment. Réessayez plus tard.",
+        "unsupported": "Ce compte ne peut pas être utilisé avec Econumo."
+      },
+      "connected_toast": "{name} est connecté. Choisissez où vont ses comptes.",
+      "device_text": "La connexion à {name} est conservée uniquement sur l’appareil où elle a été faite. Connectez-vous ici pour synchroniser aussi depuis cet appareil.",
+      "device_button": "Se connecter sur cet appareil",
+      "sign_out": {
+        "button": "Déconnecter tous les appareils",
+        "title": "Se déconnecter de {name} sur tous les appareils ?",
+        "question": "Personne ne pourra synchroniser {name} tant que vous ne vous serez pas reconnecté. Vos comptes, vos transactions et l’historique d’import sont conservés.",
+        "confirm": "Se déconnecter"
+      },
+      "disclaimer": "Econumo n’est pas affilié à {name}.",
+      "callback": {
+        "title": "Retournez dans Econumo",
+        "text": "Econumo n’a pas repris automatiquement. Copiez l’adresse ci-dessous et collez-la dans la fenêtre où vous effectuez la connexion.",
+        "copy": "Copier l’adresse",
+        "copied": "Copié",
+        "warning": "Collez ceci uniquement dans votre propre Econumo. Ne l’envoyez jamais à personne. Si vous n’êtes pas à l’origine de cette demande, fermez la page.",
+        "taken_title": "Vous pouvez fermer cette page",
+        "taken_text": "Econumo continue là où vous avez commencé."
+      },
+      "sign_in": "Se connecter",
+      "insecure": "Pour vous connecter, Econumo doit être ouvert en https (ou sur localhost) : c’est la seule façon pour le navigateur de protéger votre connexion. Demandez à votre administrateur de servir Econumo en https."
+    },
     "apple_wallet": {
       "header": "Apple Wallet",
       "menu_item": "Apple Wallet",
@@ -1157,7 +1219,6 @@
         "label": "Afficher les opérations en attente",
         "note": "Achats que votre banque n’a pas encore comptabilisés. Ils sont affichés sur le compte et ne sont pas comptés."
       },
-      "menu_item": "{name}",
       "title": "{name}",
       "intro": "Configurez la synchronisation via {name} Bridge. Vos identifiants {name} sont chiffrés sur cet appareil avec une phrase secrète que vous seul connaissez ; le serveur les stocke chiffrés.",
       "disclaimer": "Econumo n’est pas affilié à {name}. {name} Bridge est un service tiers soumis à ses propres conditions ; vous l’utilisez à vos propres risques.",

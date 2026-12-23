@@ -1048,6 +1048,68 @@
       "sync_all_pending_only": "Nada de novo importado, {pending} pendentes no banco",
       "sync_all_pending_failed": "Nada de novo importado, {pending} pendentes no banco, {failed} falhadas"
     },
+    "institutions": {
+      "title": "Importação automática",
+      "connected": "Instituições ligadas",
+      "connect": "Ligar uma instituição",
+      "search_placeholder": "Escreva o nome do seu banco ou instituição",
+      "via": "através de {name}",
+      "via_dialog": {
+        "text": "{bank} liga-se através de {name}. Precisa de uma conta {name} com esta instituição adicionada.",
+        "signup": "Criar uma conta {name}",
+        "connected_text": "Já utiliza {name}. Adicione {bank} no respetivo site e as contas aparecem aqui na próxima sincronização.",
+        "open": "Abrir {name}"
+      },
+      "update_needed": "Requer uma versão mais recente do Econumo",
+      "nothing_found": "Não foi encontrado nada com este nome.",
+      "searching": "A pesquisar…",
+      "search_failed": "A pesquisa não funcionou. Tente novamente mais tarde.",
+      "not_here": "Não está aqui?",
+      "check_site": "Ver se {name} a suporta",
+      "sync_problem": "A última sincronização teve um problema",
+      "question": {
+        "note": "O Econumo transmite estes dados para fazer a ligação e nunca os guarda.",
+        "wrong_answer": "Não foi aceite. Verifique e tente novamente.",
+        "code_expired": "Este código expirou. Introduza o novo.",
+        "continue": "Continuar",
+        "resend": "Enviar o código novamente",
+        "image": "Imagem com os caracteres a escrever",
+        "waiting": "A aguardar uma resposta. Continua automaticamente.",
+        "open_site": "Abrir {host}",
+        "coming_back": "A aguardar que regresse dessa página.",
+        "paste": "Não aconteceu nada? Cole o endereço da página onde foi parar",
+        "paste_wrong": "Este endereço não pertence a este início de sessão. Copie o endereço completo da página onde foi parar."
+      },
+      "connecting": "A ligar…",
+      "retry": "Tentar novamente",
+      "errors": {
+        "sign_in_again": "Tem de iniciar sessão em {name} novamente.",
+        "needs_user": "{name} precisa de uma confirmação sua. Inicie a sincronização aqui para continuar.",
+        "try_later": "Não é possível contactar {name} neste momento. Tente novamente mais tarde.",
+        "unsupported": "Esta conta não pode ser utilizada com o Econumo."
+      },
+      "connected_toast": "A ligação a {name} está feita. Escolha para onde vão as contas.",
+      "device_text": "O início de sessão em {name} é guardado apenas no dispositivo onde foi feito. Inicie sessão aqui para sincronizar também a partir deste dispositivo.",
+      "device_button": "Iniciar sessão neste dispositivo",
+      "sign_out": {
+        "button": "Terminar sessão em todos os dispositivos",
+        "title": "Terminar a sessão de {name} em todos os dispositivos?",
+        "question": "Ninguém poderá sincronizar {name} até voltar a iniciar sessão. As suas contas, transações e histórico de importação mantêm-se.",
+        "confirm": "Terminar sessão"
+      },
+      "disclaimer": "O Econumo não está associado a {name}.",
+      "callback": {
+        "title": "Volte ao Econumo",
+        "text": "O Econumo não continuou automaticamente. Copie o endereço abaixo e cole-o na janela onde está a fazer a ligação.",
+        "copy": "Copiar o endereço",
+        "copied": "Copiado",
+        "warning": "Cole isto apenas no seu próprio Econumo. Nunca o envie a ninguém. Se não foi você que iniciou isto, feche a página.",
+        "taken_title": "Pode fechar esta página",
+        "taken_text": "O Econumo continua onde começou."
+      },
+      "sign_in": "Iniciar sessão",
+      "insecure": "Para fazer a ligação, o Econumo tem de ser aberto por https (ou em localhost): só assim o navegador protege o seu início de sessão. Peça ao seu administrador para disponibilizar o Econumo por https."
+    },
     "apple_wallet": {
       "header": "Apple Wallet",
       "menu_item": "Apple Wallet",
@@ -1157,7 +1219,6 @@
         "label": "Mostrar transações pendentes",
         "note": "Compras que o seu banco ainda não lançou. São mostradas na conta e não são contabilizadas."
       },
-      "menu_item": "{name}",
       "title": "{name}",
       "intro": "Configure a sincronização através do {name} Bridge. As suas credenciais do {name} são cifradas neste dispositivo com uma frase-passe que só você conhece; o servidor guarda-as cifradas.",
       "disclaimer": "O Econumo não está associado ao {name}. O {name} Bridge é um serviço de terceiros com os seus próprios termos; utiliza-o por sua conta e risco.",

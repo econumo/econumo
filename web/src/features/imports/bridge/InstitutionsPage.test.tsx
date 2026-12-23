@@ -165,3 +165,16 @@ it('a page that is not secure says so instead of connecting', async () => {
   expect(await screen.findByRole('button', { name: 'Lakeside Bank' })).toBeDisabled()
   expect(screen.getByRole('alert')).toHaveTextContent('https')
 })
+
+it('a failed list of services shows the error row, and Retry loads it', async () => {
+  let down = true
+  renderPage()
+  server.use(http.get('*/api/v1/import/search-bank-list', () => down
+    ? HttpResponse.json({ success: false, message: 'down', code: 0, errors: {} }, { status: 500 })
+    : HttpResponse.json({ success: true, message: '', data: { items: [item()], links: [] } })))
+  const retry = await screen.findByRole('button', { name: 'Retry' }, { timeout: 15_000 })
+  expect(screen.getByRole('alert')).toHaveTextContent('The list of bank connections could not be refreshed.')
+  down = false
+  await userEvent.click(retry)
+  expect(await screen.findByRole('button', { name: /Lakeside Bank/ })).toBeInTheDocument()
+}, 20_000)

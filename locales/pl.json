@@ -1048,6 +1048,68 @@
       "sync_all_pending_only": "Nie zaimportowano nic nowego, oczekujące w banku: {pending}",
       "sync_all_pending_failed": "Nie zaimportowano nic nowego, oczekujące w banku: {pending}, niepowodzeń: {failed}"
     },
+    "institutions": {
+      "title": "Automatyczny import",
+      "connected": "Połączone instytucje",
+      "connect": "Połącz instytucję",
+      "search_placeholder": "Wpisz nazwę swojego banku lub instytucji",
+      "via": "przez {name}",
+      "via_dialog": {
+        "text": "{bank} łączy się przez {name}. Potrzebujesz konta {name} z dodaną tą instytucją.",
+        "signup": "Załóż konto {name}",
+        "connected_text": "Korzystasz już z {name}. Dodaj {bank} na stronie tej usługi, a konta pojawią się tutaj przy następnej synchronizacji.",
+        "open": "Otwórz {name}"
+      },
+      "update_needed": "Wymaga nowszej wersji Econumo",
+      "nothing_found": "Nie znaleziono niczego o tej nazwie.",
+      "searching": "Wyszukiwanie…",
+      "search_failed": "Wyszukiwanie się nie powiodło. Spróbuj ponownie później.",
+      "not_here": "Nie ma na liście?",
+      "check_site": "Sprawdź, czy {name} ją obsługuje",
+      "sync_problem": "Podczas ostatniej synchronizacji wystąpił problem",
+      "question": {
+        "note": "Econumo przekazuje te dane, aby nawiązać połączenie, i nigdy ich nie zapisuje.",
+        "wrong_answer": "Dane nie zostały przyjęte. Sprawdź je i spróbuj ponownie.",
+        "code_expired": "Ten kod wygasł. Wpisz nowy.",
+        "continue": "Dalej",
+        "resend": "Wyślij kod ponownie",
+        "image": "Obrazek ze znakami do przepisania",
+        "waiting": "Oczekiwanie na odpowiedź. Dalszy ciąg nastąpi automatycznie.",
+        "open_site": "Otwórz {host}",
+        "coming_back": "Oczekiwanie na Twój powrót z tej strony.",
+        "paste": "Nic się nie stało? Wklej adres strony, na której się znajdujesz po zalogowaniu",
+        "paste_wrong": "Ten adres nie należy do tego logowania. Skopiuj cały adres strony, na której się znajdujesz po zalogowaniu."
+      },
+      "connecting": "Łączenie…",
+      "retry": "Spróbuj ponownie",
+      "errors": {
+        "sign_in_again": "Musisz ponownie zalogować się do {name}.",
+        "needs_user": "{name} wymaga Twojego potwierdzenia. Uruchom synchronizację tutaj, aby kontynuować.",
+        "try_later": "Nie można teraz połączyć się z {name}. Spróbuj ponownie później.",
+        "unsupported": "Tego konta nie można używać z Econumo."
+      },
+      "connected_toast": "Połączono z {name}. Wybierz, dokąd mają trafiać konta.",
+      "device_text": "Logowanie do {name} jest przechowywane tylko na urządzeniu, na którym go dokonano. Zaloguj się tutaj, aby synchronizować także z tego urządzenia.",
+      "device_button": "Zaloguj się na tym urządzeniu",
+      "sign_out": {
+        "button": "Wyloguj wszystkie urządzenia",
+        "title": "Wylogować się z {name} na wszystkich urządzeniach?",
+        "question": "Nikt nie zsynchronizuje {name}, dopóki nie zalogujesz się ponownie. Twoje konta, transakcje i historia importu pozostaną.",
+        "confirm": "Wyloguj się"
+      },
+      "disclaimer": "Econumo nie jest powiązane z {name}.",
+      "callback": {
+        "title": "Wróć do Econumo",
+        "text": "Econumo nie przejęło tego automatycznie. Skopiuj poniższy adres i wklej go w oknie, w którym nawiązujesz połączenie.",
+        "copy": "Kopiuj adres",
+        "copied": "Skopiowano",
+        "warning": "Wklej to tylko we własnym Econumo. Nigdy nikomu tego nie wysyłaj. Jeśli to nie Ty rozpoczynasz to połączenie, zamknij stronę.",
+        "taken_title": "Możesz zamknąć tę stronę",
+        "taken_text": "Econumo kontynuuje w miejscu, w którym rozpoczęto łączenie."
+      },
+      "sign_in": "Zaloguj się",
+      "insecure": "Aby się połączyć, otwórz Econumo przez https (lub na localhost): tylko wtedy przeglądarka chroni Twoje logowanie. Poproś administratora o udostępnienie Econumo przez https."
+    },
     "apple_wallet": {
       "header": "Apple Wallet",
       "menu_item": "Apple Wallet",
@@ -1157,7 +1219,6 @@
         "label": "Pokazuj oczekujące transakcje",
         "note": "Zakupy, których bank jeszcze nie zaksięgował. Są widoczne na koncie i nie są wliczane."
       },
-      "menu_item": "{name}",
       "title": "{name}",
       "intro": "Skonfiguruj synchronizację przez {name} Bridge. Twoje dane logowania do {name} są szyfrowane na tym urządzeniu hasłem, które znasz tylko ty; serwer przechowuje je zaszyfrowane.",
       "disclaimer": "Econumo nie jest powiązane z {name}. {name} Bridge to usługa zewnętrzna z własnym regulaminem; korzystasz z niej na własne ryzyko.",
