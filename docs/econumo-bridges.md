@@ -375,10 +375,11 @@ three things.
   when it is booked, but one answer never has an id as both. If your bank does not show holds, leave
   them out.
 - An account may carry `"org": {"name": "Lakeside Bank"}` when your service reaches several banks.
-- `errors` lists what could not be read, one short sentence each. The user finds them in the import
-  history of this sync, so name the same problem again next time. Everything else is still imported.
-  If you could not read an account's transactions, return the account without them. If you could
-  read nothing, answer `try_later`.
+- `errors` lists what could not be read, one short sentence each. Econumo keeps 50 of up to 300
+  characters, so put many of a kind into one: "80 card payments without an amount in EUR were left
+  out". The user finds them in the import history of this sync, so name the same problem again next
+  time. Everything else is still imported. If you could not read an account's transactions, return
+  the account without them. If you could read nothing, answer `try_later`.
 - `fetched_at` (optional, Unix seconds) says when the bank was read. It helps when a
   [session](#sessions) repeats an answer it has kept.
 - `connection` is what you need next time. If you leave it out, the old one stays.
@@ -605,7 +606,8 @@ on a request:
     if s is missing:
         if request.ask:    answer try_later
         s = new session, start sign_in(s, request) in a thread
-    else if request.ask == s.open_question.id and request.answers is present:
+    else if s.open_question exists and request.ask is its id
+            and request.answers is present:
         s.open_question = none
         hand the answers to the waiting thread
     s.last_request = now
@@ -728,8 +730,9 @@ example bridges. An id never changes its meaning, and a dropped one is not used 
 - **G1** A wrong or missing secret gets status 401 and nothing else. The secret has at least 32
   characters and is compared in constant time.
 - **G2** Unknown fields are ignored.
-- **G3** Every answer is under 16 MiB, `/v1/services` under 4 MiB. If there is more, leave out the
-  oldest transactions and say so in `errors`. Requests up to 2 MiB are accepted.
+- **G3** Every answer is under 16 MiB, `/v1/services` under 4 MiB. Never cut the list of
+  transactions to fit. If a year of them could be more, set a smaller `max_days`. Requests up to 2
+  MiB are accepted.
 - **G4** Never log a request, an answer, a header, a session id or an error text from the bank. Log
   that something failed, and where. Check what your web server and HTTP client log by themselves.
 - **G5** No passwords, codes, tokens or keys in a `text`, a `hint` or `errors`.
