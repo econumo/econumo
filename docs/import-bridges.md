@@ -102,7 +102,7 @@ Without Docker, run the bridge on the same machine and use
   path they choose, and Econumo will send a POST to that path on the bridge's origin. Do
   not put anything else on that scheme, host and port.
 - **One bridge serves one person's bank.** Whoever holds a bridge's token reads that feed.
-  Every user of the installation sees every bridge's row in Settings, but only someone with
+  Every user of the installation sees every bridge under Settings → Automatic import, but only someone with
   its token can connect. A second person's bank is a second bridge instance with its own
   token and its own entry.
 - Econumo sends what a user enters for a bridge, and its access URL, only to that bridge's
