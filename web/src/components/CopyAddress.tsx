@@ -1,25 +1,15 @@
-import { useState } from 'react'
 import { Check, Copy } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { copyText } from '@/lib/clipboard'
+import { useCopy } from '@/hooks/useCopy'
 
 interface CopyAddressProps {
   address: string
   copyLabel: string
   copiedLabel: string
-  // Called once the address is on the clipboard.
-  onCopied?: () => void
 }
 
-export function CopyAddress({ address, copyLabel, copiedLabel, onCopied }: CopyAddressProps) {
-  const [copied, setCopied] = useState(false)
-  const copy = async () => {
-    const done = await copyText(address)
-    setCopied(done)
-    if (done) {
-      onCopied?.()
-    }
-  }
+export function CopyAddress({ address, copyLabel, copiedLabel }: CopyAddressProps) {
+  const { copied, copy } = useCopy(address)
   // The button goes under the address rather than squeeze it into a narrow column.
   return (
     <div className="flex flex-wrap items-center justify-end gap-2 rounded-lg bg-econumo-card px-3 py-2">
