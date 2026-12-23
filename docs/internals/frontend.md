@@ -42,7 +42,7 @@ components with `pnpm dlx shadcn add`. Lint is oxlint, tests are vitest.
   filled Safari's quota.
 - **Transactions live in IndexedDB**, not the localStorage query cache: database `econumo`
   (`web/src/lib/db.ts`) with stores `pendingWrites`, `importKeys`, `accountTransactions`,
-  `meta`. Embedded apps' saved data has its own database next to it, `econumo-apps`
+  `meta`, `bridgeConnections` (the sign-ins at banks, see below). Embedded apps' saved data has its own database next to it, `econumo-apps`
   (`features/apps/savedStore.ts`), so `econumo`'s version never moves for it.
   `transactionStore.ts` is the only reader/writer; errors never surface, and an epoch
   bumped on login/logout fences in-flight syncs. The `['transactions']` query is the
@@ -106,6 +106,19 @@ components with `pnpm dlx shadcn add`. Lint is oxlint, tests are vitest.
   `complete-onboarding` with `skipHandoff`; a skip survives a later turn-on, so a skipped step is
   locked. Push permission is asked only by `useThisDevice.turnOn`, inside the tap.
   Onboarding never creates debts.
+- **Automatic import** (`/settings/institutions`, `web/src/features/imports/bridge`): one page
+  lists every connected source and connects new ones, SimpleFIN and `bridge:<id>` by name and the
+  services of Econumo bridges through one search; each source keeps its own page and history.
+  Settings hides the entry only when there is nothing to connect AND both lists loaded.
+  - `runSession.ts` is the only loop of a sign-in or sync (repeats, waiting, retries, one per source
+    over all tabs through `sourceLock.ts`); `useBridgeSession.ts` + `BridgeDialog.tsx` show it. What
+    the user types lives in the form of ONE question (keyed by its id), never in a cache or store.
+  - `connectionStore.ts` keeps the bridge's encrypted copy in IndexedDB, bound to the user id and
+    removed on sign-out and when somebody else signs in. Nothing else holds it. Bank searches and
+    questions are never persisted.
+  - `/import/bridge-callback`: a script in `index.html` takes the address and clears the address
+    bar before any other script runs; then only `BridgeCallbackPage` is rendered (no analytics, no
+    app). It is never cached (`internal/web/spa`, `web/sw/sw.js`).
 - **CSV import** (`web/src/features/csvImport`, spec `2026-11-16-csv-import-wizard-design.md`):
   the step wizard behind Getting started's "Import a file" link and Settings → Data; `prepareRows` builds
   both the preview and the upload. During onboarding every upload that landed rows or created

@@ -1,0 +1,104 @@
+name: Bank bridges (browser)
+
+# Connects every service of the fake bank (econumo/econumo-bridges) to this commit's
+# binary in Chrome, on SQLite and PostgreSQL: questions, the return from a bank's own
+# page, syncs, signing out, and a search of the logs and the database for what was
+# typed. The script is web/e2e/bridges.mjs.
+on:
+    push:
+        branches: [main]
+        paths: &paths
+            - "web/src/**"
+            - "web/sw/**"
+            - "web/e2e/**"
+            - "web/index.html"
+            - "web/package.json"
+            - "web/pnpm-lock.yaml"
+            - "internal/**"
+            - "go.mod"
+            - "go.sum"
+            - ".github/workflows/bridge-e2e.yml"
+    pull_request:
+        paths: *paths
+    workflow_dispatch:
+
+concurrency:
+    group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+    contents: read
+
+jobs:
+    fake-bank:
+        name: Fake bank (${{ matrix.engine }})
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - engine: sqlite
+                      database_url: ""
+                    - engine: postgresql
+                      database_url: postgres://econumo:econumo@localhost:5432/econumo_test?sslmode=disable
+        env:
+            CGO_ENABLED: "0"
+            GOTOOLCHAIN: local
+        services:
+            postgres:
+                image: postgres:17-alpine
+                env:
+                    POSTGRES_USER: econumo
+                    POSTGRES_PASSWORD: econumo
+                    POSTGRES_DB: econumo_test
+                ports:
+                    - 5432:5432
+                options: >-
+                    --health-cmd "pg_isready -U econumo"
+                    --health-interval 5s
+                    --health-timeout 5s
+                    --health-retries 10
+        steps:
+            - uses: actions/checkout@v7
+            # A separate program under another license: built and run, never linked.
+            - uses: actions/checkout@v7
+              with:
+                  repository: econumo/econumo-bridges
+                  ref: 91149ecbda8f02087f5b28090c3e04c589c4e595
+                  path: .bridges
+                  persist-credentials: false
+            - uses: actions/setup-go@v7
+              with:
+                  go-version-file: go.mod
+                  cache-dependency-path: go.sum
+            - uses: pnpm/action-setup@v6
+              with:
+                  package_json_file: web/package.json
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: 26
+                  cache: pnpm
+                  cache-dependency-path: web/pnpm-lock.yaml
+            - name: Build the fake bank
+              run: go build -o "$RUNNER_TEMP/fakebank" ./bridges/example
+              working-directory: .bridges
+            - name: Build Econumo with its web app
+              run: |
+                  pnpm --dir web install --frozen-lockfile
+                  pnpm --dir web build
+                  go build -o "$RUNNER_TEMP/econumo" ./cmd/econumo
+            - name: Connect, sync and sign out in Chrome
+              env:
+                  DATABASE_URL: ${{ matrix.database_url }}
+                  E2E_SCREENSHOTS: ${{ runner.temp }}/shots
+              run: |
+                  mkdir -p "$E2E_SCREENSHOTS"
+                  ECONUMO_BIN="$RUNNER_TEMP/econumo" BRIDGE_BIN="$RUNNER_TEMP/fakebank" node web/e2e/bridges.mjs
+            - name: Screenshots of a failure
+              if: failure()
+              uses: actions/upload-artifact@v7
+              with:
+                  name: bridge-e2e-${{ matrix.engine }}
+                  path: ${{ runner.temp }}/shots
+                  if-no-files-found: ignore

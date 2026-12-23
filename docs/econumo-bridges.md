@@ -316,7 +316,7 @@ each one belongs to. Every sync after that is a request with dates and a new `se
 | `start_date`, `end_date` | Unix seconds. Return every booked transaction with `start_date <= posted < end_date`. They are the user's local midnights, at most 400 days apart |
 | `interactive` | `false`: the user is not there. Do not ask, do not start a sign-in, do not make the bank send a code. If you would have to, answer `needs_user`. Refreshing a token without the user is fine. Answers never come with `false` |
 | `language`, `timezone` | The user's, such as `uk` and `Europe/Kyiv` |
-| `callback_url` | Where a bank's OAuth page sends the user back |
+| `callback_url` | Where a bank's OAuth page sends the user back. Empty when the operator has not set `ECONUMO_URL` |
 
 All of these are always there, except the dates. Connection ids, sessions, question ids and field
 ids have 1 to 128 characters from `A-Z a-z 0-9 . _ -`.

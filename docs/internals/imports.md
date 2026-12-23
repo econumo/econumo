@@ -2,10 +2,10 @@
 
 Apple Wallet, SimpleFIN, operator bridges, pending rows, rules, AI rule suggestions and CSV
 import into shared accounts: `internal/imports`. Fuller sources: the specs named below; guide
-`docs/import-bridges.md`. The CSV import wizard (SPA) is in `frontend.md`; what the AI may see is
+`docs/import-bridges.md` and `docs/econumo-bridges.md`. The CSV import wizard (SPA) is in `frontend.md`; what the AI may see is
 in `ai.md`; `ECONUMO_IMPORT_*` settings are in `configuration.md`.
 
-Spec `2026-08-15-transaction-import-design.md`. 37 routes under `/api/v1/import/`; no MCP
+Spec `2026-08-15-transaction-import-design.md`. 42 routes under `/api/v1/import/`; no MCP
 surface.
 
 - One `import_sources` row per user per provider. Apple Wallet is a push provider (scope
@@ -21,11 +21,31 @@ surface.
   `provider` (empty = `simplefin`), the six pull routes mount while SimpleFIN or any bridge
   is enabled, and `get-bridge-list` (always mounted) returns names, never addresses. A bridge source is shown under its CONFIGURED name everywhere (the server
   fills it into results); one passphrase-wrapped key serves SimpleFIN and every bridge.
-- **Econumo bridges (draft, not built)**: the next bridge protocol, with questions, many users and
-  many banks. Guide `docs/econumo-bridges.md`, spec `2026-12-20-econumo-bridge-protocol-design.md`.
-  Econumo has no code for it yet, only tests that Go and the browser agree on the encrypted answers
-  (`internal/test/bridgevectors`, `web/src/test/bridge-vectors.test.ts`, vectors in
-  `docs/econumo-bridges-vectors.json`; `UPDATE_GOLDEN=1` on each test seals its half again).
+- **Econumo bridges** (guide `docs/econumo-bridges.md`, spec
+  `2026-12-20-econumo-bridge-protocol-design.md`): bridges with questions, many users and many
+  banks. Provider `ebridge:<bridge id>:<service id>`. An operator adds them with `bridge:add`
+  (table `import_bridges`, read at most once a minute, no restart); `ebridge.Directory` keeps
+  their service lists in memory and never waits for a bridge inside a DB transaction
+  (`Find` answers from memory, `Get` may ask).
+  - `call-bridge` relays ONE request of a sign-in or a sync: the answer is a question, an error or
+    accounts. Econumo keeps no session: the browser chooses its id and repeats the request with
+    the answer. **Answers, the sealed answers, `connection`, `session`, question and search texts
+    are never stored, logged, traced or put in an error.** The connection lives in the browser.
+  - `connection_id` = `<source id>.<import_sources.connection_number>`. "Sign out all devices"
+    raises the number, so every older copy is refused (`import.bridge_connection_ended`) before it
+    reaches the bridge; the relay checks it again after the bridge answered and once more under the
+    source lock. `import_sources.login_id`: NULL = never connected (hidden from the source list),
+    `''` = signed out (still listed), otherwise the sign-in that synced last.
+  - Answers are sealed to the bridge's key when it has one (HPKE; `web/src/features/imports/bridge/answers.ts`).
+    Once a key was seen (`answer_key_seen`) readable answers to that bridge are refused until
+    `bridge:add` runs again. Go and the browser agree through `docs/econumo-bridges-vectors.json`
+    (`internal/test/bridgevectors`, `web/src/test/bridge-vectors.test.ts`; `UPDATE_GOLDEN=1` on
+    each test seals its half again).
+  - `callback_url` is built from `ECONUMO_URL`, never from the browser; without it the bridge gets
+    an empty one. A sync's rows go the same way as a pull provider's (`importFetched`), so mapping,
+    rules, pending rows and history are shared.
+  - `search-bank-list` matches the services and the banks they list in memory; `remote=1` asks the
+    bridges that search elsewhere and returns only what they add.
 - **Pending rows** (spec `2026-12-09-pending-bank-transactions-design.md`): bridges only
   (`simplefin.Options.Pending`); a snapshot of the bank's holds, not transactions (no
   revision bump, no counters, never in balances). Stored per mapping in
