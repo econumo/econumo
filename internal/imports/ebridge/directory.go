@@ -44,6 +44,7 @@ type Directory struct {
 
 type known struct {
 	bridge   model.EBridge
+	stored   bool // the table knows that the bridge had a key
 	list     ServiceList
 	services map[string]int
 	listAt   time.Time
@@ -79,11 +80,12 @@ func (d *Directory) readTable(ctx context.Context) {
 	d.order = d.order[:0]
 	for _, b := range bridges {
 		k := d.known[b.ID]
-		if k == nil || k.bridge.Address != b.Address || k.bridge.Secret != b.Secret {
+		if k == nil || k.bridge.Address != b.Address || k.bridge.Secret != b.Secret || !k.bridge.UpdatedAt.Equal(b.UpdatedAt) {
 			k = &known{}
 		}
-		// The mark may not have reached the table yet when this read began.
-		b.AnswerKeySeen = b.AnswerKeySeen || k.list.AnswerKey != ""
+		// What this process saw counts even while the table could not take it.
+		k.stored = k.stored || b.AnswerKeySeen
+		b.AnswerKeySeen = b.AnswerKeySeen || k.bridge.AnswerKeySeen
 		k.bridge = b
 		next[b.ID] = k
 		d.order = append(d.order, b.ID)
@@ -121,8 +123,8 @@ func (d *Directory) read(k *known, b model.EBridge, done chan struct{}) {
 		for i, s := range list.Services {
 			k.services[s.ID] = i
 		}
-		mark = list.AnswerKey != "" && !k.bridge.AnswerKeySeen
-		k.bridge.AnswerKeySeen = k.bridge.AnswerKeySeen || mark
+		k.bridge.AnswerKeySeen = k.bridge.AnswerKeySeen || list.AnswerKey != ""
+		mark = k.bridge.AnswerKeySeen && !k.stored
 	}
 	d.mu.Unlock()
 	close(done)
@@ -131,8 +133,13 @@ func (d *Directory) read(k *known, b model.EBridge, done chan struct{}) {
 	}
 	if mark {
 		if err := d.store.MarkEBridgeAnswerKeySeen(ctx, b.ID); err != nil {
+			// Tried again after the next read of the list.
 			slog.Error("import bridge key could not be remembered", "bridge", b.ID, "error", err)
+			return
 		}
+		d.mu.Lock()
+		k.stored = true
+		d.mu.Unlock()
 	}
 }
 
@@ -237,6 +244,10 @@ func (d *Directory) Refresh(ctx context.Context, bridgeID string) {
 }
 
 func (d *Directory) Call(ctx context.Context, t imports.EBridgeTarget, r imports.EBridgeRequest) (imports.EBridgeAnswer, error) {
+	keyed := t.AnswerKey != "" || t.KeyMissing || t.Bridge.AnswerKeySeen
+	if (r.Answers != nil && keyed) || (r.AnswersSealed != "" && t.AnswerKey == "") {
+		return tryLater("the answers were not encrypted for the bridge's current key"), nil
+	}
 	r.Service = t.Service.ID
 	a, err := d.client.Call(ctx, t.Bridge, r)
 	if err != nil {

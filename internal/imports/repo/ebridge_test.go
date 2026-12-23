@@ -20,6 +20,12 @@ func listEBridges(t *testing.T, repo *importsrepo.Repo) []model.EBridge {
 	if err != nil {
 		t.Fatal(err)
 	}
+	for i := range got {
+		if !got[i].UpdatedAt.Equal(ebridgeNow) {
+			t.Fatalf("updated at %v", got[i].UpdatedAt)
+		}
+		got[i].UpdatedAt = time.Time{}
+	}
 	return got
 }
 

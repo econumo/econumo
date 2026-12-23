@@ -3,6 +3,7 @@ package model
 import (
 	"regexp"
 	"strings"
+	"time"
 )
 
 // EBridgeProviderPrefix marks a connection made over the Econumo bridge
@@ -17,6 +18,9 @@ type EBridge struct {
 	// AnswerKeySeen: the bridge once published a key for encrypted answers,
 	// so a readable password is never sent to it again.
 	AnswerKeySeen bool
+	// UpdatedAt changes only when the operator adds the bridge again, which is
+	// what allows it to go without a key from then on.
+	UpdatedAt time.Time
 }
 
 type EBridgeService struct {

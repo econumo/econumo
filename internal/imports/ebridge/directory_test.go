@@ -2,6 +2,7 @@ package ebridge_test
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -17,19 +18,23 @@ import (
 type store struct {
 	mu      sync.Mutex
 	bridges []model.EBridge
-	reads   int
+	broken  bool // the mark cannot be written
+	marks   int
 }
 
 func (s *store) ListEBridges(context.Context) ([]model.EBridge, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.reads++
 	return append([]model.EBridge(nil), s.bridges...), nil
 }
 
 func (s *store) MarkEBridgeAnswerKeySeen(_ context.Context, id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.marks++
+	if s.broken {
+		return errors.New("the table is locked")
+	}
 	for i := range s.bridges {
 		if s.bridges[i].ID == id {
 			s.bridges[i].AnswerKeySeen = true
@@ -247,5 +252,76 @@ func TestDirectory_DoesNotWaitForASlowBridge(t *testing.T) {
 	got, ok := d.Get(context.Background(), city)
 	if !ok || got.Ready || time.Since(start) > 3*time.Second {
 		t.Fatalf("Get = %+v, %v after %v", got, ok, time.Since(start))
+	}
+}
+
+func TestDirectory_AKeyItCouldNotRememberIsNotForgotten(t *testing.T) {
+	s := newListServer(t, cityKeyed)
+	st, clk, ctx := &store{broken: true}, newClock(), context.Background()
+	s.UpdatedAt = clk.Now()
+	st.set(s.EBridge)
+	d := ebridge.NewDirectory(st, ebridge.New(nil), clk.Now)
+	d.Get(ctx, city)
+	marks := func() int { st.mu.Lock(); defer st.mu.Unlock(); return st.marks }
+	eventually(t, "a try to remember the key", func() bool { return marks() == 1 })
+	s.body.Store(cityList)
+	for range 3 {
+		clk.add(6 * time.Minute)
+		d.Refresh(ctx, "example")
+		if got, _ := d.Get(ctx, city); !got.KeyMissing {
+			t.Fatal("the lost key was forgotten")
+		}
+	}
+	st.mu.Lock()
+	st.broken = false
+	st.mu.Unlock()
+	clk.add(6 * time.Minute)
+	d.Refresh(ctx, "example")
+	eventually(t, "the mark in the table", func() bool { l, _ := st.ListEBridges(ctx); return l[0].AnswerKeySeen })
+
+	// Added again by the operator, now without a key.
+	again := s.EBridge
+	again.UpdatedAt = clk.Now()
+	st.set(again)
+	clk.add(2 * time.Minute)
+	if got, _ := d.Get(ctx, city); got.KeyMissing || !got.Ready {
+		t.Fatalf("after bridge:add = %+v", got)
+	}
+}
+
+func TestDirectory_ReadableAnswersNeverLeaveForABridgeWithAKey(t *testing.T) {
+	b := newBridge(t, `{"accounts":[]}`)
+	st := &store{}
+	d := ebridge.NewDirectory(st, ebridge.New(nil), newClock().Now)
+	readable := imports.EBridgeRequest{Ask: "q", Answers: map[string]string{"p": "hunter2"}}
+	sealed := imports.EBridgeRequest{Ask: "q", AnswersSealed: "abc"}
+	seen := b.EBridge
+	seen.AnswerKeySeen = true
+	for name, tc := range map[string]struct {
+		target imports.EBridgeTarget
+		req    imports.EBridgeRequest
+	}{
+		"a key":                  {imports.EBridgeTarget{Bridge: b.EBridge, AnswerKey: answerKey}, readable},
+		"a lost key":             {imports.EBridgeTarget{Bridge: b.EBridge, KeyMissing: true}, readable},
+		"a key seen before":      {imports.EBridgeTarget{Bridge: seen}, readable},
+		"sealed for a lost key":  {imports.EBridgeTarget{Bridge: b.EBridge, KeyMissing: true}, sealed},
+		"sealed for a plain one": {imports.EBridgeTarget{Bridge: b.EBridge}, sealed},
+	} {
+		got, err := d.Call(context.Background(), tc.target, tc.req)
+		if err != nil || got.Error != "try_later" || got.Problem == "" || b.seen != nil {
+			t.Errorf("%s = %+v, %v, reached the bridge: %v", name, got, err, b.seen != nil)
+		}
+		b.seen = nil
+	}
+	for name, tc := range map[string]struct {
+		target imports.EBridgeTarget
+		req    imports.EBridgeRequest
+	}{
+		"sealed":   {imports.EBridgeTarget{Bridge: seen, AnswerKey: answerKey}, sealed},
+		"readable": {imports.EBridgeTarget{Bridge: b.EBridge}, readable},
+	} {
+		if got, err := d.Call(context.Background(), tc.target, tc.req); err != nil || got.Accounts == nil {
+			t.Errorf("%s = %+v, %v", name, got, err)
+		}
 	}
 }

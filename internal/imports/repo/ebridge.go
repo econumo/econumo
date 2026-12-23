@@ -14,7 +14,7 @@ func (r *Repo) ListEBridges(ctx context.Context) ([]model.EBridge, error) {
 	}
 	out := make([]model.EBridge, len(rows))
 	for i, row := range rows {
-		out[i] = model.EBridge{ID: row.ID, Name: row.Name, Address: row.Address, Secret: row.Secret, AnswerKeySeen: row.AnswerKeySeen}
+		out[i] = model.EBridge{ID: row.ID, Name: row.Name, Address: row.Address, Secret: row.Secret, AnswerKeySeen: row.AnswerKeySeen, UpdatedAt: row.UpdatedAt}
 	}
 	return out, nil
 }
