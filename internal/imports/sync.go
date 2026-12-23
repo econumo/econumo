@@ -79,22 +79,23 @@ func (s *Service) Sync(ctx context.Context, userID vo.Id, req model.SyncImportSo
 		s.failRun(ctx, fin, run, src.ID)
 		return nil, s.mapProviderErr(ferr, src.Provider)
 	}
+	var ps *pendingSync
+	if bridge && fetched.PendingAsked {
+		ps = newPendingSync(fetched, seq, sentAt, !fetchReq.EndDate.Before(sentAt))
+		ps.credential = src.CredentialCiphertext
+	}
+	return s.importFetched(ctx, src, run, rules, fetched, ps)
+}
+
+// importFetched is everything after the fetch, the same for every pull
+// provider: each account's rows, the run's outcome and the source's times.
+func (s *Service) importFetched(ctx context.Context, src *model.ImportSource, run *model.ImportRun, rules *ruleBook, fetched *FetchResult, ps *pendingSync) (*model.SyncImportSourceResult, error) {
+	fin := context.WithoutCancel(ctx)
 	for _, w := range fetched.Warnings {
 		run.Errors = append(run.Errors, model.ImportRunError{Message: w})
 	}
-	if bridge && fetched.PendingAsked && fetched.ErrorsReported && len(fetched.Warnings) == 0 {
+	if isBridgeSource(src) && fetched.PendingAsked && fetched.ErrorsReported && len(fetched.Warnings) == 0 {
 		run.Errors = append(run.Errors, model.ImportRunError{Message: bridgeErrorsMessage})
-	}
-	var ps *pendingSync
-	if bridge && fetched.PendingAsked {
-		ps = &pendingSync{
-			seq: seq, credential: src.CredentialCiphertext, sentAt: sentAt,
-			complete: !fetched.ErrorsReported && !fetchReq.EndDate.Before(sentAt),
-			rows:     map[string][]model.ExternalPendingTransaction{},
-		}
-		for _, r := range fetched.Pending {
-			ps.rows[r.ExternalAccountID] = append(ps.rows[r.ExternalAccountID], r)
-		}
 	}
 	byAccount := map[string][]model.ExternalTransaction{}
 	for _, t := range fetched.Transactions {
@@ -127,6 +128,7 @@ func (s *Service) Sync(ctx context.Context, userID vo.Id, req model.SyncImportSo
 	// One narrow statement, never the row read before the fetch: a reconnect
 	// during the fetch owns the name and the credential.
 	closed := s.clk.Now().UTC()
+	var err error
 	if run.Status == model.ImportRunStatusFailed {
 		err = s.repo.TouchSource(fin, src.ID, closed)
 	} else {

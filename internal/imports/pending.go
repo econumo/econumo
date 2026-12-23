@@ -25,6 +25,16 @@ type pendingSync struct {
 	count      int
 }
 
+// newPendingSync carries an answer's holds to the accounts; covered is whether
+// the requested dates reach the moment the bank was read.
+func newPendingSync(fetched *FetchResult, seq int64, readAt time.Time, covered bool) *pendingSync {
+	ps := &pendingSync{seq: seq, sentAt: readAt, complete: !fetched.ErrorsReported && covered, rows: map[string][]model.ExternalPendingTransaction{}}
+	for _, r := range fetched.Pending {
+		ps.rows[r.ExternalAccountID] = append(ps.rows[r.ExternalAccountID], r)
+	}
+	return ps
+}
+
 // pendingGate is what an account's transaction may do with the mapping's
 // holds; the zero value writes nothing.
 type pendingGate struct {
