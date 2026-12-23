@@ -1,6 +1,7 @@
 # Econumo bridge protocol
 
-Status: rewritten 2026-12-22 around today's bridge protocol; waits for approval of this text. The
+Status: rewritten 2026-12-22 around today's bridge protocol, approved the same day, then corrected after a
+test with real connectors (see "What the connector test showed"). The
 first version (pinned TLS, a key folder, answers encrypted in the browser, versioned runs) was
 approved the same day and then set aside as too hard to build bridges for. Step 1 plan:
 `docs/superpowers/plans/2026-12-22-econumo-bridge-protocol-step-1.md`.
@@ -150,7 +151,8 @@ has 3 to 100 characters. Any failure is an empty list for the user, with the `ba
   connect and to show the mapping. The dates follow today's rules (the user's local midnights, exclusive end,
   at most 400 days).
 - `interactive: false` is the sidebar sync: the bridge must not ask the user anything, start a
-  sign-in or make the bank send a code. If it would need to, it answers `needs_user`.
+  sign-in or make the bank send a code. If it would need to, it answers `needs_user`. "Still working"
+  (a question with nothing to answer) is allowed: some syncs take minutes.
 
 The answer is one of three, always with status 200.
 
@@ -191,7 +193,8 @@ Status 401 means the secret is wrong: an operator's problem, shown as "temporari
 users and logged for the operator.
 
 Any of the three may carry `connection`. Whenever it does, the browser stores it at once in
-place of the old one.
+place of the old one. The codes carry no text: a message from the bank worth reading ("set a new password in
+the app") is shown first, as a question with `ok`.
 
 ### Questions
 
@@ -279,6 +282,11 @@ Econumo keeps it only in the browser (IndexedDB) and passes it along.
 - **The bridge MUST encrypt it** with a key only the bridge has, using authenticated encryption
   (AES-256-GCM or similar) with `service` and `connection_id` as additional data. One that does not open is
   `sign_in_again`. That is one function of about ten lines; the examples show it in Go and Python.
+- **A bank that replaces its token at every use**: the bridge answers as soon as it has the new connection, with "still
+  working", and does not wait for the end of the sync. `core` also remembers the replacement for 5 minutes: a
+  request with exactly the old `connection` and the same `connection_id` goes on with the new one. Without both,
+  a tab closed during a sync costs a new sign-in. A bridge whose tokens stay the same needs neither.
+- A bridge returns no connection from a sign-in that failed.
 - So a copied database, a log or a stolen device copy alone reveals nothing, and a copy cannot be used for
   another user.
 - **Signing out all devices**: `connection_id` is `<source id>.<number>`. Econumo raises the number on
@@ -292,7 +300,8 @@ Today's rules stay: account and transaction ids never change, are trimmed, and a
 is under 16 MiB; no secrets in any text. New ones:
 
 - Compare the secret in constant time; it has at least 32 characters.
-- Encrypt `connection` as above. Store nothing else about a user.
+- Encrypt `connection` as above. Write nothing about a user to a disk, and keep nothing in memory longer than a
+  session and the 5 minutes after it.
 - Never log a request or an answer.
 - With `interactive: false`, never cause a code to be sent.
 - Never repeat by itself a bank request that sends a code.
@@ -459,8 +468,17 @@ them. Checked on 2026-12-22: `rbc` gives 11 banks in 0.3 seconds.
 - `readLine`, `alert` and an OAuth `openWebView` become questions; the script stays paused in
   its session meanwhile. `getData`/`setData`/`saveData` and cookies live in `connection`; after a `saveData` the next
   answer carries the new copy. The sign-in fields come from `preferences.xml`.
-- **Accounts on connect.** A connector returns accounts and transactions together, so `balances_only`
-  runs it over a short range and drops the rows.
+- **Dates.** A connector takes no end date and starts at its own saved date minus 14 days. The bridge gives it the
+  requested start as that saved date and drops the rows outside the range.
+- **Accounts on connect.** A connector returns accounts and transactions together. For `balances_only` the bridge marks
+  every account as skipped, asks for a short range and drops the rows.
+- **Banks that want the user at every sign-in** (an approval or a captcha each time, as in `postal-savings-rs` and
+  `bidv-vn`) would ask twice to connect: once for the accounts, once for the first sync. For these the bridge fetches
+  400 days at once and keeps the result in memory for 5 minutes, so the first sync asks nothing. They get
+  `background: false`.
+- **Errors.** Wrong sign-in details bring the sign-in form again with `wrong_answer`. A wrong code ends the connector, so
+  the user reads its message and starts again; the bridge never restarts it by itself, because that sends a new code.
+- **Amounts.** A movement without an amount in the account's currency is left out and named in `errors`.
 - **OAuth app details** (id, secret, registered return address) come from the operator's settings file, not
   from the public image: the build puts placeholders into `config.json` and the bridge replaces them at start. Without
   them the service is not offered. If the registered address is not this instance's callback page, the user pastes the
@@ -471,10 +489,45 @@ them. Checked on 2026-12-22: `rbc` gives 11 banks in 0.3 seconds.
   that runs it with `interactive: false` from the start of a sign-in and sees no code requested.
 - **Silent approvals.** `postal-savings-rs` and `raiffeisen-business-rs` wait for an approval without telling the
   user; the bridge's own list supplies the text and the request that starts the wait.
-- Each session is its own process: no files, clean environment, limits on memory and time, network only to the connector's
+- Each session is its own process, which also gives it the user's time zone (goja has one for the whole process, and some
+  connectors date rows by local midnight): no files, clean environment, limits on memory and time, network only to the connector's
   hosts. `trustCertificates` applies only to those hosts.
 - A connector that does not work unchanged, or has no stable ids on the user's own account, is not offered.
 - Updates of the pinned commit arrive as a pull request with the diff of enabled connectors, and are reviewed.
+
+### What the connector test showed
+
+On 2026-12-22 four connectors from commit `94b0b42` ran unmodified in goja against a fake bank, behind a throwaway
+`POST /v1/accounts`: `trading212`, `ukrsibbank`, `postal-savings-rs` and `yandex-money`. No real bank was contacted, so how
+real banks behave (whether they replace tokens, or block a server) is still open.
+
+**Works as designed**
+
+- All four build without a network once dependencies are installed, in 7 to 14 seconds, to 0.7 to 1.7 MB. Loading one takes
+  about 0.3 to 0.6 seconds, a paused session about 2 MB.
+- A sign-in stayed paused for 5 minutes in the middle of a code question and then finished. A code with leading zeros and a
+  password with quotes and Cyrillic arrived unchanged.
+- The same answers sent twice at once, sent again later, and a lost answer: one code sent each time. A session or connection
+  under another `connection_id` was refused. A session left open ended, and no more requests reached the bank.
+- `ukrsibbank` in a sidebar sync without a working session: `needs_user`, no code sent. Connect and then sync: one code.
+- OAuth: placeholders replaced in the built file, a forged `state` refused, the code reached the connector.
+- The bridge can tell from the requests when `postal-savings-rs` starts and stops waiting for the approval.
+
+**Changed because of it** (the rules above already say so)
+
+- `trading212` waits at least a minute for its export, in every sync and even for `balances_only`.
+- `ukrsibbank` replaces its tokens at each sync. If the bank refuses the old ones, as the fake one did, a tab closed
+  mid-sync cost a new sign-in and a new code. Handing the connection out at once avoided it, and so did remembering the
+  replacement. One case is left: that very answer is lost and the user returns after more than 5 minutes.
+- `postal-savings-rs` asked for two approvals to connect; with the result kept, one.
+- Dates by local midnight, failed sign-ins that still save, and wrong codes that end the connector.
+
+**Open, for the connector's review**
+
+- `ukrsibbank` gives the second half of a currency exchange the id `<first id>:<account>` while the bank lists only one half,
+  and the bank's own id once both are there. A sync between the two would import that half twice. The volunteer's account
+  must show whether the bank ever lists one half alone; if so, the bridge leaves such a half out until it has its own id.
+- `bidv-vn` (read, not run): a captcha at every sync, once also an approval in the app, and never a sidebar sync.
 
 ### Connector types
 

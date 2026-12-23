@@ -46,12 +46,12 @@ The connectors come from one ZenPlugins commit, are built with its own `yarn bui
 | `postal-savings-rs` | silent approval | the bridge can tell from its requests when the wait begins and ends |
 | `yandex-money` | OAuth | app details replace placeholders in the built bundle; the bridge adds `state` and removes it again; the code reaches the connector |
 
-- [ ] **Step 1:** Build the four bundles. Note size, build time and what the build downloads.
-- [ ] **Step 2:** Write the smallest host shim, with `POST /v1/accounts` in front of it. A small script plays Econumo.
-- [ ] **Step 3:** Run every row of the table. Also: drop an answer and ask again; send the same answers twice; go away while a question is open; run `ukrsibbank` with `interactive: false` and no saved session, where the fake bank must count no code sent; connect with `balances_only` and sync straight after, which must not ask for a second code. Read `bidv-vn`, which wants a captcha at every login, and note what its user would see.
-- [ ] **Step 4:** Stop asking in the middle of an `ukrsibbank` sync, just after it saved, then sync again with the connection the device has. Note whether the user must sign in again. If an ordinary closed tab does it, the maintainer decides whether that is acceptable.
-- [ ] **Step 5:** Write a short section "What the connector test showed" into the design and correct both documents. A finding that breaks a decision of the maintainer goes to the maintainer before Task 1.
-- [ ] **Step 6:** Delete the scratch folder. Commit `docs(bridges): Record what real connectors need from the protocol`.
+- [x] **Step 1:** Build the four bundles. Note size, build time and what the build downloads.
+- [x] **Step 2:** Write the smallest host shim, with `POST /v1/accounts` in front of it. A small script plays Econumo.
+- [x] **Step 3:** Run every row of the table. Also: drop an answer and ask again; send the same answers twice; go away while a question is open; run `ukrsibbank` with `interactive: false` and no saved session, where the fake bank must count no code sent; connect with `balances_only` and sync straight after, which must not ask for a second code. Read `bidv-vn`, which wants a captcha at every login, and note what its user would see.
+- [x] **Step 4:** Stop asking in the middle of an `ukrsibbank` sync, just after it saved, then sync again with the connection the device has. Note whether the user must sign in again. If an ordinary closed tab does it, the maintainer decides whether that is acceptable.
+- [x] **Step 5:** Write a short section "What the connector test showed" into the design and correct both documents. A finding that breaks a decision of the maintainer goes to the maintainer before Task 1.
+- [x] **Step 6:** Delete the scratch folder. Commit `docs(bridges): Record what real connectors need from the protocol`.
 
 ---
 
@@ -123,7 +123,7 @@ type Call struct { // Request holds the dates, BalancesOnly, Interactive, Langua
     Request Request
     State   []byte // the opened connection, nil the first time
 }
-func (c *Call) Save(state []byte)                                              // the next answer carries it
+func (c *Call) Save(state []byte)                                              // answers at once with it if it replaces one
 func (c *Call) Ask(ctx context.Context, q Question) (map[string]string, error) // ErrNeedsUser when not interactive
 func (c *Call) Waiting(text string)                                            // shown while Run goes on
 func (c *Call) HTTP() *http.Client                                             // only the service's hosts
@@ -139,9 +139,10 @@ func Serve(services ...Service) // reads BRIDGE_SECRET, BRIDGE_KEY, PORT; until 
   - `TestAskingAgainRepeatsTheQuestion`, `TestAskingAgainRepeatsTheResultForFiveMinutes`
   - `TestSlowRunAnswersWithinThirtySeconds` with a question that has no fields, and the result comes later
   - `TestSessionOfAnotherConnectionIsRefused`, `TestUnknownSession`, `TestSessionEndsAfterTenMinutes`, `TestCancel`: `Run`'s context ends and no goroutine is left
+  - `TestReplacedConnectionIsAnsweredAtOnce`, `TestOldConnectionGoesOnWithTheNewOne` (for 5 minutes, only the exact old one and the same `connection_id`)
   - `TestSaveIsInTheNextAnswer`, also when that is a question or an error; `TestErrorsComeWithAccounts`; `TestRetryAfter`
   - `TestLinkThatReturnsNeedsState`, `TestStateIsAcceptedOnce`
-  - `TestNotInteractiveAsksNothing`: `Ask` returns `ErrNeedsUser` and no question is seen. A provider must check `Interactive` before the bank request that sends a code; `Ask` alone comes too late, and the docs say so
+  - `TestNotInteractiveAsksNothing`: `Ask` returns `ErrNeedsUser` and no question is seen, while `Waiting` still works. A provider must check `Interactive` before the bank request that sends a code; `Ask` alone comes too late, and the docs say so
   - `TestLimits`: request 2 MiB, answer 16 MiB, connection 1 MiB, 8 fields, 200 sessions
   - `TestAnswerVectors` (copied from `econumo/econumo`), `TestReadableAnswersAreRefused`, `TestSealedAnswerFitsOnlyItsQuestion` (service, connection, session and question changed in turn), `TestUnopenableAnswerAsksAgain`, `TestAnswerKeyIsStableAcrossRestarts`, `TestAnswerKeyRotation` (a new first entry publishes a new key; an answer to the old one still opens). `core` always publishes a key; a provider never sees any of this
   - `TestBankSearch`: limits on the query, 50 banks and 5 seconds; a failure is an empty list; the query is not logged
@@ -174,7 +175,7 @@ func Serve(services ...Service) // reads BRIDGE_SECRET, BRIDGE_KEY, PORT; until 
 
 **Interfaces:** `BRIDGE_SECRET=... go run ./checker --url http://host:8192 [--answers answers.json] [--log-file <file>]`. It prints `PASS|FAIL|SKIP <rule id> <text>` and exits 1 on a FAIL; a rule it has no answers or log for is SKIP. It uses the wire only, never prints a secret, and its README lists the rules it cannot see.
 
-- [ ] **Step 1: Write the failing mutant tests.** Each runs the fake bank with one thing broken and expects the named rule to fail: no secret check; a connection accepted under another `connection_id`; a readable connection (the token or password found in it, also base64-decoded); another connection's session accepted; the same answers used twice; a question for a non-interactive request; a row outside the dates; an id that changes; account ids that differ only by case; a redirect; an answer after 30 seconds; a password echoed in a question; readable answers accepted by a bridge with a key; an encrypted answer accepted for another question; a secret in the log; a service id that is not unique; an `http:` address in `link`, `banks_url` or `signup_url`; a returning link without `state`. `TestFakeBankIsClean` and `TestTokenExamplesAreClean` (both languages) expect no FAIL.
+- [ ] **Step 1: Write the failing mutant tests.** Each runs the fake bank with one thing broken and expects the named rule to fail: no secret check; a connection accepted under another `connection_id`; a readable connection (the token or password found in it, also base64-decoded); another connection's session accepted; the same answers used twice; a question with something to answer for a non-interactive request; a row outside the dates; an id that changes; account ids that differ only by case; a redirect; an answer after 30 seconds; a password echoed in a question; readable answers accepted by a bridge with a key; an encrypted answer accepted for another question; a secret in the log; a service id that is not unique; an `http:` address in `link`, `banks_url` or `signup_url`; a returning link without `state`. `TestFakeBankIsClean` and `TestTokenExamplesAreClean` (both languages) expect no FAIL.
 - [ ] **Step 2:** Run `go test ./checker/`. Expected: FAIL. Implement. Expected: PASS.
 - [ ] **Step 3: CI** builds the example image, starts it with Compose, runs the checker as a second container on the same network with every option, and runs it against both token examples.
 - [ ] **Step 4:** Commit `feat(checker): Check a running bridge against the guide`.
