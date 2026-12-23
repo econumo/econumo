@@ -28,6 +28,7 @@ standard library. The same can be written in any language with a web server and 
 package main
 
 import (
+	"cmp"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
@@ -68,7 +69,7 @@ func main() {
 	}
 	http.HandleFunc("GET /v1/services", withSecret(services))
 	http.HandleFunc("POST /v1/accounts", withSecret(accounts))
-	log.Fatal(http.ListenAndServe(":8192", nil))
+	log.Fatal(http.ListenAndServe(":"+cmp.Or(os.Getenv("PORT"), "8192"), nil))
 }
 
 func withSecret(next http.HandlerFunc) http.HandlerFunc {
@@ -177,11 +178,11 @@ func readBank(token string, req request) ([]object, error) {
 
 What each part does:
 
-- **`main`** reads two settings. `BRIDGE_SECRET` is the password Econumo sends. `BRIDGE_KEY`
-  encrypts the users' connections and never leaves the bridge. Both are long random texts, and never
-  the same one: Econumo stores the secret, and must not have the key. `BRIDGE_KEY` may hold several,
-  separated by commas: the first encrypts, all of them open, so you can replace a key without
-  signing anybody out.
+- **`main`** reads the settings; `PORT` is optional. `BRIDGE_SECRET` is the password Econumo sends.
+  `BRIDGE_KEY` encrypts the users' connections and never leaves the bridge. Both are long random
+  texts, and never the same one: Econumo stores the secret, and must not have the key. `BRIDGE_KEY`
+  may hold several, separated by commas: the first encrypts, all of them open, so you can replace a
+  key without signing anybody out.
 - **`withSecret`** refuses every request without the right secret with status 401, and compares in
   constant time.
 - **`services`** says which banks the bridge offers.
