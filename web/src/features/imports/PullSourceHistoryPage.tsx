@@ -6,11 +6,11 @@ import { RouterPage } from '@/app/router-pages'
 import { SettingsShell } from '@/features/settings/SettingsShell'
 import { apiErrorMessage } from '@/lib/apiError'
 import { ImportRunSummary } from './ImportRunSummary'
-import type { PullProviderDescriptor } from './providers'
+import type { SourceDescriptor } from './providers'
 import { useImportRuns, useImportSources } from './queries'
 
 // A pull provider's history is its syncs: each run lists the rows it wrote.
-export function PullSourceHistoryPage({ descriptor, notice }: { descriptor: PullProviderDescriptor; notice?: ReactNode }) {
+export function PullSourceHistoryPage({ descriptor, notice }: { descriptor: SourceDescriptor; notice?: ReactNode }) {
   const { t } = useTranslation()
   const sourcesQuery = useImportSources()
   const { data: sources } = sourcesQuery

@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next'
 import type { BridgeProvider, EBridgeProvider, ImportBridgeDto, ImportProvider, PullProvider } from '@/api/dto/imports'
 import { RouterPage } from '@/app/router-pages'
 import { isSimpleFINImportEnabled } from '@/lib/config'
@@ -98,4 +99,11 @@ export function descriptorFor(provider: ImportProvider, bridges: ImportBridgeDto
 // stored with.
 export function sourceDisplayName(source: { provider: ImportProvider; name: string }, descriptor: SourceDescriptor | null): string {
   return descriptor && isBridgeProvider(source.provider) ? descriptor.name : source.name
+}
+
+export function institutionCrumbs(t: TFunction): { label: string; to: string }[] {
+  return [
+    { label: t('settings.page.header_desktop'), to: RouterPage.SETTINGS },
+    { label: t('imports.institutions.title'), to: RouterPage.SETTINGS_INSTITUTIONS },
+  ]
 }

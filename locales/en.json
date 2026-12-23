@@ -1106,7 +1106,8 @@
         "warning": "Paste this only into your own Econumo. Never send it to anybody. If you did not start this, close the page.",
         "taken_title": "You can close this page",
         "taken_text": "Econumo goes on where you started."
-      }
+      },
+      "sign_in": "Sign in"
     },
     "apple_wallet": {
       "header": "Apple Wallet",

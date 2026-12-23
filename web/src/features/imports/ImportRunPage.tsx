@@ -16,10 +16,10 @@ import { BridgeListStatus } from './BridgeListStatus'
 import { ImportedTapDialog } from './ImportedTapDialog'
 import { ImportRunSummary } from './ImportRunSummary'
 import { isRunGone, useImportRun, useImportSources } from './queries'
-import { descriptorFor, isBridgeProvider, type PullProviderDescriptor } from './providers'
+import { isBridgeProvider, sourceDescriptor, type SourceDescriptor } from './providers'
 import { rowStatus } from './runRows'
 
-export function ImportRunPage({ descriptor, notice }: { descriptor: PullProviderDescriptor; notice?: ReactNode }) {
+export function ImportRunPage({ descriptor, notice }: { descriptor: SourceDescriptor; notice?: ReactNode }) {
   const { t, i18n } = useTranslation()
   const money = useMoneyFormat()
   const { id = '' } = useParams()
@@ -106,7 +106,7 @@ function RunElsewhere({ run }: { run: ImportRunDto }) {
   if (run.provider === 'apple-wallet') {
     return <Navigate replace to={isAppleWalletImportEnabled() ? RouterPage.SETTINGS_APPLE_WALLET : RouterPage.SETTINGS} />
   }
-  const own = descriptorFor(run.provider, [])
+  const own = sourceDescriptor({ provider: run.provider, name: '' }, [])
   return <Navigate replace to={own ? own.run(run.id) : RouterPage.SETTINGS} />
 }
 
