@@ -205,6 +205,7 @@ func Serve(services ...Service) // reads BRIDGE_SECRET, BRIDGE_KEY, PORT; until 
 
 - The bank search: names, aliases, "via" rows, an intermediary that is already connected, nothing found.
 - The SimpleFIN bridge's search through SimpleFIN's public page, and a message to SimpleFIN about it before the cloud uses it.
+- Tests for the login id: a connection returned with the first question, a sign-in resumed later, and a second device signing in during a sync.
 - Everything under "Econumo's side" in the design, and Econumo's half of the leak check in CI.
 - The service worker (`web/sw/sw.js`) must not answer `/import/bridge-callback` from its cache.
 - The server's 60-second write timeout covers a bridge's 30 seconds; the request to the bridge ends when the browser goes away.

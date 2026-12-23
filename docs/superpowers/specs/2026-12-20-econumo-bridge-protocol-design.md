@@ -368,15 +368,17 @@ its data kept.
 
 - A `bridges` table: id, name, address, secret, whether an answer key was seen, added at.
 - A connection is an `import_sources` row: `provider` = `ebridge:<bridge id>:<service id>`,
-  `credential_ciphertext` NULL, and a new integer column for the number in `connection_id`.
+  `credential_ciphertext` NULL, and two new columns: the number in `connection_id` and the login id (below).
 - Mappings, links, events, runs, rules and suggestions keep their tables: they key on `source_id`. But parser, name and
   enabled state are looked up by the exact provider and filled at start (`ingest.go`, `internal/server/services.go`), so services
   found at runtime need a lookup by the `ebridge:` prefix that is safe to use from several requests.
 - Holds need changes wherever `isBridgeSource` is used (`internal/imports/pending.go`, `source.go`, `pending_read.go`,
   `sync.go`, `accountlink.go`, `service.go`). Today a reconnect changes `credential_ciphertext`, which clears the holds and
-  rejects late answers of the old bank login. Here a second counter does that: it goes up when a run that started with
-  `connection: null` brings accounts, the source's holds are cleared, and the check before writing holds compares it and
-  the number.
+  rejects late answers of the old bank login. Here a login id does that. The browser makes one up whenever it starts with
+  `connection: null`, keeps it beside the connection, an unfinished one included, and sends it to Econumo with every
+  request; the bridge never sees it. When accounts arrive from a sign-in, Econumo stores its login id on the source and clears
+  the holds if it changed. A sync writes holds only if its login id is the stored one and the number is unchanged. On a second
+  device, signing in to the same bank clears the holds too; the next sync brings them back.
 - An accounts answer may carry `fetched_at` (Unix seconds; `core` sets it): when the bank was read. Without it the answer is new. A final
   answer that is asked for again keeps its time, and holds older than those already applied are not applied.
 - Before an import commits, the number is compared under the source lock, so a sync that was running
