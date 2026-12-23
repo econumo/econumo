@@ -6,7 +6,7 @@ INSERT INTO import_sources (id, user_id, provider, name, credential_ciphertext, 
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: GetImportSourceByID :one
-SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, pending_fetch_seq, pending_enabled
+SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, pending_fetch_seq, pending_enabled, connection_number, login_id
 FROM import_sources
 WHERE id = ?;
 
@@ -71,14 +71,14 @@ WHERE transaction_id = ?
 ORDER BY imported_at, id;
 
 -- name: GetImportSourceByUserProvider :one
-SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, pending_fetch_seq, pending_enabled
+SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, pending_fetch_seq, pending_enabled, connection_number, login_id
 FROM import_sources
 WHERE user_id = ? AND provider = ?
 ORDER BY created_at, id
 LIMIT 1;
 
 -- name: ListImportSourcesByUser :many
-SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, pending_fetch_seq, pending_enabled
+SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, pending_fetch_seq, pending_enabled, connection_number, login_id
 FROM import_sources
 WHERE user_id = ?
 ORDER BY created_at, id;
@@ -97,12 +97,12 @@ UPDATE import_account_links SET external_currency = ?, account_id = ?, mode = ?,
 DELETE FROM import_account_links WHERE id = ?;
 
 -- name: GetImportAccountLinkByID :one
-SELECT id, source_id, external_account_id, external_name, external_currency, account_id, mode, created_at, updated_at, pending_checked_at, pending_applied_seq
+SELECT id, source_id, external_account_id, external_name, external_currency, account_id, mode, created_at, updated_at, pending_checked_at, pending_applied_seq, pending_fetched_at
 FROM import_account_links
 WHERE id = ?;
 
 -- name: ListImportAccountLinksBySource :many
-SELECT id, source_id, external_account_id, external_name, external_currency, account_id, mode, created_at, updated_at, pending_checked_at, pending_applied_seq
+SELECT id, source_id, external_account_id, external_name, external_currency, account_id, mode, created_at, updated_at, pending_checked_at, pending_applied_seq, pending_fetched_at
 FROM import_account_links
 WHERE source_id = ?
 ORDER BY created_at, id;
@@ -354,7 +354,7 @@ SELECT id FROM accounts WHERE id = ?;
 
 -- name: LockImportAccountLink :one
 -- No row lock on SQLite: the one connection already serializes writers.
-SELECT id, source_id, external_account_id, external_name, external_currency, account_id, mode, created_at, updated_at, pending_checked_at, pending_applied_seq
+SELECT id, source_id, external_account_id, external_name, external_currency, account_id, mode, created_at, updated_at, pending_checked_at, pending_applied_seq, pending_fetched_at
 FROM import_account_links
 WHERE id = ?;
 

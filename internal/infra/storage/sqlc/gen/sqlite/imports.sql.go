@@ -242,7 +242,7 @@ func (q *Queries) DeleteQueuedImportTransactionLinksByExternalAccount(ctx contex
 }
 
 const getImportAccountLinkByID = `-- name: GetImportAccountLinkByID :one
-SELECT id, source_id, external_account_id, external_name, external_currency, account_id, mode, created_at, updated_at, pending_checked_at, pending_applied_seq
+SELECT id, source_id, external_account_id, external_name, external_currency, account_id, mode, created_at, updated_at, pending_checked_at, pending_applied_seq, pending_fetched_at
 FROM import_account_links
 WHERE id = ?
 `
@@ -262,6 +262,7 @@ func (q *Queries) GetImportAccountLinkByID(ctx context.Context, id string) (Impo
 		&i.UpdatedAt,
 		&i.PendingCheckedAt,
 		&i.PendingAppliedSeq,
+		&i.PendingFetchedAt,
 	)
 	return i, err
 }
@@ -385,7 +386,7 @@ func (q *Queries) GetImportRunByID(ctx context.Context, id string) (GetImportRun
 }
 
 const getImportSourceByID = `-- name: GetImportSourceByID :one
-SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, pending_fetch_seq, pending_enabled
+SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, pending_fetch_seq, pending_enabled, connection_number, login_id
 FROM import_sources
 WHERE id = ?
 `
@@ -405,12 +406,14 @@ func (q *Queries) GetImportSourceByID(ctx context.Context, id string) (ImportSou
 		&i.UpdatedAt,
 		&i.PendingFetchSeq,
 		&i.PendingEnabled,
+		&i.ConnectionNumber,
+		&i.LoginID,
 	)
 	return i, err
 }
 
 const getImportSourceByUserProvider = `-- name: GetImportSourceByUserProvider :one
-SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, pending_fetch_seq, pending_enabled
+SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, pending_fetch_seq, pending_enabled, connection_number, login_id
 FROM import_sources
 WHERE user_id = ? AND provider = ?
 ORDER BY created_at, id
@@ -437,6 +440,8 @@ func (q *Queries) GetImportSourceByUserProvider(ctx context.Context, arg GetImpo
 		&i.UpdatedAt,
 		&i.PendingFetchSeq,
 		&i.PendingEnabled,
+		&i.ConnectionNumber,
+		&i.LoginID,
 	)
 	return i, err
 }
@@ -885,7 +890,7 @@ func (q *Queries) KeyShareImportUser(ctx context.Context, id string) (string, er
 }
 
 const listImportAccountLinksBySource = `-- name: ListImportAccountLinksBySource :many
-SELECT id, source_id, external_account_id, external_name, external_currency, account_id, mode, created_at, updated_at, pending_checked_at, pending_applied_seq
+SELECT id, source_id, external_account_id, external_name, external_currency, account_id, mode, created_at, updated_at, pending_checked_at, pending_applied_seq, pending_fetched_at
 FROM import_account_links
 WHERE source_id = ?
 ORDER BY created_at, id
@@ -912,6 +917,7 @@ func (q *Queries) ListImportAccountLinksBySource(ctx context.Context, sourceID s
 			&i.UpdatedAt,
 			&i.PendingCheckedAt,
 			&i.PendingAppliedSeq,
+			&i.PendingFetchedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -1419,7 +1425,7 @@ func (q *Queries) ListImportSourceIDsByProvider(ctx context.Context, provider st
 }
 
 const listImportSourcesByUser = `-- name: ListImportSourcesByUser :many
-SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, pending_fetch_seq, pending_enabled
+SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, pending_fetch_seq, pending_enabled, connection_number, login_id
 FROM import_sources
 WHERE user_id = ?
 ORDER BY created_at, id
@@ -1446,6 +1452,8 @@ func (q *Queries) ListImportSourcesByUser(ctx context.Context, userID string) ([
 			&i.UpdatedAt,
 			&i.PendingFetchSeq,
 			&i.PendingEnabled,
+			&i.ConnectionNumber,
+			&i.LoginID,
 		); err != nil {
 			return nil, err
 		}
@@ -1875,7 +1883,7 @@ func (q *Queries) ListOpenImportSuggestionsByUser(ctx context.Context, userID st
 }
 
 const lockImportAccountLink = `-- name: LockImportAccountLink :one
-SELECT id, source_id, external_account_id, external_name, external_currency, account_id, mode, created_at, updated_at, pending_checked_at, pending_applied_seq
+SELECT id, source_id, external_account_id, external_name, external_currency, account_id, mode, created_at, updated_at, pending_checked_at, pending_applied_seq, pending_fetched_at
 FROM import_account_links
 WHERE id = ?
 `
@@ -1896,6 +1904,7 @@ func (q *Queries) LockImportAccountLink(ctx context.Context, id string) (ImportA
 		&i.UpdatedAt,
 		&i.PendingCheckedAt,
 		&i.PendingAppliedSeq,
+		&i.PendingFetchedAt,
 	)
 	return i, err
 }

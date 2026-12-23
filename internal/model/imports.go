@@ -65,6 +65,11 @@ type ImportSource struct {
 	// PendingEnabled is the owner's "Show pending transactions" switch: it
 	// hides a bridge's holds, never stops a sync from storing them.
 	PendingEnabled bool
+	// ConnectionNumber and LoginID belong to "ebridge:" sources. The number is
+	// raised to end every copy of the connection; the login id names the bank
+	// sign-in the accounts came from, "" until one succeeded.
+	ConnectionNumber int64
+	LoginID          string
 }
 
 // ImportAccountLink is the user's decision for one external account (a
@@ -84,6 +89,7 @@ type ImportAccountLink struct {
 	UpdatedAt         time.Time
 	PendingCheckedAt  *time.Time // set only by a complete view
 	PendingAppliedSeq int64      // the fetch number of the last pending write
+	PendingFetchedAt  *time.Time // when the bridge read the bank for that write
 }
 
 type ImportEvent struct {

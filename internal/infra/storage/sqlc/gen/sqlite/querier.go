@@ -759,6 +759,9 @@ type Querier interface {
 	ListIdentitiesByUser(ctx context.Context, userID string) ([]ListIdentitiesByUserRow, error)
 	ListImportAccountLinksBySource(ctx context.Context, sourceID string) ([]ImportAccountLink, error)
 	ListImportBridgeConnections(ctx context.Context) ([]ListImportBridgeConnectionsRow, error)
+	ListImportBridges(ctx context.Context) ([]ImportBridge, error)
+	// Only connected sources: a row without a login id is an unfinished sign-in.
+	ListImportEBridgeConnections(ctx context.Context) ([]ListImportEBridgeConnectionsRow, error)
 	ListImportEventsBySourceStatus(ctx context.Context, arg ListImportEventsBySourceStatusParams) ([]ImportEvent, error)
 	ListImportLinkAppliedLabels(ctx context.Context, linkID string) ([]ImportLinkAppliedLabel, error)
 	ListImportPendingTransactionsByAccount(ctx context.Context, accountID *string) ([]ListImportPendingTransactionsByAccountRow, error)
@@ -912,6 +915,7 @@ type Querier interface {
 	// SQLite has no row lock modes: the same no-op UPDATE as LockUserRow.
 	LockUserRowForWipe(ctx context.Context, id string) error
 	MakeOAuthClientGlobal(ctx context.Context, id string) (int64, error)
+	MarkImportBridgeAnswerKeySeen(ctx context.Context, id string) error
 	MarkImportSourceSynced(ctx context.Context, arg MarkImportSourceSyncedParams) error
 	MarkOAuthAppChecked(ctx context.Context, arg MarkOAuthAppCheckedParams) error
 	MarkOAuthClientUsed(ctx context.Context, arg MarkOAuthClientUsedParams) error
@@ -968,6 +972,7 @@ type Querier interface {
 	RemoveBudgetAccount(ctx context.Context, arg RemoveBudgetAccountParams) error
 	RemoveBudgetAccountsOwnedBy(ctx context.Context, arg RemoveBudgetAccountsOwnedByParams) error
 	RemoveEnvelopeCategory(ctx context.Context, arg RemoveEnvelopeCategoryParams) error
+	RemoveImportBridge(ctx context.Context, arg RemoveImportBridgeParams) (int64, error)
 	RenameImportRunsProvider(ctx context.Context, arg RenameImportRunsProviderParams) error
 	RenameImportSourcesProvider(ctx context.Context, arg RenameImportSourcesProviderParams) (int64, error)
 	RenewNotificationLease(ctx context.Context, arg RenewNotificationLeaseParams) (int64, error)
@@ -1129,6 +1134,7 @@ type Querier interface {
 	// A repeat of the fold key adds its count and keeps the first row's id and time.
 	UpsertFoldedAuditEvent(ctx context.Context, arg UpsertFoldedAuditEventParams) error
 	UpsertFolder(ctx context.Context, arg UpsertFolderParams) error
+	UpsertImportBridge(ctx context.Context, arg UpsertImportBridgeParams) error
 	UpsertImportCredentialKey(ctx context.Context, arg UpsertImportCredentialKeyParams) error
 	UpsertImportPendingTransaction(ctx context.Context, arg UpsertImportPendingTransactionParams) error
 	UpsertInstanceSetting(ctx context.Context, arg UpsertInstanceSettingParams) error

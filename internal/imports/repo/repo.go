@@ -67,6 +67,10 @@ type (
 	sourcePendingLockRow      = sqlitegen.LockImportSourceForPendingRow
 	linkAppliedSeqParams      = sqlitegen.SetImportAccountLinkPendingAppliedSeqParams
 	linkCheckedAtParams       = sqlitegen.SetImportAccountLinkPendingCheckedAtParams
+	ebridgeRow                = sqlitegen.ImportBridge
+	upsertEBridgeParams       = sqlitegen.UpsertImportBridgeParams
+	removeEBridgeParams       = sqlitegen.RemoveImportBridgeParams
+	ebridgeConnectionsRow     = sqlitegen.ListImportEBridgeConnectionsRow
 )
 
 // querier method signatures mirror the sqlc-generated ones exactly, including
@@ -112,6 +116,11 @@ type querier interface {
 	SetImportSourcePendingEnabled(ctx context.Context, db backend.DBTX, p setSourcePendingParams) error
 	ListImportBridgeConnections(ctx context.Context, db backend.DBTX) ([]bridgeConnectionsRow, error)
 	ListImportSourceIDsByProvider(ctx context.Context, db backend.DBTX, provider string) ([]string, error)
+	ListImportBridges(ctx context.Context, db backend.DBTX) ([]ebridgeRow, error)
+	UpsertImportBridge(ctx context.Context, db backend.DBTX, p upsertEBridgeParams) error
+	RemoveImportBridge(ctx context.Context, db backend.DBTX, p removeEBridgeParams) (int64, error)
+	MarkImportBridgeAnswerKeySeen(ctx context.Context, db backend.DBTX, id string) error
+	ListImportEBridgeConnections(ctx context.Context, db backend.DBTX) ([]ebridgeConnectionsRow, error)
 	RenameImportSourcesProvider(ctx context.Context, db backend.DBTX, p renameSourcesProviderPs) (int64, error)
 	RenameImportRunsProvider(ctx context.Context, db backend.DBTX, p renameRunsProviderPs) error
 	UpsertImportCredentialKey(ctx context.Context, db backend.DBTX, p upsertCredentialKeyParams) error
@@ -218,11 +227,16 @@ func sourceFromRow(row sourceRow) (*model.ImportSource, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &model.ImportSource{
+	s := &model.ImportSource{
 		ID: id, UserID: userID, Provider: row.Provider, Name: row.Name,
 		CredentialCiphertext: row.CredentialCiphertext, Status: row.Status, LastSyncedAt: row.LastSyncedAt,
 		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, PendingEnabled: row.PendingEnabled,
-	}, nil
+		ConnectionNumber: row.ConnectionNumber,
+	}
+	if row.LoginID != nil {
+		s.LoginID = *row.LoginID
+	}
+	return s, nil
 }
 
 func (r *Repo) InsertEvent(ctx context.Context, e *model.ImportEvent) (bool, error) {
@@ -582,7 +596,7 @@ func accountLinkFromRow(row accountLinkRow) (*model.ImportAccountLink, error) {
 	return &model.ImportAccountLink{
 		ID: id, SourceID: sourceID, ExternalAccountID: row.ExternalAccountID, ExternalName: row.ExternalName,
 		ExternalCurrency: row.ExternalCurrency, AccountID: accountID, Mode: row.Mode, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
-		PendingCheckedAt: row.PendingCheckedAt, PendingAppliedSeq: row.PendingAppliedSeq,
+		PendingCheckedAt: row.PendingCheckedAt, PendingAppliedSeq: row.PendingAppliedSeq, PendingFetchedAt: row.PendingFetchedAt,
 	}, nil
 }
 

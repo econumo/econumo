@@ -272,6 +272,18 @@ type ImportAccountLink struct {
 	UpdatedAt         time.Time
 	PendingCheckedAt  *time.Time
 	PendingAppliedSeq int64
+	PendingFetchedAt  *time.Time
+}
+
+type ImportBridge struct {
+	ID            string
+	Name          string
+	Address       string
+	Secret        string
+	AnswerKeySeen bool
+	RemovedAt     *time.Time
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
 }
 
 type ImportCredentialKey struct {
@@ -364,6 +376,8 @@ type ImportSource struct {
 	UpdatedAt            time.Time
 	PendingFetchSeq      int64
 	PendingEnabled       bool
+	ConnectionNumber     int64
+	LoginID              *string
 }
 
 type ImportSuggestion struct {

@@ -546,3 +546,39 @@ func (pgsqlQuerier) ListImportPendingTransactionsByAccount(ctx context.Context, 
 	}
 	return out, nil
 }
+
+func (pgsqlQuerier) ListImportBridges(ctx context.Context, db backend.DBTX) ([]ebridgeRow, error) {
+	rows, err := pgsqlgen.New(db).ListImportBridges(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ebridgeRow, len(rows))
+	for i, row := range rows {
+		out[i] = ebridgeRow(row)
+	}
+	return out, nil
+}
+
+func (pgsqlQuerier) UpsertImportBridge(ctx context.Context, db backend.DBTX, p upsertEBridgeParams) error {
+	return pgsqlgen.New(db).UpsertImportBridge(ctx, pgsqlgen.UpsertImportBridgeParams(p))
+}
+
+func (pgsqlQuerier) RemoveImportBridge(ctx context.Context, db backend.DBTX, p removeEBridgeParams) (int64, error) {
+	return pgsqlgen.New(db).RemoveImportBridge(ctx, pgsqlgen.RemoveImportBridgeParams(p))
+}
+
+func (pgsqlQuerier) MarkImportBridgeAnswerKeySeen(ctx context.Context, db backend.DBTX, id string) error {
+	return pgsqlgen.New(db).MarkImportBridgeAnswerKeySeen(ctx, id)
+}
+
+func (pgsqlQuerier) ListImportEBridgeConnections(ctx context.Context, db backend.DBTX) ([]ebridgeConnectionsRow, error) {
+	rows, err := pgsqlgen.New(db).ListImportEBridgeConnections(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ebridgeConnectionsRow, len(rows))
+	for i, row := range rows {
+		out[i] = ebridgeConnectionsRow(row)
+	}
+	return out, nil
+}

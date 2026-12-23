@@ -80,7 +80,11 @@ func snapshotBridges(t *testing.T, db *dbtest.DB) bridgeSnapshot {
 }
 
 func bridgeLine(name, state string, n int) string {
-	return fmt.Sprintf("%-32s  %-14s  %d connection(s)\n", name, state, n)
+	return protocolLine(name, "simplefin", state, n)
+}
+
+func protocolLine(name, protocol, state string, n int) string {
+	return fmt.Sprintf("%-32s  %-9s  %-14s  %d connection(s)\n", name, protocol, state, n)
 }
 
 func TestBridgeList_ConfiguredAndNotConfigured(t *testing.T) {

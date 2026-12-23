@@ -381,3 +381,23 @@ func (sqliteQuerier) ClearImportAccountLinksPendingCheckedAtBySource(ctx context
 func (sqliteQuerier) ListImportPendingTransactionsByAccount(ctx context.Context, db backend.DBTX, accountID *string) ([]pendingViewRow, error) {
 	return sqlitegen.New(db).ListImportPendingTransactionsByAccount(ctx, accountID)
 }
+
+func (sqliteQuerier) ListImportBridges(ctx context.Context, db backend.DBTX) ([]ebridgeRow, error) {
+	return sqlitegen.New(db).ListImportBridges(ctx)
+}
+
+func (sqliteQuerier) UpsertImportBridge(ctx context.Context, db backend.DBTX, p upsertEBridgeParams) error {
+	return sqlitegen.New(db).UpsertImportBridge(ctx, p)
+}
+
+func (sqliteQuerier) RemoveImportBridge(ctx context.Context, db backend.DBTX, p removeEBridgeParams) (int64, error) {
+	return sqlitegen.New(db).RemoveImportBridge(ctx, p)
+}
+
+func (sqliteQuerier) MarkImportBridgeAnswerKeySeen(ctx context.Context, db backend.DBTX, id string) error {
+	return sqlitegen.New(db).MarkImportBridgeAnswerKeySeen(ctx, id)
+}
+
+func (sqliteQuerier) ListImportEBridgeConnections(ctx context.Context, db backend.DBTX) ([]ebridgeConnectionsRow, error) {
+	return sqlitegen.New(db).ListImportEBridgeConnections(ctx)
+}
