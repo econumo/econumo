@@ -88,8 +88,11 @@ Everything else is the designer's call.
 ## The protocol
 
 Two requests, and a third for a bridge that searches banks elsewhere, all with `Authorization: Bearer <secret>`. JSON in UTF-8. Unknown fields are ignored on
-both sides; a missing optional field and `null` mean the same. Every text from a bridge is shown as plain
+both sides; a missing optional field, `null` and an empty text mean the same. Every text from a bridge is shown as plain
 text, never HTML, and every address a user can open (`link`, `banks_url`, `signup_url`) is https or ignored.
+
+Ids: a service id has 1 to 64 characters from `a-z 0-9 -`; `connection_id`, `session`, `ask` and field ids have 1 to 128
+from `A-Z a-z 0-9 . _ -`. So none of them can hold a line feed, which separates them in the encryption below.
 
 ### `GET /v1/services`
 
@@ -149,7 +152,7 @@ has 3 to 100 characters. Any failure is an empty list for the user, with the `ba
 - `connection` is what the bridge returned last time, or `null` the first time.
 - `connection_id` is opaque text, one per user and service.
 - `balances_only: true` asks for the accounts without transactions, as today; Econumo sends it to
-  connect and to show the mapping. The dates follow today's rules (the user's local midnights, exclusive end,
+  connect and to show the mapping, and leaves the dates out. Otherwise the dates follow today's rules (the user's local midnights, exclusive end,
   at most 400 days).
 - `interactive: false` is the sidebar sync: the bridge must not ask the user anything, start a
   sign-in or make the bank send a code. If it would need to, it answers `needs_user`. "Still working"
@@ -162,8 +165,11 @@ The answer is one of three, always with status 200.
 ```json
 { "accounts": [ { "id": "checking", "name": "Checking", "currency": "UAH",
                   "balance": "1520.37", "transactions": [] } ],
-  "connection": "k1.9fQ..." }
+  "connection": "v1.9fQ..." }
 ```
+
+`org.name` stays, for an intermediary whose accounts belong to different banks. Today's `pending=1` has no counterpart: a
+bridge that knows the holds always returns them.
 
 **2. A question:**
 
@@ -202,7 +208,9 @@ the app") is shown first, as a question with `ok`.
 
 - **`fields`**: up to 8 of `{id, type, label, hint?, options?}`. Types: `text`, `password`, `code`,
   `choice` (with `options: [{value, label}]`), `date`. An unknown type is shown as `text`. Values are strings,
-  passed on unchanged (`004217` keeps its zeros).
+  passed on unchanged (`004217` keeps its zeros). `resend` and `callback_url` are taken and cannot be field ids.
+- Every question has a new id, also when the same one is asked again after a wrong answer. A bridge without sessions
+  makes up a random one and need not look at the `ask` it gets back.
 - **`error`**: `wrong_answer` or `code_expired`, worded by Econumo above the question.
 - **`image`**: a PNG or JPEG data URL up to 512 KiB, for a captcha.
 - **`link`**: `{url, returns?}`, https only, opened in a new tab; the button names the site. With
@@ -238,7 +246,7 @@ A bridge that keeps a sign-in open (the bank waits for the code) keeps it in mem
   no fields, and goes on working.
 - It ends 10 minutes after the last request (or when the bank's code expires). The final answer is
   kept 5 minutes. A restart of the bridge ends all sessions.
-- `"cancel": true` with the session ends it.
+- `"cancel": true` with the session ends it. The answer is `{}`, also for a session the bridge does not know.
 
 Econumo keeps nothing about a session on its server: it checks on every request that the connection
 belongs to the user and sends its current `connection_id`.
@@ -272,6 +280,7 @@ The browser then encrypts the answers, and the request carries `answers_sealed` 
   more: HKDF-SHA256 over the entry's text as written, no salt, info `econumo-bridge answer key`, 32 bytes used as the X25519
   private key. Answers encrypted to the key of a later entry still open. A bridge author may make the key pair any other way.
   A bridge without a key works as described above.
+- `docs/econumo-bridges-vectors.json` holds test vectors, opened by a Go and a web test.
 
 This hides answers from a proxy, from Econumo's logs, memory and crash dumps. It does not stop someone
 who controls Econumo's server or the proxy, because both deliver the page that encrypts. A bank's OAuth return

@@ -21,6 +21,11 @@ surface.
   `provider` (empty = `simplefin`), the six pull routes mount while SimpleFIN or any bridge
   is enabled, and `get-bridge-list` (always mounted) returns names, never addresses. A bridge source is shown under its CONFIGURED name everywhere (the server
   fills it into results); one passphrase-wrapped key serves SimpleFIN and every bridge.
+- **Econumo bridges (draft, not built)**: the next bridge protocol, with questions, many users and
+  many banks. Guide `docs/econumo-bridges.md`, spec `2026-12-20-econumo-bridge-protocol-design.md`.
+  Econumo has no code for it yet, only tests that Go and the browser agree on the encrypted answers
+  (`internal/test/bridgevectors`, `web/src/test/bridge-vectors.test.ts`, vectors in
+  `docs/econumo-bridges-vectors.json`; `UPDATE_GOLDEN=1` on each test seals its half again).
 - **Pending rows** (spec `2026-12-09-pending-bank-transactions-design.md`): bridges only
   (`simplefin.Options.Pending`); a snapshot of the bank's holds, not transactions (no
   revision bump, no counters, never in balances). Stored per mapping in

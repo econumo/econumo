@@ -8,6 +8,10 @@ map its accounts, sync, see the import history and disconnect, exactly as with S
 Econumo ships no bank connectors. A bridge lives in its own repository. The example bridge
 (`github.com/econumo/bridge-example`) serves made-up data and is the template to copy.
 
+A second protocol, for bridges that serve many users and banks and can ask for an SMS code, is
+being drafted in [econumo-bridges.md](econumo-bridges.md). No released Econumo speaks it yet. This
+guide describes the bridges that work today; they keep working until version 2.
+
 This guide has three parts: running bridges (operators), writing one (bridge authors), and
 the maintenance commands.
 

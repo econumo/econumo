@@ -1,0 +1,808 @@
+# Econumo bridges
+
+> **Draft.** No released Econumo speaks this protocol yet, and it can still change. Bridges that work
+> today are described in [import-bridges.md](import-bridges.md).
+
+A bridge is a small web server that reads a bank and hands the transactions to Econumo. Econumo
+calls the bridge, never the other way round, and a bridge needs no public address.
+
+One bridge can serve many users and many banks. When the bank wants something from the user, such as
+a password or an SMS code, the bridge answers with a question. Econumo shows it and sends the same
+request again with the answer.
+
+A bridge has no database. What it needs next time, such as a bank token, it encrypts and hands to
+Econumo, which keeps it in the user's browser and brings it back with the next request.
+
+**What to read:** the next two sections are enough for a bank with an API token. Read
+[Questions](#questions) when you ask for more than one text, and [Sessions](#sessions) only if the
+bank sends a code or waits for an approval. [Rules](#rules) is the checklist for the end.
+
+## A whole bridge
+
+This is a complete bridge for a bank that gives its customers an API token. It uses only Go's
+standard library. The same can be written in any language with a web server and AES-GCM.
+
+```go
+// A complete bridge for one bank that gives its customers an API token.
+package main
+
+import (
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"log"
+	"net/http"
+	"os"
+	"strings"
+)
+
+type request struct {
+	Service      string            `json:"service"`
+	ConnectionID string            `json:"connection_id"`
+	Connection   string            `json:"connection"`
+	BalancesOnly bool              `json:"balances_only"`
+	StartDate    int64             `json:"start_date"`
+	EndDate      int64             `json:"end_date"`
+	Interactive  bool              `json:"interactive"`
+	Answers      map[string]string `json:"answers"`
+}
+
+type object = map[string]any
+
+var (
+	secret = os.Getenv("BRIDGE_SECRET")
+	keys   = strings.Split(os.Getenv("BRIDGE_KEY"), ",")
+)
+
+func main() {
+	for _, value := range append(keys, secret) {
+		if len(value) < 32 {
+			log.Fatal("BRIDGE_SECRET and every key in BRIDGE_KEY need at least 32 characters")
+		}
+	}
+	http.HandleFunc("GET /v1/services", withSecret(services))
+	http.HandleFunc("POST /v1/accounts", withSecret(accounts))
+	log.Fatal(http.ListenAndServe(":8192", nil))
+}
+
+func withSecret(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		given := []byte(r.Header.Get("Authorization"))
+		if subtle.ConstantTimeCompare(given, []byte("Bearer "+secret)) != 1 {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		next(w, r)
+	}
+}
+
+func services(w http.ResponseWriter, r *http.Request) {
+	json.NewEncoder(w).Encode(object{"services": []object{
+		{"id": "examplebank", "name": "Example Bank", "countries": []string{"IE"}, "background": true},
+	}})
+}
+
+func accounts(w http.ResponseWriter, r *http.Request) {
+	var req request
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 2<<20)).Decode(&req) != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	json.NewEncoder(w).Encode(answer(req))
+}
+
+func answer(req request) object {
+	if req.Service != "examplebank" {
+		return object{"error": "unsupported"}
+	}
+	token, typed := req.Answers["token"]
+	if !typed {
+		if req.Connection == "" && req.Interactive {
+			return askToken("")
+		} else if req.Connection == "" {
+			return object{"error": "needs_user"}
+		}
+		var ok bool
+		if token, ok = open(req.Connection, req.Service, req.ConnectionID); !ok {
+			return object{"error": "sign_in_again"}
+		}
+	}
+	list, err := readBank(strings.TrimSpace(token), req)
+	switch {
+	case errors.Is(err, errBadToken) && typed:
+		return askToken("wrong_answer")
+	case errors.Is(err, errBadToken):
+		return object{"error": "sign_in_again"}
+	case err != nil:
+		return object{"error": "try_later"}
+	}
+	return object{"accounts": list, "connection": seal(token, req.Service, req.ConnectionID)}
+}
+
+func askToken(problem string) object {
+	return object{"ask": object{
+		"id": rand.Text(), "error": problem, "text": "Create a token in Example Bank under Profile, API.",
+		"fields": []object{{"id": "token", "type": "password", "label": "API token"}},
+	}}
+}
+
+// The connection is encrypted, and opens only for the same service and user.
+func seal(text, service, connectionID string) string {
+	sealed := gcm(keys[0]).Seal(nil, nil, []byte(text), []byte(service+"\n"+connectionID))
+	return "v1." + base64.RawURLEncoding.EncodeToString(sealed)
+}
+
+func open(connection, service, connectionID string) (string, bool) {
+	raw, _ := base64.RawURLEncoding.DecodeString(strings.TrimPrefix(connection, "v1."))
+	for _, key := range keys {
+		text, err := gcm(key).Open(nil, nil, raw, []byte(service+"\n"+connectionID))
+		if err == nil {
+			return string(text), true
+		}
+	}
+	return "", false
+}
+
+// The nonce is random and written in front of the encrypted text.
+func gcm(key string) cipher.AEAD {
+	sum := sha256.Sum256([]byte(key))
+	block, _ := aes.NewCipher(sum[:])
+	aead, _ := cipher.NewGCMWithRandomNonce(block)
+	return aead
+}
+
+var errBadToken = errors.New("the bank refused the token")
+
+// Everything about your bank goes here. This made-up one knows a single token.
+func readBank(token string, req request) ([]object, error) {
+	if token != "demo-token" {
+		return nil, errBadToken
+	}
+	rows := []object{}
+	if posted := int64(1772366400); !req.BalancesOnly && req.StartDate <= posted && posted < req.EndDate {
+		rows = append(rows, object{"id": "t-1", "posted": posted, "amount": "-4.50", "payee": "Corner Coffee"})
+	}
+	return []object{{"id": "checking", "name": "Checking", "currency": "EUR",
+		"balance": "1520.37", "transactions": rows}}, nil
+}
+```
+
+What each part does:
+
+- **`main`** reads two settings. `BRIDGE_SECRET` is the password Econumo sends. `BRIDGE_KEY`
+  encrypts the users' connections and never leaves the bridge. Both are long random texts.
+  `BRIDGE_KEY` may hold several, separated by commas: the first encrypts, all of them open, so you
+  can replace a key without signing anybody out.
+- **`withSecret`** refuses every request without the right secret with status 401, and compares in
+  constant time.
+- **`services`** says which banks the bridge offers.
+- **`answer`** is the whole logic. No token yet: ask for it. A token: read the bank and return the
+  accounts. A token the bank refuses: ask again, or say that the user has to sign in again.
+- **`seal` and `open`** encrypt the token for the user's browser. The service and the user's
+  `connection_id` are part of the encryption, so nobody can use somebody else's copy.
+- **`readBank`** is your part. Here it returns one made-up transaction, of 1 March 2026. Give every
+  request to the bank a timeout of its own, well under 30 seconds.
+
+Try it:
+
+```sh
+export BRIDGE_SECRET=$(openssl rand -hex 32) BRIDGE_KEY=$(openssl rand -hex 32)
+go run main.go &
+curl -H "Authorization: Bearer $BRIDGE_SECRET" -d '{"service": "examplebank", "connection_id": "u1.0",
+  "session": "s1", "interactive": true, "start_date": 1772316000, "end_date": 1772402400,
+  "answers": {"token": "demo-token"}}' http://localhost:8192/v1/accounts
+```
+
+## The requests
+
+All requests carry `Authorization: Bearer <BRIDGE_SECRET>`. Everything is JSON in UTF-8. Ignore
+fields you do not know. A missing optional field, `null` and an empty text mean the same.
+
+### `GET /v1/services`
+
+Which banks can be connected here.
+
+```json
+{
+  "services": [
+    {
+      "id": "citybank",
+      "name": "City Bank",
+      "aliases": ["Сіті Банк"],
+      "countries": ["UA"],
+      "logo": "data:image/png;base64,iVBORw0KGgo...",
+      "background": true,
+      "max_days": 90
+    }
+  ]
+}
+```
+
+| Field | |
+|---|---|
+| `id` | Required. 1 to 64 characters from `a-z 0-9 -`. Never changes: connections are stored under it |
+| `name` | Required. Shown as it is, up to 100 characters |
+| `background` | `true` if a sync can run without the user. Otherwise the user starts each sync from the bank's own page |
+| `aliases` | Other names people type, in other alphabets too |
+| `countries` | Two-letter codes, such as `UA` |
+| `logo` | A PNG or JPEG data URL, up to 32 KiB |
+| `max_days` | The longest history the bank gives, in days |
+| `needs` | Names of protocol features the service cannot work without. There are none yet. An Econumo that does not know one says that it is too old for the service |
+
+The whole answer stays under 4 MiB. Econumo caches it for a few minutes.
+
+**If the service reaches other banks**, as an aggregator does, say which ones, so that a user who
+types the bank's name finds it "via" your service:
+
+```json
+{
+  "services": [
+    {
+      "id": "bankhub",
+      "name": "Bank Hub",
+      "countries": ["US", "CA"],
+      "background": true,
+      "banks": ["Lakeside Bank", "Lakeside Credit Union"],
+      "banks_url": "https://bankhub.example.com/search",
+      "signup_url": "https://bankhub.example.com"
+    }
+  ]
+}
+```
+
+`banks` is a list of up to 20,000 names. If you cannot list them, leave it out, set `"bank_search":
+true` and answer `GET /v1/banks`. `banks_url` is a page where the user can look for themselves, and
+`signup_url` is where they get an account. Both must be https.
+
+### `GET /v1/banks`
+
+Only for a service with `bank_search`. `GET /v1/banks?service=bankhub&query=lake` is answered with
+
+```json
+{
+  "banks": [
+    { "name": "Lakeside Credit Union", "logo": "data:image/png;base64,iVBORw0KGgo..." },
+    { "name": "Lakeside Savings" }
+  ]
+}
+```
+
+At most 50 banks, the best match first, within 5 seconds. The query has 3 to 100 characters. If you
+cannot search right now, answer with an empty list.
+
+### `POST /v1/accounts`
+
+Everything else is this one request: connecting, syncing and answering questions. To connect,
+Econumo asks for the accounts only (`balances_only`), and the user says which account in Econumo
+each one belongs to. Every sync after that is a request with dates and a new `session`.
+
+```json
+{
+  "service": "citybank",
+  "connection_id": "0197a1c2-7d1e-7c44-9b0a-3f5d2c1b0a99.0",
+  "connection": null,
+  "session": "Jx0vQm3nT8yLr5wKc2ZpHg",
+  "balances_only": false,
+  "start_date": 1772316000,
+  "end_date": 1772402400,
+  "interactive": true,
+  "language": "uk",
+  "timezone": "Europe/Kyiv",
+  "callback_url": "https://econumo.example.com/import/bridge-callback"
+}
+```
+
+| Field | |
+|---|---|
+| `service` | One of your service ids |
+| `connection_id` | Stands for one user at one service. Do not read anything into it |
+| `connection` | What you returned last time, or `null` the first time |
+| `session` | The same in every request of one connect or one sync. See [Sessions](#sessions) |
+| `balances_only` | `true`: return the accounts without transactions. Econumo does this to connect. There are no dates then |
+| `start_date`, `end_date` | Unix seconds. Return every booked transaction with `start_date <= posted < end_date`. They are the user's local midnights, at most 400 days apart |
+| `interactive` | `false`: the user is not there. Do not ask, do not sign in, do not make the bank send a code. If you would have to, answer `needs_user` |
+| `language`, `timezone` | The user's, for texts and for banks that give dates without a time |
+| `callback_url` | Where a bank's OAuth page sends the user back |
+
+Connection ids, sessions, question ids and field ids have 1 to 128 characters from `A-Z a-z 0-9 . _
+-`.
+
+The answer always has status 200, or 401 for a wrong secret. It is one of three things, within 30
+seconds.
+
+**1. The accounts**
+
+```json
+{
+  "accounts": [
+    {
+      "id": "checking",
+      "name": "Checking",
+      "currency": "UAH",
+      "balance": "1520.37",
+      "transactions": [
+        {
+          "id": "20260301-17",
+          "posted": 1772366400,
+          "amount": "-4.50",
+          "payee": "Corner Coffee",
+          "description": "Card payment"
+        },
+        {
+          "id": "hold-8",
+          "pending": true,
+          "transacted_at": 1772370000,
+          "amount": "-12.00",
+          "payee": "Book Store"
+        }
+      ]
+    }
+  ],
+  "errors": ["Card 1234 could not be read"],
+  "connection": "v1.f7Z2jcrpCKdaO7gi6S3InEQiOxaneM_6SODU7F0kbI74FnS_Xgw"
+}
+```
+
+- `amount` and `balance` are decimal texts in the account's currency. A negative amount is an
+  expense, a positive one is income.
+- `posted` is when the bank booked the transaction, in Unix seconds. `payee` and `description` are
+  optional.
+- `pending: true` marks a hold the bank has not booked yet. Return all holds the bank shows now,
+  whatever the requested dates; `transacted_at` is optional. A hold missing from an answer without
+  `errors` disappears in Econumo. Never return one id as both held and booked. If your bank does not
+  show holds, leave them out.
+- An account may carry `"org": {"name": "Lakeside Bank"}` when your service reaches several banks.
+- `errors` lists what could not be read, in plain words. The user finds them in the import history.
+  Everything else is still imported.
+- `fetched_at` (optional, Unix seconds) says when the bank was read, if you return an answer you had
+  kept.
+
+**2. A question**
+
+```json
+{
+  "ask": {
+    "id": "q2",
+    "text": "Code from the SMS",
+    "fields": [{ "id": "code", "type": "code", "label": "Code" }]
+  }
+}
+```
+
+Econumo shows it and sends the same request again, with two more fields:
+
+```json
+{
+  "service": "citybank",
+  "connection_id": "0197a1c2-7d1e-7c44-9b0a-3f5d2c1b0a99.0",
+  "connection": null,
+  "session": "Jx0vQm3nT8yLr5wKc2ZpHg",
+  "balances_only": true,
+  "interactive": true,
+  "language": "uk",
+  "timezone": "Europe/Kyiv",
+  "callback_url": "https://econumo.example.com/import/bridge-callback",
+  "ask": "q2",
+  "answers": { "code": "004217" }
+}
+```
+
+The answers belong to the last question only. If you asked for a password first and then for a code,
+the request with the code no longer has the password. Of the other fields only `connection` can
+change: it is always the newest one you returned.
+
+**3. An error**
+
+```json
+{ "error": "try_later", "retry_after": 600 }
+```
+
+| `error` | When | What Econumo does |
+|---|---|---|
+| `sign_in_again` | The connection no longer opens, or the bank no longer accepts it | Asks the user to connect again, with `connection: null` |
+| `needs_user` | `interactive` is `false` and you would have to ask | Marks the connection "Sign-in needed" |
+| `try_later` | The bank or the bridge has a problem. `retry_after`, in seconds, is optional | Says so. Any other status, an unknown error or no answer counts as this one |
+| `unsupported` | This bank or account cannot be used | Says so |
+
+An error has no text. If the bank says something the user should read ("Set a new password in the
+app"), show it first, as a [question with `ok`](#questions).
+
+Any of the three may carry a new `connection`.
+
+## Questions
+
+```json
+{
+  "ask": {
+    "id": "q1",
+    "title": "City Bank",
+    "text": "Sign in with the login and password of the bank's website.",
+    "error": "wrong_answer",
+    "fields": [
+      { "id": "login", "type": "text", "label": "Login", "hint": "Usually your phone number" },
+      { "id": "password", "type": "password", "label": "Password" },
+      {
+        "id": "method",
+        "type": "choice",
+        "label": "Send the code by",
+        "options": [
+          { "value": "sms", "label": "SMS" },
+          { "value": "email", "label": "Email" }
+        ]
+      }
+    ]
+  }
+}
+```
+
+- **`id`** is new for every question, also when you ask the same thing again after a wrong answer.
+- **`text`** is required, up to 2,000 characters. It is shown as plain text, never as HTML. Write it
+  in the user's `language` if you can.
+- **`error`** is `wrong_answer` or `code_expired`. Econumo words it.
+- **`fields`**: up to 8. `type` is `text`, `password`, `code`, `choice` or `date` (answered as
+  `2026-03-01`). An unknown type is shown as `text`. A field may have a `hint`. The ids `resend` and
+  `callback_url` are taken.
+
+Every answer is a text and arrives exactly as typed: `004217` keeps its zeros and a password its
+spaces. Do not turn a code into a number. Trim only what cannot have spaces, such as a pasted token.
+
+The other kinds of question:
+
+**A message.** Shows the text with an OK button. The answer is `"answers": {}`.
+
+```json
+{ "ask": { "id": "q3", "text": "City Bank: your password has expired. Set a new one in the app.", "ok": true } }
+```
+
+**A captcha.** `image` is a PNG or JPEG data URL up to 512 KiB.
+
+```json
+{
+  "ask": {
+    "id": "q4",
+    "text": "Type the characters from the picture",
+    "image": "data:image/png;base64,iVBORw0KGgo...",
+    "fields": [{ "id": "captcha", "type": "text", "label": "Characters" }]
+  }
+}
+```
+
+**A code that can be sent again.** `resend` adds a "Send the code again" button. If the user presses
+it, the answer is `"answers": {"resend": "1"}`: have the bank send a new code and ask a new
+question.
+
+```json
+{
+  "ask": {
+    "id": "q5",
+    "text": "Code from the SMS to •• 17",
+    "fields": [{ "id": "code", "type": "code", "label": "Code" }],
+    "resend": true
+  }
+}
+```
+
+**The bank's own page.** `link` is opened in a new tab. Its `url` must be https.
+
+```json
+{
+  "ask": {
+    "id": "q6",
+    "text": "Sign in on City Bank's page.",
+    "link": {
+      "url": "https://login.citybank.example/authorize?client_id=econumo&redirect_uri=https%3A%2F%2Feconumo.example.com%2Fimport%2Fbridge-callback&state=k3J9vT2mQx7LwR5sYb8NdA",
+      "returns": true
+    }
+  }
+}
+```
+
+With `returns: true` the bank sends the user back to the request's `callback_url`, and the answer is
+the whole address: `"answers": {"callback_url":
+"https://econumo.example.com/import/bridge-callback?code=a1b2&state=k3J9vT2mQx7LwR5sYb8NdA"}`. The
+`url` must carry a random `state` of at least 128 bits, new for every question. Keep it in the
+[session](#sessions), compare it with the one that comes back, and accept it once. Without this
+check somebody could connect *their* bank account to *your* user.
+
+**Nothing to answer.** A question with only a text says that you are waiting: for an approval in the
+bank's app, or for a slow bank.
+
+```json
+{ "ask": { "id": "q7", "text": "Approve the sign-in in the City Bank app." } }
+```
+
+Econumo shows the text and soon sends the same request with `"ask": "q7"` and without `answers`:
+"what now?". Answer with the same question while you still wait, or with whatever comes next. This
+is the only kind of question allowed when `interactive` is `false`, and then only for a slow sync,
+not for an approval.
+
+## Sessions
+
+**You need this only if a request can make the bank do something**, such as send a code, or if the
+bank expects the code in the same sign-in that asked for it. The example above has no sessions:
+reading accounts twice with a token harms nobody.
+
+Networks lose answers and people click twice. Without care, each repeat sends another SMS. So
+Econumo gives each connect and each sync a random `session`, and the bridge keeps the sign-in in
+memory under it:
+
+- **Find the session by `service`, `connection_id` and `session` together.** Never by `session`
+  alone.
+- **A request without `ask` starts the session, or joins it if it exists.** It gets the question
+  that is open now, or the final answer. It never starts a second sign-in.
+- **A question is answered once.** If the `ask` id is not the open question, ignore the answers and
+  return what is open now. The second of two clicks then does nothing.
+- **An `ask` for a session you do not know** gets `{"error": "try_later"}`, never a new sign-in.
+- **Answer within 30 seconds.** If the bank needs longer, answer with a question that has nothing to
+  answer and go on working in the background.
+- **Keep the final answer for 5 minutes** (accounts or an error) and return it to every repeat.
+- **End a session 10 minutes after its last request**, or when it is cancelled. Stop its work at the
+  bank too.
+- **Limit how many sessions can be open**, and answer `try_later` above that.
+
+A restart of the bridge ends all sessions. That is fine.
+
+To end a session, for example when the user closes the dialog, Econumo sends its request with
+`"cancel": true`. The answer is `{}`, also for a session you do not know:
+
+```json
+{
+  "service": "citybank",
+  "connection_id": "0197a1c2-7d1e-7c44-9b0a-3f5d2c1b0a99.0",
+  "session": "Jx0vQm3nT8yLr5wKc2ZpHg",
+  "cancel": true
+}
+```
+
+The simplest way to write this is to run each sign-in as one ordinary function in a thread of its
+own, which waits at every question. In outline:
+
+```text
+on a request:
+    lock
+    s = sessions[service, connection_id, session]
+    if request.cancel:     stop and remove s, answer {}
+    if s is missing:
+        if request.ask:    answer try_later
+        s = new session, start sign_in(s, request) in a thread
+    else if request.ask == s.open_question.id and request.answers is present:
+        s.open_question = none
+        hand the answers to the waiting thread
+    s.last_request = now
+    unlock
+    wait until s has an open question or a final answer, at most 25 seconds
+    answer with it, or with s.working_question ("The bank is still working")
+
+sign_in(s, request):
+    login = ask(s, login and password)           # waits here
+    bank.sign_in(login)                          # the bank sends the SMS, once
+    code = ask(s, code from the SMS)             # waits here
+    token = bank.confirm(code)
+    s.final = accounts and the sealed token
+```
+
+`ask` puts up a question with a new id and waits for the answers. The thread belongs to the session,
+not to the request that started it: it must go on when that request ends. `working_question` keeps
+one id for the whole session, and nobody can answer it.
+
+If the user types a wrong code, ask again with `"error": "wrong_answer"` and a new id. Let the user
+decide about a new code: never repeat a bank request that sends one by yourself.
+
+## The connection
+
+`connection` is any text up to 1 MiB: a token, cookies, a device id. Econumo keeps it only in the
+user's browser and never looks into it. When you return one, in whatever kind of answer, it replaces
+the old one at once.
+
+- **Encrypt it.** Use a key that only the bridge has, and authenticated encryption (AES-256-GCM, for
+  example) with `service` and `connection_id` as additional data. The copy in the browser is then
+  useless to anybody without the bridge, and useless for any other user.
+- **If it does not open, answer `sign_in_again`.** This also happens on purpose: when a user chooses
+  "Sign out all devices", Econumo changes the `connection_id`, and no old copy opens any more.
+- **If the bank replaces its token at every use**, return the new connection as soon as you have it,
+  together with a question that has nothing to answer, and go on. If you wait for the end of the
+  sync and the user closes the tab, the token is lost.
+- **It may be unfinished.** You can return a connection with only a device id before the user has
+  signed in. The user counts as connected when accounts arrive, so be ready to go on from such a
+  connection.
+- Do not put the bank password in it if the bank gives you a token instead.
+
+Your own format is fine. The example's is: `v1.` and then, in base64url without padding, a random
+12-byte nonce followed by the AES-256-GCM output. The key is the SHA-256 of one entry of
+`BRIDGE_KEY`, and the additional data is the service, a line feed and the connection id. Never use a
+nonce twice.
+
+## Encrypted answers (optional)
+
+The answers pass through Econumo's server on their way to you, and through any proxy in front of it.
+If you publish a public key, the browser encrypts them so that only your bridge can read them. Add
+the key next to `services`:
+
+```json
+{ "answer_key": "BuP-V6bdcEh-2tn5bO53ko1a7P68gp7kIXXgnlyaOAI", "services": [{ "id": "citybank", "name": "City Bank" }] }
+```
+
+Requests then carry `answers_sealed` in place of `answers`:
+
+```json
+{
+  "service": "citybank",
+  "connection_id": "0197a1c2-7d1e-7c44-9b0a-3f5d2c1b0a99.0",
+  "connection": null,
+  "session": "Jx0vQm3nT8yLr5wKc2ZpHg",
+  "balances_only": true,
+  "interactive": true,
+  "language": "uk",
+  "timezone": "Europe/Kyiv",
+  "callback_url": "https://econumo.example.com/import/bridge-callback",
+  "ask": "q1",
+  "answers_sealed": "-ukUjgt4YdcvVEthx0_LKjyhCx0w9vVHhcmvZc3PBxjneOz1..."
+}
+```
+
+- The encryption is HPKE (RFC 9180) in base mode with X25519, HKDF-SHA256 and AES-256-GCM. Go has it
+  as `crypto/hpke`; other languages have packages for it.
+- `answer_key` is the 32-byte public key. `answers_sealed` is the 32-byte encapsulated key followed
+  by the encrypted text. Both are base64url without padding.
+- `info` is these five texts joined by line feeds: `econumo-bridge answers`, `service`,
+  `connection_id`, `session` and `ask`. There is no additional data. Take them from the request: a
+  sealed answer copied from another request then does not open.
+- Inside is the JSON of `answers`, filled up with spaces to a multiple of 256 bytes. JSON parsers
+  ignore the spaces.
+- **A bridge with a key refuses readable `answers`.** Treat them like answers that do not open.
+- **Answers that do not open** get the same question again, with a new id. Never act on them. With
+  sessions, check first that `ask` is the open question: a late repeat changes nothing.
+- Once Econumo has seen a key from your bridge, it asks no question without one until the operator
+  adds the bridge again.
+
+Make the key pair once and keep it. The simplest is to derive it from `BRIDGE_KEY`, so that there is
+nothing more to set up: take 32 bytes of HKDF-SHA256 with the first entry as input, no salt and
+`econumo-bridge answer key` as info, and use them as the X25519 private key itself. (Do not pass
+them to an HPKE library's `DeriveKeyPair`: that gives another key.) After you put a new entry in
+front, answers for the older ones should still open.
+
+[econumo-bridges-vectors.json](econumo-bridges-vectors.json) holds examples to test against.
+
+This hides the answers from proxies, logs and crash dumps. It does not protect against somebody who
+controls Econumo's server, because that server delivers the page that encrypts.
+
+## Rules
+
+Every rule has an id, which the checker prints. An id never changes its meaning, and a dropped one
+is not used again.
+
+**All requests**
+
+- **G1** A wrong or missing secret gets status 401 and nothing else. The secret has at least 32
+  characters and is compared in constant time.
+- **G2** Unknown fields are ignored.
+- **G3** Every answer is under 16 MiB, `/v1/services` under 4 MiB. Requests up to 2 MiB are
+  accepted.
+- **G4** Never log a request, an answer, a header, a session id or an error text from the bank. Log
+  that something failed, and where.
+- **G5** No passwords, codes, tokens or keys in a `text`, a `hint` or `errors`.
+- **G6** Write nothing about a user to a disk. Keep nothing in memory longer than its session and
+  the 5 minutes after it. Without sessions, keep nothing at all.
+
+**Services**
+
+- **S1** Service ids never change and have the allowed characters.
+- **S2** `background: true` only if a sync normally runs without the user.
+- **S3** `/v1/banks` answers within 5 seconds with at most 50 banks, and with an empty list when it
+  cannot search.
+
+**Accounts**
+
+- **A1** Account ids never change, have no spaces at the start or end and none repeated, and are
+  unique ignoring case.
+- **A2** Transaction ids never change, have no spaces at the start or end, and are unique within
+  their account. Econumo uses them to skip what it already imported. If the bank gives none, build
+  one from things that never change.
+- **A3** Every booked transaction is inside the requested dates, and none is missing without an
+  entry in `errors`.
+- **A4** Amounts are texts with a dot, such as `-4.50`, in the account's currency. Leave a
+  transaction out and name it in `errors` if you do not know that amount.
+- **A5** One id is never both held and booked in one answer.
+- **A6** With `balances_only` there are accounts and no transactions.
+- **A7** An error is one of the four codes, with status 200.
+
+**Questions**
+
+- **Q1** Every question has a new id. Only a question with nothing to answer keeps its id while you
+  wait.
+- **Q2** Answers are used exactly as typed.
+- **Q3** With `interactive: false` you ask nothing, start no sign-in and cause no code. Answer
+  `needs_user`.
+- **Q4** Never repeat by yourself a bank request that sends a code.
+- **Q5** An OAuth `url` has a new random `state`, which you check and accept once.
+- **Q6** Addresses in `link` are https and do not come unchecked from the bank's answer.
+
+**Sessions** (if a request can make the bank do something)
+
+- **N1** A session is found by `service`, `connection_id` and `session` together.
+- **N2** The same first request again joins the session and causes nothing at the bank.
+- **N3** A question is answered once. Late and repeated answers get what is open now.
+- **N4** An `ask` for an unknown session gets `try_later`.
+- **N5** Every answer comes within 30 seconds.
+- **N6** The final answer is kept for 5 minutes, and an unused session ends after 10.
+- **N7** `cancel` ends the session and gets `{}`.
+
+**The connection**
+
+- **C1** It is encrypted with a key only the bridge has, with authenticated encryption.
+- **C2** It opens only for the `service` and `connection_id` it was made for.
+- **C3** One that does not open gets `sign_in_again`.
+- **C4** It is at most 1 MiB, and a replaced bank token is returned at once.
+
+**Encrypted answers** (if you publish `answer_key`)
+
+- **E1** Readable `answers` are refused.
+- **E2** Answers open only with the `info` of the request they came in.
+- **E3** Answers that do not open cause nothing at the bank and get the same question with a new id.
+
+## Running a bridge safely
+
+For whoever runs Econumo and its bridges. Passwords and codes go from the browser through Econumo's
+server to the bridge.
+
+1. **Keep the bridge private.** Publish no port. On one machine use the Compose network; between
+   machines a WireGuard or Tailscale link, or https. With plain http, everybody on the way can read
+   the secret and the answers.
+2. **If a CDN or another company's proxy stands in front of Econumo, use bridges with encrypted
+   answers.** Without them the proxy can read passwords and codes.
+3. **Keep memory off the disk.** Turn off core dumps and swap for Econumo and the bridge.
+4. **Lock the bridge down.** It runs code that somebody else wrote. Give it a read-only file system,
+   no volumes, no extra rights, no way to Econumo's database, and a firewall that lets it reach only
+   its banks.
+5. **Do not log bodies.** Check that no proxy or debugging tool between the browser and the bridge
+   writes requests to a log.
+
+In Docker Compose, most of points 1, 3 and 4 look like this. Compose cannot limit which hosts a
+container reaches; that takes a firewall on the machine.
+
+```yaml
+services:
+  example-bridge:
+    image: example-bridge
+    env_file: [bridge.env]      # BRIDGE_SECRET and BRIDGE_KEY, readable only by you
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ulimits: { core: 0 }
+    mem_limit: 256m
+    memswap_limit: 256m         # the same as mem_limit: no swap
+    networks: [bridges]         # only Econumo is here too, not its database
+    restart: unless-stopped
+
+networks:
+  bridges: {}
+```
+
+What stays possible: whoever controls Econumo's server can read what users type, a bad bridge can
+misuse the bank access it is given, and malware on a user's device sees what the user sees.
+`BRIDGE_KEY` together with a copy from a user's browser opens that user's bank connection, so keep
+the key as safe as a password. If it leaks, replace it without keeping the old one: everybody signs
+in again.
+
+## Moving one of today's bridges
+
+If you have a bridge for the [protocol of today](import-bridges.md), the part that reads the bank
+stays as it is.
+
+| Today | Here |
+|---|---|
+| `POST /claim/<token>` | A question for the token, answered in `POST /v1/accounts` |
+| `GET /accounts` with the access URL's user and password | `POST /v1/accounts` with `BRIDGE_SECRET` |
+| `balances-only=1`, `start-date`, `end-date` | `balances_only`, `start_date`, `end_date` |
+| `pending=1` | No request field: always return the holds you know |
+| Status 401 or 403 when the access is no longer valid | `{"error": "sign_in_again"}` |
+| The bank's token in the bridge's settings, one bridge per person | Each user's token in their own `connection`, one bridge for everybody |
+| Accounts, transactions, `errors` | The same |
+
+Keep the account and transaction ids the same, or everything is imported a second time.
