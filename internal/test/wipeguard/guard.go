@@ -26,6 +26,7 @@ var handledLooseIDs = map[string]string{
 	"oauth_states.link_user_id":                        "wipe step 8",
 	"budgets_elements.external_id":                     "wipe step 3",
 	"debts.element_external_id":                        "wipe step 4",
+	"import_sources.login_id":                          "a marker the browser makes per bank sign-in, not a row id; the source cascades with its user",
 	"import_transaction_links.applied_category_id":     "wipe step 8",
 	"import_transaction_links.applied_payee_id":        "wipe step 8",
 	"import_transaction_links.applied_tag_id":          "wipe step 8",
