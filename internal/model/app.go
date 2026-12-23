@@ -81,6 +81,12 @@ type AppManifest struct {
 	// Offline: the app keeps its code in the browser and serves the reset
 	// page. Not a permission, so no approval covers it.
 	Offline bool `json:"offline,omitempty"`
+	// DataDeletion is the path Econumo posts to when a user's data must go.
+	// Not a permission either: the request carries no access.
+	DataDeletion string `json:"dataDeletion,omitempty"`
+	// MCP is the path of the app's own MCP server. Not a permission: a change
+	// asks for no new approval.
+	MCP string `json:"mcp,omitempty"`
 }
 
 const (
@@ -193,6 +199,13 @@ func (m AppManifest) validate(allowHTTP bool) error {
 	if m.Logo != "" && !ValidAppPath(m.Logo) {
 		return invalid("logo")
 	}
+	// The URL is built as origin + path, so a query or fragment has no place.
+	if m.DataDeletion != "" && (!ValidAppPath(m.DataDeletion) || strings.ContainsAny(m.DataDeletion, "?#")) {
+		return invalid("dataDeletion")
+	}
+	if m.MCP != "" && !validAppMCPPath(m.MCP) {
+		return invalid("mcp")
+	}
 	if m.Website != "" && !validAppWebsite(m.Website, allowHTTP) {
 		return invalid("website")
 	}
@@ -288,6 +301,14 @@ func ValidAppPath(p string) bool {
 // is, so that no service worker ever needs a scope that holds it.
 func ValidAppFramePath(p string) bool {
 	return ValidAppPath(p) && !underWellKnown(p)
+}
+
+var appMCPPathPattern = regexp.MustCompile(`^/[A-Za-z0-9._~/-]+$`)
+
+// validAppMCPPath is stricter than ValidAppPath: OAuth compares the address as
+// exact text, so a client must have nothing in it to normalize or encode.
+func validAppMCPPath(p string) bool {
+	return len(p) <= AppPathMax && appMCPPathPattern.MatchString(p) && path.Clean(p) == p && !underWellKnown(p)
 }
 
 // underWellKnown reads the path decoded once and, if that decodes again,
@@ -529,6 +550,33 @@ type OAuthAppInstall struct {
 	Granted PermissionSet
 	// ApprovedByOperator: written by the operator's app:install.
 	ApprovedByOperator bool
+	// ConnectedOrigin is the origin the app last signed the user in at ("" when
+	// never): approval changes, consent resets and uninstalls keep it.
+	ConnectedOrigin string
+}
+
+const (
+	AppDataDeletionUninstalled = "uninstalled"
+	AppDataDeletionUserDeleted = "user_deleted"
+)
+
+// AppDataDeletionMaxAttempts: a request is given up after this attempt.
+const AppDataDeletionMaxAttempts = 15
+
+// AppDataDeletion is a stored request for an app's server to delete a user's
+// data. TokenHash is the live attempt's lease ("" between attempts).
+type AppDataDeletion struct {
+	ID, ClientID, UserID vo.Id
+	Issuer               string
+	Origin               string
+	URL                  string
+	Reason               string
+	TokenHash            string
+	Confirmed            bool
+	Attempts             int
+	NextAttemptAt        time.Time
+	ClaimedUntil         time.Time
+	CreatedAt            time.Time
 }
 
 func (in *OAuthAppInstall) NotifySwitches() AppNotificationSettings {

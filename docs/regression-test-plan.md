@@ -450,6 +450,10 @@ navigation (single-pane vs sidebar).
       Both lists also offer currencies hidden in Settings → Currencies (but
       no deleted one); a hidden one picked here is visible again after Save
       and continue.
+- [ ] 📱 On a fresh database with no `OPEN_EXCHANGE_RATES_TOKEN` (and in the
+      desktop app), "+ Add currency" lists the world's currencies (EUR, GBP,
+      JPY and the rest, about 170), not only USD; none has to be created by
+      hand first.
 - [ ] 📱 Plan step: every category row shows its currency code next to the
       amount (the budget's, or the element's own currency).
 - [ ] Default names follow the UI language: switching the language on
@@ -912,10 +916,8 @@ navigation (single-pane vs sidebar).
 - [ ] 📱 No account surface (tile, sidebar, header, Settings list) shows a warning icon for
       an account near or over its limit; the state is told by words, and on tiles by the
       strip colour in addition.
-- [ ] Create a second currency account (e.g. EUR). On a fresh self-hosted DB
-      (no OER token) there are no global currencies besides USD — create a
-      custom currency in Settings → Currencies first (name, code, symbol,
-      rate); that is the normal manual path.
+- [ ] Create a second currency account (e.g. EUR): EUR is in the account
+      dialog's currency list on a fresh database too (no OER token needed).
 - [ ] Digital currency (self-hosted, OER token set): `currency:add ETH Ethereum 8`
       and `currency:add DOGE Dogecoin 8`, then `currency:update-rates` — both
       get a rate, show in the currency picker, and can be picked as the
@@ -1885,9 +1887,11 @@ items marked so, once with `ECONUMO_IMPORT_SIMPLEFIN=false`.
 - [ ] A new card whose first taps were all in a foreign currency (USD taps →
       CAD account) maps without error; its queued taps import converted at the
       day's rate (a tap with no stored rate stays queued), and the provenance
-      line keeps the original "… USD" amount. An ignored card's Map maps it;
-      a mapped card's "Unmap" (confirmation) returns the card to "Needs
-      mapping" and new taps queue again.
+      line keeps the original "… USD" amount. With a custom EUR (typed rate)
+      next to the global EUR, a USD tap onto an account in the global EUR
+      converts at the global EUR's rate, not the custom one's. An ignored
+      card's Map maps it; a mapped card's "Unmap" (confirmation) returns the
+      card to "Needs mapping" and new taps queue again.
 - [ ] Remap 📱: a mapped card's "Remap" opens the picker preselected on its
       current account with Map disabled until another account is picked; after
       Map the row shows the new account, the next tap lands there, already
@@ -2788,6 +2792,12 @@ and on tablet/phone only with a hardware keyboard.
       "Groceries"); amounts match the digits as typed or as displayed
       ("12.50" and "1,250.00" find those rows; "1250" does not find 12.50 —
       no skipped digits).
+- [ ] Results start at the top: in a short window (about 640px tall), type a
+      query that matches a category or a recurring template as well as many
+      transactions; the first group and its heading are visible without
+      scrolling up. The same after moving the mouse over the recent list or
+      scrolling it before typing, after changing the query, and after opening a
+      category/payee/tag/label and going Back.
 - [ ] Accounts in a hidden folder and shared accounts appear; a hidden-folder
       account shows an eye-off icon after its folder name ("Hidden folder" on
       hover); selecting one opens the account page and closes search; `⋯` shows
@@ -2834,10 +2844,71 @@ and on tablet/phone only with a hardware keyboard.
 - [ ] Settings → Currencies is one page with two sections, no tabs and no
       bulk toggle: "My currencies" (the user's custom currencies, each with an
       Edit/Delete menu, no switch) and "Econumo currencies" (a switch per row
-      that enables/disables that currency). The switches are only executable
-      when server-side global currencies exist (rates fetched); a fresh DB has
-      just the locked USD.
-- [ ] Base currency and profile currency rows are locked with a reason.
+      that enables/disables that currency). A fresh database lists the
+      world's currencies there, every one switched on for a user created on it.
+- [ ] Upgrade from a release before the seeded currency list, with a user who
+      had only USD (and a custom "EUR" with a typed rate): after the upgrade
+      the user's pickers are unchanged; "Econumo currencies" lists the added
+      currencies switched off; turning on EUR there adds it to the pickers,
+      next to the custom EUR (both listed, the custom one under "My
+      currencies"), and the custom EUR keeps its typed rate and can still be
+      edited and deleted. Creating a custom currency with a listed code (e.g.
+      GBP) is refused with "Currency already exists". With both EURs on,
+      picking the global EUR as the profile currency (Settings → Profile)
+      keeps the global one after a reload (picking the custom keeps the
+      custom); a CSV import whose currency column names EUR, or a statement
+      read as EUR, puts the new account in the global EUR, and onboarding's
+      language guess (a German browser) picks the global EUR too. Wherever a
+      code is turned into a currency, the global one wins over a custom one
+      with that code.
+- [ ] Base currency and profile currency rows are locked with a reason. The
+      base currency is never shown switched off, also on an instance whose
+      base is a currency that was added switched off for existing users
+      (e.g. `ECONUMO_CURRENCY_DSN=ecb://` on an upgraded database: EUR shows
+      on and locked).
+- [ ] Order and rates: "Econumo currencies" starts with the base currency (also
+      when another code comes first alphabetically, e.g. AUD before a EUR base),
+      then the enabled currencies, then the disabled ones, each group in code
+      order. The base row reads "USD · base currency" under its name. Every
+      other currency shows its current rate there in place of its code, with
+      symbols, e.g. "€1 = $1.0836" (a provider rate to 4 decimals, a rate below
+      1 to 4 significant digits; a currency without a symbol is written by its
+      code). A currency the rates provider does not cover shows its code and no
+      rate line. A custom currency under "My currencies" shows its fixed rate
+      with the digits typed, in place of its "CODE · symbol" line.
+- [ ] Rates source: under the info box a muted line reads "Exchange rates:
+      Frankfurter" on a server without `OPEN_EXCHANGE_RATES_TOKEN` and
+      `ECONUMO_CURRENCY_DSN`, "Exchange rates: European Central Bank" with
+      `ECONUMO_CURRENCY_DSN=ecb://`, and "Exchange rates: Open Exchange Rates"
+      with `OPEN_EXCHANGE_RATES_TOKEN` set; the name opens frankfurter.dev, the
+      ECB's euro reference rates page or openexchangerates.org in a new tab.
+      Once rates are stored the line ends with the day they were last
+      downloaded, e.g. "Exchange rates: Frankfurter, last updated Dec 22, 2026";
+      adding a custom currency does not change that day, and a server with no
+      downloaded rate yet names only the source.
+      It stays with `ECONUMO_CURRENCY_UPDATE_INTERVAL=0` (a cron may still load
+      rates); it is absent with `openexchangerates://` lacking an App ID and in a
+      tab pointed at another backend (custom API host).
+- [ ] Rates download with no setup: a fresh server without
+      `OPEN_EXCHANGE_RATES_TOKEN` and `ECONUMO_CURRENCY_DSN` logs "rate
+      updater: rates refreshed" within a minute of boot; `instance_settings`
+      holds `rates.last_fetch_at` at about the boot time (UTC);
+      `get-currency-rate-list` has a EUR rate (dated today or a working day
+      before); a restart within the day fetches nothing new; with
+      `ECONUMO_CURRENCY_UPDATE_INTERVAL=0` nothing is downloaded.
+- [ ] ECB: on a new database with `ECONUMO_CURRENCY_DSN=ecb://` (and
+      `ECONUMO_CURRENCY_BASE` unset or `EUR`), the base is EUR, rates arrive
+      for the ECB's 30 currencies (a currency it does not price shows no rate
+      and converts 1:1), and with a GBP account `currency:backfill-rates
+      <a date a month ago> --daily` prints "no fix of its own; kept <Friday>'s rates" for each
+      weekend day; the daily fetch on a weekend (or before the day's fix is
+      published) stores the rates under that day's date, so an import dated
+      on a 1st that falls on a weekend converts at once. `ecb://?base=USD` or `ECONUMO_CURRENCY_BASE=USD` with
+      `ecb://` refuses to boot. Switching an instance that fetched USD rates
+      today to `ecb://` downloads EUR rates at boot (within the hour), not a
+      day later. `ECONUMO_CURRENCY_DSN=frankfurter://?interval=0` downloads
+      nothing (no "rates refreshed" line); `?interval=2` next to
+      `ECONUMO_CURRENCY_UPDATE_INTERVAL=3` refuses to boot naming both variables.
 - [ ] Create a custom currency (name, code, symbol, fraction digits, rate);
       it becomes usable for accounts; edit it. Deleting a custom currency an
       account uses is refused ("Currency is in use and cannot be deleted",
@@ -3723,12 +3794,16 @@ and on tablet/phone only with a hardware keyboard.
       `get-budget` `currencyRates` lists the global rates, not only custom ones.
 - [ ] `currency:show-rate-gaps` on an instance with a foreign-currency account
       and a month with no rates: that month is listed with the account's
-      currency; `--daily` lists days instead; currencies nobody uses, custom
+      currency; `--daily` lists days instead; a global currency used only by
+      a debt (for example a paid-off debt whose envelope later moved to
+      another currency) is listed too; currencies nobody uses, custom
       currencies and the base are never listed.
-- [ ] `currency:backfill-rates <start>` fills those gaps (one Open Exchange
-      Rates request each, dated the 1st, or each day with `--daily`):
-      `currency:show-rate-gaps` then reports no gaps for the range, and the
-      budget converts that month's foreign amounts at the loaded rate.
+- [ ] `currency:backfill-rates <start>` fills those gaps from the configured
+      provider (one request each, dated the 1st, or each day with `--daily`):
+      `currency:show-rate-gaps` then reports no gaps for the range (with
+      `--daily`, days without a fix of their own, such as weekends, stay
+      listed and print "kept <date>'s rates"), and the budget converts that
+      month's foreign amounts at the loaded rate.
 - [ ] Transaction dated exactly 00:00 on the 1st of the budget month (e.g. a
       date-only CSV import row), on SQLite AND PostgreSQL: it counts ONCE, in
       that month's income/expenses, not also in its starting balance; every
@@ -5284,7 +5359,9 @@ User C sees none of it.
 - [ ] 📱 With ECONUMO_INACTIVE_USER_MONTHS=12, Settings → Profile → Delete my data starts with
       the row "Automatic deletion after inactivity" reading "12 months" for an account that never
       chose; below it the box "What will be deleted" (what goes, that people you share with
-      lose access, that they keep their own data; nothing about signing in) and the password.
+      lose access, that they keep their own data, "Apps you connected are asked to delete the
+      data they keep about you." only where apps are on (absent with ECONUMO_APPS off and in
+      the desktop app); nothing about signing in) and the password.
       The row's dialog is titled "Automatic deletion after inactivity", says "We'll email you
       before deleting your inactive account. Signing in before deletion keeps your data. Your
       account is also kept while someone you share with keeps using Econumo." and
@@ -5491,8 +5568,8 @@ and an MCP client — Claude Code (`claude mcp add --transport http econumo
       header pointing at the protected-resource document and carrying
       `scope="mcp"`. With `ECONUMO_URL`
       unset, or set to a plain `http://` address on a non-loopback host (the log
-      shows one "mcp oauth disabled" warning at start-up), the well-known, `/oauth/register` and `/oauth/token` routes answer a
-      JSON 404 and `/mcp` sends no `WWW-Authenticate`.
+      shows one "mcp oauth disabled" warning at start-up), the well-known, `/oauth/register`, `/oauth/token`,
+      `/oauth/introspect` and `/oauth/app-data-deletion` routes answer a JSON 404 and `/mcp` sends no `WWW-Authenticate`.
 - [ ] 📱 Signed in, the consent page (`/oauth/authorize?...`) is headed "Connect
       an app to Econumo" and shows the app's name followed by "wants to access
       your Econumo account.", "After you allow, you'll be sent to <host>." for a
@@ -5568,7 +5645,7 @@ and an MCP client — Claude Code (`claude mcp add --transport http econumo
       An unusual `scope` value (for example `scope=openid`) does not fail: the
       app is connected with full MCP access as usual.
       One with only a malformed parameter (missing PKCE challenge, wrong
-      `resource`) shows "This app sent an invalid request" and does
+      `resource`, two `resource` parameters even if both are the server's own) shows "This app sent an invalid request" and does
       NOT leave the page until you press "Return to <host>" (or "Return to the
       app" for a loopback client).
 - [ ] Signed in as user B, opening a consent link for an app user A already
@@ -5611,6 +5688,13 @@ and an MCP client — Claude Code (`claude mcp add --transport http econumo
       to your Econumo data."); confirming removes it from the list and the
       client's next tool call is rejected with 401 and it prompts to sign in
       again; Cancel keeps it. Works on a read-only account too.
+- [ ] 📱 An assistant connected to both Econumo and an app's own MCP server (12d) has two rows in
+      Connected apps with the same name; the app's one has "for Checklists" under it. Its Revoke
+      asks "<assistant> will lose access to Checklists."; confirming removes that row only, and
+      the assistant still works with Econumo (and the other way round).
+- [ ] After an app changes its name in the manifest (Checklists to Lists, `app:update <id> --refresh`),
+      Connected apps shows "Lists" for the app and "for Lists" under its assistants (the manifest's
+      `name`, not its translations).
 - [ ] With no connected apps the page shows "No apps are connected yet.", the MCP
       address the server reports (`<ECONUMO_URL>/mcp`, the same address the
       client is told to use) with a Copy button (the button shows
@@ -5620,6 +5704,10 @@ and an MCP client — Claude Code (`claude mcp add --transport http econumo
       token".
 - [ ] After an hour the client keeps working without asking you to sign in again
       (silent refresh).
+- [ ] With an MCP client connected and idle, stopping the server takes no longer than
+      without one (no request on `/mcp` stays open).
+- [ ] A JSON-RPC batch of 51 messages sent to `/mcp` answers 400 "JSON-RPC batch exceeds 50
+      messages" and none of its calls runs; a batch of 50 is answered in full.
 - [ ] Resetting the password through the emailed link (or the CLI
       `user:change-password`) disconnects every connected app: the list is empty
       and each client's next call is rejected.
@@ -6145,6 +6233,35 @@ the `/oauth/token` exchange. The app UI is checked in 12d.
       Econumo servers." and no frame, its old token answers 401 "Invalid access token",
       and its notifications are not delivered. A refresh that lists the server again opens
       it with no new approval screen and its pending notifications go out.
+- [ ] App data deletion on uninstall: an app whose manifest has `dataDeletion` (Checklists
+      declares it), opened once so it signed the user in, with some data in it (a checklist).
+      Uninstall it: within seconds the app's server gets a `POST` to its `dataDeletion` path
+      with `{"econumo": 1, "type": "delete-user-data", "issuer", "clientId", "token"}`,
+      confirms it at `/oauth/app-data-deletion` (200 with the user's id, the app's origin and
+      `"reason": "uninstalled"`), deletes the user's data and answers 2xx. Install and approve
+      it again: it opens empty, as a new user. The server log shows "app data deletion
+      delivered" with the deletion and client ids, and no token, URL or user id.
+- [ ] 📱 App data deletion, app unreachable: stop the app's server, uninstall it, Install and
+      approve it again, and open it: the app's page shows "This app is still deleting your
+      earlier data. Try again in a few minutes." with Try again, and no frame. Start the app's
+      server; after the next attempt (1 minute after the first failure, then 5, 30 minutes…)
+      Try again opens the app, which signs in as a new user.
+- [ ] App data deletion, who is asked: an official app installed with `app:install` and never
+      opened, an app without `dataDeletion`, and an app whose access was only taken away but
+      that stays installed (revoked under Connected apps, `app:disconnect`,
+      `user:change-password`, a permission switched off) get no request; neither does an app
+      removed by `app:delete`. Uninstalling an app already uninstalled sends nothing more.
+- [ ] App data deletion on account deletion: a user who opened two apps with `dataDeletion` (an
+      official one and one installed by address) and uninstalled neither is marked
+      (`user:mark-deleted`): no request is sent. After `user:delete` both apps get a request
+      within about 30 seconds and their confirmations answer `"reason": "user_deleted"`.
+- [ ] App data deletion, the confirmation route: with a request in flight, a confirmation with
+      another app's `client_id`, with the fields in the query string instead of the form body,
+      or with the token of an attempt that already ended answers 400 `{"error":"invalid_request"}`;
+      an app that answers 2xx without confirming gets the request again later. The 61st call
+      from one address within a minute answers 429 `{"error":"temporarily_unavailable"}` with
+      `Retry-After`. With `ECONUMO_APPS` off, an uninstall from Connected apps sends nothing until
+      apps are on again.
 
 ## 12d. Embedded apps (shell)
 
@@ -6278,7 +6395,9 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       it is allowed only on its own page. Offline, Check for updates and Uninstall
       are greyed out; Settings still opens the popup.
 - [ ] 📱 Uninstall from the row menu asks first ("<name> will lose access to your
-      Econumo data and leave the menu.", Cancel / Uninstall), then the row
+      Econumo data and leave the menu.", Cancel / Uninstall; for an app whose manifest has
+      `dataDeletion`, followed by "<name> will also be asked to delete the data it keeps about
+      you.", also in Connected apps' Uninstall dialog, and not for an app without it), then the row
       disappears and you stay on Settings > Apps; while it runs the item is greyed
       out, so it cannot be sent twice. It works in every state: allowed, not allowed
       yet, changed, and an app on Econumo's own address. Offline, the dialog's
@@ -6342,6 +6461,57 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       waiting.") and "Status text" ("A short line the app shows under its name in the
       menu."), each with a switch. The footer is a single Close. There is no Open, Uninstall or Check for
       updates in the popup, no frame of the app and no Activity section.
+- [ ] 📱 MCP connector in the popup: for an approved app whose manifest has `"mcp": "/mcp"`
+      (Checklists), an "MCP connector" section below Notifications shows the app's address plus
+      `/mcp` in full (a long one wraps, nothing scrolls sideways at 320 px) and
+      nothing else but a copy icon on the right, without text ("Copy address" on hover). It
+      puts the address on the clipboard and turns into a check mark ("Address copied"), offline
+      too. There is no switch. The section is there for an official app with or without a
+      client secret and for one installed by address, and absent for an app without `mcp`, one
+      installed from a plain `http://` address on the local network and one not approved yet.
+- [ ] 📱 Connecting an assistant to an app: add the copied address to an MCP client. The approval
+      page is headed "Connect an assistant to Checklists" and shows the assistant's name, "wants
+      to use Checklists as you.", "It can do what Checklists offers to AI assistants, which can
+      include changing, sharing and deleting." and "It can't use Econumo itself, but it sees what
+      Checklists shows. Checklists can use from Econumo:" with the permissions granted to the
+      app (one switched off in its settings is missing), and not "It will be able to read and
+      change your data.". Right below "wants to use Checklists as you.": "The assistant chose this
+      name itself. Econumo doesn't verify it; check the address below." (a loopback client: without
+      "check the address below"), and nowhere "Registered by the app itself". Allow connects it and
+      its tools work on the user's data in the app. A read-only account can do this too.
+- [ ] 📱 The same with an app the user has not opened or not approved: the page shows "Open
+      Checklists in Econumo first, then connect the assistant again." and "Open Checklists",
+      which goes to the app; there is no Allow or Deny and nothing is sent to the assistant.
+      After opening the app, connecting again shows the approval page. If the app is uninstalled
+      in another tab while the approval page is open, Allow connects nothing and the page
+      changes to this state. If it is uninstalled, installed and opened again there, Allow
+      connects nothing either: the page shows the permissions as they are now and "Checklists
+      has changed since you opened this page. Check again what it can use.", Allow is grey for
+      a moment, and pressing it then connects. Changing the language on the page greys Allow
+      out for a moment too.
+- [ ] 📱 The same with an app installed by address (`"mcp": "/mcp"` in its manifest, no secret): the
+      approval page shows "From notes.example.test" (the app's host) under "Connect an assistant
+      to …", also while it asks to open the app first; an official app shows no such line. After
+      Allow the assistant's tools work. A second user who installed the same address connects
+      an assistant of their own and reaches only their own data; for a user who did not install
+      it the page shows "This app sent an invalid request", as for an unknown address.
+      If the app is uninstalled in another tab while the approval page is open, Allow connects
+      nothing and sends an `invalid_target` error back to the assistant, on a read-only account too
+      (not "Read-only access").
+      Uninstalling the app refuses the assistant's next call. With `ECONUMO_APPS_USER_INSTALL`
+      off the calls are refused too, and work again without a new sign-in once it is back on
+      (within the token's hour).
+- [ ] Uninstalling the app (or `app:disconnect <id>`) disconnects the assistants connected to it
+      at once: their rows leave Connected apps, the next tool call is refused, and installing the
+      app again does not bring them back. The assistant's own Econumo connection stays. Changing
+      or removing `mcp` in the manifest (`app:update <id> --refresh`) disconnects them too, while
+      the app itself keeps opening with no approval screen.
+- [ ] A token issued for the app answers 401 "Invalid access token" on Econumo's `/mcp` and on
+      every REST route, and `/oauth/introspect` with another app's credentials, or with another
+      address as `resource`, answers `{"active":false}` for it. With only `token` and the app's own
+      address as `resource` it answers the user for an app without a secret, and 401
+      `invalid_client` for an app with one; without `resource` and credentials it answers 400
+      `invalid_request`.
 - [ ] 📱 Every switch in the popup (Use AI with your data, Allow notifications, Alerts,
       Badge, Status text) saves at once (there is no Save): while one saves they are greyed out; offline and until the apps list has been refreshed it
       is greyed out too; a failed save shows "Couldn't save. Try again." and the switch
@@ -6432,12 +6602,11 @@ browser"), for example Checklists from `econumo-apps` as a production build. Ope
 first, so its code comes from the worker. DevTools > Application shows the app origin's
 service workers and Cache Storage.
 
-- [ ] 📱 Reset app: the app's settings popup has a "Reset app" button with the hint
-      "Downloads the app again. Changes you have not saved in the app are lost. Nothing in
-      your account is deleted." under it, only for an allowed app with `offline: true`
-      (not for an app without it, not for an app not allowed yet); with data the app
-      saved on this device it adds "The data this app saved on this device is deleted
-      too." It is greyed out offline, and also while Econumo's server does not answer
+- [ ] 📱 Reset app: the app's settings popup ends with a "Reset app" row, pressed as a
+      whole, with a reset icon on the right and the hint
+      "Downloads the app again. Unsaved changes are lost." in it, only for an allowed app with `offline: true`
+      (not for an app without it, not for an app not allowed yet). The data the app
+      saved on this device is deleted too. It is greyed out offline, and also while Econumo's server does not answer
       with the browser online. Pressed over the app, the app goes away at once, "The app was reset." shows,
       and once the popup is closed the app loads again at the page it was on and works.
       With a permission switched in the same popup, the app starts once, after the popup
@@ -7323,6 +7492,11 @@ unless they name the direct build. None of these is a phone item.
 
 - [ ] No service worker is registered in the desktop app; a server install
       still registers it in production builds.
+- [ ] Exchange rates with no setup: on a new local database, within a minute
+      of the first launch with network, a EUR account's balance is converted
+      into the USD total in the sidebar with a downloaded rate, and onboarding's
+      "+ Add currency" lists the world's currencies. Started offline, the rates
+      arrive within an hour of the network coming back.
 - [ ] The app never shows the offline notice or the no-connection icon, and
       writes stay enabled when the machine has no network.
 - [ ] The install banner and the Settings "Install the app" prompts do not

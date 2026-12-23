@@ -19148,6 +19148,10 @@ const docTemplate = `{
                     "description": "ApprovedByOperator: the approval is the operator's (app:install), not the user's.",
                     "type": "boolean"
                 },
+                "deletesData": {
+                    "description": "DeletesData: uninstalling asks the app to delete the user's data.",
+                    "type": "boolean"
+                },
                 "description": {
                     "type": "string"
                 },
@@ -19180,6 +19184,10 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "logo": {
+                    "type": "string"
+                },
+                "mcpUrl": {
+                    "description": "MCPURL is the address of the app's own MCP server; \"\" when it has none users can connect to.",
                     "type": "string"
                 },
                 "name": {
@@ -19476,6 +19484,10 @@ const docTemplate = `{
         "model.AuthorizationRequest": {
             "type": "object",
             "properties": {
+                "appApproval": {
+                    "description": "AppApproval is the approval the consent page was shown for the app the\nresource names, sent back by approve-authorization.",
+                    "type": "string"
+                },
                 "clientId": {
                     "type": "string"
                 },
@@ -19505,6 +19517,31 @@ const docTemplate = `{
         "model.AuthorizationRequestResult": {
             "type": "object",
             "properties": {
+                "appApproval": {
+                    "type": "string"
+                },
+                "appHost": {
+                    "description": "AppHost is where an app the user installed by address comes from; \"\" for\nan official app.",
+                    "type": "string"
+                },
+                "appId": {
+                    "type": "string"
+                },
+                "appName": {
+                    "description": "The app the assistant asks to use; \"\" and empty for Econumo itself.",
+                    "type": "string"
+                },
+                "appPermissions": {
+                    "description": "AppPermissions is what the user granted the app, AppApproval that approval;\nboth are empty while AppReady is false.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "appReady": {
+                    "description": "AppReady is false when the user must open the app in Econumo before an\nassistant can be connected to it.",
+                    "type": "boolean"
+                },
                 "clientName": {
                     "type": "string"
                 },
@@ -19522,7 +19559,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "scope": {
-                    "description": "\"mcp\" | \"read\"",
+                    "description": "\"mcp\" | \"read\" | \"app_mcp\"",
                     "type": "string"
                 }
             }
@@ -20253,6 +20290,10 @@ const docTemplate = `{
                 "createdAt": {
                     "type": "string"
                 },
+                "deletesData": {
+                    "description": "DeletesData: uninstalling asks the app to delete the user's data.",
+                    "type": "boolean"
+                },
                 "id": {
                     "type": "string"
                 },
@@ -20269,6 +20310,10 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "redirectHost": {
+                    "type": "string"
+                },
+                "resourceName": {
+                    "description": "ResourceName is the app an assistant is connected to, \"\" for Econumo\nitself. Such a connection is never IsEmbeddable, even when the assistant\nhas become an app: revoking it ends that connection only.",
                     "type": "string"
                 }
             }
@@ -26026,6 +26071,10 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "currency": {
+                    "type": "string"
+                },
+                "currencyId": {
+                    "description": "CurrencyID picks one currency when the user holds two with the same code (a custom and a\nglobal); it wins over Currency, which alone resolves to the user's own one first.",
                     "type": "string"
                 }
             }

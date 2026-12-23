@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"strings"
 
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/vo"
@@ -42,7 +43,8 @@ func (h *Handlers) GetAuthorizationRequest(w http.ResponseWriter, r *http.Reques
 	req := model.AuthorizationRequest{
 		ClientID: q.Get("clientId"), RedirectURI: q.Get("redirectUri"), ResponseType: q.Get("responseType"),
 		CodeChallenge: q.Get("codeChallenge"), CodeChallengeMethod: q.Get("codeChallengeMethod"),
-		Resource: q.Get("resource"), Scope: q.Get("scope"), State: q.Get("state"),
+		// Joined, several resources name none and are refused; the first alone would be answered for.
+		Resource: strings.Join(q["resource"], " "), Scope: q.Get("scope"), State: q.Get("state"),
 	}
 	res, err := h.svc.DescribeAuthorization(r.Context(), userID, req)
 	if err != nil {

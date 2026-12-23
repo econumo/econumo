@@ -1485,6 +1485,7 @@
         "what": "Spowoduje to usunięcie Twoich kont wraz z transakcjami, budżetów, kategorii, odbiorców, tagów i ustawień.",
         "shared_access": "Osoby, którym udostępniasz dane, tracą dostęp do kont i budżetów, które im udostępniasz.",
         "shared_kept": "Zachowują własne dane. Transakcje wprowadzone przez Ciebie na ich kontach pozostają, a przelewy z Twoimi kontami stają się korektami z zachowanym opisem.",
+        "apps": "Połączone przez Ciebie aplikacje zostaną poproszone o usunięcie danych, które o Tobie przechowują.",
         "cancel": "Ponowne zalogowanie się przed usunięciem danych anuluje usunięcie."
       },
       "sharing": {
@@ -2734,13 +2735,16 @@
           "my_currencies": "Moje waluty",
           "global_currencies": "Waluty Econumo",
           "rate_caption": "{base} = {rate}",
+          "base_caption": "{code} · waluta bazowa",
           "locked_base": "Waluta bazowa jest zawsze włączona",
           "locked_profile": "Waluta Twojego profilu jest zawsze włączona",
           "disable_currency": "Wyłącz",
           "enable_currency": "Włącz",
           "disable_all": "Wyłącz wszystkie",
           "enable_all": "Włącz wszystkie",
-          "info": "Możesz dodawać własne waluty — widoczne tylko dla Ciebie, z ustalonym przez Ciebie stałym kursem — i używać ich na kontach oraz w budżetach. Waluty Econumo są dostępne dla wszystkich użytkowników tego serwera; ich kursy są zarządzane centralnie i aktualizują się automatycznie, jeśli na serwerze skonfigurowano aktualizację kursów."
+          "info": "Możesz dodawać własne waluty — widoczne tylko dla Ciebie, z ustalonym przez Ciebie stałym kursem — i używać ich na kontach oraz w budżetach. Waluty Econumo są dostępne dla wszystkich użytkowników tego serwera; ich kursy są zarządzane centralnie i aktualizują się automatycznie, jeśli na serwerze skonfigurowano aktualizację kursów.",
+          "rates_source": "Kursy walut: <a>{provider}</a>",
+          "rates_source_updated": "Kursy walut: <a>{provider}</a>, ostatnia aktualizacja: {date}"
         }
       },
       "modals": {
@@ -2956,6 +2960,9 @@
       "loopback": "Po wyrażeniu zgody wrócisz do aplikacji na tym komputerze.",
       "unverified": "Zarejestrowana przez samą aplikację. Econumo nie weryfikuje jej nazwy; sprawdź adres poniżej.",
       "unverifiedLoopback": "Zarejestrowana przez samą aplikację. Econumo nie weryfikuje jej nazwy.",
+      "unverifiedAssistant": "Asystent sam wybrał tę nazwę. Econumo jej nie weryfikuje; sprawdź adres poniżej.",
+      "unverifiedAssistantLoopback": "Asystent sam wybrał tę nazwę. Econumo jej nie weryfikuje.",
+      "appChanged": "Aplikacja {app} zmieniła się od otwarcia tej strony. Sprawdź ponownie, z czego może korzystać.",
       "wantsRead": "chce odczytać Twoje dane w Econumo.",
       "readAccess": "Niczego nie zmieni.",
       "fullAccess": "Będzie mogła odczytywać i zmieniać Twoje dane.",
@@ -2967,7 +2974,13 @@
       "invalidBody": "Econumo nie może jej połączyć. Wróć do aplikacji i spróbuj ponownie.",
       "returnToHost": "Wróć do {host}",
       "returnToApp": "Wróć do aplikacji",
-      "readonly": "Twoje konto jest tylko do odczytu, więc nie można łączyć aplikacji."
+      "readonly": "Twoje konto jest tylko do odczytu, więc nie można łączyć aplikacji.",
+      "titleApp": "Połącz asystenta z aplikacją {app}",
+      "wantsApp": "chce używać aplikacji {app} w Twoim imieniu.",
+      "appAccess": "Może robić wszystko, co aplikacja {app} udostępnia asystentom AI, a to może obejmować zmienianie, udostępnianie i usuwanie.",
+      "appData": "Nie może korzystać z samego Econumo, ale widzi to, co pokazuje aplikacja {app}. Uprawnienia aplikacji {app} w Econumo:",
+      "appNotReady": "Najpierw otwórz aplikację {app} w Econumo, a potem połącz asystenta ponownie.",
+      "openApp": "Otwórz {app}"
     },
     "apps": {
       "title": "Połączone aplikacje",
@@ -2984,7 +2997,9 @@
       "loopback": "Działa na tym komputerze",
       "returnsTo": "Odsyła Cię do {host}",
       "official": "Oficjalna",
-      "menuItem": "Połączone aplikacje"
+      "menuItem": "Połączone aplikacje",
+      "forApp": "dla aplikacji {app}",
+      "revokeConfirmApp": "{name} straci dostęp do aplikacji {app}."
     }
   },
   "install": {
@@ -3307,7 +3322,9 @@
       "manifest_invalid": "Pod tym adresem nie ma prawidłowej aplikacji Econumo.",
       "manifest_changed": "Aplikacja zmieniła się od ostatniego przeglądu. Przejrzyj ją ponownie.",
       "too_many_apps": "Osiągnięto limit zainstalowanych aplikacji. Odinstaluj jedną, aby dodać kolejną.",
-      "app_busy": "Ta aplikacja jest właśnie aktualizowana. Spróbuj ponownie za chwilę."
+      "app_busy": "Ta aplikacja jest właśnie aktualizowana. Spróbuj ponownie za chwilę.",
+      "app_data_deletion_pending": "Ta aplikacja wciąż usuwa Twoje wcześniejsze dane. Spróbuj ponownie za kilka minut.",
+      "app_mcp_not_ready": "Najpierw otwórz aplikację w Econumo, a potem połącz asystenta ponownie."
     },
     "oauth": {
       "provider_not_configured": "Dostawca logowania nie jest skonfigurowany",
@@ -3655,11 +3672,11 @@
       "access": "Dostęp",
       "uninstall": "Odinstaluj",
       "uninstallConfirm": "{name} straci dostęp do Twoich danych w Econumo i zniknie z menu.",
+      "uninstallDeletesData": "Aplikacja {name} zostanie też poproszona o usunięcie danych, które o Tobie przechowuje.",
       "checkUpdates": "Sprawdź aktualizacje",
       "updated": "Sprawdzono aktualizacje.",
       "reset": "Zresetuj aplikację",
-      "resetHint": "Pobiera aplikację ponownie. Zmiany niezapisane w aplikacji zostaną utracone. Nic nie zostanie usunięte z Twojego konta.",
-      "resetSavedHint": "Dane zapisane przez aplikację na tym urządzeniu również zostaną usunięte.",
+      "resetHint": "Pobiera aplikację ponownie. Niezapisane zmiany zostaną utracone.",
       "resetDone": "Aplikacja została zresetowana."
     },
     "permission": {
@@ -3690,6 +3707,11 @@
     },
     "connected": {
       "embedded": "Otwiera się w Econumo"
+    },
+    "mcp": {
+      "title": "Konektor MCP",
+      "copy": "Kopiuj adres",
+      "copied": "Skopiowano adres"
     }
   },
   "audit": {

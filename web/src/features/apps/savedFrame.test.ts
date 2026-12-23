@@ -30,7 +30,7 @@ const APP: AppDto = {
   id: 'a1', name: 'Notes', description: '', logo: '', icon: 'note', origin: 'https://notes.example.test', page: '/', website: '',
   permissions: ['read', 'write'], granted: ['read'], launcherText: '', isGlobal: true, isInstalled: true,
   isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true, status: true },
-  hasNotifications: false, offline: true, approval: 'X',
+  hasNotifications: false, offline: true, deletesData: false, approval: 'X',
 }
 const EMPTY: AppDto = { ...APP, approval: '', approvedByOperator: true }
 const LAUNCHER: SavedLauncher = { name: 'Notes', icon: 'note', origin: APP.origin, page: '/', isGlobal: true, notForServer: false, logo: '' }

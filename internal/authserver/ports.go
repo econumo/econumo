@@ -19,6 +19,12 @@ type Credentials interface {
 	// OAuthTokenGrant returns the grant of the user's live OAuth access token;
 	// ok is false when the token is not the user's, not live or not an OAuth token.
 	OAuthTokenGrant(ctx context.Context, userID, tokenID vo.Id) (grantID vo.Id, ok bool, err error)
+	// LookupOAuthToken reads a live OAuth access token by its raw value and
+	// writes nothing; ok is false for any other string.
+	LookupOAuthToken(ctx context.Context, raw string) (info model.OAuthTokenInfo, ok bool, err error)
+	// TouchOAuthToken records a use of the token and its user's activity;
+	// live is false when a revocation came first.
+	TouchOAuthToken(ctx context.Context, info model.OAuthTokenInfo) (live bool, err error)
 	IssueOAuthAccessToken(ctx context.Context, userID, grantID vo.Id, name string, scope model.TokenScope, generation int64, ttl time.Duration) (string, bool, error)
 	RevokeOAuthGrantTokens(ctx context.Context, grantID vo.Id) error
 	PurgeDeadOAuthTokens(ctx context.Context, cutoff time.Time) (int64, error)

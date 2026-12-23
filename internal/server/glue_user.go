@@ -22,7 +22,7 @@ import (
 )
 
 // UserCurrencyLookup adapts currencyrepo.Lookup to user.CurrencyLookup:
-// GetIDByCode is user-aware (own-first-then-global) here, unlike the
+// GetIDByCode is user-aware (global first, then the user's own custom) here, unlike the
 // concrete Lookup's global-only GetIDByCode used directly by the CLI and the
 // rate provider. Shared by server.BuildAPI and the CLI composition root
 // (internal/cli/container.go).
@@ -37,14 +37,19 @@ func NewUserCurrencyLookup(inner *currencyrepo.Lookup) *UserCurrencyLookup {
 	return &UserCurrencyLookup{inner: inner}
 }
 
-// GetIDByCode resolves a code preferring the user's own custom currency, then
-// a global one.
+// GetIDByCode resolves a code to the global currency, else the user's own
+// custom one.
 func (l *UserCurrencyLookup) GetIDByCode(ctx context.Context, userID, code string) (string, error) {
 	return l.inner.GetIDByCodeForUser(ctx, userID, code)
 }
 
 // DefaultCode returns the fallback currency code (USD).
 func (l *UserCurrencyLookup) DefaultCode() string { return l.inner.DefaultCode() }
+
+// EnsureUsable confirms the currency is usable by the user (global, or their own live custom).
+func (l *UserCurrencyLookup) EnsureUsable(ctx context.Context, userID, currencyID string) error {
+	return l.inner.EnsureUsable(ctx, userID, currencyID)
+}
 
 // CodeByID maps a stored currency id back to its code.
 func (l *UserCurrencyLookup) CodeByID(ctx context.Context, id string) (string, error) {

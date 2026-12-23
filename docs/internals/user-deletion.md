@@ -30,6 +30,19 @@ Mark, then wipe: `internal/user/deletion_*.go`. Fuller source: spec
   writers whose lock orders differ.
   Every cross-feature step is a method on the owning feature, sequenced in
   `internal/server/glue_user_wipe.go`; partners keep their rows (transfers become corrections).
+- The wipe's first step queues a `user_deleted` data deletion request for every embedded app
+  the user connected (signed in at its current origin, not uninstalled, manifest with
+  `dataDeletion`), owned apps included (`authserver.QueueDataDeletionsForWipe`). First, because
+  `DeleteAppsOwnedBy` and the user-row cascade remove the install rows and clients it reads;
+  it reads only each install's client, state and connected origin (a row whose permissions no
+  longer decode cannot block the wipe), and share-locks other users' clients after the user row
+  (user, client, the order every writer uses), so an operator's `app:delete` either commits
+  first and nothing is asked or waits for the wipe. The user's own apps are not locked there:
+  `DeleteAppsOwnedBy` locks their grantees' user rows before the client, and an earlier client
+  lock would invert that order. Its rows exist only if the wipe commits.
+  The requests outlive the user (no foreign key) and go out on the dispatcher's next pass. The
+  mark queues nothing: it can be cancelled. Nothing is queued while the OAuth server is off, so
+  a desktop wipe asks no app. Detail: `embedded-apps.md`.
 - After a top-level wipe commits (`TxManager.InTx` read first; nested never sends), the row's
   address gets `emails.data_deleted` only if it was verified; best effort, never in desktop mode.
 - `users_audit` (mark, cancel, deleted, lifetime re-grant) outlives the user row; billing reads

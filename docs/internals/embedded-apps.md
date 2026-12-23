@@ -5,7 +5,9 @@ An OAuth client with an app URL, shown inside Econumo in a frame: server rules, 
 `2026-11-29-embedded-apps-design.md` (app notifications: its section "App notification rules"),
 spec `2026-12-13-app-permissions-and-ai-design.md` (the permission list and app AI), plan
 `2026-12-14-app-ai.md`, spec `2026-12-15-embedded-apps-offline-design.md` (code reset, saved
-data, opening offline), guide `docs/apps.md`. The OAuth server underneath is in `mcp-oauth-server.md`, the record of
+data, opening offline), spec `2026-12-21-app-data-deletion-design.md` (data deletion
+requests), spec `2026-12-22-app-mcp-servers-design.md` (an app's own MCP server), guide
+`docs/apps.md`. The OAuth server underneath is in `mcp-oauth-server.md`, the record of
 what apps did in `audit-log.md`.
 
 ## Server
@@ -87,7 +89,82 @@ unless `ECONUMO_APPS=true` (see Configuration switches below).
   address) through `invalidateApp` (`DeleteAppsOwnedBy`, skipping one made global or deleted
   meanwhile), which drops every user's notifications from them, before its notification step
   (`DeleteForUserWipe`, every kind); the rest of the user's install rows go with the user-row
-  cascade. Audit log rows (`audit_events`) of other users are kept.
+  cascade. Audit log rows (`audit_events`) of other users are kept. The wipe's first step,
+  before any of that, is `QueueDataDeletionsForWipe`: a `user_deleted` data deletion request
+  for each install row the app signed in at its current origin (not `uninstalled`, the stored
+  manifest has `dataDeletion`), owned apps included; it only reads and inserts, no client
+  lock, and the dispatcher's next tick sends it (no wake from inside the transaction).
+- An app's own MCP server (manifest `mcp`): `AppView.mcpUrl` is its address, `""` when the manifest
+  names none, the origin is plain http off loopback, or the app is not available here.
+  `AppSettingsDialog` shows it for an approved app, official or installed by address
+  (`AppMcpSection`, titled "MCP connector"): information with a copy button (`appMcpUrlCopy`), no
+  switch, and working offline. A list saved by an earlier build lacks the field and shows no
+  section. `ConsentPage` has an app variant (`appId` set) with the granted permissions and the
+  `appReady: false` state, both with "From {host}" (`appHost`) for an app installed by address,
+  which chose its own name; an approval refused with a 400 fetches the request again, so the page
+  shows the app as it is now. `resourceName` in the connected apps list names the app an assistant
+  is connected to (both it and an app's own `clientName` are the stored manifest's name, not the
+  one the client was registered with); such a row is never merged into the app's card. Sign-in, tokens and how a
+  connection ends: `mcp-oauth-server.md`.
+- Data deletion requests (`internal/authserver/datadeletion*.go`, spec
+  `2026-12-21-app-data-deletion-design.md`): an app whose stored manifest has `dataDeletion` is
+  asked to delete a user's data on its server. Rows in `oauth_app_data_deletions` (migration
+  `20261229000000`; `client_id` and `user_id` without foreign keys, on `wipeguard`'s handled
+  list, since they outlive the user app's client and the wiped user; `issuer`, `origin`, `url`
+  and `reason` `uninstalled`/`user_deleted` fixed at the event). Only a **connected** install
+  gets one: `oauth_app_installs.connected_origin`, set to the code's origin by every app-grant
+  code exchange in its transaction and never cleared (revoke, approval loss,
+  `consent_required` keep it); the migration backfilled it for rows whose user has an app grant
+  (`approval_id` set, revoked or not) of that client: `approved_origin` for approved rows (for an
+  official app only by a grant of the row's current `approval_id`: a move revokes the old
+  origin's grants and resets the approval), a user
+  app's `app_origin` for its `consent_required` ones (they keep no origin; a user app never
+  moves). An official app's `consent_required` rows stay NULL: its move is what resets them,
+  so its current origin may never have met the user. `dataDeletionDue`: the
+  OAuth server on (no issuer otherwise; so desktop mode queues nothing), the manifest has
+  `dataDeletion`, the row exists and is not `uninstalled`, and `connected_origin` equals the
+  app's current origin (an official app moved to a new address asks nothing, the old address
+  is forgotten). Queued in the event's transaction: `UninstallApp`'s `after` hook, on the
+  install row read under the locks in `before` (a repeated uninstall adds nothing; the
+  dispatcher is woken after the commit, only when a row was queued), and the wipe's first
+  step (above). Nothing for revoke, `app:disconnect`, reclaim, deactivate, a deletion mark, a
+  permission change or `app:delete`.
+  While a user has a row for an origin, `issue-app-code` for any app at that origin answers
+  the coded `authserver.app_data_deletion_pending` (by origin: a reinstall by address is a new
+  client at the same origin), and the exchange of an app code at that origin, or of any code
+  (redirect flow included) of a client whose app is at that origin, answers
+  `invalid_grant` (rolled back, so the code is kept), so the app never has to tell old data
+  from new. Installing and approving stay allowed.
+  The dispatcher (`DataDeletionDispatcher`, started by `serve` once the public listener is
+  bound, so a boot pass never meets a refused confirmation, and awaited with the workers) runs
+  at once, every 30 s and on a wake. Each run purges rows older than 30 days, rows exhausted
+  (15 attempts) whose lease expired and, while the OAuth server is on, rows of another issuer
+  (warn log with the count); then, only while the OAuth server and `ECONUMO_APPS` are on,
+  passes of up to 10 attempts on up to 4 workers, each claiming right before its own send, no
+  transaction around a send; a pass that used all 10 is followed by another at once. A claim
+  takes the due row with the fewest attempts, then the earliest `next_attempt_at`, then `id`,
+  so one app that keeps failing cannot hold back anyone's first attempt. A claim writes a new `token_hash` (the lease: every later write is conditioned on it, so a
+  stale worker cannot touch the attempt that replaced it), `confirmed = 0`, `attempts + 1`
+  and `claimed_until` now + 2 min; times are whole seconds (PostgreSQL rounds, SQLite
+  truncates). The POST (30 s, no redirects, answer read up to 64 KB and discarded) goes
+  through the open client only while the client exists, is global and still at the row's
+  origin (decided at send time), else through the `safefetch` guard, never proxied, with
+  `http://` refused unless `ECONUMO_APPS_ALLOW_HTTP` (which also lifts the private-address
+  guard, as for the manifest fetch). 2xx with `confirmed = 1` deletes the row; anything else
+  clears the hash and reschedules at 1 min, 5 min, 30 min, 2 h, 6 h, then every 12 h; the 15th
+  failure deletes it (warn log). Logs carry `deletion_id`, `client_id`, `attempt`, `status`
+  and an error class (`timeout`, `blocked_address`, `network`, `status`), never the token, URL
+  or user id.
+  Confirmation: `POST /oauth/app-data-deletion` (`internal/authserver/oauthhttp`, public, form
+  body only, 64 KB) answers 200 `{id, user_id, origin, reason, requested_at}` (RFC 3339 UTC,
+  like the other `/oauth` JSON) for a row whose `token_hash` matches, whose lease is ahead
+  and whose `client_id` is the one sent, and sets `confirmed`; every refusal is the bare
+  400 `{"error":"invalid_request"}`. It works whatever the app's state (client deleted or
+  moved, apps off, an excluded issuer); 404 while the OAuth server is off, checked before the
+  throttle: its own limiter keyed by the caller address (scope `oauth_app_data_deletion`, 60
+  refused calls a minute; `Reserve` before the form is read, `Release` for anything but a
+  400, so an app confirming a drained backlog from one address is never throttled), 429
+  `{"error":"temporarily_unavailable"}` with `Retry-After`.
 - Silent sign-in: `issue-app-code` (its caller sends no `Idempotency-Key`: the server exempts
   nothing, and a replay must return a code) mints a code of scope `app` bound to the approved
   origin and `approval_id`; the grant keeps that `approval_id` (`oauth_grants.approval_id`:
@@ -227,7 +304,8 @@ unless `ECONUMO_APPS=true` (see Configuration switches below).
   their lifetime, not listed, no dots), and the SPA's `APPS` is false: nothing about apps
   shows, no apps request, `/apps/*` and `/settings/apps*` go home (`AppsOnly`), except that
   Connected apps still lists an embedded app the user opened before, with Uninstall
-  (`uninstall-app` keeps working). The audit
+  (`uninstall-app` keeps working, and queues a data deletion request that waits unsent until
+  apps are on again or it is 30 days old). The audit
   log is not part of the switch: it records MCP clients and personal tokens too, so its page
   (`/settings/profile/activity`) has no gate. MCP clients without an app URL,
   `uninstall-app`, `revoke-connected-app` and the CLI are unaffected.
@@ -317,7 +395,11 @@ migration `20261218000000`; guide `docs/apps.md` Notifications):
   frame's transport binding, `route`, `navigate` and `launcher` against the live grant too;
   `issue-app-code` sent without an
   `Idempotency-Key`). `protocol.ts` holds the validator, path rules and `navigate` allowlist;
-  refusals map by `appRefusalOf`, never by message. Every session end runs `endAppsSession` (and `endAuditSession` for the audit page);
+  refusals map by `appRefusalOf`, never by message; `data_deletion_pending` ends the frame and
+  `AppFrameHost` shows the server's text with Try again instead of the general failure. The
+  uninstall confirmation (Settings > Apps and Connected apps, `uninstallQuestion`) adds
+  `apps.app.uninstallDeletesData` when `AppView.deletesData` (the stored manifest has
+  `dataDeletion`). Every session end runs `endAppsSession` (and `endAuditSession` for the audit page);
   a session change in another tab is final for an open app view (notice with Reload, or the
   app lock's reload).
 
@@ -401,8 +483,8 @@ without running any of it (spec `2026-12-15-embedded-apps-offline-design.md`, pl
   approved app for this server with `appCodeResettable` (`offline: true` and not a shell
   origin), disabled offline and while the list reads offline for the app (`view.listOffline`,
   also with the browser online: it would delete the only readable copy), before a fresh list,
-  while it runs and while a permission save runs. With a saved record it adds "The data this
-  app saved on this device is deleted too." Over the app it calls the host's `resetRef`; with
+  while it runs and while a permission save runs. A saved record is deleted with it, which the
+  hint does not say. Over the app it calls the host's `resetRef`; with
   no host mounted, and in Settings > Apps, it runs `resetAppAndRows` itself: one owed code
   reset and `deleteAppRows(appId)` together, reported `done` only when both went
   (`resetAppReported`). A deletion not committed within 1.5 s moves the app's repair key

@@ -93,6 +93,7 @@ function SearchPanel({
   const showAuthor = (connections?.length ?? 0) > 0
   const lookups = useTransactionLookups()
   const inputRef = useRef<HTMLInputElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
 
   const [query, setQuery] = useState('')
   const [scope, setScope] = useState<SearchScope>(ALL)
@@ -124,6 +125,18 @@ function SearchPanel({
 
   // back/drill clicks take focus off the input, and the drill header unmounts with it
   useEffect(() => inputRef.current?.focus(), [scope])
+
+  // cmdk answers a new query by scrolling to the row highlighted before it, which
+  // hides the groups inserted above that row. It does so after this effect, so
+  // the reset waits for the frame.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      if (listRef.current) {
+        listRef.current.scrollTop = 0
+      }
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [query, scope])
 
   const result = useGlobalSearch(query, scope)
   const { count, hasMore, sentinelRef } = useWindowed(result.transactionCount, `${query}|${JSON.stringify(scope)}`)
@@ -179,7 +192,7 @@ function SearchPanel({
             </Button>
           ) : null}
         </div>
-        <CommandList className="mt-2 max-h-none max-sm:min-h-0 max-sm:flex-1 sm:max-h-[70vh]">
+        <CommandList ref={listRef} className="mt-2 max-h-none max-sm:min-h-0 max-sm:flex-1 sm:max-h-[70vh]">
           {result.accounts.length > 0 ? (
             <CommandGroup heading={t('search.groups.accounts')}>
               {capped('accounts', result.accounts).map((account) => (

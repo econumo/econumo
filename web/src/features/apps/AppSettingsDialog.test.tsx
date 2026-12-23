@@ -38,7 +38,7 @@ const ID = '0190c4c2-7a3b-7c8d-9e0f-123456789abc'
 const app: AppDto = {
   id: ID, name: 'Splitter', description: 'Split bills.', logo: '', icon: 'apps', origin: 'https://app.test', page: '/embed',
   website: '', permissions: ['read'], granted: ['read'], launcherText: '', isGlobal: true,
-  isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true, status: true }, hasNotifications: false, offline: false, approval: 'appr-1',
+  isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true, status: true }, hasNotifications: false, offline: false, deletesData: false, approval: 'appr-1',
 }
 const byAddress: AppDto = { ...app, isGlobal: false, permissions: ['read', 'write'], granted: ['read', 'write'] }
 const NOTIFY: AppDto['permissions'] = ['read', 'notifications']
@@ -156,6 +156,56 @@ test('an app installed by address shows its address once, read-only, above Acces
   expect(screen.queryByText('From app.test')).not.toBeInTheDocument()
   expect(address.closest('input, textarea, button, a')).toBeNull()
   expect(address.compareDocumentPosition(access) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+})
+
+describe('MCP connector', () => {
+  const MCP_URL = 'https://app.test/mcp'
+  const section = () => screen.queryByRole('heading', { name: 'MCP connector' })
+
+  test.each([['official', app], ['installed by address', byAddress]])('an approved app (%s) with its own MCP server shows the address, and copying it fires the event', async (_name, target) => {
+    vi.mocked(getAppList).mockResolvedValue([{ ...target, mcpUrl: MCP_URL }])
+    const user = userEvent.setup()
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    renderPage()
+    expect(await screen.findByRole('heading', { name: 'MCP connector' })).toBeInTheDocument()
+    expect(screen.getByText(MCP_URL)).toBeInTheDocument()
+    expect(trackEvent).not.toHaveBeenCalledWith(METRICS.APP_MCP_URL_COPY)
+    // Copying needs no connection.
+    act(() => onlineManager.setOnline(false))
+    await user.click(screen.getByRole('button', { name: 'Copy address' }))
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(MCP_URL)
+    expect(await screen.findByRole('button', { name: 'Address copied' })).toBeInTheDocument()
+    expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_MCP_URL_COPY)
+  })
+
+  test('a copy the browser refused is neither shown as done nor counted', async () => {
+    vi.mocked(getAppList).mockResolvedValue([{ ...app, mcpUrl: MCP_URL }])
+    const user = userEvent.setup()
+    const writeText = vi.fn().mockRejectedValue(new Error('denied'))
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    renderPage()
+    await user.click(await screen.findByRole('button', { name: 'Copy address' }))
+    await waitFor(() => expect(writeText).toHaveBeenCalled())
+    expect(screen.getByRole('button', { name: 'Copy address' })).toBeInTheDocument()
+    expect(trackEvent).not.toHaveBeenCalledWith(METRICS.APP_MCP_URL_COPY)
+  })
+
+  // A list saved before the upgrade lacks the field.
+  test.each([['no address', { ...app, mcpUrl: '' }], ['no field', app]])('an app with %s has no section', async (_name, target) => {
+    vi.mocked(getAppList).mockResolvedValue([target])
+    renderPage()
+    await screen.findByText('Read your data')
+    expect(section()).not.toBeInTheDocument()
+  })
+
+  test('an app not allowed yet has no section', async () => {
+    vi.mocked(getAppList).mockResolvedValue([{ ...app, mcpUrl: MCP_URL, isApproved: false, granted: [], approval: '' }])
+    renderPage()
+    await screen.findByText('Split bills.')
+    expect(section()).not.toBeInTheDocument()
+    expect(screen.queryByText(MCP_URL)).not.toBeInTheDocument()
+  })
 })
 
 function permissionRows(access: HTMLElement): (string | undefined)[] {
@@ -958,7 +1008,7 @@ describe('Reset app', () => {
   const offlineApp: AppDto = { ...app, offline: true }
   const RESET_SRC = 'https://app.test/.well-known/econumo-reset.html'
   const REQUESTED = 'econumo-app-reset:https://app.test'
-  const HINT = 'Downloads the app again. Changes you have not saved in the app are lost. Nothing in your account is deleted.'
+  const HINT = 'Downloads the app again. Unsaved changes are lost.'
   const DONE = 'The app was reset.'
   const FAILED = 'Could not reset the app. Check your connection and try again.'
 
@@ -1163,7 +1213,6 @@ describe('Reset app', () => {
   })
 
   describe('with saved data', () => {
-    const SAVED_HINT = 'The data this app saved on this device is deleted too.'
 
     beforeEach(async () => {
       globalThis.indexedDB = new IDBFactory()
@@ -1189,11 +1238,11 @@ describe('Reset app', () => {
       removeLocks()
     })
 
-    test('shows resetSavedHint when a record exists, and deletes it with the reset', async () => {
+    test('deletes the saved record with the reset', async () => {
       renderPage()
       const button = await resetButton()
-      expect(await screen.findByText(SAVED_HINT)).toBeInTheDocument()
       await waitFor(() => expect(button).toBeEnabled())
+      expect(await savedRowCount()).toBe(1)
       await userEvent.click(button)
       await answerReset(true)
       expect(await screen.findByText(DONE)).toBeInTheDocument()

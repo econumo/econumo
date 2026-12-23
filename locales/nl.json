@@ -1485,6 +1485,7 @@
         "what": "Hiermee worden uw rekeningen met hun transacties, uw budgetten, categorieën, begunstigden, tags en instellingen verwijderd.",
         "shared_access": "Mensen met wie u deelt, verliezen de toegang tot de rekeningen en budgetten die u met hen hebt gedeeld.",
         "shared_kept": "Zij behouden hun eigen gegevens. Transacties die u op hun rekeningen hebt ingevoerd, blijven staan, en overboekingen met uw rekeningen worden correcties die de omschrijving behouden.",
+        "apps": "Apps die u hebt gekoppeld, worden gevraagd de gegevens te verwijderen die ze over u bewaren.",
         "cancel": "Als u opnieuw inlogt voordat uw gegevens zijn verwijderd, wordt de verwijdering geannuleerd."
       },
       "sharing": {
@@ -2734,13 +2735,16 @@
           "my_currencies": "Mijn valuta's",
           "global_currencies": "Econumo-valuta's",
           "rate_caption": "{base} = {rate}",
+          "base_caption": "{code} · basisvaluta",
           "locked_base": "De basisvaluta is altijd ingeschakeld",
           "locked_profile": "De valuta van uw profiel is altijd ingeschakeld",
           "disable_currency": "Uitschakelen",
           "enable_currency": "Inschakelen",
           "disable_all": "Alles uitschakelen",
           "enable_all": "Alles inschakelen",
-          "info": "U kunt eigen valuta's toevoegen — die alleen voor u zichtbaar zijn en een vaste wisselkoers hebben die u zelf instelt — en ze gebruiken voor uw rekeningen en budgetten. Econumo-valuta's zijn beschikbaar voor iedereen op deze server; hun wisselkoersen worden centraal beheerd en worden automatisch bijgewerkt als op de server koersupdates zijn ingesteld."
+          "info": "U kunt eigen valuta's toevoegen — die alleen voor u zichtbaar zijn en een vaste wisselkoers hebben die u zelf instelt — en ze gebruiken voor uw rekeningen en budgetten. Econumo-valuta's zijn beschikbaar voor iedereen op deze server; hun wisselkoersen worden centraal beheerd en worden automatisch bijgewerkt als op de server koersupdates zijn ingesteld.",
+          "rates_source": "Wisselkoersen: <a>{provider}</a>",
+          "rates_source_updated": "Wisselkoersen: <a>{provider}</a>, laatst bijgewerkt: {date}"
         }
       },
       "modals": {
@@ -2956,6 +2960,9 @@
       "loopback": "Nadat u toestemming geeft, keert u terug naar een app op deze computer.",
       "unverified": "Door de app zelf geregistreerd. Econumo controleert de naam niet; controleer het adres hieronder.",
       "unverifiedLoopback": "Door de app zelf geregistreerd. Econumo controleert de naam niet.",
+      "unverifiedAssistant": "De assistent heeft deze naam zelf gekozen. Econumo controleert die niet; controleer het adres hieronder.",
+      "unverifiedAssistantLoopback": "De assistent heeft deze naam zelf gekozen. Econumo controleert die niet.",
+      "appChanged": "{app} is gewijzigd sinds u deze pagina opende. Controleer opnieuw wat {app} mag gebruiken.",
       "wantsRead": "wil uw Econumo-gegevens lezen.",
       "readAccess": "Er kan niets worden gewijzigd.",
       "fullAccess": "De app kan uw gegevens lezen en wijzigen.",
@@ -2967,7 +2974,13 @@
       "invalidBody": "Econumo kan de app niet verbinden. Ga terug naar de app en probeer het opnieuw.",
       "returnToHost": "Terug naar {host}",
       "returnToApp": "Terug naar de app",
-      "readonly": "Uw account is alleen-lezen, dus er kunnen geen apps worden verbonden."
+      "readonly": "Uw account is alleen-lezen, dus er kunnen geen apps worden verbonden.",
+      "titleApp": "Een assistent met {app} verbinden",
+      "wantsApp": "wil {app} namens u gebruiken.",
+      "appAccess": "De assistent kan alles doen wat {app} aan AI-assistenten biedt. Daar kunnen ook wijzigen, delen en verwijderen onder vallen.",
+      "appData": "De assistent kan Econumo zelf niet gebruiken, maar ziet wel wat {app} toont. Dit mag {app} in Econumo:",
+      "appNotReady": "Open {app} eerst in Econumo en koppel de assistent daarna opnieuw.",
+      "openApp": "{app} openen"
     },
     "apps": {
       "title": "Gekoppelde apps",
@@ -2984,7 +2997,9 @@
       "loopback": "Draait op deze computer",
       "returnsTo": "Stuurt u terug naar {host}",
       "official": "Officieel",
-      "menuItem": "Gekoppelde apps"
+      "menuItem": "Gekoppelde apps",
+      "forApp": "voor {app}",
+      "revokeConfirmApp": "{name} verliest de toegang tot {app}."
     }
   },
   "install": {
@@ -3307,7 +3322,9 @@
       "manifest_invalid": "Dit adres biedt geen geldige Econumo-app.",
       "manifest_changed": "De app is gewijzigd sinds u hem hebt bekeken. Bekijk hem opnieuw.",
       "too_many_apps": "U hebt het maximum aantal geïnstalleerde apps bereikt. Verwijder er een om een andere toe te voegen.",
-      "app_busy": "Deze app wordt bijgewerkt. Probeer het zo meteen opnieuw."
+      "app_busy": "Deze app wordt bijgewerkt. Probeer het zo meteen opnieuw.",
+      "app_data_deletion_pending": "Deze app verwijdert uw eerdere gegevens nog. Probeer het over een paar minuten opnieuw.",
+      "app_mcp_not_ready": "Open de app eerst in Econumo en koppel de assistent daarna opnieuw."
     },
     "oauth": {
       "provider_not_configured": "De aanmeldprovider is niet geconfigureerd",
@@ -3655,11 +3672,11 @@
       "access": "Toegang",
       "uninstall": "Verwijderen",
       "uninstallConfirm": "{name} verliest de toegang tot uw Econumo-gegevens en verdwijnt uit het menu.",
+      "uninstallDeletesData": "{name} wordt ook gevraagd de gegevens te verwijderen die de app over u bewaart.",
       "checkUpdates": "Controleren op updates",
       "updated": "Gecontroleerd op updates.",
       "reset": "App resetten",
-      "resetHint": "Downloadt de app opnieuw. Wijzigingen die u niet in de app hebt opgeslagen, gaan verloren. Er wordt niets uit uw account verwijderd.",
-      "resetSavedHint": "De gegevens die de app op dit apparaat heeft opgeslagen, worden ook verwijderd.",
+      "resetHint": "Downloadt de app opnieuw. Niet-opgeslagen wijzigingen gaan verloren.",
       "resetDone": "De app is gereset."
     },
     "permission": {
@@ -3690,6 +3707,11 @@
     },
     "connected": {
       "embedded": "Opent binnen Econumo"
+    },
+    "mcp": {
+      "title": "MCP-connector",
+      "copy": "Adres kopiëren",
+      "copied": "Adres gekopieerd"
     }
   },
   "audit": {

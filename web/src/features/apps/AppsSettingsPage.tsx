@@ -25,6 +25,7 @@ import { AppSettingsDialog } from './AppSettingsDialog'
 import { APP_SETTINGS_PUSHED, useCloseAppSettings } from './settingsHistory'
 import { InstallByAddressDialog } from './InstallByAddress'
 import { appPermissions, useAppInstall, useAppList, useAppOrder, useAppUninstall, useAppUpdate } from './queries'
+import { uninstallQuestion } from './appFields'
 
 // Serves /settings/apps and /settings/apps/:appId, the list with that app's
 // settings popup open over it.
@@ -217,7 +218,7 @@ function AppsSettings({ byAddress }: { byAddress: boolean }) {
             }
           }}
           title={t('apps.app.uninstall')}
-          question={t('apps.app.uninstallConfirm', { name: uninstalling.name })}
+          question={uninstallQuestion(t, uninstalling.name, uninstalling.deletesData === true)}
           confirmLabel={t('apps.app.uninstall')}
           cancelLabel={t('common.button.cancel.label')}
           confirmDisabled={!online || uninstall.isPending}

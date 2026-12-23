@@ -31,6 +31,56 @@ func (q *Queries) ClaimOAuthAppCheck(ctx context.Context, arg ClaimOAuthAppCheck
 	return result.RowsAffected()
 }
 
+const claimOAuthAppDataDeletion = `-- name: ClaimOAuthAppDataDeletion :one
+UPDATE oauth_app_data_deletions
+SET token_hash = $1, confirmed = false, attempts = attempts + 1, claimed_until = $2
+WHERE id = (
+    SELECT d.id FROM oauth_app_data_deletions d
+    WHERE d.next_attempt_at <= $3 AND d.claimed_until <= $3 AND d.attempts < $4::bigint
+    ORDER BY d.attempts, d.next_attempt_at, d.id
+    LIMIT 1
+    FOR UPDATE SKIP LOCKED)
+  AND claimed_until <= $3
+RETURNING id, client_id, user_id, issuer, origin, url, reason, token_hash, confirmed, attempts, next_attempt_at, claimed_until, created_at
+`
+
+type ClaimOAuthAppDataDeletionParams struct {
+	TokenHash   string
+	LeaseUntil  time.Time
+	Now         time.Time
+	MaxAttempts int64
+}
+
+// The token hash is the lease: every later write is conditioned on it, so a
+// worker whose lease expired cannot touch the attempt that replaced it.
+// Fewest attempts first: an app that keeps failing cannot hold back the
+// first attempt of anyone else's request.
+func (q *Queries) ClaimOAuthAppDataDeletion(ctx context.Context, arg ClaimOAuthAppDataDeletionParams) (OauthAppDataDeletion, error) {
+	row := q.db.QueryRowContext(ctx, claimOAuthAppDataDeletion,
+		arg.TokenHash,
+		arg.LeaseUntil,
+		arg.Now,
+		arg.MaxAttempts,
+	)
+	var i OauthAppDataDeletion
+	err := row.Scan(
+		&i.ID,
+		&i.ClientID,
+		&i.UserID,
+		&i.Issuer,
+		&i.Origin,
+		&i.Url,
+		&i.Reason,
+		&i.TokenHash,
+		&i.Confirmed,
+		&i.Attempts,
+		&i.NextAttemptAt,
+		&i.ClaimedUntil,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const claimOAuthClient = `-- name: ClaimOAuthClient :execrows
 UPDATE oauth_clients SET owner_user_id = $1 WHERE id = $2 AND is_global = false AND owner_user_id IS NULL
 `
@@ -75,9 +125,42 @@ func (q *Queries) ClearOAuthClientAppOrigin(ctx context.Context, id string) (int
 	return result.RowsAffected()
 }
 
+const confirmOAuthAppDataDeletion = `-- name: ConfirmOAuthAppDataDeletion :one
+UPDATE oauth_app_data_deletions SET confirmed = true
+WHERE token_hash = $1 AND token_hash <> '' AND client_id = $2 AND claimed_until > $3
+RETURNING id, client_id, user_id, issuer, origin, url, reason, token_hash, confirmed, attempts, next_attempt_at, claimed_until, created_at
+`
+
+type ConfirmOAuthAppDataDeletionParams struct {
+	TokenHash    string
+	ClientID     string
+	ClaimedUntil time.Time
+}
+
+func (q *Queries) ConfirmOAuthAppDataDeletion(ctx context.Context, arg ConfirmOAuthAppDataDeletionParams) (OauthAppDataDeletion, error) {
+	row := q.db.QueryRowContext(ctx, confirmOAuthAppDataDeletion, arg.TokenHash, arg.ClientID, arg.ClaimedUntil)
+	var i OauthAppDataDeletion
+	err := row.Scan(
+		&i.ID,
+		&i.ClientID,
+		&i.UserID,
+		&i.Issuer,
+		&i.Origin,
+		&i.Url,
+		&i.Reason,
+		&i.TokenHash,
+		&i.Confirmed,
+		&i.Attempts,
+		&i.NextAttemptAt,
+		&i.ClaimedUntil,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const consumeOAuthCode = `-- name: ConsumeOAuthCode :one
 DELETE FROM oauth_authorization_codes WHERE code_hash = $1
-RETURNING code_hash, client_id, user_id, redirect_uri, code_challenge, resource, credentials_generation, created_at, expires_at, scope, approval_id
+RETURNING code_hash, client_id, user_id, redirect_uri, code_challenge, resource, credentials_generation, created_at, expires_at, scope, approval_id, resource_client_id, resource_approval_id
 `
 
 // Single use: the DELETE is the read, so two concurrent exchanges of one code
@@ -97,6 +180,8 @@ func (q *Queries) ConsumeOAuthCode(ctx context.Context, codeHash string) (OauthA
 		&i.ExpiresAt,
 		&i.Scope,
 		&i.ApprovalID,
+		&i.ResourceClientID,
+		&i.ResourceApprovalID,
 	)
 	return i, err
 }
@@ -113,7 +198,8 @@ func (q *Queries) CountUserInstalledOAuthApps(ctx context.Context, ownerUserID *
 }
 
 const deleteClientOAuthCodes = `-- name: DeleteClientOAuthCodes :execrows
-DELETE FROM oauth_authorization_codes WHERE client_id = $1
+DELETE FROM oauth_authorization_codes
+WHERE (client_id = $1 OR resource_client_id = $1)
 `
 
 func (q *Queries) DeleteClientOAuthCodes(ctx context.Context, clientID string) (int64, error) {
@@ -125,7 +211,8 @@ func (q *Queries) DeleteClientOAuthCodes(ctx context.Context, clientID string) (
 }
 
 const deleteClientUserOAuthCodes = `-- name: DeleteClientUserOAuthCodes :execrows
-DELETE FROM oauth_authorization_codes WHERE client_id = $1 AND user_id = $2
+DELETE FROM oauth_authorization_codes
+WHERE (client_id = $1 OR resource_client_id = $1) AND user_id = $2
 `
 
 type DeleteClientUserOAuthCodesParams struct {
@@ -181,6 +268,35 @@ func (q *Queries) DeleteOAuthClient(ctx context.Context, id string) (int64, erro
 	return result.RowsAffected()
 }
 
+const deleteResourceOAuthCodes = `-- name: DeleteResourceOAuthCodes :execrows
+DELETE FROM oauth_authorization_codes WHERE resource_client_id = $1
+`
+
+func (q *Queries) DeleteResourceOAuthCodes(ctx context.Context, resourceClientID *string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteResourceOAuthCodes, resourceClientID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deleteResourceUserOAuthCodes = `-- name: DeleteResourceUserOAuthCodes :execrows
+DELETE FROM oauth_authorization_codes WHERE resource_client_id = $1 AND user_id = $2
+`
+
+type DeleteResourceUserOAuthCodesParams struct {
+	ResourceClientID *string
+	UserID           string
+}
+
+func (q *Queries) DeleteResourceUserOAuthCodes(ctx context.Context, arg DeleteResourceUserOAuthCodesParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteResourceUserOAuthCodes, arg.ResourceClientID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const deleteUserOAuthCodes = `-- name: DeleteUserOAuthCodes :execrows
 DELETE FROM oauth_authorization_codes WHERE user_id = $1
 `
@@ -191,6 +307,82 @@ func (q *Queries) DeleteUserOAuthCodes(ctx context.Context, userID string) (int6
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const findOAuthAppsByOrigin = `-- name: FindOAuthAppsByOrigin :many
+SELECT c.id, c.name, c.redirect_uris, c.secret_hash, c.created_at, c.last_used_at, c.owner_user_id, c.is_global, c.app_origin,
+       a.manifest AS app_manifest, a.logo_type AS app_logo_type, a.fetched_at AS app_manifest_fetched_at, a.checked_at AS app_manifest_checked_at,
+       a.preinstall_origin AS app_preinstall_origin, a.preinstall_requested AS app_preinstall_requested, a.preinstall_granted AS app_preinstall_granted, a.preinstalled_at AS app_preinstalled_at
+FROM oauth_clients c
+LEFT JOIN oauth_apps a ON a.client_id = c.id
+WHERE c.app_origin = $1 AND (c.is_global = true OR c.owner_user_id = $2)
+ORDER BY c.created_at, c.id
+`
+
+type FindOAuthAppsByOriginParams struct {
+	AppOrigin   *string
+	OwnerUserID *string
+}
+
+type FindOAuthAppsByOriginRow struct {
+	ID                     string
+	Name                   string
+	RedirectUris           string
+	SecretHash             *string
+	CreatedAt              time.Time
+	LastUsedAt             *time.Time
+	OwnerUserID            *string
+	IsGlobal               bool
+	AppOrigin              *string
+	AppManifest            *string
+	AppLogoType            *string
+	AppManifestFetchedAt   *time.Time
+	AppManifestCheckedAt   *time.Time
+	AppPreinstallOrigin    *string
+	AppPreinstallRequested *string
+	AppPreinstallGranted   *string
+	AppPreinstalledAt      *time.Time
+}
+
+func (q *Queries) FindOAuthAppsByOrigin(ctx context.Context, arg FindOAuthAppsByOriginParams) ([]FindOAuthAppsByOriginRow, error) {
+	rows, err := q.db.QueryContext(ctx, findOAuthAppsByOrigin, arg.AppOrigin, arg.OwnerUserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FindOAuthAppsByOriginRow{}
+	for rows.Next() {
+		var i FindOAuthAppsByOriginRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.RedirectUris,
+			&i.SecretHash,
+			&i.CreatedAt,
+			&i.LastUsedAt,
+			&i.OwnerUserID,
+			&i.IsGlobal,
+			&i.AppOrigin,
+			&i.AppManifest,
+			&i.AppLogoType,
+			&i.AppManifestFetchedAt,
+			&i.AppManifestCheckedAt,
+			&i.AppPreinstallOrigin,
+			&i.AppPreinstallRequested,
+			&i.AppPreinstallGranted,
+			&i.AppPreinstalledAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const findUserOAuthAppByOrigin = `-- name: FindUserOAuthAppByOrigin :one
@@ -254,9 +446,26 @@ func (q *Queries) FindUserOAuthAppByOrigin(ctx context.Context, arg FindUserOAut
 	return i, err
 }
 
+const finishOAuthAppDataDeletion = `-- name: FinishOAuthAppDataDeletion :execrows
+DELETE FROM oauth_app_data_deletions WHERE id = $1 AND token_hash = $2 AND token_hash <> '' AND confirmed = true
+`
+
+type FinishOAuthAppDataDeletionParams struct {
+	ID        string
+	TokenHash string
+}
+
+func (q *Queries) FinishOAuthAppDataDeletion(ctx context.Context, arg FinishOAuthAppDataDeletionParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, finishOAuthAppDataDeletion, arg.ID, arg.TokenHash)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const getOAuthAppInstall = `-- name: GetOAuthAppInstall :one
 SELECT user_id, client_id, state, approved_origin, approval_id, approved_at, launcher_text, created_at, updated_at, notify_send, notify_dot, notify_send_since,
-       approved_by_operator, requested_permissions, granted_permissions, notify_status
+       approved_by_operator, requested_permissions, granted_permissions, notify_status, connected_origin
 FROM oauth_app_installs WHERE user_id = $1 AND client_id = $2
 `
 
@@ -285,6 +494,7 @@ func (q *Queries) GetOAuthAppInstall(ctx context.Context, arg GetOAuthAppInstall
 		&i.RequestedPermissions,
 		&i.GrantedPermissions,
 		&i.NotifyStatus,
+		&i.ConnectedOrigin,
 	)
 	return i, err
 }
@@ -342,7 +552,7 @@ func (q *Queries) GetOAuthClient(ctx context.Context, id string) (GetOAuthClient
 }
 
 const getOAuthCode = `-- name: GetOAuthCode :one
-SELECT code_hash, client_id, user_id, redirect_uri, code_challenge, resource, credentials_generation, created_at, expires_at, scope, approval_id
+SELECT code_hash, client_id, user_id, redirect_uri, code_challenge, resource, credentials_generation, created_at, expires_at, scope, approval_id, resource_client_id, resource_approval_id
 FROM oauth_authorization_codes WHERE code_hash = $1
 `
 
@@ -361,12 +571,14 @@ func (q *Queries) GetOAuthCode(ctx context.Context, codeHash string) (OauthAutho
 		&i.ExpiresAt,
 		&i.Scope,
 		&i.ApprovalID,
+		&i.ResourceClientID,
+		&i.ResourceApprovalID,
 	)
 	return i, err
 }
 
 const getOAuthGrant = `-- name: GetOAuthGrant :one
-SELECT id, user_id, client_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, created_at, last_used_at, expires_at, revoked_at, scope, approval_id
+SELECT id, user_id, client_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, created_at, last_used_at, expires_at, revoked_at, scope, approval_id, resource, resource_client_id, resource_approval_id
 FROM oauth_grants WHERE id = $1
 `
 
@@ -386,6 +598,9 @@ func (q *Queries) GetOAuthGrant(ctx context.Context, id string) (OauthGrant, err
 		&i.RevokedAt,
 		&i.Scope,
 		&i.ApprovalID,
+		&i.Resource,
+		&i.ResourceClientID,
+		&i.ResourceApprovalID,
 	)
 	return i, err
 }
@@ -443,7 +658,7 @@ func (q *Queries) GetOAuthGrantApp(ctx context.Context, id string) (GetOAuthGran
 }
 
 const getOAuthGrantByRefreshHash = `-- name: GetOAuthGrantByRefreshHash :one
-SELECT id, user_id, client_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, created_at, last_used_at, expires_at, revoked_at, scope, approval_id
+SELECT id, user_id, client_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, created_at, last_used_at, expires_at, revoked_at, scope, approval_id, resource, resource_client_id, resource_approval_id
 FROM oauth_grants WHERE refresh_token_hash = $1
 `
 
@@ -463,12 +678,15 @@ func (q *Queries) GetOAuthGrantByRefreshHash(ctx context.Context, refreshTokenHa
 		&i.RevokedAt,
 		&i.Scope,
 		&i.ApprovalID,
+		&i.Resource,
+		&i.ResourceClientID,
+		&i.ResourceApprovalID,
 	)
 	return i, err
 }
 
 const getOAuthGrantBySpentRefreshHash = `-- name: GetOAuthGrantBySpentRefreshHash :one
-SELECT g.id, g.user_id, g.client_id, g.refresh_token_hash, g.prev_refresh_token_hash, g.rotated_at, g.created_at, g.last_used_at, g.expires_at, g.revoked_at, g.scope, g.approval_id
+SELECT g.id, g.user_id, g.client_id, g.refresh_token_hash, g.prev_refresh_token_hash, g.rotated_at, g.created_at, g.last_used_at, g.expires_at, g.revoked_at, g.scope, g.approval_id, g.resource, g.resource_client_id, g.resource_approval_id
 FROM oauth_refresh_tokens_spent s
 JOIN oauth_grants g ON g.id = s.grant_id
 WHERE s.token_hash = $1
@@ -490,6 +708,9 @@ func (q *Queries) GetOAuthGrantBySpentRefreshHash(ctx context.Context, tokenHash
 		&i.RevokedAt,
 		&i.Scope,
 		&i.ApprovalID,
+		&i.Resource,
+		&i.ResourceClientID,
+		&i.ResourceApprovalID,
 	)
 	return i, err
 }
@@ -503,7 +724,7 @@ SELECT c.id, c.name, c.redirect_uris, c.secret_hash, c.created_at, c.last_used_a
        i.approved_at AS install_approved_at, i.launcher_text AS install_launcher_text,
        i.created_at AS install_created_at, i.updated_at AS install_updated_at,
        i.notify_send AS install_notify_send, i.notify_dot AS install_notify_dot, i.notify_status AS install_notify_status, i.notify_send_since AS install_notify_send_since,
-       i.approved_by_operator AS install_approved_by_operator
+       i.approved_by_operator AS install_approved_by_operator, i.connected_origin AS install_connected_origin
 FROM oauth_clients c
 LEFT JOIN oauth_apps a ON a.client_id = c.id
 LEFT JOIN oauth_app_installs i ON i.client_id = c.id AND i.user_id = $1
@@ -549,6 +770,7 @@ type GetVisibleOAuthAppRow struct {
 	InstallNotifyStatus         sql.NullBool
 	InstallNotifySendSince      *time.Time
 	InstallApprovedByOperator   sql.NullBool
+	InstallConnectedOrigin      *string
 }
 
 func (q *Queries) GetVisibleOAuthApp(ctx context.Context, arg GetVisibleOAuthAppParams) (GetVisibleOAuthAppRow, error) {
@@ -587,8 +809,82 @@ func (q *Queries) GetVisibleOAuthApp(ctx context.Context, arg GetVisibleOAuthApp
 		&i.InstallNotifyStatus,
 		&i.InstallNotifySendSince,
 		&i.InstallApprovedByOperator,
+		&i.InstallConnectedOrigin,
 	)
 	return i, err
+}
+
+const giveUpOAuthAppDataDeletion = `-- name: GiveUpOAuthAppDataDeletion :execrows
+DELETE FROM oauth_app_data_deletions WHERE id = $1 AND token_hash = $2 AND token_hash <> ''
+`
+
+type GiveUpOAuthAppDataDeletionParams struct {
+	ID        string
+	TokenHash string
+}
+
+func (q *Queries) GiveUpOAuthAppDataDeletion(ctx context.Context, arg GiveUpOAuthAppDataDeletionParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, giveUpOAuthAppDataDeletion, arg.ID, arg.TokenHash)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const hasOpenOAuthAppDataDeletion = `-- name: HasOpenOAuthAppDataDeletion :one
+SELECT COUNT(*) FROM oauth_app_data_deletions WHERE user_id = $1 AND origin = $2
+`
+
+type HasOpenOAuthAppDataDeletionParams struct {
+	UserID string
+	Origin string
+}
+
+func (q *Queries) HasOpenOAuthAppDataDeletion(ctx context.Context, arg HasOpenOAuthAppDataDeletionParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, hasOpenOAuthAppDataDeletion, arg.UserID, arg.Origin)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const insertOAuthAppDataDeletion = `-- name: InsertOAuthAppDataDeletion :exec
+INSERT INTO oauth_app_data_deletions (id, client_id, user_id, issuer, origin, url, reason, token_hash, confirmed, attempts, next_attempt_at, claimed_until, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+`
+
+type InsertOAuthAppDataDeletionParams struct {
+	ID            string
+	ClientID      string
+	UserID        string
+	Issuer        string
+	Origin        string
+	Url           string
+	Reason        string
+	TokenHash     string
+	Confirmed     bool
+	Attempts      int64
+	NextAttemptAt time.Time
+	ClaimedUntil  time.Time
+	CreatedAt     time.Time
+}
+
+func (q *Queries) InsertOAuthAppDataDeletion(ctx context.Context, arg InsertOAuthAppDataDeletionParams) error {
+	_, err := q.db.ExecContext(ctx, insertOAuthAppDataDeletion,
+		arg.ID,
+		arg.ClientID,
+		arg.UserID,
+		arg.Issuer,
+		arg.Origin,
+		arg.Url,
+		arg.Reason,
+		arg.TokenHash,
+		arg.Confirmed,
+		arg.Attempts,
+		arg.NextAttemptAt,
+		arg.ClaimedUntil,
+		arg.CreatedAt,
+	)
+	return err
 }
 
 const insertOAuthClient = `-- name: InsertOAuthClient :exec
@@ -624,8 +920,8 @@ func (q *Queries) InsertOAuthClient(ctx context.Context, arg InsertOAuthClientPa
 }
 
 const insertOAuthCode = `-- name: InsertOAuthCode :exec
-INSERT INTO oauth_authorization_codes (code_hash, client_id, user_id, redirect_uri, code_challenge, resource, credentials_generation, created_at, expires_at, scope, approval_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+INSERT INTO oauth_authorization_codes (code_hash, client_id, user_id, redirect_uri, code_challenge, resource, credentials_generation, created_at, expires_at, scope, approval_id, resource_client_id, resource_approval_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 `
 
 type InsertOAuthCodeParams struct {
@@ -640,6 +936,8 @@ type InsertOAuthCodeParams struct {
 	ExpiresAt             time.Time
 	Scope                 string
 	ApprovalID            *string
+	ResourceClientID      *string
+	ResourceApprovalID    *string
 }
 
 func (q *Queries) InsertOAuthCode(ctx context.Context, arg InsertOAuthCodeParams) error {
@@ -655,13 +953,15 @@ func (q *Queries) InsertOAuthCode(ctx context.Context, arg InsertOAuthCodeParams
 		arg.ExpiresAt,
 		arg.Scope,
 		arg.ApprovalID,
+		arg.ResourceClientID,
+		arg.ResourceApprovalID,
 	)
 	return err
 }
 
 const insertOAuthGrant = `-- name: InsertOAuthGrant :exec
-INSERT INTO oauth_grants (id, user_id, client_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, created_at, last_used_at, expires_at, revoked_at, scope, approval_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+INSERT INTO oauth_grants (id, user_id, client_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, created_at, last_used_at, expires_at, revoked_at, scope, approval_id, resource, resource_client_id, resource_approval_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
 `
 
 type InsertOAuthGrantParams struct {
@@ -677,6 +977,9 @@ type InsertOAuthGrantParams struct {
 	RevokedAt            *time.Time
 	Scope                string
 	ApprovalID           *string
+	Resource             string
+	ResourceClientID     *string
+	ResourceApprovalID   *string
 }
 
 func (q *Queries) InsertOAuthGrant(ctx context.Context, arg InsertOAuthGrantParams) error {
@@ -693,6 +996,9 @@ func (q *Queries) InsertOAuthGrant(ctx context.Context, arg InsertOAuthGrantPara
 		arg.RevokedAt,
 		arg.Scope,
 		arg.ApprovalID,
+		arg.Resource,
+		arg.ResourceClientID,
+		arg.ResourceApprovalID,
 	)
 	return err
 }
@@ -758,7 +1064,7 @@ func (q *Queries) InsertOperatorOAuthAppInstall(ctx context.Context, arg InsertO
 }
 
 const listAllUnrevokedOAuthGrants = `-- name: ListAllUnrevokedOAuthGrants :many
-SELECT id, user_id, client_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, created_at, last_used_at, expires_at, revoked_at, scope, approval_id
+SELECT id, user_id, client_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, created_at, last_used_at, expires_at, revoked_at, scope, approval_id, resource, resource_client_id, resource_approval_id
 FROM oauth_grants WHERE revoked_at IS NULL
 ORDER BY client_id, created_at, id
 `
@@ -785,6 +1091,9 @@ func (q *Queries) ListAllUnrevokedOAuthGrants(ctx context.Context) ([]OauthGrant
 			&i.RevokedAt,
 			&i.Scope,
 			&i.ApprovalID,
+			&i.Resource,
+			&i.ResourceClientID,
+			&i.ResourceApprovalID,
 		); err != nil {
 			return nil, err
 		}
@@ -929,8 +1238,9 @@ func (q *Queries) ListOAuthAppsDueForCheck(ctx context.Context, checkedAt *time.
 }
 
 const listOAuthClientGrants = `-- name: ListOAuthClientGrants :many
-SELECT id, user_id, client_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, created_at, last_used_at, expires_at, revoked_at, scope, approval_id
-FROM oauth_grants WHERE client_id = $1 AND revoked_at IS NULL
+SELECT id, user_id, client_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, created_at, last_used_at, expires_at, revoked_at, scope, approval_id, resource, resource_client_id, resource_approval_id
+FROM oauth_grants
+WHERE (client_id = $1 OR resource_client_id = $1) AND revoked_at IS NULL
 ORDER BY created_at, id
 `
 
@@ -956,6 +1266,9 @@ func (q *Queries) ListOAuthClientGrants(ctx context.Context, clientID string) ([
 			&i.RevokedAt,
 			&i.Scope,
 			&i.ApprovalID,
+			&i.Resource,
+			&i.ResourceClientID,
+			&i.ResourceApprovalID,
 		); err != nil {
 			return nil, err
 		}
@@ -1094,9 +1407,13 @@ func (q *Queries) ListPreinstalledOAuthAppClientIDs(ctx context.Context) ([]stri
 
 const listUnrevokedOAuthGrants = `-- name: ListUnrevokedOAuthGrants :many
 SELECT g.id, g.user_id, g.client_id, g.refresh_token_hash, g.prev_refresh_token_hash, g.rotated_at,
-       g.created_at, g.last_used_at, g.expires_at, g.revoked_at, g.scope, g.approval_id, c.name, c.redirect_uris, c.is_global, c.app_origin
+       g.created_at, g.last_used_at, g.expires_at, g.revoked_at, g.scope, g.approval_id, g.resource, g.resource_client_id, g.resource_approval_id,
+       c.name, c.redirect_uris, c.is_global, c.app_origin, a.name AS app_name, rc.name AS resource_name, ra.name AS resource_app_name
 FROM oauth_grants g
 JOIN oauth_clients c ON c.id = g.client_id
+LEFT JOIN oauth_apps a ON a.client_id = c.id
+LEFT JOIN oauth_clients rc ON rc.id = g.resource_client_id
+LEFT JOIN oauth_apps ra ON ra.client_id = rc.id
 WHERE g.user_id = $1 AND g.revoked_at IS NULL
 ORDER BY g.created_at, g.id
 `
@@ -1114,10 +1431,16 @@ type ListUnrevokedOAuthGrantsRow struct {
 	RevokedAt            *time.Time
 	Scope                string
 	ApprovalID           *string
+	Resource             string
+	ResourceClientID     *string
+	ResourceApprovalID   *string
 	Name                 string
 	RedirectUris         string
 	IsGlobal             bool
 	AppOrigin            *string
+	AppName              *string
+	ResourceName         *string
+	ResourceAppName      *string
 }
 
 func (q *Queries) ListUnrevokedOAuthGrants(ctx context.Context, userID string) ([]ListUnrevokedOAuthGrantsRow, error) {
@@ -1142,10 +1465,63 @@ func (q *Queries) ListUnrevokedOAuthGrants(ctx context.Context, userID string) (
 			&i.RevokedAt,
 			&i.Scope,
 			&i.ApprovalID,
+			&i.Resource,
+			&i.ResourceClientID,
+			&i.ResourceApprovalID,
 			&i.Name,
 			&i.RedirectUris,
 			&i.IsGlobal,
 			&i.AppOrigin,
+			&i.AppName,
+			&i.ResourceName,
+			&i.ResourceAppName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUserOAuthAppInstalls = `-- name: ListUserOAuthAppInstalls :many
+SELECT user_id, client_id, state, approved_origin, approval_id, approved_at, launcher_text, created_at, updated_at, notify_send, notify_dot, notify_send_since,
+       approved_by_operator, requested_permissions, granted_permissions, notify_status, connected_origin
+FROM oauth_app_installs WHERE user_id = $1 ORDER BY client_id
+`
+
+func (q *Queries) ListUserOAuthAppInstalls(ctx context.Context, userID string) ([]OauthAppInstall, error) {
+	rows, err := q.db.QueryContext(ctx, listUserOAuthAppInstalls, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OauthAppInstall{}
+	for rows.Next() {
+		var i OauthAppInstall
+		if err := rows.Scan(
+			&i.UserID,
+			&i.ClientID,
+			&i.State,
+			&i.ApprovedOrigin,
+			&i.ApprovalID,
+			&i.ApprovedAt,
+			&i.LauncherText,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.NotifySend,
+			&i.NotifyDot,
+			&i.NotifySendSince,
+			&i.ApprovedByOperator,
+			&i.RequestedPermissions,
+			&i.GrantedPermissions,
+			&i.NotifyStatus,
+			&i.ConnectedOrigin,
 		); err != nil {
 			return nil, err
 		}
@@ -1234,7 +1610,7 @@ SELECT c.id, c.name, c.redirect_uris, c.secret_hash, c.created_at, c.last_used_a
        i.approved_at AS install_approved_at, i.launcher_text AS install_launcher_text,
        i.created_at AS install_created_at, i.updated_at AS install_updated_at,
        i.notify_send AS install_notify_send, i.notify_dot AS install_notify_dot, i.notify_status AS install_notify_status, i.notify_send_since AS install_notify_send_since,
-       i.approved_by_operator AS install_approved_by_operator
+       i.approved_by_operator AS install_approved_by_operator, i.connected_origin AS install_connected_origin
 FROM oauth_clients c
 LEFT JOIN oauth_apps a ON a.client_id = c.id
 LEFT JOIN oauth_app_installs i ON i.client_id = c.id AND i.user_id = $1
@@ -1280,6 +1656,7 @@ type ListVisibleOAuthAppsRow struct {
 	InstallNotifyStatus         sql.NullBool
 	InstallNotifySendSince      *time.Time
 	InstallApprovedByOperator   sql.NullBool
+	InstallConnectedOrigin      *string
 }
 
 func (q *Queries) ListVisibleOAuthApps(ctx context.Context, arg ListVisibleOAuthAppsParams) ([]ListVisibleOAuthAppsRow, error) {
@@ -1324,6 +1701,7 @@ func (q *Queries) ListVisibleOAuthApps(ctx context.Context, arg ListVisibleOAuth
 			&i.InstallNotifyStatus,
 			&i.InstallNotifySendSince,
 			&i.InstallApprovedByOperator,
+			&i.InstallConnectedOrigin,
 		); err != nil {
 			return nil, err
 		}
@@ -1418,6 +1796,34 @@ type PurgeExpiredOAuthCodesParams struct {
 
 func (q *Queries) PurgeExpiredOAuthCodes(ctx context.Context, arg PurgeExpiredOAuthCodesParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, purgeExpiredOAuthCodes, arg.Before, arg.MaxRows)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const purgeOAuthAppDataDeletions = `-- name: PurgeOAuthAppDataDeletions :execrows
+DELETE FROM oauth_app_data_deletions
+WHERE created_at < $1
+   OR (attempts >= $2::bigint AND claimed_until <= $3)
+   OR ($4::text <> '' AND issuer <> $4::text)
+`
+
+type PurgeOAuthAppDataDeletionsParams struct {
+	OlderThan   time.Time
+	MaxAttempts int64
+	Now         time.Time
+	Issuer      string
+}
+
+// Also a row whose last attempt crashed: exhausted, its lease expired.
+func (q *Queries) PurgeOAuthAppDataDeletions(ctx context.Context, arg PurgeOAuthAppDataDeletionsParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, purgeOAuthAppDataDeletions,
+		arg.OlderThan,
+		arg.MaxAttempts,
+		arg.Now,
+		arg.Issuer,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -1559,8 +1965,34 @@ func (q *Queries) RequireUserOAuthAppConsent(ctx context.Context, arg RequireUse
 	return result.RowsAffected()
 }
 
+const rescheduleOAuthAppDataDeletion = `-- name: RescheduleOAuthAppDataDeletion :execrows
+UPDATE oauth_app_data_deletions SET token_hash = '', confirmed = false, claimed_until = $1, next_attempt_at = $2
+WHERE id = $3 AND token_hash = $4 AND token_hash <> ''
+`
+
+type RescheduleOAuthAppDataDeletionParams struct {
+	ClaimedUntil  time.Time
+	NextAttemptAt time.Time
+	ID            string
+	TokenHash     string
+}
+
+func (q *Queries) RescheduleOAuthAppDataDeletion(ctx context.Context, arg RescheduleOAuthAppDataDeletionParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, rescheduleOAuthAppDataDeletion,
+		arg.ClaimedUntil,
+		arg.NextAttemptAt,
+		arg.ID,
+		arg.TokenHash,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const revokeClientOAuthGrants = `-- name: RevokeClientOAuthGrants :many
-UPDATE oauth_grants SET revoked_at = $1 WHERE client_id = $2 AND revoked_at IS NULL
+UPDATE oauth_grants SET revoked_at = $1
+WHERE (client_id = $2 OR resource_client_id = $2) AND revoked_at IS NULL
 RETURNING id
 `
 
@@ -1611,7 +2043,7 @@ func (q *Queries) RevokeOAuthGrant(ctx context.Context, arg RevokeOAuthGrantPara
 
 const revokeOtherOAuthGrants = `-- name: RevokeOtherOAuthGrants :many
 UPDATE oauth_grants SET revoked_at = $1
-WHERE user_id = $2 AND client_id = $3 AND id <> $4 AND revoked_at IS NULL
+WHERE user_id = $2 AND client_id = $3 AND id <> $4 AND resource = $5 AND revoked_at IS NULL
 RETURNING id
 `
 
@@ -1620,18 +2052,54 @@ type RevokeOtherOAuthGrantsParams struct {
 	UserID    string
 	ClientID  string
 	ID        string
+	Resource  string
 }
 
 // Re-authorizing a client replaces the user's earlier connection to it: every
-// other unrevoked grant for the same (user, client) goes, returning the ids so
-// their access tokens can be revoked too.
+// other unrevoked grant for the same (user, client, resource) goes, returning
+// the ids so their access tokens can be revoked too. An assistant may use one
+// registration for Econumo and for apps, so other resources stay.
 func (q *Queries) RevokeOtherOAuthGrants(ctx context.Context, arg RevokeOtherOAuthGrantsParams) ([]string, error) {
 	rows, err := q.db.QueryContext(ctx, revokeOtherOAuthGrants,
 		arg.RevokedAt,
 		arg.UserID,
 		arg.ClientID,
 		arg.ID,
+		arg.Resource,
 	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const revokeResourceOAuthGrants = `-- name: RevokeResourceOAuthGrants :many
+UPDATE oauth_grants SET revoked_at = $1 WHERE resource_client_id = $2 AND revoked_at IS NULL
+RETURNING id
+`
+
+type RevokeResourceOAuthGrantsParams struct {
+	RevokedAt        *time.Time
+	ResourceClientID *string
+}
+
+func (q *Queries) RevokeResourceOAuthGrants(ctx context.Context, arg RevokeResourceOAuthGrantsParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, revokeResourceOAuthGrants, arg.RevokedAt, arg.ResourceClientID)
 	if err != nil {
 		return nil, err
 	}
@@ -1740,6 +2208,21 @@ func (q *Queries) SetOAuthAppGrantedPermissions(ctx context.Context, arg SetOAut
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const setOAuthAppInstallConnectedOrigin = `-- name: SetOAuthAppInstallConnectedOrigin :exec
+UPDATE oauth_app_installs SET connected_origin = $1 WHERE user_id = $2 AND client_id = $3
+`
+
+type SetOAuthAppInstallConnectedOriginParams struct {
+	ConnectedOrigin *string
+	UserID          string
+	ClientID        string
+}
+
+func (q *Queries) SetOAuthAppInstallConnectedOrigin(ctx context.Context, arg SetOAuthAppInstallConnectedOriginParams) error {
+	_, err := q.db.ExecContext(ctx, setOAuthAppInstallConnectedOrigin, arg.ConnectedOrigin, arg.UserID, arg.ClientID)
+	return err
 }
 
 const setOAuthAppInstallUninstalled = `-- name: SetOAuthAppInstallUninstalled :exec
@@ -1881,6 +2364,24 @@ func (q *Queries) ShareLockOAuthClient(ctx context.Context, id string) (string, 
 	row := q.db.QueryRowContext(ctx, shareLockOAuthClient, id)
 	err := row.Scan(&id)
 	return id, err
+}
+
+const touchOAuthGrant = `-- name: TouchOAuthGrant :execrows
+UPDATE oauth_grants SET last_used_at = $1 WHERE id = $2 AND revoked_at IS NULL
+`
+
+type TouchOAuthGrantParams struct {
+	LastUsedAt time.Time
+	ID         string
+}
+
+// See the sqlite sibling.
+func (q *Queries) TouchOAuthGrant(ctx context.Context, arg TouchOAuthGrantParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, touchOAuthGrant, arg.LastUsedAt, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const updateGlobalOAuthClient = `-- name: UpdateGlobalOAuthClient :execrows

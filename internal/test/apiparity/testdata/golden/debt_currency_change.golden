@@ -1,5 +1,5 @@
 == create-eur-currency POST /api/v1/currency/create-currency [owner] -> 200
-{"success":true,"message":"","data":{"item":{"id":"<generated-uuid>","code":"EUR","name":"Euro","symbol":"€","fractionDigits":2,"scope":"own","isHidden":0,"isDeleted":0}}}
+{"success":true,"message":"","data":{"item":{"id":"<generated-uuid>","code":"XEU","name":"Euro","symbol":"€","fractionDigits":2,"scope":"own","isHidden":0,"isDeleted":0}}}
 
 == create-loan-category POST /api/v1/category/create-category [owner] -> 200
 {"success":true,"message":"","data":{"item":{"id":"<generated-uuid>","ownerUserId":"11111111-1111-1111-1111-111111111111","name":"Car loan","position":2,"type":"expense","icon":"bank","isArchived":0,"createdAt":"<datetime>","updatedAt":"<datetime>"}}}

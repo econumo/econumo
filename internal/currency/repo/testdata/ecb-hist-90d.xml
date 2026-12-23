@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gesmes:Envelope xmlns:gesmes="http://www.gesmes.org/xml/2002-08-01" xmlns="http://www.ecb.int/vocabulary/2002-08-01/eurofxref">
+	<gesmes:subject>Reference rates</gesmes:subject>
+	<gesmes:Sender>
+		<gesmes:name>European Central Bank</gesmes:name>
+	</gesmes:Sender>
+	<Cube>
+		<Cube time='2026-12-18'>
+			<Cube currency='USD' rate='1.0704'/>
+			<Cube currency='JPY' rate='161.52'/>
+		</Cube>
+		<Cube time='2026-12-17'>
+			<Cube currency='USD' rate='1.0698'/>
+			<Cube currency='JPY' rate='161.10'/>
+		</Cube>
+		<Cube time='2026-12-16'>
+			<Cube currency='USD' rate='1.0690'/>
+			<Cube currency='JPY' rate='160.95'/>
+		</Cube>
+		<Cube time='2026-12-15'>
+			<Cube currency='USD' rate='1.0685'/>
+			<Cube currency='JPY' rate='160.80'/>
+		</Cube>
+		<Cube time='2026-12-14'>
+			<Cube currency='USD' rate='1.0680'/>
+			<Cube currency='JPY' rate='160.70'/>
+		</Cube>
+		<Cube time='2026-12-11'>
+			<Cube currency='USD' rate='1.0671'/>
+			<Cube currency='JPY' rate='160.55'/>
+		</Cube>
+		<Cube time='2026-12-10'>
+			<Cube currency='USD' rate='1.0665'/>
+			<Cube currency='JPY' rate='160.40'/>
+		</Cube>
+		<Cube time='2026-12-09'>
+			<Cube currency='USD' rate='1.0660'/>
+			<Cube currency='JPY' rate='160.30'/>
+		</Cube>
+		<Cube time='2026-12-08'>
+			<Cube currency='USD' rate='1.0655'/>
+			<Cube currency='JPY' rate='160.20'/>
+		</Cube>
+		<Cube time='2026-11-20'>
+			<Cube currency='USD' rate='1.0601'/>
+			<Cube currency='JPY' rate='159.90'/>
+		</Cube>
+	</Cube>
+</gesmes:Envelope>

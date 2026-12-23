@@ -264,7 +264,11 @@ func (s *Service) resolve(ctx context.Context, src *model.ImportSource, ev model
 	}
 	amount := ev.Amount
 	if ev.Currency != "" && ev.Currency != code {
-		converted, ok, err := s.converter.Convert(ctx, src.UserID, ev.Currency, code, ev.Amount, wallClock(ev.PostedAt))
+		toID, err := s.accounts.AccountCurrencyID(ctx, *al.AccountID)
+		if err != nil {
+			return resolution{}, err
+		}
+		converted, ok, err := s.converter.Convert(ctx, src.UserID, ev.Currency, toID, ev.Amount, wallClock(ev.PostedAt))
 		if err != nil {
 			return resolution{}, err
 		}

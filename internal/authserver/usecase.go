@@ -64,6 +64,8 @@ type Service struct {
 
 	hkMu   sync.Mutex
 	hkLast time.Time
+
+	deletionWake chan struct{}
 }
 
 // A nil limiter disables rate limiting. The server is enabled only for an
@@ -75,7 +77,7 @@ func NewService(repo Repository, creds Credentials, tx port.TxRunner, clock port
 	issuer := secureIssuer(appURL)
 	key, _ := model.CanonicalIssuer(issuer)
 	return &Service{repo: repo, creds: creds, tx: tx, clock: clock, limiter: limiter, issuer: issuer, issuerKey: key,
-		askDeadline: AskAIDeadline, decideDeadline: DecideAIDeadline}
+		askDeadline: AskAIDeadline, decideDeadline: DecideAIDeadline, deletionWake: make(chan struct{}, 1)}
 }
 
 func secureIssuer(appURL string) string {

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as authserverApi from '@/api/authserver'
-import type { AuthorizationRequestDto } from '@/api/dto/authserver'
+import type { ApproveAuthorizationDto, AuthorizationRequestDto } from '@/api/dto/authserver'
 import type { Id } from '@/api/types'
 import { queryKeys } from '@/app/queryKeys'
 import { applyRemoval, mutationContext } from '@/features/apps/authority'
@@ -42,7 +42,7 @@ export function useAuthorizationRequest(req: AuthorizationRequestDto) {
 export function useApproveAuthorization() {
   return useMutation({
     meta: { handlesOwnErrors: true },
-    mutationFn: (req: AuthorizationRequestDto) => safeDecision(authserverApi.approveAuthorization(req)),
+    mutationFn: (req: ApproveAuthorizationDto) => safeDecision(authserverApi.approveAuthorization(req)),
     onSuccess: ({ redirectUrl }) => {
       trackEvent(METRICS.CONNECTED_APP_APPROVE, {})
       clearPostLoginRedirect()

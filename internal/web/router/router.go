@@ -14,7 +14,7 @@
 //	                            wrapped in the global chain plus the caller-
 //	                            supplied auth/timezone-fallback handler; nil
 //	                            Deps.MCP leaves it unmounted
-//	/oauth/{register,token}, /.well-known/oauth-*
+//	/oauth/{register,token,app-data-deletion,introspect}, /.well-known/oauth-*
 //	                  (*)    -> OAuth authorization server for MCP clients
 //	                            (Deps.OAuthServer; it answers 404 itself while
 //	                            ECONUMO_URL is unset); /oauth/authorize is an
@@ -91,9 +91,9 @@ type Deps struct {
 	// applied by the composition root). Nil = endpoint not mounted.
 	MCP http.Handler
 
-	// OAuthServer serves the public OAuth discovery, registration and token
-	// routes (its own handler sets CORS, so the global CORS middleware is not
-	// applied). Nil = not mounted.
+	// OAuthServer serves the public OAuth discovery, registration, token and
+	// app data deletion confirmation routes (its own handler sets CORS, so the
+	// global CORS middleware is not applied). Nil = not mounted.
 	OAuthServer http.Handler
 
 	// SPA is the filesystem the SPA catch-all serves. In production it is the
@@ -218,6 +218,8 @@ func New(deps Deps) http.Handler {
 			"/.well-known/oauth-authorization-server",
 			"/oauth/register",
 			"/oauth/token",
+			"/oauth/app-data-deletion",
+			"/oauth/introspect",
 		} {
 			root.Handle(p, oauth)
 		}
@@ -300,10 +302,13 @@ func New(deps Deps) http.Handler {
 		// The sign-in notice after "Delete my data" says when the data goes; 0 is
 		// an operator deleting by hand (user:delete).
 		"USER_DELETION_DAYS": deps.Cfg.UserDeletionDays,
-		"MCP_URL":            deps.MCPURL,
-		"ALLOW_CUSTOM_API":   allowCustomAPI,
-		"LILTAG_CONFIG_URL":  liltagConfigURL,
-		"LILTAG_CACHE_TTL":   liltagCacheTTL,
+		// Settings › Currencies names the source: the ECB's terms ask that its
+		// reproduced rates cite it. "" = this server downloads no rates.
+		"RATES_PROVIDER":    deps.Cfg.RatesProvider(),
+		"MCP_URL":           deps.MCPURL,
+		"ALLOW_CUSTOM_API":  allowCustomAPI,
+		"LILTAG_CONFIG_URL": liltagConfigURL,
+		"LILTAG_CACHE_TTL":  liltagCacheTTL,
 		// Empty on a database that has not been migrated yet, in which case
 		// the SPA sends no instance identifier — matching the dist default.
 		"INSTANCE_ID":   deps.InstanceID,

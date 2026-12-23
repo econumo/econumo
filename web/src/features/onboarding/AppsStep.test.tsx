@@ -19,7 +19,7 @@ function makeApp(id: string, over: Partial<AppDto> = {}): AppDto {
   return {
     id, name: `App ${id}`, description: `About ${id}`, logo: '', icon: 'apps', origin: `https://${id}.test`, page: '/', website: '',
     permissions: ['read'], granted: [], launcherText: '', isGlobal: true, isInstalled: false, isApproved: false, approvedByOperator: false,
-    notForServer: false, notificationSettings: { send: true, dot: true, status: true }, hasNotifications: false, offline: false, approval: '', ...over,
+    notForServer: false, notificationSettings: { send: true, dot: true, status: true }, hasNotifications: false, offline: false, deletesData: false, approval: '', ...over,
   }
 }
 

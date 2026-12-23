@@ -42,7 +42,7 @@ type Config struct {
 	DatabaseDriver string // "sqlite" | "postgresql" — DERIVED from DatabaseURL's scheme
 
 	// Econumo behavior
-	CurrencyBase      string // default "USD"
+	CurrencyBase      string // resolved from ECONUMO_CURRENCY_DSN / ECONUMO_CURRENCY_BASE, default "USD"
 	AutoConnect       bool   // ECONUMO_AUTO_CONNECT: every new user is connected to every active user
 	AllowRegistration bool   // ECONUMO_ALLOW_REGISTRATION: self-service sign-up (password and provider); with password login disabled it governs provider sign-up only
 	// PasswordLoginDisabled is ECONUMO_PASSWORD_LOGIN=false: no email+password
@@ -59,7 +59,7 @@ type Config struct {
 	Analytics                  bool
 	TrialDays                  int      // ECONUMO_TRIAL: length in days of the trial granted to a new self-service registration; 0 (default, also "none"/empty) grants no trial, i.e. permanent full access
 	EmailVerification          bool     // ECONUMO_EMAIL_VERIFICATION: unverified users must confirm an emailed code at login (default false)
-	CurrencyUpdateIntervalDays int      // ECONUMO_CURRENCY_UPDATE_INTERVAL: days between in-process rate refreshes; 0 (default) = off (requires OPEN_EXCHANGE_RATES_TOKEN)
+	CurrencyUpdateIntervalDays int      // ECONUMO_CURRENCY_DSN interval / ECONUMO_CURRENCY_UPDATE_INTERVAL: days between in-process rate refreshes; 1 (default); 0 = off
 	InactiveUserMonths         int      // ECONUMO_INACTIVE_USER_MONTHS: default 30-day months without activity before a user is marked for deletion; 0 (default) = never
 	UserDeletionDays           int      // ECONUMO_USER_DELETION_DAYS: days from the mark to deleting the user's data; 0 (default) = never automatically
 	InactiveUserExclude        []string // ECONUMO_INACTIVE_USER_EXCLUDE: normalized emails or `*` patterns the inactivity job never marks
@@ -186,6 +186,12 @@ type Config struct {
 
 	// Integrations
 	OpenExchangeRatesToken string
+	// The rates provider resolved from ECONUMO_CURRENCY_DSN, or Open Exchange
+	// Rates while OPEN_EXCHANGE_RATES_TOKEN is set. An empty provider (a zero
+	// Config in tests) means Open Exchange Rates with OpenExchangeRatesToken.
+	CurrencyProvider    string
+	CurrencyProviderURL string
+	CurrencyAPIKey      string // never logged
 
 	// SPA config overrides merged into the served econumo-config.js (the SPA
 	// itself is always embedded in the binary; only these config values reach
@@ -219,7 +225,6 @@ func (c Config) OAuthEnabled() bool {
 func Load() (Config, error) {
 	c := Config{
 		DatabaseURL:            os.Getenv("DATABASE_URL"),
-		CurrencyBase:           getEnv("ECONUMO_CURRENCY_BASE", "USD"),
 		AllowRegistration:      getBool("ECONUMO_ALLOW_REGISTRATION", false),
 		MailerDSN:              os.Getenv("MAILER_DSN"),
 		DataSalt:               os.Getenv("ECONUMO_DATA_SALT"),
@@ -275,6 +280,17 @@ func Load() (Config, error) {
 		slog.Warn("ai dsn scheme is deprecated", "scheme", c.AIDialect)
 	}
 
+	currencyBase := strings.TrimSpace(os.Getenv("ECONUMO_CURRENCY_BASE"))
+	provider, providerURL, apiKey, base, warn, err := resolveCurrencyProvider(
+		c.OpenExchangeRatesToken, os.Getenv("ECONUMO_CURRENCY_DSN"), currencyBase, currencyBase != "")
+	if err != nil {
+		return Config{}, err
+	}
+	if warn != "" {
+		slog.Warn(warn, "variable", "ECONUMO_CURRENCY_DSN")
+	}
+	c.CurrencyProvider, c.CurrencyProviderURL, c.CurrencyAPIKey, c.CurrencyBase = provider, providerURL, apiKey, base
+
 	// Strict parse (unlike the lenient getBool): a typo while trying to
 	// DISABLE analytics must fail at boot, not silently leave it enabled.
 	analytics, err := getBoolStrict("ECONUMO_ANALYTICS", true)
@@ -305,18 +321,11 @@ func Load() (Config, error) {
 	}
 	c.EmailVerification = emailVerification
 
-	// In-process rate refresh cadence in DAYS; 0 (default) disables it. Strict
-	// parse (like the rate limits): a negative/typo'd value must fail at boot,
-	// not silently disable the poller.
-	interval, err := getIntStrict("ECONUMO_CURRENCY_UPDATE_INTERVAL", 0)
+	// In-process rate refresh cadence in DAYS; 0 disables it. Strict like the rate limits: a typo
+	// must fail at boot, not silently disable the poller.
+	interval, err := resolveCurrencyInterval(c.OpenExchangeRatesToken, os.Getenv("ECONUMO_CURRENCY_DSN"), os.Getenv("ECONUMO_CURRENCY_UPDATE_INTERVAL"))
 	if err != nil {
 		return Config{}, err
-	}
-	// A refresh cadence beyond a month is a misconfiguration (rates are daily),
-	// so cap it; this also keeps the poller's time.Duration ticker well clear of
-	// overflow.
-	if interval > 31 {
-		return Config{}, fmt.Errorf("ECONUMO_CURRENCY_UPDATE_INTERVAL %d is too large (max 31 days)", interval)
 	}
 	c.CurrencyUpdateIntervalDays = interval
 
@@ -723,7 +732,8 @@ func loadOAuth(c *Config) error {
 func driverFromURL(url string) (string, error) {
 	scheme, _, ok := strings.Cut(url, "://")
 	if !ok {
-		return "", fmt.Errorf("DATABASE_URL %q has no scheme (expected sqlite:// or postgresql://)", url)
+		// Never echo the URL: without a scheme it is likely user:password@host.
+		return "", errors.New("DATABASE_URL has no scheme (expected sqlite:// or postgresql://)")
 	}
 	switch strings.ToLower(scheme) {
 	case "sqlite":
@@ -731,7 +741,7 @@ func driverFromURL(url string) (string, error) {
 	case "postgres", "postgresql":
 		return "postgresql", nil
 	default:
-		return "", fmt.Errorf("unsupported DATABASE_URL scheme %q (want sqlite, postgres, or postgresql)", scheme)
+		return "", errors.New("unsupported DATABASE_URL scheme (want sqlite, postgres, or postgresql)")
 	}
 }
 
@@ -790,7 +800,7 @@ func parseMailerDSN(dsn string) (mailerDSN, error) {
 		}
 		if md.smtpPort != "" {
 			if n, perr := strconv.Atoi(md.smtpPort); perr != nil || n < 1 || n > 65535 {
-				return mailerDSN{}, fmt.Errorf("MAILER_DSN SMTP port %q is invalid", md.smtpPort)
+				return mailerDSN{}, errors.New("MAILER_DSN SMTP port is invalid (want 1-65535)")
 			}
 		}
 		if u.User != nil {
@@ -800,16 +810,18 @@ func parseMailerDSN(dsn string) (mailerDSN, error) {
 		if md.from == "" {
 			return mailerDSN{}, fmt.Errorf("MAILER_DSN %s://… needs ?from=<address> (the envelope sender)", scheme)
 		}
-		switch v := q.Get("insecure"); v {
+		switch q.Get("insecure") {
 		case "", "false":
 		case "true":
 			md.smtpInsecure = true
 		default:
-			return mailerDSN{}, fmt.Errorf("MAILER_DSN insecure=%q is invalid (want true or false)", v)
+			return mailerDSN{}, errors.New("MAILER_DSN insecure= is invalid (want true or false)")
 		}
 		return md, nil
 	default:
-		return mailerDSN{}, fmt.Errorf("unsupported MAILER_DSN scheme %q (want smtp, smtps, resend, console/log, or empty)", u.Scheme)
+		// Never echo the scheme: a DSN without "//", such as "re_key:x", parses
+		// with the API key as the scheme.
+		return mailerDSN{}, errors.New("unsupported MAILER_DSN scheme (want smtp, smtps, resend, console/log, or empty)")
 	}
 }
 
@@ -858,18 +870,17 @@ func ParseAIDSN(dsn string) (AIDSN, error) {
 	}
 	u, err := url.Parse(dsn)
 	if err != nil {
-		// url.Error quotes the whole DSN, userinfo (the key) included.
-		var ue *url.Error
-		if errors.As(err, &ue) {
-			err = ue.Err
-		}
-		return AIDSN{}, fmt.Errorf("ECONUMO_AI_DSN: %v", err)
+		// Even unwrapped, url.Parse errors quote pieces of the DSN (a key read
+		// as a port, the characters around a bad escape).
+		return AIDSN{}, errors.New("ECONUMO_AI_DSN is not a valid URL")
 	}
 	d := AIDSN{Dialect: strings.ToLower(u.Scheme)}
 	switch d.Dialect {
 	case AIDialectOpenRouter, AIDialectEconumo, AIDialectOpenAI, AIDialectAnthropic:
 	default:
-		return AIDSN{}, fmt.Errorf("ECONUMO_AI_DSN: unsupported scheme %q (want openrouter://, econumo://, openai://, anthropic://)", u.Scheme)
+		// Never echo the scheme: a DSN without "//", such as "sk-or-key:model=m",
+		// parses with the API key as the scheme.
+		return AIDSN{}, errors.New("ECONUMO_AI_DSN: unsupported scheme (want openrouter://, econumo://, openai://, anthropic://)")
 	}
 	if u.Host == "" || u.Hostname() == "" {
 		return AIDSN{}, errors.New("ECONUMO_AI_DSN: host is required")
@@ -939,7 +950,7 @@ func parseAIDSNJSON(v string, def bool) (bool, error) {
 	case "1", "true":
 		return true, nil
 	default:
-		return false, fmt.Errorf("ECONUMO_AI_DSN json=%q is invalid (want true or false)", v)
+		return false, errors.New("ECONUMO_AI_DSN json= is invalid (want true or false)")
 	}
 }
 

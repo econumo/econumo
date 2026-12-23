@@ -89,7 +89,7 @@ const APP: AppDto = {
   id: 'a1', name: 'Notes', description: '', logo: '', icon: 'note', origin: 'https://notes.example.test', page: '/', website: '',
   permissions: ['read', 'write', 'notifications'], granted: ['read', 'notifications'], launcherText: '', isGlobal: true, isInstalled: true,
   isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true, status: true },
-  hasNotifications: false, offline: true, approval: 'X',
+  hasNotifications: false, offline: true, deletesData: false, approval: 'X',
 }
 const OTHER: AppDto = { ...APP, id: 'b2', name: 'Meals', origin: 'https://meals.example.test', approval: 'M' }
 const GAIN: AppDto = { ...APP, granted: ['read', 'write', 'notifications'] }

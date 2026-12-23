@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { INITIAL_AI, prepareRows, type WizardAnswers } from './prepare'
-import { prepareStatementUpload, readsAsTable, routeFile, statementAnswers, statementKind, statementToParsed, type StatementInfo } from './statement'
+import { prepareStatementUpload, readsAsTable, routeFile, statementAnswers, statementCurrencyId, statementKind, statementToParsed, type StatementInfo } from './statement'
 import type { CurrencyListItemDto } from '@/api/dto/currency'
 import { MAX_FILE_SIZE, parseCsvText } from './parse'
 
@@ -98,6 +98,13 @@ describe('statementToParsed', () => {
     const rows = prepareRows(parsed, statementAnswers(start, info, currencies), new Map())
     expect(rows[1].status).toBe('skipped')
     expect(rows[1].raw).toBe('2026-01-06,"Line\none",oops')
+  })
+})
+
+describe('statementCurrencyId', () => {
+  it('prefers a hidden global currency over the own one with the same code', () => {
+    const list = [cur({ id: 'z-custom', code: 'EUR', scope: 'own' }), cur({ id: 'a-global', code: 'EUR', isHidden: 1 })]
+    expect(statementCurrencyId({ ...info, currency: 'EUR' }, list)).toBe('a-global')
   })
 })
 

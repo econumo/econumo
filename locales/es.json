@@ -1485,6 +1485,7 @@
         "what": "Esto elimina tus cuentas con sus transacciones, tus presupuestos, categorías, beneficiarios, etiquetas y ajustes.",
         "shared_access": "Las personas con las que compartes pierden el acceso a las cuentas y los presupuestos que compartiste con ellas.",
         "shared_kept": "Conservan sus propios datos. Las transacciones que introdujiste en sus cuentas se mantienen, y las transferencias con tus cuentas pasan a ser correcciones que conservan la descripción.",
+        "apps": "Se pide a las aplicaciones que conectaste que eliminen los datos que guardan sobre ti.",
         "cancel": "Si vuelves a iniciar sesión antes de que se eliminen tus datos, la eliminación se cancela."
       },
       "sharing": {
@@ -2734,13 +2735,16 @@
           "my_currencies": "Mis monedas",
           "global_currencies": "Monedas de Econumo",
           "rate_caption": "{base} = {rate}",
+          "base_caption": "{code} · moneda base",
           "locked_base": "La moneda base siempre está activada",
           "locked_profile": "La moneda de tu perfil siempre está activada",
           "disable_currency": "Desactivar",
           "enable_currency": "Activar",
           "disable_all": "Desactivar todas",
           "enable_all": "Activar todas",
-          "info": "Puedes añadir tus propias monedas, visibles solo para ti y con un tipo de cambio fijo que defines tú, y usarlas en tus cuentas y presupuestos. Las monedas de Econumo están disponibles para todos los usuarios de este servidor; sus tipos de cambio se gestionan de forma centralizada y se actualizan automáticamente si el servidor tiene configurada la actualización de tipos."
+          "info": "Puedes añadir tus propias monedas, visibles solo para ti y con un tipo de cambio fijo que defines tú, y usarlas en tus cuentas y presupuestos. Las monedas de Econumo están disponibles para todos los usuarios de este servidor; sus tipos de cambio se gestionan de forma centralizada y se actualizan automáticamente si el servidor tiene configurada la actualización de tipos.",
+          "rates_source": "Tipos de cambio: <a>{provider}</a>",
+          "rates_source_updated": "Tipos de cambio: <a>{provider}</a>, última actualización: {date}"
         }
       },
       "modals": {
@@ -2956,6 +2960,9 @@
       "loopback": "Después de permitirlo, volverás a una aplicación en este ordenador.",
       "unverified": "Registrada por la propia aplicación. Econumo no verifica su nombre; comprueba la dirección de abajo.",
       "unverifiedLoopback": "Registrada por la propia aplicación. Econumo no verifica su nombre.",
+      "unverifiedAssistant": "El asistente eligió este nombre por su cuenta. Econumo no lo verifica; comprueba la dirección de abajo.",
+      "unverifiedAssistantLoopback": "El asistente eligió este nombre por su cuenta. Econumo no lo verifica.",
+      "appChanged": "{app} ha cambiado desde que abriste esta página. Vuelve a revisar lo que puede usar.",
       "wantsRead": "quiere leer tus datos de Econumo.",
       "readAccess": "No podrá cambiar nada.",
       "fullAccess": "Podrá leer y modificar tus datos.",
@@ -2967,7 +2974,13 @@
       "invalidBody": "Econumo no puede conectarla. Vuelve a la aplicación e inténtalo de nuevo.",
       "returnToHost": "Volver a {host}",
       "returnToApp": "Volver a la aplicación",
-      "readonly": "Tu cuenta es de solo lectura, por lo que no se pueden conectar aplicaciones."
+      "readonly": "Tu cuenta es de solo lectura, por lo que no se pueden conectar aplicaciones.",
+      "titleApp": "Conectar un asistente a {app}",
+      "wantsApp": "quiere usar {app} en tu nombre.",
+      "appAccess": "Podrá hacer todo lo que {app} ofrece a los asistentes de IA, lo que puede incluir modificar, compartir y eliminar.",
+      "appData": "No puede usar Econumo directamente, pero ve lo que muestra {app}. En Econumo, {app} puede:",
+      "appNotReady": "Abre primero {app} en Econumo y vuelve a conectar el asistente.",
+      "openApp": "Abrir {app}"
     },
     "apps": {
       "title": "Aplicaciones conectadas",
@@ -2984,7 +2997,9 @@
       "loopback": "Se ejecuta en este ordenador",
       "returnsTo": "Te devuelve a {host}",
       "official": "Oficial",
-      "menuItem": "Aplicaciones conectadas"
+      "menuItem": "Aplicaciones conectadas",
+      "forApp": "para {app}",
+      "revokeConfirmApp": "{name} perderá el acceso a {app}."
     }
   },
   "install": {
@@ -3307,7 +3322,9 @@
       "manifest_invalid": "Esta dirección no ofrece una aplicación de Econumo válida.",
       "manifest_changed": "La aplicación ha cambiado desde que la revisaste. Revísala de nuevo.",
       "too_many_apps": "Has alcanzado el límite de aplicaciones instaladas. Desinstala una para añadir otra.",
-      "app_busy": "Esta aplicación se está actualizando. Inténtalo de nuevo en un momento."
+      "app_busy": "Esta aplicación se está actualizando. Inténtalo de nuevo en un momento.",
+      "app_data_deletion_pending": "Esta aplicación todavía está eliminando tus datos anteriores. Inténtalo de nuevo en unos minutos.",
+      "app_mcp_not_ready": "Abre primero la aplicación en Econumo y vuelve a conectar el asistente."
     },
     "oauth": {
       "provider_not_configured": "El proveedor de inicio de sesión no está configurado",
@@ -3655,11 +3672,11 @@
       "access": "Acceso",
       "uninstall": "Desinstalar",
       "uninstallConfirm": "{name} perderá el acceso a tus datos de Econumo y desaparecerá del menú.",
+      "uninstallDeletesData": "También se pedirá a {name} que elimine los datos que guarda sobre ti.",
       "checkUpdates": "Buscar actualizaciones",
       "updated": "Actualizaciones comprobadas.",
       "reset": "Restablecer aplicación",
-      "resetHint": "Vuelve a descargar la aplicación. Se pierden los cambios que no hayas guardado en la aplicación. No se elimina nada de tu cuenta.",
-      "resetSavedHint": "También se eliminan los datos que la aplicación guardó en este dispositivo.",
+      "resetHint": "Vuelve a descargar la aplicación. Se pierden los cambios sin guardar.",
       "resetDone": "La aplicación se ha restablecido."
     },
     "permission": {
@@ -3690,6 +3707,11 @@
     },
     "connected": {
       "embedded": "Se abre dentro de Econumo"
+    },
+    "mcp": {
+      "title": "Conector MCP",
+      "copy": "Copiar dirección",
+      "copied": "Dirección copiada"
     }
   },
   "audit": {

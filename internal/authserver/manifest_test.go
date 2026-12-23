@@ -692,3 +692,231 @@ func TestAppView_Offline(t *testing.T) {
 		t.Fatalf("view %+v err %v", v, err)
 	}
 }
+
+func TestRefreshApp_DataDeletionChangeKeepsApprovals(t *testing.T) {
+	n := newNotesFixture(t)
+	before := *mustInstall(t, n.s, n.user, n.client).ApprovalID
+	for _, path := range []string{"/econumo/delete", ""} {
+		m := notesManifest("Notes", false, false)
+		m.DataDeletion = path
+		n.f.serve(notesOrigin, m, nil)
+		n.clock.Advance(time.Hour)
+		if changed, err := n.s.RefreshApp(ctx, n.client); err != nil || changed {
+			t.Fatalf("changed %v err %v", changed, err)
+		}
+		if c := n.stored(t); c.App.Manifest.DataDeletion != path {
+			t.Fatalf("stored dataDeletion %q, want %q", c.App.Manifest.DataDeletion, path)
+		}
+		in := mustInstall(t, n.s, n.user, n.client)
+		if !isApproved(t, n.s, n.user, n.client) || in.ApprovalID == nil || !in.ApprovalID.Equal(before) ||
+			isRevoked(t, n.s, n.grant) || !n.hasCode() {
+			t.Fatal("a change of dataDeletion alone dropped an approval, a code or a grant")
+		}
+	}
+}
+
+func TestAppView_DeletesData(t *testing.T) {
+	a := newAppsFixture(t)
+	const origin = "https://deletes.example.test"
+	m := notesManifest("Deletes", false, false)
+	m.DataDeletion = "/econumo/delete"
+	a.f.serve(origin, m, nil)
+	v, err := a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{URL: origin, Permissions: []string{"read"}})
+	if err != nil || !v.DeletesData {
+		t.Fatalf("view %+v err %v", v, err)
+	}
+	const plain = "https://plain.example.test"
+	a.f.serve(plain, notesManifest("Plain", false, false), nil)
+	v, err = a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{URL: plain, Permissions: []string{"read"}})
+	if err != nil || v.DeletesData {
+		t.Fatalf("view %+v err %v", v, err)
+	}
+}
+
+// storeApp is each way an operator's app gets a new manifest from the address
+// it already has.
+var storeApp = map[string]func(f mcpFixture) (bool, error){
+	"refresh": func(f mcpFixture) (bool, error) { return f.s.RefreshApp(ctx, f.app) },
+	"app URL": func(f mcpFixture) (bool, error) { return f.s.SetAppURL(ctx, f.app, checklistsOrigin) },
+}
+
+func TestMCPAddressChange_EndsOnlyAssistants(t *testing.T) {
+	for how, store := range storeApp {
+		for name, path := range map[string]string{"changed": "/other", "removed": ""} {
+			t.Run(how+", "+name, func(t *testing.T) {
+				f := newMCPFixture(t)
+				mine, other := f.link(t), f.second(t).link(t)
+				f.creds.revoked = nil
+				rec := watchNotifications(f.s, f.user, f.app)
+				for _, mcp := range []string{path, "/mcp"} { // and back, which revives nothing
+					f.serveChecklists(t, func(m *model.AppManifest) { m.MCP = mcp })
+					if changed, err := store(f); err != nil || changed {
+						t.Fatalf("mcp %q: permissions changed %v, %v", mcp, changed, err)
+					}
+					if c, err := f.s.repo.GetClient(ctx, f.app); err != nil || c.App.Manifest.MCP != mcp {
+						t.Fatalf("stored %+v %v, want mcp %q", c, err, mcp)
+					}
+					for _, l := range []assistantLinks{mine, other} {
+						l.want(t, false, true)
+						l.wantApproval(t, true)
+					}
+				}
+				if len(rec.calls) != 0 {
+					t.Errorf("notifications deleted: %+v", rec.calls)
+				}
+				_, err := f.refresh(f.assistant, mine.refreshToken, checklistsAddress)
+				wantOAuth(t, err, "invalid_grant")
+				_, err = f.exchange(f.assistant, mine.appCode, checklistsAddress)
+				wantOAuth(t, err, "invalid_grant")
+			})
+		}
+	}
+}
+
+// The user's own update and the daily refresh of an app installed by address.
+func TestMCPAddressChange_OwnApp(t *testing.T) {
+	for how, store := range map[string]func(f mcpFixture) error{
+		"update": func(f mcpFixture) error {
+			_, err := f.s.UpdateUserApp(ctx, f.user, session, model.AppIDRequest{ID: f.app.String()})
+			return err
+		},
+		"refresh": func(f mcpFixture) error {
+			_, err := f.s.RefreshApp(ctx, f.app)
+			return err
+		},
+	} {
+		t.Run(how, func(t *testing.T) {
+			f := newOwnMCPFixture(t)
+			theirs := f.installOwn(t, newUser(t, f.db, fixture.User{}))
+			mine, other := f.link(t), theirs.link(t)
+			f.creds.revoked = nil
+			for _, mcp := range []string{"/other", "/mcp"} { // and back, which revives nothing
+				f.serveChecklists(t, func(m *model.AppManifest) { m.MCP = mcp })
+				if err := store(f); err != nil {
+					t.Fatal(err)
+				}
+				if c, err := f.s.repo.GetClient(ctx, f.app); err != nil || c.App.Manifest.MCP != mcp {
+					t.Fatalf("stored %+v %v, want mcp %q", c, err, mcp)
+				}
+				mine.want(t, false, true)
+				mine.wantApproval(t, true)
+			}
+			other.want(t, true, true) // their copy is a client of its own
+			_, err := f.refresh(f.assistant, mine.refreshToken, checklistsAddress)
+			wantOAuth(t, err, "invalid_grant")
+		})
+	}
+}
+
+func TestMCPAddressAdded_EndsNothing(t *testing.T) {
+	for how, store := range storeApp {
+		t.Run(how, func(t *testing.T) {
+			f := newMCPFixture(t)
+			f.setManifest(t, ctx, func(m *model.AppManifest) { m.MCP = "" })
+			own := insertAppGrant(t, f.s, f.user, f.app)
+			f.serveChecklists(t, func(m *model.AppManifest) { m.MCP = "/mcp" })
+			f.creds.locked = nil
+			if changed, err := store(f); err != nil || changed {
+				t.Fatalf("%v %v", changed, err)
+			}
+			if isRevoked(t, f.s, own) || len(f.creds.locked) != 0 {
+				t.Fatalf("an app without an address has no assistants to end: locked %v", f.creds.locked)
+			}
+		})
+	}
+}
+
+func TestMCPAddressAndPermissionsChange_EndEverything(t *testing.T) {
+	for how, store := range storeApp {
+		t.Run(how, func(t *testing.T) {
+			f := newMCPFixture(t)
+			l := f.link(t)
+			f.creds.revoked = nil
+			f.serveChecklists(t, func(m *model.AppManifest) { m.MCP, m.Permissions = "/other", []string{"read", "write"} })
+			if changed, err := store(f); err != nil || !changed {
+				t.Fatalf("%v %v", changed, err)
+			}
+			l.want(t, false, false)
+			l.wantApproval(t, false)
+		})
+	}
+}
+
+// What the first transaction saw is decided again under the final locks, on
+// the copy a concurrent update stored between the two.
+func TestSetAppURL_DecidesAgainUnderTheFinalLocks(t *testing.T) {
+	for name, tc := range map[string]struct {
+		served, meanwhile func(m *model.AppManifest)
+		all               bool
+	}{
+		"path, then permissions too": {
+			served:    func(m *model.AppManifest) { m.MCP = "/other" },
+			meanwhile: func(m *model.AppManifest) { m.Permissions = []string{"read", "write"} },
+			all:       true,
+		},
+		"permissions, then only the path": {
+			served:    func(m *model.AppManifest) { m.MCP, m.Permissions = "/other", []string{"read", "write"} },
+			meanwhile: func(m *model.AppManifest) { m.Permissions = []string{"read", "write"} },
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newMCPFixture(t)
+			l := f.link(t)
+			f.creds.revoked = nil
+			f.serveChecklists(t, tc.served)
+			f.creds.onLock = func(ctx context.Context) {
+				f.creds.onLock = nil
+				f.setManifest(t, ctx, tc.meanwhile)
+			}
+			if all, err := f.s.SetAppURL(ctx, f.app, checklistsOrigin); err != nil || all != tc.all {
+				t.Fatalf("%v %v, want %v", all, err, tc.all)
+			}
+			l.want(t, false, !tc.all)
+			l.wantApproval(t, !tc.all)
+		})
+	}
+}
+
+// A refresh judges only the copy it fetched against: the update that stored a
+// newer one has ended what it had to.
+func TestRefreshApp_AddressChangeYieldsToANewerCopy(t *testing.T) {
+	f := newMCPFixture(t)
+	l := f.link(t)
+	f.creds.revoked = nil
+	f.serveChecklists(t, func(m *model.AppManifest) { m.MCP = "/other" })
+	f.creds.onLock = func(ctx context.Context) {
+		f.creds.onLock = nil
+		f.setManifest(t, ctx, func(m *model.AppManifest) { m.Name = "Newer" })
+	}
+	if changed, err := f.s.RefreshApp(ctx, f.app); err != nil || changed {
+		t.Fatalf("%v %v", changed, err)
+	}
+	l.want(t, true, true)
+	if c, err := f.s.repo.GetClient(ctx, f.app); err != nil || c.App.Manifest.MCP != "/mcp" {
+		t.Fatalf("stored %+v %v", c, err)
+	}
+}
+
+func TestMCPAddressChange_IsLogged(t *testing.T) {
+	const msg = "app mcp address changed, assistants disconnected"
+	for how, store := range storeApp {
+		t.Run(how, func(t *testing.T) {
+			f := newMCPFixture(t)
+			f.link(t)
+			f.second(t).link(t)
+			logs := captureWarnings(t)
+			f.serveChecklists(t, func(m *model.AppManifest) { m.MCP = "/other" })
+			if _, err := store(f); err != nil {
+				t.Fatal(err)
+			}
+			if got := logs.String(); strings.Count(got, msg) != 1 || !strings.Contains(got, "client_id="+f.app.String()+" grants=2") {
+				t.Fatalf("log: %s", got)
+			}
+			logs.Reset()
+			f.serveChecklists(t, func(m *model.AppManifest) { m.MCP, m.Permissions = "/third", []string{"read", "write"} })
+			if _, err := store(f); err != nil || strings.Contains(logs.String(), msg) {
+				t.Fatalf("a permission change: %v, log: %s", err, logs.String())
+			}
+		})
+	}
+}

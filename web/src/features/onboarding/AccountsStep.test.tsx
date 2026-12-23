@@ -74,6 +74,17 @@ it('starts a user with no accounts on a prefilled Cash row: cash icon, blank bal
   expect(onContinue.mock.calls[0][2]).toBe('cur-usd')
 })
 
+it('the language guess picks the global currency of the guessed code over the user\'s own one', async () => {
+  vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['de-DE'])
+  const ownEur = { ...fixtureEur, id: 'own-eur', scope: 'own' as const }
+  const user = userEvent.setup()
+  const { onContinue } = renderStep({}, { currencies: [ownEur, fixtureEur, fixtureUsd] })
+  await ready()
+  await user.click(screen.getByRole('button', { name: 'Save and continue' }))
+  expect(onContinue.mock.calls[0][0]).toEqual([expect.objectContaining({ name: 'Cash', currencyId: fixtureEur.id })])
+  vi.restoreAllMocks()
+})
+
 it('a number format capture landing while a row is typed keeps the typed values', async () => {
   const user = userEvent.setup()
   const { queryClient } = renderStep()

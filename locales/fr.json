@@ -1485,6 +1485,7 @@
         "what": "Cela supprime vos comptes avec leurs transactions, vos budgets, catégories, bénéficiaires, tags et paramètres.",
         "shared_access": "Les personnes avec qui vous partagez perdent l’accès aux comptes et budgets que vous avez partagés avec elles.",
         "shared_kept": "Elles conservent leurs propres données. Les transactions que vous avez saisies dans leurs comptes restent, et les virements avec vos comptes deviennent des corrections qui gardent la description.",
+        "apps": "Les applications que vous avez connectées sont invitées à supprimer les données qu'elles conservent sur vous.",
         "cancel": "Si vous vous reconnectez avant la suppression de vos données, celle-ci est annulée."
       },
       "sharing": {
@@ -2734,13 +2735,16 @@
           "my_currencies": "Mes devises",
           "global_currencies": "Devises Econumo",
           "rate_caption": "{base} = {rate}",
+          "base_caption": "{code} · devise de base",
           "locked_base": "La devise de base est toujours activée",
           "locked_profile": "La devise de votre profil est toujours activée",
           "disable_currency": "Désactiver",
           "enable_currency": "Activer",
           "disable_all": "Tout désactiver",
           "enable_all": "Tout activer",
-          "info": "Vous pouvez ajouter vos propres devises — visibles uniquement par vous, avec un taux de change fixe que vous définissez — et les utiliser pour vos comptes et vos budgets. Les devises Econumo sont disponibles pour tous les utilisateurs de ce serveur ; leurs taux de change sont gérés de manière centralisée et se mettent à jour automatiquement lorsque la mise à jour des taux est configurée sur le serveur."
+          "info": "Vous pouvez ajouter vos propres devises — visibles uniquement par vous, avec un taux de change fixe que vous définissez — et les utiliser pour vos comptes et vos budgets. Les devises Econumo sont disponibles pour tous les utilisateurs de ce serveur ; leurs taux de change sont gérés de manière centralisée et se mettent à jour automatiquement lorsque la mise à jour des taux est configurée sur le serveur.",
+          "rates_source": "Taux de change : <a>{provider}</a>",
+          "rates_source_updated": "Taux de change : <a>{provider}</a>, dernière mise à jour : {date}"
         }
       },
       "modals": {
@@ -2956,6 +2960,9 @@
       "loopback": "Après votre autorisation, vous reviendrez à une application sur cet ordinateur.",
       "unverified": "Enregistrée par l'application elle-même. Econumo ne vérifie pas son nom ; vérifiez l'adresse ci-dessous.",
       "unverifiedLoopback": "Enregistrée par l'application elle-même. Econumo ne vérifie pas son nom.",
+      "unverifiedAssistant": "L'assistant a choisi ce nom lui-même. Econumo ne le vérifie pas ; vérifiez l'adresse ci-dessous.",
+      "unverifiedAssistantLoopback": "L'assistant a choisi ce nom lui-même. Econumo ne le vérifie pas.",
+      "appChanged": "{app} a changé depuis que vous avez ouvert cette page. Vérifiez à nouveau ce que {app} peut utiliser.",
       "wantsRead": "souhaite lire vos données Econumo.",
       "readAccess": "Elle ne pourra rien modifier.",
       "fullAccess": "Elle pourra lire et modifier vos données.",
@@ -2967,7 +2974,13 @@
       "invalidBody": "Econumo ne peut pas la connecter. Retournez dans l'application et réessayez.",
       "returnToHost": "Retourner vers {host}",
       "returnToApp": "Retourner à l'application",
-      "readonly": "Votre compte est en lecture seule : il n'est pas possible de connecter des applications."
+      "readonly": "Votre compte est en lecture seule : il n'est pas possible de connecter des applications.",
+      "titleApp": "Connecter un assistant à {app}",
+      "wantsApp": "souhaite utiliser {app} en votre nom.",
+      "appAccess": "Il pourra faire tout ce que {app} propose aux assistants IA, ce qui peut inclure la modification, le partage et la suppression.",
+      "appData": "Il ne peut pas utiliser Econumo directement, mais il voit ce que {app} affiche. Dans Econumo, {app} peut :",
+      "appNotReady": "Ouvrez d'abord {app} dans Econumo, puis connectez à nouveau l'assistant.",
+      "openApp": "Ouvrir {app}"
     },
     "apps": {
       "title": "Applications connectées",
@@ -2984,7 +2997,9 @@
       "loopback": "S'exécute sur cet ordinateur",
       "returnsTo": "Vous renvoie vers {host}",
       "official": "Officielle",
-      "menuItem": "Applications connectées"
+      "menuItem": "Applications connectées",
+      "forApp": "pour {app}",
+      "revokeConfirmApp": "{name} perdra l'accès à {app}."
     }
   },
   "install": {
@@ -3307,7 +3322,9 @@
       "manifest_invalid": "Cette adresse ne fournit pas d'application Econumo valide.",
       "manifest_changed": "L'application a changé depuis que vous l'avez consultée. Vérifiez-la à nouveau.",
       "too_many_apps": "Vous avez atteint la limite d'applications installées. Désinstallez-en une pour en ajouter une autre.",
-      "app_busy": "Cette application est en cours de mise à jour. Réessayez dans un instant."
+      "app_busy": "Cette application est en cours de mise à jour. Réessayez dans un instant.",
+      "app_data_deletion_pending": "Cette application supprime encore vos données précédentes. Réessayez dans quelques minutes.",
+      "app_mcp_not_ready": "Ouvrez d'abord l'application dans Econumo, puis connectez à nouveau l'assistant."
     },
     "oauth": {
       "provider_not_configured": "Le fournisseur de connexion n'est pas configuré",
@@ -3655,11 +3672,11 @@
       "access": "Accès",
       "uninstall": "Désinstaller",
       "uninstallConfirm": "{name} perdra l'accès à vos données Econumo et disparaîtra du menu.",
+      "uninstallDeletesData": "Il sera aussi demandé à {name} de supprimer les données qu'elle conserve sur vous.",
       "checkUpdates": "Rechercher des mises à jour",
       "updated": "Mises à jour recherchées.",
       "reset": "Réinitialiser l'application",
-      "resetHint": "Télécharge de nouveau l'application. Les modifications que vous n'avez pas enregistrées dans l'application sont perdues. Rien n'est supprimé de votre compte.",
-      "resetSavedHint": "Les données que l'application a enregistrées sur cet appareil sont aussi supprimées.",
+      "resetHint": "Télécharge de nouveau l'application. Les modifications non enregistrées sont perdues.",
       "resetDone": "L'application a été réinitialisée."
     },
     "permission": {
@@ -3690,6 +3707,11 @@
     },
     "connected": {
       "embedded": "S'ouvre dans Econumo"
+    },
+    "mcp": {
+      "title": "Connecteur MCP",
+      "copy": "Copier l'adresse",
+      "copied": "Adresse copiée"
     }
   },
   "audit": {

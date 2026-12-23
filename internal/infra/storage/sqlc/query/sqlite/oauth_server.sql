@@ -23,17 +23,17 @@ WHERE last_used_at IS NULL AND is_global = false AND id NOT IN (
 );
 
 -- name: InsertOAuthCode :exec
-INSERT INTO oauth_authorization_codes (code_hash, client_id, user_id, redirect_uri, code_challenge, resource, credentials_generation, created_at, expires_at, scope, approval_id)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO oauth_authorization_codes (code_hash, client_id, user_id, redirect_uri, code_challenge, resource, credentials_generation, created_at, expires_at, scope, approval_id, resource_client_id, resource_approval_id)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: ConsumeOAuthCode :one
 -- Single use: the DELETE is the read, so two concurrent exchanges of one code
 -- cannot both get a row.
 DELETE FROM oauth_authorization_codes WHERE code_hash = ?
-RETURNING code_hash, client_id, user_id, redirect_uri, code_challenge, resource, credentials_generation, created_at, expires_at, scope, approval_id;
+RETURNING code_hash, client_id, user_id, redirect_uri, code_challenge, resource, credentials_generation, created_at, expires_at, scope, approval_id, resource_client_id, resource_approval_id;
 
 -- name: GetOAuthCode :one
-SELECT code_hash, client_id, user_id, redirect_uri, code_challenge, resource, credentials_generation, created_at, expires_at, scope, approval_id
+SELECT code_hash, client_id, user_id, redirect_uri, code_challenge, resource, credentials_generation, created_at, expires_at, scope, approval_id, resource_client_id, resource_approval_id
 FROM oauth_authorization_codes WHERE code_hash = ?;
 
 -- name: PurgeExpiredOAuthCodes :execrows
@@ -41,25 +41,33 @@ DELETE FROM oauth_authorization_codes WHERE code_hash IN (
     SELECT c.code_hash FROM oauth_authorization_codes c WHERE c.expires_at < sqlc.arg(before) LIMIT sqlc.arg(max_rows));
 
 -- name: DeleteClientOAuthCodes :execrows
-DELETE FROM oauth_authorization_codes WHERE client_id = ?;
+DELETE FROM oauth_authorization_codes
+WHERE (client_id = sqlc.arg(client_id) OR resource_client_id = sqlc.arg(client_id));
 
 -- name: DeleteClientUserOAuthCodes :execrows
-DELETE FROM oauth_authorization_codes WHERE client_id = ? AND user_id = ?;
+DELETE FROM oauth_authorization_codes
+WHERE (client_id = sqlc.arg(client_id) OR resource_client_id = sqlc.arg(client_id)) AND user_id = sqlc.arg(user_id);
+
+-- name: DeleteResourceOAuthCodes :execrows
+DELETE FROM oauth_authorization_codes WHERE resource_client_id = ?;
+
+-- name: DeleteResourceUserOAuthCodes :execrows
+DELETE FROM oauth_authorization_codes WHERE resource_client_id = ? AND user_id = ?;
 
 -- name: InsertOAuthGrant :exec
-INSERT INTO oauth_grants (id, user_id, client_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, created_at, last_used_at, expires_at, revoked_at, scope, approval_id)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO oauth_grants (id, user_id, client_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, created_at, last_used_at, expires_at, revoked_at, scope, approval_id, resource, resource_client_id, resource_approval_id)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: GetOAuthGrant :one
-SELECT id, user_id, client_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, created_at, last_used_at, expires_at, revoked_at, scope, approval_id
+SELECT id, user_id, client_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, created_at, last_used_at, expires_at, revoked_at, scope, approval_id, resource, resource_client_id, resource_approval_id
 FROM oauth_grants WHERE id = ?;
 
 -- name: GetOAuthGrantByRefreshHash :one
-SELECT id, user_id, client_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, created_at, last_used_at, expires_at, revoked_at, scope, approval_id
+SELECT id, user_id, client_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, created_at, last_used_at, expires_at, revoked_at, scope, approval_id, resource, resource_client_id, resource_approval_id
 FROM oauth_grants WHERE refresh_token_hash = ?;
 
 -- name: GetOAuthGrantBySpentRefreshHash :one
-SELECT g.id, g.user_id, g.client_id, g.refresh_token_hash, g.prev_refresh_token_hash, g.rotated_at, g.created_at, g.last_used_at, g.expires_at, g.revoked_at, g.scope, g.approval_id
+SELECT g.id, g.user_id, g.client_id, g.refresh_token_hash, g.prev_refresh_token_hash, g.rotated_at, g.created_at, g.last_used_at, g.expires_at, g.revoked_at, g.scope, g.approval_id, g.resource, g.resource_client_id, g.resource_approval_id
 FROM oauth_refresh_tokens_spent s
 JOIN oauth_grants g ON g.id = s.grant_id
 WHERE s.token_hash = ?;
@@ -75,6 +83,11 @@ UPDATE oauth_grants
 SET prev_refresh_token_hash = refresh_token_hash, refresh_token_hash = ?, rotated_at = ?, last_used_at = ?, expires_at = ?
 WHERE id = ? AND refresh_token_hash = ? AND revoked_at IS NULL;
 
+-- name: TouchOAuthGrant :execrows
+-- Never moves expires_at: only a refresh prolongs a grant. No row means a
+-- revocation came first.
+UPDATE oauth_grants SET last_used_at = ? WHERE id = ? AND revoked_at IS NULL;
+
 -- name: RevokeOAuthGrant :execrows
 UPDATE oauth_grants SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL;
 
@@ -83,9 +96,13 @@ UPDATE oauth_grants SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL;
 
 -- name: ListUnrevokedOAuthGrants :many
 SELECT g.id, g.user_id, g.client_id, g.refresh_token_hash, g.prev_refresh_token_hash, g.rotated_at,
-       g.created_at, g.last_used_at, g.expires_at, g.revoked_at, g.scope, g.approval_id, c.name, c.redirect_uris, c.is_global, c.app_origin
+       g.created_at, g.last_used_at, g.expires_at, g.revoked_at, g.scope, g.approval_id, g.resource, g.resource_client_id, g.resource_approval_id,
+       c.name, c.redirect_uris, c.is_global, c.app_origin, a.name AS app_name, rc.name AS resource_name, ra.name AS resource_app_name
 FROM oauth_grants g
 JOIN oauth_clients c ON c.id = g.client_id
+LEFT JOIN oauth_apps a ON a.client_id = c.id
+LEFT JOIN oauth_clients rc ON rc.id = g.resource_client_id
+LEFT JOIN oauth_apps ra ON ra.client_id = rc.id
 WHERE g.user_id = ? AND g.revoked_at IS NULL
 ORDER BY g.created_at, g.id;
 
@@ -100,10 +117,11 @@ WHERE (revoked_at IS NOT NULL AND revoked_at < ?)
 
 -- name: RevokeOtherOAuthGrants :many
 -- Re-authorizing a client replaces the user's earlier connection to it: every
--- other unrevoked grant for the same (user, client) goes, returning the ids so
--- their access tokens can be revoked too.
+-- other unrevoked grant for the same (user, client, resource) goes, returning
+-- the ids so their access tokens can be revoked too. An assistant may use one
+-- registration for Econumo and for apps, so other resources stay.
 UPDATE oauth_grants SET revoked_at = ?
-WHERE user_id = ? AND client_id = ? AND id <> ? AND revoked_at IS NULL
+WHERE user_id = ? AND client_id = ? AND id <> ? AND resource = ? AND revoked_at IS NULL
 RETURNING id;
 
 -- name: ClaimOAuthClient :execrows
@@ -137,17 +155,23 @@ SELECT id FROM oauth_clients WHERE id = ?;
 DELETE FROM oauth_clients WHERE id = ?;
 
 -- name: ListOAuthClientGrants :many
-SELECT id, user_id, client_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, created_at, last_used_at, expires_at, revoked_at, scope, approval_id
-FROM oauth_grants WHERE client_id = ? AND revoked_at IS NULL
+SELECT id, user_id, client_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, created_at, last_used_at, expires_at, revoked_at, scope, approval_id, resource, resource_client_id, resource_approval_id
+FROM oauth_grants
+WHERE (client_id = sqlc.arg(client_id) OR resource_client_id = sqlc.arg(client_id)) AND revoked_at IS NULL
 ORDER BY created_at, id;
 
 -- name: ListAllUnrevokedOAuthGrants :many
-SELECT id, user_id, client_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, created_at, last_used_at, expires_at, revoked_at, scope, approval_id
+SELECT id, user_id, client_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, created_at, last_used_at, expires_at, revoked_at, scope, approval_id, resource, resource_client_id, resource_approval_id
 FROM oauth_grants WHERE revoked_at IS NULL
 ORDER BY client_id, created_at, id;
 
 -- name: RevokeClientOAuthGrants :many
-UPDATE oauth_grants SET revoked_at = ? WHERE client_id = ? AND revoked_at IS NULL
+UPDATE oauth_grants SET revoked_at = sqlc.arg(revoked_at)
+WHERE (client_id = sqlc.arg(client_id) OR resource_client_id = sqlc.arg(client_id)) AND revoked_at IS NULL
+RETURNING id;
+
+-- name: RevokeResourceOAuthGrants :many
+UPDATE oauth_grants SET revoked_at = ? WHERE resource_client_id = ? AND revoked_at IS NULL
 RETURNING id;
 
 -- name: SetOAuthClientAppOrigin :execrows
@@ -198,7 +222,7 @@ SELECT c.id, c.name, c.redirect_uris, c.secret_hash, c.created_at, c.last_used_a
        i.approved_at AS install_approved_at, i.launcher_text AS install_launcher_text,
        i.created_at AS install_created_at, i.updated_at AS install_updated_at,
        i.notify_send AS install_notify_send, i.notify_dot AS install_notify_dot, i.notify_status AS install_notify_status, i.notify_send_since AS install_notify_send_since,
-       i.approved_by_operator AS install_approved_by_operator
+       i.approved_by_operator AS install_approved_by_operator, i.connected_origin AS install_connected_origin
 FROM oauth_clients c
 LEFT JOIN oauth_apps a ON a.client_id = c.id
 LEFT JOIN oauth_app_installs i ON i.client_id = c.id AND i.user_id = ?
@@ -214,7 +238,7 @@ SELECT c.id, c.name, c.redirect_uris, c.secret_hash, c.created_at, c.last_used_a
        i.approved_at AS install_approved_at, i.launcher_text AS install_launcher_text,
        i.created_at AS install_created_at, i.updated_at AS install_updated_at,
        i.notify_send AS install_notify_send, i.notify_dot AS install_notify_dot, i.notify_status AS install_notify_status, i.notify_send_since AS install_notify_send_since,
-       i.approved_by_operator AS install_approved_by_operator
+       i.approved_by_operator AS install_approved_by_operator, i.connected_origin AS install_connected_origin
 FROM oauth_clients c
 LEFT JOIN oauth_apps a ON a.client_id = c.id
 LEFT JOIN oauth_app_installs i ON i.client_id = c.id AND i.user_id = ?
@@ -235,6 +259,15 @@ WHERE c.app_origin = ? AND (c.is_global = true OR c.owner_user_id = ?)
 ORDER BY c.is_global DESC, c.created_at, c.id
 LIMIT 1;
 
+-- name: FindOAuthAppsByOrigin :many
+SELECT c.id, c.name, c.redirect_uris, c.secret_hash, c.created_at, c.last_used_at, c.owner_user_id, c.is_global, c.app_origin,
+       a.manifest AS app_manifest, a.logo_type AS app_logo_type, a.fetched_at AS app_manifest_fetched_at, a.checked_at AS app_manifest_checked_at,
+       a.preinstall_origin AS app_preinstall_origin, a.preinstall_requested AS app_preinstall_requested, a.preinstall_granted AS app_preinstall_granted, a.preinstalled_at AS app_preinstalled_at
+FROM oauth_clients c
+LEFT JOIN oauth_apps a ON a.client_id = c.id
+WHERE c.app_origin = ? AND (c.is_global = true OR c.owner_user_id = ?)
+ORDER BY c.created_at, c.id;
+
 -- name: CountUserInstalledOAuthApps :one
 SELECT COUNT(*) FROM oauth_clients WHERE owner_user_id = ? AND is_global = false AND app_origin IS NOT NULL;
 
@@ -252,8 +285,13 @@ WHERE g.id = ?;
 
 -- name: GetOAuthAppInstall :one
 SELECT user_id, client_id, state, approved_origin, approval_id, approved_at, launcher_text, created_at, updated_at, notify_send, notify_dot, notify_send_since,
-       approved_by_operator, requested_permissions, granted_permissions, notify_status
+       approved_by_operator, requested_permissions, granted_permissions, notify_status, connected_origin
 FROM oauth_app_installs WHERE user_id = ? AND client_id = ?;
+
+-- name: ListUserOAuthAppInstalls :many
+SELECT user_id, client_id, state, approved_origin, approval_id, approved_at, launcher_text, created_at, updated_at, notify_send, notify_dot, notify_send_since,
+       approved_by_operator, requested_permissions, granted_permissions, notify_status, connected_origin
+FROM oauth_app_installs WHERE user_id = ? ORDER BY client_id;
 
 -- name: UpsertApprovedOAuthAppInstall :exec
 -- Re-approving under the same approval id keeps the app's launcher text and
@@ -411,3 +449,50 @@ DELETE FROM oauth_authorization_codes WHERE user_id = ?;
 
 -- name: ListOAuthClientIDsByOwner :many
 SELECT id FROM oauth_clients WHERE owner_user_id = ? ORDER BY id;
+
+-- name: SetOAuthAppInstallConnectedOrigin :exec
+UPDATE oauth_app_installs SET connected_origin = ? WHERE user_id = ? AND client_id = ?;
+
+-- name: InsertOAuthAppDataDeletion :exec
+INSERT INTO oauth_app_data_deletions (id, client_id, user_id, issuer, origin, url, reason, token_hash, confirmed, attempts, next_attempt_at, claimed_until, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- name: HasOpenOAuthAppDataDeletion :one
+SELECT COUNT(*) FROM oauth_app_data_deletions WHERE user_id = ? AND origin = ?;
+
+-- name: ClaimOAuthAppDataDeletion :one
+-- The token hash is the lease: every later write is conditioned on it, so a
+-- worker whose lease expired cannot touch the attempt that replaced it.
+-- Fewest attempts first: an app that keeps failing cannot hold back the
+-- first attempt of anyone else's request.
+UPDATE oauth_app_data_deletions
+SET token_hash = sqlc.arg(token_hash), confirmed = false, attempts = attempts + 1, claimed_until = sqlc.arg(lease_until)
+WHERE id = (
+    SELECT d.id FROM oauth_app_data_deletions d
+    WHERE d.next_attempt_at <= sqlc.arg(now) AND d.claimed_until <= sqlc.arg(now) AND d.attempts < sqlc.arg(max_attempts)
+    ORDER BY d.attempts, d.next_attempt_at, d.id
+    LIMIT 1)
+  AND claimed_until <= sqlc.arg(now)
+RETURNING id, client_id, user_id, issuer, origin, url, reason, token_hash, confirmed, attempts, next_attempt_at, claimed_until, created_at;
+
+-- name: ConfirmOAuthAppDataDeletion :one
+UPDATE oauth_app_data_deletions SET confirmed = true
+WHERE token_hash = ? AND token_hash <> '' AND client_id = ? AND claimed_until > ?
+RETURNING id, client_id, user_id, issuer, origin, url, reason, token_hash, confirmed, attempts, next_attempt_at, claimed_until, created_at;
+
+-- name: FinishOAuthAppDataDeletion :execrows
+DELETE FROM oauth_app_data_deletions WHERE id = ? AND token_hash = ? AND token_hash <> '' AND confirmed = true;
+
+-- name: RescheduleOAuthAppDataDeletion :execrows
+UPDATE oauth_app_data_deletions SET token_hash = '', confirmed = false, claimed_until = ?, next_attempt_at = ?
+WHERE id = ? AND token_hash = ? AND token_hash <> '';
+
+-- name: GiveUpOAuthAppDataDeletion :execrows
+DELETE FROM oauth_app_data_deletions WHERE id = ? AND token_hash = ? AND token_hash <> '';
+
+-- name: PurgeOAuthAppDataDeletions :execrows
+-- Also a row whose last attempt crashed: exhausted, its lease expired.
+DELETE FROM oauth_app_data_deletions
+WHERE created_at < sqlc.arg(older_than)
+   OR (attempts >= sqlc.arg(max_attempts) AND claimed_until <= sqlc.arg(now))
+   OR (CAST(sqlc.arg(issuer) AS TEXT) <> '' AND issuer <> CAST(sqlc.arg(issuer) AS TEXT));

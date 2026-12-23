@@ -1,4 +1,5 @@
 import { useEffect, useRef, type JSX } from 'react'
+import { RotateCcw } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { orderedPermissions, type AppDto, type AppNotificationSettingsDto, type AppPermission } from '@/api/dto/apps'
 import { Button } from '@/components/ui/button'
@@ -8,6 +9,7 @@ import { useOnline } from '@/hooks/useOnline'
 import { isAnsweredByApiClient } from '@/lib/apiError'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { AppAccessList } from './AppAccessList'
+import { AppMcpSection } from './AppMcpSection'
 import { AppNotificationsSection } from './AppNotificationsSection'
 import { AppAddress, AppIdentity } from './AppIdentity'
 import { AppViewBody } from './AppViewBody'
@@ -92,20 +94,20 @@ export function AppSettingsDialog({ appId, onClose, inApp = false, onReset }: Ap
         {app && showSettings && <AppSettingsBody app={app} approved={approved} usable={listUsable} save={permissionSave} notifySave={notifySave} />}
         {resettable && (
           <div className="flex flex-col gap-2">
-            <Button
+            <button
               type="button"
-              variant="outline"
-              className="h-11 w-full"
-              aria-describedby={view.record !== null ? 'app-reset-hint app-reset-saved-hint' : 'app-reset-hint'}
+              className="flex w-full items-center justify-between gap-4 rounded-lg bg-econumo-card px-4 py-3.5 text-left outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
+              aria-labelledby="app-reset-title"
+              aria-describedby="app-reset-hint"
               disabled={!online || view.listOffline || !listUsable || reset.pending || permissionSave.isPending || notifySave.isPending}
               onClick={() => reset.reset(app)}
             >
-              {t('apps.app.reset')}
-            </Button>
-            <span id="app-reset-hint" className="px-1 text-xs text-muted-foreground">{t('apps.app.resetHint')}</span>
-            {view.record !== null && (
-              <span id="app-reset-saved-hint" className="px-1 text-xs text-muted-foreground">{t('apps.app.resetSavedHint')}</span>
-            )}
+              <span className="flex min-w-0 flex-col gap-0.5">
+                <span id="app-reset-title" className="text-sm">{t('apps.app.reset')}</span>
+                <span id="app-reset-hint" className="text-xs text-muted-foreground">{t('apps.app.resetHint')}</span>
+              </span>
+              <RotateCcw className="size-5 shrink-0" aria-hidden="true" />
+            </button>
             {reset.failed && <p role="alert" className="px-1 text-xs text-destructive">{t('apps.frame.resetFailed')}</p>}
           </div>
         )}
@@ -173,6 +175,7 @@ function AppSettingsBody({ app, approved, usable, save, notifySave }: {
       {approved && failed && (
         <p role="alert" className="px-1 text-xs text-destructive">{t('apps.permission.saveFailed')}</p>
       )}
+      {approved && app.mcpUrl && <AppMcpSection address={app.mcpUrl} />}
     </>
   )
 }

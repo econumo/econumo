@@ -3,11 +3,13 @@ package authserver
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"slices"
 	"testing"
 	"time"
 
 	authrepo "github.com/econumo/econumo/internal/authserver/repo"
+	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/vo"
 	"github.com/econumo/econumo/internal/test/dbtest"
@@ -407,5 +409,129 @@ func TestDeleteAppsOwnedBy_DropsTheAppsNotificationsFirst(t *testing.T) {
 	want := []string{"notifications " + owned, "approvals " + owned, "client " + owned}
 	if !slices.Equal(log.calls, want) {
 		t.Errorf("calls = %q, want %q", log.calls, want)
+	}
+}
+
+// wipeApps runs the app steps of a wipe in one transaction, as Erase does:
+// the requests first, then the user's apps; fail rolls the wipe back.
+func (a appsFixture) wipeApps(t *testing.T, fail error) error {
+	t.Helper()
+	return a.s.tx.WithTx(ctx, func(ctx context.Context) error {
+		if err := a.s.QueueDataDeletionsForWipe(ctx, a.user); err != nil {
+			return err
+		}
+		if err := a.s.DeleteAppsOwnedBy(ctx, a.user); err != nil {
+			return err
+		}
+		return fail
+	})
+}
+
+func TestWipe_QueuesDeletionForConnectedApps(t *testing.T) {
+	a := newAppsFixture(t)
+	notes := a.deletingNotes(t)
+	a.approve(t, notes)
+	a.connect(t, notes, notesOrigin)
+	a.f.serve(calendarOrigin, deletingCalendar(), appLogo)
+	calendar := a.installCalendar(t, a.user)
+	a.connect(t, calendar, calendarOrigin)
+
+	if err := a.wipeApps(t, nil); err != nil {
+		t.Fatal(err)
+	}
+	if clientExists(t, a.s, calendar.String()) {
+		t.Fatal("the user's own app survived the wipe")
+	}
+	rows := deletionRows(t, a)
+	if len(rows) != 2 {
+		t.Fatalf("%d rows: %+v", len(rows), rows)
+	}
+	want := map[string]string{notes.String(): notesOrigin, calendar.String(): calendarOrigin}
+	for _, r := range rows {
+		origin, ok := want[r.clientID]
+		if !ok || r.userID != a.user.String() || r.issuer != testURL || r.origin != origin || r.url != origin+deletePath ||
+			r.reason != model.AppDataDeletionUserDeleted || r.tokenHash != "" || r.attempts != 0 || !r.timesEqual {
+			t.Fatalf("%+v", r)
+		}
+		delete(want, r.clientID)
+	}
+	// The dispatcher's tick sends them: a wake from inside the wipe's
+	// transaction could run before the commit.
+	if woken(a.s) {
+		t.Fatal("the wipe woke the dispatcher")
+	}
+}
+
+func TestWipe_SkipsUninstalledAndNeverConnected(t *testing.T) {
+	a := newAppsFixture(t)
+	notes := a.deletingNotes(t)
+	a.approve(t, notes)
+	a.connect(t, notes, notesOrigin)
+	a.uninstall(t, notes)
+	a.f.serve(calendarOrigin, deletingCalendar(), appLogo)
+	a.installCalendar(t, a.user)
+
+	other := a
+	other.user = newUser(t, a.db, fixture.User{})
+	other.approve(t, notes)
+	other.connect(t, notes, notesOrigin)
+
+	if err := a.wipeApps(t, nil); err != nil {
+		t.Fatal(err)
+	}
+	rows := deletionRows(t, a)
+	if len(rows) != 1 || rows[0].reason != model.AppDataDeletionUninstalled {
+		t.Fatalf("want only the uninstall's request: %+v", rows)
+	}
+	if rows := deletionRows(t, other); len(rows) != 0 {
+		t.Fatalf("another user's install was asked: %+v", rows)
+	}
+}
+
+// goneClientRepo answers a client deleted between the install listing and its
+// read, as an operator's app:delete committing meanwhile does.
+type goneClientRepo struct {
+	Repository
+	gone vo.Id
+}
+
+func (r goneClientRepo) GetClient(ctx context.Context, id vo.Id) (*model.OAuthClient, error) {
+	if id.Equal(r.gone) {
+		return nil, errs.NewNotFound("Client not found")
+	}
+	return r.Repository.GetClient(ctx, id)
+}
+
+func TestWipe_SkipsAnAppDeletedMeanwhile(t *testing.T) {
+	a := newAppsFixture(t)
+	notes := a.deletingNotes(t)
+	a.approve(t, notes)
+	a.connect(t, notes, notesOrigin)
+	a.f.serve(calendarOrigin, deletingCalendar(), appLogo)
+	calendar := a.installCalendar(t, a.user)
+	a.connect(t, calendar, calendarOrigin)
+	a.s.repo = goneClientRepo{Repository: a.s.repo, gone: notes}
+
+	if err := a.wipeApps(t, nil); err != nil {
+		t.Fatal(err)
+	}
+	rows := deletionRows(t, a)
+	if len(rows) != 1 || rows[0].clientID != calendar.String() {
+		t.Fatalf("%+v", rows)
+	}
+}
+
+func TestWipe_RollbackLeavesNoRow(t *testing.T) {
+	a := newAppsFixture(t)
+	notes := a.deletingNotes(t)
+	a.approve(t, notes)
+	a.connect(t, notes, notesOrigin)
+
+	failed := errors.New("a later wipe step failed")
+	if err := a.wipeApps(t, failed); !errors.Is(err, failed) {
+		t.Fatalf("err = %v", err)
+	}
+	if rows := deletionRows(t, a); len(rows) != 0 {
+		t.Fatalf("%+v", rows)
 	}
 }

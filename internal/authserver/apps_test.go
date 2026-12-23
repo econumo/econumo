@@ -158,6 +158,38 @@ func TestListAndGetApps(t *testing.T) {
 	}
 }
 
+// app:list and app:show count the same connections, an assistant's under both
+// itself and the app it is for.
+func TestListApps_CountsAssistantsUnderTheApp(t *testing.T) {
+	f := newMCPFixture(t)
+	l := f.link(t)
+	apps, err := f.s.ListApps(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string][]vo.Id{f.app.String(): sortedIds(l.own, l.forApp), f.assistant: sortedIds(l.forApp, l.forEconumo)}
+	ids := func(a model.OAuthApp) []vo.Id {
+		var out []vo.Id
+		for _, g := range a.Grants {
+			out = append(out, g.ID)
+		}
+		return sortedIds(out...)
+	}
+	if len(apps) != len(want) {
+		t.Fatalf("%d apps", len(apps))
+	}
+	for _, listed := range apps {
+		shown, err := f.s.GetApp(ctx, listed.Client.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w := want[listed.Client.ID.String()]
+		if !slices.EqualFunc(ids(listed), w, vo.Id.Equal) || !slices.EqualFunc(ids(shown), w, vo.Id.Equal) {
+			t.Errorf("%s: listed %v, shown %v, want %v", listed.Client.Name, ids(listed), ids(shown), w)
+		}
+	}
+}
+
 // insertGrant adds a redirect-flow mcp grant.
 func insertGrant(t *testing.T, s *Service, user, client vo.Id, now time.Time, revokedAt *time.Time) vo.Id {
 	t.Helper()

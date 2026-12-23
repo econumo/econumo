@@ -32,26 +32,35 @@ VALUES ($1, $2, $3, $4, $5)
 ON CONFLICT (published_at, currency_id, base_currency_id)
 DO UPDATE SET rate = excluded.rate;
 
--- name: GetLatestRateDate :one
--- Newest stored rate date, for the in-process rate updater's freshness check.
--- ORDER BY ... LIMIT 1 (not MAX) so the result types as the published_at column
--- (time.Time) instead of an aggregate interface{}. sql.ErrNoRows = no rates yet.
-SELECT published_at FROM currencies_rates ORDER BY published_at DESC LIMIT 1;
+-- name: GetInstanceSetting :one
+-- One instance-wide setting by key. sql.ErrNoRows = never written.
+SELECT value FROM instance_settings WHERE key = $1;
+
+-- name: UpsertInstanceSetting :exec
+INSERT INTO instance_settings (key, value, updated_at) VALUES ($1, $2, $3) ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at;
 
 -- name: GetLatestRateBase :one
 -- Base currency of the newest stored rate, for the boot-time drift WARN when
 -- ECONUMO_CURRENCY_BASE no longer matches what the rates were written against.
 SELECT base_currency_id FROM currencies_rates ORDER BY published_at DESC LIMIT 1;
 
+-- name: HasRateOnBaseSince :one
+-- Whether a rate against the configured base is dated on or after the last
+-- fetch's day: the rate updater trusts its fresh mark only then, so a base
+-- change fetches at once whatever other base's rows share the date.
+SELECT EXISTS (SELECT 1 FROM currencies_rates WHERE base_currency_id = sqlc.arg(base_currency_id) AND published_at >= sqlc.arg(since)) AS found;
+
 -- name: ListUsedGlobalCurrencyCodes :many
 -- Global currencies something converts from or to: an account (deleted ones
--- too, their history still counts), a budget, a budget element, or a user's
--- display currency. The rate-gap check looks at these only.
+-- too, their history still counts), a budget, a budget element, a debt (paid-off
+-- ones too, their payments still convert), or a user's display currency. The
+-- rate-gap check looks at these only.
 SELECT c.code FROM currencies c
 WHERE c.user_id IS NULL AND (
     EXISTS (SELECT 1 FROM accounts a WHERE a.currency_id = c.id)
     OR EXISTS (SELECT 1 FROM budgets b WHERE b.currency_id = c.id)
     OR EXISTS (SELECT 1 FROM budgets_elements e WHERE e.currency_id = c.id)
+    OR EXISTS (SELECT 1 FROM debts d WHERE d.currency_id = c.id)
     OR EXISTS (SELECT 1 FROM users_options o WHERE o.name = 'currency' AND o.value = c.id::text)
 )
 ORDER BY c.code;

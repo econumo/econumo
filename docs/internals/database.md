@@ -39,3 +39,7 @@ Engines, queries (sqlc), migrations and the storage invariants. Related specs:
   `internal/infra/idempotency`, purged after 90 days.
 - **Currency deletion is always soft** (`currencies.is_deleted`): accounts and transactions
   cascade from the row.
+- **`instance_settings`**: instance-wide key/value state, no foreign keys. Today it holds only
+  `rates.last_fetch_at`, the last download for today that stored a rate: rates carry the
+  provider's publication date (none on weekends, per currency with Frankfurter), so the
+  updater cannot judge freshness from `currencies_rates` itself.

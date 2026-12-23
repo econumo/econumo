@@ -20,6 +20,11 @@ type Querier interface {
 	ClaimNotificationDelivery(ctx context.Context, arg ClaimNotificationDeliveryParams) (int64, error)
 	// Conditional, so of two processes polling in the same cycle exactly one fetches.
 	ClaimOAuthAppCheck(ctx context.Context, arg ClaimOAuthAppCheckParams) (int64, error)
+	// The token hash is the lease: every later write is conditioned on it, so a
+	// worker whose lease expired cannot touch the attempt that replaced it.
+	// Fewest attempts first: an app that keeps failing cannot hold back the
+	// first attempt of anyone else's request.
+	ClaimOAuthAppDataDeletion(ctx context.Context, arg ClaimOAuthAppDataDeletionParams) (OauthAppDataDeletion, error)
 	ClaimOAuthClient(ctx context.Context, arg ClaimOAuthClientParams) (int64, error)
 	ClearExpiredNotificationFacts(ctx context.Context, arg ClearExpiredNotificationFactsParams) error
 	ClearIdentityRefreshToken(ctx context.Context, id string) error
@@ -42,6 +47,7 @@ type Querier interface {
 	ClearOAuthAppPreinstall(ctx context.Context, clientID string) (int64, error)
 	ClearOAuthClientAppOrigin(ctx context.Context, id string) (int64, error)
 	ClearUserOptionIfValue(ctx context.Context, arg ClearUserOptionIfValueParams) (int64, error)
+	ConfirmOAuthAppDataDeletion(ctx context.Context, arg ConfirmOAuthAppDataDeletionParams) (OauthAppDataDeletion, error)
 	// The first confirmation stands: a repeated confirm never extends the window.
 	ConfirmUserDeletionRequest(ctx context.Context, arg ConfirmUserDeletionRequestParams) (int64, error)
 	ConsumeNotificationToken(ctx context.Context, arg ConsumeNotificationTokenParams) (ConsumeNotificationTokenRow, error)
@@ -181,6 +187,8 @@ type Querier interface {
 	// idempotent and never duplicates a pair.
 	DeleteRecurringLabels(ctx context.Context, recurringTransactionID string) error
 	DeleteRecurringTransaction(ctx context.Context, id string) error
+	DeleteResourceOAuthCodes(ctx context.Context, resourceClientID *string) (int64, error)
+	DeleteResourceUserOAuthCodes(ctx context.Context, arg DeleteResourceUserOAuthCodesParams) (int64, error)
 	DeleteStaleNotificationCandidates(ctx context.Context, firstSeenAt time.Time) error
 	// Transactions referencing this tag have tag_id set to NULL via the ON DELETE
 	// SET NULL FK, matching the PHP delete behaviour.
@@ -221,9 +229,11 @@ type Querier interface {
 	// A write that takes the row lock held until COMMIT: a takeover cannot slip in
 	// between the check and the caller's writes.
 	FenceNotificationLease(ctx context.Context, arg FenceNotificationLeaseParams) (int64, error)
+	FindOAuthAppsByOrigin(ctx context.Context, arg FindOAuthAppsByOriginParams) ([]FindOAuthAppsByOriginRow, error)
 	FindUserOAuthAppByOrigin(ctx context.Context, arg FindUserOAuthAppByOriginParams) (FindUserOAuthAppByOriginRow, error)
 	// Fenced by claim_id: a delivery re-claimed after an expiry is not touched.
 	FinishNotificationDelivery(ctx context.Context, arg FinishNotificationDeliveryParams) (int64, error)
+	FinishOAuthAppDataDeletion(ctx context.Context, arg FinishOAuthAppDataDeletionParams) (int64, error)
 	// Soft-deleted accounts count too: they would cascade away with the currency.
 	// No row means nobody else uses the currency.
 	FirstForeignOwnerOfCurrency(ctx context.Context, arg FirstForeignOwnerOfCurrencyParams) (string, error)
@@ -327,6 +337,8 @@ type Querier interface {
 	GetCurrencyIDByCode(ctx context.Context, code string) (string, error)
 	// Deleted rows are excluded: an owner may hold a live and a deleted currency with
 	// the same code, and LIMIT 1 would otherwise pick between them arbitrarily.
+	// A global row wins over the user's own custom with its code: such a pair
+	// exists only for customs made before the global list held that code.
 	GetCurrencyIDByCodeForUser(ctx context.Context, arg GetCurrencyIDByCodeForUserParams) (string, error)
 	// Rates published within [from, to] (inclusive days) plus, per (currency,
 	// base) pair, the newest rate published before from. published_at is stored
@@ -375,6 +387,8 @@ type Querier interface {
 	// folds case; external_transaction_id stays exact.
 	GetImportTransactionLinkByExternalKey(ctx context.Context, arg GetImportTransactionLinkByExternalKeyParams) (ImportTransactionLink, error)
 	GetImportTransactionLinkByID(ctx context.Context, id string) (ImportTransactionLink, error)
+	// One instance-wide setting by key. sql.ErrNoRows = never written.
+	GetInstanceSetting(ctx context.Context, key string) (string, error)
 	// Write-side queries for the label module. The read-side query lives in
 	// label_read.sql to keep the CQRS boundary visible (matching tags.sql vs
 	// tag_read.sql). Unlike tags, a label's icon IS persisted from the start.
@@ -396,10 +410,6 @@ type Querier interface {
 	// Base currency of the newest stored rate, for the boot-time drift WARN when
 	// ECONUMO_CURRENCY_BASE no longer matches what the rates were written against.
 	GetLatestRateBase(ctx context.Context) (string, error)
-	// Newest stored rate date, for the in-process rate updater's freshness check.
-	// ORDER BY ... LIMIT 1 (not MAX) so the result types as the published_at column
-	// (time.Time) instead of an aggregate interface{}. sql.ErrNoRows = no rates yet.
-	GetLatestRateDate(ctx context.Context) (time.Time, error)
 	// Per currency with stored rates: its latest rate before a date, else its first.
 	// Fills a period's gaps, since rate histories start and stop at different dates.
 	GetNearestCurrencyRates(ctx context.Context, arg GetNearestCurrencyRatesParams) ([]GetNearestCurrencyRatesRow, error)
@@ -499,7 +509,13 @@ type Querier interface {
 	// collapses them against the clock before putting them on the wire).
 	GetUserView(ctx context.Context, id string) (GetUserViewRow, error)
 	GetVisibleOAuthApp(ctx context.Context, arg GetVisibleOAuthAppParams) (GetVisibleOAuthAppRow, error)
+	GiveUpOAuthAppDataDeletion(ctx context.Context, arg GiveUpOAuthAppDataDeletionParams) (int64, error)
 	GlobalCurrencyCodeExists(ctx context.Context, code string) (int64, error)
+	HasOpenOAuthAppDataDeletion(ctx context.Context, arg HasOpenOAuthAppDataDeletionParams) (int64, error)
+	// Whether a rate against the configured base is dated on or after the last
+	// fetch's day: the rate updater trusts its fresh mark only then, so a base
+	// change fetches at once whatever other base's rows share the date.
+	HasRateOnBaseSince(ctx context.Context, arg HasRateOnBaseSinceParams) (int64, error)
 	// The transaction feature's write rule: an owned live account, or an accepted
 	// admin or user grant on one.
 	HasWritableAccount(ctx context.Context, userID string) (int64, error)
@@ -578,6 +594,7 @@ type Querier interface {
 	// Same generation fence as InsertAccessTokenIfGeneration, for tokens minted
 	// by the MCP OAuth server; grant_id lets a grant revoke drop them all.
 	InsertOAuthAccessTokenIfGeneration(ctx context.Context, arg InsertOAuthAccessTokenIfGenerationParams) (int64, error)
+	InsertOAuthAppDataDeletion(ctx context.Context, arg InsertOAuthAppDataDeletionParams) error
 	// OAuth authorization server (MCP clients): clients, codes, grants.
 	InsertOAuthClient(ctx context.Context, arg InsertOAuthClientParams) error
 	InsertOAuthCode(ctx context.Context, arg InsertOAuthCodeParams) error
@@ -841,8 +858,9 @@ type Querier interface {
 	ListTransactionsByAccount(ctx context.Context, accountID string) ([]Transaction, error)
 	ListUnrevokedOAuthGrants(ctx context.Context, userID string) ([]ListUnrevokedOAuthGrantsRow, error)
 	// Global currencies something converts from or to: an account (deleted ones
-	// too, their history still counts), a budget, a budget element, or a user's
-	// display currency. The rate-gap check looks at these only.
+	// too, their history still counts), a budget, a budget element, a debt (paid-off
+	// ones too, their payments still convert), or a user's display currency. The
+	// rate-gap check looks at these only.
 	ListUsedGlobalCurrencyCodes(ctx context.Context) ([]string, error)
 	ListUserAuditByEmailHash(ctx context.Context, emailHash *string) ([]UsersAudit, error)
 	// created_at has one-second precision, so a page can end inside a second: the
@@ -859,6 +877,7 @@ type Querier interface {
 	ListUserIDsMissingOption(ctx context.Context, name string) ([]string, error)
 	ListUserIDsWithOpenDailyReminders(ctx context.Context) ([]string, error)
 	ListUserIDsWithOpenNotifications(ctx context.Context) ([]string, error)
+	ListUserOAuthAppInstalls(ctx context.Context, userID string) ([]OauthAppInstall, error)
 	ListUsersWithoutOAuthAppInstall(ctx context.Context, clientID string) ([]string, error)
 	ListVisibleOAuthAppRefs(ctx context.Context, ownerUserID *string) ([]ListVisibleOAuthAppRefsRow, error)
 	ListVisibleOAuthApps(ctx context.Context, arg ListVisibleOAuthAppsParams) ([]ListVisibleOAuthAppsRow, error)
@@ -906,6 +925,8 @@ type Querier interface {
 	PurgeExcessUnusedOAuthClients(ctx context.Context, limit int64) (int64, error)
 	PurgeExpiredOAuthCodes(ctx context.Context, arg PurgeExpiredOAuthCodesParams) (int64, error)
 	PurgeIdempotencyKeys(ctx context.Context, createdAt time.Time) error
+	// Also a row whose last attempt crashed: exhausted, its lease expired.
+	PurgeOAuthAppDataDeletions(ctx context.Context, arg PurgeOAuthAppDataDeletionsParams) (int64, error)
 	PurgeUnusedOAuthClients(ctx context.Context, createdAt time.Time) (int64, error)
 	PutNotificationCursor(ctx context.Context, arg PutNotificationCursorParams) error
 	// What a deleted user leaves in other people's accounts (SQLite). See
@@ -970,15 +991,18 @@ type Querier interface {
 	RequireClientOAuthAppConsent(ctx context.Context, arg RequireClientOAuthAppConsentParams) (int64, error)
 	RequireClientUserOAuthAppConsent(ctx context.Context, arg RequireClientUserOAuthAppConsentParams) (int64, error)
 	RequireUserOAuthAppConsent(ctx context.Context, arg RequireUserOAuthAppConsentParams) (int64, error)
+	RescheduleOAuthAppDataDeletion(ctx context.Context, arg RescheduleOAuthAppDataDeletionParams) (int64, error)
 	ResolveDailyReminder(ctx context.Context, arg ResolveDailyReminderParams) (int64, error)
 	RevokeAccessToken(ctx context.Context, arg RevokeAccessTokenParams) error
 	RevokeAccessTokensByGrant(ctx context.Context, arg RevokeAccessTokensByGrantParams) error
 	RevokeClientOAuthGrants(ctx context.Context, arg RevokeClientOAuthGrantsParams) ([]string, error)
 	RevokeOAuthGrant(ctx context.Context, arg RevokeOAuthGrantParams) (int64, error)
 	// Re-authorizing a client replaces the user's earlier connection to it: every
-	// other unrevoked grant for the same (user, client) goes, returning the ids so
-	// their access tokens can be revoked too.
+	// other unrevoked grant for the same (user, client, resource) goes, returning
+	// the ids so their access tokens can be revoked too. An assistant may use one
+	// registration for Econumo and for apps, so other resources stay.
 	RevokeOtherOAuthGrants(ctx context.Context, arg RevokeOtherOAuthGrantsParams) ([]string, error)
+	RevokeResourceOAuthGrants(ctx context.Context, arg RevokeResourceOAuthGrantsParams) ([]string, error)
 	// Set-based, so a revoke sweep is one statement and cannot race a concurrent
 	// touch row by row. The excepted id is the presenting token (or an id that
 	// matches nothing when everything must go).
@@ -997,6 +1021,7 @@ type Querier interface {
 	// Changes what an approval grants without a new approval. A since is given
 	// only when notifications are added: every switch goes on, Send bounded by it.
 	SetOAuthAppGrantedPermissions(ctx context.Context, arg SetOAuthAppGrantedPermissionsParams) (int64, error)
+	SetOAuthAppInstallConnectedOrigin(ctx context.Context, arg SetOAuthAppInstallConnectedOriginParams) error
 	SetOAuthAppInstallUninstalled(ctx context.Context, arg SetOAuthAppInstallUninstalledParams) error
 	SetOAuthAppLauncherText(ctx context.Context, arg SetOAuthAppLauncherTextParams) (int64, error)
 	// notify_send_since moves only when Send goes from off to on.
@@ -1026,6 +1051,9 @@ type Querier interface {
 	// be able to write a stale NULL back.
 	TouchAccessToken(ctx context.Context, arg TouchAccessTokenParams) (int64, error)
 	TouchImportSource(ctx context.Context, arg TouchImportSourceParams) error
+	// Never moves expires_at: only a refresh prolongs a grant. No row means a
+	// revocation came first.
+	TouchOAuthGrant(ctx context.Context, arg TouchOAuthGrantParams) (int64, error)
 	TouchOpenImportSuggestion(ctx context.Context, arg TouchOpenImportSuggestionParams) (int64, error)
 	// Blind and monotonic: the stamp only moves forward, and at most once a day.
 	TouchUserLastActive(ctx context.Context, arg TouchUserLastActiveParams) error
@@ -1103,6 +1131,7 @@ type Querier interface {
 	UpsertFolder(ctx context.Context, arg UpsertFolderParams) error
 	UpsertImportCredentialKey(ctx context.Context, arg UpsertImportCredentialKeyParams) error
 	UpsertImportPendingTransaction(ctx context.Context, arg UpsertImportPendingTransactionParams) error
+	UpsertInstanceSetting(ctx context.Context, arg UpsertInstanceSettingParams) error
 	UpsertLabel(ctx context.Context, arg UpsertLabelParams) error
 	UpsertOAuthApp(ctx context.Context, arg UpsertOAuthAppParams) error
 	UpsertOAuthAppKeepLogo(ctx context.Context, arg UpsertOAuthAppKeepLogoParams) error

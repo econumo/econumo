@@ -98,6 +98,7 @@ export const METRICS = {
   APP_REORDER: 'appAppReorder',
   APP_ACTIVITY_VIEW: 'appAppActivityView',
   APP_SETTINGS_VIEW: 'appAppSettingsView',
+  APP_MCP_URL_COPY: 'appMcpUrlCopy',
   APP_NOTIFICATION_SEND_CHANGE: 'appAppNotificationSendChanged',
   APP_NOTIFICATION_DOT_CHANGE: 'appAppNotificationDotChanged',
   APP_NOTIFICATION_STATUS_CHANGE: 'appAppNotificationStatusChanged',

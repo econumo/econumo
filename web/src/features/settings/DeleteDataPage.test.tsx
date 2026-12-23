@@ -299,6 +299,32 @@ describe('the request phase', () => {
   })
 })
 
+describe('the apps line', () => {
+  const line = 'Apps you connected are asked to delete the data they keep about you.'
+
+  it('is shown where apps are available', () => {
+    window.econumoConfig = { APPS: true, MCP_URL: window.location.origin + '/mcp' }
+    server.use(...coreHandlers())
+    renderPage()
+    const box = screen.getByRole('heading', { name: 'What will be deleted' }).parentElement!
+    expect(within(box).getByText(line)).toBeInTheDocument()
+  })
+
+  it('is absent with apps off', () => {
+    window.econumoConfig = { APPS: false, MCP_URL: window.location.origin + '/mcp' }
+    server.use(...coreHandlers())
+    renderPage()
+    expect(screen.queryByText(line)).not.toBeInTheDocument()
+  })
+
+  it('is absent without the OAuth server', () => {
+    window.econumoConfig = { APPS: true }
+    server.use(...coreHandlers())
+    renderPage()
+    expect(screen.queryByText(line)).not.toBeInTheDocument()
+  })
+})
+
 describe('the sharing note', () => {
   const note = /keep seeing the accounts and budgets you shared until your data is deleted/
   const linkName = 'Open Shared access'

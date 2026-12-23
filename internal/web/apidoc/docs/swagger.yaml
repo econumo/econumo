@@ -392,6 +392,10 @@ definitions:
         description: 'ApprovedByOperator: the approval is the operator''s (app:install),
           not the user''s.'
         type: boolean
+      deletesData:
+        description: 'DeletesData: uninstalling asks the app to delete the user''s
+          data.'
+        type: boolean
       description:
         type: string
       granted:
@@ -415,6 +419,10 @@ definitions:
       launcherText:
         type: string
       logo:
+        type: string
+      mcpUrl:
+        description: MCPURL is the address of the app's own MCP server; "" when it
+          has none users can connect to.
         type: string
       name:
         type: string
@@ -610,6 +618,11 @@ definitions:
     type: object
   model.AuthorizationRequest:
     properties:
+      appApproval:
+        description: |-
+          AppApproval is the approval the consent page was shown for the app the
+          resource names, sent back by approve-authorization.
+        type: string
       clientId:
         type: string
       codeChallenge:
@@ -629,6 +642,30 @@ definitions:
     type: object
   model.AuthorizationRequestResult:
     properties:
+      appApproval:
+        type: string
+      appHost:
+        description: |-
+          AppHost is where an app the user installed by address comes from; "" for
+          an official app.
+        type: string
+      appId:
+        type: string
+      appName:
+        description: The app the assistant asks to use; "" and empty for Econumo itself.
+        type: string
+      appPermissions:
+        description: |-
+          AppPermissions is what the user granted the app, AppApproval that approval;
+          both are empty while AppReady is false.
+        items:
+          type: string
+        type: array
+      appReady:
+        description: |-
+          AppReady is false when the user must open the app in Econumo before an
+          assistant can be connected to it.
+        type: boolean
       clientName:
         type: string
       errorRedirectUrl:
@@ -641,7 +678,7 @@ definitions:
       redirectHost:
         type: string
       scope:
-        description: '"mcp" | "read"'
+        description: '"mcp" | "read" | "app_mcp"'
         type: string
     type: object
   model.AverageCurrencyRateResult:
@@ -1141,6 +1178,10 @@ definitions:
         type: string
       createdAt:
         type: string
+      deletesData:
+        description: 'DeletesData: uninstalling asks the app to delete the user''s
+          data.'
+        type: boolean
       id:
         type: string
       isEmbeddable:
@@ -1152,6 +1193,12 @@ definitions:
       lastUsedAt:
         type: string
       redirectHost:
+        type: string
+      resourceName:
+        description: |-
+          ResourceName is the app an assistant is connected to, "" for Econumo
+          itself. Such a connection is never IsEmbeddable, even when the assistant
+          has become an app: revoking it ends that connection only.
         type: string
     type: object
   model.ConnectionInviteResult:
@@ -4987,6 +5034,11 @@ definitions:
   model.UpdateCurrencyRequest:
     properties:
       currency:
+        type: string
+      currencyId:
+        description: |-
+          CurrencyID picks one currency when the user holds two with the same code (a custom and a
+          global); it wins over Currency, which alone resolves to the user's own one first.
         type: string
     type: object
   model.UpdateCurrencyResult:

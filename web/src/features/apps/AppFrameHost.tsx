@@ -305,6 +305,8 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
   const [hidden, setHidden] = useState(false)
   // The key of the frame whose controller said it may be shown.
   const [revealedKey, setRevealedKey] = useState<number | null>(null)
+  // Keyed by the frame it ended: a later attempt that ends otherwise must not keep this text.
+  const [deletionPending, setDeletionPending] = useState<number | null>(null)
 
   // Buttons and Reset app follow the browser, as a user's own retry should.
   const retryable = mode === 'online' && browserOnline
@@ -920,6 +922,9 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
         latest.current.onRefusal(refusal as PageRefusal)
         return
       }
+      if (refusal === 'data_deletion_pending') {
+        setDeletionPending(latest.current.attempts.frame?.key ?? null)
+      }
       latest.current.attempts.show('refused')
     },
     onTimeout: () => {
@@ -982,6 +987,13 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
           <Button variant="outline" disabled={!retryable} onClick={attempts.retry}>{t('apps.frame.retry')}</Button>
           <Button variant="outline" disabled={!retryable} onClick={() => attempts.openFrame(true)}>{t('apps.frame.openAnyway')}</Button>
         </div>
+      </Notice>
+    )
+  }
+  if (state === 'refused' && frame !== null && deletionPending === frame.key) {
+    return (
+      <Notice className={className} text={t('errors.authserver.app_data_deletion_pending')}>
+        <Button variant="outline" disabled={!retryable} onClick={attempts.retry}>{t('apps.frame.retry')}</Button>
       </Notice>
     )
   }

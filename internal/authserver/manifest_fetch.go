@@ -105,9 +105,9 @@ func (f *httpManifestFetcher) FetchManifest(ctx context.Context, origin string, 
 	return app, nil
 }
 
-// resetClient is c, guard and timeout included, that never follows a
-// redirect: one could lead into the scope of the worker the page must remove.
-func resetClient(c *http.Client) *http.Client {
+// noRedirects is c, guard and timeout included, that never follows a
+// redirect.
+func noRedirects(c *http.Client) *http.Client {
 	r := *c
 	r.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	return &r
@@ -116,7 +116,8 @@ func resetClient(c *http.Client) *http.Client {
 // checkResetPage reports whether origin serves the reset page, or that it gave
 // no answer to judge by (unknown): no response, or a status a retry may change.
 func checkResetPage(ctx context.Context, c *http.Client, origin string) (ok, unknown bool) {
-	body, contentType, err := safefetch.Get(ctx, resetClient(c), origin+model.AppResetPath, "text/html", model.AppResetMaxBytes)
+	// A redirect could lead into the scope of the worker the page must remove.
+	body, contentType, err := safefetch.Get(ctx, noRedirects(c), origin+model.AppResetPath, "text/html", model.AppResetMaxBytes)
 	var status *safefetch.StatusError
 	switch {
 	case errors.As(err, &status):

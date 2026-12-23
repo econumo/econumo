@@ -385,6 +385,25 @@ To restore a backup, quit the app, then copy the backup over `econumo.sqlite`.
 The window's web data (session token, cached transactions) is in WebKit's default data store
 for the app, not in this folder.
 
+## Exchange rates and the network
+
+A local database starts with the world's currencies (the same global list and ids as the hosted
+app): a new user is offered every one in onboarding; a user who existed before the list came
+finds the added ones switched off in Settings › Currencies. Rates come from
+[Frankfurter](https://frankfurter.dev) (rates published by central banks), base USD, once a
+day: the app checks hourly and downloads when the last download is a day old or more (at once on
+a new database), so a failed attempt (offline) is retried the next hour. Nothing is set up for
+it and there is no switch in the app. The request carries only the base code, no data of the
+user. A currency Frankfurter does not price converts 1:1.
+
+Besides the services a feature names when used (SimpleFIN, analytics, the feedback form), the
+local app contacts these hosts on its own:
+
+| Host | Why |
+| --- | --- |
+| `api.frankfurter.dev` | The daily exchange rates. |
+| `econumo.com` | The release feed, direct builds only (`ECONUMO_CHECK_UPDATES=false` turns it off). |
+
 ## Updating
 
 - **Direct builds (dmg, installer).** There is no auto-update. When a newer release is
@@ -686,8 +705,11 @@ reach from Terminal; on Windows paste the path into Explorer's address bar.
 Releases do not attach the desktop downloads yet: Publish Release does not start the desktop
 workflows. The machinery is ready for when they should. Run `desktop-mac.yml` or
 `desktop-windows.yml` from `main` with `release_tag` set to a published release; the run
-checks that the tag's commit is on `main` or a protected `release/*` branch, builds the direct
-download of that commit and attaches it:
+checks that the tag's commit is on `main`, or on a `release/*` branch whose rules block deletion
+and force-pushes, builds the direct download of that commit and attaches it. The branch part
+needs a repository ruleset on `refs/heads/release/*` with the `deletion` and `non_fast_forward`
+rules; without it, a hotfix tag that is not on `main` is refused. The Store builds of a
+published release make the same check. The assets:
 
 - `Econumo-<tag>.dmg`: signed with the Developer ID, notarized and stapled, analytics on.
 - `Econumo-Setup-<tag>.exe`: attached only after the installer smoke passes. It is unsigned
@@ -737,8 +759,8 @@ kept in `docs/stores/`.
    still be deleted), and what the other user of a shared budget keeps.
 7. Privacy label: at least a user id and product interaction, used for analytics and linked
    to the user. Check first what else the build sends: the feedback form (its text and an
-   optional email). Link the privacy policy in the
-   listing.
+   optional email) and the daily exchange-rate request (the base code only). Link the
+   privacy policy in the listing.
 8. Review notes (adapt):
 
    > Econumo is a personal budgeting app. On first launch the user chooses where to use it:
@@ -759,7 +781,20 @@ kept in `docs/stores/`.
    > whose access has ended. The window shows only "Your account is read-only — you can view
    > and export your data, but not add or change it". Settings, Profile, Delete my data deletes
    > the account.
+   >
+   > ENTITLEMENT com.apple.security.network.server
+   > Econumo's interface is served by a local web server that runs inside the app process. On
+   > launch it binds a listening socket on 127.0.0.1 (loopback only, a random port) and the
+   > app's own WKWebView window loads every screen from it. The bundled command-line tool and
+   > the stdio relay for local AI assistants also connect to it. It never listens on any other
+   > interface and accepts no connections from other computers. Without this entitlement the
+   > sandbox blocks the listening socket and the window stays empty. The app also uses
+   > com.apple.security.network.client for that loopback connection and to fetch currency
+   > exchange rates.
 
+   Keep the ENTITLEMENT paragraph: Apple's automated check rejected 1.9.1 for
+   `network.server` "without matching functionality" until the notes named the entitlement
+   and a reply to App Review repeated it.
 9. Submit for review in App Store Connect.
 
 ### Microsoft Store

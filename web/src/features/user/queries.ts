@@ -200,7 +200,7 @@ export function useResendEmailChangeCode() {
 export function useUpdateCurrency() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ currency }: { currency: string }) => userApi.updateCurrency(currency),
+    mutationFn: ({ currency, currencyId }: { currency: string; currencyId: string }) => userApi.updateCurrency(currency, currencyId),
     onSuccess: (user) => {
       writeUser(queryClient, user, 'mutation')
       trackEvent(METRICS.USER_UPDATE_CURRENCY)

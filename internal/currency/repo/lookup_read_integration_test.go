@@ -86,6 +86,13 @@ func TestLookup_GetIDByCodeForUser(t *testing.T) {
 	if got, err = lk.GetIDByCodeForUser(ctx, uid, "USD"); err != nil || got != seededUSD {
 		t.Fatalf("global: got %q err %v", got, err)
 	}
+	// A custom made before the global list held its code never overrides
+	// the global one.
+	globalEUR := f.Currency(fixture.Currency{ID: "e1000000-0000-7000-8000-000000000001", Code: "EUR", Symbol: "E"})
+	f.Currency(fixture.Currency{ID: "e2000000-0000-7000-8000-000000000002", Code: "EUR", Symbol: "E", UserID: uid, Rate: "0.90"})
+	if got, err = lk.GetIDByCodeForUser(ctx, uid, "EUR"); err != nil || got != globalEUR {
+		t.Fatalf("global over own custom: got %q err %v, want %q", got, err, globalEUR)
+	}
 	// Foreign custom does NOT resolve.
 	other := f.User(fixture.User{ID: "b1000000-0000-7000-8000-000000000002", Name: "B"})
 	if _, err = lk.GetIDByCodeForUser(ctx, other, "PTS"); err == nil {

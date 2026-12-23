@@ -133,15 +133,15 @@ func redirectRead(r AppRoute) AppRoute {
 // access, like revoking a token. authserver/decline-authorization joins as
 // well: declining writes nothing, and a restricted user must be able to send
 // the app back with a refusal. authserver/approve-authorization joins so a
-// restricted owner can still approve a read-only app; the service
-// itself refuses every non-read approval for a restricted caller with the
-// same 402. apps/approve-app, uninstall-app and set-app-order join
-// too: approving an app, removing an app's access and ordering the launcher
-// add no data. apps/issue-app-code joins so a restricted user can still
-// open an approved app: the token it leads to carries the approved access,
-// and an app token's writes still get the 402. apps/set-app-launcher
-// joins too: the app's text under its own icon adds no data.
-// apps/set-app-notifications joins as the user's control over the app
+// restricted owner can still approve scope read, and scope app_mcp, which
+// writes nothing in Econumo; the service itself refuses scope mcp for a
+// restricted caller with the same 402. apps/approve-app, uninstall-app and
+// set-app-order join too: approving an app, removing an app's access and
+// ordering the launcher add no data. apps/issue-app-code joins so a restricted
+// user can still open an approved app: the token it leads to carries the
+// approved access, and an app token's writes still get the 402.
+// apps/set-app-launcher joins too: the app's text under its own icon adds no
+// data. apps/set-app-notifications joins as the user's control over the app
 // notifications a readonly user keeps receiving, and apps/set-app-permissions
 // as the same control over what an approved app may do.
 // connection/delete-connection joins too: removing a connection only takes

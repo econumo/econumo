@@ -24,9 +24,9 @@ type GrantLimiter interface {
 // GrantCeilingScope is the ceiling's limiter scope, keyed by grant id.
 const GrantCeilingScope = "app-grant"
 
-// oauthScopeGate stops admitting already-issued OAuth tokens (mcp, read and
-// app) once the OAuth server is turned off, fills in the client and app origin
-// of a grant's token, admits an app token only under its grant's current
+// oauthScopeGate stops admitting already-issued OAuth tokens (mcp, read, app
+// and app_mcp) once the OAuth server is turned off, fills in the client and app
+// origin of a grant's token, admits an app token only under its grant's current
 // approval with that approval's permissions, and offers the grant's request
 // ceiling. It wraps the authenticator because the app routes live behind each
 // feature's own middleware.Auth.
@@ -60,8 +60,11 @@ func (g *oauthScopeGate) Authenticate(ctx context.Context, token string) (model.
 	if err != nil {
 		return p, err
 	}
-	if (p.Scope == model.TokenScopeMCP || p.Scope == model.TokenScopeRead || p.Scope == model.TokenScopeApp) && !g.enabled {
-		return model.Principal{}, errs.NewUnauthorized("Invalid access token")
+	switch p.Scope {
+	case model.TokenScopeMCP, model.TokenScopeRead, model.TokenScopeApp, model.TokenScopeAppMCP:
+		if !g.enabled {
+			return model.Principal{}, errs.NewUnauthorized("Invalid access token")
+		}
 	}
 	isApp := p.Scope == model.TokenScopeApp
 	// Refused before the grantless return: an app token without its grant

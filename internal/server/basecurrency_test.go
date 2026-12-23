@@ -41,7 +41,7 @@ func TestBuild_UnknownBaseCurrency_Fails(t *testing.T) {
 	if err == nil {
 		t.Fatal("Build with an unknown base code must fail")
 	}
-	want := `ECONUMO_CURRENCY_BASE="XXX" does not match any global currency; add it first with currency:add`
+	want := `base currency "XXX" (the ECONUMO_CURRENCY_DSN base or ECONUMO_CURRENCY_BASE) does not match any global currency; add it first with currency:add`
 	if err.Error() != want {
 		t.Fatalf("err = %q, want %q", err.Error(), want)
 	}

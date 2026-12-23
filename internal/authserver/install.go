@@ -132,6 +132,8 @@ func (s *Service) appView(c model.OAuthClient, logo *model.AppLogo, in *model.OA
 		Granted: []string{}, IsGlobal: c.IsGlobal, IsInstalled: installed(&c, in),
 		IsApproved:           in.Covers(perms),
 		Offline:              m.Offline,
+		DeletesData:          m.DataDeletion != "",
+		MCPURL:               s.appResource(&c),
 		NotificationSettings: model.AppNotificationSettings{Send: true, Dot: true, Status: true},
 		NotForServer:         s.excluded(&c),
 	}
@@ -549,27 +551,40 @@ func (s *Service) UninstallApp(ctx context.Context, userID, tokenID vo.Id, req m
 			return model.AppRemovalResult{}, err
 		}
 		global := c.IsGlobal
+		// Read under the locks before the approval is dropped: the request
+		// is decided on the row as the user left it.
+		var cur *model.OAuthClient
+		var in *model.OAuthAppInstall
+		queued := false
 		inv := invalidation{actor: &userID, before: func(ctx context.Context) error {
 			if err := s.requireLiveSession(ctx, userID, tokenID); err != nil {
 				return err
 			}
-			cur, err := s.ownApp(ctx, userID, id)
+			var err error
+			cur, err = s.ownApp(ctx, userID, id)
 			if err != nil {
 				return err
 			}
 			if cur.IsGlobal != global {
 				return errSkipInvalidation
 			}
-			in, err := s.repo.GetInstall(ctx, userID, id)
-			if err != nil && !isNotFound(err) {
+			in, err = s.repo.GetInstall(ctx, userID, id)
+			if isNotFound(err) {
+				in, err = nil, nil
+			}
+			if err != nil {
 				return err
 			}
 			approval = ""
-			if err == nil && in.ApprovalID != nil {
+			if in != nil && in.ApprovalID != nil {
 				approval = in.ApprovalID.String()
 			}
 			return nil
 		}}
+		queue := func(ctx context.Context) error {
+			queued = s.dataDeletionDue(cur, in)
+			return s.queueDataDeletion(ctx, userID, cur, in, model.AppDataDeletionUninstalled)
+		}
 		if global {
 			inv.scope = &userID
 			inv.after = func(ctx context.Context) error {
@@ -580,10 +595,16 @@ func (s *Service) UninstallApp(ctx context.Context, userID, tokenID vo.Id, req m
 				} else if err != nil {
 					return err
 				}
+				if err := queue(ctx); err != nil {
+					return err
+				}
 				return s.repo.SetInstallUninstalled(ctx, userID, id, s.clock.Now().UTC())
 			}
 		} else {
 			inv.after = func(ctx context.Context) error {
+				if err := queue(ctx); err != nil {
+					return err
+				}
 				if _, err := s.repo.DeleteClient(ctx, id); err != nil {
 					return err
 				}
@@ -600,6 +621,9 @@ func (s *Service) UninstallApp(ctx context.Context, userID, tokenID vo.Id, req m
 		}
 		if err != nil {
 			return model.AppRemovalResult{}, err
+		}
+		if queued {
+			s.WakeDataDeletions()
 		}
 		return model.AppRemovalResult{AppID: id.String(), Approval: approval}, nil
 	}
@@ -703,10 +727,11 @@ func (s *Service) approveApp(ctx context.Context, userID, tokenID vo.Id, req mod
 	return s.viewApp(ctx, userID, id)
 }
 
-// revokeUserAppGrants revokes the user's app grants of the client before a new
-// approval replaces the one they are bound to: they could no longer act, but
-// would stay listed in Connected apps and counted against the user's grant cap
-// until idle. Redirect-flow grants are not bound to an approval and stay.
+// revokeUserAppGrants revokes the user's app grants of the client, and their
+// assistants' grants and codes for it, before a new approval replaces the one
+// they are bound to: they could no longer act, but would stay listed in
+// Connected apps and counted against the user's grant cap until idle.
+// Redirect-flow grants are not bound to an approval and stay.
 func (s *Service) revokeUserAppGrants(ctx context.Context, userID, clientID vo.Id) error {
 	grants, err := s.repo.ListUnrevokedGrants(ctx, userID)
 	if err != nil {
@@ -714,11 +739,14 @@ func (s *Service) revokeUserAppGrants(ctx context.Context, userID, clientID vo.I
 	}
 	var app []model.OAuthGrant
 	for _, g := range grants {
-		if g.Grant.ClientID.Equal(clientID) && g.Grant.Scope == model.TokenScopeApp {
+		if (g.Grant.ClientID.Equal(clientID) && g.Grant.Scope == model.TokenScopeApp) || g.Grant.IsFor(clientID) {
 			app = append(app, g.Grant)
 		}
 	}
-	_, err = s.revokeGrants(ctx, clientID, &userID, app, s.clock.Now())
+	if _, err := s.repo.DeleteResourceCodes(ctx, clientID, &userID); err != nil {
+		return err
+	}
+	_, err = s.revokeGrants(ctx, app, s.clock.Now())
 	return err
 }
 

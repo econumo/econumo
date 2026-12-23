@@ -36,6 +36,8 @@ var handledLooseIDs = map[string]string{
 	"oauth_app_installs.approval_id":                   "a fresh marker per approval, not a row id; the install cascades with its user and its app",
 	"oauth_authorization_codes.approval_id":            "names the install's approval marker, not a row id; the code cascades with its user and its app",
 	"oauth_grants.approval_id":                         "names the install's approval marker, not a row id; the grant cascades with its user and its app",
+	"oauth_authorization_codes.resource_approval_id":   "names the approval marker of the app the code is for, not a row id; the code cascades with its user and with that app",
+	"oauth_grants.resource_approval_id":                "names the approval marker of the app the grant is for, not a row id; the grant cascades with its user and with that app",
 	"import_account_links.external_account_id":         "provider id, not an Econumo id",
 	"import_transaction_links.external_transaction_id": "provider id, not an Econumo id",
 	"import_transaction_links.external_account_id":     "provider id, not an Econumo id",
@@ -51,6 +53,8 @@ var handledLooseIDs = map[string]string{
 	"audit_events.client_id":                           "names an app or a personal token (source), kept as its viewer's history (app_name keeps it readable once the app is gone); the row belongs to its user and cascades with them",
 	"audit_events.grant_id":                            "names a grant (or repeats the personal token id), kept as history like client_id; the row belongs to its user and cascades with them",
 	"audit_events.resource_id":                         "an entity the app touched in the viewer's account; shown as a link only while the viewer can still open it, so a wiped account is plain text",
+	"oauth_app_data_deletions.user_id":                 "must outlive the wipe: the app is asked to delete the user's data after it",
+	"oauth_app_data_deletions.client_id":               "must outlive the deletion of a user app's client, which its uninstall deletes",
 }
 
 // looseUserColumns name a user without a foreign key; the wipe clears them by

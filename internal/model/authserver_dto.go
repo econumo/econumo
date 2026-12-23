@@ -38,6 +38,9 @@ type AuthorizationRequest struct {
 	Resource            string `json:"resource"`
 	Scope               string `json:"scope"`
 	State               string `json:"state"`
+	// AppApproval is the approval the consent page was shown for the app the
+	// resource names, sent back by approve-authorization.
+	AppApproval string `json:"appApproval"`
 }
 
 // Validate is a no-op: protocol validation lives in the service, where a bad
@@ -49,8 +52,21 @@ type AuthorizationRequestResult struct {
 	RedirectHost     string `json:"redirectHost"`
 	IsLoopback       bool   `json:"isLoopback"`
 	IsGlobal         bool   `json:"isGlobal"`
-	Scope            string `json:"scope"`            // "mcp" | "read"
+	Scope            string `json:"scope"`            // "mcp" | "read" | "app_mcp"
 	ErrorRedirectURL string `json:"errorRedirectUrl"` // non-empty: navigate there instead of showing consent
+	// The app the assistant asks to use; "" and empty for Econumo itself.
+	AppName string `json:"appName"`
+	AppID   string `json:"appId"`
+	// AppHost is where an app the user installed by address comes from; "" for
+	// an official app.
+	AppHost string `json:"appHost"`
+	// AppPermissions is what the user granted the app, AppApproval that approval;
+	// both are empty while AppReady is false.
+	AppPermissions []string `json:"appPermissions"`
+	AppApproval    string   `json:"appApproval"`
+	// AppReady is false when the user must open the app in Econumo before an
+	// assistant can be connected to it.
+	AppReady bool `json:"appReady"`
 }
 
 type AuthorizationDecisionResult struct {
@@ -69,6 +85,19 @@ type TokenResponse struct {
 	Scope        string `json:"scope"`
 }
 
+// Introspection is the RFC 7662 answer about one token: everything but Active
+// is set only when it is true.
+type Introspection struct {
+	Active    bool   `json:"active"`
+	Scope     string `json:"scope,omitempty"`
+	TokenType string `json:"token_type,omitempty"`
+	ClientID  string `json:"client_id,omitempty"`
+	Subject   string `json:"sub,omitempty"`
+	Audience  string `json:"aud,omitempty"`
+	Issuer    string `json:"iss,omitempty"`
+	ExpiresAt int64  `json:"exp,omitempty"` // Unix seconds
+}
+
 type ConnectedAppResult struct {
 	ID           string `json:"id"`
 	ClientName   string `json:"clientName"`
@@ -79,6 +108,12 @@ type ConnectedAppResult struct {
 	LastUsedAt   string `json:"lastUsedAt"`
 	ClientID     string `json:"clientId"`
 	IsEmbeddable bool   `json:"isEmbeddable"`
+	// DeletesData: uninstalling asks the app to delete the user's data.
+	DeletesData bool `json:"deletesData"`
+	// ResourceName is the app an assistant is connected to, "" for Econumo
+	// itself. Such a connection is never IsEmbeddable, even when the assistant
+	// has become an app: revoking it ends that connection only.
+	ResourceName string `json:"resourceName"`
 }
 
 type RevokeConnectedAppRequest struct {

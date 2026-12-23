@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/econumo/econumo/internal/config"
 	"github.com/econumo/econumo/internal/infra/storage/backend"
 	"github.com/econumo/econumo/internal/version"
 )
@@ -389,4 +390,24 @@ func TestDesktopConfig_StoreChannelTurnsUpdateChecksOff(t *testing.T) {
 			t.Fatalf("CheckUpdates=%v DesktopChannel=%q", cfg.CheckUpdates, cfg.DesktopChannel)
 		}
 	})
+}
+
+// A terminal's rate DSN or base must not reach a desktop command: rates the
+// command writes have to match the app's base.
+func TestPrepareEnv_DropsCurrencyDSNAndBase(t *testing.T) {
+	restoreEnv(t)
+	t.Setenv("ECONUMO_CURRENCY_DSN", "ecb://")
+	t.Setenv("ECONUMO_CURRENCY_BASE", "EUR")
+	t.Setenv("OPEN_EXCHANGE_RATES_TOKEN", "")
+	prepareEnv(t.TempDir(), "0")
+	if _, ok := os.LookupEnv("ECONUMO_CURRENCY_DSN"); ok {
+		t.Fatal("ECONUMO_CURRENCY_DSN survived prepareEnv")
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.CurrencyProvider != config.CurrencyProviderFrankfurter || cfg.CurrencyBase != "USD" {
+		t.Fatalf("provider %q base %q, want frankfurter USD", cfg.CurrencyProvider, cfg.CurrencyBase)
+	}
 }

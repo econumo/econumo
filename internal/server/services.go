@@ -103,7 +103,7 @@ import (
 )
 
 // Built is the wired service graph: the two HTTP edges, the background workers
-// (rate updater, notification worker, apps' manifest refresher, expired authorization code purge, audit event writer and purge) and the fully wired user service, which
+// (rate updater, notification worker, apps' manifest refresher, app data deletion dispatcher, expired authorization code purge, audit event writer and purge) and the fully wired user service, which
 // the CLI needs for a wipe. Wiper is the
 // one installed on Users; it and the other services are exposed for tests
 // that drive or wrap them.
@@ -113,6 +113,7 @@ type Built struct {
 	Rates         *appcurrency.RateUpdater
 	Notifications *appnotification.Worker
 	Apps          *appauthserver.ManifestRefresher
+	DataDeletions *appauthserver.DataDeletionDispatcher
 	CodePurge     *appauthserver.CodePurger
 	Audit         *appaudit.Recorder
 	AuditPurge    *appaudit.Purger
@@ -155,7 +156,7 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 	// runtime as lookup errors.
 	baseID, err := currencyLookup.GetIDByCode(context.Background(), cfg.CurrencyBase)
 	if err != nil {
-		return nil, fmt.Errorf("ECONUMO_CURRENCY_BASE=%q does not match any global currency; add it first with currency:add", cfg.CurrencyBase)
+		return nil, fmt.Errorf("base currency %q (the ECONUMO_CURRENCY_DSN base or ECONUMO_CURRENCY_BASE) does not match any global currency; add it first with currency:add", cfg.CurrencyBase)
 	}
 	base := model.BaseCurrency{ID: baseID, Code: cfg.CurrencyBase}
 
@@ -393,9 +394,8 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 		NewCurrencyProfileCurrency(userRepo), base)
 	currencyHandlers := handlercurrency.NewHandlers(currencyReadSvc, currencyManageSvc)
 
-	// In-process exchange-rate updater. Enabled only when a cadence is set AND an
-	// OER token is present; serve starts its poller (Build's third return),
-	// BuildAPI and tests discard it (a disabled updater never polls).
+	// In-process exchange-rate updater, enabled whenever a cadence is set; serve
+	// starts its poller (Build's third return), BuildAPI and tests discard it.
 	currencyWriteRepo := currencyrepo.NewWriteRepo(cfg.DatabaseDriver, txm)
 	// An admin MAY change the base; old rate rows stay untouched and inert
 	// (they carry their own base_currency_id). This WARN is the only
@@ -405,13 +405,12 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 			"configured_base", base.Code, "stored_base_currency_id", latestBase)
 	}
 	currencyWriteSvc := appcurrency.NewWriteService(currencyWriteRepo, txm, clk)
-	rateLoader := currencyrepo.NewLoader(cfg.OpenExchangeRatesToken, clk.Now)
-	rateUpdaterEnabled := cfg.CurrencyUpdateIntervalDays > 0 && cfg.OpenExchangeRatesToken != ""
-	if cfg.CurrencyUpdateIntervalDays > 0 && cfg.OpenExchangeRatesToken == "" {
-		slog.Warn("ECONUMO_CURRENCY_UPDATE_INTERVAL is set but OPEN_EXCHANGE_RATES_TOKEN is empty; in-process rate updates are disabled")
+	rateLoader, err := RateLoader(cfg, clk.Now)
+	if err != nil {
+		return nil, err
 	}
 	rateUpdater := appcurrency.NewRateUpdater(
-		rateUpdaterEnabled, cfg.CurrencyUpdateIntervalDays, cfg.CurrencyBase,
+		cfg.CurrencyUpdateIntervalDays > 0, cfg.CurrencyUpdateIntervalDays, base,
 		rateLoader, currencyWriteSvc, clk,
 	)
 
@@ -846,6 +845,12 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 		authSrv.SetAppOriginsChanged(originCache.Invalidate)
 		appOrigins = originCache
 	}
+	// Its own limiter: these calls come from app servers, and must not spend
+	// or be starved by the budget of people signing in from the same address.
+	// Keyed by address, it counts refused calls only.
+	appServerLimiter := ratelimit.New(ratelimit.Config{
+		Limits: map[string]int{oauthhttp.RateScopeAppDataDeletion: 60, oauthhttp.RateScopeIntrospect: 60}, Window: time.Minute,
+	}, clk)
 	api := router.New(router.Deps{
 		Cfg:                cfg,
 		MCPURL:             mcpURL,
@@ -854,7 +859,7 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 		RegisterAPI:        registerAPI,
 		SupportedLanguages: i18n.Supported,
 		MCP:                mcpHandler,
-		OAuthServer:        oauthhttp.Handler(authSrv),
+		OAuthServer:        oauthhttp.Handler(authSrv, appServerLimiter),
 		SPA:                spaFS,
 		SPAVersion:         version.Version,
 		SPAVersionLabel:    cfg.Version,
@@ -865,14 +870,15 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 		Activity:           auditRecorder,
 	})
 	return &Built{API: api, Admin: adminHandler, Rates: rateUpdater, Notifications: notificationWorker,
-		Apps: appauthserver.NewManifestRefresher(authSrv), CodePurge: appauthserver.NewCodePurger(authRepo, clk),
-		Audit: auditRecorder, AuditPurge: appaudit.NewPurger(auditRepo, clk), Users: userSvc, Wiper: wiper,
+		Apps: appauthserver.NewManifestRefresher(authSrv), DataDeletions: appauthserver.NewDataDeletionDispatcher(authSrv, nil, nil),
+		CodePurge: appauthserver.NewCodePurger(authRepo, clk),
+		Audit:     auditRecorder, AuditPurge: appaudit.NewPurger(auditRepo, clk), Users: userSvc, Wiper: wiper,
 		Budgets: budgetSvc, Transactions: transactionSvc, Debts: debtSvc, Imports: importsSvc}, nil
 }
 
 // Workers returns the background workers serve starts.
 func (b *Built) Workers() Workers {
-	return Workers{Rates: b.Rates, Notifications: b.Notifications, Apps: b.Apps, CodePurge: b.CodePurge, Audit: b.Audit, AuditPurge: b.AuditPurge}
+	return Workers{Rates: b.Rates, Notifications: b.Notifications, Apps: b.Apps, DataDeletions: b.DataDeletions, CodePurge: b.CodePurge, Audit: b.Audit, AuditPurge: b.AuditPurge}
 }
 
 // DeletionConfig is the user deletion settings from cfg; the CLI shares it.

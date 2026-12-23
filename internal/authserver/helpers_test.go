@@ -91,6 +91,12 @@ func (f *fakeCreds) IssueOAuthAccessToken(_ context.Context, _, _ vo.Id, _ strin
 	f.scopes[tok] = scope
 	return tok, true, nil
 }
+func (f *fakeCreds) LookupOAuthToken(context.Context, string) (model.OAuthTokenInfo, bool, error) {
+	return model.OAuthTokenInfo{}, false, nil
+}
+func (f *fakeCreds) TouchOAuthToken(context.Context, model.OAuthTokenInfo) (bool, error) {
+	return true, nil
+}
 func (f *fakeCreds) RevokeOAuthGrantTokens(_ context.Context, id vo.Id) error {
 	f.revoked = append(f.revoked, id)
 	return nil

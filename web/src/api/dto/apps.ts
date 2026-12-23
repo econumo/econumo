@@ -45,6 +45,11 @@ export interface AppDto {
   hasNotifications: boolean
   // The manifest says the app keeps its code in the browser and serves the reset page.
   offline: boolean
+  // Uninstalling asks the app's server to delete the data it keeps about the user.
+  deletesData: boolean
+  // The address of the app's own MCP server, "" when it has none; absent in a list saved
+  // by an earlier build.
+  mcpUrl?: string
   // The id of the stored approval this access was issued under; "" while there is none
   // (an operator's approval before its first code).
   approval: string

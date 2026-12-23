@@ -82,6 +82,17 @@ const (
 	AppAIToken      = "eco_oat_owner-app-ai-token-000000000000000000000000"
 	AppAITokenID    = "e5000000-0000-0000-0000-000000000003"
 
+	// The operator's Checklists app with an MCP server, approved by the owner,
+	// who opened it, and by the readonly user, who did not.
+	AppChecklistsClientID           = "e1000000-0000-0000-0000-000000000008"
+	AppChecklistsOrigin             = "https://checklists.example.test"
+	AppChecklistsApprovalID         = "e3000000-0000-0000-0000-000000000007"
+	AppChecklistsReadonlyApprovalID = "e3000000-0000-0000-0000-000000000008"
+	// Installed by the owner from its address, under the official app's name.
+	AppOwnChecklistsClientID   = "e1000000-0000-0000-0000-000000000009"
+	AppOwnChecklistsOrigin     = "https://lists.example.test"
+	AppOwnChecklistsApprovalID = "e3000000-0000-0000-0000-000000000009"
+
 	// A redirect-flow read grant of the owner on the embeddable Notes client
 	// (no approval) and its access token.
 	AppRedirectReadGrantID = "e2000000-0000-0000-0000-000000000006"
@@ -303,6 +314,49 @@ func SeedAppUsersToken(t *testing.T, h *Harness) {
 	f.AccessToken(fixture.AccessToken{ID: AppUsersTokenID, UserID: OwnerID, Kind: model.TokenKindOAuth,
 		TokenHash: appuser.HashAccessToken(AppUsersToken), Name: "Lists", Scope: string(model.TokenScopeApp),
 		ExpiresAt: &exp, GrantID: AppUsersGrantID})
+}
+
+// SeedChecklistsApp adds the operator's confidential Checklists app.
+func SeedChecklistsApp(t *testing.T, h *Harness) {
+	t.Helper()
+	ctx := context.Background()
+	repo := authserverrepo.NewRepo(h.db.Engine, h.db.TX)
+	id, secret := vo.MustParseId(AppChecklistsClientID), "seeded-secret-hash"
+	if err := repo.InsertClient(ctx, &model.OAuthClient{ID: id, Name: "Checklists", RedirectURIs: []string{AppChecklistsOrigin},
+		SecretHash: &secret, CreatedAt: ClockTime, IsGlobal: true}); err != nil {
+		t.Fatal(err)
+	}
+	checked := ClockTime
+	app := model.OAuthClientApp{Origin: AppChecklistsOrigin, FetchedAt: ClockTime, CheckedAt: &checked,
+		Manifest: model.AppManifest{Version: 1, Name: "Checklists", Permissions: []string{"read"}, Page: "/", MCP: "/mcp"}}
+	if _, err := repo.SetClientApp(ctx, id, app, nil, false); err != nil {
+		t.Fatal(err)
+	}
+	f := fixture.New(t, h.db)
+	f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: OwnerID, ClientID: AppChecklistsClientID, Origin: AppChecklistsOrigin,
+		ApprovalID: AppChecklistsApprovalID, ConnectedOrigin: AppChecklistsOrigin})
+	f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: ReadonlyID, ClientID: AppChecklistsClientID, Origin: AppChecklistsOrigin,
+		ApprovalID: AppChecklistsReadonlyApprovalID})
+}
+
+// SeedOwnChecklistsApp adds an app the owner installed by address and opened,
+// without a secret.
+func SeedOwnChecklistsApp(t *testing.T, h *Harness) {
+	t.Helper()
+	ctx := context.Background()
+	repo := authserverrepo.NewRepo(h.db.Engine, h.db.TX)
+	id, owner, checked := vo.MustParseId(AppOwnChecklistsClientID), vo.MustParseId(OwnerID), ClockTime
+	if err := repo.InsertClient(ctx, &model.OAuthClient{ID: id, Name: "Checklists", RedirectURIs: []string{AppOwnChecklistsOrigin},
+		CreatedAt: ClockTime, LastUsedAt: &checked, OwnerUserID: &owner}); err != nil {
+		t.Fatal(err)
+	}
+	app := model.OAuthClientApp{Origin: AppOwnChecklistsOrigin, FetchedAt: ClockTime, CheckedAt: &checked,
+		Manifest: model.AppManifest{Version: 1, Name: "Checklists", Permissions: []string{"read"}, Page: "/", MCP: "/mcp"}}
+	if _, err := repo.SetClientApp(ctx, id, app, nil, false); err != nil {
+		t.Fatal(err)
+	}
+	fixture.New(t, h.db).OAuthAppInstall(fixture.OAuthAppInstall{UserID: OwnerID, ClientID: AppOwnChecklistsClientID, Origin: AppOwnChecklistsOrigin,
+		ApprovalID: AppOwnChecklistsApprovalID, ConnectedOrigin: AppOwnChecklistsOrigin})
 }
 
 // SeedAppRedirectReadToken is SeedAppTokens plus AppRedirectReadToken: a

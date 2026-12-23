@@ -106,8 +106,8 @@ type transactionImportFolderRepo interface {
 }
 
 // transactionImportCurrencyByCode resolves the base-currency id from its code
-// (for new accounts), preferring the importing user's own custom currency
-// over the global one.
+// (for new accounts): the global currency, else the importing user's own
+// custom one.
 type transactionImportCurrencyByCode interface {
 	GetIDByCodeForUser(ctx context.Context, userID, code string) (string, error)
 }

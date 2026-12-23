@@ -6,7 +6,7 @@ package apiparity
 // against the real production handler.
 //
 // Three fresh accounts join the budget as ordinary members: an everyday
-// account, a USD account and a second one in a custom currency (EUR-like,
+// account, a USD account and a second one in a custom currency (XEU, EUR-like,
 // rate 2 per base USD). update-budget then flags the latter two as savings in
 // this budget. The EUR one's element currency is changed to USD via
 // change-element-currency, forcing a real BulkConvert (not a same-currency
@@ -41,7 +41,7 @@ func init() {
 		var eurID, everydayID, savingsAID, savingsBID string
 		return []Call{
 			{Label: "create-eur-currency", Method: "POST", Path: "/api/v1/currency/create-currency", Auth: "owner",
-				Body:          map[string]any{"id": opCurrency, "code": "EUR", "name": "Euro", "symbol": "€", "fractionDigits": 2, "rate": "2"},
+				Body:          map[string]any{"id": opCurrency, "code": "XEU", "name": "Euro", "symbol": "€", "fractionDigits": 2, "rate": "2"},
 				CaptureIDInto: &eurID},
 			{Label: "create-everyday-account", Method: "POST", Path: "/api/v1/account/create-account", Auth: "owner",
 				Body:          map[string]any{"id": opEveryday, "name": "Checking", "icon": "wallet", "currencyId": USD, "folderId": OwnerFolder},

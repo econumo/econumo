@@ -124,7 +124,9 @@ jobs:
           fi
 
           # Sets commit to the tag's commit once the tag names a published
-          # release and sits on origin/main or a protected origin/release/*.
+          # release and sits on origin/main, or on an origin/release/* whose rules
+          # block deletion and force-pushes. Not the branch's .protected flag: any
+          # ruleset sets it, even one that only requests a review.
           resolve_release() {
             local tag="$1" state branch eligible=""
             state="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq '"\(.draft) \(.prerelease)"')" ||
@@ -137,13 +139,14 @@ jobs:
             fi
             for branch in $(git for-each-ref --format='%(refname:strip=3)' --contains "$commit" 'refs/remotes/origin/release/'); do
               [[ "$branch" =~ ^release/[A-Za-z0-9._-]+$ ]] || continue
-              if [ "$(gh api "repos/$GITHUB_REPOSITORY/branches/$branch" --jq .protected)" = true ]; then
+              if [ "$(gh api "repos/$GITHUB_REPOSITORY/rules/branches/$branch?per_page=100" \
+                --jq '[.[].type] | any(. == "deletion") and any(. == "non_fast_forward")')" = true ]; then
                 eligible="$branch"
                 break
               fi
             done
-            [ -n "$eligible" ] || fail "$tag ($commit) is on neither origin/main nor a protected origin/release/* branch"
-            echo "$tag ($commit) is on the protected $eligible"
+            [ -n "$eligible" ] || fail "$tag ($commit) is on neither origin/main nor an origin/release/* branch with the deletion and non_fast_forward rules"
+            echo "$tag ($commit) is on $eligible, which blocks deletion and force-pushes"
           }
 
           commit="$GITHUB_SHA"

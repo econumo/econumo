@@ -12,6 +12,8 @@ function grant(id: string, clientId: string, isEmbeddable: boolean, extra: Parti
     lastUsedAt: '2026-10-03 09:00:00',
     clientId,
     isEmbeddable,
+    deletesData: false,
+    resourceName: '',
     ...extra,
   }
 }

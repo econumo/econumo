@@ -19,6 +19,23 @@ icons:reassign --categories (<email>|--all) [--dry-run]   # AI re-picks category
 migration:*                 # idempotent boot steps, also runnable by hand
 ```
 
+Rates: `currency:update-rates [YYYY-MM-DD]` loads one date's rates from the configured provider
+(`ECONUMO_CURRENCY_DSN`, or `OPEN_EXCHANGE_RATES_TOKEN`, see `configuration.md`) against
+`ECONUMO_CURRENCY_BASE`; only a run for today's UTC date that stored a rate records
+`rates.last_fetch_at`, so the in-process updater skips that day, while a past date is history
+and leaves the schedule alone. A fetch for today (that run, and the in-process updater's) stores
+every row under today's date, whatever date the provider gave it, so a month starting on a
+weekend has a rate of its own; a past date and the backfill keep the provider's dates. `currency:show-rate-gaps [start] [end] [--daily]` lists the months
+(or days) a currency in use has no rate; `currency:backfill-rates <start> [end] [--daily]` loads
+those from the configured provider and never touches `rates.last_fetch_at`. A day without a fix
+of its own (with the ECB: weekends and TARGET holidays) keeps the latest earlier fix under that
+fix's own date, printed as `<date>  no fix of its own; kept <earlier date>'s rates` (or
+`stored N rate(s); kept <earlier date>'s rates for EUR, GBP` when only some codes lack one; codes
+kept from different days are grouped by day, `kept 2026-01-09's rates for EUR; kept 2026-01-08's
+rates for GBP`), so
+the `--daily` gap report keeps listing such days; the monthly report, which conversion uses, does
+not. In the desktop app a terminal run passes only `OPEN_EXCHANGE_RATES_TOKEN` through (no DSN).
+
 `app:install <id> [--notifications] [--ai]` installs and approves a global app once, for the
 active users who have no install row then; a user with a row (installed, uninstalled, owing an
 approval) keeps it, and users created later install the app themselves. It grants each

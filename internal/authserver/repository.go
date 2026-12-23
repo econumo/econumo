@@ -49,10 +49,21 @@ type Repository interface {
 	ListVisibleAppRefs(ctx context.Context, userID vo.Id) ([]model.OAuthClient, error)
 	// FindUserAppByOrigin prefers a global app over the user's own (errs.NotFound when absent).
 	FindUserAppByOrigin(ctx context.Context, userID vo.Id, origin string) (*model.OAuthClient, error)
+	// FindAppsByOrigin lists the apps at origin that are global or owned by
+	// userID: nothing keeps two of them from sharing one. It fails closed: one
+	// unreadable match fails the call (model.ErrStoredClientUnreadable), since
+	// leaving it out could make an address look like another app's.
+	FindAppsByOrigin(ctx context.Context, userID vo.Id, origin string) ([]model.OAuthClient, error)
 	// GetGrantApp judges the grant's liveness at now; errs.NotFound when the grant is gone.
 	GetGrantApp(ctx context.Context, grantID vo.Id, now time.Time) (model.GrantApp, error)
 
 	GetInstall(ctx context.Context, userID, clientID vo.Id) (*model.OAuthAppInstall, error) // errs.NotFound when absent
+	// ListUserInstalls lists every install row of the user, in client id order.
+	ListUserInstalls(ctx context.Context, userID vo.Id) ([]*model.OAuthAppInstall, error)
+	// ListUserInstallOrigins lists the user's install rows with only the
+	// client, state and connected origin read: a row whose permissions no
+	// longer decode still lists.
+	ListUserInstallOrigins(ctx context.Context, userID vo.Id) ([]*model.OAuthAppInstall, error)
 	// UpsertApprovedInstall keeps the launcher text and the notification
 	// switches only when the approval id is unchanged; a new approval turns both
 	// switches on and stores in.NotifySendSince.
@@ -89,14 +100,40 @@ type Repository interface {
 	SetGrantedPermissions(ctx context.Context, userID, clientID, approvalID vo.Id, granted model.PermissionSet, notifySince *time.Time, now time.Time) (int64, error)
 	// ListClientIDsByOwner lists the user apps the user owns, in id order.
 	ListClientIDsByOwner(ctx context.Context, userID vo.Id) ([]vo.Id, error)
+	// SetConnectedOrigin records the origin the app signed the user in at;
+	// nothing else writes or clears it.
+	SetConnectedOrigin(ctx context.Context, userID, clientID vo.Id, origin string) error
+
+	InsertDataDeletion(ctx context.Context, d model.AppDataDeletion) error
+	// HasOpenDataDeletion reports whether a request for the user at origin is stored.
+	HasOpenDataDeletion(ctx context.Context, userID vo.Id, origin string) (bool, error)
+	// ClaimDataDeletion takes the due request with attempts left that has the
+	// fewest attempts, then the earliest due: a new token hash, unconfirmed,
+	// one more attempt, leased until leaseUntil (errs.NotFound when none).
+	// Every later write is conditioned on the hash.
+	ClaimDataDeletion(ctx context.Context, now, leaseUntil time.Time, tokenHash string) (*model.AppDataDeletion, error)
+	// ConfirmDataDeletion confirms the live attempt of tokenHash for clientID
+	// while its lease runs past now (errs.NotFound otherwise).
+	ConfirmDataDeletion(ctx context.Context, tokenHash string, clientID vo.Id, now time.Time) (*model.AppDataDeletion, error)
+	// FinishDataDeletion deletes a confirmed attempt; false for a stale hash or no confirmation.
+	FinishDataDeletion(ctx context.Context, id vo.Id, tokenHash string) (bool, error)
+	// RescheduleDataDeletion ends the attempt (no token, lease ended at now) for a next one at next.
+	RescheduleDataDeletion(ctx context.Context, id vo.Id, tokenHash string, next, now time.Time) (bool, error)
+	GiveUpDataDeletion(ctx context.Context, id vo.Id, tokenHash string) (bool, error)
+	// PurgeDataDeletions deletes requests created before olderThan, exhausted
+	// ones whose lease ended by now and, when issuer is set, other issuers'.
+	PurgeDataDeletions(ctx context.Context, now, olderThan time.Time, issuer string) (int64, error)
 
 	InsertCode(ctx context.Context, c *model.OAuthAuthorizationCode) error
 	ConsumeCode(ctx context.Context, codeHash string) (*model.OAuthAuthorizationCode, error) // DELETE ... RETURNING; errs.NotFound when absent
 	GetCode(ctx context.Context, codeHash string) (*model.OAuthAuthorizationCode, error)     // errs.NotFound when absent
 	// PurgeExpiredCodes deletes at most limit codes that expired before before.
 	PurgeExpiredCodes(ctx context.Context, before time.Time, limit int) (int64, error)
-	// DeleteClientCodes drops the client's outstanding codes, only userID's when it is set.
+	// DeleteClientCodes drops the outstanding codes issued to the client or, when
+	// it is an app, to assistants for it; only userID's when it is set.
 	DeleteClientCodes(ctx context.Context, clientID vo.Id, userID *vo.Id) (int64, error)
+	// DeleteResourceCodes drops only the assistants' codes for the app.
+	DeleteResourceCodes(ctx context.Context, resourceClientID vo.Id, userID *vo.Id) (int64, error)
 	DeleteUserCodes(ctx context.Context, userID vo.Id) (int64, error)
 
 	InsertGrant(ctx context.Context, g *model.OAuthGrant) error
@@ -107,17 +144,24 @@ type Repository interface {
 	GetGrantBySpentRefreshHash(ctx context.Context, hash string) (*model.OAuthGrant, error)
 	InsertSpentRefreshHash(ctx context.Context, grantID vo.Id, hash string, now time.Time) error
 	RotateGrant(ctx context.Context, id vo.Id, oldHash, newHash string, now, expiresAt time.Time) (int64, error)
+	// TouchGrant records a use without prolonging the grant; 0 rows once it is revoked.
+	TouchGrant(ctx context.Context, id vo.Id, now time.Time) (int64, error)
 	RevokeGrant(ctx context.Context, id vo.Id, now time.Time) (int64, error)
 	RevokeUserGrants(ctx context.Context, userID vo.Id, now time.Time) (int64, error)
-	// RevokeOtherGrants revokes the user's unrevoked grants for the client
-	// except keepID, returning the ids it revoked.
-	RevokeOtherGrants(ctx context.Context, userID, clientID, keepID vo.Id, now time.Time) ([]vo.Id, error)
+	// RevokeOtherGrants revokes the user's unrevoked grants of the client for
+	// the same resource except keepID, returning the ids it revoked.
+	RevokeOtherGrants(ctx context.Context, userID, clientID, keepID vo.Id, resource string, now time.Time) ([]vo.Id, error)
 	ListUnrevokedGrants(ctx context.Context, userID vo.Id) ([]model.ConnectedGrant, error)
 	// ListGrantedClientIDs is the clients of the user's unrevoked grants that expire after now.
 	ListGrantedClientIDs(ctx context.Context, userID vo.Id, now time.Time) ([]vo.Id, error)
+	// ListClientGrants lists the unrevoked grants of the client and, when it is
+	// an app, the assistants' grants for it.
 	ListClientGrants(ctx context.Context, clientID vo.Id) ([]model.OAuthGrant, error)
 	ListAllUnrevokedGrants(ctx context.Context) ([]model.OAuthGrant, error)
-	// RevokeClientGrants revokes every unrevoked grant of the client, returning the ids it revoked.
+	// RevokeClientGrants revokes every grant ListClientGrants lists, returning the ids it revoked.
 	RevokeClientGrants(ctx context.Context, clientID vo.Id, now time.Time) ([]vo.Id, error)
+	// RevokeResourceGrants revokes only the assistants' grants for the app,
+	// returning the ids it revoked.
+	RevokeResourceGrants(ctx context.Context, resourceClientID vo.Id, now time.Time) ([]vo.Id, error)
 	DeleteDeadGrants(ctx context.Context, cutoff time.Time) (int64, error)
 }

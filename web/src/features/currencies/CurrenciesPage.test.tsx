@@ -6,6 +6,7 @@ import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
 import { coreHandlers, fixtureDeRecipe, fixtureUser, fixtureUsd, fixtureEur, userWithRecipe } from '@/test/fixtures'
 import { queryKeys } from '@/app/queryKeys'
+import { formatDate, formatShortDay } from '@/lib/datetime'
 import { CurrenciesPage } from './CurrenciesPage'
 
 const fixturePts = { id: 'cur-pts', code: 'PTS', name: 'Points', symbol: 'pt', fractionDigits: 0, scope: 'own', isHidden: 0, isDeleted: 0 }
@@ -49,16 +50,17 @@ beforeEach(() => {
   mockViewport()
 })
 
-it('renders My currencies and Econumo currencies sections; own customs show name+code+rate label', async () => {
+it('renders My currencies and Econumo currencies sections; an own custom with a rate shows it by symbol in place of its code', async () => {
   renderPage()
   expect(await screen.findByText('My currencies')).toBeInTheDocument()
   // The user-vs-global note is always visible, like the recurring page's.
   expect(screen.getByText(/Econumo currencies are available to everyone on this server/)).toBeInTheDocument()
   expect(screen.getByText('Econumo currencies')).toBeInTheDocument()
   expect(await screen.findByText('Points')).toBeInTheDocument()
-  expect(screen.getByText('PTS · pt')).toBeInTheDocument()
-  // both sides are amounts: the code is each one's label, placed by the number format
-  expect(screen.getByText('USD 1 = PTS 3.5')).toBeInTheDocument()
+  // both sides are amounts: the symbol is each one's label, placed by the number format
+  expect(screen.getByText('$1 = pt 3.5')).toBeInTheDocument()
+  expect(screen.queryByText('PTS · pt')).toBeNull()
+  expect(screen.getByText('USD · base currency')).toBeInTheDocument()
 })
 
 it('writes the rate caption in the stored number format, the rate with its own digits', async () => {
@@ -68,7 +70,7 @@ it('writes the rate caption in the stored number format, the rate with its own d
     user: userWithRecipe(fixtureDeRecipe),
   }))
   renderPage()
-  expect(await screen.findByText('1 USD = 1.234,56789 PTS')).toBeInTheDocument()
+  expect(await screen.findByText('1 $ = 1.234,56789 pt')).toBeInTheDocument()
 })
 
 it('create flow: uppercased code posted with no id, list invalidated', async () => {
@@ -307,6 +309,67 @@ it('enabled globals sort above disabled ones, code order kept within each half; 
   ])
 })
 
+it('the base currency leads the globals section, ahead of enabled currencies earlier in code order', async () => {
+  const fixtureAud = { ...fixtureGbp, id: 'cur-aud', code: 'AUD', name: 'Australian Dollar', isHidden: 0 }
+  server.use(
+    ...coreHandlers({
+      currencies: [fixtureAud, fixtureEur, fixtureGbp, fixtureUsd],
+      rates: [
+        { currencyId: 'cur-eur', baseCurrencyId: 'cur-eur', rate: '1', updatedAt: '2026-07-01 00:00:00' },
+        { currencyId: 'cur-usd', baseCurrencyId: 'cur-eur', rate: '1.1', updatedAt: '2026-07-01 00:00:00' },
+      ],
+    }),
+  )
+  renderPage()
+  await screen.findByRole('switch', { name: 'enable Euro' })
+  const names = screen.getAllByRole('switch').map((sw) => sw.getAttribute('aria-label'))
+  expect(names).toEqual(['enable Euro', 'enable Australian Dollar', 'enable US Dollar', 'enable Pound'])
+})
+
+it('every global but the base shows its current rate; a currency without a rate shows none', async () => {
+  const fixtureJpy = { ...fixtureGbp, id: 'cur-jpy', code: 'JPY', symbol: '¥', name: 'Yen', isHidden: 1 }
+  const fixtureIdr = { ...fixtureGbp, id: 'cur-idr', code: 'IDR', symbol: 'Rp', name: 'Rupiah', isHidden: 1 }
+  server.use(
+    ...coreHandlers({
+      currencies: [fixtureUsd, fixtureEur, fixtureGbp, fixtureJpy, fixtureIdr],
+      rates: [
+        { currencyId: 'cur-usd', baseCurrencyId: 'cur-idr', rate: '0.00006130', updatedAt: '2026-07-01 00:00:00' },
+        { currencyId: 'cur-eur', baseCurrencyId: 'cur-idr', rate: '0.00005612', updatedAt: '2026-07-01 00:00:00' },
+        { currencyId: 'cur-jpy', baseCurrencyId: 'cur-idr', rate: '0.00942857', updatedAt: '2026-07-01 00:00:00' },
+        { currencyId: 'cur-idr', baseCurrencyId: 'cur-idr', rate: '1', updatedAt: '2026-07-01 00:00:00' },
+      ],
+    }),
+  )
+  renderPage()
+  // a rate below 1 keeps 4 significant digits, trailing zeros dropped
+  expect(await screen.findByText('Rp 1 = $0.0000613')).toBeInTheDocument()
+  expect(screen.getByText('Rp 1 = €0.00005612')).toBeInTheDocument()
+  expect(screen.getByText('Rp 1 = ¥0.009429')).toBeInTheDocument()
+  expect(screen.getByText('IDR · base currency')).toBeInTheDocument()
+  // no rate: the code line stays and no rate line is made up
+  expect(screen.getByText('GBP')).toBeInTheDocument()
+  expect(screen.queryByText(/= GBP/)).toBeNull()
+})
+
+it('a provider rate is rounded to 4 decimals with no zeros padded back', async () => {
+  server.use(
+    ...coreHandlers({
+      currencies: [fixtureUsd, fixtureEur, fixtureGbp, { ...fixtureGbp, id: 'cur-jpy', code: 'JPY', symbol: '¥', name: 'Yen' }],
+      rates: [
+        { currencyId: 'cur-usd', baseCurrencyId: 'cur-usd', rate: '1', updatedAt: '2026-07-01 00:00:00' },
+        { currencyId: 'cur-eur', baseCurrencyId: 'cur-usd', rate: '0.9', updatedAt: '2026-07-01 00:00:00' },
+        { currencyId: 'cur-gbp', baseCurrencyId: 'cur-usd', rate: '1234.56789012', updatedAt: '2026-07-01 00:00:00' },
+        { currencyId: 'cur-jpy', baseCurrencyId: 'cur-usd', rate: '0.04999999', updatedAt: '2026-07-01 00:00:00' },
+      ],
+    }),
+  )
+  renderPage()
+  expect(await screen.findByText('$1 = £1,234.5679')).toBeInTheDocument()
+  expect(screen.getByText('$1 = €0.9')).toBeInTheDocument()
+  // rounding leaves no padded zeros behind
+  expect(screen.getByText('$1 = ¥0.05')).toBeInTheDocument()
+})
+
 it('the rate is required: an empty rate blocks submit with a validation message', async () => {
   let called = false
   server.use(
@@ -444,4 +507,95 @@ it('offline: creating a currency is disabled', async () => {
   act(() => onlineManager.setOnline(false))
   onTestFinished(() => act(() => onlineManager.setOnline(true)))
   expect(screen.getAllByRole('button', { name: /Create/ })[0]).toBeDisabled()
+})
+
+describe('rates source line', () => {
+  it.each([
+    ['frankfurter', 'Frankfurter', 'https://frankfurter.dev'],
+    ['ecb', 'European Central Bank', 'https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html'],
+    ['openexchangerates', 'Open Exchange Rates', 'https://openexchangerates.org'],
+  ])('%s: names the source and links to it in a new tab', async (provider, name, href) => {
+    window.econumoConfig = { RATES_PROVIDER: provider }
+    renderPage()
+    const link = await screen.findByRole('link', { name })
+    expect(link).toHaveAttribute('href', href)
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link).toHaveAttribute('rel', expect.stringContaining('noopener'))
+    expect(link.closest('p')).toHaveTextContent(`Exchange rates: ${name}`)
+  })
+
+  it('adds the day the provider rates were last updated, whatever a custom currency or the base row is dated', async () => {
+    window.econumoConfig = { RATES_PROVIDER: 'frankfurter' }
+    server.use(...coreHandlers({
+      currencies: [fixtureUsd, fixtureEur, fixturePts, fixtureGbp],
+      rates: [
+        { ...defaultRates[0], updatedAt: '2026-07-09 00:00:00' },
+        { ...defaultRates[1], updatedAt: '2026-07-01 00:00:00' },
+        { ...defaultRates[2], updatedAt: '2026-07-09 10:00:00' },
+        { currencyId: 'cur-gbp', baseCurrencyId: 'cur-usd', rate: '0.8', updatedAt: '2026-07-03 00:00:00' },
+      ],
+    }))
+    renderPage()
+    expect(await screen.findByText(/Exchange rates:/)).toBeInTheDocument()
+    await waitFor(() =>
+      expect(screen.getByRole('link', { name: 'Frankfurter' }).closest('p')).toHaveTextContent(
+        /^Exchange rates: Frankfurter, last updated Jul 3, 2026$/,
+      ),
+    )
+  })
+
+  it('never names a day after today: the wire day is UTC', async () => {
+    window.econumoConfig = { RATES_PROVIDER: 'frankfurter' }
+    const tomorrow = new Date()
+    tomorrow.setDate(tomorrow.getDate() + 1)
+    server.use(...coreHandlers({
+      currencies: [fixtureUsd, fixtureEur],
+      rates: [{ ...defaultRates[1], updatedAt: `${formatDate(tomorrow)} 00:00:00` }],
+    }))
+    renderPage()
+    const today = formatShortDay(formatDate(new Date()), 'en')
+    expect(await screen.findByText(new RegExp(`last updated ${today}$`))).toBeInTheDocument()
+  })
+
+  it('names only the source while no provider rate is stored', async () => {
+    window.econumoConfig = { RATES_PROVIDER: 'frankfurter' }
+    server.use(...coreHandlers({ currencies: [fixtureUsd, fixturePts], rates: [defaultRates[0], defaultRates[2]] }))
+    renderPage()
+    expect(await screen.findByText('$1 = pt 3.5')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Frankfurter' }).closest('p')).toHaveTextContent(/^Exchange rates: Frankfurter$/)
+  })
+
+  it('renders nothing when the server downloads no rates', async () => {
+    window.econumoConfig = { RATES_PROVIDER: '' }
+    renderPage()
+    expect(await screen.findByText('My currencies')).toBeInTheDocument()
+    expect(screen.queryByText(/Exchange rates:/)).not.toBeInTheDocument()
+  })
+
+  it('renders nothing when the key is missing', async () => {
+    renderPage()
+    expect(await screen.findByText('My currencies')).toBeInTheDocument()
+    expect(screen.queryByText(/Exchange rates:/)).not.toBeInTheDocument()
+  })
+
+  it('compact: the line still shows', async () => {
+    mockViewport(true)
+    window.econumoConfig = { RATES_PROVIDER: 'ecb' }
+    renderPage()
+    expect(await screen.findByRole('link', { name: 'European Central Bank' })).toBeInTheDocument()
+  })
+
+  it('shows the source next to a server refusal', async () => {
+    window.econumoConfig = { RATES_PROVIDER: 'frankfurter' }
+    server.use(
+      http.post('*/api/v1/currency/hide-currency', () =>
+        HttpResponse.json({ success: false, message: 'Refused', code: 400, errors: {} }, { status: 400 }),
+      ),
+    )
+    renderPage()
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('switch', { name: 'enable Euro' }))
+    expect(await screen.findByText('Refused')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Frankfurter' })).toBeInTheDocument()
+  })
 })

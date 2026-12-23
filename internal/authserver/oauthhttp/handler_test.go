@@ -29,7 +29,13 @@ const (
 
 var ctx = context.Background()
 
-type fakeCreds struct{ issued int }
+type fakeCreds struct {
+	issued int
+	// live is what LookupOAuthToken knows, by raw token.
+	live      map[string]model.OAuthTokenInfo
+	lookupErr error
+	onLookup  func()
+}
 
 func (f *fakeCreds) LockForOAuth(context.Context, vo.Id) (int64, error)      { return 0, nil }
 func (f *fakeCreds) IsTokenLive(context.Context, vo.Id, vo.Id) (bool, error) { return true, nil }
@@ -42,6 +48,16 @@ func (f *fakeCreds) PurgeDeadOAuthTokens(context.Context, time.Time) (int64, err
 func (f *fakeCreds) IssueOAuthAccessToken(context.Context, vo.Id, vo.Id, string, model.TokenScope, int64, time.Duration) (string, bool, error) {
 	f.issued++
 	return fmt.Sprintf("eco_oat_%d", f.issued), true, nil
+}
+func (f *fakeCreds) LookupOAuthToken(_ context.Context, raw string) (model.OAuthTokenInfo, bool, error) {
+	if f.onLookup != nil {
+		f.onLookup()
+	}
+	info, ok := f.live[raw]
+	return info, ok, f.lookupErr
+}
+func (f *fakeCreds) TouchOAuthToken(context.Context, model.OAuthTokenInfo) (bool, error) {
+	return true, nil
 }
 func (f *fakeCreds) RevokeOAuthGrantTokens(context.Context, vo.Id) error { return nil }
 func (f *fakeCreds) OAuthTokenGrant(context.Context, vo.Id, vo.Id) (vo.Id, bool, error) {
@@ -88,13 +104,17 @@ func approveCode(t *testing.T, svc *authserver.Service, user vo.Id, clientID str
 func TestMetadata(t *testing.T) {
 	for _, appURL := range []string{testURL, testURL + "/"} {
 		svc := newSvc(t, appURL)
-		h := oauthhttp.Handler(svc)
+		h := oauthhttp.Handler(svc, nil)
 		rec := do(h, "GET", oauthhttp.AuthServerMetadataPath, "", nil)
 		var m map[string]any
 		_ = json.Unmarshal(rec.Body.Bytes(), &m)
 		if rec.Code != 200 || m["issuer"] != testURL || m["token_endpoint"] != testURL+"/oauth/token" ||
 			m["authorization_endpoint"] != testURL+"/oauth/authorize" || m["registration_endpoint"] != testURL+"/oauth/register" {
 			t.Fatalf("%d %v", rec.Code, m)
+		}
+		if m["introspection_endpoint"] != testURL+"/oauth/introspect" ||
+			fmt.Sprint(m["introspection_endpoint_auth_methods_supported"]) != "[none client_secret_post client_secret_basic]" {
+			t.Fatalf("introspection metadata: %v", m)
 		}
 		if got := fmt.Sprint(m["scopes_supported"]); got != "[mcp read]" {
 			t.Fatalf("authorization server scopes_supported = %s", got)
@@ -123,7 +143,7 @@ func TestMetadata(t *testing.T) {
 
 func TestRegisterEndpoint(t *testing.T) {
 	svc := newSvc(t, testURL)
-	h := oauthhttp.Handler(svc)
+	h := oauthhttp.Handler(svc, nil)
 	rec := do(h, "POST", oauthhttp.RegisterPath, "application/json", strings.NewReader(`{"client_name":"Claude","redirect_uris":["`+callback+`"],"token_endpoint_auth_method":"none"}`))
 	if rec.Code != 201 || rec.Header().Get("Cache-Control") != "no-store" || !strings.Contains(rec.Body.String(), `"client_id"`) {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
@@ -150,7 +170,7 @@ func TestTokenEndpoint_FormAndBasicAuth(t *testing.T) {
 	db := dbtest.New(t)
 	user := vo.MustParseId(fixture.New(t, db).User(fixture.User{}))
 	svc := newSvcOn(db, testURL)
-	h := oauthhttp.Handler(svc)
+	h := oauthhttp.Handler(svc, nil)
 	reg, err := svc.Register(ctx, model.ClientRegistrationRequest{RedirectURIs: []string{callback}, TokenEndpointAuthMethod: "client_secret_basic"})
 	if err != nil {
 		t.Fatal(err)
@@ -207,15 +227,52 @@ func TestTokenEndpoint_FormAndBasicAuth(t *testing.T) {
 	}
 }
 
+// RFC 8707 allows several resources, but a token here is for one: a request
+// naming more is refused before one is picked, and nothing is consumed.
+func TestTokenEndpoint_RepeatedResource(t *testing.T) {
+	db := dbtest.New(t)
+	user := vo.MustParseId(fixture.New(t, db).User(fixture.User{}))
+	svc := newSvcOn(db, testURL)
+	h := oauthhttp.Handler(svc, nil)
+	reg, err := svc.Register(ctx, model.ClientRegistrationRequest{RedirectURIs: []string{callback}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	post := func(form url.Values, resources ...string) *httptest.ResponseRecorder {
+		form["resource"] = resources
+		return do(h, "POST", oauthhttp.TokenPath, "application/x-www-form-urlencoded", strings.NewReader(form.Encode()))
+	}
+	refusesRepeated := func(form url.Values) map[string]any {
+		t.Helper()
+		const own = testURL + "/mcp"
+		for _, resources := range [][]string{{own, own}, {own, "https://other.test/mcp"}, {"", own}, {own, ""}} {
+			rec := post(form, resources...)
+			if rec.Code != 400 || !strings.Contains(rec.Body.String(), `"error":"invalid_target"`) {
+				t.Fatalf("%q: %d %s", resources, rec.Code, rec.Body)
+			}
+		}
+		rec := post(form, own)
+		var body map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || rec.Code != 200 {
+			t.Fatalf("one resource after the refusals: %d %s", rec.Code, rec.Body)
+		}
+		return body
+	}
+	body := refusesRepeated(url.Values{"grant_type": {"authorization_code"}, "code": {approveCode(t, svc, user, reg.ClientID)},
+		"redirect_uri": {callback}, "code_verifier": {verifier}, "client_id": {reg.ClientID}})
+	refresh, _ := body["refresh_token"].(string)
+	refusesRepeated(url.Values{"grant_type": {"refresh_token"}, "refresh_token": {refresh}, "client_id": {reg.ClientID}})
+}
+
 func TestMethodsAndDisabled(t *testing.T) {
 	svc := newSvc(t, testURL)
-	h := oauthhttp.Handler(svc)
+	h := oauthhttp.Handler(svc, nil)
 	if rec := do(h, "GET", oauthhttp.TokenPath, "", nil); rec.Code != 405 {
 		t.Errorf("GET token = %d", rec.Code)
 	}
 
 	off := newSvc(t, "")
-	h = oauthhttp.Handler(off)
+	h = oauthhttp.Handler(off, nil)
 	if c := oauthhttp.Challenge(off); c != "" {
 		t.Errorf("challenge = %q", c)
 	}
@@ -224,7 +281,7 @@ func TestMethodsAndDisabled(t *testing.T) {
 			t.Errorf("%s = %d", p, rec.Code)
 		}
 	}
-	for _, p := range []string{oauthhttp.RegisterPath, oauthhttp.TokenPath} {
+	for _, p := range []string{oauthhttp.RegisterPath, oauthhttp.TokenPath, oauthhttp.IntrospectPath} {
 		if rec := do(h, "POST", p, "application/json", strings.NewReader("{}")); rec.Code != 404 || !strings.Contains(rec.Body.String(), `"error":"invalid_request"`) {
 			t.Errorf("%s = %d %s", p, rec.Code, rec.Body)
 		}

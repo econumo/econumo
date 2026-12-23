@@ -226,6 +226,9 @@ func runAppShow(ctx context.Context, c *container, args []string) error {
 		}
 		fmt.Printf("Issuers: %s%s\n", strings.Join(is, ", "), note)
 	}
+	if address := c.apps.AppMCPAddress(a.Client); address != "" {
+		fmt.Printf("MCP address: %s\n", address)
+	}
 	fmt.Println("Redirect URIs:")
 	for _, u := range a.Client.RedirectURIs {
 		fmt.Printf("  %s\n", u)

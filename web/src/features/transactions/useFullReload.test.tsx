@@ -56,7 +56,7 @@ describe('apps that keep their code in the browser', () => {
   const app: AppDto = {
     id: 'a', name: 'Splitter', description: '', logo: '', icon: 'apps', origin: 'https://app.test', page: '/',
     website: '', permissions: ['read'], granted: ['read'], launcherText: '', isGlobal: true,
-    isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true, status: true }, hasNotifications: false, offline: true, approval: 'appr-1',
+    isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true, status: true }, hasNotifications: false, offline: true, deletesData: false, approval: 'appr-1',
   }
   const plain: AppDto = { ...app, id: 'b', origin: 'https://plain.test', offline: false }
 
@@ -129,7 +129,7 @@ describe('saved app data', () => {
   const listed: AppDto = {
     id: 'a', name: 'Splitter', description: '', logo: '', icon: 'apps', origin: 'https://app.test', page: '/',
     website: '', permissions: ['read'], granted: ['read'], launcherText: '', isGlobal: true,
-    isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true, status: true }, hasNotifications: false, offline: true, approval: 'appr-1',
+    isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationSettings: { send: true, dot: true, status: true }, hasNotifications: false, offline: true, deletesData: false, approval: 'appr-1',
   }
   // gone from the list, its row and keys still on this device
   const unlisted: AppDto = { ...listed, id: 'x', origin: 'https://gone.test' }

@@ -1485,6 +1485,7 @@
         "what": "This deletes your accounts with their transactions, your budgets, categories, payees, tags and settings.",
         "shared_access": "People you share with lose access to the accounts and budgets you shared with them.",
         "shared_kept": "They keep their own data. Transactions you entered in their accounts stay, and transfers with your accounts become corrections that keep the description.",
+        "apps": "Apps you connected are asked to delete the data they keep about you.",
         "cancel": "Signing in again before your data is deleted cancels the deletion."
       },
       "sharing": {
@@ -2734,13 +2735,16 @@
           "my_currencies": "My currencies",
           "global_currencies": "Econumo currencies",
           "rate_caption": "{base} = {rate}",
+          "base_caption": "{code} · base currency",
           "locked_base": "The base currency is always enabled",
           "locked_profile": "Your profile currency is always enabled",
           "disable_currency": "Disable",
           "enable_currency": "Enable",
           "disable_all": "Disable all",
           "enable_all": "Enable all",
-          "info": "You can add your own currencies — visible only to you, with a fixed exchange rate you set — and use them for your accounts and budgets. Econumo currencies are available to everyone on this server; their exchange rates are managed centrally and update automatically when the server has rate updates configured."
+          "info": "You can add your own currencies — visible only to you, with a fixed exchange rate you set — and use them for your accounts and budgets. Econumo currencies are available to everyone on this server; their exchange rates are managed centrally and update automatically when the server has rate updates configured.",
+          "rates_source": "Exchange rates: <a>{provider}</a>",
+          "rates_source_updated": "Exchange rates: <a>{provider}</a>, last updated {date}"
         }
       },
       "modals": {
@@ -2956,6 +2960,9 @@
       "loopback": "After you allow, you'll return to an app on this computer.",
       "unverified": "Registered by the app itself. Econumo doesn't verify its name; check the address below.",
       "unverifiedLoopback": "Registered by the app itself. Econumo doesn't verify its name.",
+      "unverifiedAssistant": "The assistant chose this name itself. Econumo doesn't verify it; check the address below.",
+      "unverifiedAssistantLoopback": "The assistant chose this name itself. Econumo doesn't verify it.",
+      "appChanged": "{app} has changed since you opened this page. Check again what it can use.",
       "wantsRead": "wants to read your Econumo data.",
       "readAccess": "It can't change anything.",
       "fullAccess": "It will be able to read and change your data.",
@@ -2967,7 +2974,13 @@
       "invalidBody": "Econumo can't connect it. Go back to the app and try again.",
       "returnToHost": "Return to {host}",
       "returnToApp": "Return to the app",
-      "readonly": "Your account is read-only, so apps can't be connected."
+      "readonly": "Your account is read-only, so apps can't be connected.",
+      "titleApp": "Connect an assistant to {app}",
+      "wantsApp": "wants to use {app} as you.",
+      "appAccess": "It can do what {app} offers to AI assistants, which can include changing, sharing and deleting.",
+      "appData": "It can't use Econumo itself, but it sees what {app} shows. {app} can use from Econumo:",
+      "appNotReady": "Open {app} in Econumo first, then connect the assistant again.",
+      "openApp": "Open {app}"
     },
     "apps": {
       "title": "Connected apps",
@@ -2984,7 +2997,9 @@
       "loopback": "Runs on this computer",
       "returnsTo": "Sends you back to {host}",
       "official": "Official",
-      "menuItem": "Connected apps"
+      "menuItem": "Connected apps",
+      "forApp": "for {app}",
+      "revokeConfirmApp": "{name} will lose access to {app}."
     }
   },
   "install": {
@@ -3307,7 +3322,9 @@
       "manifest_invalid": "This address doesn't serve a valid Econumo app.",
       "manifest_changed": "The app changed since you looked at it. Review it again.",
       "too_many_apps": "You have reached the limit of installed apps. Uninstall one to add another.",
-      "app_busy": "This app is being updated. Try again in a moment."
+      "app_busy": "This app is being updated. Try again in a moment.",
+      "app_data_deletion_pending": "This app is still deleting your earlier data. Try again in a few minutes.",
+      "app_mcp_not_ready": "Open the app in Econumo first, then connect the assistant again."
     },
     "oauth": {
       "provider_not_configured": "Sign-in provider is not configured",
@@ -3655,11 +3672,11 @@
       "access": "Access",
       "uninstall": "Uninstall",
       "uninstallConfirm": "{name} will lose access to your Econumo data and leave the menu.",
+      "uninstallDeletesData": "{name} will also be asked to delete the data it keeps about you.",
       "checkUpdates": "Check for updates",
       "updated": "Checked for updates.",
       "reset": "Reset app",
-      "resetHint": "Downloads the app again. Changes you have not saved in the app are lost. Nothing in your account is deleted.",
-      "resetSavedHint": "The data this app saved on this device is deleted too.",
+      "resetHint": "Downloads the app again. Unsaved changes are lost.",
       "resetDone": "The app was reset."
     },
     "permission": {
@@ -3690,6 +3707,11 @@
     },
     "connected": {
       "embedded": "Opens inside Econumo"
+    },
+    "mcp": {
+      "title": "MCP connector",
+      "copy": "Copy address",
+      "copied": "Address copied"
     }
   },
   "audit": {
