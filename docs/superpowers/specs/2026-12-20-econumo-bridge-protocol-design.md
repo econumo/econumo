@@ -279,7 +279,8 @@ The browser then encrypts the answers, and the request carries `answers_sealed` 
 - The text inside is the JSON of `answers`, filled up with spaces to a multiple of 256 bytes, which hides the length
   of a password.
 - A bridge with a key refuses readable `answers`. Once Econumo has seen a key from a bridge it requires one: if the
-  key later goes missing, Econumo asks no question for that bridge until the operator runs `bridge:add` again. So a
+  key later goes missing, Econumo asks no question for that bridge, and `bridge:add` refuses it until the operator
+  has run `bridge:remove`. So a
   mistake in a bridge's settings never turns into a readable password. An `answer_key` that is not a valid 32-byte key counts
   as seen and unusable: Econumo asks nothing, and `bridge:add` fails.
 - Answers that do not open (the key changed) get the same question again with a new id and no `error`. Econumo reads
@@ -394,9 +395,9 @@ its data kept.
   `sync.go`, `accountlink.go`, `service.go`). Today a reconnect changes `credential_ciphertext`, which clears the holds and
   rejects late answers of the old bank login. Here a login id does that. The browser makes one up whenever it starts with
   `connection: null`, keeps it beside the connection, an unfinished one included, and sends it to Econumo with every
-  request; the bridge never sees it. When accounts arrive from a sign-in, Econumo stores its login id on the source and clears
-  the holds if it changed. A sync writes holds only if its login id is the stored one and the number is unchanged. On a second
-  device, signing in to the same bank clears the holds too; the next sync brings them back.
+  request; the bridge never sees it. When accounts arrive, from a sign-in or a sync, Econumo stores its login id on the source
+  and clears the holds if it changed, so with two devices the one that synced last shows its holds. A sync that a sign-in
+  overtook changes no login and writes no holds, and nothing is written once the number has changed.
 - An accounts answer may carry `fetched_at` (Unix seconds; `core` sets it): when the bank was read. Without it, or with a time in the
   future, the answer is new. A final
   answer that is asked for again keeps its time, and holds older than those already applied are not applied.

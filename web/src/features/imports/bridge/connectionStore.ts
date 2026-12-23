@@ -10,7 +10,7 @@ export interface BridgeSessionMark {
 }
 
 /** This device's sign-in at one bank. `connection` is the bridge's own encrypted text, null
- *  until it returned one; nothing else holds it. */
+ *  until it returned one and '' when accounts came without one; nothing else holds it. */
 export interface StoredConnection {
   connectionId: string
   loginId: string
@@ -32,10 +32,10 @@ export const connectionStore = {
     return row && row.userId === getSessionUserId() ? strip(row) : null
   },
 
-  /** the user's sources with a connection on this device */
-  async sourceIds(): Promise<string[]> {
+  /** the user's sources signed in on this device, each with the connection id it was for */
+  async signedIn(): Promise<Map<string, string>> {
     const user = getSessionUserId()
-    return (await rows()).filter((r) => r.userId === user && r.connection !== null).map((r) => r.sourceId)
+    return new Map((await rows()).filter((r) => r.userId === user && r.connection !== null).map((r) => [r.sourceId, r.connectionId]))
   },
 
   /** a sign-in or sync begins: replaces whatever was there */

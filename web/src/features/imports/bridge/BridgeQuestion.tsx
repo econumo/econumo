@@ -52,6 +52,8 @@ export function BridgeQuestion({ question, onAnswer, onCancel }: Props) {
             <Smartphone className="size-6 text-muted-foreground" />
           </span>
           <Texts question={question} />
+          {question.image ? <Picture src={question.image} alt="" /> : null}
+          {link ? <SiteLink url={link.url} /> : null}
           <p role="status" className="flex items-center gap-2 text-xs text-muted-foreground">
             <Spinner className="size-3.5" />
             {t('imports.institutions.question.waiting')}
@@ -66,11 +68,7 @@ export function BridgeQuestion({ question, onAnswer, onCancel }: Props) {
     <form className="flex flex-col gap-3" onSubmit={submit}>
       <Texts question={question} />
       {question.error ? <p role="alert" className="text-sm text-destructive">{t(`imports.institutions.question.${question.error}`)}</p> : null}
-      {question.image ? (
-        <div className="flex justify-center rounded-lg bg-white p-3">
-          <img src={question.image} alt={t('imports.institutions.question.image')} className="max-h-60 max-w-full" />
-        </div>
-      ) : null}
+      {question.image ? <Picture src={question.image} alt={t('imports.institutions.question.image')} /> : null}
       {link ? <SiteLink url={link.url} /> : null}
       {link?.returns ? <ComingBack url={link.url} disabled={sent} onAddress={(address) => answer({ callback_url: address })} /> : null}
       {fields.map((f) => (
@@ -100,6 +98,14 @@ function Texts({ question }: { question: BridgeQuestionDto }) {
       {question.title ? <p className="text-base break-words">{question.title}</p> : null}
       {question.text ? <p className="text-sm break-words whitespace-pre-line">{question.text}</p> : null}
     </>
+  )
+}
+
+function Picture({ src, alt }: { src: string; alt: string }) {
+  return (
+    <div className="flex justify-center rounded-lg bg-white p-3">
+      <img src={src} alt={alt} className="max-h-60 max-w-full" />
+    </div>
   )
 }
 

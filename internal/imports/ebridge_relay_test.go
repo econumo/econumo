@@ -311,14 +311,14 @@ func TestCallBridge_QuestionsAndErrors(t *testing.T) {
 func TestCallBridge_ABridgeThatIsNotReadyIsTryLater(t *testing.T) {
 	h, f := ebridgeHarness(t, "l1")
 	f.set(cityBank, func(e *imports.EBridgeTarget) { e.Ready = false })
-	if res := relay(t, h); res.Kind != "error" || res.Error != "try_later" || len(f.calls) != 0 {
+	if res := relay(t, h); res.Kind != "error" || res.Error != "try_later" || !res.NoAnswer || len(f.calls) != 0 {
 		t.Fatalf("answer = %+v, calls %d", res, len(f.calls))
 	}
 	f.set(cityBank, func(e *imports.EBridgeTarget) { e.Ready = true })
 	f.answer = func(context.Context, imports.EBridgeRequest) (imports.EBridgeAnswer, error) {
 		return imports.EBridgeAnswer{}, errors.New("the bridge refused the secret")
 	}
-	if res := relay(t, h); res.Kind != "error" || res.Error != "try_later" {
+	if res := relay(t, h); res.Kind != "error" || res.Error != "try_later" || !res.NoAnswer {
 		t.Fatalf("with a refused secret = %+v", res)
 	}
 }
@@ -423,14 +423,38 @@ func TestCallBridge_OlderHoldsAreNotWritten(t *testing.T) {
 	wantPendingIDs(t, h, link, "SAME")
 }
 
-func TestCallBridge_HoldsOfAnotherSignInAreNotWritten(t *testing.T) {
+// Two devices signed in to one bank: each sync shows what it read.
+func TestCallBridge_ASyncMakesItsSignInTheCurrentOne(t *testing.T) {
 	h, f := ebridgeHarness(t, "l1")
 	link := mapped(h)
-	f.answers(bankAnswer(time.Time{}, "OTHER"))
-	if res := relay(t, h, func(r *model.CallBridgeRequest) { r.LoginId = "l2" }); res.Run.ImportedCount != 1 || res.PendingCount != 0 {
-		t.Fatalf("booked rows of another sign-in = %+v", res.Run)
+	for _, tc := range []struct{ login, hold string }{{"l2", "TWO"}, {"l1", "ONE"}} {
+		f.answers(bankAnswer(time.Time{}, tc.hold))
+		if res := relay(t, h, func(r *model.CallBridgeRequest) { r.LoginId = tc.login }); res.PendingCount != 1 {
+			t.Fatalf("%s: answer = %+v", tc.login, res)
+		}
+		wantPendingIDs(t, h, link, tc.hold)
+		if s := ebRow(t, h); s.LoginID != tc.login {
+			t.Fatalf("login = %q, want %q", s.LoginID, tc.login)
+		}
+	}
+}
+
+// The user signed in to another bank login while an older sync was running.
+func TestCallBridge_ASyncOvertakenByASignInWritesNoHolds(t *testing.T) {
+	h, f := ebridgeHarness(t, "l1")
+	link := mapped(h)
+	f.answer = func(context.Context, imports.EBridgeRequest) (imports.EBridgeAnswer, error) {
+		f.answers(bankAnswer(time.Time{}))
+		relay(t, h, balances, func(r *model.CallBridgeRequest) { r.LoginId = "l2" })
+		return bankAnswer(time.Time{}, "OLD"), nil
+	}
+	if res := relay(t, h); res.Run.ImportedCount != 1 || res.PendingCount != 0 {
+		t.Fatalf("answer = %+v", res)
 	}
 	wantPendingIDs(t, h, link)
+	if s := ebRow(t, h); s.LoginID != "l2" {
+		t.Fatalf("login = %q", s.LoginID)
+	}
 }
 
 func TestSignOutBridge(t *testing.T) {

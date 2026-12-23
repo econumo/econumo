@@ -405,6 +405,8 @@ export interface CallBridgeResultDto {
   error: '' | BridgeErrorCode
   /** seconds, 0 when the bridge gave none */
   retryAfter: number
+  /** the bridge did not answer: its session may still be open */
+  noAnswer: boolean
   /** '' when the old one stays */
   connection: string
   answerKey: string

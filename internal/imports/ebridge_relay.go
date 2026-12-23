@@ -193,7 +193,7 @@ func (s *Service) CallBridge(ctx context.Context, userID vo.Id, req model.CallBr
 		answer = EBridgeAnswer{Error: model.EBridgeErrorNeedsUser}
 	}
 	if answer.Accounts == nil {
-		out.Kind, out.Error, out.RetryAfter = model.CallBridgeKindError, answer.Error, answer.RetryAfter
+		out.Kind, out.Error, out.RetryAfter, out.NoAnswer = model.CallBridgeKindError, answer.Error, answer.RetryAfter, answer.NoAnswer
 		reqctx.AddLogAttr(ctx, "bridge_error", answer.Error)
 		if !req.BalancesOnly {
 			run, err := s.startBridgeRun(fin, src, req)
@@ -207,8 +207,8 @@ func (s *Service) CallBridge(ctx context.Context, userID vo.Id, req model.CallBr
 	}
 
 	out.Kind = model.CallBridgeKindAccounts
-	if req.BalancesOnly || src.LoginID == "" {
-		if err := s.recordBridgeLogin(fin, src, req.LoginId, target.Service.Name); err != nil {
+	if req.BalancesOnly || src.LoginID != req.LoginId {
+		if err := s.recordBridgeLogin(fin, src, req.LoginId, target.Service.Name, req.BalancesOnly); err != nil {
 			return nil, s.endedOr(err)
 		}
 	}
@@ -239,7 +239,7 @@ func (s *Service) CallBridge(ctx context.Context, userID vo.Id, req model.CallBr
 // try_later answer.
 func (s *Service) askBridge(ctx context.Context, t EBridgeTarget, r EBridgeRequest) (EBridgeAnswer, error) {
 	if !t.Ready {
-		return EBridgeAnswer{Error: model.EBridgeErrorTryLater, Problem: "the bridge's services could not be read"}, nil
+		return EBridgeAnswer{Error: model.EBridgeErrorTryLater, NoAnswer: true, Problem: "the bridge's services could not be read"}, nil
 	}
 	a, err := s.ebridges.Call(ctx, t, r)
 	if err == nil {
@@ -250,7 +250,7 @@ func (s *Service) askBridge(ctx context.Context, t EBridgeTarget, r EBridgeReque
 	}
 	// The operator's problem: the secret is wrong. The error never holds it.
 	slog.ErrorContext(ctx, "import bridge call failed", "bridge", t.Bridge.ID, "error", err)
-	return EBridgeAnswer{Error: model.EBridgeErrorTryLater}, nil
+	return EBridgeAnswer{Error: model.EBridgeErrorTryLater, NoAnswer: true}, nil
 }
 
 // bridgePeriod is syncRange with the exclusive end a bridge gets, cut to the
@@ -314,11 +314,16 @@ func (s *Service) endedOr(err error) error {
 
 // recordBridgeLogin makes the sign-in that brought these accounts the source's
 // current one. Holds read through another one may belong to another bank login.
-func (s *Service) recordBridgeLogin(ctx context.Context, src *model.ImportSource, loginID, name string) error {
+// A sync does it too, as every device has a sign-in of its own, unless somebody
+// signed in while it ran: that sign-in is newer.
+func (s *Service) recordBridgeLogin(ctx context.Context, src *model.ImportSource, loginID, name string, signIn bool) error {
 	return s.tx.WithTx(ctx, func(ctx context.Context) error {
 		now, err := s.lockEBridgeConnection(ctx, src)
 		if err != nil {
 			return err
+		}
+		if !signIn && now.LoginID != src.LoginID {
+			return nil
 		}
 		if now.LoginID != loginID {
 			if err := s.repo.ClearPendingBySource(ctx, src.ID); err != nil {

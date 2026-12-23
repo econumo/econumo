@@ -2669,7 +2669,7 @@ code `004217`. The protocol is described in `docs/econumo-bridges.md`.
       "See if <name> supports it" (opens in a new tab).
 - [ ] Password and code 📱: the first question asks for name and password, the second for the
       code. A wrong code reads "This was not accepted. Check it and try again." and the field
-      is asked again; "Send the code again" is disabled until its time has passed.
+      is asked again; "Send the code again" gets a new code and the question stays.
       "Econumo passes this on to connect you and never saves it." is under the fields. After
       the last answer the page of the connection opens with its accounts to map.
 - [ ] Approval 📱: "Waiting for an answer. This goes on by itself." shows and the dialog goes on
@@ -2685,7 +2685,9 @@ code `004217`. The protocol is described in `docs/econumo-bridges.md`.
 - [ ] Through an intermediary 📱: choosing a "via" bank explains the account it needs, with a
       link to get one; Continue connects the intermediary. With the intermediary connected
       already it says to add the bank there and offers to open it.
-- [ ] Cancel: closing the dialog ends the sign-in; starting again asks from the beginning.
+- [ ] Cancel: closing the dialog ends the sign-in; starting again asks from the beginning. If the
+      accounts were already on their way, the institution appears under "Connected institutions"
+      without a message or a jump to its page.
 - [ ] Sync from the page 📱: "Sync now" imports the mapped accounts and toasts the counts; a bank
       that wants a code asks for it there. The run is in that connection's own "Import
       history" only.
@@ -2693,16 +2695,19 @@ code `004217`. The protocol is described in `docs/econumo-bridges.md`.
       answer asks nothing and shows in the Inbox as a sync problem that opens its page.
 - [ ] Another device 📱: the page reads "The sign-in to <name> is kept only on the device where
       it was made." with "Sign in on this device"; mappings and history are the same there.
-      Signing in on the second device does not sign out the first.
+      Signing in on the second device does not sign out the first, and pending transactions show
+      after a sync from either.
 - [ ] "Sign out all devices" 📱 asks first; afterwards every device offers the sign-in again,
       and accounts, transactions, mappings and history stay.
 - [ ] Disconnect 📱 removes the connection, its mappings and its history, keeps the imported
-      transactions and returns to Automatic import.
+      transactions and returns to Automatic import, where the institution is offered again.
 - [ ] Signing out of Econumo, or another user signing in, removes the sign-ins from the browser
       (IndexedDB has none).
 - [ ] Bridge gone 📱: with the bridge stopped a sync reads "<name> cannot be reached right now.
       Try again later." and changes nothing. After `bridge:remove Example` its services are not
       offered any more.
+- [ ] A lost key: `bridge:add` with the name of a bridge that encrypted answers before and offers
+      no key now changes nothing and names `bridge:remove` as the way out.
 - [ ] Nothing leaks: after connecting, neither Econumo's log nor its database holds the
       password, the code or the token typed.
 - [ ] Offline 📱: Automatic import and a visited connection's page show what was loaded before,

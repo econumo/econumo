@@ -975,6 +975,8 @@ definitions:
         type: string
       kind:
         type: string
+      noAnswer:
+        type: boolean
       pendingCount:
         type: integer
       retryAfter:

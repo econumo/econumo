@@ -67,6 +67,6 @@ export function useBankSearch(text: string): { items: BankSearchItemDto[]; searc
   return {
     items: [...(local.data?.items ?? []), ...found],
     searching: local.isFetching || paused !== query || (asksRemote && remote.isFetching),
-    failed: local.isError,
+    failed: local.isError || (paused === query && asksRemote && remote.isError),
   }
 }

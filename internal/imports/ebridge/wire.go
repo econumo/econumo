@@ -247,6 +247,14 @@ func tryLater(problem string) imports.EBridgeAnswer {
 	return imports.EBridgeAnswer{Error: model.EBridgeErrorTryLater, Problem: problem}
 }
 
+// noAnswer is a try_later of Econumo's own: the bridge may still have the
+// session open.
+func noAnswer(problem string) imports.EBridgeAnswer {
+	a := tryLater(problem)
+	a.NoAnswer = true
+	return a
+}
+
 func readAnswer(body []byte, holds bool) imports.EBridgeAnswer {
 	var doc struct {
 		Accounts   json.RawMessage `json:"accounts"`
@@ -365,13 +373,13 @@ func readQuestion(raw json.RawMessage) (*model.EBridgeQuestion, string) {
 		q.Error = w.Error
 	}
 	kinds := 0
-	for _, present := range []bool{len(w.Fields) > 0, w.OK, w.Link != nil} {
+	for _, present := range []bool{len(w.Fields) > 0, w.OK, w.Link != nil && w.Link.Returns} {
 		if present {
 			kinds++
 		}
 	}
 	if kinds > 1 {
-		return nil, "the question mixes fields, ok and link"
+		return nil, "the question mixes fields, ok and a returning link"
 	}
 	if w.Image != "" {
 		if q.Image = dataImage(w.Image, maxImageBytes, maxImageSide); q.Image == "" {

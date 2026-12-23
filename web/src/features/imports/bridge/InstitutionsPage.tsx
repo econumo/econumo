@@ -101,13 +101,16 @@ export function InstitutionsPage() {
     void session.start({
       provider: item.provider,
       name,
-      onAccounts: (answer: CallBridgeResultDto, sourceId, connectionId) => {
+      onAccounts: (answer: CallBridgeResultDto, sourceId, connectionId, closed) => {
         queryClient.setQueryData(queryKeys.importExternalAccounts(sourceId, connectionId), answer.accounts)
         trackEvent(METRICS.BRIDGE_CONNECT)
         // the page of the connection opens only once the list has it
         void queryClient.invalidateQueries({ queryKey: queryKeys.importSources }).then(() => {
-          toast.success(t('imports.institutions.connected_toast', { name }))
           void queryClient.invalidateQueries({ queryKey: queryKeys.bridgeServices })
+          if (closed) {
+            return
+          }
+          toast.success(t('imports.institutions.connected_toast', { name }))
           void navigate(bankDescriptor(item.provider, name).page)
         })
       },

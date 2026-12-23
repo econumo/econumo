@@ -218,12 +218,30 @@ func bridgeAdd(ctx context.Context, c *container, in io.Reader, w io.Writer, nam
 		b.AnswerKeySeen = true
 		fmt.Fprintln(w, "Answers are encrypted in the browser: only this bridge can read them.")
 	} else {
+		if err := refuseLostKey(ctx, c, name, id); err != nil {
+			return err
+		}
 		fmt.Fprintln(w, "Answers are not encrypted: passwords and codes pass through this server on their way to the bridge.")
 	}
 	if err := c.bridges.UpsertEBridge(ctx, b, c.clk.Now()); err != nil {
 		return err
 	}
 	fmt.Fprintf(w, "Added %s with %d service(s). A running server notices within a minute.\n", name, len(list.Services))
+	return nil
+}
+
+// refuseLostKey: whoever took the bridge's place would also have no key, so
+// readable answers need the operator's word.
+func refuseLostKey(ctx context.Context, c *container, name, id string) error {
+	added, err := c.bridges.ListEBridges(ctx)
+	if err != nil {
+		return err
+	}
+	for _, b := range added {
+		if b.ID == id && b.AnswerKeySeen {
+			return fmt.Errorf("%s had an answer_key before and offers none now, so nothing was changed. Check the bridge. If it should work without encrypted answers, run bridge:remove %q first and add it again", b.Name, name)
+		}
+	}
 	return nil
 }
 

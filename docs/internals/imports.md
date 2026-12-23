@@ -35,10 +35,13 @@ surface.
     raises the number, so every older copy is refused (`import.bridge_connection_ended`) before it
     reaches the bridge; the relay checks it again after the bridge answered and once more under the
     source lock. `import_sources.login_id`: NULL = never connected (hidden from the source list),
-    `''` = signed out (still listed), otherwise the sign-in that synced last.
+    `''` = signed out (still listed), otherwise the sign-in that synced last (each device has its
+    own; a change clears the holds, and a sync overtaken by a sign-in writes none).
+  - `noAnswer` in an answer: the bridge did not answer the request, so its session may be open. The
+    browser keeps the session's id then and a retry goes on with it instead of causing a second code.
   - Answers are sealed to the bridge's key when it has one (HPKE; `web/src/features/imports/bridge/answers.ts`).
-    Once a key was seen (`answer_key_seen`) readable answers to that bridge are refused until
-    `bridge:add` runs again. Go and the browser agree through `docs/econumo-bridges-vectors.json`
+    Once a key was seen (`answer_key_seen`) readable answers to that bridge are refused, and
+    `bridge:add` refuses the bridge without a key, until `bridge:remove`. Go and the browser agree through `docs/econumo-bridges-vectors.json`
     (`internal/test/bridgevectors`, `web/src/test/bridge-vectors.test.ts`; `UPDATE_GOLDEN=1` on
     each test seals its half again).
   - `callback_url` is built from `ECONUMO_URL`, never from the browser; without it the bridge gets

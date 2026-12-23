@@ -20,7 +20,7 @@ vi.mock('@/lib/metrics', async (importOriginal) => {
   return { ...actual, trackEvent: vi.fn() }
 })
 vi.mock('./bridge/runSession', () => ({ runSession: vi.fn() }))
-vi.mock('./bridge/connectionStore', () => ({ connectionStore: { sourceIds: vi.fn(async () => []) } }))
+vi.mock('./bridge/connectionStore', () => ({ connectionStore: { signedIn: vi.fn(async () => new Map()) } }))
 vi.mock('@/api/imports', () => ({
   getImportSourceList: vi.fn(),
   getImportCredentialKey: vi.fn(),
@@ -70,7 +70,7 @@ beforeEach(() => {
   vi.mocked(importsApi.getBridgeList).mockReset().mockResolvedValue([] as never)
   vi.mocked(importsApi.getImportCredentialKey).mockReset().mockResolvedValue({ wrappedDataKey: 'wrapped', kdf: '' } as never)
   vi.mocked(importsApi.syncImportSource).mockReset().mockResolvedValue({ run, accounts: [] } as never)
-  vi.mocked(connectionStore.sourceIds).mockReset().mockResolvedValue([])
+  vi.mocked(connectionStore.signedIn).mockReset().mockResolvedValue(new Map())
   vi.mocked(runSession).mockReset().mockResolvedValue({ kind: 'accounts', answer: { run: { ...run, provider: 'ebridge:example:citybank' }, accounts: [], pendingCount: 3 } } as never)
   vi.mocked(loadStoredKey).mockReset().mockResolvedValue({ tag: 'wrapped' } as never)
   vi.mocked(decryptCredential).mockReset().mockResolvedValue('https://u:p@bridge.example/simplefin')
@@ -390,7 +390,7 @@ const cityBank = (over: object = {}) => ({
 
 it('syncs a bank signed in on this device, without anybody to answer', async () => {
   sources([cityBank()])
-  vi.mocked(connectionStore.sourceIds).mockResolvedValue(['e1'])
+  vi.mocked(connectionStore.signedIn).mockResolvedValue(new Map([['e1', 'e1.0']]))
   expect(await syncPullSourcesIfDue(client())).toEqual({ imported: 2, matched: 1, failed: 0, pending: 3 })
   expect(runSession).toHaveBeenCalledTimes(1)
   const [options, handlers] = vi.mocked(runSession).mock.calls[0]
@@ -405,17 +405,18 @@ it('syncs a bank signed in on this device, without anybody to answer', async () 
 
 it.each([
   ['with no copy on this device', cityBank(), []],
-  ['that needs the user for every sync', cityBank({ background: false }), ['e1']],
+  ['signed out on all devices since', cityBank({ connectionId: 'e1.1' }), [['e1', 'e1.0']]],
+  ['that needs the user for every sync', cityBank({ background: false }), [['e1', 'e1.0']]],
 ])('leaves alone a bank %s', async (_name, bankSource, here) => {
   sources([bankSource])
-  vi.mocked(connectionStore.sourceIds).mockResolvedValue(here as string[])
+  vi.mocked(connectionStore.signedIn).mockResolvedValue(new Map(here as [string, string][]))
   expect(await syncPullSourcesIfDue(client())).toBeNull()
   expect(runSession).not.toHaveBeenCalled()
 })
 
 it('a bank that wants the user counts as failed and is not asked again at once', async () => {
   sources([cityBank()])
-  vi.mocked(connectionStore.sourceIds).mockResolvedValue(['e1'])
+  vi.mocked(connectionStore.signedIn).mockResolvedValue(new Map([['e1', 'e1.0']]))
   vi.mocked(runSession).mockResolvedValue({ kind: 'error', error: 'needs_user', retryAfter: 0 })
   expect(await syncPullSourcesIfDue(client())).toEqual({ imported: 0, matched: 0, failed: 1, pending: 0 })
   expect(await syncPullSourcesIfDue(client())).toBeNull()
@@ -423,7 +424,7 @@ it('a bank that wants the user counts as failed and is not asked again at once',
 
 it('a bank syncs also while the SimpleFIN key is locked', async () => {
   sources([bank, cityBank()])
-  vi.mocked(connectionStore.sourceIds).mockResolvedValue(['e1'])
+  vi.mocked(connectionStore.signedIn).mockResolvedValue(new Map([['e1', 'e1.0']]))
   vi.mocked(loadStoredKey).mockResolvedValue(null)
   expect(await syncPullSourcesIfDue(client())).toMatchObject({ imported: 2 })
   expect(requested()).toEqual([])
@@ -431,7 +432,7 @@ it('a bank syncs also while the SimpleFIN key is locked', async () => {
 
 it('a bank busy in another tab was not attempted', async () => {
   sources([cityBank()])
-  vi.mocked(connectionStore.sourceIds).mockResolvedValue(['e1'])
+  vi.mocked(connectionStore.signedIn).mockResolvedValue(new Map([['e1', 'e1.0']]))
   vi.mocked(runSession).mockResolvedValue({ kind: 'busy' })
   expect(await syncPullSourcesIfDue(client())).toBeNull()
   expect(lastPullSync('e1')).toBe(0)

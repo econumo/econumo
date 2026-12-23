@@ -20,25 +20,25 @@
 {"success":true,"message":"","data":{"items":[]}}
 
 == call-bridge-question POST /api/v1/import/call-bridge [guest] -> 200
-{"success":true,"message":"","data":{"kind":"ask","ask":{"id":"code","title":"City Bank","text":"Type the code we sent you.","error":"","fields":[{"id":"code","type":"code","label":"Code","hint":"","options":[]}],"ok":false,"image":"","resend":true,"link":null},"error":"","retryAfter":0,"connection":"","answerKey":"c3R1Yi1icmlkZ2Uta2V5","accounts":[],"run":null,"pendingCount":0}}
+{"success":true,"message":"","data":{"kind":"ask","ask":{"id":"code","title":"City Bank","text":"Type the code we sent you.","error":"","fields":[{"id":"code","type":"code","label":"Code","hint":"","options":[]}],"ok":false,"image":"","resend":true,"link":null},"error":"","retryAfter":0,"noAnswer":false,"connection":"","answerKey":"c3R1Yi1icmlkZ2Uta2V5","accounts":[],"run":null,"pendingCount":0}}
 
 == call-bridge-wrong-code POST /api/v1/import/call-bridge [guest] -> 200
-{"success":true,"message":"","data":{"kind":"ask","ask":{"id":"code","title":"City Bank","text":"Type the code we sent you.","error":"The code is wrong.","fields":[{"id":"code","type":"code","label":"Code","hint":"","options":[]}],"ok":false,"image":"","resend":true,"link":null},"error":"","retryAfter":0,"connection":"","answerKey":"c3R1Yi1icmlkZ2Uta2V5","accounts":[],"run":null,"pendingCount":0}}
+{"success":true,"message":"","data":{"kind":"ask","ask":{"id":"code","title":"City Bank","text":"Type the code we sent you.","error":"The code is wrong.","fields":[{"id":"code","type":"code","label":"Code","hint":"","options":[]}],"ok":false,"image":"","resend":true,"link":null},"error":"","retryAfter":0,"noAnswer":false,"connection":"","answerKey":"c3R1Yi1icmlkZ2Uta2V5","accounts":[],"run":null,"pendingCount":0}}
 
 == cancel-bridge-session POST /api/v1/import/cancel-bridge-session [guest] -> 200
 {"success":true,"message":"","data":{}}
 
 == call-bridge-accounts POST /api/v1/import/call-bridge [guest] -> 200
-{"success":true,"message":"","data":{"kind":"accounts","ask":null,"error":"","retryAfter":0,"connection":"stub-connection","answerKey":"c3R1Yi1icmlkZ2Uta2V5","accounts":[{"externalAccountId":"ACT-CHK","externalName":"Checking","externalCurrency":"USD","balance":"1250.10","orgName":"Example Bank","state":"unmapped","accountId":""},{"externalAccountId":"ACT-SAV","externalName":"Savings","externalCurrency":"USD","balance":"9000","orgName":"Example Bank","state":"unmapped","accountId":""}],"run":null,"pendingCount":0}}
+{"success":true,"message":"","data":{"kind":"accounts","ask":null,"error":"","retryAfter":0,"noAnswer":false,"connection":"stub-connection","answerKey":"c3R1Yi1icmlkZ2Uta2V5","accounts":[{"externalAccountId":"ACT-CHK","externalName":"Checking","externalCurrency":"USD","balance":"1250.10","orgName":"Example Bank","state":"unmapped","accountId":""},{"externalAccountId":"ACT-SAV","externalName":"Savings","externalCurrency":"USD","balance":"9000","orgName":"Example Bank","state":"unmapped","accountId":""}],"run":null,"pendingCount":0}}
 
 == get-source-list-connected GET /api/v1/import/get-source-list [guest] -> 200
 {"success":true,"message":"","data":{"items":[{"id":"<generated-uuid>","provider":"ebridge:example:citybank","name":"City Bank","status":"active","createdAt":"<datetime>","lastSyncedAt":"","lastRunStatus":"","lastRunAt":"","lastRunError":"","lastRunErrorAccountId":"","lastRunErrorCode":"","credentialCiphertext":"","cards":[],"pendingEnabled":true,"connectionId":"<generated-uuid>.0","background":true}]}}
 
 == call-bridge-sync POST /api/v1/import/call-bridge [guest] -> 200
-{"success":true,"message":"","data":{"kind":"accounts","ask":null,"error":"","retryAfter":0,"connection":"stub-connection","answerKey":"c3R1Yi1icmlkZ2Uta2V5","accounts":[{"externalAccountId":"ACT-CHK","externalName":"Checking","externalCurrency":"USD","balance":"1250.10","orgName":"Example Bank","state":"unmapped","accountId":""},{"externalAccountId":"ACT-SAV","externalName":"Savings","externalCurrency":"USD","balance":"9000","orgName":"Example Bank","state":"unmapped","accountId":""}],"run":{"id":"<generated-uuid>","sourceId":"<generated-uuid>","provider":"ebridge:example:citybank","status":"completed","trigger":"manual","importedCount":0,"matchedCount":0,"amountsUpdatedCount":0,"queuedCount":1,"skippedCount":0,"failedCount":0,"errors":[],"startedAt":"<datetime>","finishedAt":"<datetime>"},"pendingCount":0}}
+{"success":true,"message":"","data":{"kind":"accounts","ask":null,"error":"","retryAfter":0,"noAnswer":false,"connection":"stub-connection","answerKey":"c3R1Yi1icmlkZ2Uta2V5","accounts":[{"externalAccountId":"ACT-CHK","externalName":"Checking","externalCurrency":"USD","balance":"1250.10","orgName":"Example Bank","state":"unmapped","accountId":""},{"externalAccountId":"ACT-SAV","externalName":"Savings","externalCurrency":"USD","balance":"9000","orgName":"Example Bank","state":"unmapped","accountId":""}],"run":{"id":"<generated-uuid>","sourceId":"<generated-uuid>","provider":"ebridge:example:citybank","status":"completed","trigger":"manual","importedCount":0,"matchedCount":0,"amountsUpdatedCount":0,"queuedCount":1,"skippedCount":0,"failedCount":0,"errors":[],"startedAt":"<datetime>","finishedAt":"<datetime>"},"pendingCount":0}}
 
 == call-bridge-try-later POST /api/v1/import/call-bridge [guest] -> 200
-{"success":true,"message":"","data":{"kind":"error","ask":null,"error":"try_later","retryAfter":60,"connection":"","answerKey":"c3R1Yi1icmlkZ2Uta2V5","accounts":[],"run":null,"pendingCount":0}}
+{"success":true,"message":"","data":{"kind":"error","ask":null,"error":"try_later","retryAfter":60,"noAnswer":false,"connection":"","answerKey":"c3R1Yi1icmlkZ2Uta2V5","accounts":[],"run":null,"pendingCount":0}}
 
 == err:create-source-ebridge POST /api/v1/import/create-source [guest] -> 400
 {"success":false,"message":"Form validation error","code":400,"errors":{"provider":["This import provider is not supported."]}}

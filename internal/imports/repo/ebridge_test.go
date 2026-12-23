@@ -39,8 +39,20 @@ func TestEBridge_AddedAgainKeepsTheRowAndReplacesTheRest(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if got := listEBridges(t, repo); !reflect.DeepEqual(got, []model.EBridge{second}) {
+	// a key once seen stays seen, also when a server noticed it meanwhile
+	kept := second
+	kept.AnswerKeySeen = true
+	if got := listEBridges(t, repo); !reflect.DeepEqual(got, []model.EBridge{kept}) {
 		t.Fatalf("bridges = %+v", got)
+	}
+	if _, err := repo.RemoveEBridge(ctx, "example", ebridgeNow); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.UpsertEBridge(ctx, second, ebridgeNow); err != nil {
+		t.Fatal(err)
+	}
+	if got := listEBridges(t, repo); !reflect.DeepEqual(got, []model.EBridge{second}) {
+		t.Fatalf("added after a removal = %+v", got)
 	}
 	if err := repo.MarkEBridgeAnswerKeySeen(ctx, "example"); err != nil {
 		t.Fatal(err)

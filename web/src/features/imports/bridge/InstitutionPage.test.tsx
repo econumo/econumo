@@ -28,7 +28,7 @@ const run = {
   id: 'r1', sourceId: 's1', provider: 'ebridge:hub:northwind', status: 'completed', trigger: 'manual', importedCount: 6, matchedCount: 0,
   amountsUpdatedCount: 0, queuedCount: 0, skippedCount: 0, failedCount: 0, errors: [], startedAt: '2026-12-22 09:12:00', finishedAt: '2026-12-22 09:12:02',
 }
-const answer = { kind: 'accounts' as const, ask: null, error: '' as const, retryAfter: 0, connection: 'c2', answerKey: '', accounts: [], run: null, pendingCount: 0 }
+const answer = { kind: 'accounts' as const, ask: null, error: '' as const, retryAfter: 0, noAnswer: false, connection: 'c2', answerKey: '', accounts: [], run: null, pendingCount: 0 }
 const SYNC = { name: 'Sync now' }
 
 async function renderPage({ copy = true, path = '/settings/institutions/hub/northwind', sources = [source] as unknown[] } = {}) {
@@ -134,11 +134,14 @@ it('Sign out all devices removes the sign-in here too', async () => {
 
 it('Disconnect removes the sign-in and leaves the page', async () => {
   server.use(http.post('*/api/v1/import/delete-source', () => HttpResponse.json({ success: true, message: '', data: { items: [] } })))
-  const { user, router } = await renderPage()
+  const { user, router, queryClient } = await renderPage()
+  queryClient.setQueryData(queryKeys.bridgeServices, { items: [], links: [] })
   await user.click(await screen.findByRole('button', { name: 'Disconnect Northwind Bank' }))
   await user.click(await screen.findByRole('button', { name: 'Disconnect' }))
   await waitFor(() => expect(router.state.location.pathname).toBe('/settings/institutions'))
   expect(await connectionStore.get('s1')).toBeNull()
+  // the bank can be connected again at once
+  expect(queryClient.getQueryState(queryKeys.bridgeServices)?.isInvalidated).toBe(true)
 })
 
 it('offline nothing starts', async () => {

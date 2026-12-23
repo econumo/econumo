@@ -145,7 +145,7 @@ func (c *Client) Call(ctx context.Context, b model.EBridge, r imports.EBridgeReq
 		return imports.EBridgeAnswer{}, err
 	}
 	if err != nil {
-		return tryLater(err.Error()), nil
+		return noAnswer(err.Error()), nil
 	}
 	return readAnswer(answer, !r.BalancesOnly), nil
 }

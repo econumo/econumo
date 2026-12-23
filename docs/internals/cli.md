@@ -50,8 +50,8 @@ global app and prints its secret once. CLI-created users never get a trial.
 
 `bridge:add` asks the bridge for `/v1/services`, prints the services and whether answers are
 encrypted, and saves only then. The bridge's id is its name in lower case with dashes, so the same
-name again replaces the address, the secret and the memory of an answer key, and brings back the
-connections of a removed bridge. The secret is never an argument (`ps` would show it): pipe it,
+name again replaces the address and the secret, and brings back the connections of a removed bridge.
+A bridge that had an answer key and offers none now is refused until `bridge:remove`. The secret is never an argument (`ps` would show it): pipe it,
 `printf %s "$BRIDGE_SECRET" | docker exec -i <container> /app/econumo bridge:add "Example"
 http://example-bridge:8192`. No restart is needed: a running server reads `import_bridges` at most
 once a minute.

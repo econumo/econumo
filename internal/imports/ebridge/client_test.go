@@ -302,7 +302,7 @@ func TestCall_Errors(t *testing.T) {
 			t.Errorf("%s = %+v", body, got)
 		}
 	}
-	if got := call(t, `{"error":"try_later","retry_after":600,"connection":"v1.new"}`); got.RetryAfter != 600 || got.Connection != "v1.new" {
+	if got := call(t, `{"error":"try_later","retry_after":600,"connection":"v1.new"}`); got.RetryAfter != 600 || got.Connection != "v1.new" || got.NoAnswer {
 		t.Errorf("retry_after = %+v", got)
 	}
 	if got := call(t, `{"error":"try_later","retry_after":-5}`); got.RetryAfter != 0 {
@@ -328,7 +328,7 @@ func TestCall_AnythingElseIsTryLater(t *testing.T) {
 		"trailing something": `{"error":"needs_user"}{"error":"needs_user"}`,
 	} {
 		got := call(t, body)
-		if got.Error != "try_later" || got.Accounts != nil || got.Ask != nil || got.Problem == "" {
+		if got.Error != "try_later" || got.Accounts != nil || got.Ask != nil || got.Problem == "" || (got.NoAnswer != (name == "over 16 MiB")) {
 			t.Errorf("%s = %+v", name, got)
 		}
 		if strings.Contains(got.Problem, "hunter2") {
@@ -338,7 +338,7 @@ func TestCall_AnythingElseIsTryLater(t *testing.T) {
 	b := newBridge(t, `{"accounts":[]}`)
 	b.status = 503
 	got, err := ebridge.New(nil).Call(context.Background(), b.EBridge, imports.EBridgeRequest{})
-	if err != nil || got.Error != "try_later" || got.Problem == "" {
+	if err != nil || got.Error != "try_later" || got.Problem == "" || !got.NoAnswer {
 		t.Errorf("status 503 = %+v, %v", got, err)
 	}
 	b.status = 401
@@ -346,7 +346,7 @@ func TestCall_AnythingElseIsTryLater(t *testing.T) {
 		t.Errorf("status 401 = %v", err)
 	}
 	b.Address = "http://127.0.0.1:1"
-	if got, err := ebridge.New(nil).Call(context.Background(), b.EBridge, imports.EBridgeRequest{}); err != nil || got.Error != "try_later" {
+	if got, err := ebridge.New(nil).Call(context.Background(), b.EBridge, imports.EBridgeRequest{}); err != nil || got.Error != "try_later" || !got.NoAnswer {
 		t.Errorf("no bridge = %+v, %v", got, err)
 	}
 }
@@ -398,6 +398,8 @@ func TestCall_Questions(t *testing.T) {
 	for _, body := range []string{
 		`{"ask":{"id":"q","text":"Read this","ok":true,"fields":[]}}`, `{"ask":{"id":"q","text":"Wait","error":"on_fire"}}`,
 		`{"ask":{"id":"q","text":"Open","link":{"url":"https://b.example/a"}}}`,
+		`{"ask":{"id":"q","text":"Agree there, then press OK","ok":true,"link":{"url":"https://b.example/a"}}}`,
+		`{"ask":{"id":"q","text":"Make a token there","fields":[{"id":"token","type":"password","label":"Token"}],"link":{"url":"https://b.example/a"}}}`,
 	} {
 		if got := call(t, body); got.Ask == nil || got.Ask.Error != "" {
 			t.Errorf("%s = %+v", body, got)
@@ -416,28 +418,30 @@ func TestCall_QuestionsOverALimitAreTryLater(t *testing.T) {
 	}
 	ask := func(rest string) string { return `{"connection":"v1.keep","ask":{"id":"q","text":"T",` + rest + `}}` }
 	for name, body := range map[string]string{
-		"no id":             `{"connection":"v1.keep","ask":{"text":"T"}}`,
-		"bad id":            `{"connection":"v1.keep","ask":{"id":"q 1","text":"T"}}`,
-		"no text":           `{"connection":"v1.keep","ask":{"id":"q"}}`,
-		"long text":         `{"connection":"v1.keep","ask":{"id":"q","text":"` + strings.Repeat("я", 2001) + `"}}`,
-		"long title":        ask(`"title":"` + strings.Repeat("я", 101) + `"`),
-		"nine fields":       ask(`"fields":[` + strings.Join(nine, ",") + `]`),
-		"no label":          ask(`"fields":[{"id":"a","type":"text"}]`),
-		"long hint":         ask(`"fields":[{"id":"a","type":"text","label":"L","hint":"` + strings.Repeat("a", 201) + `"}]`),
-		"field twice":       ask(`"fields":[` + field("a") + `,` + field("a") + `]`),
-		"taken id":          ask(`"fields":[` + field("resend") + `]`),
-		"other taken id":    ask(`"fields":[` + field("callback_url") + `]`),
-		"choice of nothing": ask(`"fields":[{"id":"a","type":"choice","label":"L"}]`),
-		"svg":               ask(`"image":"` + svg + `"`),
-		"svg named png":     ask(`"image":"` + fake + `"`),
-		"image address":     ask(`"image":"https://b.example/a.png"`),
-		"big image":         ask(`"image":"` + big + `"`),
-		"http link":         ask(`"link":{"url":"http://b.example/"}`),
-		"script link":       ask(`"link":{"url":"javascript:alert(1)"}`),
-		"user in the link":  ask(`"link":{"url":"https://city.example@evil.example/"}`),
-		"no state":          ask(`"link":{"url":"https://b.example/","returns":true}`),
-		"short state":       ask(`"link":{"url":"https://b.example/?state=` + strings.Repeat("s", 21) + `","returns":true}`),
-		"two kinds":         ask(`"ok":true,"link":{"url":"https://b.example/"}`),
+		"no id":                  `{"connection":"v1.keep","ask":{"text":"T"}}`,
+		"bad id":                 `{"connection":"v1.keep","ask":{"id":"q 1","text":"T"}}`,
+		"no text":                `{"connection":"v1.keep","ask":{"id":"q"}}`,
+		"long text":              `{"connection":"v1.keep","ask":{"id":"q","text":"` + strings.Repeat("я", 2001) + `"}}`,
+		"long title":             ask(`"title":"` + strings.Repeat("я", 101) + `"`),
+		"nine fields":            ask(`"fields":[` + strings.Join(nine, ",") + `]`),
+		"no label":               ask(`"fields":[{"id":"a","type":"text"}]`),
+		"long hint":              ask(`"fields":[{"id":"a","type":"text","label":"L","hint":"` + strings.Repeat("a", 201) + `"}]`),
+		"field twice":            ask(`"fields":[` + field("a") + `,` + field("a") + `]`),
+		"taken id":               ask(`"fields":[` + field("resend") + `]`),
+		"other taken id":         ask(`"fields":[` + field("callback_url") + `]`),
+		"choice of nothing":      ask(`"fields":[{"id":"a","type":"choice","label":"L"}]`),
+		"svg":                    ask(`"image":"` + svg + `"`),
+		"svg named png":          ask(`"image":"` + fake + `"`),
+		"image address":          ask(`"image":"https://b.example/a.png"`),
+		"big image":              ask(`"image":"` + big + `"`),
+		"http link":              ask(`"link":{"url":"http://b.example/"}`),
+		"script link":            ask(`"link":{"url":"javascript:alert(1)"}`),
+		"user in the link":       ask(`"link":{"url":"https://city.example@evil.example/"}`),
+		"no state":               ask(`"link":{"url":"https://b.example/","returns":true}`),
+		"short state":            ask(`"link":{"url":"https://b.example/?state=` + strings.Repeat("s", 21) + `","returns":true}`),
+		"fields and ok":          ask(`"ok":true,"fields":[` + field("a") + `]`),
+		"ok and coming back":     ask(`"ok":true,"link":{"url":"https://b.example/?state=` + strings.Repeat("s", 22) + `","returns":true}`),
+		"fields and coming back": ask(`"fields":[` + field("a") + `],"link":{"url":"https://b.example/?state=` + strings.Repeat("s", 22) + `","returns":true}`),
 	} {
 		got := call(t, body)
 		if got.Error != "try_later" || got.Ask != nil || got.Problem == "" {

@@ -254,7 +254,7 @@ func (d *Directory) Refresh(ctx context.Context, bridgeID string) {
 func (d *Directory) Call(ctx context.Context, t imports.EBridgeTarget, r imports.EBridgeRequest) (imports.EBridgeAnswer, error) {
 	keyed := t.AnswerKey != "" || t.KeyMissing || t.Bridge.AnswerKeySeen
 	if (r.Answers != nil && keyed) || (r.AnswersSealed != "" && t.AnswerKey == "") {
-		return tryLater("the answers were not encrypted for the bridge's current key"), nil
+		return noAnswer("the answers were not encrypted for the bridge's current key"), nil
 	}
 	r.Service = t.Service.ID
 	a, err := d.client.Call(ctx, t.Bridge, r)

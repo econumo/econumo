@@ -91,6 +91,36 @@ func TestBridgeAdd_RefusalsSaveNothing(t *testing.T) {
 	}
 }
 
+// A bridge that lost its key looks like one that never had it: only an operator
+// who removes it says that readable answers are fine.
+func TestBridgeAdd_ALostKeyIsRefusedUntilTheBridgeIsRemoved(t *testing.T) {
+	c, _, _ := bridgeEnv(t)
+	ctx := context.Background()
+	keyed := serviceServer(t, `{"answer_key":"`+ebridgeKey+`","services":[{"id":"citybank","name":"City Bank"}]}`)
+	plain := serviceServer(t, `{"services":[{"id":"citybank","name":"City Bank"}]}`)
+	add := func(addr string) error {
+		return bridgeAdd(ctx, c, strings.NewReader(ebridgeSecret+"\n"), &bytes.Buffer{}, "Example", addr)
+	}
+	if err := add(keyed); err != nil {
+		t.Fatal(err)
+	}
+	if err := add(plain); err == nil || !strings.Contains(err.Error(), "bridge:remove") {
+		t.Fatalf("err = %v, want the way out", err)
+	}
+	if got, _ := c.bridges.ListEBridges(ctx); len(got) != 1 || got[0].Address != keyed || !got[0].AnswerKeySeen {
+		t.Fatalf("the refusal changed %+v", got)
+	}
+	if err := bridgeRemove(ctx, c, &bytes.Buffer{}, "Example"); err != nil {
+		t.Fatal(err)
+	}
+	if err := add(plain); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := c.bridges.ListEBridges(ctx); len(got) != 1 || got[0].Address != plain || got[0].AnswerKeySeen {
+		t.Fatalf("added after the removal = %+v", got)
+	}
+}
+
 func TestBridgeCommands_BothKinds(t *testing.T) {
 	c, _, f := bridgeEnv(t, "Monobank")
 	ctx := context.Background()

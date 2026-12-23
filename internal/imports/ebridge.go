@@ -35,6 +35,9 @@ type EBridgeAnswer struct {
 	RetryAfter int
 	Connection string
 	FetchedAt  time.Time // zero: now
+	// NoAnswer: the bridge did not answer this request, so its session may
+	// still be open.
+	NoAnswer bool
 	// Problem says why Econumo turned the answer into try_later. It never
 	// repeats a word of the answer, so it may be logged.
 	Problem string

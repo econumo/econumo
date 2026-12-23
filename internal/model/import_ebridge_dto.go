@@ -111,6 +111,7 @@ type CallBridgeResult struct {
 	Ask          *EBridgeQuestion        `json:"ask"`
 	Error        string                  `json:"error"`
 	RetryAfter   int                     `json:"retryAfter"`
+	NoAnswer     bool                    `json:"noAnswer"`
 	Connection   string                  `json:"connection"`
 	AnswerKey    string                  `json:"answerKey"`
 	Accounts     []ExternalAccountResult `json:"accounts"`

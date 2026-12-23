@@ -327,7 +327,7 @@ func TestDirectory_ReadableAnswersNeverLeaveForABridgeWithAKey(t *testing.T) {
 		"sealed for a plain one": {imports.EBridgeTarget{Bridge: b.EBridge}, sealed},
 	} {
 		got, err := d.Call(context.Background(), tc.target, tc.req)
-		if err != nil || got.Error != "try_later" || got.Problem == "" || b.seen != nil {
+		if err != nil || got.Error != "try_later" || got.Problem == "" || !got.NoAnswer || b.seen != nil {
 			t.Errorf("%s = %+v, %v, reached the bridge: %v", name, got, err, b.seen != nil)
 		}
 		b.seen = nil

@@ -155,9 +155,9 @@ export async function syncPullSourcesIfDue(queryClient: QueryClient, now = Date.
     }
     // a failed list leaves SimpleFIN's sources: it never reads as "these bridges are gone" anywhere else
     const bridges = hasPull ? await queryClient.fetchQuery(bridgesQueryOptions()).catch(() => []) : []
-    const signedIn = new Set(hasBank ? await connectionStore.sourceIds().catch(() => []) : [])
+    const signedIn = hasBank ? await connectionStore.signedIn().catch(() => new Map<string, string>()) : new Map<string, string>()
     let due = sources
-      .filter((s) => (isEBridgeProvider(s.provider) ? s.background && signedIn.has(s.id) : s.credentialCiphertext && descriptorFor(s.provider, bridges) !== null))
+      .filter((s) => (isEBridgeProvider(s.provider) ? s.background && signedIn.has(s.id) && signedIn.get(s.id) === s.connectionId : s.credentialCiphertext && descriptorFor(s.provider, bridges) !== null))
       .map((source) => ({ source, last: lastPullSync(source.id, now) }))
       .filter(({ last }) => now - last >= SIDEBAR_SYNC_INTERVAL_MS)
       .sort((a, b) => a.last - b.last)

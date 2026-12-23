@@ -383,7 +383,8 @@ three things.
   the account without them. If you could read nothing, answer `try_later`.
 - `fetched_at` (optional, Unix seconds) says when the bank was read. It helps when a
   [session](#sessions) repeats an answer it has kept.
-- `connection` is what you need next time. If you leave it out, the old one stays.
+- `connection` is what you need next time. If you leave it out, the old one stays; if there never was
+  one, Econumo goes on sending `null`.
 
 **2. A question**
 
@@ -478,7 +479,7 @@ Every answer is a text and arrives exactly as typed: `004217` keeps its zeros an
 spaces. Do not turn a code into a number. Trim only what cannot have spaces, such as a pasted token.
 A field the user left empty arrives as an empty text: ask again without calling the bank.
 
-The other kinds of question:
+A question has at most one of `fields`, `ok` and a `link` that returns. The other kinds:
 
 **A message.** Shows the text with an OK button. The answer is `"answers": {}`.
 
@@ -538,8 +539,12 @@ check somebody could connect *their* bank account to *your* user. If the bank su
 use it with a new `code_verifier` for every question, kept in the session. Without it, somebody who
 finds an unused code in a log could use it in a session of their own.
 
-**Nothing to answer.** A question with only a text says that you are waiting: for an approval in the
-bank's app, or for a slow bank.
+A `link` without `returns` is only a button that opens a page. It may go with `fields` ("Make a token
+there and paste it here"), with `ok`, or with a question that has nothing to answer.
+
+**Nothing to answer.** A question without `fields`, `ok` and a returning `link` says that you are
+waiting: for an approval in the bank's app, or for a slow bank. It may have an `image`, such as a QR
+code to scan with that app.
 
 ```json
 { "ask": { "id": "q7", "text": "Approve the sign-in in the City Bank app." } }
@@ -707,7 +712,7 @@ Requests then carry `answers_sealed` in place of `answers`:
   `error` out, as the user typed nothing wrong. With sessions, check first that `ask` is the open
   question: a late repeat changes nothing.
 - Once Econumo has seen a key from your bridge, it asks no question without one until the operator
-  adds the bridge again. A key that is not valid counts as unusable, never as missing.
+  removes the bridge and adds it again. A key that is not valid counts as unusable, never as missing.
 
 Make the key pair once and keep it. The simplest is to derive it from `BRIDGE_KEY`, so that there is
 nothing more to set up: take 32 bytes of HKDF-SHA256 with the first entry as input, no salt and

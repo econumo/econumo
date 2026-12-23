@@ -20353,6 +20353,9 @@ const docTemplate = `{
                 "kind": {
                     "type": "string"
                 },
+                "noAnswer": {
+                    "type": "boolean"
+                },
                 "pendingCount": {
                     "type": "integer"
                 },

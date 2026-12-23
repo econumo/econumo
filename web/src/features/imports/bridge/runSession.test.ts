@@ -16,7 +16,7 @@ const question = (over: Partial<BridgeQuestionDto> = {}): BridgeQuestionDto => (
 })
 const waiting = (id = 'w1') => question({ id, text: 'Approve it in the app', fields: [] })
 const result = (over: Partial<CallBridgeResultDto>): CallBridgeResultDto => ({
-  kind: 'accounts', ask: null, error: '', retryAfter: 0, connection: '', answerKey: '', accounts: [], run: null, pendingCount: 0, ...over,
+  kind: 'accounts', ask: null, error: '', retryAfter: 0, noAnswer: false, connection: '', answerKey: '', accounts: [], run: null, pendingCount: 0, ...over,
 })
 const asked = (q: BridgeQuestionDto, over: Partial<CallBridgeResultDto> = {}) => result({ kind: 'ask', ask: q, ...over })
 const failed = (error: CallBridgeResultDto['error']) => result({ kind: 'error', error })
@@ -166,6 +166,22 @@ it('any other error keeps the copy and ends the session', async () => {
   expect(sent()[0]).toMatchObject({ connection: 'old', loginId: 'l1' })
   expect(sent()[1].session).not.toBe(sent()[0].session)
   expect(await connectionStore.get('s1')).toEqual({ connectionId: 's1.0', loginId: 'l1', connection: 'old' })
+})
+
+it('goes on with the session of a bridge that gave no answer', async () => {
+  answers(asked(question()), result({ kind: 'error', error: 'try_later', noAnswer: true }), result({ connection: 'c1' }))
+  expect(await runSession(connect, { onAsk: code })).toMatchObject({ kind: 'error', error: 'try_later' })
+  await runSession(connect, { onAsk: code })
+  expect(sent()[2]).toMatchObject({ session: sent()[0].session, loginId: sent()[0].loginId })
+  expect(sent()[2].ask).toBeUndefined()
+})
+
+it('a bridge that needs no connection counts as signed in', async () => {
+  answers(result({}), result({}))
+  await runSession(connect, {})
+  expect([...(await connectionStore.signedIn())]).toEqual([['s1', 's1.0']])
+  await runSession(sync, {})
+  expect(sent()[1]).toMatchObject({ connection: null, loginId: sent()[0].loginId })
 })
 
 it('a copy of an ended connection is not used', async () => {

@@ -32,7 +32,7 @@ it('another user never reads, replaces or keeps a copy', async () => {
   setToken('t2', 'u2')
   expect(await connectionStore.get('s1')).toBeNull()
   expect(await connectionStore.put('s1', { ...first, connection: 'c2' })).toBe(false)
-  expect(await connectionStore.sourceIds()).toEqual([])
+  expect((await connectionStore.signedIn()).size).toBe(0)
   await connectionStore.dropOthers('u2')
   setToken('t', 'u1')
   expect(await connectionStore.get('s1')).toBeNull()
@@ -41,7 +41,7 @@ it('another user never reads, replaces or keeps a copy', async () => {
 it('lists the sources with a connection, not the unfinished ones', async () => {
   await connectionStore.begin('s1', { ...first, connection: 'c1' })
   await connectionStore.begin('s2', { ...first, connectionId: 's2.0' })
-  expect(await connectionStore.sourceIds()).toEqual(['s1'])
+  expect([...(await connectionStore.signedIn())]).toEqual([['s1', 's1.0']])
 })
 
 it('clear leaves a session stored meanwhile alone', async () => {

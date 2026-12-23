@@ -12,7 +12,8 @@ export interface BridgeJob {
   source?: { sourceId: string; connectionId: string }
   /** left out to sign in: accounts only */
   period?: { startDate: string; endDate: string }
-  onAccounts: (answer: CallBridgeResultDto, sourceId: string, connectionId: string) => void
+  /** `closed`: they arrived after the user closed the dialog or left the page */
+  onAccounts: (answer: CallBridgeResultDto, sourceId: string, connectionId: string, closed: boolean) => void
   /** the bridge ended with an error, or a request failed */
   onFailed?: () => void
 }
@@ -83,13 +84,13 @@ export function useBridgeSession() {
       if (signal.aborted) {
         // the accounts of a closed dialog still arrived and were imported
         if (result.kind === 'accounts') {
-          job.onAccounts(result.answer, sourceId, connectionId)
+          job.onAccounts(result.answer, sourceId, connectionId, true)
         }
         return
       }
       if (result.kind === 'accounts') {
         show(null)
-        ended = () => job.onAccounts(result.answer, sourceId, connectionId)
+        ended = () => job.onAccounts(result.answer, sourceId, connectionId, false)
       } else if (result.kind === 'error') {
         const signIn = result.error === 'sign_in_again'
         show({

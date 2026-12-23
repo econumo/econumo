@@ -5,10 +5,12 @@ WHERE removed_at IS NULL
 ORDER BY id;
 
 -- name: UpsertImportBridge :exec
+-- A key once seen stays seen until the bridge is removed.
 INSERT INTO import_bridges (id, name, address, secret, answer_key_seen, removed_at, created_at, updated_at)
 VALUES (?, ?, ?, ?, ?, NULL, ?, ?)
 ON CONFLICT (id) DO UPDATE SET name = excluded.name, address = excluded.address, secret = excluded.secret,
-    answer_key_seen = excluded.answer_key_seen, removed_at = NULL, updated_at = excluded.updated_at;
+    answer_key_seen = CASE WHEN import_bridges.removed_at IS NULL AND import_bridges.answer_key_seen = '1' THEN '1' ELSE excluded.answer_key_seen END,
+    removed_at = NULL, updated_at = excluded.updated_at;
 
 -- name: RemoveImportBridge :execrows
 UPDATE import_bridges SET secret = '', removed_at = ?, updated_at = ? WHERE id = ? AND removed_at IS NULL;

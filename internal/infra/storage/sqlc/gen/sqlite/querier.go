@@ -1139,6 +1139,7 @@ type Querier interface {
 	// A repeat of the fold key adds its count and keeps the first row's id and time.
 	UpsertFoldedAuditEvent(ctx context.Context, arg UpsertFoldedAuditEventParams) error
 	UpsertFolder(ctx context.Context, arg UpsertFolderParams) error
+	// A key once seen stays seen until the bridge is removed.
 	UpsertImportBridge(ctx context.Context, arg UpsertImportBridgeParams) error
 	UpsertImportCredentialKey(ctx context.Context, arg UpsertImportCredentialKeyParams) error
 	UpsertImportPendingTransaction(ctx context.Context, arg UpsertImportPendingTransactionParams) error

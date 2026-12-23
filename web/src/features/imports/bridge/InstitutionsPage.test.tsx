@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { http, HttpResponse } from 'msw'
 import { createMemoryRouter, RouterProvider } from 'react-router'
+import { toast } from 'sonner'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { coreHandlers } from '@/test/fixtures'
 import { server } from '@/test/msw'
@@ -55,6 +56,7 @@ beforeEach(() => {
   Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true })
   vi.mocked(runSession).mockReset()
   vi.mocked(trackEvent).mockClear()
+  vi.mocked(toast.success).mockClear()
 })
 
 it('lists every connected provider on one page and links each to its own', async () => {
@@ -102,6 +104,16 @@ it('two letters are never sent to a bridge', async () => {
   expect(searches.some((s) => s.remote)).toBe(false)
 })
 
+it('says when only the search at the bridges failed, below what Econumo found itself', async () => {
+  const { user } = renderPage({ local: [item()] })
+  server.use(http.get('*/api/v1/import/search-bank-list', ({ request }) => new URL(request.url).searchParams.get('remote') === '1'
+    ? HttpResponse.json({ success: false, message: 'down', code: 0, errors: {} }, { status: 500 })
+    : HttpResponse.json({ success: true, message: '', data: { items: [item()], links: [] } })))
+  await user.type(field(), 'lake')
+  expect(await screen.findByRole('alert')).toHaveTextContent(/\S/)
+  expect(screen.getByRole('button', { name: 'Lakeside Bank' })).toBeInTheDocument()
+})
+
 it('says when nothing was found', async () => {
   const { user } = renderPage({})
   await user.type(field(), 'zzz')
@@ -134,12 +146,31 @@ it('a service that needs a newer Econumo cannot be chosen', async () => {
 
 it('connecting ends on the page of the new connection, with no name in analytics', async () => {
   server.use(http.post('*/api/v1/import/start-bridge-connection', () => HttpResponse.json({ success: true, message: '', data: { sourceId: 's5', connectionId: 's5.0', answerKey: 'key' } })))
-  vi.mocked(runSession).mockResolvedValue({ kind: 'accounts', answer: { kind: 'accounts', ask: null, error: '', retryAfter: 0, connection: 'c', answerKey: 'key', accounts: [], run: null, pendingCount: 0 } })
+  vi.mocked(runSession).mockResolvedValue({ kind: 'accounts', answer: { kind: 'accounts', ask: null, error: '', retryAfter: 0, noAnswer: false, connection: 'c', answerKey: 'key', accounts: [], run: null, pendingCount: 0 } })
   const { user, router } = renderPage({ services: [item()] })
   await user.click(await screen.findByRole('button', { name: 'Lakeside Bank' }))
   await waitFor(() => expect(router.state.location.pathname).toBe('/settings/institutions/hub/lakeside'))
   expect(vi.mocked(runSession).mock.calls[0][0]).toEqual({ sourceId: 's5', connectionId: 's5.0', answerKey: 'key', provider: 'ebridge:hub:lakeside', interactive: true, period: undefined })
   expect(vi.mocked(trackEvent).mock.calls).toContainEqual([METRICS.BRIDGE_CONNECT])
+})
+
+it('accounts that arrive after Cancel show up in the list without a jump to their page', async () => {
+  server.use(http.post('*/api/v1/import/start-bridge-connection', () => HttpResponse.json({ success: true, message: '', data: { sourceId: 's5', connectionId: 's5.0', answerKey: '' } })))
+  let arrive!: () => void
+  vi.mocked(runSession).mockReturnValue(new Promise((resolve) => {
+    arrive = () => resolve({ kind: 'accounts', answer: { kind: 'accounts', ask: null, error: '', retryAfter: 0, noAnswer: false, connection: 'c', answerKey: '', accounts: [], run: null, pendingCount: 0 } })
+  }))
+  const { user, router } = renderPage({ services: [item()] })
+  await user.click(await screen.findByRole('button', { name: 'Lakeside Bank' }))
+  await waitFor(() => expect(runSession).toHaveBeenCalled())
+  await user.keyboard('{Escape}')
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  server.use(...coreHandlers({ importSources: [source({ id: 's5', provider: 'ebridge:hub:lakeside', name: 'Lakeside Bank' })] }))
+  arrive()
+  const connected = await screen.findByRole('region', { name: 'Connected institutions' })
+  expect(within(connected).getByText('Lakeside Bank')).toBeInTheDocument()
+  expect(router.state.location.pathname).toBe('/settings/institutions')
+  expect(toast.success).not.toHaveBeenCalled()
 })
 
 it('a refused start is said in the dialog and can be tried again', async () => {

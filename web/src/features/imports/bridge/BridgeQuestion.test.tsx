@@ -103,6 +103,14 @@ it('while the bank is busy it shows the text and only Cancel', async () => {
   expect(onCancel).toHaveBeenCalled()
 })
 
+it('a waiting question may show a picture to scan and a page to open', () => {
+  setup({ text: 'Scan this with the app or approve on the site.', image: 'data:image/png;base64,AAAA', link: { url: 'https://hub.example.com/approve', returns: false } })
+  expect(document.querySelector('img')).toHaveAttribute('src', 'data:image/png;base64,AAAA')
+  expect(screen.getByRole('link', { name: 'Open hub.example.com' })).toHaveAttribute('href', 'https://hub.example.com/approve')
+  expect(screen.getByText('Waiting for an answer. This goes on by itself.')).toBeInTheDocument()
+  expect(screen.getAllByRole('button')).toHaveLength(1)
+})
+
 describe("the bank's own page", () => {
   const STATE = 'Zk3aaaaaaaaaaaaaaaaaaaaaaa'
   const link = { url: `https://login.lakeside.example/authorize?state=${STATE}`, returns: true }

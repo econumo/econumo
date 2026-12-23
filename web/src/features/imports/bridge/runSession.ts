@@ -111,19 +111,23 @@ async function run(options: SessionOptions, { onAsk, onWait, signal }: SessionHa
   for (;;) {
     const sentAt = Date.now()
     const answer = await importsApi.callBridge({
-      sourceId, connectionId, loginId: record.loginId, session: session.id, connection: record.connection,
+      sourceId, connectionId, loginId: record.loginId, session: session.id, connection: record.connection || null,
       balancesOnly: !period, ...period, interactive, ...reply,
     })
     record.connection = answer.connection || record.connection
     answerKey = answer.answerKey || answerKey
 
     if (answer.kind === 'accounts') {
+      record.connection ??= ''
       return (await finish()) ? { kind: 'accounts', answer } : { kind: 'ended' }
     }
     if (answer.kind === 'error' || !answer.ask) {
       const error = answer.error || 'try_later'
       if (error === 'sign_in_again') {
         await connectionStore.remove(sourceId)
+      } else if (answer.noAnswer) {
+        // the bridge may still have this session: a new one could send a second code
+        await connectionStore.put(sourceId, { ...record, session: { ...session, at: Date.now() } })
       } else {
         await finish()
       }
