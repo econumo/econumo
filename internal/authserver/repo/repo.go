@@ -447,11 +447,18 @@ func (r *Repo) ListUnrevokedGrants(ctx context.Context, userID vo.Id) ([]model.C
 		if err != nil {
 			return nil, err
 		}
-		resourceName := ""
-		if row.ResourceName != nil {
+		// The stored manifest's name: the client keeps the one it was
+		// registered with.
+		clientName, resourceName := row.Name, ""
+		if row.AppName != nil {
+			clientName = *row.AppName
+		}
+		if row.ResourceAppName != nil {
+			resourceName = *row.ResourceAppName
+		} else if row.ResourceName != nil {
 			resourceName = *row.ResourceName
 		}
-		out = append(out, model.ConnectedGrant{Grant: *g, ClientName: row.Name, RedirectURIs: uris, ClientIsGlobal: row.IsGlobal,
+		out = append(out, model.ConnectedGrant{Grant: *g, ClientName: clientName, RedirectURIs: uris, ClientIsGlobal: row.IsGlobal,
 			ClientIsEmbeddable: row.AppOrigin != nil, ResourceName: resourceName,
 		})
 	}

@@ -177,6 +177,11 @@ func (s *Service) ApproveAuthorization(ctx context.Context, userID, tokenID vo.I
 	if err != nil {
 		return model.AuthorizationDecisionResult{}, err
 	}
+	// A refused request for an app (it was uninstalled since, say) has nothing
+	// to do with the access level.
+	if re != nil && !s.resourceOK(req.Resource) {
+		return model.AuthorizationDecisionResult{RedirectURL: s.errorRedirect(req, *re)}, nil
+	}
 	// A token for an app writes nothing in Econumo.
 	if !fullAccess && t.scope == model.TokenScopeMCP {
 		return model.AuthorizationDecisionResult{}, &errs.PaymentRequiredError{Msg: "Read-only access. Write operations are disabled.", Code: errs.CodeReadonlyAccess}

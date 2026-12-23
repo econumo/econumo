@@ -5692,6 +5692,9 @@ and an MCP client — Claude Code (`claude mcp add --transport http econumo
       Connected apps with the same name; the app's one has "for Checklists" under it. Its Revoke
       asks "<assistant> will lose access to Checklists."; confirming removes that row only, and
       the assistant still works with Econumo (and the other way round).
+- [ ] After an app changes its name in the manifest (Checklists to Lists, `app:update <id> --refresh`),
+      Connected apps shows "Lists" for the app and "for Lists" under its assistants (the manifest's
+      `name`, not its translations).
 - [ ] With no connected apps the page shows "No apps are connected yet.", the MCP
       address the server reports (`<ECONUMO_URL>/mcp`, the same address the
       client is told to use) with a Copy button (the button shows
@@ -6492,6 +6495,9 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       Allow the assistant's tools work. A second user who installed the same address connects
       an assistant of their own and reaches only their own data; for a user who did not install
       it the page shows "This app sent an invalid request", as for an unknown address.
+      If the app is uninstalled in another tab while the approval page is open, Allow connects
+      nothing and sends an `invalid_target` error back to the assistant, on a read-only account too
+      (not "Read-only access").
       Uninstalling the app refuses the assistant's next call. With `ECONUMO_APPS_USER_INSTALL`
       off the calls are refused too, and work again without a new sign-in once it is back on
       (within the token's hour).

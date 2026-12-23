@@ -1408,10 +1408,12 @@ func (q *Queries) ListPreinstalledOAuthAppClientIDs(ctx context.Context) ([]stri
 const listUnrevokedOAuthGrants = `-- name: ListUnrevokedOAuthGrants :many
 SELECT g.id, g.user_id, g.client_id, g.refresh_token_hash, g.prev_refresh_token_hash, g.rotated_at,
        g.created_at, g.last_used_at, g.expires_at, g.revoked_at, g.scope, g.approval_id, g.resource, g.resource_client_id, g.resource_approval_id,
-       c.name, c.redirect_uris, c.is_global, c.app_origin, rc.name AS resource_name
+       c.name, c.redirect_uris, c.is_global, c.app_origin, a.name AS app_name, rc.name AS resource_name, ra.name AS resource_app_name
 FROM oauth_grants g
 JOIN oauth_clients c ON c.id = g.client_id
+LEFT JOIN oauth_apps a ON a.client_id = c.id
 LEFT JOIN oauth_clients rc ON rc.id = g.resource_client_id
+LEFT JOIN oauth_apps ra ON ra.client_id = rc.id
 WHERE g.user_id = $1 AND g.revoked_at IS NULL
 ORDER BY g.created_at, g.id
 `
@@ -1436,7 +1438,9 @@ type ListUnrevokedOAuthGrantsRow struct {
 	RedirectUris         string
 	IsGlobal             bool
 	AppOrigin            *string
+	AppName              *string
 	ResourceName         *string
+	ResourceAppName      *string
 }
 
 func (q *Queries) ListUnrevokedOAuthGrants(ctx context.Context, userID string) ([]ListUnrevokedOAuthGrantsRow, error) {
@@ -1468,7 +1472,9 @@ func (q *Queries) ListUnrevokedOAuthGrants(ctx context.Context, userID string) (
 			&i.RedirectUris,
 			&i.IsGlobal,
 			&i.AppOrigin,
+			&i.AppName,
 			&i.ResourceName,
+			&i.ResourceAppName,
 		); err != nil {
 			return nil, err
 		}
