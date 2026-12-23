@@ -1,6 +1,8 @@
 # Econumo bridge protocol
 
-Status: design approved 2026-12-22. Step 1 plan: `docs/superpowers/plans/2026-12-22-econumo-bridge-protocol-step-1.md`.
+Status: design approved 2026-12-22, then simplified the same day (three requests instead of
+five, one number instead of checkpoint ids, no separate revocation field) after a review of every
+ZenPlugins connector ("Connector types"). Step 1 plan: `docs/superpowers/plans/2026-12-22-econumo-bridge-protocol-step-1.md`.
 
 ## Intent
 
@@ -18,7 +20,7 @@ aggregators); Econumo asks each bridge what it offers, shows it, draws the sign-
 bridge asks for, and imports what comes back. The bank connection itself (credentials,
 session, tokens) is kept sealed on the user's device. Bridges and providers live in one
 public AGPL-3 monorepo that anyone can contribute to. Connectors come from several sources:
-ZenPlugins (github.com/zenmoney/ZenPlugins, 107 community connectors, GPL-3) is one of them,
+ZenPlugins (github.com/zenmoney/ZenPlugins, 104 community connectors, GPL-3) is one of them,
 used as it is; others are written for Econumo directly and contributed to the monorepo. A
 bridge kept elsewhere works too, as long as it speaks the protocol.
 
@@ -36,7 +38,8 @@ The protocol ships now as an addition. In v2 Econumo drops its built-in provider
   leaks.
 - Reusing ZenPlugins connectors is acceptable, **as they are**: the ZenMoney bridge clones the
   upstream repository at a pinned commit, builds it with its own tooling and embeds the
-  result. No fork, no patches, no edited copies of its files.
+  result. No fork, no patches, no edited copies of its files. One exception: the empty OAuth app
+  details a connector ships in its `config.json` are filled in (see ZenMoney bridge).
 - **One protocol for everything.** In v2 Econumo holds no provider code; SimpleFIN becomes a
   bridge. Until then the protocol is added beside today's code. Breaking compatibility in v2
   is accepted.
@@ -264,16 +267,17 @@ The provider list and ZenPlugins bundles are part of the image, not stored data.
 bridge is keeping a copy of the key folder; the sealing keys are the one thing it cannot
 afford to lose. One instance per bridge, because runs live in memory.
 
-### The five requests
+### The three requests
 
 **`GET /v1/info`**: protocol versions, capabilities, the public key of `answers.key` (with a key id),
 and its services. Per service: stable immutable id, name, countries, languages its step text
 comes in, logo (PNG or JPEG data URL, size-capped; never SVG), whether it reports pending
-holds, history depth, status (`ok`, or `maintenance` until a time), required capabilities.
+holds, whether it can sync without the user (`background`), history depth, status (`ok`, or
+`maintenance` until a time), required capabilities.
 Econumo refreshes it every few minutes. A service that disappears is hidden with its data
 kept and comes back if offered again.
 
-**`POST /v1/runs`** starts a run and answers with its id at once. It also names the
+**`POST /v1/runs`** starts a run and answers at once with the run's first state. It also names the
 capabilities Econumo supports, fixed for that run:
 
 ```json
@@ -281,11 +285,10 @@ capabilities Econumo supports, fixed for that run:
   "service": "citybank",
   "operation": "connect",
   "user": "u_7f3a",
-  "connection_id": "c_91",
+  "connection_id": "c_91.0",
   "connection": null,
   "interactive": true,
   "callback_url": "https://econumo.example.com/import/bridge-callback",
-  "revocation": 0,
   "capabilities": [],
   "language": "uk",
   "timezone": "Europe/Kyiv",
@@ -298,29 +301,51 @@ first step. `connection` is the sealed connection from the device (for `fetch`, 
 `connect` that renews one). `interactive: false` (the sidebar sync) means the run must not
 start anything that asks the user or makes the bank send a code, including a fresh sign-in;
 it may still make ordinary bank requests with the saved session, and fails with `needs_user`
-before the first request that would need the user.
+before the first request that would need the user. A service with `background: false` answers
+every such run with `needs_user` without calling the bank, and Econumo does not start one.
 `range` follows today's rules: the user's local midnights, exclusive end, at most 401 days (400 plus the day the exclusive end adds).
 
-**`GET /v1/runs/<id>`** returns the state. Econumo's SPA polls it through Econumo's server
-while a dialog or sync is open (a few seconds apart, with backoff). States: `running`,
-`awaiting_input` (with a step), `completed` (with data), `failed` (with an error code;
-`cancelled` and `expired` are codes, not states). Any answer may carry an updated sealed connection
-(`{"sealed": "...", "generation": 4}`).
+**`POST /v1/runs/<id>`** continues it: one request that waits for news, answers a step or cancels.
 
-**`POST /v1/runs/<id>/answer`**: `{"step": "s2", "answer": "<sealed>"}`, or
-`{"step": "s2", "action": "resend"}`. The browser encrypts the **whole answer** (every field,
-a callback address, a pasted address) to the bridge's public key, bound to the bridge,
-service, connection, run and step, so no field can be sent readable by mistake and Econumo
-relays it unread. The construction is fixed in the spec and reviewed.
+```json
+{ "seen": 5, "wait": 20, "answer": { "step": "s2", "sealed": "..." } }
+```
 
-**`POST /v1/runs/<id>/cancel`.**
+Every answer about a run, from either request, has the same shape:
+
+```json
+{
+  "id": "r_5b", "version": 6, "state": "awaiting_input",
+  "step": { "id": "s3", "title": "Code from the SMS",
+            "fields": [{ "id": "code", "label": "Code", "type": "code", "length": 6 }] },
+  "connection": { "sealed": "...", "generation": 4 }
+}
+```
+
+- `version` goes up by one whenever the run's state, step or sealed connection changes. `seen`
+  is the last version the caller has handled. **Naming a version also says that any sealed
+  connection in it is stored on the device**, so there is no separate acknowledgement.
+- If the run is newer than `seen`, the bridge answers at once; otherwise it holds the request for
+  up to `wait` seconds (at most 20) and answers when something changes. `connection` and `result`
+  are sent only while newer than `seen` (completing a run counts as a change of both), so a lost
+  answer is repaired by asking again with the same `seen`.
+- States: `running`, `awaiting_input` (with a step), `completed` (with a result), `failed` (with
+  an error code; `cancelled` and `expired` are codes, not states).
+- `answer` is `{"step", "sealed"}`, or `{"step", "action"}` with the action `resend` or `ok`. The
+  browser encrypts the **whole answer** (every field, a callback address, a pasted address) to
+  the bridge's public key, bound to the bridge, service, connection, run and step, so no field
+  can be sent readable by mistake and Econumo relays it unread. The construction is fixed in the
+  spec and reviewed.
+- `"cancel": true` in place of `answer` ends the run.
+
+Econumo's SPA repeats this request through Econumo's server while a dialog or sync is open.
 
 ### Runs
 
 - A run id is random, bound to the service, connection, user and instance that started it,
   and answered only to that instance.
 - Econumo keeps its own record of every live run (run id, bridge, user, connection) and
-  checks it on every poll, answer and cancel from the browser; the record lives in memory
+  checks it on every continue request from the browser; the record lives in memory
   only, because with the client secret a run id would open a live run; a browser names a run, never a
   user or a service. A result is imported only if the connection still exists and belongs to
   that user, with today's ordering checks of a sync (the pending fetch number) kept. Today's credential check compares a stored ciphertext that
@@ -332,7 +357,7 @@ relays it unread. The construction is fixed in the spec and reviewed.
   bridge or by Econumo.
 - Lifetimes are separate: a step's expiry (the bank's code lifetime), the run's inactivity
   limit (default 10 minutes, longer for a URL step, the bridge's choice), and a terminal
-  result kept 5 minutes so a lost poll can read it again.
+  result kept 5 minutes so a lost answer can be read again.
 - A bridge keeps runs in memory only. A restart ends them (`expired`); one instance per
   bridge, or routing by run id, is a deployment rule.
 
@@ -367,8 +392,7 @@ length-capped (no HTML), in the requested language when the service has it.
     it below").
 - **Image**: a size-capped PNG or JPEG data URL next to fields, for captchas.
 - **Waiting**: a step with no fields ("Approve the sign-in in your bank's app"); the run keeps
-  checking the bank and moves on by itself; the dialog shows the text and Cancel (the cancel
-  request).
+  checking the bank and moves on by itself; the dialog shows the text and Cancel.
 - **Message**: a step with no fields and `ack: true` shows its text and an OK button, answered
   with `{"step": "s2", "action": "ok"}`. This is how a connector's `alert` waits for the user.
 - **`resend`**: the step offers "Send the code again".
@@ -378,7 +402,8 @@ service"; it never breaks the dialog.
 
 ### Data
 
-A `completed` fetch returns, per account:
+A `completed` connect returns the accounts, without rows, so that the user can map them right
+away. A `completed` fetch returns, per account:
 
 - account: stable id, name, type (`checking | card | savings | credit | loan | deposit |
   investment | other`), currency, balance and its time, available amount, credit limit,
@@ -425,26 +450,27 @@ bank knows. For SimpleFIN it is the access URL.
 - The bridge holds its sealing keys only in its key folder (see What a bridge stores), never
   in Econumo.
 - It seals with an AEAD key (key id in the header), bound to `(instance id, user pseudonym,
-  service id, connection id, revocation number, generation)`; `generation` goes up by one on every change.
+  service id, connection id, generation)`; `generation` goes up by one on every change.
 - The browser keeps it in IndexedDB per connection, on this device only, and sends it when a
   run starts. It stores a newer copy only if its generation is higher, in one IndexedDB
   transaction; one run per connection per device at a time (a Web Lock). It asks for
   persistent storage (`navigator.storage.persist`).
-- **Checkpoints**: whenever the connector saves state (a rotated token), the next poll answer
-  carries the new copy, and the browser stores it at once. Each copy has a checkpoint id, and
-  the run goes on only when a poll names it as stored, so an answer lost on the way does not
-  lose the token. A crash between the bank rotating a token and the browser
-  storing it can still lose the session; the user then signs in again.
+- **Saving during a run**: whenever the connector saves state (a rotated token), the next answer
+  carries the new copy and the browser stores it at once. The run goes on when a continue request
+  names that version as seen, so the device never falls more than one token behind. A crash
+  between the bank rotating a token and the browser storing it can still lose the session; the
+  user then signs in again. A connector author sees none of this: the shared library waits.
 - `generation` only orders copies on one device. A completed `connect` replaces whatever the
   device holds for that connection, whatever its generation.
 - A bridge without storage cannot tell an old copy from the current one, and a bank may
   still accept an old token. Econumo therefore keeps a revocation number per connection
-  (`import_sources`, a new column) and sends it with every run; the bridge binds it into the
-  copy and refuses a copy whose number differs. Disconnect, and "Sign out other devices" for
-  a connection, raise it, which makes every existing copy useless at once; Econumo also
-  cancels the connection's live runs and drops whatever they still return. The number comes
+  (`import_sources`, a new column) and makes it part of the connection id it sends
+  (`<source id>.<number>`). To the bridge the id is opaque text that every copy is bound to, so
+  after the number is raised no existing copy opens; the protocol has no field for it.
+  Disconnect, and "Sign out other devices" for a connection, raise it; Econumo also
+  cancels the connection's live runs and drops whatever they still return. The id comes
   from Econumo, so this holds for every caller that goes through Econumo. Someone with both a
-  stolen copy and a leaked client secret could name the old number; a new client secret stops
+  stolen copy and a leaked client secret could send the old id; a new client secret stops
   them.
 - Key rotation: the bridge keeps old keys to open copies and reseals with the new key on the
   next run; dropping an old key signs those users out.
@@ -503,7 +529,8 @@ Stated in the user guide.
   as today, plus "Sign out other devices" (raises the revocation number; this device signs in
   again at once). A device with no sealed copy shows "Sign in on this device" instead of
   Sync; the user's other devices keep working.
-- **Sidebar sync**: non-interactive. A connection answering `needs_user` is marked
+- **Sidebar sync**: non-interactive. A service that needs the user for every sync
+  (`background: false`) is left out, and its page says that it syncs from there. A connection answering `needs_user` is marked
   "Sign-in needed" on its row and in the Inbox; no code was sent and the user was not asked.
 - **Offline**: connect and sync are disabled, like other writes.
 - **Desktop app, local mode**: no bank connections; the section says bank sync is available
@@ -514,8 +541,8 @@ Stated in the user guide.
 **v1.x (additive; two new columns, two new tables):**
 
 - A new connection is an `import_sources` row with `provider` = `ebridge:<bridge id>:<service
-  id>` (free TEXT already) and `credential_ciphertext` NULL. Its id is the protocol's
-  `connection_id`. `name` keeps the last service name seen, for history while the bridge is
+  id>` (free TEXT already) and `credential_ciphertext` NULL. Its id and
+  revocation number make the protocol's `connection_id`. `name` keeps the last service name seen, for history while the bridge is
   down.
 - `import_account_links`, `import_events`, `import_transaction_links`, `import_runs`,
   `import_pending_transactions`, rules and suggestions work unchanged: they key on
@@ -612,7 +639,13 @@ The first bridges:
     image build clones that commit, checks it, and runs ZenPlugins' own `yarn build <id>` for
     each enabled connector; Node exists only in that build stage. The built bundles and each
     connector's `ZenmoneyManifest.xml` and `preferences.xml` are embedded in the image
-    unchanged, with their hashes recorded. Nothing in the clone is edited.
+    unchanged, with their hashes recorded. Nothing in the clone is edited, with one exception:
+  - **OAuth app details.** Four connectors sign in with OAuth and ship a `config.json` with empty or
+    sandbox app details. The build replaces only those values with fixed placeholders, and the
+    bridge puts in the operator's own at start, from `oauth/<connector>.json` in the read-only key
+    folder, and the run's callback address as `redirectUri`. No app secret is ever in the public
+    image, and a self-hoster uses their own registration without building one. Without that file the
+    service is not offered. A bank accepts only the return addresses registered with it.
   - Everything Econumo-specific lives in the bridge, outside the clone: the allowlist (which
     connectors are offered, service name, countries, logo, the hosts each may reach), the host
     shim and the data conversion. The sign-in fields come from `preferences.xml` as written:
@@ -631,11 +664,23 @@ The first bridges:
     through host functions that enforce its hosts (DNS and redirects included); in the cloud a
     firewall also blocks every other address, and the machine has no route to the database.
   - A host shim implements `ZenMoney.*`: `getData`/`setData` read and write the sealed
-    connection and `saveData` is a checkpoint; `fetch` and the cookie jar go through the
+    connection and `saveData` saves it to the device; `fetch` and the cookie jar go through the
     network guard and persist cookies into it; `device` is generated once per connection and
-    kept in it; `readLine` and `alert` become steps; `openWebView` becomes a URL step for
-    connectors that catch a redirect code; `isAccountSkipped` returns false; `isInBackground`
+    kept in it; `readLine` and `alert` become steps; `openWebView` and a `WebView`
+    that only catches an OAuth redirect become a URL step; `isAccountSkipped` returns false; `isInBackground`
     mirrors `interactive: false`.
+  - **OAuth `state`.** A connector may send none (`yandex-money` does not). The bridge then adds its
+    own to the address before the page opens, checks it on return and removes it before the
+    connector sees the result.
+  - **No unattended codes.** 27 of the 52 connector codebases that use a code, a captcha or an
+    approval never look at `isInBackground`, so an unattended sync could make the bank send an
+    SMS. The allowlist marks a connector as able to sync in the background only after a review of
+    its code; every other one is offered with `background: false`.
+  - **Silent approvals.** `postal-savings-rs` and `raiffeisen-business-rs` wait for an approval in the
+    bank's app without telling the user. Their allowlist entry names the request that starts the
+    wait and a text; the bridge shows a waiting step from that request until the connector goes on.
+  - **Accounts on connect.** A connector has one function that returns accounts and transactions
+    together, so `connect` runs it over a short range and returns only the accounts.
   - Converts ZenMoney data: the stable account id comes from `syncIds` and movements that
     reference an account by data are resolved to it; `hold` rows become pending holds;
     transaction ids come from movement ids, or from fields that do not change after booking,
@@ -649,11 +694,37 @@ The first bridges:
 - **Example bridge and checker**: a fake bank exercising every step kind, token rotation,
   partial results and long runs; the checker tests a running bridge against the spec,
   security cases included (a wrong TLS key, a missing or wrong bearer secret, plain http
-  off loopback, oversized answers, a stale revocation number, secrets in logs or errors). The
+  off loopback, oversized answers, a copy sent under another connection id, secrets in logs or errors). The
   `build-econumo-bridge` skill is updated to the new protocol.
+
+### Connector types
+
+Every ZenPlugins connector, sorted by the hardest thing it asks of the user (read from the code at
+commit `94b0b42`, not run; 104 connectors, without the shared `faktura` code and the `bootloader` and
+`example` tools). This is what version 1 of the protocol is measured against.
+
+| Type | Count | Connectors | Steps used |
+|---|---|---|---|
+| API key or wallet address | 19 | altyn-wallet-ab, bankofgeorgia-business-ge, binance, bingx, bitget, bscscan, bsb-business, btcscan, bybit, etherscan, interactive-brokers, mexc, okx, qiwi, solana, tonscan, trading212, tronscan, westernbid | fields |
+| Login and password | 10 | forwardbank, kaspi-business, neobank-by, paritetbank-by, priorbank, rl360.com, rrbbank, statusbank, vtb-by, zepterbank-by | fields |
+| Login, then a typed code | 47 | by SMS or push: akbank-tr, alfabank-by, alfabank-ua, apelsin-uz, artsakhbank-am, bankofgeorgia-ge, basisbank-ge, bcc-kz, beeline, belagroprombank, belinvestbank, belswissbank, belveb-by, bgpb, bnbank, chelinvest, cifrabank-ru, click-uz, credo-ge, dabrabyt, epayments, idbank-am, ininal-tr, isbankasi-tr, kapitalbank-az, kapitalbank-uz, kredobank-ua, kykyryza, levoberezhny-ru, maibank-md, moldindconbank, mtbank, oschadbank, otpbank-ua, primsocbank-ru, pumb, sberbank-by, skbbank, solutionbank, tbc-ge, timo-vn, ukrsibbank; from the bank's app or a token: altabanka-rs, otpbank-rs, raiffeisen-rs; by email: jupitercard, q-pay | fields |
+| Approval in the bank's app | 4 | ameriabank-am, postal-savings-business-rs, postal-savings-rs, raiffeisen-business-rs | message, waiting |
+| Captcha image | 2 | bidv-vn, vietcombank-vn | image with a field |
+| OAuth on the bank's page | 4 | modulbank, tinkoff-business, tochka, yandex-money | returning URL; needs a registered app |
+| Controlled browser | 6 | belarusbank, denizbank-tr, hapoalim, inecobank-am, papara-tr, zen-com | not possible on a website (some have another sign-in path) |
+| Statement file | 11 | eubank, ffin-kz, fortebank, halyk, homecredit-kz, ibt-tj, kaspi, mbank-kg, oplati-by, simbank-kg, yettelbank-rs | not needed: Econumo imports statement files itself |
+| Photo of the user | 1 | bancoguayaquil-ec | not supported |
+
+So the steps cover the sign-in of 82 connectors as they are and of 4 more with a registered app. That
+is not yet a promise that a connector works: a bank may block the bridge's address, and up to 46
+connectors leave some movement ids empty. An empty id on the other side of a transfer (someone else's
+account, or cash, as in `ukrsibbank`) does no harm; one on the user's own side has to be covered by
+the stable-id rule or the connector is refused. `alfabank-ua` can ask for a card's CVV and is not offered.
 
 ### Build order
 
+0. A throwaway test of unmodified ZenPlugins connectors in goja, one per kind of step, before the
+   spec is written (step 1 plan, Task 0). What it finds changes this design, not finished code.
 1. Protocol spec (`docs/econumo-bridge-protocol.md`), the monorepo with the shared library and
    the key script, example bridge and checker, skill.
    Security review of the spec before anything else is built.

@@ -12,10 +12,11 @@
 
 ## Global Constraints
 
+- Task 0 comes first and publishes nothing.
 - Three repositories, one PR each: `econumo/econumo` (Tasks 1-2), `econumo/econumo-bridges` (Tasks 3-9, new, public, AGPL-3), `econumo/skills` (Task 10, MIT).
 - **Gate:** Tasks 3-10 start only after the security review of the spec (Task 2) has no open finding.
 - Econumo stays MIT: nothing from `econumo-bridges` is copied into it. The vectors are written in `econumo` and copied from there.
-- A bridge never writes to disk. It logs no request or answer body, header, URL, run or checkpoint id, step text, field value, sealed connection or connector error text.
+- A bridge never writes to disk. It logs no request or answer body, header, URL, run id, step text, field value, sealed connection or connector error text.
 - TLS 1.3 only. Plain http only on a loopback address. Redirects are never followed.
 - Nothing that could make a bank send a code is retried automatically.
 - The Go module `github.com/econumo/econumo-bridges` has no third-party dependency in step 1.
@@ -32,28 +33,31 @@ The spec (Task 1) states these; every later task uses them.
 
 **Key folder:** `tls.key` (PEM PKCS#8, P-256), `tls.crt` (PEM), `answers.key`, `sealing/<key id>.key`, `clients/<client id>.secret`. The last three hold 32 random bytes as one line of unpadded base64url. Ids match `[a-z0-9-]{1,32}`. Sealing key ids are a counter, `k0001`, `k0002`...; the greatest in byte order seals, all of them open. Changes to the folder take effect when the bridge restarts.
 
-**Binding encoding:** each string as a 2-byte big-endian length followed by its UTF-8 bytes, concatenated; integers as decimal strings without sign or leading zeros. Protocol ids (service, connection, user, run, step, checkpoint, key) match `[A-Za-z0-9._-]{1,128}`; account, transaction, hold and transfer ids are opaque text of 1 to 512 bytes, with no leading or trailing spaces (account ids no repeated ones either), and are part of no binding, so ids Econumo already stores stay valid. Every protocol id is checked, every integer is below 2^53, both before encoding; `Binding` panics on a longer part, which no checked input can reach.
+**Binding encoding:** each string as a 2-byte big-endian length followed by its UTF-8 bytes, concatenated; integers as decimal strings without sign or leading zeros. Protocol ids (service, connection, user, run, step, key) match `[A-Za-z0-9._-]{1,128}`; account, transaction, hold and transfer ids are opaque text of 1 to 512 bytes, with no leading or trailing spaces (account ids no repeated ones either), and are part of no binding, so ids Econumo already stores stay valid. Every protocol id is checked, every integer is below 2^53, both before encoding; `Binding` panics on a longer part, which no checked input can reach.
 
 **Answer encryption:** HPKE base mode, DHKEM(X25519, HKDF-SHA256) / HKDF-SHA256 / AES-256-GCM. `info` = binding encoding of `econumo-bridge/1 answer`, answer key id, service, connection id, run id, step id. AAD is empty. The key id is the first 8 bytes of SHA-256 of the public key, in lowercase hex. Wire form: `<key id>.<base64url(enc || ciphertext)>`. The plaintext is JSON, `{"fields":{"<id>":"<value>"}}` or `{"callback_url":"..."}`, padded with trailing spaces to a multiple of 256 bytes, so its length shows only which 256-byte step it falls in. The spec states that remainder.
 
-**Sealed connection** (opaque to Econumo; the reference construction): `v1.<key id>.<base64url(salt || ciphertext)>`. The salt is 32 random bytes; HKDF-SHA256(sealing key, salt, `econumo-bridge/1 seal`) gives 44 bytes: an AES-256-GCM key and a 12-byte nonce. AAD = binding encoding of `v1`, key id, instance id, user, service, connection id, revocation, generation.
+**Sealed connection** (opaque to Econumo; the reference construction): `v1.<key id>.<base64url(salt || ciphertext)>`. The salt is 32 random bytes; HKDF-SHA256(sealing key, salt, `econumo-bridge/1 seal`) gives 44 bytes: an AES-256-GCM key and a 12-byte nonce. AAD = binding encoding of `v1`, key id, instance id, user, service, connection id, generation.
 
-**Requests:** `GET /v1/info`, `POST /v1/runs`, `GET /v1/runs/<id>` (with the header `Econumo-Bridge-Stored: <checkpoint>` once the device stored one), `POST /v1/runs/<id>/answer`, `POST /v1/runs/<id>/cancel`, all with `Authorization: Bearer <client secret>` and `Econumo-Bridge-Version: 1`.
+**Requests:** `GET /v1/info`, `POST /v1/runs` and `POST /v1/runs/<id>` (continue), all with `Authorization: Bearer <client secret>` and `Econumo-Bridge-Version: 1`.
 
-- A start body is the design's example plus `"capabilities": []`, `"revocation": 0` and `"callback_url"` (the instance's `https://.../import/bridge-callback`, or `null` without a public URL). `connection` is `null` or `{"sealed","generation"}`. A `connect` with `interactive: false`, or a `fetch` with `connection: null`, is a 400.
-- A run answer is `{"id","state","step"?,"connection"?,"result"?,"error"?}`. `connection` is `{"sealed","generation","checkpoint"}`; the checkpoint id is random and belongs to this run.
-- **Checkpoints.** When a connector saves state, every poll repeats the new `connection` until a poll names its id in `Econumo-Bridge-Stored`. Only that id releases the run: an unknown, older or other run's id changes nothing. Meanwhile the state stays `running`. A `connect` that started with `connection: null` keeps its checkpoints as a staged copy, which replaces the device's connection when the run completes and is dropped when it fails. A `fetch`, and a `connect` that renews a saved connection, write each checkpoint straight to the device's connection, because the bank may already have cancelled the token in the old copy. The `connection` in a `completed` answer needs no acknowledgement; the answer stays readable for 5 minutes.
-- **Generations.** A first connect starts from 0. Each checkpoint and each reseal with a newer key adds exactly 1; a `completed` answer repeats the latest copy, or a resealed one. A completed `connect` or `fetch` always has a `connection`; a first `connect` that never saved state fails with `bridge_error`.
+- A start body is the design's example. `callback_url` is the instance's `https://.../import/bridge-callback`, or `null` without a public URL. `connection_id` is opaque to the bridge; Econumo sends `<source id>.<revocation number>`. `connection` is `null` or `{"sealed","generation"}`. A `connect` with `interactive: false`, or a `fetch` with `connection: null`, is a 400. A non-interactive `fetch` of a service with `background: false` fails with `needs_user` before the provider runs.
+- A continue body is `{"seen","wait"?,"answer"?,"cancel"?}`: `seen` from 0 to the run's version (a greater one is a 400 and changes nothing), `wait` from 0 (the default) to 20 seconds, `answer` either `{"step","sealed"}` or `{"step","action"}`, and `cancel: true`; `answer` and `cancel` together are a 400.
+- A run answer, from start and continue alike, is `{"id","version","state","step"?,"connection"?,"result"?,"error"?}`. `connection` is `{"sealed","generation"}`. `version` starts at 1 and goes up by 1 with every change of the state, step or connection. `connection` and `result` are present only when they changed after `seen` (completing a run counts as a change of both); the rest always.
+- **Waiting.** A continue request is answered at once when the run's version is above `seen`, and otherwise when it changes or `wait` ends. One request waits per run: a newer one makes the earlier one answer with the current state. A waiting request whose caller went away is dropped.
+- **Saving.** When a connector saves state, the version goes up with the new `connection`, and `Save` blocks until a continue request names that version or a later one as `seen`. The greatest `seen` counts, so a late repeat with a smaller one takes nothing back. Meanwhile the state stays `running`. The caller names a version only after its `connection` is stored. A `connect` that started with `connection: null` keeps these copies staged (stored on the device apart from the connection in use), which replace the device's connection when the run completes and are dropped when it fails. A `fetch`, and a `connect` that renews a saved connection, write each copy straight to the device's connection, because the bank may already have cancelled the token in the old one. The `connection` in a `completed` answer holds nothing back; the answer stays readable for 5 minutes, also after it was seen, by asking again with a smaller `seen`.
+- **Results.** A completed `connect` has `{"accounts":[...]}` with the design's account fields and no rows; a completed `fetch` has the accounts with their rows, status and covered range.
+- **Generations.** A first connect starts from 0. Each save and each reseal with a newer key adds exactly 1; a `completed` answer repeats the latest copy, or a resealed one. A completed `connect` or `fetch` always has a `connection`; a first `connect` that never saved state fails with `bridge_error`.
 - **One terminal transition.** Completion, failure, cancel and expiry race for it once; the first wins, cancels the run's context, releases every waiter and drops later saves, answers and results.
 - Runs are per device: a new run does not touch another run of the same connection. One run per connection on a device is the browser's lock.
-- **Answers.** A submission is the step id plus its exact `answer` text or `action`. Its acceptance is recorded before the connector wakes. The same submission again gets the same 200 until the run is forgotten; any other one gets 409, also after the run ended; 404 only once it is forgotten. The bridge remembers a SHA-256 of the binding encoding of step, action and SHA-256 of `answer` (in hex), not the text. Before accepting, it checks the submission against the open step: an offered `resend`, `ok` for a step with `ack: true`, or an answer with exactly the step's field ids and values that fit their type, or a `callback_url` for a step that returns; nothing for a waiting step. A misfit is 400 and leaves the step open. A client that retries MUST resend the stored bytes, not encrypt again.
+- **Answers.** A submission is the step id plus its exact `sealed` text or `action`. Its acceptance is recorded before the connector wakes. The same submission again gets the same treatment as a plain continue until the run is forgotten; any other one gets 409, also after the run ended; 404 only once it is forgotten. The bridge remembers a SHA-256 of the binding encoding of step, action and SHA-256 of `sealed` (in hex), not the text. Before accepting, it checks the submission against the open step: an offered `resend`, `ok` for a step with `ack: true`, or an answer with exactly the step's field ids and values that fit their type, or a `callback_url` for a step that returns; nothing for a waiting step. A misfit is 400 and leaves the step open. A client that retries MUST resend the stored bytes, not encrypt again. `cancel` on an ended run changes nothing and answers with its final state.
 - **URL steps.** `"url": {"href","returns"}`. With `returns: true` the answer is a `callback_url`: from the callback page, or pasted by the user, which a bridge accepts always. With `returns: false` it is a plain link beside fields. The connector checks the address's scheme, host and path against the one it asked for, refuses repeated parameters, and checks `state` (single use, bound to run and step), PKCE and issuer where the bank has them. A failed check is a new step with `error` and new `state` and PKCE values. `core/callback` does all of this, so a connector does not write it itself.
-- **Expiry.** A step's `expires_at` passes: the run fails with `expired`, and a late answer gets 409. Polling does not extend a step; it does extend inactivity. Deadlines are compared with the clock when an answer, a checkpoint or a result arrives, not only by a timer. A run accepts at most 20 submissions and lives at most 60 minutes; then it fails with `expired`.
-- **Duties of Econumo**, in the spec and built in step 2: a 404 for a run it recorded as live means `expired`; raising a revocation number cancels the connection's live runs, and their later answers and results are dropped, with the number checked again before an import commits; live run and checkpoint ids stay in memory, never in the database, logs or audit log (with the client secret they would open a live run); the browser names a checkpoint as stored only after its IndexedDB transaction committed, and cancels the run when it cannot store it; each device run holds an ownership token, checked in the same transaction as every write and cleared by Disconnect, sign-out and a new connect, so a late answer cannot bring a connection back; after `credentials_rejected` or a raised revocation number the next `connect` sends `connection: null`; a connection epoch, raised by every completed `connect`, is compared before an import commits; the callback page is served with `Referrer-Policy: no-referrer` and `Cache-Control: no-store`.
+- **Expiry.** A step's `expires_at` passes: the run fails with `expired`, and a late answer gets 409. A continue request does not extend a step; it does extend inactivity, from the moment it arrives. Deadlines are compared with the clock when an answer, a save or a result arrives, not only by a timer. A run accepts at most 20 submissions and lives at most 60 minutes; then it fails with `expired`.
+- **Duties of Econumo**, in the spec and built in step 2: a 404 for a run it recorded as live means `expired`; raising a revocation number cancels the connection's live runs, and their later answers and results are dropped, with the number checked again before an import commits; live run ids stay in memory, never in the database, logs or audit log (with the client secret they would open a live run); the browser names a version as seen only after the IndexedDB transaction with its connection committed, and cancels the run when it cannot store it; a service with `background: false` is never synced from the sidebar; each device run holds an ownership token, checked in the same transaction as every write and cleared by Disconnect, sign-out and a new connect, so a late answer cannot bring a connection back; after `credentials_rejected` or a raised revocation number the next `connect` sends `connection: null`; a connection epoch, raised by every completed `connect`, is compared before an import commits; the callback page is served with `Referrer-Policy: no-referrer` and `Cache-Control: no-store`.
 - A step's `error` is one of `wrong_answer`, `code_expired`, `too_many_attempts`, `callback_rejected`, `try_again`; an unknown value reads as `try_again`. Econumo words it in the user's language.
 - Field types: `text`, `password`, `code`, `number`, `choice`, `phone`, `date` (`YYYY-MM-DD`).
 
-**HTTP errors:** `{"error":{"code","retryable","retry_after"?}}` with 400 `invalid_request`, `unsupported_version` or `unknown_key` (the answer names another answer key: Econumo reads `/v1/info` again and the browser encrypts once more; the step stays open), 401 `unauthorized`, 404 `not_found` (also another instance's run), 409 `step_closed`, 413 `too_large`, 429 `rate_limited`, 503 `bridge_error`. Errors of a run use the design's code list. A sealed copy that does not open, or carries another revocation number, fails the run with `credentials_rejected`.
+**HTTP errors:** `{"error":{"code","retryable","retry_after"?}}` with 400 `invalid_request`, `unsupported_version` or `unknown_key` (the answer names another answer key: Econumo reads `/v1/info` again and the browser encrypts once more; the step stays open), 401 `unauthorized`, 404 `not_found` (also another instance's run), 409 `step_closed`, 413 `too_large`, 429 `rate_limited`, 503 `bridge_error`. Errors of a run use the design's code list. A sealed copy that does not open, one sent under another connection id included, fails the run with `credentials_rejected`.
 
 **Limits:** request body 2 MiB; `/v1/info` answer 8 MiB; run answer 16 MiB; sealed connection 1 MiB; logo 32 KiB; step image 512 KiB; step title 120 and text 2000 characters; 8 fields; field value 4096 bytes; `callback_url` 8192 bytes; `answer` text 256 KiB; 100 options; range 401 days plus 2 hours for clock changes (400 days, plus the day the exclusive end adds); inactivity 10 minutes (30 for a URL step); terminal result kept 5 minutes; 4 live runs and 20 starts in 10 minutes per user, 200 live runs per bridge; retained results take at most 256 MiB in total, and a run whose result does not fit fails with `service_unavailable`, retryable. No result is dropped early.
 
@@ -64,6 +68,32 @@ The spec (Task 1) states these; every later task uses them.
 3. The key folder was made by another user, so the container cannot read it: the bridge says which file and what to do, and exits. Tests in Tasks 3 and 7.
 4. A code with leading zeros, or a password with spaces, quotes or non-Latin letters: it arrives unchanged. Vectors in Task 1, test in Task 7.
 5. A sync that crosses a clock change, or has rows exactly on a range edge: no row is lost or doubled. Test in Task 7, checker rule in Task 8.
+
+---
+
+## Before any PR
+
+### Task 0: Try real connectors before the spec is written (throwaway)
+
+**Goal:** find what would change the protocol while changing it costs an edit. The code is a spike: no tests, not reviewed, not published, deleted at the end. Only its findings are kept.
+
+**Files:** all code in a scratch folder outside every repository. Modify: the design (each finding that changes a rule; a short "What the connector test showed" section).
+
+The connectors, at one ZenPlugins commit, built with its own `yarn build <id>` and loaded in goja unchanged. No real bank and no real account: a local fake server gives the answers, taken from each connector's own `__tests__` where they exist and written from its code where they do not.
+
+| Connector | Stands for | Must show |
+|---|---|---|
+| `trading212` | API key | the bundle loads and runs; accounts and rows convert |
+| `ukrsibbank` | password and a typed code | the script stays paused in `readLine` for 5 minutes and then goes on; how often it saves in one sync; that every movement on the user's own account has an id, and that only the other side of a transfer lacks one |
+| `postal-savings-rs` | silent approval | the bridge can tell from its requests when the wait begins and ends; nothing is sent in the background when the run is refused first |
+| `yandex-money` | OAuth | app details put in place of placeholders in the built bundle; an added `state` that the connector never sees; the code reaches the connector |
+
+- [ ] **Step 1:** Build the four bundles. Note the size, build time and anything the build needs from the network.
+- [ ] **Step 2:** Write the smallest host shim that runs them, with the three requests in front of it over plain local http and no encryption. A small script plays Econumo: it starts a run, continues with `seen` and `wait`, answers steps and stores the connection.
+- [ ] **Step 3:** Run every row of the table. For `ukrsibbank` count the saves and the time they add at 20 and 200 ms per round trip. If saving takes more than a fifth of the sync, waiting on every save is reconsidered before Task 1.
+- [ ] **Step 4:** For each connector, also stop the script in the middle: drop an answer and ask again with the same `seen`; go away while a save waits; cancel while a step is open.
+- [ ] **Step 5:** Write the findings into the design and correct this plan. A finding that breaks one of the maintainer's decisions (connectors used as they are, credentials only on the device) goes to the maintainer before Task 1. If `ukrsibbank` has no usable ids, choose another connector of its type for build-order step 4.
+- [ ] **Step 6:** Delete the scratch folder. Commit `docs(bridges): Record what real connectors need from the protocol`.
 
 ---
 
@@ -81,7 +111,7 @@ The spec (Task 1) states these; every later task uses them.
 **Interfaces:**
 - Produces: the vector file, copied unchanged by Task 4: `{"answer":[...],"seal":[...],"binding":[...],"access_string":[...]}`.
   - `answer` (keys are the raw 32 bytes in hex; Go wraps them with `hpke.NewDHKEMPrivateKey`, JavaScript with the suite's `deserializePrivateKey`): `name, private_key, public_key, key_id, service, connection, run, step, info, plaintext, wire, made_by` (`go` or `js`)
-  - `seal`: `name, key, key_id, salt, instance, user, service, connection, revocation, generation, plaintext, wire`
+  - `seal`: `name, key, key_id, salt, instance, user, service, connection, generation, plaintext, wire`
   - `binding`: `parts, hex`; `access_string`: `value, client, secret, fingerprint, valid`
 
 - [ ] **Step 1: Write the spec.** Sections, in order: Status and versions; Terms; Key folder and access string; Transport; Requests; Runs and their states; Steps and fields; Answer encryption; The sealed connection; Data; Errors; Limits; Rules for a connector; Checking a bridge. Every value above appears once, every message has one complete JSON example on made-up data, and every rule uses MUST or MUST NOT and has an id (`T1`, `R4`...); each is marked as visible from outside, which the checker prints, or internal, which it does not. The state table names each allowed transition:
@@ -94,7 +124,7 @@ completed, failed: terminal, readable for 5 minutes, then 404 (404 also after a 
 
 - [ ] **Step 2: Prove on paper that the two real bridges fit.** Add an appendix, "Compatibility", with two tables; every row names the protocol message that carries it, or a decision to drop it with the reason. A row that fits nowhere changes the spec now.
   - SimpleFIN: the setup token claim, the access URL, `balances-only`, date ranges, `pending`, account and connection errors, every field `internal/imports/simplefin/client.go` reads, account and transaction ids exactly as Econumo stores them today (spaces collapsed in account ids as `NormalizeExternalAccountID` does, transaction ids trimmed, otherwise unchanged; existing mappings and seen rows depend on them), and SimpleFIN-style bridges listed by an operator.
-  - ZenPlugins, read at the commit to be pinned: every `ZenMoney.*` function and option its connectors call, every `preferences.xml` input type and attribute, every account and transaction field in `src/types/zenmoney.ts`, and its error classes. Count the connectors that use each one, and list by name those that cannot work.
+  - ZenPlugins, read at the commit to be pinned: every `ZenMoney.*` function and option its connectors call, every `preferences.xml` input type and attribute (a checkbox becomes a `choice` of two), every account and transaction field in `src/types/zenmoney.ts`, and its error classes. Count the connectors that use each one, and list by name those that cannot work, starting from the design's "Connector types".
 - [ ] **Step 3: Write the failing Go test.** `TestAnswerVectorsOpen` opens every `answer` entry with `hpke.Open` and compares the plaintext byte for byte; `TestSealVectors` recomputes `wire` from `salt`; `TestBindingVectors`; `TestAccessStringVectors`. `TestVectorsCoverTheHardCases` requires entries named `leading-zeros` (`"code":"004217"`), `unicode-password` (`"password":"pä ss\"wörd-пароль"`), `callback`, and `empty-field`, and at least one `answer` made by each of `go` and `js`.
 - [ ] **Step 4:** Run `go test ./internal/test/bridgevectors/`. Expected: FAIL, the vector file does not exist.
 - [ ] **Step 5: Write the vitest side.** It opens every `answer` entry, `go` ones included, with `@hpke/core` over WebCrypto, checks that the padded UTF-8 length is a multiple of 256, and trims it.
@@ -106,7 +136,7 @@ completed, failed: terminal, readable for 5 minutes, then 404 (404 also after a 
 
 **Files:** Modify: `docs/econumo-bridge-protocol.md`, vectors if a construction changes.
 
-- [ ] **Step 1:** Run the `agent-review` skill with `--security` on the PR. Ask each reviewer to attack: the binding fields of both constructions, key rotation, checkpoints and their acknowledgement, revocation, answer repeats, instance isolation, what a compromised Econumo database gives, callback handling, and error or log leaks.
+- [ ] **Step 1:** Run the `agent-review` skill with `--security` on the PR. Ask each reviewer to attack: the binding fields of both constructions, key rotation, saves and the `seen` number, revocation through the connection id, answer repeats, instance isolation, what a compromised Econumo database gives, callback handling, and error or log leaks.
 - [ ] **Step 2:** Fix each finding in the spec and the vectors, or decline it in writing with a reason. A declined finding rated P0 or P1 stays open until the maintainer decides.
 - [ ] **Step 3:** Run both vector suites again (Task 1, step 7). Expected: PASS.
 - [ ] **Step 4:** Commit `docs(bridges): Close the security review of the bridge protocol`, wait for green CI. The PR is merged before Task 3 publishes anything.
@@ -161,16 +191,17 @@ func AnswerKeyID(pub *ecdh.PublicKey) string
 - Produces:
 
 ```go
-package protocol // Service, Info, StartRequest, Range, Connection, Run, Step, Field, Option, Result, Account, Transaction, Hold, RunError
+package protocol // Service, Info, StartRequest, ContinueRequest, Range, Connection, Run, Step, Field, Option, Result, Account, Transaction, Hold, RunError
 type State string // StateRunning, StateAwaitingInput, StateCompleted, StateFailed
 type Code string  // CodeCredentialsRejected, CodeConsentExpired, CodeNeedsUser, ... one per design code
 func Binding(parts ...string) []byte
 func (r StartRequest) Validate(now time.Time) error
+func (r ContinueRequest) Validate() error // all but seen against the run's version, which the manager checks
 func (s Step) Validate() error
 func (r Result) Validate(rng Range) error
 
 package seal
-type Subject struct { Instance, User, Service, Connection string; Revocation, Generation int64 }
+type Subject struct { Instance, User, Service, Connection string; Generation int64 }
 func Seal(set *keys.Set, sub Subject, state []byte) (string, error)
 func Open(set *keys.Set, sub Subject, sealed string) (state []byte, oldKey bool, err error) // every failure is ErrRejected
 
@@ -202,7 +233,7 @@ type Registration struct { // one per service; Hosts and Origins are private to 
     Provider Provider
 }
 type Provider interface {
-    Connect(ctx context.Context, s Session) error
+    Connect(ctx context.Context, s Session) ([]protocol.Account, error) // the accounts, without rows
     Fetch(ctx context.Context, s Session, r protocol.Range) (protocol.Result, error)
 }
 type Session interface {
@@ -213,7 +244,7 @@ type Session interface {
     Range() protocol.Range                             // also on connect, for connectors that ask for a start date
     CallbackURL() string                               // empty: the user pastes the address
     State() []byte                                     // opened connection, nil on a first connect
-    Save(ctx context.Context, state []byte) error      // checkpoint: blocks until the device has stored it
+    Save(ctx context.Context, state []byte) error      // blocks until the device has stored it
     Ask(ctx context.Context, step protocol.Step) (answer.Answer, error)
     Wait(ctx context.Context, step protocol.Step, every time.Duration, done func(context.Context) (bool, error)) error
     HTTP() *http.Client                                // Task 6
@@ -231,25 +262,25 @@ func (f *Flow) Check(callbackURL string, want Expect) (url.Values, error) // suc
 package runs
 func New(set *keys.Set, regs []core.Registration, opts Options) *Manager // Options: limits, HTTPFor func(hosts, origins []string) *http.Client
 func (m *Manager) Start(instance string, req protocol.StartRequest) (protocol.Run, error)
-func (m *Manager) Get(instance, id string, stored string) (protocol.Run, error)
-func (m *Manager) Answer(instance, id, step, wire, action string) error
-func (m *Manager) Cancel(instance, id string) error
+func (m *Manager) Continue(ctx context.Context, instance, id string, req protocol.ContinueRequest) (protocol.Run, error) // waits up to req.Wait
 func (m *Manager) Close() // ends every run
 var ErrNotFound, ErrStepClosed, ErrInvalid, ErrUnknownKey, ErrRateLimited, ErrCapacity error // Task 6 maps them to 404, 409, 400, 400, 429, 503
 ```
 
 - [ ] **Step 1: Write the failing tests**, using `testing/synctest` for time (everything is created inside the bubble, no real network) and a scripted provider:
-  - `TestConnectWalksSteps`, `TestCompletedConnectCarriesSealedConnection`
-  - `TestSaveWaitsForTheDevice`: after `Save`, the provider stays blocked, and each poll repeats the connection, until a poll names its checkpoint; an unknown id and another run's id release nothing, also when the device already holds a higher generation
-  - `TestSaveWithNoDeviceExpires`: no poll for 10 minutes gives `failed`/`expired`, and the provider made no call after `Save` (Review Focus 1)
+  - `TestConnectWalksSteps`, `TestCompletedConnectCarriesConnectionAndAccounts`
+  - `TestContinueReturnsAtOnceWhenBehind`, `TestContinueWaitsForAChange`, `TestContinueAnswersWhenWaitEnds`, `TestNewerContinueReleasesTheEarlierOne`, `TestCallerGoneLeavesNoGoroutine`
+  - `TestLostAnswerIsRepeated`: the same `seen` twice gives the same step, connection and result
+  - `TestSaveWaitsForTheDevice`: after `Save`, the provider stays blocked and each continue with an older `seen` repeats the connection, until one names its version or a later one; a `seen` above the run's version is `ErrInvalid` and releases nothing
+  - `TestSaveWithNoDeviceExpires`: no continue request for 10 minutes gives `failed`/`expired`, and the provider made no call after `Save` (Review Focus 1)
   - `TestSameAnswerTwiceReachesTheProviderOnce`, `TestDifferentSecondAnswerIsRefused` (`ErrStepClosed`), `TestRepeatAfterTheNextStepOpened`, `TestResendTwiceSendsOneCode`, `TestSimultaneousAnswers` (Review Focus 2)
   - `TestResendGivesANewStepID`, `TestCorrectedAnswerGivesANewStepID`
-  - `TestNonInteractiveAskFailsWithNeedsUser`: the step never becomes visible; the same for `Wait`; `TestNonInteractiveConnectIsRefused`
-  - `TestOtherInstanceGetsNotFound` for Get, Answer and Cancel
-  - `TestStaleRevocationIsRejectedBeforeTheProviderRuns`
+  - `TestNonInteractiveAskFailsWithNeedsUser`: the step never becomes visible; the same for `Wait`; `TestNonInteractiveConnectIsRefused`; `TestServiceWithoutBackgroundIsNotRun`: a non-interactive fetch gives `needs_user` and the provider is never called
+  - `TestOtherInstanceGetsNotFound`, for a plain continue, an answer and a cancel
+  - `TestCopyOfAnotherConnectionIDIsRejectedBeforeTheProviderRuns`
   - `TestTwoDevicesRunSideBySide`, `TestRunLimits`, `TestStartLimit`, `TestRetainedResultsStayUnderTheByteCap`
   - `TestTerminalTransitionHappensOnce`: cancel, expiry and `Close` against `Save`, `Ask`, `Wait` and a returning provider, under `-race`; no goroutine is left
-  - `TestStepExpiry`: polling does not extend it, a late answer gets `ErrStepClosed`, also before the timer fired
+  - `TestStepExpiry`: a continue request does not extend it, a late answer gets `ErrStepClosed`, also before the timer fired
   - `TestMisfitAnswerLeavesTheStepOpen`: an unknown or missing field, a value off the choice list, fields for a URL step, `resend` or `ok` where none is offered, any answer to a waiting step
   - `TestMessageStep`: `Ask` with `Ack` returns after `ok`
   - `TestSubmissionLimit`, `TestRunLifetime`, `TestGenerationsCountUp`, `TestFirstConnectWithoutStateFails`
@@ -260,8 +291,8 @@ var ErrNotFound, ErrStepClosed, ErrInvalid, ErrUnknownKey, ErrRateLimited, ErrCa
   - `TestPanicBecomesBridgeError`: neither the run nor the log contains the panic text
   - `TestTerminalResultIsReadableForFiveMinutes`, `TestInvalidStepOrResultBecomesBridgeError`
 - [ ] **Step 2:** Run `go test ./core/...`. Expected: FAIL.
-- [ ] **Step 3: Implement.** One goroutine per run; ids are 32 random bytes in base64url. A repeat is recognised by equal step, action and `wire` bytes. An error that is not a `Failure` becomes `bridge_error`, and only its Go type is logged. Decrypted state and answers are dropped when the run ends.
-- [ ] **Step 4:** Run `go test -race ./core/...`. Expected: PASS. Commit `feat(core): Run providers with steps, checkpoints and expiry`.
+- [ ] **Step 3: Implement.** One goroutine per run; ids are 32 random bytes in base64url. A repeat is recognised by equal step, action and `sealed` bytes. An error that is not a `Failure` becomes `bridge_error`, and only its Go type is logged. Decrypted state and answers are dropped when the run ends.
+- [ ] **Step 4:** Run `go test -race ./core/...`. Expected: PASS. Commit `feat(core): Run providers with steps, saves and expiry`.
 
 ### Task 6: Server and network guard
 
@@ -281,7 +312,7 @@ package bootstrap
 func Main(regs ...core.Registration) // reads KEYS_DIR (default /keys) and PORT (default 8443); serves until SIGTERM
 ```
 
-- [ ] **Step 1: Write the failing server tests:** `TestRequiresBearer` (missing, wrong and lowercase-scheme headers; the answer is the same 401 for each), `TestRequiresVersion`, `TestTLS13Only` (a real listener with bootstrap's own TLS configuration), `TestManagerErrorsMapToStatus`, `TestBodyLimit`, `TestUnknownRouteIs404WithAnErrorBody`, `TestLogsCarryNoSecrets` (a full sign-in at debug level: the log contains none of the secret, the password, the code, the sealed text, the step text, the run id, or a checkpoint id).
+- [ ] **Step 1: Write the failing server tests:** `TestRequiresBearer` (missing, wrong and lowercase-scheme headers; the answer is the same 401 for each), `TestRequiresVersion`, `TestTLS13Only` (a real listener with bootstrap's own TLS configuration), `TestManagerErrorsMapToStatus`, `TestBodyLimit`, `TestUnknownRouteIs404WithAnErrorBody`, `TestLogsCarryNoSecrets` (a full sign-in at debug level: the log contains none of the secret, the password, the code, the sealed text, the step text or the run id), `TestServerTimeoutsOutliveTheLongestWait` (a 20-second continue is answered, not cut).
 - [ ] **Step 2: Write the failing guard tests** (an unexported constructor takes the resolver, dialer and trusted roots, so they can use local servers; the address rule itself is tested on the exported `Client`): a host off the list, `http:`, an IP literal, a listed name resolving to anything but a globally routable unicast address (IPv4-mapped IPv6 is unwrapped first; cases: `127.0.0.1`, `0.0.0.0`, `::`, `10.0.0.1`, `169.254.169.254`, `100.64.0.1`, `224.0.0.1`, `255.255.255.255`, `192.0.2.1`, `::ffff:127.0.0.1`, `fd00::1`, `fe80::1`, `64:ff9b::7f00:1`, `2002:7f00:1::`), a redirect to a host off the list, and `HTTPS_PROXY` in the environment (ignored). The address is checked in `net.Dialer.Control`, after DNS, so a second lookup cannot change it. `TestOperatorOrigin`: `http://localhost:8192` listed as an origin is reached, while another port, another scheme, a redirect away from it, and the same address as a mere host are refused. `TestNoSilentRetry`: a server that reads a request and drops the connection sees it once; the client sets `DisableKeepAlives`, because Go repeats some requests on a reused connection.
 - [ ] **Step 3:** Run `go test ./core/...`. Expected: FAIL. Implement both and `bootstrap.Main`. After it starts listening, `Main` logs one JSON line with `"msg":"bridge ready"` and the port. When `PLAIN_HTTP=1`, `Main` listens on `127.0.0.1` only.
 - [ ] **Step 4:** Run `go test -race ./core/...`. Expected: PASS. Commit `feat(core): Serve the protocol over pinned TLS and guard outgoing requests`.
@@ -303,9 +334,10 @@ func Main(regs ...core.Registration) // reads KEYS_DIR (default /keys) and PORT 
 | `fake-captcha` | an image with a field, then a choice of customer | `7K2M`, `personal` |
 | `fake-redirect` | a URL step returning a callback address with `state` | `code=demo` |
 | `fake-token` | a link with instructions and one field | `demo-token` |
+| `fake-manual` | `background: false`: every sync needs a code | `demo`, code `004217` |
 | `fake-trouble` | token rotation on each fetch, one `partial` and one `failed` account, holds, a 20-second fetch, a code needed in the middle of a sync | `demo`, code `004217` |
 
-- [ ] **Step 1: Write the failing tests:** one sign-in per service through `runs.Manager`; `TestPasswordArrivesUnchanged` (Review Focus 4); `TestRangeEdges`: for Europe/Kyiv local midnights across the March 2026 clock change, two adjoining ranges return every row exactly once, and a row at `to` belongs to the second (Review Focus 5); `TestIDsAreStableAcrossFetches` (also with the clock moved past midnight); `TestSidebarSyncSendsNoCode` (`fake-trouble` with `interactive: false` ends in `needs_user` and `CodesSent()` is 0); `TestTransferLegsShareAnID`.
+- [ ] **Step 1: Write the failing tests:** one sign-in per service through `runs.Manager`; `TestPasswordArrivesUnchanged` (Review Focus 4); `TestRangeEdges`: for Europe/Kyiv local midnights across the March 2026 clock change, two adjoining ranges return every row exactly once, and a row at `to` belongs to the second (Review Focus 5); `TestIDsAreStableAcrossFetches` (also with the clock moved past midnight); `TestSidebarSyncSendsNoCode` (`fake-trouble` and `fake-manual` with `interactive: false` end in `needs_user` and `CodesSent()` is 0); `TestTransferLegsShareAnID`.
 - [ ] **Step 2:** Run `go test ./providers/...`. Expected: FAIL. Implement; each calendar day's rows come from that date and a fixed seed, so a row never changes; no network.
 - [ ] **Step 3: Container.** Build stage (`CGO_ENABLED=0`, `-tags timetzdata`, target architecture from `TARGETARCH`) plus `gcr.io/distroless/static:nonroot`. The build context is the repository root (`context: ../..`, `dockerfile: bridges/example/Dockerfile`). The Compose example uses `user: "${BRIDGE_UID:?set to id -u}:${BRIDGE_GID:?set to id -g}"`, `read_only: true`, `cap_drop: [ALL]`, `./keys:/keys:ro` and no published port. `compose.check.yml` is a test-only override that publishes `127.0.0.1:8443`.
 - [ ] **Step 4:** Run `go test ./...`, then build the image, generate keys and start it with both Compose files, once as the owner of the keys (expected: it stays up and `openssl s_client -tls1_3` connects) and once with another uid (expected: it exits and names the folder and the fix). Commit `feat(example): Add a fake bank bridge covering every step kind`.
@@ -318,7 +350,7 @@ func Main(regs ...core.Registration) // reads KEYS_DIR (default /keys) and PORT 
 - Consumes: the wire protocol, `core/protocol` types, `testdata/vectors.json`. Its non-test code never imports `core/runs` or `core/server`.
 - Produces: `go run ./checker --url https://host:8443 --access-string-file <file> [--second-access-string-file <file>] [--answers answers.json] [--log-file <file>]`. It prints `PASS|FAIL|SKIP <rule id> <text>` per rule and exits 1 on any FAIL. Rules whose option is missing, or that depend on a failed rule, are SKIP. The README lists the spec rules it cannot see from outside (an answer processed twice, a write to disk, a log it was not given); `core/runs` tests cover those for bridges built on `core`. It never prints a secret.
 
-- [ ] **Step 1: Write the failing mutant tests.** Each starts the example on a real TLS listener, breaks one thing (in the listener or in a wrapping handler) and expects the named rule to FAIL, with nothing else failing except dependent rules that SKIP: another TLS key; TLS 1.2 accepted; plain http answered off loopback (a plaintext listener on the host's own address; the checker's probe carries no secret and is SKIP for a loopback address); no bearer check; a wrong secret accepted; another client's run readable; a redirect; an oversized answer; a stale revocation accepted; a sealed copy accepted for another user; account ids that differ only by case; a different second answer accepted; a checkpoint released by a made-up id (after one, the next polls must repeat the same checkpoint; the example shows a new step at once after a real one); a step shown to a non-interactive run; a row at `to` returned; an id that changes between fetches; an unknown state name; a secret in an error answer; the password echoed in a step; a secret in the log file. `TestExampleIsClean` expects no FAIL and no SKIP (on loopback, one: the plain http probe). `TestRenewedCertificateSameKey` expects PASS.
+- [ ] **Step 1: Write the failing mutant tests.** Each starts the example on a real TLS listener, breaks one thing (in the listener or in a wrapping handler) and expects the named rule to FAIL, with nothing else failing except dependent rules that SKIP: another TLS key; TLS 1.2 accepted; plain http answered off loopback (a plaintext listener on the host's own address; the checker's probe carries no secret and is SKIP for a loopback address); no bearer check; a wrong secret accepted; another client's run readable; a redirect; an oversized answer; a sealed copy accepted under another connection id; one accepted for another user; account ids that differ only by case; a different second answer accepted; a save released by a `seen` above the run's version (it must be a 400, and the next continue must repeat the same connection; the example shows a new step at once after a real one); a continue that ignores `wait`; a connection left out although `seen` is older; a completed connect without accounts; a step shown to a non-interactive run; a row at `to` returned; an id that changes between fetches; an unknown state name; a secret in an error answer; the password echoed in a step; a secret in the log file. `TestExampleIsClean` expects no FAIL and no SKIP (on loopback, one: the plain http probe). `TestRenewedCertificateSameKey` expects PASS.
 - [ ] **Step 2:** Run `go test ./checker/`. Expected: FAIL.
 - [ ] **Step 3: Implement.** The client sets `InsecureSkipVerify` (the certificate is self-signed) together with `VerifyConnection`, which compares the key's fingerprint and also runs on a resumed session; both sit in one function that cannot return a client without the pin. The client never follows redirects.
 - [ ] **Step 4:** Run `go test ./checker/`. Expected: PASS.
@@ -355,6 +387,7 @@ func Main(regs ...core.Registration) // reads KEYS_DIR (default /keys) and PORT 
 
 ## Done when
 
+- Task 0's findings are in the design, and none of them is open.
 - The spec is merged with no open security finding, its vectors pass in Go and in JavaScript, and no row of its compatibility tables is without an answer.
 - The published example image passes the checker with no FAIL and no SKIP, and every mutant is caught.
 - The skill leads both test agents to the right protocol.
