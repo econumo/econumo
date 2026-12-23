@@ -1,8 +1,8 @@
 # Econumo bridge protocol
 
-Status: design approved 2026-12-22, then simplified the same day (three requests instead of
-five, one number instead of checkpoint ids, no separate revocation field) after a review of every
-ZenPlugins connector ("Connector types"). Step 1 plan: `docs/superpowers/plans/2026-12-22-econumo-bridge-protocol-step-1.md`.
+Status: design approved 2026-12-22. Simplified the same day (three requests instead of five, one
+number instead of checkpoint ids, no separate revocation field) after a review of every ZenPlugins
+connector ("Connector types"); that revision waits for approval. Step 1 plan: `docs/superpowers/plans/2026-12-22-econumo-bridge-protocol-step-1.md`.
 
 ## Intent
 
@@ -182,6 +182,8 @@ bridge author serves https with a key from a file and checks one header; nothing
      `openssl` needed); the browser encrypts what the user types to its public key.
    - `sealing/<key id>.key`: 32 random bytes; seals the connection kept on devices.
    - `clients/<client id>.secret`: 32 random bytes for one Econumo instance.
+   - `oauth/<connector>.json`, only for a connector that signs in with OAuth and written by the
+     operator, not by the script: the app id, secret and return address registered with the bank.
    - The access string holds the client id, that secret and the SHA-256 fingerprint of the
      public half of `tls.key`.
 2. Mount the folder into the bridge read-only and start it.
@@ -260,6 +262,7 @@ Nothing about any user on disk, and it never writes to disk at all.
 | TLS key | key folder | new key, `bridge:add` again | the holder can pose as the bridge, if it can also stand in Econumo's network path |
 | Answer-encryption key | key folder | sign-ins in progress are retried | answers captured in transit can be read |
 | Client secrets, one per Econumo | key folder | new secret, `bridge:add` again | the holder can call the bridge as that Econumo (no credential follows) |
+| OAuth app details, one file per connector that needs them | key folder | copy them from the bank's developer page again | the holder can pose as the operator's app at that bank until the secret is replaced there; no user's access follows by itself |
 | https certificate | key folder (`tls.crt`), made from `tls.key` | make it again from `tls.key` | nothing, it is public |
 | Runs in progress, with the decrypted credentials, cookies and bank tokens while a run is active; the user's pseudonym | memory only | a restart ends runs as `expired` | only by compromising the running bridge |
 
@@ -643,9 +646,12 @@ The first bridges:
   - **OAuth app details.** Four connectors sign in with OAuth and ship a `config.json` with empty or
     sandbox app details. The build replaces only those values with fixed placeholders, and the
     bridge puts in the operator's own at start, from `oauth/<connector>.json` in the read-only key
-    folder, and the run's callback address as `redirectUri`. No app secret is ever in the public
+    folder. The return address comes from that file too, because a bank accepts only the one
+    registered with it. When it equals the run's `callback_url`, the bank's page returns to
+    Econumo's callback page; otherwise (another instance, or none public) the user pastes the
+    address the page ended on. No app secret is ever in the public
     image, and a self-hoster uses their own registration without building one. Without that file the
-    service is not offered. A bank accepts only the return addresses registered with it.
+    service is not offered.
   - Everything Econumo-specific lives in the bridge, outside the clone: the allowlist (which
     connectors are offered, service name, countries, logo, the hosts each may reach), the host
     shim and the data conversion. The sign-in fields come from `preferences.xml` as written:
