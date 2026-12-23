@@ -1,0 +1,167 @@
+import { act, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { http, HttpResponse } from 'msw'
+import { createMemoryRouter, RouterProvider } from 'react-router'
+import { METRICS, trackEvent } from '@/lib/metrics'
+import { coreHandlers } from '@/test/fixtures'
+import { server } from '@/test/msw'
+import { InstitutionsPage } from './InstitutionsPage'
+import { runSession } from './runSession'
+
+vi.mock('@/hooks/useIsCompact', () => ({ useIsCompact: () => false }))
+vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() } }))
+vi.mock('./runSession', async (importOriginal) => ({ ...(await importOriginal<typeof import('./runSession')>()), runSession: vi.fn() }))
+vi.mock('@/lib/metrics', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/metrics')>()), trackEvent: vi.fn() }))
+
+const source = (over: Record<string, unknown> = {}) => ({
+  id: 's1', provider: 'ebridge:hub:northwind', name: 'Northwind Bank', status: 'active', createdAt: '2026-12-01 00:00:00',
+  lastSyncedAt: '', lastRunStatus: '', credentialCiphertext: '', cards: [], connectionId: 's1.0', background: true, ...over,
+})
+const item = (over: Record<string, unknown> = {}) => ({
+  provider: 'ebridge:hub:lakeside', name: 'Lakeside Bank', via: '', logo: '', needsNewerVersion: false, connectedSourceId: '', signupUrl: '', ...over,
+})
+const union = item({ provider: 'ebridge:hub:gather', name: 'Lakeside Credit Union', via: 'Gather', signupUrl: 'https://gather.example/signup' })
+
+let searches: { query: string; remote: boolean }[]
+
+function renderPage({ local = [] as unknown[], remote = [] as unknown[], services = [] as unknown[], links = [] as unknown[], ...data }: Record<string, unknown[]> = {}) {
+  server.use(
+    http.get('*/api/v1/import/search-bank-list', ({ request }) => {
+      const params = new URL(request.url).searchParams
+      const query = params.get('query') ?? ''
+      const isRemote = params.get('remote') === '1'
+      searches.push({ query, remote: isRemote })
+      return HttpResponse.json({ success: true, message: '', data: { items: query === '' ? services : isRemote ? remote : local, links } })
+    }),
+    ...coreHandlers(data),
+  )
+  const router = createMemoryRouter(
+    [{ path: '/settings/institutions', element: <InstitutionsPage /> }, { path: '*', element: <p>elsewhere</p> }],
+    { initialEntries: ['/settings/institutions'] },
+  )
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  )
+  return { router, user: userEvent.setup() }
+}
+const field = () => screen.getByRole('textbox', { name: 'Connect an institution' })
+
+beforeEach(() => {
+  searches = []
+  window.econumoConfig = { IMPORT_SIMPLEFIN: true }
+  Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true })
+  vi.mocked(runSession).mockReset()
+  vi.mocked(trackEvent).mockClear()
+})
+
+it('lists every connected provider on one page and links each to its own', async () => {
+  renderPage({
+    importSources: [source(), source({ id: 's2', provider: 'simplefin', name: 'SimpleFIN' }), source({ id: 's3', provider: 'bridge:monobank', name: 'old name' }), source({ id: 's4', provider: 'apple-wallet', name: 'Apple Wallet' })],
+    importBridges: [{ provider: 'bridge:monobank', name: 'Monobank' }],
+  })
+  const connected = await screen.findByRole('region', { name: 'Connected institutions' })
+  await waitFor(() => expect(within(connected).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual([
+    '/settings/institutions/hub/northwind', '/settings/simplefin', '/settings/bridges/monobank',
+  ]))
+  expect(within(connected).getByText('Monobank')).toBeInTheDocument()
+  expect(screen.queryByText('Apple Wallet')).toBeNull()
+})
+
+it('says when the last sync of one had a problem', async () => {
+  renderPage({ importSources: [source({ lastRunStatus: 'failed' })] })
+  expect(await screen.findByText('The last sync had a problem')).toBeInTheDocument()
+})
+
+it('without a search it offers what can be connected, whichever kind of bridge it is', async () => {
+  renderPage({ services: [item(), item({ provider: 'ebridge:hub:northwind', name: 'Northwind Bank', connectedSourceId: 's1' })], importSources: [source()], importBridges: [{ provider: 'bridge:monobank', name: 'Monobank' }] })
+  const connect = await screen.findByRole('region', { name: 'Connect an institution' })
+  expect(await within(connect).findByRole('button', { name: 'Lakeside Bank' })).toBeInTheDocument()
+  expect(within(connect).getByRole('link', { name: 'SimpleFIN' })).toHaveAttribute('href', '/settings/simplefin')
+  expect(await within(connect).findByRole('link', { name: 'Monobank' })).toHaveAttribute('href', '/settings/bridges/monobank')
+  expect(within(connect).queryByText('Northwind Bank')).toBeNull()
+})
+
+it('one search goes through all bridges, and what they find elsewhere is added below', async () => {
+  const { user } = renderPage({ local: [item()], remote: [union], links: [{ name: 'Gather', url: 'https://gather.example/banks' }], importBridges: [{ provider: 'bridge:lakes', name: 'Lakes Direct' }] })
+  await user.type(field(), 'lake')
+  await screen.findByRole('button', { name: /Lakeside Credit Union/ })
+  const connect = screen.getByRole('region', { name: 'Connect an institution' })
+  expect(within(connect).getAllByRole('listitem').map((r) => r.textContent)).toEqual(['LLakes Direct', 'LLakeside Bank', 'LLakeside Credit Unionvia Gather'])
+  expect(screen.getByRole('link', { name: 'See if Gather supports it' })).toHaveAttribute('href', 'https://gather.example/banks')
+  expect(searches.filter((s) => s.remote)).toEqual([{ query: 'lake', remote: true }])
+})
+
+it('two letters are never sent to a bridge', async () => {
+  const { user } = renderPage({ local: [item()] })
+  await user.type(field(), 'la')
+  await screen.findByRole('button', { name: 'Lakeside Bank' })
+  await act(() => new Promise((r) => { setTimeout(r, 600) }))
+  expect(searches.some((s) => s.remote)).toBe(false)
+})
+
+it('says when nothing was found', async () => {
+  const { user } = renderPage({})
+  await user.type(field(), 'zzz')
+  expect(await screen.findByText('Nothing found for this name.')).toBeInTheDocument()
+})
+
+it('a bank through an intermediary first says what is needed', async () => {
+  const { user } = renderPage({ local: [union] })
+  await user.type(field(), 'union')
+  await user.click(await screen.findByRole('button', { name: /Lakeside Credit Union/ }))
+  expect(await screen.findByText('Lakeside Credit Union connects through Gather. You need a Gather account with this institution added to it.')).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Get a Gather account' })).toHaveAttribute('href', 'https://gather.example/signup')
+  expect(runSession).not.toHaveBeenCalled()
+})
+
+it('an intermediary already connected opens its page instead of a second connection', async () => {
+  const { user, router } = renderPage({ local: [item({ ...union, connectedSourceId: 's9' })] })
+  await user.type(field(), 'union')
+  await user.click(await screen.findByRole('button', { name: /Lakeside Credit Union/ }))
+  expect(await screen.findByText(/You already use Gather/)).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Open Gather' }))
+  await waitFor(() => expect(router.state.location.pathname).toBe('/settings/institutions/hub/gather'))
+})
+
+it('a service that needs a newer Econumo cannot be chosen', async () => {
+  renderPage({ services: [item({ needsNewerVersion: true })] })
+  expect(await screen.findByRole('button', { name: /Lakeside Bank/ })).toBeDisabled()
+  expect(screen.getByText('Needs a newer version of Econumo')).toBeInTheDocument()
+})
+
+it('connecting ends on the page of the new connection, with no name in analytics', async () => {
+  server.use(http.post('*/api/v1/import/start-bridge-connection', () => HttpResponse.json({ success: true, message: '', data: { sourceId: 's5', connectionId: 's5.0', answerKey: 'key' } })))
+  vi.mocked(runSession).mockResolvedValue({ kind: 'accounts', answer: { kind: 'accounts', ask: null, error: '', retryAfter: 0, connection: 'c', answerKey: 'key', accounts: [], run: null, pendingCount: 0 } })
+  const { user, router } = renderPage({ services: [item()] })
+  await user.click(await screen.findByRole('button', { name: 'Lakeside Bank' }))
+  await waitFor(() => expect(router.state.location.pathname).toBe('/settings/institutions/hub/lakeside'))
+  expect(vi.mocked(runSession).mock.calls[0][0]).toEqual({ sourceId: 's5', connectionId: 's5.0', answerKey: 'key', provider: 'ebridge:hub:lakeside', interactive: true, period: undefined })
+  expect(vi.mocked(trackEvent).mock.calls).toContainEqual([METRICS.BRIDGE_CONNECT])
+})
+
+it('a refused start is said in the dialog and can be tried again', async () => {
+  server.use(http.post('*/api/v1/import/start-bridge-connection', () => HttpResponse.json({ success: false, message: 'Not now', code: 0, errors: {} }, { status: 400 })))
+  const { user } = renderPage({ services: [item()] })
+  await user.click(await screen.findByRole('button', { name: 'Lakeside Bank' }))
+  expect(await screen.findByText('Not now')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled()
+})
+
+it('nothing can be searched or connected offline', async () => {
+  renderPage({ services: [item()] })
+  const row = await screen.findByRole('button', { name: 'Lakeside Bank' })
+  act(() => onlineManager.setOnline(false))
+  onTestFinished(() => onlineManager.setOnline(true))
+  expect(row).toBeDisabled()
+  expect(field()).toBeDisabled()
+})
+
+it('a page that is not secure says so instead of connecting', async () => {
+  Object.defineProperty(window, 'isSecureContext', { value: false, configurable: true })
+  renderPage({ services: [item()] })
+  expect(await screen.findByRole('button', { name: 'Lakeside Bank' })).toBeDisabled()
+  expect(screen.getByRole('alert')).toHaveTextContent('https')
+})

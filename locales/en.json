@@ -1107,7 +1107,8 @@
         "taken_title": "You can close this page",
         "taken_text": "Econumo goes on where you started."
       },
-      "sign_in": "Sign in"
+      "sign_in": "Sign in",
+      "insecure": "Connecting needs Econumo opened over https (or on localhost): only there does the browser protect your sign-in. Ask your administrator to serve Econumo over https."
     },
     "apple_wallet": {
       "header": "Apple Wallet",
