@@ -86,7 +86,7 @@ Everything else is the designer's call.
 
 ## The protocol
 
-Two requests, both with `Authorization: Bearer <secret>`. JSON in UTF-8. Unknown fields are ignored on
+Two requests, and a third for a bridge that searches banks elsewhere, all with `Authorization: Bearer <secret>`. JSON in UTF-8. Unknown fields are ignored on
 both sides; a missing optional field and `null` mean the same. Every text from a bridge is shown as plain
 text, never HTML, and every address a user can open (`link`, `banks_url`, `signup_url`) is https or ignored.
 
@@ -97,7 +97,7 @@ text, never HTML, and every address a user can open (`link`, `banks_url`, `signu
   { "id": "citybank", "name": "City Bank", "aliases": ["Сіті Банк"], "countries": ["UA"],
     "background": true },
   { "id": "simplefin", "name": "SimpleFIN", "countries": ["US", "CA"], "background": true,
-    "banks": ["Lakeside Credit Union", "Maple Street Bank"],
+    "bank_search": true,
     "banks_url": "https://hub.example.com/search",
     "signup_url": "https://hub.example.com" }
 ] }
@@ -108,12 +108,24 @@ A service is one way to connect: a bank itself, or an intermediary that reaches 
 - `id` never changes. `name` is shown as it is.
 - `background: true` says a sync can run without the user. Left out means false: the service syncs
   only from its own page, never from the sidebar button.
-- **`banks`** makes a service an intermediary: the names of banks it reaches. Econumo finds the service
-  by any of them and shows "Lakeside Credit Union, via SimpleFIN". The list may be incomplete;
-  `banks_url` is a page where the user can check the rest, and `signup_url` is where they get
-  an account with the intermediary. Up to 20,000 names.
+- **An intermediary** says which banks it reaches in one of two ways: `banks`, a list of names (up to 20,000), or
+  `bank_search: true`, when Econumo should ask the bridge (see `GET /v1/banks`). Econumo then shows
+  "Lakeside Credit Union, via SimpleFIN". `banks_url` is a page where the user can check for themselves, and
+  `signup_url` is where they get an account with the intermediary.
 - Optional: `aliases` (other names people type, in other alphabets too), `countries`, `logo` (PNG or JPEG data URL, up to 32 KiB), `max_days` (longest history), `needs`
   (features Econumo must have, see "Growing").
+
+### `GET /v1/banks` (only with `bank_search`)
+
+`GET /v1/banks?service=simplefin&query=lake`
+
+```json
+{ "banks": [ { "name": "Lakeside Credit Union", "logo": "data:image/png;base64,..." },
+             { "name": "Lakeside Savings" } ] }
+```
+
+At most 50 banks, best match first, within 5 seconds. `logo` is optional, a PNG or JPEG data URL up to 32 KiB. The query
+has 3 to 100 characters. Any failure is an empty list for the user, with the `banks_url` link still shown.
 
 ### `POST /v1/accounts`
 
@@ -387,8 +399,11 @@ its data kept.
     Continue.
   - If the user already connected that intermediary, it says so and opens that connection: the
     bank is added on the intermediary's site and appears at the next sync. No second connection is made.
-  - Matching is the app's usual fuzzy search. The search runs on Econumo's server over its cached
-    lists; what the user types is not logged and not sent to a bridge or to analytics.
+  - Services and their `banks` are matched on Econumo's server with the app's usual fuzzy search and appear at
+    once. From 3 characters on, after a short pause in typing, Econumo also asks the services with
+    `bank_search`, and their rows are added below when they arrive.
+  - Only the typed text goes to such a bridge, and from there to the intermediary, with nothing about
+    the user. It is not logged and not sent to analytics.
   - The last line is shown for each intermediary with a `banks_url`, also when nothing was found.
 - **Connect**: the dialog walks the questions, then account mapping as today.
 - **A connection's page**: Sync, history, Disconnect, pending holds as today, plus "Sign out all
@@ -425,12 +440,17 @@ is the page a new author reads first, and proves the test at the top of this des
 
 **Fake bank**: uses every kind of question; for tests and the checker.
 
-**SimpleFIN bridge**: one question, the setup token; then today's client and network rules. SimpleFIN has a
-search page for people (`https://beta-bridge.simplefin.org/search-institutions`) but, as of 2026-12-22, no
-published list or API for it. We therefore keep the list in the bridge repository, `providers/simplefin/banks.json`:
-bank names only, starting with the best-known ones, each checked by hand on that page. Anyone can add or remove one by pull
-request; CI checks that the file is sorted and has no duplicates. A new image brings the new list, with no Econumo
-release. `banks_url` points to SimpleFIN's page for the rest. The page is not scraped; asking SimpleFIN for a list is worth a message.
+**SimpleFIN bridge**: one question, the setup token; then today's client and network rules. It has
+`bank_search`: the bridge passes the query to SimpleFIN's public search page
+(`https://beta-bridge.simplefin.org/search-institutions?query=...`), reads names and logos from the page and answers with
+them. Checked on 2026-12-22: `rbc` gives 11 banks in 0.3 seconds.
+
+- It is a page for people, not an API, so it can change without notice. The bridge treats a page it cannot read as a
+  failure and logs that, a daily check of a known bank warns us, and the user still has the `banks_url` link.
+- To be a polite guest: answers are cached for a day, at most one request a second goes out, and the bridge names itself in
+  `User-Agent`. We tell SimpleFIN before the cloud uses it, and ask whether they would rather offer an API.
+- The bridge fetches the logos itself, only from the host that page uses, and sends them inside the answer, so a user's
+  browser never contacts a third party. The page's placeholder logo is left out.
 
 **ZenMoney bridge**: ZenPlugins connectors in goja (pure-Go JavaScript).
 

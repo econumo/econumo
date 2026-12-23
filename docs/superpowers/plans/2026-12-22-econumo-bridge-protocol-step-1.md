@@ -107,7 +107,8 @@ package core
 type Service struct { // Hosts stays private to the bridge; empty means no network
     ID, Name, Logo      string
     Aliases, Countries  []string
-    Banks               []string // set for an intermediary
+    Banks               []string // set for an intermediary, or:
+    SearchBanks         func(ctx context.Context, query string) ([]Bank, error)
     BanksURL, SignupURL string
     Background     bool
     MaxDays        int
@@ -143,6 +144,7 @@ func Serve(services ...Service) // reads BRIDGE_SECRET, BRIDGE_KEY, PORT; until 
   - `TestNotInteractiveAsksNothing`: `Ask` returns `ErrNeedsUser` and no question is seen. A provider must check `Interactive` before the bank request that sends a code; `Ask` alone comes too late, and the docs say so
   - `TestLimits`: request 2 MiB, answer 16 MiB, connection 1 MiB, 8 fields, 200 sessions
   - `TestAnswerVectors` (copied from `econumo/econumo`), `TestReadableAnswersAreRefused`, `TestSealedAnswerFitsOnlyItsQuestion` (service, connection, session and question changed in turn), `TestUnopenableAnswerAsksAgain`, `TestAnswerKeyIsStableAcrossRestarts`, `TestAnswerKeyRotation` (a new first entry publishes a new key; an answer to the old one still opens). `core` always publishes a key; a provider never sees any of this
+  - `TestBankSearch`: limits on the query, 50 banks and 5 seconds; a failure is an empty list; the query is not logged
   - `TestPanicIsTryLater`, `TestLogsHoldNoSecrets` (a full sign-in at debug level: no secret, password, code, connection, session id or question text)
   - `TestClientReachesOnlyListedHosts`: another host, `http:`, an IP address, a redirect elsewhere, a listed name that resolves to a private address (checked when connecting) and `HTTPS_PROXY` (ignored); `TestClientDoesNotRepeatARequest`: a server that reads and hangs up sees it once
 - [ ] **Step 2:** Run `go test ./core/...`. Expected: FAIL. Implement: one goroutine per session, ids of 32 random bytes. Run `go test -race ./core/...`. Expected: PASS.
@@ -158,7 +160,7 @@ func Serve(services ...Service) // reads BRIDGE_SECRET, BRIDGE_KEY, PORT; until 
 | `fake-approval` | a message with OK, then a wait of 3 seconds | none |
 | `fake-captcha` | an image with a field, then a choice | `7K2M`, `personal` |
 | `fake-oauth` | a link that returns, with `state` checked | `code=demo` |
-| `fake-hub` | an intermediary: `banks` with 5,000 made-up names, `banks_url`, `signup_url`; one question for a token | `demo-token` |
+| `fake-hub` | an intermediary: `banks` with 5,000 made-up names, and a second service `fake-search` with `bank_search`; `banks_url`, `signup_url`; one question for a token | `demo-token` |
 | `fake-trouble` | a new token on each sync, `errors`, pending rows, a 40-second sync, a code in the middle | `demo`, code `004217` |
 
 - [ ] **Step 1: Write the failing tests:** one sign-in per service; `TestPasswordArrivesUnchanged`; `TestRangeEdges` (Europe/Kyiv midnights across the March 2026 clock change: two adjoining ranges return every row once); `TestIDsAreStable`; `TestSidebarSyncSendsNoCode` (the bank counts the codes it sent: 0).
@@ -201,7 +203,7 @@ func Serve(services ...Service) // reads BRIDGE_SECRET, BRIDGE_KEY, PORT; until 
 ## Left for build-order step 2 (Econumo's side)
 
 - The bank search: names, aliases, "via" rows, an intermediary that is already connected, nothing found.
-- The SimpleFIN bridge's list of well-known banks, checked by hand, and a message to SimpleFIN asking for a published one.
+- The SimpleFIN bridge's search through SimpleFIN's public page, and a message to SimpleFIN about it before the cloud uses it.
 - Everything under "Econumo's side" in the design, and Econumo's half of the leak check in CI.
 - The service worker (`web/sw/sw.js`) must not answer `/import/bridge-callback` from its cache.
 - The server's 60-second write timeout covers a bridge's 30 seconds; the request to the bridge ends when the browser goes away.
