@@ -427,8 +427,10 @@ is the page a new author reads first, and proves the test at the top of this des
 
 **SimpleFIN bridge**: one question, the setup token; then today's client and network rules. SimpleFIN has a
 search page for people (`https://beta-bridge.simplefin.org/search-institutions`) but, as of 2026-12-22, no
-published list or API for it. The bridge therefore ships a list of the best-known banks, each checked by hand on
-that page, and `banks_url` points there. The page is not scraped; asking SimpleFIN for a list is worth a message.
+published list or API for it. We therefore keep the list in the bridge repository, `providers/simplefin/banks.json`:
+bank names only, starting with the best-known ones, each checked by hand on that page. Anyone can add or remove one by pull
+request; CI checks that the file is sorted and has no duplicates. A new image brings the new list, with no Econumo
+release. `banks_url` points to SimpleFIN's page for the rest. The page is not scraped; asking SimpleFIN for a list is worth a message.
 
 **ZenMoney bridge**: ZenPlugins connectors in goja (pure-Go JavaScript).
 
