@@ -827,10 +827,25 @@ describe('the menu on the app name on phones', () => {
   test.each(['', `?p=${encodeURIComponent('/embed')}`])('the open app on its start page adds no history entry (%s)', async (search) => {
     const { router } = renderPage(`/apps/${ID}${search}`)
     await readyFrame()
-    const { key } = router.state.location
     await choose(app.name)
-    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
-    expect(router.state.location.key).toBe(key)
+    expect(router.state.historyAction).toBe('REPLACE')
+  })
+
+  test('the open app on a start page it gave another path adds no history entry, from an inner page it does', async () => {
+    const { router } = renderPage()
+    const { iframe } = await readyFrame()
+    fromFrame({ type: 'route', path: '/lists', replace: true }, iframe)
+    expect(router.state.location.search).toBe('?p=%2Flists')
+    await choose(app.name)
+    expect(router.state.historyAction).toBe('REPLACE')
+    expect(router.state.location.search).toBe('')
+
+    fromFrame({ type: 'route', path: '/lists', replace: true }, iframe)
+    fromFrame({ type: 'route', path: '/c/1' }, iframe)
+    fromFrame({ type: 'route', path: '/c/2', replace: true }, iframe)
+    await choose(app.name)
+    expect(router.state.historyAction).toBe('PUSH')
+    expect(router.state.location.search).toBe('')
   })
 
   test('a press over the app closes the menu, taken by a layer above the frame', async () => {

@@ -48,9 +48,7 @@ function Places({ appId, atStart }: { appId: string; atStart: boolean }): JSX.El
   const go = (target: 'home' | 'current' | 'other', to: string) => () => {
     trackEvent(METRICS.APP_SWITCHER_SELECT, { target })
     // On the start page already, one more history entry would make the next Back do nothing.
-    if (target !== 'current' || !atStart) {
-      void navigate(to)
-    }
+    void navigate(to, { replace: target === 'current' && atStart })
   }
 
   return (

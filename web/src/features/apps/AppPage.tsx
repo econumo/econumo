@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
 import type { AppPermission } from '@/api/dto/apps'
-import { useNavigate, useParams, useSearchParams } from 'react-router'
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { RouterPage } from '@/app/router-pages'
 import { OfflineNotice } from '@/components/OfflineNotice'
 import { useIsCompact } from '@/hooks/useIsCompact'
@@ -21,10 +21,13 @@ export function AppPage(): JSX.Element {
   return <AppPageView key={appId} appId={appId} />
 }
 
+const routeEntry = (replace: boolean, startEntry: boolean) => ({ replace, state: replace && startEntry ? { appStart: true } : null })
+
 function AppPageView({ appId }: { appId: string }): JSX.Element {
   const navigate = useNavigate()
   const isCompact = useIsCompact()
   const launcherList = useLauncherListPath()
+  const location = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
   const view = useAppView(appId)
   const { app, available, sessionChanged, pinnedPage } = view
@@ -60,6 +63,10 @@ function AppPageView({ appId }: { appId: string }): JSX.Element {
     return next
   }, { replace: true }))
 
+  // An app may give its start page another path (a `route` with `replace`): the entry's state keeps
+  // that it is still the start page.
+  const startEntry = p === null || p === pinnedPage || (location.state as { appStart?: true } | null)?.appStart === true
+
   // Routes the app reports under the open popup stay out of the address until
   // the popup is gone, however it closed (X, Escape, Cancel, Save, Back): written into
   // the popup's entry, a Back would land on the stale `p` and send it to the
@@ -75,18 +82,18 @@ function AppPageView({ appId }: { appId: string }): JSX.Element {
     pendingRoute.current = null
     // The running frame's default is the page it was opened at, not a page changed since.
     if (pending.path !== (p ?? pinnedPage)) {
-      setSearchParams(appSearchParams(pending.path), { replace: pending.replace })
+      setSearchParams(appSearchParams(pending.path), routeEntry(pending.replace, startEntry))
     } else {
       setRouteSync((n) => n + 1)
     }
-  }, [settingsOpen, p, pinnedPage, setSearchParams])
+  }, [settingsOpen, p, pinnedPage, startEntry, setSearchParams])
   const onAppRoute = (path: string, replace: boolean) => {
     if (settingsOpen) {
       const prior = pendingRoute.current
       pendingRoute.current = { path, replace: (prior?.replace ?? true) && replace }
       return
     }
-    setSearchParams((prev) => withSettings(appSearchParams(path), prev), { replace })
+    setSearchParams((prev) => withSettings(appSearchParams(path), prev), routeEntry(replace, startEntry))
   }
 
   // Set by the frame host while it can take the app away for a reset; read at
@@ -111,7 +118,7 @@ function AppPageView({ appId }: { appId: string }): JSX.Element {
   const headerApp = available && !sessionChanged ? (app ?? offlineApp) : null
   return (
     <div className={cn('flex h-full flex-col', isCompact && 'pb-[env(safe-area-inset-bottom)]')}>
-      <AppHeader appId={appId} app={headerApp} atStart={p === null || p === pinnedPage} onSettings={headerApp !== null && app?.isInstalled === true ? openSettings : undefined} />
+      <AppHeader appId={appId} app={headerApp} atStart={startEntry} onSettings={headerApp !== null && app?.isInstalled === true ? openSettings : undefined} />
       <div className="flex min-h-0 flex-1 flex-col">
         <AppViewBody
           view={view}
