@@ -1061,6 +1061,7 @@
       "via": "tramite {name}",
       "via_dialog": {
         "text": "{bank} si collega tramite {name}. Ti serve un account {name} a cui è stato aggiunto questo istituto.",
+        "own_text": "Ti serve un account {name} a cui sono stati aggiunti i tuoi istituti.",
         "signup": "Crea un account {name}",
         "connected_text": "Usi già {name}. Aggiungi {bank} sul suo sito web e i suoi conti appariranno qui alla prossima sincronizzazione.",
         "open": "Apri {name}"

@@ -1061,6 +1061,7 @@
       "via": "via {name}",
       "via_dialog": {
         "text": "{bank} wordt verbonden via {name}. U hebt een {name}-account nodig waaraan deze instelling is toegevoegd.",
+        "own_text": "U hebt een {name}-account nodig waaraan uw instellingen zijn toegevoegd.",
         "signup": "Een {name}-account aanmaken",
         "connected_text": "U gebruikt {name} al. Voeg {bank} toe op de website van {name}; de rekeningen verschijnen hier bij de volgende synchronisatie.",
         "open": "{name} openen"

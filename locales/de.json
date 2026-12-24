@@ -1061,6 +1061,7 @@
       "via": "über {name}",
       "via_dialog": {
         "text": "{bank} wird über {name} verbunden. Sie benötigen ein {name}-Konto, dem dieses Institut hinzugefügt wurde.",
+        "own_text": "Sie benötigen ein {name}-Konto, dem Ihre Institute hinzugefügt wurden.",
         "signup": "{name}-Konto erstellen",
         "connected_text": "Sie nutzen {name} bereits. Fügen Sie {bank} auf der Website von {name} hinzu; die Konten erscheinen hier bei der nächsten Synchronisierung.",
         "open": "{name} öffnen"

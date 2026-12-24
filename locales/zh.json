@@ -1061,6 +1061,7 @@
       "via": "通过 {name}",
       "via_dialog": {
         "text": "{bank} 通过 {name} 连接。您需要一个已添加该机构的 {name} 账号。",
+        "own_text": "您需要一个已添加您的机构的 {name} 账号。",
         "signup": "注册 {name} 账号",
         "connected_text": "您已在使用 {name}。请在其网站上添加 {bank}，其账户将在下次同步时显示在这里。",
         "open": "打开 {name}"

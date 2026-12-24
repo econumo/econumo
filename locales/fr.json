@@ -1061,6 +1061,7 @@
       "via": "via {name}",
       "via_dialog": {
         "text": "{bank} se connecte via {name}. Il vous faut un compte {name} auquel cet établissement est ajouté.",
+        "own_text": "Il vous faut un compte {name} auquel vos établissements sont ajoutés.",
         "signup": "Créer un compte {name}",
         "connected_text": "Vous utilisez déjà {name}. Ajoutez {bank} sur son site web et ses comptes apparaîtront ici à la prochaine synchronisation.",
         "open": "Ouvrir {name}"

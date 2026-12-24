@@ -207,6 +207,14 @@ it('a bank through an intermediary first says what is needed', async () => {
   expect(runSession).not.toHaveBeenCalled()
 })
 
+it('an intermediary picked by its own name says what is needed too', async () => {
+  const { user } = renderPage({ services: [item({ name: 'Gather', signupUrl: 'https://gather.example/signup' })] })
+  await user.click(await screen.findByRole('button', { name: /Gather/ }))
+  expect(await screen.findByText('You need a Gather account with your institutions added to it.')).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Get a Gather account' })).toHaveAttribute('href', 'https://gather.example/signup')
+  expect(runSession).not.toHaveBeenCalled()
+})
+
 it('an intermediary already connected opens its page instead of a second connection', async () => {
   const { user, router } = renderPage({ local: [item({ ...union, connectedSourceId: 's9' })] })
   await user.type(field(), 'union')

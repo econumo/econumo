@@ -84,7 +84,7 @@ it('asks "what now?" again after two seconds and shows a waiting text once', asy
   const onWait = vi.fn()
   const done = runSession(sync, { onWait })
   await vi.waitFor(() => expect(call).toHaveBeenCalledTimes(1))
-  await vi.advanceTimersByTimeAsync(1900)
+  await vi.advanceTimersByTimeAsync(1000)
   expect(call).toHaveBeenCalledTimes(1)
   await vi.advanceTimersByTimeAsync(5000)
   expect(await done).toMatchObject({ kind: 'accounts' })

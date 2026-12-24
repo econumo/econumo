@@ -80,7 +80,7 @@ export function AvailableConnectors() {
     })
   }
   const choose = (item: BankSearchItemDto) => {
-    if (item.via && item.signupUrl) { // only then the user needs an account there
+    if (item.signupUrl && (item.via || !item.connectedSourceId)) { // only then the user needs an account there
       setVia(item)
     } else if (item.connectedSourceId) {
       void navigate(bankDescriptor(item.provider, item.via || item.name).page)
@@ -88,6 +88,9 @@ export function AvailableConnectors() {
       connect(item)
     }
   }
+
+  const viaName = via ? via.via || via.name : ''
+  const viaText = via?.connectedSourceId ? 'connected_text' : via?.via ? 'text' : 'own_text'
 
   const serviceRow = (item: BankSearchItemDto) => (
     <li key={`${item.provider} ${item.via} ${item.name}`}>
@@ -151,17 +154,17 @@ export function AvailableConnectors() {
       <ResponsiveDialog open={via !== null} onOpenChange={(open) => !open && setVia(null)} title={via?.name ?? ''}>
         {via ? (
           <div className="flex flex-col gap-3">
-            <p className="text-sm">{t(via.connectedSourceId ? 'imports.institutions.via_dialog.connected_text' : 'imports.institutions.via_dialog.text', { bank: via.name, name: via.via })}</p>
+            <p className="text-sm">{t(`imports.institutions.via_dialog.${viaText}`, { bank: via.name, name: viaName })}</p>
             {!via.connectedSourceId ? (
               <a href={via.signupUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 self-start text-sm text-econumo-link underline-offset-2 hover:underline">
-                {t('imports.institutions.via_dialog.signup', { name: via.via })}
+                {t('imports.institutions.via_dialog.signup', { name: viaName })}
                 <ExternalLink className="size-3.5" />
               </a>
             ) : null}
             <div className={dialogActionsClass}>
               <Button type="button" variant="secondary" onClick={() => setVia(null)}>{t('common.button.cancel.label')}</Button>
               {via.connectedSourceId ? (
-                <Button type="button" onClick={() => void navigate(bankDescriptor(via.provider, via.via).page)}>{t('imports.institutions.via_dialog.open', { name: via.via })}</Button>
+                <Button type="button" onClick={() => void navigate(bankDescriptor(via.provider, viaName).page)}>{t('imports.institutions.via_dialog.open', { name: viaName })}</Button>
               ) : (
                 <Button type="button" disabled={!online} onClick={() => connect(via)}>{t('imports.institutions.question.continue')}</Button>
               )}
