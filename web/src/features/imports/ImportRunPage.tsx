@@ -16,7 +16,7 @@ import { BridgeListStatus } from './BridgeListStatus'
 import { ImportedTapDialog } from './ImportedTapDialog'
 import { ImportRunSummary } from './ImportRunSummary'
 import { isRunGone, useImportRun, useImportSources } from './queries'
-import { isBridgeProvider, sourceDescriptor, type SourceDescriptor } from './providers'
+import { isBridgeProvider, providerTitle, sourceDescriptor, type SourceDescriptor } from './providers'
 import { rowStatus } from './runRows'
 
 export function ImportRunPage({ descriptor, notice }: { descriptor: SourceDescriptor; notice?: ReactNode }) {
@@ -40,11 +40,11 @@ export function ImportRunPage({ descriptor, notice }: { descriptor: SourceDescri
   return (
     <SettingsShell
       title={t('imports.runs.detail_header')}
-      subtitle={t('imports.simplefin.title', { name: descriptor.name })}
+      subtitle={providerTitle(t, descriptor)}
       backTo={descriptor.history}
       crumbs={[
         { label: t('settings.page.header_desktop'), to: RouterPage.SETTINGS },
-        { label: t('imports.simplefin.title', { name: descriptor.name }), to: descriptor.page },
+        { label: providerTitle(t, descriptor), to: descriptor.page },
         { label: t('imports.runs.header'), to: descriptor.history },
       ]}
     >

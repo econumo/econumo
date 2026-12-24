@@ -1219,7 +1219,7 @@
         "label": "Mostrar transações pendentes",
         "note": "Compras que o seu banco ainda não lançou. São mostradas na conta e não são contabilizadas."
       },
-      "title": "{name}",
+      "legacy": "{name} (versão antiga)",
       "intro": "Configure a sincronização através do {name} Bridge. As suas credenciais do {name} são cifradas neste dispositivo com uma frase-passe que só você conhece; o servidor guarda-as cifradas.",
       "disclaimer": "O Econumo não está associado ao {name}. O {name} Bridge é um serviço de terceiros com os seus próprios termos; utiliza-o por sua conta e risco.",
       "insecure": "O {name} requer que o Econumo seja aberto por https (ou em localhost): o navegador só cifra as suas credenciais do {name} numa página segura. Peça ao seu administrador para disponibilizar o Econumo por https.",

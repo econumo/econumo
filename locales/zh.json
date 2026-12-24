@@ -1219,7 +1219,7 @@
         "label": "显示待处理交易",
         "note": "银行尚未入账的消费。它们会显示在账户上，但不计入余额。"
       },
-      "title": "{name}",
+      "legacy": "{name}（旧版）",
       "intro": "通过 {name} Bridge 设置同步。您的 {name} 凭据会在此设备上使用只有您知道的密码加密；服务器只存储加密后的凭据。",
       "disclaimer": "Econumo 与 {name} 没有关联。{name} Bridge 是第三方服务，适用其自身条款；使用风险由您自行承担。",
       "insecure": "{name} 需要通过 https（或在 localhost 上）打开 Econumo：浏览器仅在安全页面上加密您的 {name} 凭据。请让管理员通过 https 提供 Econumo。",

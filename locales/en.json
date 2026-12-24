@@ -1219,7 +1219,7 @@
         "label": "Show pending transactions",
         "note": "Purchases your bank has not booked yet. They are shown on the account and not counted."
       },
-      "title": "{name}",
+      "legacy": "{name} (legacy)",
       "intro": "Set up syncing through {name} Bridge. Your {name} credentials are encrypted on this device with a passphrase only you know; the server stores them encrypted.",
       "disclaimer": "Econumo is not affiliated with {name}. {name} Bridge is a third-party service with its own terms; you use it at your own risk.",
       "insecure": "{name} needs Econumo opened over https (or on localhost): the browser only encrypts your {name} credentials on a secure page. Ask your administrator to serve Econumo over https.",

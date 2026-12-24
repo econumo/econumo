@@ -16,7 +16,7 @@ import { apiErrorMessage } from '@/lib/apiError'
 import { ErrorRow } from './BridgeListStatus'
 import { ImportCards } from './ImportCards'
 import { ImportRunSummary } from './ImportRunSummary'
-import { institutionCrumbs, isBridgeProvider, type PullProviderDescriptor } from './providers'
+import { institutionCrumbs, isBridgeProvider, providerTitle, type PullProviderDescriptor } from './providers'
 import { PullSourceConnect } from './PullSourceConnect'
 import { PullSourceUnlock } from './PullSourceUnlock'
 import { PendingSwitch, SourceSyncCard, useSyncDate } from './SourceSyncCard'
@@ -33,7 +33,7 @@ export function PullSourcePage({ descriptor, notice }: { descriptor: PullProvide
   const { t } = useTranslation()
   if (!window.isSecureContext) {
     return (
-      <SettingsShell title={t('imports.simplefin.title', { name: descriptor.name })} backTo={RouterPage.SETTINGS_INSTITUTIONS} crumbs={institutionCrumbs(t)}>
+      <SettingsShell title={providerTitle(t, descriptor)} backTo={RouterPage.SETTINGS_INSTITUTIONS} crumbs={institutionCrumbs(t)}>
         <div className="mx-auto flex w-full max-w-xl flex-col gap-2">
           {notice}
           <p role="alert" className="rounded-lg bg-econumo-card px-4 py-3.5 text-sm text-muted-foreground">{t('imports.simplefin.insecure', { name: descriptor.name })}</p>
@@ -165,7 +165,7 @@ function PullSourceSettings({ descriptor, notice }: { descriptor: PullProviderDe
   }
 
   return (
-    <SettingsShell title={t('imports.simplefin.title', { name })} backTo={RouterPage.SETTINGS_INSTITUTIONS} crumbs={institutionCrumbs(t)}>
+    <SettingsShell title={providerTitle(t, descriptor)} backTo={RouterPage.SETTINGS_INSTITUTIONS} crumbs={institutionCrumbs(t)}>
       <div className="mx-auto flex w-full max-w-xl flex-col gap-2">
         {notice}
         {body()}

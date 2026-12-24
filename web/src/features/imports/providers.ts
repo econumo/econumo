@@ -97,8 +97,13 @@ export function descriptorFor(provider: ImportProvider, bridges: ImportBridgeDto
 
 // A bridge goes by the name its operator gives it now; a SimpleFIN source keeps the one it was
 // stored with.
-export function sourceDisplayName(source: { provider: ImportProvider; name: string }, descriptor: SourceDescriptor | null): string {
-  return descriptor && isBridgeProvider(source.provider) ? descriptor.name : source.name
+export function sourceDisplayName(t: TFunction, source: { provider: ImportProvider; name: string }, descriptor: SourceDescriptor | null): string {
+  return providerTitle(t, { provider: source.provider, name: descriptor && isBridgeProvider(source.provider) ? descriptor.name : source.name })
+}
+
+// A bridge may offer SimpleFIN too, and both are listed on one page.
+export function providerTitle(t: TFunction, { provider, name }: { provider: ImportProvider; name: string }): string {
+  return provider === 'simplefin' ? t('imports.simplefin.legacy', { name }) : name
 }
 
 export function institutionCrumbs(t: TFunction): { label: string; to: string }[] {

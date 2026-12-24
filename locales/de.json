@@ -1219,7 +1219,7 @@
         "label": "Ausstehende Transaktionen anzeigen",
         "note": "Käufe, die Ihre Bank noch nicht gebucht hat. Sie werden beim Konto angezeigt und nicht mitgezählt."
       },
-      "title": "{name}",
+      "legacy": "{name} (alte Version)",
       "intro": "Richten Sie die Synchronisierung über {name} Bridge ein. Ihre {name}-Zugangsdaten werden auf diesem Gerät mit einer Passphrase verschlüsselt, die nur Sie kennen; der Server speichert sie verschlüsselt.",
       "disclaimer": "Econumo steht in keiner Verbindung zu {name}. {name} Bridge ist ein Dienst eines Drittanbieters mit eigenen Bedingungen; Sie nutzen ihn auf eigenes Risiko.",
       "insecure": "{name} setzt voraus, dass Econumo über https (oder auf localhost) geöffnet wird: Der Browser verschlüsselt Ihre {name}-Zugangsdaten nur auf einer sicheren Seite. Bitten Sie Ihre Administration, Econumo über https bereitzustellen.",

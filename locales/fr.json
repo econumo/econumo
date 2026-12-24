@@ -1219,7 +1219,7 @@
         "label": "Afficher les opérations en attente",
         "note": "Achats que votre banque n’a pas encore comptabilisés. Ils sont affichés sur le compte et ne sont pas comptés."
       },
-      "title": "{name}",
+      "legacy": "{name} (ancienne version)",
       "intro": "Configurez la synchronisation via {name} Bridge. Vos identifiants {name} sont chiffrés sur cet appareil avec une phrase secrète que vous seul connaissez ; le serveur les stocke chiffrés.",
       "disclaimer": "Econumo n’est pas affilié à {name}. {name} Bridge est un service tiers soumis à ses propres conditions ; vous l’utilisez à vos propres risques.",
       "insecure": "{name} nécessite qu’Econumo soit ouvert en https (ou sur localhost) : le navigateur ne chiffre vos identifiants {name} que sur une page sécurisée. Demandez à votre administrateur de servir Econumo en https.",

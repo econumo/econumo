@@ -1219,7 +1219,7 @@
         "label": "Pokazuj oczekujące transakcje",
         "note": "Zakupy, których bank jeszcze nie zaksięgował. Są widoczne na koncie i nie są wliczane."
       },
-      "title": "{name}",
+      "legacy": "{name} (stara wersja)",
       "intro": "Skonfiguruj synchronizację przez {name} Bridge. Twoje dane logowania do {name} są szyfrowane na tym urządzeniu hasłem, które znasz tylko ty; serwer przechowuje je zaszyfrowane.",
       "disclaimer": "Econumo nie jest powiązane z {name}. {name} Bridge to usługa zewnętrzna z własnym regulaminem; korzystasz z niej na własne ryzyko.",
       "insecure": "{name} wymaga otwarcia Econumo przez https (lub na localhost): przeglądarka szyfruje dane logowania do {name} tylko na bezpiecznej stronie. Poproś administratora o udostępnienie Econumo przez https.",

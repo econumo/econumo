@@ -267,7 +267,7 @@ describe('on a phone, with no breadcrumbs', () => {
   it('SimpleFIN\'s pages are named the same way', async () => {
     renderAt('/settings/simplefin/history')
     expect(await screen.findByRole('heading', { level: 1, name: 'Import history' })).toBeInTheDocument()
-    expect(screen.getByText('SimpleFIN')).toBeInTheDocument()
+    expect(screen.getByText('SimpleFIN (legacy)')).toBeInTheDocument()
   })
 })
 

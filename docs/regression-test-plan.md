@@ -1699,9 +1699,9 @@ needs two bridges in `ECONUMO_IMPORT_BRIDGES` and is run once with SimpleFIN on 
 items marked so, once with `ECONUMO_IMPORT_SIMPLEFIN=false`.
 
 - [ ] Econumo opened over plain http from another machine (e.g. `http://192.168.1.10:8181`):
-      Settings → Automatic import → SimpleFIN shows only "SimpleFIN needs Econumo opened over https (or on
+      Settings → Automatic import → SimpleFIN (legacy) shows only "SimpleFIN needs Econumo opened over https (or on
       localhost)…", no connect form. Over https or on localhost the form shows as usual. 📱
-- [ ] With `ECONUMO_IMPORT_SIMPLEFIN` unset, Settings → Automatic import offers SimpleFIN (on
+- [ ] With `ECONUMO_IMPORT_SIMPLEFIN` unset, Settings → Automatic import offers SimpleFIN (legacy) (on
       by default); with `ECONUMO_IMPORT_SIMPLEFIN=false` and no bridge, Settings has no
       Automatic import row, Apple Wallet and Import rules are
       available, `/settings/simplefin` shows the
@@ -2129,7 +2129,7 @@ items marked so, once with `ECONUMO_IMPORT_SIMPLEFIN=false`.
 
 Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fresh setup token.
 
-- [ ] Settings → Automatic import → SimpleFIN on a device with no key: one card holds the intro, the setup
+- [ ] Settings → Automatic import → SimpleFIN (legacy) on a device with no key: one card holds the intro, the setup
       token and passphrase (+ repeat) fields, each a card-style field with its label
       inside (as in the transaction and account dialogs); a passphrase under 8
       characters or a mismatch is rejected inline before any request. 📱
@@ -2144,16 +2144,16 @@ Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fr
       URL appears in no request other than `list-external-accounts`/`sync-source`
       bodies.
 - [ ] A used/invalid setup token shows the server's error inline; nothing is
-      created (Settings → Automatic import → SimpleFIN still shows the connect form after reload).
-- [ ] Sign out and back in on an unlocked browser (same user): Settings → Automatic import → SimpleFIN asks for
+      created (Settings → Automatic import → SimpleFIN (legacy) still shows the connect form after reload).
+- [ ] Sign out and back in on an unlocked browser (same user): Settings → Automatic import → SimpleFIN (legacy) asks for
       the passphrase again; the login form still has the remembered email when "Remember
       me" was on. 📱
 - [ ] Second device (or the same browser after its site data is cleared): the page shows
       the unlock prompt; a wrong passphrase reads "Wrong passphrase."; the right
       one lists the accounts. 📱
-- [ ] Two devices, no passphrase yet: open Settings → Automatic import → SimpleFIN on device B (it shows the
+- [ ] Two devices, no passphrase yet: open Settings → Automatic import → SimpleFIN (legacy) on device B (it shows the
       "create a passphrase" form), then set a passphrase and connect on device A. More than
-      10 minutes later (or after a tap of the sidebar sync button), open Settings → Automatic import → SimpleFIN
+      10 minutes later (or after a tap of the sidebar sync button), open Settings → Automatic import → SimpleFIN (legacy)
       on device B: the page settles on the unlock prompt ("Enter your passphrase to use
       SimpleFIN on this device."); the reconnect form, if it shows for a moment, does not
       stay. 📱
@@ -2171,7 +2171,7 @@ Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fr
       pressing "Set new passphrase and connect" again after unblocking connects without a new
       token.
 - [ ] Failed key read 📱: in a browser profile that never loaded the key (a private window),
-      sign in with `get-credential-key` blocked in DevTools: Settings → Automatic import → SimpleFIN shows the
+      sign in with `get-credential-key` blocked in DevTools: Settings → Automatic import → SimpleFIN (legacy) shows the
       error with a "Retry" button and no passphrase fields, never the "create a passphrase"
       form; Retry after unblocking shows the usual form. The same holds in a profile that
       last saw "no passphrase yet" (a second device, before the first one set it): with the
@@ -2192,7 +2192,7 @@ Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fr
       source (the page shows the connect form without a passphrase, the key stays on
       the device) and keeps the previously imported transactions, no longer marked as imported.
 - [ ] After that passphrase reset, a device still unlocked under the OLD
-      passphrase opens Settings → Automatic import → SimpleFIN to the unlock prompt reading "Your
+      passphrase opens Settings → Automatic import → SimpleFIN (legacy) to the unlock prompt reading "Your
       passphrase was changed on another device…" (not the reconnect form); the
       new passphrase unlocks it and Sync now works. 📱
 - [ ] Map a bridge account to an owned account: the queue replays immediately and
@@ -2660,7 +2660,8 @@ code `004217`. The protocol is described in `docs/econumo-bridges.md`.
 
 - [ ] One page 📱: Settings → Automatic import lists what is connected first ("Connected
       institutions": name, last sync or "The last sync had a problem"), then "Connect an
-      institution" with a search field, SimpleFIN and the bridges of §5d by name, and the
+      institution" with a search field, SimpleFIN (named "SimpleFIN (legacy)" here, on its own
+      page and in the Inbox, to tell it from a bridge that offers SimpleFIN too) and the bridges of §5d by name, and the
       services of every added bridge. A row opens that connection's own page, back returns.
 - [ ] Search 📱: typing a bank's name searches all bridges at once; results that need an
       intermediary read "via <name>"; from three letters on, banks the bridges look up

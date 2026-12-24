@@ -69,6 +69,7 @@ it('lists every connected provider on one page and links each to its own', async
     '/settings/institutions/hub/northwind', '/settings/simplefin', '/settings/bridges/monobank',
   ]))
   expect(within(connected).getByText('Monobank')).toBeInTheDocument()
+  expect(within(connected).getByText('SimpleFIN (legacy)')).toBeInTheDocument()
   expect(screen.queryByText('Apple Wallet')).toBeNull()
 })
 
@@ -81,9 +82,16 @@ it('without a search it offers what can be connected, whichever kind of bridge i
   renderPage({ services: [item(), item({ provider: 'ebridge:hub:northwind', name: 'Northwind Bank', connectedSourceId: 's1' })], importSources: [source()], importBridges: [{ provider: 'bridge:monobank', name: 'Monobank' }] })
   const connect = await screen.findByRole('region', { name: 'Connect an institution' })
   expect(await within(connect).findByRole('button', { name: 'Lakeside Bank' })).toBeInTheDocument()
-  expect(within(connect).getByRole('link', { name: 'SimpleFIN' })).toHaveAttribute('href', '/settings/simplefin')
+  expect(within(connect).getByRole('link', { name: 'SimpleFIN (legacy)' })).toHaveAttribute('href', '/settings/simplefin')
   expect(await within(connect).findByRole('link', { name: 'Monobank' })).toHaveAttribute('href', '/settings/bridges/monobank')
   expect(within(connect).queryByText('Northwind Bank')).toBeNull()
+})
+
+it('tells the built-in SimpleFIN from a bridge that offers it too', async () => {
+  const { user } = renderPage({ local: [item({ provider: 'ebridge:simplefin:simplefin', name: 'SimpleFIN' })] })
+  await user.type(field(), 'simplefin')
+  expect(await screen.findByRole('button', { name: 'SimpleFIN' })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'SimpleFIN (legacy)' })).toHaveAttribute('href', '/settings/simplefin')
 })
 
 it('one search goes through all bridges, and what they find elsewhere is added below', async () => {

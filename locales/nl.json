@@ -1219,7 +1219,7 @@
         "label": "Transacties in afwachting tonen",
         "note": "Aankopen die uw bank nog niet heeft geboekt. Ze worden bij de rekening getoond en niet meegeteld."
       },
-      "title": "{name}",
+      "legacy": "{name} (oude versie)",
       "intro": "Stel synchronisatie in via {name} Bridge. Uw {name}-gegevens worden op dit apparaat versleuteld met een wachtwoordzin die alleen u kent; de server bewaart ze versleuteld.",
       "disclaimer": "Econumo is niet verbonden aan {name}. {name} Bridge is een dienst van derden met eigen voorwaarden; u gebruikt deze op eigen risico.",
       "insecure": "{name} vereist dat Econumo via https (of op localhost) wordt geopend: de browser versleutelt uw {name}-gegevens alleen op een beveiligde pagina. Vraag uw beheerder Econumo via https aan te bieden.",

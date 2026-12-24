@@ -1219,7 +1219,7 @@
         "label": "Mostra transazioni in sospeso",
         "note": "Acquisti che la tua banca non ha ancora contabilizzato. Sono mostrati sul conto e non vengono conteggiati."
       },
-      "title": "{name}",
+      "legacy": "{name} (versione precedente)",
       "intro": "Configura la sincronizzazione tramite {name} Bridge. Le tue credenziali {name} sono cifrate su questo dispositivo con una passphrase che solo tu conosci; il server le memorizza cifrate.",
       "disclaimer": "Econumo non è affiliato a {name}. {name} Bridge è un servizio di terze parti con i propri termini; lo usi a tuo rischio.",
       "insecure": "{name} richiede che Econumo sia aperto tramite https (o su localhost): il browser cifra le tue credenziali {name} solo su una pagina sicura. Chiedi al tuo amministratore di servire Econumo tramite https.",

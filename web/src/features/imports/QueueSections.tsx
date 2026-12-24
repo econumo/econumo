@@ -47,6 +47,7 @@ function bankAccountName(source: ImportSourceDto | undefined, externalAccountId:
 // source's name is what tells their rows apart. A row whose source is not known (yet) keeps
 // the card wording every row had before pull sources got their own.
 function usePullOrigin(row: ImportQueuedEventDto): { pull: boolean; source: string; account: string } {
+  const { t } = useTranslation()
   const { data: sources = [] } = useImportSources()
   const { bridges } = useBridges()
   const source = sources.find((s) => s.id === row.sourceId)
@@ -55,7 +56,7 @@ function usePullOrigin(row: ImportQueuedEventDto): { pull: boolean; source: stri
   }
   return {
     pull: true,
-    source: sourceDisplayName(source, sourceDescriptor(source, bridges)),
+    source: sourceDisplayName(t, source, sourceDescriptor(source, bridges)),
     account: bankAccountName(source, row.externalAccountId),
   }
 }

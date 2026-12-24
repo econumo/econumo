@@ -22,7 +22,7 @@ import { useUnavailableOffline } from '@/lib/offlineQuery'
 import { matchRank } from '@/lib/search'
 import { useBridgeListFailed } from '../bridgeGate'
 import { BridgeListError, ErrorRow } from '../BridgeListStatus'
-import { bankDescriptor, bridgeDescriptor, isBankProvider, simplefinDescriptor, sourceDescriptor, sourceDisplayName } from '../providers'
+import { bankDescriptor, bridgeDescriptor, isBankProvider, providerTitle, simplefinDescriptor, sourceDescriptor, sourceDisplayName } from '../providers'
 import { useImportSources } from '../queries'
 import { useBridges } from '../useBridges'
 import { BridgeDialog } from './BridgeDialog'
@@ -76,7 +76,7 @@ export function InstitutionsPage() {
   const logos = new Map((services.data?.items ?? []).map((i) => [i.provider as string, i.logo]))
   const connected = sources.flatMap((source) => {
     const descriptor = sourceDescriptor(source, bridges)
-    return descriptor ? [{ source, page: descriptor.page, name: sourceDisplayName(source, descriptor) }] : []
+    return descriptor ? [{ source, page: descriptor.page, name: sourceDisplayName(t, source, descriptor) }] : []
   })
   const isConnected = (provider: string) => sources.some((s) => s.provider === provider)
 
@@ -150,7 +150,7 @@ export function InstitutionsPage() {
           <ul className="flex flex-col gap-2">
             {byName.map((d) => (
               <li key={d.provider}>
-                <Link to={d.page} className={rowClass}><RowBody name={d.name} /></Link>
+                <Link to={d.page} className={rowClass}><RowBody name={providerTitle(t, d)} /></Link>
               </li>
             ))}
             {found.map((item) => (
