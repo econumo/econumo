@@ -1050,8 +1050,12 @@
     },
     "institutions": {
       "title": "Automatischer Import",
-      "connected": "Verbundene Institute",
-      "connect": "Institut verbinden",
+      "add": "Konnektor hinzufügen",
+      "connectors": "Konnektoren",
+      "show_all": "Alle {count} anzeigen",
+      "choose_accounts": "Zielkonten auswählen",
+      "empty_title": "Buchungen von Ihrer Bank importieren",
+      "empty_text": "Verbinden Sie Ihre Bank einmal und synchronisieren Sie, wann Sie möchten. Sie wählen, welchem Konto jedes Bankkonto zugeordnet wird.",
       "search_placeholder": "Namen Ihrer Bank oder Ihres Instituts eingeben",
       "via": "über {name}",
       "via_dialog": {

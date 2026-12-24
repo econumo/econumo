@@ -258,8 +258,8 @@ it('after a page load the persisted list neither fails nor closes the page befor
   await waitFor(() => expect(router.state.location.pathname).toBe('/settings'))
 })
 
-it('a list that failed to refresh survives the next page loads: Automatic import keeps the rows and the page its title', async () => {
-  const { queryClient } = renderPersisted('/settings/institutions', http.get('*/api/v1/import/get-bridge-list', answer([monobank])))
+it('a list that failed to refresh survives the next page loads: the connectors keep their rows and the page its title', async () => {
+  const { queryClient } = renderPersisted('/settings/institutions/add', http.get('*/api/v1/import/get-bridge-list', answer([monobank])))
   expect(await screen.findByRole('link', { name: 'Monobank', hidden: true })).toBeInTheDocument()
   await waitFor(() => expect(localStorage.getItem(QUERY_CACHE_KEY) ?? '').toContain('Monobank'), { timeout: 3000 })
   server.use(http.get('*/api/v1/import/get-bridge-list', failure))
@@ -272,7 +272,7 @@ it('a list that failed to refresh survives the next page loads: Automatic import
   cleanup()
 
   const [release, bridgeList] = holdBridgeList(failure)
-  renderPersisted('/settings/institutions', bridgeList)
+  renderPersisted('/settings/institutions/add', bridgeList)
   expect(await screen.findByRole('link', { name: 'Monobank', hidden: true })).toBeInTheDocument()
   await waitFor(() => expect(bridgeRequests).toBe(1))
   expect(screen.queryByRole('button', { name: 'Retry', hidden: true })).toBeNull()

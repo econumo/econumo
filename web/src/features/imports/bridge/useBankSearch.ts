@@ -40,8 +40,8 @@ function usePaused(value: string): string {
   return paused
 }
 
-/** What Econumo knows itself at once; what the bridges find elsewhere is added below it. */
-export function useBankSearch(text: string): { items: BankSearchItemDto[]; searching: boolean; failed: boolean } {
+/** `local`: what Econumo knows itself, at once; `remote`: what the bridges find elsewhere, later. */
+export function useBankSearch(text: string): { local: BankSearchItemDto[]; remote: BankSearchItemDto[]; searching: boolean; failed: boolean } {
   const query = text.trim()
   const paused = usePaused(query)
   const asksRemote = [...paused].length >= REMOTE_FROM
@@ -61,11 +61,11 @@ export function useBankSearch(text: string): { items: BankSearchItemDto[]; searc
     retry: false,
   })
   if (query === '') {
-    return { items: [], searching: false, failed: false }
+    return { local: [], remote: [], searching: false, failed: false }
   }
-  const found = paused === query && asksRemote ? (remote.data?.items ?? []) : []
   return {
-    items: [...(local.data?.items ?? []), ...found],
+    local: local.data?.items ?? [],
+    remote: paused === query && asksRemote ? (remote.data?.items ?? []) : [],
     searching: local.isFetching || paused !== query || (asksRemote && remote.isFetching),
     failed: local.isError || (paused === query && asksRemote && remote.isError),
   }

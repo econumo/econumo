@@ -42,6 +42,7 @@ export const RouterPage = {
   SETTINGS_SIMPLEFIN_HISTORY: '/settings/simplefin/history',
   SETTINGS_SIMPLEFIN_RUN: '/settings/simplefin/history/:id',
   SETTINGS_INSTITUTIONS: '/settings/institutions',
+  SETTINGS_INSTITUTIONS_ADD: '/settings/institutions/add',
   SETTINGS_INSTITUTION: '/settings/institutions/:bridge/:service',
   SETTINGS_INSTITUTION_HISTORY: '/settings/institutions/:bridge/:service/history',
   SETTINGS_INSTITUTION_RUN: '/settings/institutions/:bridge/:service/history/:id',

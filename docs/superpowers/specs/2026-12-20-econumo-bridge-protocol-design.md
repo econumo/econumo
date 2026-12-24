@@ -424,13 +424,15 @@ its data kept.
 ### What the user sees
 
 - **Settings, Automatic import** (`/settings/institutions`): one page for every connector, in place of a Settings entry per provider. It lists
-  the connected ones (SimpleFIN and today's bridges included), and "Connect an institution": one field where the
-  user types a bank's name. SimpleFIN and today's bridges have no bank list to search, so the ones not
-  connected yet are rows under the field, filtered by their own name as the user types. Each connector
+  the connected ones (SimpleFIN and today's bridges included), each with the first thing to do there: sign in on this device, a sync problem,
+  choose where its accounts go, or else its last sync. "Add a connector" opens a page of its own (`/settings/institutions/add`): one field
+  where the user types a bank's name, and one list without sections, the services of all bridges first, then today's bridges, and the
+  built-in SimpleFIN last as "SimpleFIN (legacy)". Only what the operator offers is listed, never a directory of all banks. SimpleFIN and today's bridges have no
+  bank list to search, so they are filtered by their own name as the user types. Each connector
   opens its own page, with its own import history. Apple Wallet is not a bank connection and keeps its entry. Econumo searches the names, aliases and banks of all services of all bridges:
 
   ```
-  Connect an institution
+  Add a connector
   [ lake                                   ]
 
   Lakeside Bank

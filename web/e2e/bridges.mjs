@@ -102,7 +102,8 @@ const next = (page) => button(page, 'Continue').click()
 
 async function choose(page, name) {
   await page.goto(BASE + PAGE)
-  await page.getByRole('textbox', { name: 'Connect an institution' }).fill(name)
+  await page.getByRole('link', { name: 'Add a connector' }).click()
+  await page.getByRole('textbox', { name: 'Type the name of your bank or institution' }).fill(name)
   await page.getByRole('button', { name }).first().click()
 }
 async function connected(page, service) {
@@ -203,8 +204,8 @@ async function oauth(page) {
 }
 
 async function hub(page) {
-  await page.goto(BASE + PAGE)
-  const field = page.getByRole('textbox', { name: 'Connect an institution' })
+  await page.goto(BASE + PAGE + '/add')
+  const field = page.getByRole('textbox', { name: 'Type the name of your bank or institution' })
   await field.fill(SEARCH)
   await page.getByText('Nothing found for this name.').waitFor()
   await page.getByRole('link', { name: 'See if Fake Hub supports it' }).waitFor()
@@ -242,7 +243,7 @@ async function trouble(page) {
 async function sidebar(page) {
   const before = (await runsOf('fake-captcha')).length
   await page.goto(BASE + PAGE)
-  await page.getByText('Connected institutions').waitFor()
+  await page.getByRole('link', { name: /^F?\s*Fake Bank: captcha/ }).waitFor()
   await page.getByRole('button', { name: 'sync', exact: true }).click()
   await newRun('fake-captcha', before, 'completed')
   step('sidebar sync')

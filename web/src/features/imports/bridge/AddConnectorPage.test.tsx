@@ -1,0 +1,237 @@
+import { act, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { http, HttpResponse } from 'msw'
+import { createMemoryRouter, RouterProvider } from 'react-router'
+import { toast } from 'sonner'
+import { METRICS, trackEvent } from '@/lib/metrics'
+import { coreHandlers } from '@/test/fixtures'
+import { server } from '@/test/msw'
+import { AddConnectorPage } from './AddConnectorPage'
+import { runSession } from './runSession'
+
+vi.mock('@/hooks/useIsCompact', () => ({ useIsCompact: () => false }))
+vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() } }))
+vi.mock('./runSession', async (importOriginal) => ({ ...(await importOriginal<typeof import('./runSession')>()), runSession: vi.fn() }))
+vi.mock('@/lib/metrics', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/metrics')>()), trackEvent: vi.fn() }))
+
+const source = (over: Record<string, unknown> = {}) => ({
+  id: 's1', provider: 'ebridge:hub:northwind', name: 'Northwind Bank', status: 'active', createdAt: '2026-12-01 00:00:00',
+  lastSyncedAt: '', lastRunStatus: '', credentialCiphertext: '', cards: [], connectionId: 's1.0', background: true, ...over,
+})
+const item = (over: Record<string, unknown> = {}) => ({
+  provider: 'ebridge:hub:lakeside', name: 'Lakeside Bank', via: '', logo: '', needsNewerVersion: false, connectedSourceId: '', signupUrl: '', ...over,
+})
+const union = item({ provider: 'ebridge:hub:gather', name: 'Lakeside Credit Union', via: 'Gather', signupUrl: 'https://gather.example/signup' })
+
+let searches: { query: string; remote: boolean }[]
+
+function renderPage({ local = [] as unknown[], remote = [] as unknown[], services = [] as unknown[], links = [] as unknown[], ...data }: Record<string, unknown[]> = {}) {
+  server.use(
+    http.get('*/api/v1/import/search-bank-list', ({ request }) => {
+      const params = new URL(request.url).searchParams
+      const query = params.get('query') ?? ''
+      const isRemote = params.get('remote') === '1'
+      searches.push({ query, remote: isRemote })
+      return HttpResponse.json({ success: true, message: '', data: { items: query === '' ? services : isRemote ? remote : local, links } })
+    }),
+    ...coreHandlers(data),
+  )
+  const router = createMemoryRouter(
+    [{ path: '/settings/institutions/add', element: <AddConnectorPage /> }, { path: '*', element: <p>elsewhere</p> }],
+    { initialEntries: ['/settings/institutions/add'] },
+  )
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  )
+  return { router, user: userEvent.setup() }
+}
+const field = () => screen.getByRole('textbox', { name: 'Type the name of your bank or institution' })
+
+beforeEach(() => {
+  searches = []
+  window.econumoConfig = { IMPORT_SIMPLEFIN: true }
+  Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true })
+  vi.mocked(runSession).mockReset()
+  vi.mocked(trackEvent).mockClear()
+  vi.mocked(toast.success).mockClear()
+})
+
+it('without a search it offers what can be connected, whichever kind of bridge it is', async () => {
+  renderPage({ services: [item(), item({ provider: 'ebridge:hub:northwind', name: 'Northwind Bank', connectedSourceId: 's1' })], importSources: [source()], importBridges: [{ provider: 'bridge:monobank', name: 'Monobank' }] })
+  const connect = await screen.findByRole('region', { name: 'Connectors' })
+  expect(await within(connect).findByRole('button', { name: 'Lakeside Bank' })).toBeInTheDocument()
+  expect(within(connect).getByRole('link', { name: 'SimpleFIN (legacy)' })).toHaveAttribute('href', '/settings/simplefin')
+  expect(await within(connect).findByRole('link', { name: 'Monobank' })).toHaveAttribute('href', '/settings/bridges/monobank')
+  expect(within(connect).queryByText('Northwind Bank')).toBeNull()
+})
+
+it('is one list with the built-in SimpleFIN last', async () => {
+  renderPage({ services: [item({ provider: 'ebridge:hub:simplefin', name: 'SimpleFIN' }), item()], importBridges: [{ provider: 'bridge:monobank', name: 'Monobank' }] })
+  const list = await screen.findByRole('region', { name: 'Connectors' })
+  await waitFor(() => expect(within(list).getAllByRole('listitem').map((r) => r.textContent)).toEqual(['SSimpleFIN', 'LLakeside Bank', 'MMonobank', 'SSimpleFIN (legacy)']))
+  expect(screen.queryByRole('button', { name: /^Show all/ })).toBeNull()
+})
+
+it('a long list is cut until asked for, and a search is not', async () => {
+  const many = Array.from({ length: 12 }, (_, n) => item({ provider: `ebridge:hub:b${n}`, name: `Lakeside ${n}` }))
+  const { user } = renderPage({ services: many, local: many })
+  const all = await screen.findByRole('button', { name: 'Show all 13' })
+  expect(screen.getAllByRole('listitem')).toHaveLength(10)
+  await user.type(field(), 'lake')
+  await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(12))
+  expect(all).not.toBeInTheDocument()
+  await user.clear(field())
+  await user.click(await screen.findByRole('button', { name: 'Show all 13' }))
+  expect(screen.getAllByRole('listitem')).toHaveLength(13)
+})
+
+it('tells the built-in SimpleFIN from a bridge that offers it too', async () => {
+  const { user } = renderPage({ local: [item({ provider: 'ebridge:simplefin:simplefin', name: 'SimpleFIN' })] })
+  await user.type(field(), 'simplefin')
+  expect(await screen.findByRole('button', { name: 'SimpleFIN' })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'SimpleFIN (legacy)' })).toHaveAttribute('href', '/settings/simplefin')
+})
+
+it('one search goes through all bridges, and what they find elsewhere is added below', async () => {
+  const { user } = renderPage({ local: [item()], remote: [union], links: [{ name: 'Gather', url: 'https://gather.example/banks' }], importBridges: [{ provider: 'bridge:lakes', name: 'Lakes Direct' }] })
+  await user.type(field(), 'lake')
+  await screen.findByRole('button', { name: /Lakeside Credit Union/ })
+  const connect = screen.getByRole('region', { name: 'Connectors' })
+  expect(within(connect).getAllByRole('listitem').map((r) => r.textContent)).toEqual(['LLakeside Bank', 'LLakes Direct', 'LLakeside Credit Unionvia Gather'])
+  expect(screen.getByRole('link', { name: 'See if Gather supports it' })).toHaveAttribute('href', 'https://gather.example/banks')
+  expect(searches.filter((s) => s.remote)).toEqual([{ query: 'lake', remote: true }])
+})
+
+it('two letters are never sent to a bridge', async () => {
+  const { user } = renderPage({ local: [item()] })
+  await user.type(field(), 'la')
+  await screen.findByRole('button', { name: 'Lakeside Bank' })
+  await act(() => new Promise((r) => { setTimeout(r, 600) }))
+  expect(searches.some((s) => s.remote)).toBe(false)
+})
+
+it('says when only the search at the bridges failed, below what Econumo found itself', async () => {
+  const { user } = renderPage({ local: [item()] })
+  server.use(http.get('*/api/v1/import/search-bank-list', ({ request }) => new URL(request.url).searchParams.get('remote') === '1'
+    ? HttpResponse.json({ success: false, message: 'down', code: 0, errors: {} }, { status: 500 })
+    : HttpResponse.json({ success: true, message: '', data: { items: [item()], links: [] } })))
+  await user.type(field(), 'lake')
+  expect(await screen.findByRole('alert')).toHaveTextContent(/\S/)
+  expect(screen.getByRole('button', { name: 'Lakeside Bank' })).toBeInTheDocument()
+})
+
+it('says when nothing was found', async () => {
+  const { user } = renderPage({})
+  await user.type(field(), 'zzz')
+  expect(await screen.findByText('Nothing found for this name.')).toBeInTheDocument()
+})
+
+it('a bank through an intermediary first says what is needed', async () => {
+  const { user } = renderPage({ local: [union] })
+  await user.type(field(), 'union')
+  await user.click(await screen.findByRole('button', { name: /Lakeside Credit Union/ }))
+  expect(await screen.findByText('Lakeside Credit Union connects through Gather. You need a Gather account with this institution added to it.')).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Get a Gather account' })).toHaveAttribute('href', 'https://gather.example/signup')
+  expect(runSession).not.toHaveBeenCalled()
+})
+
+it('an intermediary already connected opens its page instead of a second connection', async () => {
+  const { user, router } = renderPage({ local: [item({ ...union, connectedSourceId: 's9' })] })
+  await user.type(field(), 'union')
+  await user.click(await screen.findByRole('button', { name: /Lakeside Credit Union/ }))
+  expect(await screen.findByText(/You already use Gather/)).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Open Gather' }))
+  await waitFor(() => expect(router.state.location.pathname).toBe('/settings/institutions/hub/gather'))
+})
+
+it('an intermediary without a signup link connects at once, because the user needs no account there', async () => {
+  server.use(http.post('*/api/v1/import/start-bridge-connection', () => HttpResponse.json({ success: true, message: '', data: { sourceId: 's5', connectionId: 's5.0', answerKey: 'key' } })))
+  vi.mocked(runSession).mockReturnValue(new Promise(() => {}))
+  const { user } = renderPage({ local: [item({ ...union, signupUrl: '' })] })
+  await user.type(field(), 'union')
+  await user.click(await screen.findByRole('button', { name: /Lakeside Credit Union/ }))
+  await waitFor(() => expect(runSession).toHaveBeenCalled())
+  expect(screen.queryByText(/You need a Gather account/)).toBeNull()
+})
+
+it('an intermediary without a signup link that is connected already opens its page', async () => {
+  const { user, router } = renderPage({ local: [item({ ...union, signupUrl: '', connectedSourceId: 's9' })] })
+  await user.type(field(), 'union')
+  await user.click(await screen.findByRole('button', { name: /Lakeside Credit Union/ }))
+  await waitFor(() => expect(router.state.location.pathname).toBe('/settings/institutions/hub/gather'))
+})
+
+it('a service that needs a newer Econumo cannot be chosen', async () => {
+  renderPage({ services: [item({ needsNewerVersion: true })] })
+  expect(await screen.findByRole('button', { name: /Lakeside Bank/ })).toBeDisabled()
+  expect(screen.getByText('Needs a newer version of Econumo')).toBeInTheDocument()
+})
+
+it('connecting ends on the page of the new connection, with no name in analytics', async () => {
+  server.use(http.post('*/api/v1/import/start-bridge-connection', () => HttpResponse.json({ success: true, message: '', data: { sourceId: 's5', connectionId: 's5.0', answerKey: 'key' } })))
+  vi.mocked(runSession).mockResolvedValue({ kind: 'accounts', answer: { kind: 'accounts', ask: null, error: '', retryAfter: 0, noAnswer: false, connection: 'c', answerKey: 'key', accounts: [], run: null, pendingCount: 0 } })
+  const { user, router } = renderPage({ services: [item()] })
+  await user.click(await screen.findByRole('button', { name: 'Lakeside Bank' }))
+  await waitFor(() => expect(router.state.location.pathname).toBe('/settings/institutions/hub/lakeside'))
+  expect(vi.mocked(runSession).mock.calls[0][0]).toEqual({ sourceId: 's5', connectionId: 's5.0', answerKey: 'key', provider: 'ebridge:hub:lakeside', interactive: true, period: undefined })
+  expect(vi.mocked(trackEvent).mock.calls).toContainEqual([METRICS.BRIDGE_CONNECT])
+})
+
+it('accounts that arrive after Cancel are connected without a jump to their page', async () => {
+  server.use(http.post('*/api/v1/import/start-bridge-connection', () => HttpResponse.json({ success: true, message: '', data: { sourceId: 's5', connectionId: 's5.0', answerKey: '' } })))
+  let arrive!: () => void
+  vi.mocked(runSession).mockReturnValue(new Promise((resolve) => {
+    arrive = () => resolve({ kind: 'accounts', answer: { kind: 'accounts', ask: null, error: '', retryAfter: 0, noAnswer: false, connection: 'c', answerKey: '', accounts: [], run: null, pendingCount: 0 } })
+  }))
+  const { user, router } = renderPage({ services: [item()] })
+  await user.click(await screen.findByRole('button', { name: 'Lakeside Bank' }))
+  await waitFor(() => expect(runSession).toHaveBeenCalled())
+  await user.keyboard('{Escape}')
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  server.use(...coreHandlers({ importSources: [source({ id: 's5', provider: 'ebridge:hub:lakeside', name: 'Lakeside Bank' })] }))
+  arrive()
+  await waitFor(() => expect(vi.mocked(trackEvent).mock.calls).toContainEqual([METRICS.BRIDGE_CONNECT]))
+  await act(() => new Promise((r) => { setTimeout(r, 50) }))
+  expect(router.state.location.pathname).toBe('/settings/institutions/add')
+  expect(toast.success).not.toHaveBeenCalled()
+})
+
+it('a refused start is said in the dialog and can be tried again', async () => {
+  server.use(http.post('*/api/v1/import/start-bridge-connection', () => HttpResponse.json({ success: false, message: 'Not now', code: 0, errors: {} }, { status: 400 })))
+  const { user } = renderPage({ services: [item()] })
+  await user.click(await screen.findByRole('button', { name: 'Lakeside Bank' }))
+  expect(await screen.findByText('Not now')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled()
+})
+
+it('nothing can be searched or connected offline', async () => {
+  renderPage({ services: [item()] })
+  const row = await screen.findByRole('button', { name: 'Lakeside Bank' })
+  act(() => onlineManager.setOnline(false))
+  onTestFinished(() => onlineManager.setOnline(true))
+  expect(row).toBeDisabled()
+  expect(field()).toBeDisabled()
+})
+
+it('a page that is not secure says so instead of connecting', async () => {
+  Object.defineProperty(window, 'isSecureContext', { value: false, configurable: true })
+  renderPage({ services: [item()] })
+  expect(await screen.findByRole('button', { name: 'Lakeside Bank' })).toBeDisabled()
+  expect(screen.getByRole('alert')).toHaveTextContent('https')
+})
+
+it('a failed list of services shows the error row, and Retry loads it', async () => {
+  let down = true
+  renderPage()
+  server.use(http.get('*/api/v1/import/search-bank-list', () => down
+    ? HttpResponse.json({ success: false, message: 'down', code: 0, errors: {} }, { status: 500 })
+    : HttpResponse.json({ success: true, message: '', data: { items: [item()], links: [] } })))
+  const retry = await screen.findByRole('button', { name: 'Retry' }, { timeout: 15_000 })
+  expect(screen.getByRole('alert')).toHaveTextContent('The list of bank connections could not be refreshed.')
+  down = false
+  await userEvent.click(retry)
+  expect(await screen.findByRole('button', { name: /Lakeside Bank/ })).toBeInTheDocument()
+}, 20_000)

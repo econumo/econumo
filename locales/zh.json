@@ -1050,8 +1050,12 @@
     },
     "institutions": {
       "title": "自动导入",
-      "connected": "已连接的机构",
-      "connect": "连接机构",
+      "add": "添加连接器",
+      "connectors": "连接器",
+      "show_all": "显示全部 {count} 个",
+      "choose_accounts": "选择其账户的去向",
+      "empty_title": "从您的银行导入交易",
+      "empty_text": "只需连接一次银行，之后可随时同步。由您选择每个银行账户对应哪个账户。",
       "search_placeholder": "输入您的银行或机构名称",
       "via": "通过 {name}",
       "via_dialog": {

@@ -1701,7 +1701,7 @@ items marked so, once with `ECONUMO_IMPORT_SIMPLEFIN=false`.
 - [ ] Econumo opened over plain http from another machine (e.g. `http://192.168.1.10:8181`):
       Settings → Automatic import → SimpleFIN (legacy) shows only "SimpleFIN needs Econumo opened over https (or on
       localhost)…", no connect form. Over https or on localhost the form shows as usual. 📱
-- [ ] With `ECONUMO_IMPORT_SIMPLEFIN` unset, Settings → Automatic import offers SimpleFIN (legacy) (on
+- [ ] With `ECONUMO_IMPORT_SIMPLEFIN` unset, Settings → Automatic import → Add a connector offers SimpleFIN (legacy) (on
       by default); with `ECONUMO_IMPORT_SIMPLEFIN=false` and no bridge, Settings has no
       Automatic import row, Apple Wallet and Import rules are
       available, `/settings/simplefin` shows the
@@ -2433,12 +2433,12 @@ Preconditions: two copies of the example bridge (`github.com/econumo/bridge-exam
 Run the section once with SimpleFIN on; run the items marked **(SimpleFIN off)** again with
 `ECONUMO_IMPORT_SIMPLEFIN=false`. The guide is `docs/import-bridges.md`.
 
-- [ ] Where they are 📱: Settings → Automatic import lists "Example" and "Second Bank" (in the
-      setting's order) after SimpleFIN under "Connect an institution"; Settings itself has no
+- [ ] Where they are 📱: Settings → Automatic import → Add a connector lists "Example" and "Second Bank"
+      (in the setting's order) before "SimpleFIN (legacy)"; Settings itself has no
       row per bridge. They open
       `/settings/bridges/example` and `/settings/bridges/second-bank`, titled with the
-      bridge's name, back returns to Automatic import. Once connected, a bridge moves up to
-      "Connected institutions" with the time of its last sync. An unknown id (`/settings/bridges/nope`)
+      bridge's name, back returns to Automatic import. Once connected, a bridge is on
+      Automatic import with the time of its last sync. An unknown id (`/settings/bridges/nope`)
       returns to Settings.
 - [ ] Boot check: `ECONUMO_IMPORT_BRIDGES=Bad_Name=http://x:1` (or a host with an underscore,
       a path, a doubled comma, two entries on one address, 11 entries) stops the server with
@@ -2543,8 +2543,8 @@ Run the section once with SimpleFIN on; run the items marked **(SimpleFIN off)**
 - [ ] One passphrase 📱: with SimpleFIN and both bridges connected, sign out and back in
       (or open a second browser): each page asks for the passphrase; unlocking on one page
       unlocks the other two without asking again.
-- [ ] **(SimpleFIN off)** Bridges without SimpleFIN 📱: Automatic import lists Example and
-      Second Bank, not SimpleFIN; connecting, mapping, Sync now and the sidebar sync
+- [ ] **(SimpleFIN off)** Bridges without SimpleFIN 📱: Automatic import → Add a connector lists
+      Example and Second Bank, not SimpleFIN; connecting, mapping, Sync now and the sidebar sync
       work; SimpleFIN appears nowhere and
       `/settings/simplefin` shows the not-found page. A SimpleFIN connection made earlier is
       not listed and not synced, and is back when SimpleFIN is switched on again.
@@ -2557,7 +2557,7 @@ Run the section once with SimpleFIN on; run the items marked **(SimpleFIN off)**
       `/settings/bridges/second-bank` page (or its history, or a run) returns to Settings,
       Automatic import then has no Second Bank row, and the sidebar sync leaves it out. Put the entry back and restart: the
       connection, mappings and history are back.
-- [ ] Empty setting 📱: with `ECONUMO_IMPORT_BRIDGES` unset Automatic import has no bridge rows
+- [ ] Empty setting 📱: with `ECONUMO_IMPORT_BRIDGES` unset Add a connector has no bridge rows
       and `/settings/bridges/example` returns to Settings. SimpleFIN looks as before except
       the forgot-passphrase sentence, the key-read Retry and the queue wording ("Account not
       mapped", "Bank amount").
@@ -2658,11 +2658,16 @@ added with `bridge:add "Example" <address>` (its secret on standard input). Its 
 the answers they take are in its README; the common ones: name `demo`, password `pä ss"wörd`,
 code `004217`. The protocol is described in `docs/econumo-bridges.md`.
 
-- [ ] One page 📱: Settings → Automatic import lists what is connected first ("Connected
-      institutions": name, last sync or "The last sync had a problem"), then "Connect an
-      institution" with a search field, SimpleFIN (named "SimpleFIN (legacy)" here, on its own
-      page and in the Inbox, to tell it from a bridge that offers SimpleFIN too) and the bridges of §5d by name, and the
-      services of every added bridge. A row opens that connection's own page, back returns.
+- [ ] Automatic import 📱: with nothing connected it reads "Import transactions from your bank",
+      what that is for, and "Add a connector". Otherwise it lists what is connected, each with one
+      line, the first that applies: "Sign in on this device", "The last sync had a problem" (red),
+      "Choose where its accounts go" (until one is mapped or ignored), "Never synced" or the last sync;
+      "Add a connector" is below. A row opens that connection's own page, back returns.
+- [ ] Add a connector 📱: a page of its own with a search field and one list, "Connectors": the
+      services of every added bridge, the bridges of §5d by name, then SimpleFIN (named "SimpleFIN
+      (legacy)" here, on its own page and in the Inbox, to tell it from a bridge that offers
+      SimpleFIN too). What is connected already is not listed. Over ten rows the rest is behind
+      "Show all N". After connecting, back on the phone goes to Automatic import.
 - [ ] Search 📱: typing a bank's name searches all bridges at once; results that need an
       intermediary read "via <name>"; from three letters on, banks the bridges look up
       elsewhere are added below without moving the rows above. A name nobody knows reads
@@ -2688,7 +2693,7 @@ code `004217`. The protocol is described in `docs/econumo-bridges.md`.
       already it says to add the bank there and offers to open it. An intermediary without
       a signup link starts connecting at once, or opens its page if it is connected.
 - [ ] Cancel: closing the dialog ends the sign-in; starting again asks from the beginning. If the
-      accounts were already on their way, the institution appears under "Connected institutions"
+      accounts were already on their way, the connection appears on Automatic import
       without a message or a jump to its page.
 - [ ] Sync from the page 📱: "Sync now" imports the mapped accounts and toasts the counts; a bank
       that wants a code asks for it there. The run is in that connection's own "Import
@@ -2702,7 +2707,7 @@ code `004217`. The protocol is described in `docs/econumo-bridges.md`.
 - [ ] "Sign out all devices" 📱 asks first; afterwards every device offers the sign-in again,
       and accounts, transactions, mappings and history stay.
 - [ ] Disconnect 📱 removes the connection, its mappings and its history, keeps the imported
-      transactions and returns to Automatic import, where the institution is offered again.
+      transactions and returns to Automatic import, and Add a connector offers it again.
 - [ ] Signing out of Econumo, or another user signing in, removes the sign-ins from the browser
       (IndexedDB has none).
 - [ ] Bridge gone 📱: with the bridge stopped a sync reads "<name> cannot be reached right now.

@@ -1,0 +1,172 @@
+import { useState, type ReactElement } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
+import { ExternalLink } from 'lucide-react'
+import { Link, useNavigate } from 'react-router'
+import { toast } from 'sonner'
+import type { BankSearchItemDto, CallBridgeResultDto } from '@/api/dto/imports'
+import { queryKeys } from '@/app/queryKeys'
+import { RouterPage } from '@/app/router-pages'
+import { ResponsiveDialog, dialogActionsClass } from '@/components/ResponsiveDialog'
+import { SearchInput } from '@/components/SearchInput'
+import { Button } from '@/components/ui/button'
+import { useOnline } from '@/hooks/useOnline'
+import { SettingsShell } from '@/features/settings/SettingsShell'
+import { isSimpleFINImportEnabled } from '@/lib/config'
+import { METRICS, trackEvent } from '@/lib/metrics'
+import { matchRank } from '@/lib/search'
+import { useBridgeListFailed } from '../bridgeGate'
+import { BridgeListError } from '../BridgeListStatus'
+import { bankDescriptor, bridgeDescriptor, institutionCrumbs, providerTitle, simplefinDescriptor } from '../providers'
+import { useImportSources } from '../queries'
+import { useBridges } from '../useBridges'
+import { BridgeDialog } from './BridgeDialog'
+import { connectorRowClass, ConnectorRowBody } from './ConnectorRow'
+import { useBankSearch, useBridgeServices } from './useBankSearch'
+import { useBridgeSession } from './useBridgeSession'
+
+// the list before anything is typed; the rest is behind "Show all"
+const SHOWN = 10
+
+export function AddConnectorPage() {
+  const { t } = useTranslation()
+  const online = useOnline()
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const { data: sources = [] } = useImportSources()
+  const { bridges, query: bridgeQuery, refetch: refetchBridges } = useBridges()
+  const bridgesFailed = useBridgeListFailed(bridgeQuery)
+  const services = useBridgeServices()
+  const servicesFailed = useBridgeListFailed(services)
+  const [text, setText] = useState('')
+  const [all, setAll] = useState(false)
+  const search = useBankSearch(text)
+  const [via, setVia] = useState<BankSearchItemDto | null>(null)
+  const session = useBridgeSession()
+  const secure = window.isSecureContext
+
+  const isConnected = (provider: string) => sources.some((s) => s.provider === provider)
+
+  const query = text.trim()
+  // SimpleFIN and the bridges with a page of their own have no list of banks: they go by name
+  const byName = [...bridges.map(bridgeDescriptor), ...(isSimpleFINImportEnabled() ? [simplefinDescriptor] : [])]
+    .filter((d) => !isConnected(d.provider) && matchRank(d.name, query) !== null)
+  const found = query === '' ? (services.data?.items ?? []).filter((i) => i.connectedSourceId === '') : search.local
+  const elsewhere = query === '' ? [] : search.remote
+  const links = query === '' ? [] : (services.data?.links ?? [])
+  const nothing = query !== '' && !search.searching && !search.failed && byName.length + found.length + elsewhere.length === 0
+
+  const connect = (item: BankSearchItemDto) => {
+    setVia(null)
+    const name = item.via || item.name
+    void session.start({
+      provider: item.provider,
+      name,
+      onAccounts: (answer: CallBridgeResultDto, sourceId, connectionId, closed) => {
+        queryClient.setQueryData(queryKeys.importExternalAccounts(sourceId, connectionId), answer.accounts)
+        trackEvent(METRICS.BRIDGE_CONNECT)
+        // the page of the connection opens only once the list has it
+        void queryClient.invalidateQueries({ queryKey: queryKeys.importSources }).then(() => {
+          void queryClient.invalidateQueries({ queryKey: queryKeys.bridgeServices })
+          if (closed) {
+            return
+          }
+          toast.success(t('imports.institutions.connected_toast', { name }))
+          void navigate(bankDescriptor(item.provider, name).page)
+        })
+      },
+    })
+  }
+  const choose = (item: BankSearchItemDto) => {
+    if (item.via && item.signupUrl) { // only then the user needs an account there
+      setVia(item)
+    } else if (item.connectedSourceId) {
+      void navigate(bankDescriptor(item.provider, item.via || item.name).page)
+    } else {
+      connect(item)
+    }
+  }
+
+  const serviceRow = (item: BankSearchItemDto) => (
+    <li key={`${item.provider} ${item.via} ${item.name}`}>
+      <button type="button" className={connectorRowClass} disabled={!online || !secure || item.needsNewerVersion || session.running} onClick={() => choose(item)}>
+        <ConnectorRowBody name={item.name} logo={item.logo} sub={item.needsNewerVersion ? t('imports.institutions.update_needed') : item.via ? t('imports.institutions.via', { name: item.via }) : undefined} />
+      </button>
+    </li>
+  )
+  const rows: ReactElement[] = [
+    ...found.map(serviceRow),
+    ...byName.map((d) => (
+      <li key={d.provider}>
+        <Link to={d.page} className={connectorRowClass}><ConnectorRowBody name={providerTitle(t, d)} /></Link>
+      </li>
+    )),
+    ...elsewhere.map(serviceRow), // last: they arrive late and must not move a row under the finger
+  ]
+  const cut = query === '' && !all && rows.length > SHOWN
+
+  return (
+    <SettingsShell title={t('imports.institutions.add')} backTo={RouterPage.SETTINGS_INSTITUTIONS} crumbs={institutionCrumbs(t)}>
+      <div className="mx-auto flex w-full max-w-xl flex-col gap-2">
+        {secure ? null : <p role="alert" className="rounded-lg bg-econumo-card px-4 py-3.5 text-sm text-muted-foreground">{t('imports.institutions.insecure')}</p>}
+        <SearchInput
+          value={text} onChange={(e) => setText(e.target.value)} onClear={() => setText('')} disabled={!online} maxLength={100}
+          aria-label={t('imports.institutions.search_placeholder')} placeholder={t('imports.institutions.search_placeholder')} autoComplete="off" className="h-11"
+        />
+        <section aria-labelledby="connectors" className="flex flex-col gap-2">
+          <h2 id="connectors" className="px-1 pt-2 text-xs text-muted-foreground uppercase">{t('imports.institutions.connectors')}</h2>
+          <ul className="flex flex-col gap-2">{cut ? rows.slice(0, SHOWN) : rows}</ul>
+          {cut ? (
+            <Button type="button" variant="ghost" className="self-start" onClick={() => setAll(true)}>{t('imports.institutions.show_all', { count: rows.length })}</Button>
+          ) : null}
+          <p role="status" className="px-1 text-sm text-muted-foreground empty:hidden">
+            {query !== '' && search.searching ? t('imports.institutions.searching') : nothing ? t('imports.institutions.nothing_found') : null}
+          </p>
+          {query !== '' && search.failed ? <p role="alert" className="px-1 text-sm text-destructive">{t('imports.institutions.search_failed')}</p> : null}
+          {online && (bridgesFailed || servicesFailed) ? (
+            <BridgeListError
+              retry={() => {
+                if (bridgesFailed) refetchBridges()
+                if (servicesFailed) void services.refetch()
+              }}
+            />
+          ) : null}
+          {links.length > 0 ? (
+            <p className="flex flex-wrap gap-x-3 gap-y-1 px-1 pt-1 text-sm text-muted-foreground">
+              {t('imports.institutions.not_here')}
+              {links.map((link) => (
+                <a key={link.url} href={link.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-econumo-link underline-offset-2 hover:underline">
+                  {t('imports.institutions.check_site', { name: link.name })}
+                  <ExternalLink className="size-3.5" />
+                </a>
+              ))}
+            </p>
+          ) : null}
+        </section>
+      </div>
+
+      <ResponsiveDialog open={via !== null} onOpenChange={(open) => !open && setVia(null)} title={via?.name ?? ''}>
+        {via ? (
+          <div className="flex flex-col gap-3">
+            <p className="text-sm">{t(via.connectedSourceId ? 'imports.institutions.via_dialog.connected_text' : 'imports.institutions.via_dialog.text', { bank: via.name, name: via.via })}</p>
+            {!via.connectedSourceId ? (
+              <a href={via.signupUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 self-start text-sm text-econumo-link underline-offset-2 hover:underline">
+                {t('imports.institutions.via_dialog.signup', { name: via.via })}
+                <ExternalLink className="size-3.5" />
+              </a>
+            ) : null}
+            <div className={dialogActionsClass}>
+              <Button type="button" variant="secondary" onClick={() => setVia(null)}>{t('common.button.cancel.label')}</Button>
+              {via.connectedSourceId ? (
+                <Button type="button" onClick={() => void navigate(bankDescriptor(via.provider, via.via).page)}>{t('imports.institutions.via_dialog.open', { name: via.via })}</Button>
+              ) : (
+                <Button type="button" disabled={!online} onClick={() => connect(via)}>{t('imports.institutions.question.continue')}</Button>
+              )}
+            </div>
+          </div>
+        ) : null}
+      </ResponsiveDialog>
+      <BridgeDialog view={session.view} onClose={session.stop} />
+    </SettingsShell>
+  )
+}

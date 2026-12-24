@@ -1050,8 +1050,12 @@
     },
     "institutions": {
       "title": "Automatic import",
-      "connected": "Connected institutions",
-      "connect": "Connect an institution",
+      "add": "Add a connector",
+      "connectors": "Connectors",
+      "show_all": "Show all {count}",
+      "choose_accounts": "Choose where its accounts go",
+      "empty_title": "Import transactions from your bank",
+      "empty_text": "Connect your bank once, then sync whenever you like. You choose which account each one goes to.",
       "search_placeholder": "Type the name of your bank or institution",
       "via": "via {name}",
       "via_dialog": {
