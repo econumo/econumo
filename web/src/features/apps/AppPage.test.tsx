@@ -843,6 +843,51 @@ describe('Back in the header on phones', () => {
     expect(await screen.findByText('HOME')).toBeInTheDocument()
   })
 
+  test('leaves from a start page the app gave another path when its own link led back there', async () => {
+    renderPage(['/', `/apps/${ID}`])
+    const { iframe } = await readyFrame()
+    fromFrame({ type: 'route', path: '/start', replace: true }, iframe)
+    fromFrame({ type: 'route', path: '/c/1' }, iframe)
+    fromFrame({ type: 'route', path: '/start' }, iframe)
+    await back()
+    expect(await screen.findByText('HOME')).toBeInTheDocument()
+  })
+
+  test('leaves from a start page the app pushed again and then gave another path', async () => {
+    renderPage(['/', `/apps/${ID}`])
+    const { iframe } = await readyFrame()
+    fromFrame({ type: 'route', path: '/c/1' }, iframe)
+    fromFrame({ type: 'route', path: '/embed' }, iframe)
+    fromFrame({ type: 'route', path: '/start', replace: true }, iframe)
+    await back()
+    expect(await screen.findByText('HOME')).toBeInTheDocument()
+  })
+
+  test('leaves on the second Back when the start page sends the app forward again with a push', async () => {
+    const { router } = renderPage(['/', `/apps/${ID}`])
+    const { iframe } = await readyFrame()
+    fromFrame({ type: 'route', path: '/lists' }, iframe)
+    await back()
+    expect(router.state.location.search).toBe('')
+    fromFrame({ type: 'route', path: '/lists' }, iframe)
+    expect(router.state.location.search).toBe('?p=%2Flists')
+    await back()
+    expect(await screen.findByText('HOME')).toBeInTheDocument()
+  })
+
+  test('a page opened again some time after Back still steps back to the start page', async () => {
+    const { router } = renderPage(['/', `/apps/${ID}`])
+    const { iframe } = await readyFrame()
+    fromFrame({ type: 'route', path: '/c/1' }, iframe)
+    await back()
+    const now = vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 5000)
+    fromFrame({ type: 'route', path: '/c/1' }, iframe)
+    now.mockRestore()
+    await back()
+    expect(router.state.location.pathname).toBe(`/apps/${ID}`)
+    expect(router.state.location.search).toBe('')
+  })
+
   test('an inner page that replaced its own path still steps back to the page before it', async () => {
     const { router } = renderPage()
     const { iframe } = await readyFrame()

@@ -242,7 +242,9 @@ unless `ECONUMO_APPS=true` (see Configuration switches below).
 - Shell: `/apps/:appId` (`?p=` the app's path); apps have no settings surface. The phone
   header's Back (`appHistory.ts`) steps back over entries the app's own `route` pushed (marked in
   the history state), goes from an inner page opened by a link to the start page (replacing it),
-  and leaves from the start page or when no frame shows. Econumo's own
+  and leaves from the start page or when no frame shows. The start page is also any path the app
+  replaced it with, and a path it pushes again right after Back (a start page that redirects with
+  a push), so Back always finds a way out. Econumo's own
   settings for an app are one popup (`AppSettingsDialog`) over the app (`?settings=1`) and over
   Settings > Apps (`/settings/apps/:appId`), URL-driven so Back closes it. The popup
   does not show the consent: the consent shows only when the user opens the app, and an

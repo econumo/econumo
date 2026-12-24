@@ -5,42 +5,56 @@ import { RouterPage } from '@/app/router-pages'
 interface AppEntryState {
   // Pushed by the app's own route: the entry below it is this app's page too.
   appRoutePushed?: boolean
-  // The start page under another path the app gave it. Without this mark an app
-  // that renames its start page would be sent back to it by every Back.
-  appStartPage?: boolean
+  // Another path the app gave its start page, carried to the entries above it.
+  // Without it an app that renames its start page would be sent back by every Back.
+  appStartPath?: string
 }
 
 interface AppHistory {
   // The history state of the entry a route report is written into.
-  entryState(replace: boolean): AppEntryState
+  entryState(path: string, replace: boolean): AppEntryState
   // One step up inside the app; false on its start page, where Back leaves it.
   stepBack(): boolean
 }
+
+// An app whose start page redirects with a push answers Back by opening the page just left. The
+// shell cannot see a tap inside the frame, so only a prompt answer counts as that redirect.
+const REDIRECT_MS = 1500
 
 // `path` is the address's `p`, null for the app's start page `startPage`.
 export function useAppHistory(appId: string, path: string | null, startPage: string): AppHistory {
   const navigate = useNavigate()
   const location = useLocation()
   // Kept here too: an app may report several routes before the address renders the first.
-  const entry = useRef<AppEntryState>({})
-  entry.current = (location.state as AppEntryState | null) ?? {}
-  const onStartPage = path === null || path === startPage
+  const entry = useRef<{ path: string | null; state: AppEntryState }>({ path, state: {} })
+  entry.current = { path, state: (location.state as AppEntryState | null) ?? {} }
+  const lastBack = useRef<{ from: string; at: number } | null>(null)
+
+  const onStartPage = () => {
+    const { path: at, state } = entry.current
+    return at === null || at === startPage || at === state.appStartPath
+  }
 
   return {
-    entryState: (replace) => {
-      const { appRoutePushed = false, appStartPage = false } = entry.current
-      if (!replace || appRoutePushed) {
-        entry.current = { appRoutePushed: true }
-      } else {
-        entry.current = { appStartPage: appStartPage || onStartPage }
+    entryState: (next, replace) => {
+      const { appRoutePushed = false, appStartPath } = entry.current.state
+      const back = lastBack.current
+      const redirected = !replace && back?.from === next && performance.now() - back.at < REDIRECT_MS
+      const startPath = onStartPage() && (replace || redirected) ? next : appStartPath
+      const state: AppEntryState = {
+        ...(!replace || appRoutePushed ? { appRoutePushed: true } : {}),
+        ...(startPath !== undefined ? { appStartPath: startPath } : {}),
       }
-      return entry.current
+      entry.current = { path: next, state }
+      return state
     },
     stepBack: () => {
-      if (onStartPage || entry.current.appStartPage === true) {
+      const { path: from, state } = entry.current
+      if (from === null || onStartPage()) {
         return false
       }
-      if (entry.current.appRoutePushed === true) {
+      lastBack.current = { from, at: performance.now() }
+      if (state.appRoutePushed === true) {
         void navigate(-1)
       } else {
         // Opened by a link: nothing of the app lies below this entry.

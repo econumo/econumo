@@ -77,7 +77,7 @@ function AppPageView({ appId }: { appId: string }): JSX.Element {
     pendingRoute.current = null
     // The running frame's default is the page it was opened at, not a page changed since.
     if (pending.path !== (p ?? pinnedPage)) {
-      setSearchParams(appSearchParams(pending.path), { replace: pending.replace, state: history.entryState(pending.replace) })
+      setSearchParams(appSearchParams(pending.path), { replace: pending.replace, state: history.entryState(pending.path, pending.replace) })
     } else {
       setRouteSync((n) => n + 1)
     }
@@ -88,7 +88,7 @@ function AppPageView({ appId }: { appId: string }): JSX.Element {
       pendingRoute.current = { path, replace: (prior?.replace ?? true) && replace }
       return
     }
-    setSearchParams((prev) => withSettings(appSearchParams(path), prev), { replace, state: history.entryState(replace) })
+    setSearchParams((prev) => withSettings(appSearchParams(path), prev), { replace, state: history.entryState(path, replace) })
   }
 
   // Set by the frame host while it can take the app away for a reset; read at
