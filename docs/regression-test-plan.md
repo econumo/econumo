@@ -6328,17 +6328,29 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       turning it back on shows the same text again. An app that does not ask for
       `notifications` shows no text there. An app that is not allowed yet shows "Action
       required" there instead of its own text.
-- [ ] 📱 The app page's header shows the app's logo, its name and a gear; on a
-      phone it also has Back, which returns to the home list (to the menu while
-      Getting started is not finished).
+- [ ] 📱 The app page's header shows the app's logo, its name and a gear on
+      the right. On a phone or tablet the name has a small down arrow and opens a
+      menu; there is no Back arrow in this header. On a desktop the name is plain text.
+- [ ] 📱 Phone, the menu on the app's name: Econumo home (with the three gold rings), then the installed apps in
+      the order of the home list, the open one highlighted. Econumo home goes to the
+      home list (to the menu while Getting started is not finished) in one step from
+      any page of the app. Another app opens that app. The open app: from an inner
+      page (with Checklists: inside a checklist) it goes to the app's first page (the
+      list of checklists) without reloading the app; on the first page nothing
+      changes, and one Back still leaves the app. A tap outside the menu closes it. The menu also works while the app is
+      loading, on the approval screen, on a notice ("The app couldn't be opened.") and
+      for an app that is not installed; for an unknown address the name is "Apps".
+- [ ] 📱 Phone: from a checklist opened from the list, the app's own "<", the browser's
+      Back, Android's Back and the edge swipe of the iPhone home-screen app go to the
+      list.
 - [ ] 📱 iPhone home-screen app: in an app, tap a text field so the keyboard
-      opens, then tap Back with the keyboard still up. The home list fills the
+      opens, then choose Econumo home in the menu on the app's name. The home list fills the
       screen as before: its top row sits below the status bar, and the footer
       (Settings, reports, sync) sits at the bottom edge with no empty band
-      below it. Repeat after Back with the keyboard closed, and after switching
+      below it. Repeat with the keyboard closed, and after switching
       away from Econumo and back.
 - [ ] 📱 iPhone home-screen app, with an account list longer than the screen and
-      an app whose tile shows the notification dot: open the app, go Back, and
+      an app whose tile shows the notification dot: open the app, go to Econumo home, and
       scroll the home list to the end. The list stops with the footer at the
       bottom edge; the window never scrolls past the footer into an empty band.
 - [ ] 📱 The gear opens the app's settings popup over the app, without leaving it

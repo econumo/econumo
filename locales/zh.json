@@ -3646,6 +3646,9 @@
       "hasNotifications": "{name}：有待处理的通知",
       "actionRequired": "需要操作"
     },
+    "switcher": {
+      "home": "Econumo 首页"
+    },
     "settings": {
       "menuItem": "应用",
       "title": "应用",

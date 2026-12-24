@@ -3646,6 +3646,9 @@
       "hasNotifications": "{name}: wartende Benachrichtigungen",
       "actionRequired": "Aktion erforderlich"
     },
+    "switcher": {
+      "home": "Econumo-Startseite"
+    },
     "settings": {
       "menuItem": "Apps",
       "title": "Apps",

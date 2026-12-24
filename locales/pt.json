@@ -3646,6 +3646,9 @@
       "hasNotifications": "{name}: notificações por ver",
       "actionRequired": "Ação necessária"
     },
+    "switcher": {
+      "home": "Início do Econumo"
+    },
     "settings": {
       "menuItem": "Aplicações",
       "title": "Aplicações",

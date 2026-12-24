@@ -3646,6 +3646,9 @@
       "hasNotifications": "{name}: есть уведомления",
       "actionRequired": "Требуется действие"
     },
+    "switcher": {
+      "home": "Главная Econumo"
+    },
     "settings": {
       "menuItem": "Приложения",
       "title": "Приложения",

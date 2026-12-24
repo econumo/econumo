@@ -770,26 +770,132 @@ test('Not now when the recorded earlier page is this app goes to the launcher li
   expect(await screen.findByText('HOME')).toBeInTheDocument()
 })
 
-test('on phones Back goes to / after onboarding and to /?menu=1 during it', async () => {
-  compact = true
-  const { router } = renderPage()
-  await findFrame()
-  await userEvent.click(screen.getByRole('button', { name: 'back' }))
-  expect(await screen.findByText('HOME')).toBeInTheDocument()
-  expect(router.state.location.search).toBe('')
-  cleanup()
+describe('the menu on the app name on phones', () => {
+  const OTHER = '0194aaaa-0000-7000-8000-000000000002'
+  beforeEach(() => {
+    compact = true
+    vi.mocked(getAppList).mockResolvedValue([app, { ...app, id: OTHER, name: 'Other app' }, { ...app, id: `${OTHER}x`, name: 'Not installed', isInstalled: false }])
+  })
 
-  const pending = renderPage(`/apps/${ID}`, makeClient({ onboarding: 'started' }))
-  await findFrame()
-  await userEvent.click(screen.getByRole('button', { name: 'back' }))
-  await waitFor(() => expect(pending.router.state.location.pathname).toBe('/'))
-  expect(pending.router.state.location.search).toBe('?menu=1')
+  const openMenu = async (name: string | RegExp = app.name) => {
+    await userEvent.click(await screen.findByRole('button', { name }))
+    return screen.findByRole('menu')
+  }
+  const choose = async (name: string) => {
+    await userEvent.click(within(await openMenu()).getByRole('menuitem', { name }))
+  }
+
+  test('lists Econumo home and the installed apps, the open one marked, and there is no Back', async () => {
+    renderPage()
+    await readyFrame()
+    expect(screen.queryByRole('button', { name: 'back' })).not.toBeInTheDocument()
+    const items = within(await openMenu()).getAllByRole('menuitem')
+    expect(items).toHaveLength(3)
+    ;['Econumo home', app.name, 'Other app'].forEach((name, i) => expect(items[i]).toHaveAccessibleName(name))
+    expect(items.map((i) => i.getAttribute('aria-current'))).toEqual([null, 'page', null])
+  })
+
+  test('Econumo home leaves from an inner page in one step, to /?menu=1 during onboarding', async () => {
+    const { router } = renderPage()
+    const { iframe } = await readyFrame()
+    fromFrame({ type: 'route', path: '/c/1' }, iframe)
+    await choose('Econumo home')
+    expect(await screen.findByText('HOME')).toBeInTheDocument()
+    expect(router.state.location.search).toBe('')
+    expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_SWITCHER_SELECT, { target: 'home' })
+    cleanup()
+
+    const pending = renderPage(`/apps/${ID}`, makeClient({ onboarding: 'started' }))
+    await findFrame()
+    await choose('Econumo home')
+    await waitFor(() => expect(pending.router.state.location.pathname).toBe('/'))
+    expect(pending.router.state.location.search).toBe('?menu=1')
+  })
+
+  test('the open app leads from an inner page to its start page in the same frame', async () => {
+    const { router } = renderPage()
+    const { iframe, post } = await readyFrame()
+    fromFrame({ type: 'route', path: '/c/1' }, iframe)
+    expect(router.state.location.search).toBe('?p=%2Fc%2F1')
+    await choose(app.name)
+    expect(router.state.location.pathname).toBe(`/apps/${ID}`)
+    expect(router.state.location.search).toBe('')
+    expect(post.mock.calls.map((c) => c[0] as unknown)).toContainEqual({ econumo: 1, type: 'route', path: '/embed' })
+    expect(frameEl()).toBe(iframe)
+  })
+
+  test.each(['', `?p=${encodeURIComponent('/embed')}`])('the open app on its start page adds no history entry (%s)', async (search) => {
+    const { router } = renderPage(`/apps/${ID}${search}`)
+    await readyFrame()
+    await choose(app.name)
+    expect(router.state.historyAction).toBe('REPLACE')
+  })
+
+  test('the open app on a start page it gave another path adds no history entry, from an inner page it does', async () => {
+    const { router } = renderPage()
+    const { iframe } = await readyFrame()
+    fromFrame({ type: 'route', path: '/lists', replace: true }, iframe)
+    expect(router.state.location.search).toBe('?p=%2Flists')
+    await choose(app.name)
+    expect(router.state.historyAction).toBe('REPLACE')
+    expect(router.state.location.search).toBe('')
+
+    fromFrame({ type: 'route', path: '/lists', replace: true }, iframe)
+    fromFrame({ type: 'route', path: '/c/1' }, iframe)
+    fromFrame({ type: 'route', path: '/c/2', replace: true }, iframe)
+    await choose(app.name)
+    expect(router.state.historyAction).toBe('PUSH')
+    expect(router.state.location.search).toBe('')
+  })
+
+  test('two routes reported before a render do not make the inner page a start page', async () => {
+    const { router } = renderPage()
+    const { iframe } = await readyFrame()
+    act(() => {
+      fromFrame({ type: 'route', path: '/c/1' }, iframe)
+      fromFrame({ type: 'route', path: '/c/2', replace: true }, iframe)
+    })
+    expect(router.state.location.search).toBe('?p=%2Fc%2F2')
+    await choose(app.name)
+    expect(router.state.historyAction).toBe('PUSH')
+  })
+
+  test('a press over the app closes the menu, taken by a layer above the frame', async () => {
+    renderPage()
+    await readyFrame()
+    await openMenu()
+    // jsdom has no stylesheet: it sees the page's pointer-events lock, not the layer's own class.
+    await userEvent.setup({ pointerEventsCheck: 0 }).click(screen.getByTestId('app-switcher-backdrop'))
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
+    expect(screen.queryByTestId('app-switcher-backdrop')).not.toBeInTheDocument()
+  })
+
+  test('another app opens in its place', async () => {
+    const { router } = renderPage()
+    await readyFrame()
+    await choose('Other app')
+    expect(router.state.location.pathname).toBe(`/apps/${OTHER}`)
+  })
+
+  test('leads home while the app loads and when it is not installed', async () => {
+    renderPage()
+    await findFrame()
+    await choose('Econumo home')
+    expect(await screen.findByText('HOME')).toBeInTheDocument()
+    cleanup()
+
+    vi.mocked(getAppList).mockResolvedValue([])
+    renderPage()
+    await userEvent.click(within(await openMenu('Apps')).getByRole('menuitem', { name: 'Econumo home' }))
+    expect(await screen.findByText('HOME')).toBeInTheDocument()
+  })
 })
 
-test('desktop has no Back button', async () => {
+test('desktop shows the name without a menu', async () => {
   renderPage()
   await findFrame()
-  expect(screen.queryByRole('button', { name: 'back' })).not.toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: app.name })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: app.name })).not.toBeInTheDocument()
 })
 
 describe('a session change in another tab', () => {
