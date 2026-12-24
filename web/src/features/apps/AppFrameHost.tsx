@@ -65,7 +65,7 @@ export interface AppFrameHostProps {
   record: SavedRecord | null
   // Whether the app itself is shown (starting or running), not a notice in its place.
   onFrameShown?: (shown: boolean) => void
-  // The same, for a handler outside: false again once the host is gone.
+  // Whether the user sees the app: false under the loader too, and once the host is gone.
   frameShownRef?: { current: boolean }
   // When the page opened: the loader's one deadline. Defaults to the host's own mount.
   loaderSince?: number
@@ -527,15 +527,16 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
   useEffect(() => {
     onFrameShown?.(shown)
   }, [shown, onFrameShown])
+  const seen = frame !== null && state === 'ready' && revealedKey === frame.key
   useEffect(() => {
     if (!frameShownRef) {
       return
     }
-    frameShownRef.current = shown
+    frameShownRef.current = seen
     return () => {
       frameShownRef.current = false
     }
-  }, [shown, frameShownRef])
+  }, [seen, frameShownRef])
 
   // A page restored from the back-forward cache, or shown again, may have missed a sign-out, a
   // lock or a withdrawal: the frame stays hidden until those still hold.
@@ -1018,7 +1019,7 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
   if (frame === null || state === 'resetting' || mountUserId === null || mount.token === null || waitsForUser) {
     return <AppLoader since={since} className={cn('flex h-full w-full items-center justify-center', className)} />
   }
-  const drawing = state === 'ready' && revealedKey !== frame.key
+  const drawing = state === 'ready' && !seen
   return (
     <div className={cn('relative h-full w-full', className)}>
       <FrameInstance

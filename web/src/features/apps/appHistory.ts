@@ -19,7 +19,7 @@ interface AppHistory {
 
 // An app whose start page redirects with a push answers Back by opening the page just left. The
 // shell cannot see a tap inside the frame, so only a prompt answer counts as that redirect.
-const REDIRECT_MS = 1500
+const REDIRECT_MS = 500
 
 // `path` is the address's `p`, null for the app's start page `startPage`.
 export function useAppHistory(appId: string, path: string | null, startPage: string): AppHistory {

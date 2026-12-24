@@ -102,8 +102,8 @@ function AppPageView({ appId }: { appId: string }): JSX.Element {
     return app === undefined ? Promise.resolve('failed') : resetAppAndRows(app).then(resetAppReported)
   }
 
-  // Steps through the app's pages only while the app shows: a notice or the
-  // approval screen in its place is the same on every one of them.
+  // Steps through the app's pages only while the app shows: a notice, the
+  // approval screen or the loader in its place is the same on every one of them.
   const frameShownRef = useRef(false)
   const onBack = () => {
     if (!frameShownRef.current || !history.stepBack()) {

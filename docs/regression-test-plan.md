@@ -6339,8 +6339,8 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       Back goes home at once, not to the checklist again. A link straight to an
       inner page (`/apps/<id>?p=<path>`, or a tapped app notification): Back shows
       the app's start page, the next one leaves. Where the approval screen or a
-      notice ("The app couldn't be opened.") stands in place of the app, one Back
-      leaves. The browser's Back, Android's Back and the edge swipe of the iPhone
+      notice ("The app couldn't be opened.") stands in place of the app, or it is
+      still loading, one Back leaves. The browser's Back, Android's Back and the edge swipe of the iPhone
       home-screen app also go from a checklist opened from the list to the list,
       then home.
 - [ ] 📱 iPhone home-screen app: in an app, tap a text field so the keyboard

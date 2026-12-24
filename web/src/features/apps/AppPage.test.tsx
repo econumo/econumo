@@ -880,7 +880,7 @@ describe('Back in the header on phones', () => {
     const { iframe } = await readyFrame()
     fromFrame({ type: 'route', path: '/c/1' }, iframe)
     await back()
-    const now = vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 5000)
+    const now = vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 700)
     fromFrame({ type: 'route', path: '/c/1' }, iframe)
     now.mockRestore()
     await back()
@@ -909,6 +909,13 @@ describe('Back in the header on phones', () => {
     await waitFor(() => expect(router.state.location.search).toBe('?p=%2Fc%2F1'))
     await back()
     expect(router.state.location.search).toBe('?p=%2Ftoday')
+  })
+
+  test('leaves in one press from an inner page opened by a link while the app is still loading', async () => {
+    renderPage(`/apps/${ID}?p=%2Fc%2F1`)
+    await findFrame()
+    await back()
+    expect(await screen.findByText('HOME')).toBeInTheDocument()
   })
 
   test('leaves in one press from an inner page when a notice or the approval screen stands in place of the app', async () => {
