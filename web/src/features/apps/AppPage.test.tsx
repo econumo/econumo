@@ -785,21 +785,21 @@ describe('the menu on the app name on phones', () => {
     await userEvent.click(within(await openMenu()).getByRole('menuitem', { name }))
   }
 
-  test('lists Econumo home and the installed apps, the open one marked, and there is no Back', async () => {
+  test('lists Econumo and the installed apps, the open one marked, and there is no Back', async () => {
     renderPage()
     await readyFrame()
     expect(screen.queryByRole('button', { name: 'back' })).not.toBeInTheDocument()
     const items = within(await openMenu()).getAllByRole('menuitem')
     expect(items).toHaveLength(3)
-    ;['Econumo home', app.name, 'Other app'].forEach((name, i) => expect(items[i]).toHaveAccessibleName(name))
+    ;['Econumo', app.name, 'Other app'].forEach((name, i) => expect(items[i]).toHaveAccessibleName(name))
     expect(items.map((i) => i.getAttribute('aria-current'))).toEqual([null, 'page', null])
   })
 
-  test('Econumo home leaves from an inner page in one step, to /?menu=1 during onboarding', async () => {
+  test('Econumo leaves from an inner page in one step, to /?menu=1 during onboarding', async () => {
     const { router } = renderPage()
     const { iframe } = await readyFrame()
     fromFrame({ type: 'route', path: '/c/1' }, iframe)
-    await choose('Econumo home')
+    await choose('Econumo')
     expect(await screen.findByText('HOME')).toBeInTheDocument()
     expect(router.state.location.search).toBe('')
     expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_SWITCHER_SELECT, { target: 'home' })
@@ -807,7 +807,7 @@ describe('the menu on the app name on phones', () => {
 
     const pending = renderPage(`/apps/${ID}`, makeClient({ onboarding: 'started' }))
     await findFrame()
-    await choose('Econumo home')
+    await choose('Econumo')
     await waitFor(() => expect(pending.router.state.location.pathname).toBe('/'))
     expect(pending.router.state.location.search).toBe('?menu=1')
   })
@@ -880,13 +880,13 @@ describe('the menu on the app name on phones', () => {
   test('leads home while the app loads and when it is not installed', async () => {
     renderPage()
     await findFrame()
-    await choose('Econumo home')
+    await choose('Econumo')
     expect(await screen.findByText('HOME')).toBeInTheDocument()
     cleanup()
 
     vi.mocked(getAppList).mockResolvedValue([])
     renderPage()
-    await userEvent.click(within(await openMenu('Apps')).getByRole('menuitem', { name: 'Econumo home' }))
+    await userEvent.click(within(await openMenu('Apps')).getByRole('menuitem', { name: 'Econumo' }))
     expect(await screen.findByText('HOME')).toBeInTheDocument()
   })
 })

@@ -240,7 +240,7 @@ unless `ECONUMO_APPS=true` (see Configuration switches below).
   reloads at most once a minute with a 5 s limit and fails closed; an install or uninstall
   invalidates it after its commit (CLI changes, another process, wait the minute).
 - Shell: `/apps/:appId` (`?p=` the app's path); apps have no settings surface. On a phone
-  the header's app name is a menu (`AppSwitcher`): Econumo home and the launcher's apps; the current
+  the header's app name is a menu (`AppSwitcher`): Econumo (the home list) and the launcher's apps; the current
   app leads to its start page. The shell draws no Back: an app shows its own on inner pages, and the
   browser's Back steps through them. Econumo's own
   settings for an app are one popup (`AppSettingsDialog`) over the app (`?settings=1`) and over
