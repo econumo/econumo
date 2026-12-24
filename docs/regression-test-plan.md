@@ -2666,8 +2666,8 @@ code `004217`. The protocol is described in `docs/econumo-bridges.md`.
 - [ ] Available connectors 📱: below, a search field and one list: the services of every added
       bridge, the bridges of §5d by name, then SimpleFIN (named "SimpleFIN (legacy)" here, on its own
       page and in the Inbox, to tell it from a bridge that offers SimpleFIN too). What is connected
-      already is only found by its name; with nothing left it reads "Everything on offer here is
-      connected already." Over ten rows the rest is behind "Show all N".
+      already is only found by its name; with nothing left it reads "There is nothing more to
+      connect right now." Over ten rows the rest is behind "Show all N".
 - [ ] Search 📱: typing a bank's name searches all bridges at once; results that need an
       intermediary read "via <name>"; from three letters on, banks the bridges look up
       elsewhere are added below without moving the rows above. A name nobody knows reads

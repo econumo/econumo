@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { IsRestoringProvider, onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { http, HttpResponse } from 'msw'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { toast } from 'sonner'
@@ -26,7 +26,7 @@ const union = item({ provider: 'ebridge:hub:gather', name: 'Lakeside Credit Unio
 
 let searches: { query: string; remote: boolean }[]
 
-function renderPage({ local = [] as unknown[], remote = [] as unknown[], services = [] as unknown[], links = [] as unknown[], ...data }: Record<string, unknown[]> = {}) {
+function renderPage({ local = [] as unknown[], remote = [] as unknown[], services = [] as unknown[], links = [] as unknown[], ...data }: Record<string, unknown[]> = {}, restoring = false) {
   server.use(
     http.get('*/api/v1/import/search-bank-list', ({ request }) => {
       const params = new URL(request.url).searchParams
@@ -43,7 +43,7 @@ function renderPage({ local = [] as unknown[], remote = [] as unknown[], service
   )
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <RouterProvider router={router} />
+      <IsRestoringProvider value={restoring}><RouterProvider router={router} /></IsRestoringProvider>
     </QueryClientProvider>,
   )
   return { router, user: userEvent.setup() }
@@ -75,14 +75,14 @@ it('is one list with the built-in SimpleFIN last', async () => {
   expect(screen.queryByRole('button', { name: /^Show all/ })).toBeNull()
 })
 
-it('says so when everything offered is connected, and a search still finds it', async () => {
+it('says so when there is nothing left to connect, and a search still finds it', async () => {
   const { user } = renderPage({ importSources: [source({ provider: 'simplefin', name: 'SimpleFIN' })] })
-  expect(await screen.findByText('Everything on offer here is connected already.')).toBeInTheDocument()
+  expect(await screen.findByText('There is nothing more to connect right now.')).toBeInTheDocument()
   const available = within(screen.getByRole('region', { name: 'Available connectors' }))
   expect(available.queryByRole('listitem')).toBeNull()
   await user.type(field(), 'simplefin')
   expect(await available.findByRole('link', { name: 'SimpleFIN (legacy)' })).toHaveAttribute('href', '/settings/simplefin')
-  expect(screen.queryByText('Everything on offer here is connected already.')).toBeNull()
+  expect(screen.queryByText('There is nothing more to connect right now.')).toBeNull()
 })
 
 it('shows no row that a slower list would push down', async () => {
@@ -97,6 +97,27 @@ it('shows no row that a slower list would push down', async () => {
   expect(screen.queryByRole('listitem')).toBeNull()
   release()
   await waitFor(() => expect(screen.getAllByRole('listitem').map((r) => r.textContent)).toEqual(['LLakeside Bank', 'SSimpleFIN (legacy)']))
+})
+
+it('Retry on one failed list keeps the rows of the others', async () => {
+  const failure = () => HttpResponse.json({ success: false, message: 'down', code: 0, errors: {} }, { status: 500 })
+  const { user } = renderPage({ services: [item()] })
+  server.use(http.get('*/api/v1/import/get-bridge-list', failure))
+  const retry = await screen.findByRole('button', { name: 'Retry' }, { timeout: 15_000 })
+  let asked = false
+  server.use(http.get('*/api/v1/import/get-bridge-list', () => {
+    asked = true
+    return new Promise<never>(() => {})
+  }))
+  await user.click(retry)
+  await waitFor(() => expect(asked).toBe(true))
+  expect(screen.getByRole('button', { name: 'Lakeside Bank' })).toBeInTheDocument()
+}, 20_000)
+
+it('shows no row while the saved lists are being read', async () => {
+  renderPage({ services: [item()] }, true)
+  await act(() => new Promise((r) => { setTimeout(r, 100) }))
+  expect(screen.queryByRole('listitem')).toBeNull()
 })
 
 it('a long list is cut until asked for, and a search is not', async () => {

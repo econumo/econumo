@@ -1055,7 +1055,7 @@
       "show_all": "显示全部 {count} 个",
       "choose_accounts": "选择其账户的去向",
       "intro": "只需连接一次银行，之后可随时同步。由您选择每个银行账户对应哪个账户。",
-      "all_connected": "此处提供的连接器均已连接。",
+      "nothing_left": "目前没有更多可连接的内容。",
       "search_placeholder": "输入您的银行或机构名称",
       "via": "通过 {name}",
       "via_dialog": {

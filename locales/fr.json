@@ -1055,7 +1055,7 @@
       "show_all": "Tout afficher ({count})",
       "choose_accounts": "Choisissez où vont ses comptes",
       "intro": "Connectez votre banque une seule fois, puis synchronisez quand vous le souhaitez. Vous choisissez à quel compte chacun correspond.",
-      "all_connected": "Tout ce qui est proposé ici est déjà connecté.",
+      "nothing_left": "Il n’y a rien d’autre à connecter pour le moment.",
       "search_placeholder": "Saisissez le nom de votre banque ou établissement",
       "via": "via {name}",
       "via_dialog": {

@@ -1055,7 +1055,7 @@
       "show_all": "Show all {count}",
       "choose_accounts": "Choose where its accounts go",
       "intro": "Connect your bank once, then sync whenever you like. You choose which account each one goes to.",
-      "all_connected": "Everything on offer here is connected already.",
+      "nothing_left": "There is nothing more to connect right now.",
       "search_placeholder": "Type the name of your bank or institution",
       "via": "via {name}",
       "via_dialog": {

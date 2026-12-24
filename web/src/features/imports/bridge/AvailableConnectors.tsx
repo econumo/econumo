@@ -1,5 +1,5 @@
 import { useState, type ReactElement } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useIsRestoring, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ExternalLink } from 'lucide-react'
 import { Link, useNavigate } from 'react-router'
@@ -43,6 +43,7 @@ export function AvailableConnectors() {
   const search = useBankSearch(text)
   const [via, setVia] = useState<BankSearchItemDto | null>(null)
   const session = useBridgeSession()
+  const restoring = useIsRestoring()
   const secure = window.isSecureContext
 
   const isConnected = (provider: string) => sources.some((s) => s.provider === provider)
@@ -104,8 +105,8 @@ export function AvailableConnectors() {
     ...elsewhere.map(serviceRow), // last: they arrive late and must not move a row under the finger
   ]
   // each of these goes above the next, so none is shown before the first try of all has ended
-  const loading = [sourcesQuery, services, bridgeQuery].some((q) => q.isPending && q.fetchStatus === 'fetching' && q.failureCount === 0)
-  const allConnected = query === '' && rows.length === 0 && sourcesQuery.isSuccess && services.isSuccess && bridgeQuery.isSuccess
+  const loading = restoring || [sourcesQuery, services, bridgeQuery].some((q) => q.isPending && q.fetchStatus === 'fetching' && q.failureCount === 0 && q.errorUpdateCount === 0)
+  const nothingLeft = query === '' && rows.length === 0 && sourcesQuery.isSuccess && services.isSuccess && bridgeQuery.isSuccess
   const cut = query === '' && !all && rows.length > SHOWN
 
   return (
@@ -121,7 +122,7 @@ export function AvailableConnectors() {
         <Button type="button" variant="ghost" className="self-start" onClick={() => setAll(true)}>{t('imports.institutions.show_all', { count: rows.length })}</Button>
       ) : null}
       <p role="status" className="px-1 text-sm text-muted-foreground empty:hidden">
-        {query !== '' && search.searching ? t('imports.institutions.searching') : nothing ? t('imports.institutions.nothing_found') : allConnected ? t('imports.institutions.all_connected') : null}
+        {query !== '' && search.searching ? t('imports.institutions.searching') : nothing ? t('imports.institutions.nothing_found') : nothingLeft ? t('imports.institutions.nothing_left') : null}
       </p>
       {query !== '' && search.failed ? <p role="alert" className="px-1 text-sm text-destructive">{t('imports.institutions.search_failed')}</p> : null}
       {online && (bridgesFailed || servicesFailed) ? (
