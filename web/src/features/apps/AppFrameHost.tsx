@@ -65,8 +65,6 @@ export interface AppFrameHostProps {
   record: SavedRecord | null
   // Whether the app itself is shown (starting or running), not a notice in its place.
   onFrameShown?: (shown: boolean) => void
-  // Whether the user sees the app: false under the loader too, and once the host is gone.
-  frameShownRef?: { current: boolean }
   // When the page opened: the loader's one deadline. Defaults to the host's own mount.
   loaderSince?: number
   // Opened from the record while the view's own list answer was pending: the open counts once the
@@ -249,7 +247,7 @@ function initAi(app: AppDto, user: CurrentUserDto | undefined): InitPayload['ai'
   return { ask: allowed && isAiEnabled(), decisions: allowed && isAiDecisionsEnabled() }
 }
 
-export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, className, resetRef, holdFrame = false, liveApp, onMaterialized, mode, record, onFrameShown, frameShownRef, loaderSince, early = false }: AppFrameHostProps): JSX.Element {
+export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, className, resetRef, holdFrame = false, liveApp, onMaterialized, mode, record, onFrameShown, loaderSince, early = false }: AppFrameHostProps): JSX.Element {
   const { t, i18n } = useTranslation()
   const { resolvedTheme } = useTheme()
   const navigate = useNavigate()
@@ -527,16 +525,6 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
   useEffect(() => {
     onFrameShown?.(shown)
   }, [shown, onFrameShown])
-  const seen = frame !== null && state === 'ready' && revealedKey === frame.key
-  useEffect(() => {
-    if (!frameShownRef) {
-      return
-    }
-    frameShownRef.current = seen
-    return () => {
-      frameShownRef.current = false
-    }
-  }, [seen, frameShownRef])
 
   // A page restored from the back-forward cache, or shown again, may have missed a sign-out, a
   // lock or a withdrawal: the frame stays hidden until those still hold.
@@ -1019,7 +1007,7 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
   if (frame === null || state === 'resetting' || mountUserId === null || mount.token === null || waitsForUser) {
     return <AppLoader since={since} className={cn('flex h-full w-full items-center justify-center', className)} />
   }
-  const drawing = state === 'ready' && !seen
+  const drawing = state === 'ready' && revealedKey !== frame.key
   return (
     <div className={cn('relative h-full w-full', className)}>
       <FrameInstance

@@ -9,14 +9,13 @@ import { useSidebarStore } from '@/app/uiStore'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { useIsCompact } from '@/hooks/useIsCompact'
 import { useOnline } from '@/hooks/useOnline'
-import { appsAvailable } from '@/lib/config'
 import { AppLogo } from './AppLogo'
 import { launcherTextHeld } from './authority'
 import { useLauncherText, useStopId } from './launcherStore'
 import { applicableEntry, lastAppliedAnswer, useAnswerSerial } from './listAnswer'
 import { isShellOrigin, shellOrigins } from './protocol'
 import { appHasNotifications, isUsableNow, useAppList } from './queries'
-import { useOfflineLaunchers } from './useOfflineRecord'
+import { useLauncherApps } from './useOfflineRecord'
 
 const SELECTED = 'bg-gradient-to-r from-econumo-magenta to-econumo-magenta-dark'
 
@@ -184,11 +183,9 @@ export function SidebarApps({ collapsed }: { collapsed: boolean }) {
   const online = useOnline()
   const { appsOpen, toggleApps } = useSidebarStore()
 
-  // Beside the list it has, every app a saved record can open offline that the list lacks.
-  const fromRecords = useOfflineLaunchers()
-  const apps = [...(query.data?.filter((app) => app.isInstalled) ?? []), ...fromRecords]
+  const apps = useLauncherApps()
   const live = isUsableNow(query, online)
-  if (!appsAvailable() || apps.length === 0) {
+  if (apps.length === 0) {
     return null
   }
 

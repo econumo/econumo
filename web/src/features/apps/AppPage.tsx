@@ -7,7 +7,6 @@ import { useIsCompact } from '@/hooks/useIsCompact'
 import { previousPathname } from '@/lib/navigation'
 import { cn } from '@/lib/utils'
 import { AppHeader } from './AppHeader'
-import { useAppHistory } from './appHistory'
 import { AppSettingsDialog } from './AppSettingsDialog'
 import { APP_SETTINGS_PUSHED, useCloseAppSettings } from './settingsHistory'
 import { AppViewBody } from './AppViewBody'
@@ -31,7 +30,6 @@ function AppPageView({ appId }: { appId: string }): JSX.Element {
   const { app, available, sessionChanged, pinnedPage } = view
 
   const p = readAppPath(searchParams)
-  const history = useAppHistory(appId, p, pinnedPage)
   const dropP = p === null && searchParams.has('p')
   useEffect(() => {
     if (dropP) {
@@ -77,18 +75,18 @@ function AppPageView({ appId }: { appId: string }): JSX.Element {
     pendingRoute.current = null
     // The running frame's default is the page it was opened at, not a page changed since.
     if (pending.path !== (p ?? pinnedPage)) {
-      setSearchParams(appSearchParams(pending.path), { replace: pending.replace, state: history.entryState(pending.path, pending.replace) })
+      setSearchParams(appSearchParams(pending.path), { replace: pending.replace })
     } else {
       setRouteSync((n) => n + 1)
     }
-  }, [settingsOpen, p, pinnedPage, setSearchParams, history])
+  }, [settingsOpen, p, pinnedPage, setSearchParams])
   const onAppRoute = (path: string, replace: boolean) => {
     if (settingsOpen) {
       const prior = pendingRoute.current
       pendingRoute.current = { path, replace: (prior?.replace ?? true) && replace }
       return
     }
-    setSearchParams((prev) => withSettings(appSearchParams(path), prev), { replace, state: history.entryState(path, replace) })
+    setSearchParams((prev) => withSettings(appSearchParams(path), prev), { replace })
   }
 
   // Set by the frame host while it can take the app away for a reset; read at
@@ -102,15 +100,6 @@ function AppPageView({ appId }: { appId: string }): JSX.Element {
     return app === undefined ? Promise.resolve('failed') : resetAppAndRows(app).then(resetAppReported)
   }
 
-  // Steps through the app's pages only while the app shows: a notice, the
-  // approval screen or the loader in its place is the same on every one of them.
-  const frameShownRef = useRef(false)
-  const onBack = () => {
-    if (!frameShownRef.current || !history.stepBack()) {
-      void navigate(launcherList)
-    }
-  }
-
   // Not navigate(-1): the app's own route reports push entries for this page.
   const onNotNow = () => {
     const previous = previousPathname()
@@ -122,7 +111,7 @@ function AppPageView({ appId }: { appId: string }): JSX.Element {
   const headerApp = available && !sessionChanged ? (app ?? offlineApp) : null
   return (
     <div className={cn('flex h-full flex-col', isCompact && 'pb-[env(safe-area-inset-bottom)]')}>
-      <AppHeader app={headerApp} onBack={onBack} onSettings={headerApp !== null && app?.isInstalled === true ? openSettings : undefined} />
+      <AppHeader appId={appId} app={headerApp} onSettings={headerApp !== null && app?.isInstalled === true ? openSettings : undefined} />
       <div className="flex min-h-0 flex-1 flex-col">
         <AppViewBody
           view={view}
@@ -134,7 +123,6 @@ function AppPageView({ appId }: { appId: string }): JSX.Element {
           frozenGranted={frozenGranted}
           holdFrame={settingsOpen}
           resetRef={resetRef}
-          frameShownRef={frameShownRef}
         />
       </div>
       {settingsOpen && (

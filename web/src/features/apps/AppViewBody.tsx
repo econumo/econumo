@@ -50,10 +50,9 @@ interface AppViewBodyProps {
   frozenGranted?: AppPermission[] | null
   holdFrame?: boolean
   resetRef?: AppFrameHostProps['resetRef']
-  frameShownRef?: AppFrameHostProps['frameShownRef']
 }
 
-export function AppViewBody({ view, path, onAppRoute, routeSync, onNotNow, offline, frameClassName, withFrame = true, frozenGranted = null, holdFrame, resetRef, frameShownRef }: AppViewBodyProps): ReactNode {
+export function AppViewBody({ view, path, onAppRoute, routeSync, onNotNow, offline, frameClassName, withFrame = true, frozenGranted = null, holdFrame, resetRef }: AppViewBodyProps): ReactNode {
   const { t } = useTranslation()
   const online = useOnline()
   const install = useAppInstall()
@@ -169,7 +168,6 @@ export function AppViewBody({ view, path, onAppRoute, routeSync, onNotNow, offli
           className={frameClassName}
           holdFrame={holdFrame}
           resetRef={resetRef}
-          frameShownRef={frameShownRef}
           mode={host.mode}
           record={host.record}
           onFrameShown={setFrameShown}
