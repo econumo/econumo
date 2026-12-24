@@ -4,6 +4,7 @@ import { ExternalLink, Smartphone } from 'lucide-react'
 import type { BridgeFieldDto, BridgeQuestionDto } from '@/api/dto/imports'
 import { CardField, cardFieldControlClass } from '@/components/CardField'
 import { PasswordInput } from '@/components/PasswordInput'
+import { cn } from '@/lib/utils'
 import { dialogActionsClass } from '@/components/ResponsiveDialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -182,7 +183,7 @@ function Field({ field, login, value, disabled, onChange }: { field: BridgeField
     <div className="flex flex-col gap-1">
       <CardField label={field.label} htmlFor={id}>
         {field.type === 'password' ? (
-          <PasswordInput {...props} className={` pr-8`} name="password" autoComplete="current-password" />
+          <PasswordInput {...props} className={cn(cardFieldControlClass, 'pr-8')} name="password" autoComplete="current-password" />
         ) : field.type === 'code' ? (
           <Input {...props} autoComplete="one-time-code" />
         ) : field.type === 'date' ? (
