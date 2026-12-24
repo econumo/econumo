@@ -90,7 +90,7 @@ export function InstitutionsPage() {
             </ul>
           </section>
         ) : null}
-        <AvailableConnectors />
+        <AvailableConnectors hasConnected={connected.length > 0} />
       </div>
     </SettingsShell>
   )

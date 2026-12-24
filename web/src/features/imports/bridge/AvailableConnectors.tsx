@@ -24,10 +24,10 @@ import { useBankSearch, useBridgeServices } from './useBankSearch'
 import { useBridgeSession } from './useBridgeSession'
 
 // the list before anything is typed; the rest is behind "Show all"
-const SHOWN = 60
+const SHOWN = 5
 
-/** What can be connected: one search over every bridge, and the list before anything is typed. */
-export function AvailableConnectors() {
+/** What can be connected: one search over every bridge, and the list before anything is typed. Folded once something is connected. */
+export function AvailableConnectors({ hasConnected }: { hasConnected: boolean }) {
   const { t } = useTranslation()
   const online = useOnline()
   const navigate = useNavigate()
@@ -40,6 +40,7 @@ export function AvailableConnectors() {
   const servicesFailed = useBridgeListFailed(services)
   const [text, setText] = useState('')
   const [all, setAll] = useState(false)
+  const [unfolded, setUnfolded] = useState(false)
   const search = useBankSearch(text)
   const [via, setVia] = useState<BankSearchItemDto | null>(null)
   const session = useBridgeSession()
@@ -109,28 +110,47 @@ export function AvailableConnectors() {
     ...banks.map(serviceRow), // last: found ones arrive late and must not move a row under the finger
   ]
   // each of these goes above the next, so none is shown before the first try of all has ended
-  const loading = restoring || [sourcesQuery, services, bridgeQuery].some((q) => q.isPending && q.fetchStatus === 'fetching' && q.failureCount === 0 && q.errorUpdateCount === 0)
+  const firstTry = (q: { isPending: boolean; fetchStatus: string; failureCount: number; errorUpdateCount: number }) => q.isPending && q.fetchStatus === 'fetching' && q.failureCount === 0 && q.errorUpdateCount === 0
+  // whether something is connected is not known before these two, and the search must not flash
+  const unknown = restoring || firstTry(sourcesQuery) || firstTry(bridgeQuery)
+  const loading = unknown || firstTry(services)
+  const open = !unknown && (unfolded || !hasConnected)
   const nothingLeft = query === '' && !services.data?.moreBanks && rows.length === 0 && sourcesQuery.isSuccess && services.isSuccess && bridgeQuery.isSuccess
   const more = query === '' && services.data?.moreBanks === true
   const cut = query === '' && !all && rows.length > SHOWN
 
+  const fold = () => {
+    setUnfolded(!unfolded)
+    setText('')
+    setAll(false)
+  }
+
   return (
     <section aria-labelledby="connectors" className="flex flex-col gap-2">
-      <h2 id="connectors" className="px-1 pt-2 text-xs text-muted-foreground uppercase">{t('imports.institutions.connectors')}</h2>
-      {secure ? null : <p role="alert" className="rounded-lg bg-econumo-card px-4 py-3.5 text-sm text-muted-foreground">{t('imports.institutions.insecure')}</p>}
-      <SearchInput
-        value={text} onChange={(e) => setText(e.target.value)} onClear={() => setText('')} disabled={!online} maxLength={100}
-        aria-label={t('imports.institutions.search_placeholder')} placeholder={t('imports.institutions.search_placeholder')} autoComplete="off" className="h-11"
-      />
-      <ul className="flex flex-col gap-2">{loading ? null : cut ? rows.slice(0, SHOWN) : rows}</ul>
-      {cut && !loading ? (
-        <Button type="button" variant="ghost" className="self-start" onClick={() => setAll(true)}>{t('imports.institutions.show_all', { count: rows.length })}</Button>
+      <div className="flex min-h-8 items-center justify-between gap-2 px-1 pt-2">
+        <h2 id="connectors" className="text-xs text-muted-foreground uppercase">{t('imports.institutions.connectors')}</h2>
+        {hasConnected && !unknown ? (
+          <Button type="button" variant="ghost" size="sm" aria-expanded={open} aria-describedby="connectors" onClick={fold}>{t(open ? 'common.button.hide.label' : 'common.button.show.label')}</Button>
+        ) : null}
+      </div>
+      {open ? (
+        <>
+          {secure ? null : <p role="alert" className="rounded-lg bg-econumo-card px-4 py-3.5 text-sm text-muted-foreground">{t('imports.institutions.insecure')}</p>}
+          <SearchInput
+            value={text} onChange={(e) => setText(e.target.value)} onClear={() => setText('')} disabled={!online} maxLength={100}
+            aria-label={t('imports.institutions.search_placeholder')} placeholder={t('imports.institutions.search_placeholder')} autoComplete="off" className="h-11"
+          />
+          <ul className="flex flex-col gap-2">{loading ? null : cut ? rows.slice(0, SHOWN) : rows}</ul>
+          {cut && !loading ? (
+            <Button type="button" variant="ghost" className="self-start" onClick={() => setAll(true)}>{t('imports.institutions.show_all', { count: rows.length })}</Button>
+          ) : null}
+          {more && !loading ? <p className="px-1 text-sm text-muted-foreground">{t('imports.institutions.more_banks')}</p> : null}
+          <p role="status" className="px-1 text-sm text-muted-foreground empty:hidden">
+            {query !== '' && search.searching ? t('imports.institutions.searching') : nothing ? t('imports.institutions.nothing_found') : nothingLeft ? t('imports.institutions.nothing_left') : null}
+          </p>
+          {query !== '' && search.failed ? <p role="alert" className="px-1 text-sm text-destructive">{t('imports.institutions.search_failed')}</p> : null}
+        </>
       ) : null}
-      {more && !loading ? <p className="px-1 text-sm text-muted-foreground">{t('imports.institutions.more_banks')}</p> : null}
-      <p role="status" className="px-1 text-sm text-muted-foreground empty:hidden">
-        {query !== '' && search.searching ? t('imports.institutions.searching') : nothing ? t('imports.institutions.nothing_found') : nothingLeft ? t('imports.institutions.nothing_left') : null}
-      </p>
-      {query !== '' && search.failed ? <p role="alert" className="px-1 text-sm text-destructive">{t('imports.institutions.search_failed')}</p> : null}
       {online && (bridgesFailed || servicesFailed) ? (
         <BridgeListError
           retry={() => {
@@ -139,7 +159,7 @@ export function AvailableConnectors() {
           }}
         />
       ) : null}
-      {links.length > 0 && !loading ? (
+      {open && links.length > 0 && !loading ? (
         <p className="flex flex-wrap gap-x-3 gap-y-1 px-1 pt-1 text-sm text-muted-foreground">
           {t('imports.institutions.not_here')}
           {links.map((link) => (

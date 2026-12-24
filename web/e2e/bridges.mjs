@@ -100,9 +100,19 @@ const dialog = (page) => page.getByRole('dialog')
 const button = (page, name) => dialog(page).getByRole('button', { name, exact: true })
 const next = (page) => button(page, 'Continue').click()
 
-async function choose(page, name) {
+// folded once something is connected
+async function search(page) {
   await page.goto(BASE + PAGE)
-  await page.getByRole('textbox', { name: 'Type the name of your bank or institution' }).fill(name)
+  const field = page.getByRole('textbox', { name: 'Type the name of your bank or institution' })
+  const show = page.getByRole('button', { name: 'Show', exact: true })
+  await field.or(show).waitFor()
+  if (await show.isVisible()) {
+    await show.click()
+  }
+  return field
+}
+async function choose(page, name) {
+  await (await search(page)).fill(name)
   await page.getByRole('button', { name }).first().click()
 }
 async function connected(page, service) {
@@ -203,8 +213,7 @@ async function oauth(page) {
 }
 
 async function hub(page) {
-  await page.goto(BASE + PAGE)
-  const field = page.getByRole('textbox', { name: 'Type the name of your bank or institution' })
+  const field = await search(page)
   await field.fill(SEARCH)
   await page.getByText('Nothing found for this name.').waitFor()
   await page.getByRole('link', { name: 'See if Fake Hub supports it' }).waitFor()
