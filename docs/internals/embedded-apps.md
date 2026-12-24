@@ -239,7 +239,10 @@ unless `ECONUMO_APPS=true` (see Configuration switches below).
   origin like an `ECONUMO_CORS_ALLOW_ORIGIN` entry; the set (`authserver.AppOriginCache`)
   reloads at most once a minute with a 5 s limit and fails closed; an install or uninstall
   invalidates it after its commit (CLI changes, another process, wait the minute).
-- Shell: `/apps/:appId` (`?p=` the app's path); apps have no settings surface. Econumo's own
+- Shell: `/apps/:appId` (`?p=` the app's path); apps have no settings surface. The phone
+  header's Back (`appHistory.ts`) steps back over entries the app's own `route` pushed (marked in
+  the history state), goes from an inner page opened by a link to the start page (replacing it),
+  and leaves from the start page or when no frame shows. Econumo's own
   settings for an app are one popup (`AppSettingsDialog`) over the app (`?settings=1`) and over
   Settings > Apps (`/settings/apps/:appId`), URL-driven so Back closes it. The popup
   does not show the consent: the consent shows only when the user opens the app, and an

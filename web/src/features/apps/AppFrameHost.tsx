@@ -65,6 +65,8 @@ export interface AppFrameHostProps {
   record: SavedRecord | null
   // Whether the app itself is shown (starting or running), not a notice in its place.
   onFrameShown?: (shown: boolean) => void
+  // The same, for a handler outside: false again once the host is gone.
+  frameShownRef?: { current: boolean }
   // When the page opened: the loader's one deadline. Defaults to the host's own mount.
   loaderSince?: number
   // Opened from the record while the view's own list answer was pending: the open counts once the
@@ -247,7 +249,7 @@ function initAi(app: AppDto, user: CurrentUserDto | undefined): InitPayload['ai'
   return { ask: allowed && isAiEnabled(), decisions: allowed && isAiDecisionsEnabled() }
 }
 
-export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, className, resetRef, holdFrame = false, liveApp, onMaterialized, mode, record, onFrameShown, loaderSince, early = false }: AppFrameHostProps): JSX.Element {
+export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, className, resetRef, holdFrame = false, liveApp, onMaterialized, mode, record, onFrameShown, frameShownRef, loaderSince, early = false }: AppFrameHostProps): JSX.Element {
   const { t, i18n } = useTranslation()
   const { resolvedTheme } = useTheme()
   const navigate = useNavigate()
@@ -525,6 +527,15 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
   useEffect(() => {
     onFrameShown?.(shown)
   }, [shown, onFrameShown])
+  useEffect(() => {
+    if (!frameShownRef) {
+      return
+    }
+    frameShownRef.current = shown
+    return () => {
+      frameShownRef.current = false
+    }
+  }, [shown, frameShownRef])
 
   // A page restored from the back-forward cache, or shown again, may have missed a sign-out, a
   // lock or a withdrawal: the frame stays hidden until those still hold.

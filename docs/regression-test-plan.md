@@ -6329,10 +6329,23 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       `notifications` shows no text there. An app that is not allowed yet shows "Action
       required" there instead of its own text.
 - [ ] 📱 The app page's header shows the app's logo, its name and a gear; on a
-      phone it also has Back, which returns to the home list (to the menu while
-      Getting started is not finished).
+      phone it also has Back. On the app's start page Back returns to the home
+      list (to the menu while Getting started is not finished).
+- [ ] 📱 Phone, Back in the app page's header on an inner page of the app (with
+      Checklists: open a checklist from the list): it goes to the page before it
+      in the app (the list of checklists) without reloading the app, and only the
+      next Back leaves for the home list. Today, then a checklist: Back goes to
+      Today, then the list, then home. After the app's own link back to the list,
+      Back goes home at once, not to the checklist again. A link straight to an
+      inner page (`/apps/<id>?p=<path>`, or a tapped app notification): Back shows
+      the app's start page, the next one leaves. Where the approval screen or a
+      notice ("The app couldn't be opened.") stands in place of the app, one Back
+      leaves. The browser's Back, Android's Back and the edge swipe of the iPhone
+      home-screen app also go from a checklist opened from the list to the list,
+      then home.
 - [ ] 📱 iPhone home-screen app: in an app, tap a text field so the keyboard
-      opens, then tap Back with the keyboard still up. The home list fills the
+      opens, then tap Back with the keyboard still up (again from an inner page,
+      until you are home). The home list fills the
       screen as before: its top row sits below the status bar, and the footer
       (Settings, reports, sync) sits at the bottom edge with no empty band
       below it. Repeat after Back with the keyboard closed, and after switching

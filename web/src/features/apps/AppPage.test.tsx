@@ -786,6 +786,105 @@ test('on phones Back goes to / after onboarding and to /?menu=1 during it', asyn
   expect(pending.router.state.location.search).toBe('?menu=1')
 })
 
+describe('Back in the header on phones', () => {
+  beforeEach(() => {
+    compact = true
+  })
+
+  const back = () => userEvent.click(screen.getByRole('button', { name: 'back' }))
+  const routedPaths = (post: Awaited<ReturnType<typeof readyFrame>>['post']) => post.mock.calls
+    .map((c) => c[0] as unknown as { type: string; path?: string }).filter((m) => m.type === 'route').map((m) => m.path)
+
+  test('steps through the pages opened in the app, then leaves to the launcher list', async () => {
+    const { router } = renderPage(['/', `/apps/${ID}`])
+    const { iframe, post } = await readyFrame()
+    fromFrame({ type: 'route', path: '/today' }, iframe)
+    fromFrame({ type: 'route', path: '/c/1' }, iframe)
+    await back()
+    expect(router.state.location.search).toBe('?p=%2Ftoday')
+    await back()
+    expect(router.state.location.pathname).toBe(`/apps/${ID}`)
+    expect(router.state.location.search).toBe('')
+    expect(routedPaths(post)).toEqual(['/today', '/embed'])
+    expect(frameEl()).toBe(iframe)
+    await back()
+    expect(await screen.findByText('HOME')).toBeInTheDocument()
+  })
+
+  test('on an inner page opened by a link goes to the start page, replacing the link, then leaves', async () => {
+    const { router } = renderPage(['/budget', `/apps/${ID}?p=%2Fc%2F1`])
+    const { iframe, post } = await readyFrame()
+    await back()
+    expect(router.state.location.pathname).toBe(`/apps/${ID}`)
+    expect(router.state.location.search).toBe('')
+    expect(router.state.historyAction).toBe('REPLACE')
+    expect(routedPaths(post)).toEqual(['/embed'])
+    expect(frameEl()).toBe(iframe)
+    await back()
+    expect(await screen.findByText('HOME')).toBeInTheDocument()
+  })
+
+  test('leaves from the start page also when the app came back to it with its own link', async () => {
+    renderPage(['/', `/apps/${ID}`])
+    const { iframe } = await readyFrame()
+    fromFrame({ type: 'route', path: '/c/1' }, iframe)
+    fromFrame({ type: 'route', path: '/embed' }, iframe)
+    await back()
+    expect(await screen.findByText('HOME')).toBeInTheDocument()
+  })
+
+  test('leaves from a start page the app gave another path, also after Back from a link', async () => {
+    const { router } = renderPage(`/apps/${ID}?p=%2Fc%2F1`)
+    const { iframe } = await readyFrame()
+    await back()
+    fromFrame({ type: 'route', path: '/start', replace: true }, iframe)
+    expect(router.state.location.search).toBe('?p=%2Fstart')
+    await back()
+    expect(await screen.findByText('HOME')).toBeInTheDocument()
+  })
+
+  test('an inner page that replaced its own path still steps back to the page before it', async () => {
+    const { router } = renderPage()
+    const { iframe } = await readyFrame()
+    fromFrame({ type: 'route', path: '/today' }, iframe)
+    fromFrame({ type: 'route', path: '/new' }, iframe)
+    fromFrame({ type: 'route', path: '/c/1', replace: true }, iframe)
+    await back()
+    expect(router.state.location.search).toBe('?p=%2Ftoday')
+  })
+
+  test('a page opened under the settings popup steps back like any other', async () => {
+    const { router } = renderPage()
+    const { iframe } = await readyFrame()
+    fromFrame({ type: 'route', path: '/today' }, iframe)
+    await userEvent.click(screen.getByRole('button', { name: 'App settings' }))
+    await screen.findByRole('dialog')
+    fromFrame({ type: 'route', path: '/c/1' }, iframe)
+    await act(() => router.navigate(-1))
+    await waitFor(() => expect(router.state.location.search).toBe('?p=%2Fc%2F1'))
+    await back()
+    expect(router.state.location.search).toBe('?p=%2Ftoday')
+  })
+
+  test('leaves in one press from an inner page when a notice or the approval screen stands in place of the app', async () => {
+    vi.mocked(getAppList).mockResolvedValue([{ ...app, isApproved: false }])
+    renderPage(`/apps/${ID}?p=%2Fc%2F1`)
+    await screen.findByText('Open an app in Econumo')
+    await back()
+    expect(await screen.findByText('HOME')).toBeInTheDocument()
+    cleanup()
+
+    vi.mocked(getAppList).mockResolvedValue([app])
+    renderPage()
+    const { iframe } = await readyFrame()
+    fromFrame({ type: 'route', path: '/c/1' }, iframe)
+    fromFrame({ type: 'failed' }, iframe)
+    await screen.findByRole('button', { name: 'Try again' })
+    await back()
+    expect(await screen.findByText('HOME')).toBeInTheDocument()
+  })
+})
+
 test('desktop has no Back button', async () => {
   renderPage()
   await findFrame()
