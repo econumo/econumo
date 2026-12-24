@@ -40,7 +40,7 @@ export function AvailableConnectors({ hasConnected }: { hasConnected: boolean })
   const servicesFailed = useBridgeListFailed(services)
   const [text, setText] = useState('')
   const [all, setAll] = useState(false)
-  const [unfolded, setUnfolded] = useState(false)
+  const [unfolded, setUnfolded] = useState<boolean | null>(null)
   const search = useBankSearch(text)
   const [via, setVia] = useState<BankSearchItemDto | null>(null)
   const session = useBridgeSession()
@@ -114,13 +114,17 @@ export function AvailableConnectors({ hasConnected }: { hasConnected: boolean })
   // whether something is connected is not known before these two, and the search must not flash
   const unknown = restoring || firstTry(sourcesQuery) || firstTry(bridgeQuery)
   const loading = unknown || firstTry(services)
-  const open = !unknown && (unfolded || !hasConnected)
+  // decided once: a connection made on another device must not fold what is in use here
+  if (!unknown && unfolded === null) {
+    setUnfolded(!hasConnected)
+  }
+  const open = !unknown && (unfolded === true || !hasConnected)
   const nothingLeft = query === '' && !services.data?.moreBanks && rows.length === 0 && sourcesQuery.isSuccess && services.isSuccess && bridgeQuery.isSuccess
   const more = query === '' && services.data?.moreBanks === true
   const cut = query === '' && !all && rows.length > SHOWN
 
   const fold = () => {
-    setUnfolded(!unfolded)
+    setUnfolded(!open)
     setText('')
     setAll(false)
   }

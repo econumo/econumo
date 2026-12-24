@@ -4,6 +4,7 @@ import { IsRestoringProvider, onlineManager, QueryClient, QueryClientProvider } 
 import { http, HttpResponse } from 'msw'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { toast } from 'sonner'
+import { queryKeys } from '@/app/queryKeys'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { coreHandlers } from '@/test/fixtures'
 import { server } from '@/test/msw'
@@ -43,12 +44,13 @@ function renderPage({ local = [] as unknown[], remote = [] as unknown[], service
     [{ path: '/settings/institutions', element: <InstitutionsPage /> }, { path: '*', element: <p>elsewhere</p> }],
     { initialEntries: ['/settings/institutions'] },
   )
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={client}>
       <IsRestoringProvider value={restoring}><RouterProvider router={router} /></IsRestoringProvider>
     </QueryClientProvider>,
   )
-  return { router, user: userEvent.setup() }
+  return { router, client, user: userEvent.setup() }
 }
 const field = () => screen.findByRole('textbox', { name: 'Type the name of your bank or institution' })
 
@@ -158,6 +160,17 @@ it('folds the search and the list once something is connected', async () => {
   expect(screen.queryByRole('textbox')).toBeNull()
   await user.click(screen.getByRole('button', { name: 'Show' }))
   expect(await field()).toHaveValue('')
+})
+
+it('a connection that arrives later does not fold what is in use', async () => {
+  const { user, client } = renderPage({ services: [item()], local: [item()] })
+  await user.type(await field(), 'lake')
+  server.use(...coreHandlers({ importSources: [source({ provider: 'simplefin', name: 'SimpleFIN' })] }))
+  await act(() => client.invalidateQueries({ queryKey: queryKeys.importSources }))
+  const hide = await screen.findByRole('button', { name: 'Hide' })
+  expect(await field()).toHaveValue('lake')
+  await user.click(hide)
+  expect(screen.queryByRole('textbox')).toBeNull()
 })
 
 it('with nothing connected there is nothing to fold', async () => {
