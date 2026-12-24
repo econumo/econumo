@@ -6331,8 +6331,8 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
 - [ ] 📱 The app page's header shows the app's logo, its name and a gear on
       the right. On a phone or tablet the name has a small down arrow and opens a
       menu; there is no Back arrow in this header. On a desktop the name is plain text.
-- [ ] 📱 Phone, the menu on the app's name: Econumo home (with the three gold rings), then the installed apps in
-      the order of the home list, the open one highlighted. Econumo home goes to the
+- [ ] 📱 Phone, the menu on the app's name: "Econumo" (with the three gold rings), then the installed apps in
+      the order of the home list, the open one highlighted. "Econumo" goes to the
       home list (to the menu while Getting started is not finished) in one step from
       any page of the app. Another app opens that app. The open app: from an inner
       page (with Checklists: inside a checklist) it goes to the app's first page (the
@@ -6344,13 +6344,13 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       Back, Android's Back and the edge swipe of the iPhone home-screen app go to the
       list.
 - [ ] 📱 iPhone home-screen app: in an app, tap a text field so the keyboard
-      opens, then choose Econumo home in the menu on the app's name. The home list fills the
+      opens, then choose "Econumo" in the menu on the app's name. The home list fills the
       screen as before: its top row sits below the status bar, and the footer
       (Settings, reports, sync) sits at the bottom edge with no empty band
       below it. Repeat with the keyboard closed, and after switching
       away from Econumo and back.
 - [ ] 📱 iPhone home-screen app, with an account list longer than the screen and
-      an app whose tile shows the notification dot: open the app, go to Econumo home, and
+      an app whose tile shows the notification dot: open the app, choose "Econumo" in the menu on its name, and
       scroll the home list to the end. The list stops with the footer at the
       bottom edge; the window never scrolls past the footer into an empty band.
 - [ ] 📱 The gear opens the app's settings popup over the app, without leaving it
