@@ -484,7 +484,7 @@ designed with v2.
   (a provider is a plain function that calls `Ask` and gets the answer back), and an HTTP client that reaches
   only listed hosts.
 - `checker/`, the examples and the fake bank.
-- Each real bridge (`econumo/bridge-simplefin`, later `bridge-zenmoney`) imports it.
+- Each real bridge (`econumo/bridge-simplefin`, `econumo/bridge-zenmoney`) imports it.
 - Contributions: DCO sign-off, tests against recorded and anonymised answers, review as trusted code. Merged is
   not enabled: each deployment picks its services.
 
@@ -508,8 +508,12 @@ them. Checked on 2026-12-22: `rbc` gives 11 banks in 0.3 seconds.
 
 **ZenMoney bridge**: ZenPlugins connectors in goja (pure-Go JavaScript).
 
-- The image build clones the pinned commit and runs ZenPlugins' own `yarn build <id>` for each
-  enabled connector. The bundles go in unchanged; their hashes are recorded.
+- The bundles are built from the pinned commit with ZenPlugins' own build and committed with their hashes. CI builds them
+  again and compares, so a reader can prove where they come from. They stay under ZenPlugins' GPL-3.
+- Each session runs its connector in a separate process that has no network and no environment: the bridge makes every
+  request for it, only to the hosts listed for that connector. A connector that hangs or eats memory is ended alone.
+- First connectors: `ukrsibbank`, `postal-savings-rs`, `trading212`, and `yandex-money` when the admin has registered an
+  app. Tests run the real bundles against made-up banks; no real account has been tried yet.
 - `readLine`, `alert` and an OAuth `openWebView` become questions; the script stays paused in
   its session meanwhile. `getData`/`setData`/`saveData` and cookies live in `connection`; after a `saveData` the next
   answer carries the new copy. The sign-in fields come from `preferences.xml`.
@@ -519,10 +523,11 @@ them. Checked on 2026-12-22: `rbc` gives 11 banks in 0.3 seconds.
   every account as skipped, asks for a short range and drops the rows.
 - **Banks that want the user at every sign-in** (an approval or a captcha each time, as in `postal-savings-rs` and
   `bidv-vn`) would ask twice to connect: once for the accounts, once for the first sync. For these the bridge fetches
-  400 days at once and keeps the result in memory for 5 minutes, so the first sync asks nothing. A random id in the returned
+  400 days at once and keeps the result in memory for 5 minutes and for one sync, so the first sync asks nothing. A random id in the returned
   connection ties the result to that sign-in: a request with another connection does not get it. They get
   `background: false`.
-- **Errors.** What the user typed into the sign-in form goes into the connection only after the bank accepted it. Wrong
+- **Errors.** What the user typed into the sign-in form goes into the connection only after the bank accepted it, and a refusal
+  removes it, so repeated syncs cannot lock an account. Wrong
   details bring the form again with `wrong_answer`. A wrong code ends the connector, so
   the user reads its message and starts again; the bridge never restarts it by itself, because that sends a new code.
 - **Amounts.** A movement without an amount in the account's currency is left out and named in `errors`.
