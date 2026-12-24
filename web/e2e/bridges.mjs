@@ -1,4 +1,4 @@
-// Connects every service of the fake bank (econumo/econumo-bridges, bridges/example) in a real
+// Connects every service of the fake bank (econumo/bridge-kit, bridges/example) in a real
 // browser, syncs, signs out, and then looks for what was typed in the log and the database.
 //
 //   ECONUMO_BIN=./econumo BRIDGE_BIN=./fakebank node web/e2e/bridges.mjs

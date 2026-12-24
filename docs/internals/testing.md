@@ -50,7 +50,7 @@ The test suites and their guards. Commands are in the root `CLAUDE.md` (`make go
   engine-comparison and repo-suite jobs turn PostgreSQL durability off; upgrade keeps the defaults.
 - Web: lint and type-check run once, vitest in 3 shards (`--shard=i/3`).
 - Bank bridges (`bridge-e2e.yml`, script `web/e2e/bridges.mjs`): the built binary, the fake bank of
-  `econumo/econumo-bridges` at a pinned commit (a separate program, AGPL: never copy from it) and
+  `econumo/bridge-kit` at a pinned commit (a separate program, AGPL: never copy from it) and
   the runner's Chrome, on both engines. It ends with a search of the logs and the database for what
   was typed. By hand: `ECONUMO_BIN=… BRIDGE_BIN=… node web/e2e/bridges.mjs`.
 - Tag-gated (`enginecompare`) tests run only in the PostgreSQL repo suite and the engine

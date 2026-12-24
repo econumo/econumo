@@ -40,8 +40,8 @@ one common package. A rule that breaks this is dropped or made optional.
   through an intermediary is shown as "via SimpleFIN", so the user knows that they need a SimpleFIN
   account.
 - An operator adds a bridge by command, not by an environment variable.
-- Bridges live in one public AGPL-3 monorepo, `econumo/econumo-bridges`, open to contributions, one
-  image per bridge (`ghcr.io/econumo/bridge-<name>`). A bridge kept elsewhere works too. The cloud
+- Every bridge is an AGPL-3 repository of its own, `econumo/bridge-<name>`, with its own image
+  (`ghcr.io/econumo/bridge-<name>`). What they share is in `econumo/bridge-kit`. A bridge kept elsewhere works too. The cloud
   runs only our bridges; self-hosters run their own.
 - ZenPlugins connectors are used **as they are**, built from a pinned upstream commit. No fork and
   no patches. One exception: the empty OAuth app details some ship with are filled in.
@@ -478,12 +478,13 @@ designed with v2.
 
 ## Bridges
 
-`econumo/econumo-bridges`, AGPL-3, in Go:
+`econumo/bridge-kit`, AGPL-3, in Go, is what bridges are written with:
 
 - `core/`: a helper library, not a requirement: secret check, encrypting the connection, sessions
   (a provider is a plain function that calls `Ask` and gets the answer back), and an HTTP client that reaches
   only listed hosts.
-- `providers/<id>/`, `bridges/<name>/`, `checker/`.
+- `checker/`, the examples and the fake bank.
+- Each real bridge (`econumo/bridge-simplefin`, later `bridge-zenmoney`) imports it.
 - Contributions: DCO sign-off, tests against recorded and anonymised answers, review as trusted code. Merged is
   not enabled: each deployment picks its services.
 
@@ -603,7 +604,7 @@ leave some movement ids empty. An empty id on the other side of a transfer (as i
 ## Build order
 
 0. A throwaway test of real connectors against this protocol, before the guide for bridge authors is written.
-1. The guide, the monorepo with the examples, `core`, the checker, the skill.
+1. The guide, the kit with the examples, `core`, the checker, the skill.
 2. Econumo's side.
 3. The SimpleFIN bridge.
 4. The ZenMoney bridge, first with `ukrsibbank`, tried on a real account by a volunteer.
@@ -623,4 +624,4 @@ leave some movement ids empty. An empty id on the other side of a transfer (as i
 ## Left to the builder
 
 Command names until v2, error wording, analytics event names, limits not given here, the settings file's
-format, the monorepo's layout below the top level, regression-plan items.
+format, the kit's layout, regression-plan items.

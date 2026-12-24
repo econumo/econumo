@@ -2653,7 +2653,7 @@ pending rows for `pending=1`, such as the example bridge with its companion chan
 
 ## 5e. Imports — Automatic import and bank connections
 
-Preconditions: the fake bank of `github.com/econumo/econumo-bridges` (`bridges/example`),
+Preconditions: the fake bank of `github.com/econumo/bridge-kit` (`bridges/example`),
 added with `bridge:add "Example" <address>` (its secret on standard input). Its services and
 the answers they take are in its README; the common ones: name `demo`, password `pä ss"wörd`,
 code `004217`. The protocol is described in `docs/econumo-bridges.md`.
