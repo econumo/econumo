@@ -244,8 +244,8 @@ unless `ECONUMO_APPS=true` (see Configuration switches below).
   the history state), goes from an inner page opened by a link to the start page (replacing it),
   and leaves from the start page or when no frame shows
   (a notice, the approval screen, the loader). The start page is also any path the app
-  replaced it with, and a path it pushes again right after Back (a start page that redirects with
-  a push), so Back always finds a way out. Econumo's own
+  replaced it with. A page the app pushes again within 500 ms of Back was opened by a redirect: the
+  next Back leaves from it (a slower redirect looks like a tap and is not recognised). Econumo's own
   settings for an app are one popup (`AppSettingsDialog`) over the app (`?settings=1`) and over
   Settings > Apps (`/settings/apps/:appId`), URL-driven so Back closes it. The popup
   does not show the consent: the consent shows only when the user opens the app, and an

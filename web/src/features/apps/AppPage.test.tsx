@@ -875,6 +875,18 @@ describe('Back in the header on phones', () => {
     expect(await screen.findByText('HOME')).toBeInTheDocument()
   })
 
+  test('leaves on the second Back when an inner page sends the app forward again with a push', async () => {
+    const { router } = renderPage(['/', `/apps/${ID}`])
+    const { iframe } = await readyFrame()
+    fromFrame({ type: 'route', path: '/new' }, iframe)
+    fromFrame({ type: 'route', path: '/c/1' }, iframe)
+    await back()
+    expect(router.state.location.search).toBe('?p=%2Fnew')
+    fromFrame({ type: 'route', path: '/c/1' }, iframe)
+    await back()
+    expect(await screen.findByText('HOME')).toBeInTheDocument()
+  })
+
   test('a page opened again some time after Back still steps back to the start page', async () => {
     const { router } = renderPage(['/', `/apps/${ID}`])
     const { iframe } = await readyFrame()
