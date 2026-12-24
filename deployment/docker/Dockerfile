@@ -22,6 +22,8 @@ COPY web/ ./
 # mirroring the repo-root layout.
 COPY locales/ /build/locales/
 COPY icons/ /build/icons/
+# `tsc -b` type-checks the app tests too, and they import docs/apps/econumo-app.js.
+COPY docs/apps/ /build/docs/apps/
 # Vite inlines ECONUMO_VERSION (`define` in vite.config.ts) as the UI version label.
 # Pass --build-arg ECONUMO_VERSION=v1.2.3 to set it; defaults to "dev".
 # ECONUMO_COMMIT is the source revision (the build has no .git to read it from).
