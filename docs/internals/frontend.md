@@ -106,10 +106,10 @@ components with `pnpm dlx shadcn add`. Lint is oxlint, tests are vitest.
   `complete-onboarding` with `skipHandoff`; a skip survives a later turn-on, so a skipped step is
   locked. Push permission is asked only by `useThisDevice.turnOn`, inside the tap.
   Onboarding never creates debts.
-- **Automatic import** (`/settings/institutions`, `web/src/features/imports/bridge`): lists
-  every connected source with the first thing to do there. `/settings/institutions/add` connects new
-  ones: SimpleFIN and `bridge:<id>` by name and the services of Econumo bridges, through one search.
-  Each source keeps its own page and history.
+- **Automatic import** (`/settings/institutions`, `web/src/features/imports/bridge`): one page
+  lists every connected source with the first thing to do there and, below (`AvailableConnectors.tsx`),
+  connects new ones: SimpleFIN and `bridge:<id>` by name and the services of Econumo bridges, through
+  one search. Each source keeps its own page and history.
   Settings hides the entry only when there is nothing to connect AND both lists loaded.
   - `runSession.ts` is the only loop of a sign-in or sync (repeats, waiting, retries, one per source
     over all tabs through `sourceLock.ts`); `useBridgeSession.ts` + `BridgeDialog.tsx` show it. What

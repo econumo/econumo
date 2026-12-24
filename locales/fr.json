@@ -1050,12 +1050,12 @@
     },
     "institutions": {
       "title": "Import automatique",
-      "add": "Ajouter un connecteur",
-      "connectors": "Connecteurs",
+      "connected": "Connectés",
+      "connectors": "Connecteurs disponibles",
       "show_all": "Tout afficher ({count})",
       "choose_accounts": "Choisissez où vont ses comptes",
-      "empty_title": "Importez les transactions de votre banque",
-      "empty_text": "Connectez votre banque une seule fois, puis synchronisez quand vous le souhaitez. Vous choisissez à quel compte chacun correspond.",
+      "intro": "Connectez votre banque une seule fois, puis synchronisez quand vous le souhaitez. Vous choisissez à quel compte chacun correspond.",
+      "all_connected": "Tout ce qui est proposé ici est déjà connecté.",
       "search_placeholder": "Saisissez le nom de votre banque ou établissement",
       "via": "via {name}",
       "via_dialog": {

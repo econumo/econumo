@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { IDBFactory } from 'fake-indexeddb'
 import { http, HttpResponse } from 'msw'
@@ -44,27 +44,31 @@ it('lists every connected provider and links each to its own page', async () => 
     importSources: [source(), source({ id: 's2', provider: 'simplefin', name: 'SimpleFIN' }), source({ id: 's3', provider: 'bridge:monobank', name: 'old name' }), source({ id: 's4', provider: 'apple-wallet', name: 'Apple Wallet' })],
     importBridges: [{ provider: 'bridge:monobank', name: 'Monobank' }],
   })
-  await waitFor(() => expect(screen.getAllByRole('listitem').map((li) => li.querySelector('a')?.getAttribute('href'))).toEqual([
+  const connected = within(await screen.findByRole('region', { name: 'Connected' }))
+  await waitFor(() => expect(connected.getAllByRole('listitem').map((li) => li.querySelector('a')?.getAttribute('href'))).toEqual([
     '/settings/institutions/hub/northwind', '/settings/simplefin', '/settings/bridges/monobank',
   ]))
   expect(screen.getByText('Monobank')).toBeInTheDocument()
   expect(screen.getByText('SimpleFIN (legacy)')).toBeInTheDocument()
   expect(screen.queryByText('Apple Wallet')).toBeNull()
-  expect(screen.getByRole('link', { name: 'Add a connector' })).toHaveAttribute('href', '/settings/institutions/add')
-  expect(screen.queryByText('Import transactions from your bank')).toBeNull()
+  expect(screen.queryByText(/^Connect your bank once/)).toBeNull()
 })
 
 it('with nothing connected it says what this is for', async () => {
   renderPage()
-  expect(await screen.findByText('Import transactions from your bank')).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: 'Add a connector' })).toHaveAttribute('href', '/settings/institutions/add')
+  expect(await screen.findByText(/^Connect your bank once/)).toBeInTheDocument()
+})
+
+it('a connection whose bridge is gone does not count as one', async () => {
+  renderPage({ importSources: [source({ provider: 'bridge:gone', name: 'Gone' })] })
+  expect(await screen.findByText(/^Connect your bank once/)).toBeInTheDocument()
 })
 
 it('a list that did not load is not taken for an empty one', async () => {
   renderPage()
   server.use(http.get('*/api/v1/import/get-source-list', () => HttpResponse.json({ success: false, message: 'down', code: 0, errors: {} }, { status: 500 })))
   expect(await screen.findByRole('alert')).toBeInTheDocument()
-  expect(screen.queryByText('Import transactions from your bank')).toBeNull()
+  expect(screen.queryByText(/^Connect your bank once/)).toBeNull()
 })
 
 it.each([

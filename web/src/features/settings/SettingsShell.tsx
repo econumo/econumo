@@ -49,12 +49,7 @@ export function SettingsShell({ title, heading, subtitle, backTo, crumbs, action
   // to the origin only when that is this page's parent or the main screen; any
   // other or unknown origin falls back to the main screen, so a broken history
   // can never trap the user in settings.
-  // Adding a connector ends on the new one's page, whose parent is the list, not the page it was added from.
   const goBack = () => {
-    if (cameFrom === RouterPage.SETTINGS_INSTITUTIONS_ADD && backTo === RouterPage.SETTINGS_INSTITUTIONS) {
-      void navigate(backTo)
-      return
-    }
     void navigate(cameFrom === backTo || cameFrom === RouterPage.HOME ? cameFrom : RouterPage.HOME)
   }
 

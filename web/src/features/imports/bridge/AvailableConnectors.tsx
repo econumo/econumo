@@ -6,18 +6,16 @@ import { Link, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import type { BankSearchItemDto, CallBridgeResultDto } from '@/api/dto/imports'
 import { queryKeys } from '@/app/queryKeys'
-import { RouterPage } from '@/app/router-pages'
 import { ResponsiveDialog, dialogActionsClass } from '@/components/ResponsiveDialog'
 import { SearchInput } from '@/components/SearchInput'
 import { Button } from '@/components/ui/button'
 import { useOnline } from '@/hooks/useOnline'
-import { SettingsShell } from '@/features/settings/SettingsShell'
 import { isSimpleFINImportEnabled } from '@/lib/config'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { matchRank } from '@/lib/search'
 import { useBridgeListFailed } from '../bridgeGate'
 import { BridgeListError } from '../BridgeListStatus'
-import { bankDescriptor, bridgeDescriptor, institutionCrumbs, providerTitle, simplefinDescriptor } from '../providers'
+import { bankDescriptor, bridgeDescriptor, providerTitle, simplefinDescriptor } from '../providers'
 import { useImportSources } from '../queries'
 import { useBridges } from '../useBridges'
 import { BridgeDialog } from './BridgeDialog'
@@ -28,12 +26,14 @@ import { useBridgeSession } from './useBridgeSession'
 // the list before anything is typed; the rest is behind "Show all"
 const SHOWN = 10
 
-export function AddConnectorPage() {
+/** What can be connected: one search over every bridge, and the list before anything is typed. */
+export function AvailableConnectors() {
   const { t } = useTranslation()
   const online = useOnline()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const { data: sources = [] } = useImportSources()
+  const sourcesQuery = useImportSources()
+  const sources = sourcesQuery.data ?? []
   const { bridges, query: bridgeQuery, refetch: refetchBridges } = useBridges()
   const bridgesFailed = useBridgeListFailed(bridgeQuery)
   const services = useBridgeServices()
@@ -50,7 +50,7 @@ export function AddConnectorPage() {
   const query = text.trim()
   // SimpleFIN and the bridges with a page of their own have no list of banks: they go by name
   const byName = [...bridges.map(bridgeDescriptor), ...(isSimpleFINImportEnabled() ? [simplefinDescriptor] : [])]
-    .filter((d) => !isConnected(d.provider) && matchRank(d.name, query) !== null)
+    .filter((d) => (query !== '' || !isConnected(d.provider)) && matchRank(d.name, query) !== null)
   const found = query === '' ? (services.data?.items ?? []).filter((i) => i.connectedSourceId === '') : search.local
   const elsewhere = query === '' ? [] : search.remote
   const links = query === '' ? [] : (services.data?.links ?? [])
@@ -103,47 +103,46 @@ export function AddConnectorPage() {
     )),
     ...elsewhere.map(serviceRow), // last: they arrive late and must not move a row under the finger
   ]
+  // each of these goes above the next, so none is shown before the first try of all has ended
+  const loading = [sourcesQuery, services, bridgeQuery].some((q) => q.isPending && q.fetchStatus === 'fetching' && q.failureCount === 0)
+  const allConnected = query === '' && rows.length === 0 && sourcesQuery.isSuccess && services.isSuccess && bridgeQuery.isSuccess
   const cut = query === '' && !all && rows.length > SHOWN
 
   return (
-    <SettingsShell title={t('imports.institutions.add')} backTo={RouterPage.SETTINGS_INSTITUTIONS} crumbs={institutionCrumbs(t)}>
-      <div className="mx-auto flex w-full max-w-xl flex-col gap-2">
-        {secure ? null : <p role="alert" className="rounded-lg bg-econumo-card px-4 py-3.5 text-sm text-muted-foreground">{t('imports.institutions.insecure')}</p>}
-        <SearchInput
-          value={text} onChange={(e) => setText(e.target.value)} onClear={() => setText('')} disabled={!online} maxLength={100}
-          aria-label={t('imports.institutions.search_placeholder')} placeholder={t('imports.institutions.search_placeholder')} autoComplete="off" className="h-11"
+    <section aria-labelledby="connectors" className="flex flex-col gap-2">
+      <h2 id="connectors" className="px-1 pt-2 text-xs text-muted-foreground uppercase">{t('imports.institutions.connectors')}</h2>
+      {secure ? null : <p role="alert" className="rounded-lg bg-econumo-card px-4 py-3.5 text-sm text-muted-foreground">{t('imports.institutions.insecure')}</p>}
+      <SearchInput
+        value={text} onChange={(e) => setText(e.target.value)} onClear={() => setText('')} disabled={!online} maxLength={100}
+        aria-label={t('imports.institutions.search_placeholder')} placeholder={t('imports.institutions.search_placeholder')} autoComplete="off" className="h-11"
+      />
+      <ul className="flex flex-col gap-2">{loading ? null : cut ? rows.slice(0, SHOWN) : rows}</ul>
+      {cut && !loading ? (
+        <Button type="button" variant="ghost" className="self-start" onClick={() => setAll(true)}>{t('imports.institutions.show_all', { count: rows.length })}</Button>
+      ) : null}
+      <p role="status" className="px-1 text-sm text-muted-foreground empty:hidden">
+        {query !== '' && search.searching ? t('imports.institutions.searching') : nothing ? t('imports.institutions.nothing_found') : allConnected ? t('imports.institutions.all_connected') : null}
+      </p>
+      {query !== '' && search.failed ? <p role="alert" className="px-1 text-sm text-destructive">{t('imports.institutions.search_failed')}</p> : null}
+      {online && (bridgesFailed || servicesFailed) ? (
+        <BridgeListError
+          retry={() => {
+            if (bridgesFailed) refetchBridges()
+            if (servicesFailed) void services.refetch()
+          }}
         />
-        <section aria-labelledby="connectors" className="flex flex-col gap-2">
-          <h2 id="connectors" className="px-1 pt-2 text-xs text-muted-foreground uppercase">{t('imports.institutions.connectors')}</h2>
-          <ul className="flex flex-col gap-2">{cut ? rows.slice(0, SHOWN) : rows}</ul>
-          {cut ? (
-            <Button type="button" variant="ghost" className="self-start" onClick={() => setAll(true)}>{t('imports.institutions.show_all', { count: rows.length })}</Button>
-          ) : null}
-          <p role="status" className="px-1 text-sm text-muted-foreground empty:hidden">
-            {query !== '' && search.searching ? t('imports.institutions.searching') : nothing ? t('imports.institutions.nothing_found') : null}
-          </p>
-          {query !== '' && search.failed ? <p role="alert" className="px-1 text-sm text-destructive">{t('imports.institutions.search_failed')}</p> : null}
-          {online && (bridgesFailed || servicesFailed) ? (
-            <BridgeListError
-              retry={() => {
-                if (bridgesFailed) refetchBridges()
-                if (servicesFailed) void services.refetch()
-              }}
-            />
-          ) : null}
-          {links.length > 0 ? (
-            <p className="flex flex-wrap gap-x-3 gap-y-1 px-1 pt-1 text-sm text-muted-foreground">
-              {t('imports.institutions.not_here')}
-              {links.map((link) => (
-                <a key={link.url} href={link.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-econumo-link underline-offset-2 hover:underline">
-                  {t('imports.institutions.check_site', { name: link.name })}
-                  <ExternalLink className="size-3.5" />
-                </a>
-              ))}
-            </p>
-          ) : null}
-        </section>
-      </div>
+      ) : null}
+      {links.length > 0 ? (
+        <p className="flex flex-wrap gap-x-3 gap-y-1 px-1 pt-1 text-sm text-muted-foreground">
+          {t('imports.institutions.not_here')}
+          {links.map((link) => (
+            <a key={link.url} href={link.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-econumo-link underline-offset-2 hover:underline">
+              {t('imports.institutions.check_site', { name: link.name })}
+              <ExternalLink className="size-3.5" />
+            </a>
+          ))}
+        </p>
+      ) : null}
 
       <ResponsiveDialog open={via !== null} onOpenChange={(open) => !open && setVia(null)} title={via?.name ?? ''}>
         {via ? (
@@ -167,6 +166,6 @@ export function AddConnectorPage() {
         ) : null}
       </ResponsiveDialog>
       <BridgeDialog view={session.view} onClose={session.stop} />
-    </SettingsShell>
+    </section>
   )
 }

@@ -4,18 +4,17 @@ import { Link } from 'react-router'
 import type { ImportSourceDto } from '@/api/dto/imports'
 import { RouterPage } from '@/app/router-pages'
 import { OfflineUnavailable } from '@/components/OfflineUnavailable'
-import { Button } from '@/components/ui/button'
-import { useOnline } from '@/hooks/useOnline'
 import { SettingsShell } from '@/features/settings/SettingsShell'
 import { isSyncProblem } from '@/features/inbox/useInbox'
 import { apiErrorMessage } from '@/lib/apiError'
 import { formatDateTime, parseDateTime } from '@/lib/datetime'
 import { useUnavailableOffline } from '@/lib/offlineQuery'
 import { useBridgeListFailed } from '../bridgeGate'
-import { BridgeListError, ErrorRow } from '../BridgeListStatus'
+import { ErrorRow } from '../BridgeListStatus'
 import { isBankProvider, isEBridgeProvider, sourceDescriptor, sourceDisplayName } from '../providers'
 import { useImportSources } from '../queries'
 import { useBridges } from '../useBridges'
+import { AvailableConnectors } from './AvailableConnectors'
 import { connectionStore } from './connectionStore'
 import { connectorRowClass, ConnectorRowBody } from './ConnectorRow'
 import { useBridgeServices } from './useBankSearch'
@@ -40,14 +39,12 @@ function useSignedIn(sources: ImportSourceDto[] | undefined): Map<string, string
 
 export function InstitutionsPage() {
   const { t } = useTranslation()
-  const online = useOnline()
   const sourcesQuery = useImportSources()
   const sources = (sourcesQuery.data ?? []).filter((s) => isBankProvider(s.provider))
   const signedIn = useSignedIn(sourcesQuery.data)
-  const { bridges, query: bridgeQuery, refetch: refetchBridges } = useBridges()
+  const { bridges, query: bridgeQuery } = useBridges()
   const bridgesFailed = useBridgeListFailed(bridgeQuery)
   const services = useBridgeServices()
-  const servicesFailed = useBridgeListFailed(services)
   const unavailableOffline = useUnavailableOffline(sourcesQuery)
 
   const logos = new Map((services.data?.items ?? []).map((i) => [i.provider as string, i.logo]))
@@ -55,6 +52,9 @@ export function InstitutionsPage() {
     const descriptor = sourceDescriptor(source, bridges)
     return descriptor ? [{ source, page: descriptor.page, name: sourceDisplayName(t, source, descriptor) }] : []
   })
+
+  // a source may only seem to have no page until the list of bridges is here
+  const empty = sourcesQuery.data !== undefined && connected.length === 0 && (sources.length === 0 || (bridgeQuery.isSuccess && !bridgesFailed))
 
   // the first thing there is to do; the times only when there is nothing
   const status = (source: ImportSourceDto): { sub: string; tone?: string } => {
@@ -70,47 +70,27 @@ export function InstitutionsPage() {
     return { sub: source.lastSyncedAt ? t('imports.simplefin.sync.last_synced', { date: formatDateTime(parseDateTime(source.lastSyncedAt)) }) : t('imports.simplefin.sync.never') }
   }
 
-  const add = (
-    <Button asChild className="h-11">
-      <Link to={RouterPage.SETTINGS_INSTITUTIONS_ADD}>{t('imports.institutions.add')}</Link>
-    </Button>
-  )
-
   return (
     <SettingsShell title={t('imports.institutions.title')} backTo={RouterPage.SETTINGS}>
       <div className="mx-auto flex w-full max-w-xl flex-col gap-4">
         {unavailableOffline ? <OfflineUnavailable compact /> : null}
         {sourcesQuery.isError && !unavailableOffline ? <ErrorRow message={apiErrorMessage(sourcesQuery.error)} retry={() => void sourcesQuery.refetch()} /> : null}
-        {online && (bridgesFailed || servicesFailed) ? (
-          <BridgeListError
-            retry={() => {
-              if (bridgesFailed) refetchBridges()
-              if (servicesFailed) void services.refetch()
-            }}
-          />
+        {empty ? <p className="px-1 text-sm text-muted-foreground">{t('imports.institutions.intro')}</p> : null}
+        {connected.length > 0 ? (
+          <section aria-labelledby="connected" className="flex flex-col gap-2">
+            <h2 id="connected" className="px-1 pt-2 text-xs text-muted-foreground uppercase">{t('imports.institutions.connected')}</h2>
+            <ul className="flex flex-col gap-2">
+              {connected.map(({ source, page, name }) => (
+                <li key={source.id}>
+                  <Link to={page} className={connectorRowClass}>
+                    <ConnectorRowBody name={name} logo={logos.get(source.provider)} {...status(source)} />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
         ) : null}
-        {sourcesQuery.data && sources.length === 0 ? (
-          <div className="flex flex-col gap-3 rounded-lg bg-econumo-card px-4 py-5">
-            <h2 className="text-lg">{t('imports.institutions.empty_title')}</h2>
-            <p className="text-sm text-muted-foreground">{t('imports.institutions.empty_text')}</p>
-            {add}
-          </div>
-        ) : (
-          <>
-            {connected.length > 0 ? (
-              <ul className="flex flex-col gap-2">
-                {connected.map(({ source, page, name }) => (
-                  <li key={source.id}>
-                    <Link to={page} className={connectorRowClass}>
-                      <ConnectorRowBody name={name} logo={logos.get(source.provider)} {...status(source)} />
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-            {add}
-          </>
-        )}
+        <AvailableConnectors />
       </div>
     </SettingsShell>
   )

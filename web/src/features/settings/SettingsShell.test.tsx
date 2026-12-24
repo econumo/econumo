@@ -93,17 +93,3 @@ it('desktop shows no breadcrumb row for a page outside Settings (empty crumbs)',
   expect(screen.getByText('BODY')).toBeInTheDocument()
   expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
 })
-
-it('mobile back from what was just connected skips the list of connectors to add', async () => {
-  const user = userEvent.setup()
-  recordPathname('/settings/institutions/add')
-  recordPathname('/settings/institutions/hub/lakeside')
-  const router = createMemoryRouter([
-    { path: '/', element: <div>MAIN SCREEN</div> },
-    { path: '/settings/institutions', element: <div>AUTOMATIC IMPORT</div> },
-    { path: '/settings/institutions/hub/lakeside', element: <SettingsShell title="Lakeside" backTo="/settings/institutions"><div>LAKESIDE</div></SettingsShell> },
-  ], { initialEntries: ['/settings/institutions/hub/lakeside'] })
-  render(<RouterProvider router={router} />)
-  await user.click(screen.getByRole('button', { name: 'back' }))
-  expect(await screen.findByText('AUTOMATIC IMPORT')).toBeInTheDocument()
-})

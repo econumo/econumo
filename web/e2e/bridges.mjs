@@ -102,7 +102,6 @@ const next = (page) => button(page, 'Continue').click()
 
 async function choose(page, name) {
   await page.goto(BASE + PAGE)
-  await page.getByRole('link', { name: 'Add a connector' }).click()
   await page.getByRole('textbox', { name: 'Type the name of your bank or institution' }).fill(name)
   await page.getByRole('button', { name }).first().click()
 }
@@ -204,7 +203,7 @@ async function oauth(page) {
 }
 
 async function hub(page) {
-  await page.goto(BASE + PAGE + '/add')
+  await page.goto(BASE + PAGE)
   const field = page.getByRole('textbox', { name: 'Type the name of your bank or institution' })
   await field.fill(SEARCH)
   await page.getByText('Nothing found for this name.').waitFor()

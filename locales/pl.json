@@ -1050,12 +1050,12 @@
     },
     "institutions": {
       "title": "Automatyczny import",
-      "add": "Dodaj łącznik",
-      "connectors": "Łączniki",
+      "connected": "Połączone",
+      "connectors": "Dostępne łączniki",
       "show_all": "Pokaż wszystkie ({count})",
       "choose_accounts": "Wybierz, dokąd trafią konta",
-      "empty_title": "Importuj transakcje ze swojego banku",
-      "empty_text": "Połącz bank raz, a potem synchronizuj, kiedy chcesz. Wybierasz, do którego konta trafi każde z nich.",
+      "intro": "Połącz bank raz, a potem synchronizuj, kiedy chcesz. Wybierasz, do którego konta trafi każde z nich.",
+      "all_connected": "Wszystko, co jest tu dostępne, jest już połączone.",
       "search_placeholder": "Wpisz nazwę swojego banku lub instytucji",
       "via": "przez {name}",
       "via_dialog": {
