@@ -111,7 +111,7 @@ function AppPageView({ appId }: { appId: string }): JSX.Element {
   const headerApp = available && !sessionChanged ? (app ?? offlineApp) : null
   return (
     <div className={cn('flex h-full flex-col', isCompact && 'pb-[env(safe-area-inset-bottom)]')}>
-      <AppHeader appId={appId} app={headerApp} onSettings={headerApp !== null && app?.isInstalled === true ? openSettings : undefined} />
+      <AppHeader appId={appId} app={headerApp} atStart={p === null || p === pinnedPage} onSettings={headerApp !== null && app?.isInstalled === true ? openSettings : undefined} />
       <div className="flex min-h-0 flex-1 flex-col">
         <AppViewBody
           view={view}

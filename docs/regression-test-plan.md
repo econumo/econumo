@@ -6337,9 +6337,9 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       any page of the app. Another app opens that app. The open app: from an inner
       page (with Checklists: inside a checklist) it goes to the app's first page (the
       list of checklists) without reloading the app; on the first page nothing
-      changes. A tap outside the menu closes it. The menu also works while the app is
+      changes, and one Back still leaves the app. A tap outside the menu closes it. The menu also works while the app is
       loading, on the approval screen, on a notice ("The app couldn't be opened.") and
-      for an app that is not installed (the name is then "Apps").
+      for an app that is not installed; for an unknown address the name is "Apps".
 - [ ] 📱 Phone: from a checklist opened from the list, the app's own "<", the browser's
       Back, Android's Back and the edge swipe of the iPhone home-screen app go to the
       list.

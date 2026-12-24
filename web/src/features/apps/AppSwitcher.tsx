@@ -14,18 +14,10 @@ import { useLauncherApps } from './useOfflineRecord'
 const ITEM = 'min-h-11 gap-3 px-3 text-base'
 
 // The way out of an app where no sidebar shows. `app` is null while the page has no app to name
-// (loading, not installed): the menu still leads home.
-export function AppSwitcher({ appId, app }: { appId: string; app: Pick<AppDto, 'name' | 'logo' | 'icon'> | null }): JSX.Element {
+// (loading, an unknown app): the menu still leads home.
+export function AppSwitcher({ appId, app, atStart }: { appId: string; app: Pick<AppDto, 'name' | 'logo' | 'icon'> | null; atStart: boolean }): JSX.Element {
   const { t } = useTranslation()
-  const navigate = useNavigate()
-  const launcherList = useLauncherListPath()
-  const apps = useLauncherApps()
   const [open, setOpen] = useState(false)
-
-  const go = (target: 'home' | 'current' | 'other', to: string) => () => {
-    trackEvent(METRICS.APP_SWITCHER_SELECT, { target })
-    void navigate(to)
-  }
 
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
@@ -40,23 +32,45 @@ export function AppSwitcher({ appId, app }: { appId: string; app: Pick<AppDto, '
         </DropdownMenuTrigger>
       </h1>
       <DropdownMenuContent className="w-64 max-w-[calc(100vw-1rem)]">
-        <DropdownMenuItem className={ITEM} onSelect={go('home', launcherList)}>
-          <House className="size-6 p-0.5" />
-          {t('apps.switcher.home')}
-        </DropdownMenuItem>
-        {apps.map((a) => (
-          // The app itself too: from an inner page it leads to the app's start page.
-          <DropdownMenuItem
-            key={a.id}
-            className={a.id === appId ? `${ITEM} bg-muted` : ITEM}
-            aria-current={a.id === appId ? 'page' : undefined}
-            onSelect={go(a.id === appId ? 'current' : 'other', RouterPage.APP(a.id))}
-          >
-            <AppLogo app={a} className="size-6" iconClassName="text-lg text-entity-icon" />
-            <span className="min-w-0 truncate">{a.name}</span>
-          </DropdownMenuItem>
-        ))}
+        <Places appId={appId} atStart={atStart} />
       </DropdownMenuContent>
     </DropdownMenu>
+  )
+}
+
+// Mounted only with the open menu: the launcher's list reads every saved app record.
+function Places({ appId, atStart }: { appId: string; atStart: boolean }): JSX.Element {
+  const { t } = useTranslation()
+  const navigate = useNavigate()
+  const launcherList = useLauncherListPath()
+  const apps = useLauncherApps()
+
+  const go = (target: 'home' | 'current' | 'other', to: string) => () => {
+    trackEvent(METRICS.APP_SWITCHER_SELECT, { target })
+    // On the start page already, one more history entry would make the next Back do nothing.
+    if (target !== 'current' || !atStart) {
+      void navigate(to)
+    }
+  }
+
+  return (
+    <>
+      <DropdownMenuItem className={ITEM} onSelect={go('home', launcherList)}>
+        <House className="size-6 p-0.5" />
+        {t('apps.switcher.home')}
+      </DropdownMenuItem>
+      {apps.map((a) => (
+        // The app itself too: from an inner page it leads to the app's start page.
+        <DropdownMenuItem
+          key={a.id}
+          className={a.id === appId ? `${ITEM} bg-muted` : ITEM}
+          aria-current={a.id === appId ? 'page' : undefined}
+          onSelect={go(a.id === appId ? 'current' : 'other', RouterPage.APP(a.id))}
+        >
+          <AppLogo app={a} className="size-6" iconClassName="text-lg text-entity-icon" />
+          <span className="min-w-0 truncate">{a.name}</span>
+        </DropdownMenuItem>
+      ))}
+    </>
   )
 }

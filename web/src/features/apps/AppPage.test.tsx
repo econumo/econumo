@@ -824,6 +824,15 @@ describe('the menu on the app name on phones', () => {
     expect(frameEl()).toBe(iframe)
   })
 
+  test.each(['', `?p=${encodeURIComponent('/embed')}`])('the open app on its start page adds no history entry (%s)', async (search) => {
+    const { router } = renderPage(`/apps/${ID}${search}`)
+    await readyFrame()
+    const { key } = router.state.location
+    await choose(app.name)
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
+    expect(router.state.location.key).toBe(key)
+  })
+
   test('a press over the app closes the menu, taken by a layer above the frame', async () => {
     renderPage()
     await readyFrame()
