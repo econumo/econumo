@@ -1056,6 +1056,7 @@
       "choose_accounts": "Kies waar de rekeningen heen gaan",
       "intro": "Verbind uw bank één keer en synchroniseer wanneer u wilt. U kiest naar welke rekening elke bankrekening gaat.",
       "nothing_left": "Er is op dit moment niets meer om te verbinden.",
+      "more_banks": "Er zijn meer banken. Typ de naam van uw bank om die te vinden.",
       "search_placeholder": "Typ de naam van uw bank of instelling",
       "via": "via {name}",
       "via_dialog": {

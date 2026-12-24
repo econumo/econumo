@@ -264,7 +264,8 @@ types the bank's name finds it "via" your service:
 }
 ```
 
-`banks` is a list of up to 20,000 names. If you cannot list them, leave it out, set `"bank_search":
+`banks` is a list of up to 20,000 names. Econumo shows them, each "via" your service, in place of the
+service's own name: the first 500 of all bridges at once, the rest when the user types. If you cannot list them, leave it out, set `"bank_search":
 true` and answer `GET /v1/banks`. `banks_url` is a page where the user can look for themselves, and
 `signup_url` is where they get an account of their own with you. Both must be https. Set `signup_url`
 only if the user needs such an account: Econumo then says so before it connects. Without it, it

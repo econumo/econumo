@@ -24,16 +24,18 @@ const item = (over: Record<string, unknown> = {}) => ({
 })
 const union = item({ provider: 'ebridge:hub:gather', name: 'Lakeside Credit Union', via: 'Gather', signupUrl: 'https://gather.example/signup' })
 
+const MORE = 'There are more banks. Type the name of yours to find it.'
+
 let searches: { query: string; remote: boolean }[]
 
-function renderPage({ local = [] as unknown[], remote = [] as unknown[], services = [] as unknown[], links = [] as unknown[], ...data }: Record<string, unknown[]> = {}, restoring = false) {
+function renderPage({ local = [] as unknown[], remote = [] as unknown[], services = [] as unknown[], links = [] as unknown[], moreBanks = [] as unknown[], ...data }: Record<string, unknown[]> = {}, restoring = false) {
   server.use(
     http.get('*/api/v1/import/search-bank-list', ({ request }) => {
       const params = new URL(request.url).searchParams
       const query = params.get('query') ?? ''
       const isRemote = params.get('remote') === '1'
       searches.push({ query, remote: isRemote })
-      return HttpResponse.json({ success: true, message: '', data: { items: query === '' ? services : isRemote ? remote : local, links } })
+      return HttpResponse.json({ success: true, message: '', data: { items: query === '' ? services : isRemote ? remote : local, links, moreBanks: moreBanks.length > 0 } })
     }),
     ...coreHandlers(data),
   )
@@ -85,6 +87,23 @@ it('says so when there is nothing left to connect, and a search still finds it',
   expect(screen.queryByText('There is nothing more to connect right now.')).toBeNull()
 })
 
+it('names the banks of an intermediary below the connectors, connected or not', async () => {
+  const river = { ...union, name: 'River Bank' }
+  renderPage({ services: [item(), item({ provider: 'ebridge:hub:gather', name: 'Gather', connectedSourceId: 's9' }), { ...river, connectedSourceId: 's9' }, union] })
+  const list = await screen.findByRole('region', { name: 'Available connectors' })
+  await waitFor(() => expect(within(list).getAllByRole('listitem').map((r) => r.textContent)).toEqual([
+    'LLakeside Bank', 'SSimpleFIN (legacy)', 'RRiver Bankvia Gather', 'LLakeside Credit Unionvia Gather',
+  ]))
+  expect(screen.queryByText(MORE)).toBeNull()
+})
+
+it('says that there are more banks only when a search finds them', async () => {
+  const { user } = renderPage({ services: [item()], local: [item()], moreBanks: [true] })
+  expect(await screen.findByText(MORE)).toBeInTheDocument()
+  await user.type(field(), 'lake')
+  await waitFor(() => expect(screen.queryByText(MORE)).toBeNull())
+})
+
 it('shows no row that a slower list would push down', async () => {
   let release!: () => void
   const held = new Promise<void>((resolve) => { release = resolve })
@@ -121,16 +140,16 @@ it('shows no row while the saved lists are being read', async () => {
 })
 
 it('a long list is cut until asked for, and a search is not', async () => {
-  const many = Array.from({ length: 12 }, (_, n) => item({ provider: `ebridge:hub:b${n}`, name: `Lakeside ${n}` }))
+  const many = Array.from({ length: 22 }, (_, n) => item({ provider: `ebridge:hub:b${n}`, name: `Lakeside ${n}` }))
   const { user } = renderPage({ services: many, local: many })
-  const all = await screen.findByRole('button', { name: 'Show all 13' })
-  expect(screen.getAllByRole('listitem')).toHaveLength(10)
+  const all = await screen.findByRole('button', { name: 'Show all 23' })
+  expect(screen.getAllByRole('listitem')).toHaveLength(20)
   await user.type(field(), 'lake')
-  await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(12))
+  await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(22))
   expect(all).not.toBeInTheDocument()
   await user.clear(field())
-  await user.click(await screen.findByRole('button', { name: 'Show all 13' }))
-  expect(screen.getAllByRole('listitem')).toHaveLength(13)
+  await user.click(await screen.findByRole('button', { name: 'Show all 23' }))
+  expect(screen.getAllByRole('listitem')).toHaveLength(23)
 })
 
 it('tells the built-in SimpleFIN from a bridge that offers it too', async () => {

@@ -430,4 +430,6 @@ export interface BankSearchItemDto {
 export interface BankSearchDto {
   items: BankSearchItemDto[]
   links: { name: string; url: string }[]
+  /** without a query: some banks are only found by one */
+  moreBanks: boolean
 }

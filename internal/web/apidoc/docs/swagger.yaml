@@ -4427,6 +4427,9 @@ definitions:
         items:
           $ref: '#/definitions/model.BankSearchLink'
         type: array
+      moreBanks:
+        description: 'MoreBanks: without a query, some banks are only found by one.'
+        type: boolean
     type: object
   model.SendAppNotificationRequest:
     properties:

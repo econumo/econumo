@@ -1056,6 +1056,7 @@
       "choose_accounts": "Escolha para onde vão as contas",
       "intro": "Ligue o seu banco uma vez e sincronize quando quiser. Escolhe a que conta corresponde cada uma.",
       "nothing_left": "De momento, não há mais nada para ligar.",
+      "more_banks": "Há mais bancos. Escreva o nome do seu para o encontrar.",
       "search_placeholder": "Escreva o nome do seu banco ou instituição",
       "via": "através de {name}",
       "via_dialog": {

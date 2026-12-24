@@ -1056,6 +1056,7 @@
       "choose_accounts": "Elige a dónde van sus cuentas",
       "intro": "Conecta tu banco una vez y sincroniza cuando quieras. Tú eliges a qué cuenta va cada una.",
       "nothing_left": "Ahora mismo no hay nada más que conectar.",
+      "more_banks": "Hay más bancos. Escribe el nombre del tuyo para encontrarlo.",
       "search_placeholder": "Escribe el nombre de tu banco o entidad",
       "via": "a través de {name}",
       "via_dialog": {

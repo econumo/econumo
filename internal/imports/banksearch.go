@@ -16,6 +16,7 @@ import (
 
 const (
 	maxBankResults = 50
+	maxListedBanks = 500
 	maxBankQuery   = 100
 	// minRemoteQuery is the shortest query a bridge gets.
 	minRemoteQuery = 3
@@ -60,6 +61,10 @@ func (s *Service) SearchBankList(ctx context.Context, userID vo.Id, req model.Se
 	var found []BankMatch
 	switch {
 	case length > maxBankQuery:
+	case length == 0:
+		if !req.Remote {
+			found, out.MoreBanks = listBanks(targets, connected, req.Countries)
+		}
 	case !req.Remote:
 		found = MatchBanks(targets, query, req.Countries)
 	case length >= minRemoteQuery:
@@ -126,20 +131,63 @@ func (s *Service) searchRemote(ctx context.Context, userID vo.Id, all []EBridgeT
 	return bestBanks(rows), nil
 }
 
-// MatchBanks searches what the bridges listed. An empty query returns the
-// services themselves.
+// listBanks is what there is to choose from before a search: the services, then
+// the banks that others list, by name. more says that only a search finds the rest.
+func listBanks(targets []EBridgeTarget, connected map[string]string, countries []string) (rows []BankMatch, more bool) {
+	type listed struct {
+		BankMatch
+		key string
+		far bool
+	}
+	var services, banks []listed
+	for _, t := range targets {
+		far := !isNear(t.Service, countries)
+		more = more || (t.Service.BankSearch && !t.Service.NeedsNewer)
+		named := len(t.Service.Banks) > 0 && !t.Service.NeedsNewer
+		// Its banks stand for the service; a connected one is still needed for its logo.
+		if !named || connected[t.Provider()] != "" {
+			services = append(services, listed{BankMatch{t, t.Service.Name, "", t.Service.Logo}, "", far})
+		}
+		if named {
+			for _, name := range t.Service.Banks {
+				banks = append(banks, listed{BankMatch{t, name, t.Service.Name, ""}, strings.ToLower(name), far})
+			}
+		}
+	}
+	order := func(a, b listed) int {
+		if a.far != b.far {
+			if b.far {
+				return -1
+			}
+			return 1
+		}
+		return cmp.Compare(a.key, b.key)
+	}
+	slices.SortStableFunc(services, order)
+	slices.SortStableFunc(banks, order)
+	if len(banks) > maxListedBanks {
+		banks, more = banks[:maxListedBanks], true
+	}
+	for _, r := range append(services, banks...) {
+		rows = append(rows, r.BankMatch)
+	}
+	return rows, more
+}
+
+func isNear(s model.EBridgeService, countries []string) bool {
+	return slices.ContainsFunc(s.Countries, func(c string) bool {
+		return slices.ContainsFunc(countries, func(own string) bool { return strings.EqualFold(c, own) })
+	})
+}
+
+// MatchBanks searches what the bridges listed.
 func MatchBanks(targets []EBridgeTarget, query string, countries []string) []BankMatch {
 	q := newBankQuery(query)
 	var rows []rankedBank
 	for _, t := range targets {
-		near := slices.ContainsFunc(t.Service.Countries, func(c string) bool {
-			return slices.ContainsFunc(countries, func(own string) bool { return strings.EqualFold(c, own) })
-		})
+		near := isNear(t.Service, countries)
 		if rank, ok := q.rank(append([]string{t.Service.Name}, t.Service.Aliases...)...); ok {
 			rows = append(rows, rankedBank{BankMatch{t, t.Service.Name, "", t.Service.Logo}, rank, near})
-		}
-		if q.full == "" {
-			continue
 		}
 		for _, name := range t.Service.Banks {
 			if rank, ok := q.rank(name); ok {

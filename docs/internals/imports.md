@@ -47,7 +47,8 @@ surface.
   - `callback_url` is built from `ECONUMO_URL`, never from the browser; without it the bridge gets
     an empty one. A sync's rows go the same way as a pull provider's (`importFetched`), so mapping,
     rules, pending rows and history are shared.
-  - `search-bank-list` matches the services and the banks they list in memory; `remote=1` asks the
+  - `search-bank-list` matches the services and the banks they list in memory; without a
+    query it lists them (`listBanks`), 500 banks at most, and `moreBanks` says that a search finds more; `remote=1` asks the
     bridges that search elsewhere and returns only what they add.
 - **Pending rows** (spec `2026-12-09-pending-bank-transactions-design.md`): bridges only
   (`simplefin.Options.Pending`); a snapshot of the bank's holds, not transactions (no

@@ -186,4 +186,6 @@ type BankSearchLink struct {
 type SearchBankListResult struct {
 	Items []BankSearchResult `json:"items"`
 	Links []BankSearchLink   `json:"links"`
+	// MoreBanks: without a query, some banks are only found by one.
+	MoreBanks bool `json:"moreBanks"`
 }

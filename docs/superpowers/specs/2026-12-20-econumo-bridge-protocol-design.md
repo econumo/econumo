@@ -427,7 +427,8 @@ its data kept.
   the connected ones (SimpleFIN and today's bridges included), each with the first thing to do there: sign in on this device, a sync problem,
   choose where its accounts go, or else its last sync. Below, "Available connectors": one field
   where the user types a bank's name, and one list without sections, the services of all bridges first, then today's bridges, and the
-  built-in SimpleFIN last as "SimpleFIN (legacy)". Only what the operator offers is listed, never a directory of all banks. SimpleFIN and today's bridges have no
+  built-in SimpleFIN last as "SimpleFIN (legacy)". The banks that a service lists follow by name, each "via" it, in place of the
+  service's own row: at most 500, those of the user's countries first. A line says when only a search finds the rest. Only what the operator offers is listed, never a directory of all banks. SimpleFIN and today's bridges have no
   bank list to search, so they are filtered by their own name as the user types. Each connector
   opens its own page, with its own import history. Apple Wallet is not a bank connection and keeps its entry. Econumo searches the names, aliases and banks of all services of all bridges:
 

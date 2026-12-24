@@ -24,7 +24,7 @@ import { useBankSearch, useBridgeServices } from './useBankSearch'
 import { useBridgeSession } from './useBridgeSession'
 
 // the list before anything is typed; the rest is behind "Show all"
-const SHOWN = 10
+const SHOWN = 20
 
 /** What can be connected: one search over every bridge, and the list before anything is typed. */
 export function AvailableConnectors() {
@@ -49,13 +49,14 @@ export function AvailableConnectors() {
   const isConnected = (provider: string) => sources.some((s) => s.provider === provider)
 
   const query = text.trim()
+  const offered = services.data?.items ?? []
   // SimpleFIN and the bridges with a page of their own have no list of banks: they go by name
   const byName = [...bridges.map(bridgeDescriptor), ...(isSimpleFINImportEnabled() ? [simplefinDescriptor] : [])]
     .filter((d) => (query !== '' || !isConnected(d.provider)) && matchRank(d.name, query) !== null)
-  const found = query === '' ? (services.data?.items ?? []).filter((i) => i.connectedSourceId === '') : search.local
-  const elsewhere = query === '' ? [] : search.remote
+  const found = query === '' ? offered.filter((i) => i.via === '' && i.connectedSourceId === '') : search.local
+  const banks = query === '' ? offered.filter((i) => i.via !== '') : search.remote
   const links = query === '' ? [] : (services.data?.links ?? [])
-  const nothing = query !== '' && !search.searching && !search.failed && byName.length + found.length + elsewhere.length === 0
+  const nothing = query !== '' && !search.searching && !search.failed && byName.length + found.length + banks.length === 0
 
   const connect = (item: BankSearchItemDto) => {
     setVia(null)
@@ -102,11 +103,12 @@ export function AvailableConnectors() {
         <Link to={d.page} className={connectorRowClass}><ConnectorRowBody name={providerTitle(t, d)} /></Link>
       </li>
     )),
-    ...elsewhere.map(serviceRow), // last: they arrive late and must not move a row under the finger
+    ...banks.map(serviceRow), // last: found ones arrive late and must not move a row under the finger
   ]
   // each of these goes above the next, so none is shown before the first try of all has ended
   const loading = restoring || [sourcesQuery, services, bridgeQuery].some((q) => q.isPending && q.fetchStatus === 'fetching' && q.failureCount === 0 && q.errorUpdateCount === 0)
-  const nothingLeft = query === '' && rows.length === 0 && sourcesQuery.isSuccess && services.isSuccess && bridgeQuery.isSuccess
+  const nothingLeft = query === '' && !services.data?.moreBanks && rows.length === 0 && sourcesQuery.isSuccess && services.isSuccess && bridgeQuery.isSuccess
+  const more = query === '' && services.data?.moreBanks === true
   const cut = query === '' && !all && rows.length > SHOWN
 
   return (
@@ -121,6 +123,7 @@ export function AvailableConnectors() {
       {cut && !loading ? (
         <Button type="button" variant="ghost" className="self-start" onClick={() => setAll(true)}>{t('imports.institutions.show_all', { count: rows.length })}</Button>
       ) : null}
+      {more && !loading ? <p className="px-1 text-sm text-muted-foreground">{t('imports.institutions.more_banks')}</p> : null}
       <p role="status" className="px-1 text-sm text-muted-foreground empty:hidden">
         {query !== '' && search.searching ? t('imports.institutions.searching') : nothing ? t('imports.institutions.nothing_found') : nothingLeft ? t('imports.institutions.nothing_left') : null}
       </p>

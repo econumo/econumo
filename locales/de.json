@@ -1056,6 +1056,7 @@
       "choose_accounts": "Zielkonten auswählen",
       "intro": "Verbinden Sie Ihre Bank einmal und synchronisieren Sie, wann Sie möchten. Sie wählen, welchem Konto jedes Bankkonto zugeordnet wird.",
       "nothing_left": "Zurzeit gibt es nichts Weiteres zu verbinden.",
+      "more_banks": "Es gibt weitere Banken. Geben Sie den Namen Ihrer Bank ein, um sie zu finden.",
       "search_placeholder": "Namen Ihrer Bank oder Ihres Instituts eingeben",
       "via": "über {name}",
       "via_dialog": {

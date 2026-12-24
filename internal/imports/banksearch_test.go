@@ -67,7 +67,6 @@ func TestSearchBankList(t *testing.T) {
 		"hub":            "Fake Hub",
 		"side cr":        "Lakeside Credit Union via Fake Hub",
 		"nrthrn":         "Northern Bank via Fake Hub",
-		"":               "Fake Hub, Lakeside Bank, River Bank",
 		"zzz":            "",
 	} {
 		if got := shown(search(t, h, query)); got != want {
@@ -92,13 +91,56 @@ func TestSearchBankList_TheUsersCountriesComeFirst(t *testing.T) {
 	in := func(c ...string) func(*model.SearchBankListRequest) {
 		return func(r *model.SearchBankListRequest) { r.Countries = c }
 	}
-	if got := shown(search(t, h, "", in("de"))); got != "River Bank, Fake Hub, Lakeside Bank" {
+	if got := shown(search(t, h, "", in("de"))); !strings.HasPrefix(got, "River Bank, Lakeside Bank, ") {
 		t.Errorf("for DE: %q", got)
 	}
 	// A better match beats the country.
 	if got := shown(search(t, h, "lakeside bank", in("DE"))); got != "Lakeside Bank, Lakeside Bank via Fake Hub" {
 		t.Errorf("a better match: %q", got)
 	}
+}
+
+// Without a search the banks of an intermediary stand for it.
+func TestSearchBankList_WithoutAQuery(t *testing.T) {
+	h, _ := searchHarness(t, append([]model.EBridgeService{
+		{ID: "d-newer", Name: "Newer Hub", Banks: []string{"Hidden Bank"}, NeedsNewer: true},
+		{ID: "e-irish", Name: "Irish Hub", Banks: []string{"Zenith Bank", "abbey bank"}, Countries: []string{"IE"}},
+	}, searchServices...)...)
+	const hub = "Lakeside Bank via Fake Hub, Lakeside Credit Union via Fake Hub, Northern Bank via Fake Hub"
+	res := search(t, h, "")
+	if got := shown(res); got != "Lakeside Bank, River Bank, Newer Hub, abbey bank via Irish Hub, "+hub+", Zenith Bank via Irish Hub" {
+		t.Errorf("rows = %q", got)
+	}
+	if res.MoreBanks {
+		t.Error("every bank is listed")
+	}
+	irish := func(r *model.SearchBankListRequest) { r.Countries = []string{"IE"} }
+	if got := shown(search(t, h, "", irish)); got != "Lakeside Bank, River Bank, Newer Hub, abbey bank via Irish Hub, Zenith Bank via Irish Hub, "+hub {
+		t.Errorf("for IE: %q", got)
+	}
+}
+
+func TestSearchBankList_SaysWhenOnlyASearchFindsTheRest(t *testing.T) {
+	var banks []string
+	for i := range 600 {
+		banks = append(banks, fmt.Sprintf("Lake Bank %03d", i))
+	}
+	services := []model.EBridgeService{{ID: "hub", Name: "Hub", Banks: banks}}
+	for i := range 60 {
+		services = append(services, model.EBridgeService{ID: fmt.Sprintf("s%d", i), Name: fmt.Sprintf("Bank %d", i)})
+	}
+	t.Run("a long list", func(t *testing.T) {
+		h, _ := searchHarness(t, services...)
+		if res := search(t, h, ""); len(res.Items) != 60+500 || !res.MoreBanks {
+			t.Errorf("%d items, more = %v", len(res.Items), res.MoreBanks)
+		}
+	})
+	t.Run("a service that only searches", func(t *testing.T) {
+		h, _ := searchHarness(t, model.EBridgeService{ID: "finder", Name: "Finder", BankSearch: true})
+		if res := search(t, h, ""); shown(res) != "Finder" || !res.MoreBanks {
+			t.Errorf("%q, more = %v", shown(res), res.MoreBanks)
+		}
+	})
 }
 
 func TestSearchBankList_AtMostFifty(t *testing.T) {
@@ -117,6 +159,9 @@ func TestSearchBankList_ShowsTheUsersConnection(t *testing.T) {
 	h.f.ImportSource(fixture.ImportSource{ID: ebSource, UserID: userA, Provider: "ebridge:example:a-hub", Name: "Hub", LoginID: "l1"})
 	// A sign-in that never ended is no connection.
 	h.f.ImportSource(fixture.ImportSource{ID: bankSource, UserID: userA, Provider: "ebridge:example:b-lakeside", Name: "Lakeside"})
+	if got := shown(search(t, h, "")); !strings.HasPrefix(got, "Fake Hub, Lakeside Bank, River Bank, Lakeside Bank via Fake Hub") {
+		t.Errorf("without a query a connected intermediary has its own row too: %q", got)
+	}
 	items := search(t, h, "lakeside bank").Items
 	if items[0].ConnectedSourceId != "" || items[1].ConnectedSourceId != ebSource {
 		t.Fatalf("items = %+v", items)

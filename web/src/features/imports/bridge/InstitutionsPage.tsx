@@ -47,7 +47,7 @@ export function InstitutionsPage() {
   const services = useBridgeServices()
   const unavailableOffline = useUnavailableOffline(sourcesQuery)
 
-  const logos = new Map((services.data?.items ?? []).map((i) => [i.provider as string, i.logo]))
+  const logos = new Map((services.data?.items ?? []).filter((i) => i.via === '').map((i) => [i.provider as string, i.logo]))
   const connected = sources.flatMap((source) => {
     const descriptor = sourceDescriptor(source, bridges)
     return descriptor ? [{ source, page: descriptor.page, name: sourceDisplayName(t, source, descriptor) }] : []

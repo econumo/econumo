@@ -25545,6 +25545,10 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/model.BankSearchLink"
                     }
+                },
+                "moreBanks": {
+                    "description": "MoreBanks: without a query, some banks are only found by one.",
+                    "type": "boolean"
                 }
             }
         },
