@@ -2668,8 +2668,9 @@ code `004217`. The protocol is described in `docs/econumo-bridges.md`.
       page and in the Inbox, to tell it from a bridge that offers SimpleFIN too). What is connected
       already is only found by its name; with nothing left it reads "There is nothing more to
       connect right now." Then the banks an
-      intermediary lists, by name, each "via <name>"; the intermediary has no row of its own then, but
-      is found by its name. Over twenty rows the rest is behind "Show all N". "There are more banks.
+      intermediary lists, by name, each "via <name>"; the intermediary keeps a row of its own
+      only if users have an account there (such as SimpleFIN), and is found by its name otherwise. "Not
+      here?" with a link for each intermediary is at the end. Over sixty rows the rest is behind "Show all N". "There are more banks.
       Type the name of yours to find it." shows when only a search finds some of them.
 - [ ] Search 📱: typing a bank's name searches all bridges at once; results that need an
       intermediary read "via <name>"; from three letters on, banks the bridges look up

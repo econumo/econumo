@@ -144,8 +144,9 @@ func listBanks(targets []EBridgeTarget, connected map[string]string, countries [
 		far := !isNear(t.Service, countries)
 		more = more || (t.Service.BankSearch && !t.Service.NeedsNewer)
 		named := len(t.Service.Banks) > 0 && !t.Service.NeedsNewer
-		// Its banks stand for the service; a connected one is still needed for its logo.
-		if !named || connected[t.Provider()] != "" {
+		// Its banks stand for the service, unless its users have an account there and
+		// may look for it by name; a connected one is still needed for its logo.
+		if !named || t.Service.SignupURL != "" || connected[t.Provider()] != "" {
 			services = append(services, listed{BankMatch{t, t.Service.Name, "", t.Service.Logo}, "", far})
 		}
 		if named {

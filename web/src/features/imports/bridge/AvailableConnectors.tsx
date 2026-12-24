@@ -24,7 +24,7 @@ import { useBankSearch, useBridgeServices } from './useBankSearch'
 import { useBridgeSession } from './useBridgeSession'
 
 // the list before anything is typed; the rest is behind "Show all"
-const SHOWN = 20
+const SHOWN = 60
 
 /** What can be connected: one search over every bridge, and the list before anything is typed. */
 export function AvailableConnectors() {
@@ -55,7 +55,7 @@ export function AvailableConnectors() {
     .filter((d) => (query !== '' || !isConnected(d.provider)) && matchRank(d.name, query) !== null)
   const found = query === '' ? offered.filter((i) => i.via === '' && i.connectedSourceId === '') : search.local
   const banks = query === '' ? offered.filter((i) => i.via !== '') : search.remote
-  const links = query === '' ? [] : (services.data?.links ?? [])
+  const links = services.data?.links ?? []
   const nothing = query !== '' && !search.searching && !search.failed && byName.length + found.length + banks.length === 0
 
   const connect = (item: BankSearchItemDto) => {
@@ -136,7 +136,7 @@ export function AvailableConnectors() {
           }}
         />
       ) : null}
-      {links.length > 0 ? (
+      {links.length > 0 && !loading ? (
         <p className="flex flex-wrap gap-x-3 gap-y-1 px-1 pt-1 text-sm text-muted-foreground">
           {t('imports.institutions.not_here')}
           {links.map((link) => (

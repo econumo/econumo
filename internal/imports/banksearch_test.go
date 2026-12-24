@@ -91,7 +91,7 @@ func TestSearchBankList_TheUsersCountriesComeFirst(t *testing.T) {
 	in := func(c ...string) func(*model.SearchBankListRequest) {
 		return func(r *model.SearchBankListRequest) { r.Countries = c }
 	}
-	if got := shown(search(t, h, "", in("de"))); !strings.HasPrefix(got, "River Bank, Lakeside Bank, ") {
+	if got := shown(search(t, h, "", in("de"))); !strings.HasPrefix(got, "River Bank, Fake Hub, Lakeside Bank, ") {
 		t.Errorf("for DE: %q", got)
 	}
 	// A better match beats the country.
@@ -100,7 +100,8 @@ func TestSearchBankList_TheUsersCountriesComeFirst(t *testing.T) {
 	}
 }
 
-// Without a search the banks of an intermediary stand for it.
+// Without a search the banks of an intermediary stand for it, unless its users
+// have an account there and may look for it by name.
 func TestSearchBankList_WithoutAQuery(t *testing.T) {
 	h, _ := searchHarness(t, append([]model.EBridgeService{
 		{ID: "d-newer", Name: "Newer Hub", Banks: []string{"Hidden Bank"}, NeedsNewer: true},
@@ -108,14 +109,14 @@ func TestSearchBankList_WithoutAQuery(t *testing.T) {
 	}, searchServices...)...)
 	const hub = "Lakeside Bank via Fake Hub, Lakeside Credit Union via Fake Hub, Northern Bank via Fake Hub"
 	res := search(t, h, "")
-	if got := shown(res); got != "Lakeside Bank, River Bank, Newer Hub, abbey bank via Irish Hub, "+hub+", Zenith Bank via Irish Hub" {
+	if got := shown(res); got != "Fake Hub, Lakeside Bank, River Bank, Newer Hub, abbey bank via Irish Hub, "+hub+", Zenith Bank via Irish Hub" {
 		t.Errorf("rows = %q", got)
 	}
 	if res.MoreBanks {
 		t.Error("every bank is listed")
 	}
 	irish := func(r *model.SearchBankListRequest) { r.Countries = []string{"IE"} }
-	if got := shown(search(t, h, "", irish)); got != "Lakeside Bank, River Bank, Newer Hub, abbey bank via Irish Hub, Zenith Bank via Irish Hub, "+hub {
+	if got := shown(search(t, h, "", irish)); got != "Lakeside Bank, Fake Hub, River Bank, Newer Hub, abbey bank via Irish Hub, Zenith Bank via Irish Hub, "+hub {
 		t.Errorf("for IE: %q", got)
 	}
 }
@@ -159,12 +160,21 @@ func TestSearchBankList_ShowsTheUsersConnection(t *testing.T) {
 	h.f.ImportSource(fixture.ImportSource{ID: ebSource, UserID: userA, Provider: "ebridge:example:a-hub", Name: "Hub", LoginID: "l1"})
 	// A sign-in that never ended is no connection.
 	h.f.ImportSource(fixture.ImportSource{ID: bankSource, UserID: userA, Provider: "ebridge:example:b-lakeside", Name: "Lakeside"})
-	if got := shown(search(t, h, "")); !strings.HasPrefix(got, "Fake Hub, Lakeside Bank, River Bank, Lakeside Bank via Fake Hub") {
-		t.Errorf("without a query a connected intermediary has its own row too: %q", got)
-	}
 	items := search(t, h, "lakeside bank").Items
 	if items[0].ConnectedSourceId != "" || items[1].ConnectedSourceId != ebSource {
 		t.Fatalf("items = %+v", items)
+	}
+}
+
+// The page takes the logo of a connected service from its own row.
+func TestSearchBankList_AConnectedIntermediaryHasItsOwnRow(t *testing.T) {
+	h, _ := searchHarness(t, model.EBridgeService{ID: "hub", Name: "Hub", Banks: []string{"Lake Bank"}})
+	if got := shown(search(t, h, "")); got != "Lake Bank via Hub" {
+		t.Errorf("not connected: %q", got)
+	}
+	h.f.ImportSource(fixture.ImportSource{ID: ebSource, UserID: userA, Provider: "ebridge:example:hub", Name: "Hub", LoginID: "l1"})
+	if got := shown(search(t, h, "")); got != "Hub, Lake Bank via Hub" {
+		t.Errorf("connected: %q", got)
 	}
 }
 

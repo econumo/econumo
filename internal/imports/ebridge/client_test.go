@@ -112,7 +112,8 @@ func TestServices_DropsWhatItCannotUse(t *testing.T) {
 		{"id":"Bad_Id","name":"Bad"},{"id":"noname"},{"id":"typed","name":7},7,
 		{"id":"b","name":"B","needs":["telepathy"],"logo":"`+dataURL(t, "png", 3000, 3000)+`"},
 		{"id":"c","name":"`+strings.Repeat("я", 101)+`","needs":[]},
-		{"id":"d","name":"D","banks":`+string(banks)+`}]}`)
+		{"id":"d","name":"D","banks":`+string(banks)+`},
+		{"id":"e","name":"E","banks":["Lake Bank","Lake Union","LAKE bank "]}]}`)
 	if got.AnswerKey != "" || got.KeyInvalid {
 		t.Fatalf("a null key read as %q, invalid %v", got.AnswerKey, got.KeyInvalid)
 	}
@@ -120,7 +121,7 @@ func TestServices_DropsWhatItCannotUse(t *testing.T) {
 	for _, s := range got.Services {
 		ids = append(ids, s.ID)
 	}
-	if !reflect.DeepEqual(ids, []string{"a", "b", "c", "d"}) {
+	if !reflect.DeepEqual(ids, []string{"a", "b", "c", "d", "e"}) {
 		t.Fatalf("services %v", ids)
 	}
 	if want := (model.EBridgeService{ID: "a", Name: "First", MaxDays: 400}); !reflect.DeepEqual(got.Services[0], want) {
@@ -134,6 +135,9 @@ func TestServices_DropsWhatItCannotUse(t *testing.T) {
 	}
 	if n := len(got.Services[3].Banks); n != 20000 {
 		t.Errorf("d has %d banks", n)
+	}
+	if e := got.Services[4].Banks; !reflect.DeepEqual(e, []string{"Lake Bank", "Lake Union"}) {
+		t.Errorf("a bank named twice: %q", e)
 	}
 }
 

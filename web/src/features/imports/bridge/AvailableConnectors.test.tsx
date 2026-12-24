@@ -97,6 +97,11 @@ it('names the banks of an intermediary below the connectors, connected or not', 
   expect(screen.queryByText(MORE)).toBeNull()
 })
 
+it('says where to look for a bank that is not in the list', async () => {
+  renderPage({ services: [item()], links: [{ name: 'Gather', url: 'https://gather.example/banks' }] })
+  expect(await screen.findByRole('link', { name: 'See if Gather supports it' })).toHaveAttribute('href', 'https://gather.example/banks')
+})
+
 it('says that there are more banks only when a search finds them', async () => {
   const { user } = renderPage({ services: [item()], local: [item()], moreBanks: [true] })
   expect(await screen.findByText(MORE)).toBeInTheDocument()
@@ -140,16 +145,16 @@ it('shows no row while the saved lists are being read', async () => {
 })
 
 it('a long list is cut until asked for, and a search is not', async () => {
-  const many = Array.from({ length: 22 }, (_, n) => item({ provider: `ebridge:hub:b${n}`, name: `Lakeside ${n}` }))
+  const many = Array.from({ length: 70 }, (_, n) => item({ provider: `ebridge:hub:b${n}`, name: `Lakeside ${n}` }))
   const { user } = renderPage({ services: many, local: many })
-  const all = await screen.findByRole('button', { name: 'Show all 23' })
-  expect(screen.getAllByRole('listitem')).toHaveLength(20)
+  const all = await screen.findByRole('button', { name: 'Show all 71' })
+  expect(screen.getAllByRole('listitem')).toHaveLength(60)
   await user.type(field(), 'lake')
-  await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(22))
+  await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(70))
   expect(all).not.toBeInTheDocument()
   await user.clear(field())
-  await user.click(await screen.findByRole('button', { name: 'Show all 23' }))
-  expect(screen.getAllByRole('listitem')).toHaveLength(23)
+  await user.click(await screen.findByRole('button', { name: 'Show all 71' }))
+  expect(screen.getAllByRole('listitem')).toHaveLength(71)
 })
 
 it('tells the built-in SimpleFIN from a bridge that offers it too', async () => {

@@ -208,13 +208,16 @@ func readService(raw json.RawMessage) (model.EBridgeService, bool) {
 	return s, true
 }
 
+// names leaves out a name that differs from an earlier one only in case.
 func names(in []string, count, runes int) []string {
 	var out []string
+	seen := map[string]bool{}
 	for _, n := range in {
 		if len(out) == count {
 			break
 		}
-		if n = cut(plain(n, false), runes); n != "" {
+		if n = cut(plain(n, false), runes); n != "" && !seen[strings.ToLower(n)] {
+			seen[strings.ToLower(n)] = true
 			out = append(out, n)
 		}
 	}
