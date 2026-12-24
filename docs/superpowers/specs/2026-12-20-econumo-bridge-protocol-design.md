@@ -115,7 +115,8 @@ A service is one way to connect: a bank itself, or an intermediary that reaches 
 - **An intermediary** says which banks it reaches in one of two ways: `banks`, a list of names (up to 20,000), or
   `bank_search: true`, when Econumo should ask the bridge (see `GET /v1/banks`). Econumo then shows
   "Lakeside Credit Union, via SimpleFIN". `banks_url` is a page where the user can check for themselves, and
-  `signup_url` is where they get an account with the intermediary.
+  `signup_url` is where they get an account with the intermediary. It is set only if the user needs one: an
+  intermediary whose keys the admin put into the bridge's own settings leaves it out.
 - Optional: `aliases` (other names people type, in other alphabets too), `countries`, `logo` (PNG or JPEG data URL, up to 32 KiB), `max_days` (longest history), `needs`
   (features Econumo must have, see "Growing").
 
@@ -443,7 +444,7 @@ its data kept.
     ways, both are shown.
   - Choosing a "via" row first says what is needed: "Lakeside Credit Union connects through SimpleFIN.
     You need a SimpleFIN account with this bank added to it", with a link to `signup_url` and
-    Continue.
+    Continue. Without a `signup_url` the user needs no account there, so it connects at once.
   - If the user already connected that intermediary, it says so and opens that connection: the
     bank is added on the intermediary's site and appears at the next sync. No second connection is made.
   - Services and their `banks` are matched on Econumo's server with the app's usual fuzzy search and appear at
@@ -488,8 +489,9 @@ is the page a new author reads first, and proves the test at the top of this des
 
 **Fake bank**: uses every kind of question; for tests and the checker.
 
-**SimpleFIN bridge**: one question, the setup token; then today's client and network rules. It has
-`bank_search`: the bridge passes the query to SimpleFIN's public search page
+**SimpleFIN bridge**: one question, the setup token; then today's requests, only to SimpleFIN's own hosts. A sync over
+45 days is asked in pieces: SimpleFIN warns above that and cuts above 90. It has
+`bank_search`, off until the admin turns it on: the bridge passes the query to SimpleFIN's public search page
 (`https://beta-bridge.simplefin.org/search-institutions?query=...`), reads names and logos from the page and answers with
 them. Checked on 2026-12-22: `rbc` gives 11 banks in 0.3 seconds.
 

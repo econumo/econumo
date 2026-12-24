@@ -117,10 +117,10 @@ export function InstitutionsPage() {
     })
   }
   const choose = (item: BankSearchItemDto) => {
-    if (item.via) {
+    if (item.via && item.signupUrl) { // only then the user needs an account there
       setVia(item)
     } else if (item.connectedSourceId) {
-      void navigate(bankDescriptor(item.provider, item.name).page)
+      void navigate(bankDescriptor(item.provider, item.via || item.name).page)
     } else {
       connect(item)
     }
@@ -191,7 +191,7 @@ export function InstitutionsPage() {
         {via ? (
           <div className="flex flex-col gap-3">
             <p className="text-sm">{t(via.connectedSourceId ? 'imports.institutions.via_dialog.connected_text' : 'imports.institutions.via_dialog.text', { bank: via.name, name: via.via })}</p>
-            {via.signupUrl && !via.connectedSourceId ? (
+            {!via.connectedSourceId ? (
               <a href={via.signupUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 self-start text-sm text-econumo-link underline-offset-2 hover:underline">
                 {t('imports.institutions.via_dialog.signup', { name: via.via })}
                 <ExternalLink className="size-3.5" />

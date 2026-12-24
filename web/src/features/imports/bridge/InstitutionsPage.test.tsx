@@ -138,6 +138,23 @@ it('an intermediary already connected opens its page instead of a second connect
   await waitFor(() => expect(router.state.location.pathname).toBe('/settings/institutions/hub/gather'))
 })
 
+it('an intermediary without a signup link connects at once, because the user needs no account there', async () => {
+  server.use(http.post('*/api/v1/import/start-bridge-connection', () => HttpResponse.json({ success: true, message: '', data: { sourceId: 's5', connectionId: 's5.0', answerKey: 'key' } })))
+  vi.mocked(runSession).mockReturnValue(new Promise(() => {}))
+  const { user } = renderPage({ local: [item({ ...union, signupUrl: '' })] })
+  await user.type(field(), 'union')
+  await user.click(await screen.findByRole('button', { name: /Lakeside Credit Union/ }))
+  await waitFor(() => expect(runSession).toHaveBeenCalled())
+  expect(screen.queryByText(/You need a Gather account/)).toBeNull()
+})
+
+it('an intermediary without a signup link that is connected already opens its page', async () => {
+  const { user, router } = renderPage({ local: [item({ ...union, signupUrl: '', connectedSourceId: 's9' })] })
+  await user.type(field(), 'union')
+  await user.click(await screen.findByRole('button', { name: /Lakeside Credit Union/ }))
+  await waitFor(() => expect(router.state.location.pathname).toBe('/settings/institutions/hub/gather'))
+})
+
 it('a service that needs a newer Econumo cannot be chosen', async () => {
   renderPage({ services: [item({ needsNewerVersion: true })] })
   expect(await screen.findByRole('button', { name: /Lakeside Bank/ })).toBeDisabled()

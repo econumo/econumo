@@ -2684,7 +2684,8 @@ code `004217`. The protocol is described in `docs/econumo-bridges.md`.
       code.
 - [ ] Through an intermediary 📱: choosing a "via" bank explains the account it needs, with a
       link to get one; Continue connects the intermediary. With the intermediary connected
-      already it says to add the bank there and offers to open it.
+      already it says to add the bank there and offers to open it. An intermediary without
+      a signup link starts connecting at once, or opens its page if it is connected.
 - [ ] Cancel: closing the dialog ends the sign-in; starting again asks from the beginning. If the
       accounts were already on their way, the institution appears under "Connected institutions"
       without a message or a jump to its page.

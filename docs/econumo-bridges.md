@@ -266,7 +266,9 @@ types the bank's name finds it "via" your service:
 
 `banks` is a list of up to 20,000 names. If you cannot list them, leave it out, set `"bank_search":
 true` and answer `GET /v1/banks`. `banks_url` is a page where the user can look for themselves, and
-`signup_url` is where they get an account. Both must be https.
+`signup_url` is where they get an account of their own with you. Both must be https. Set `signup_url`
+only if the user needs such an account: Econumo then says so before it connects. Without it, it
+connects at once.
 
 ### `GET /v1/banks`
 
@@ -309,7 +311,7 @@ each one belongs to. Every sync after that is a request with dates and a new `se
 | Field | |
 |---|---|
 | `service` | One of your service ids |
-| `connection_id` | Stands for one user at one service. It is the same on all devices of the user, who may be signed in differently on each and may sync two at once |
+| `connection_id` | Stands for one user at one service. It is the same on all devices of the user, who may be signed in differently on each and may sync two at once. The part before the dot never changes for this connection; the number after it rises with "Sign out all devices" |
 | `connection` | What you returned last time, or `null` the first time |
 | `session` | The same in every request of one connect or one sync. See [Sessions](#sessions) |
 | `balances_only` | `true`: return the accounts without transactions. Econumo does this to connect. There are no dates then |
