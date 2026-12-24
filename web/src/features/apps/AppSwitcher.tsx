@@ -1,10 +1,11 @@
 import { useState, type JSX } from 'react'
 import { createPortal } from 'react-dom'
-import { ChevronDown, House } from 'lucide-react'
+import { ChevronDown } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import type { AppDto } from '@/api/dto/apps'
 import { RouterPage } from '@/app/router-pages'
+import coins from '@/assets/econumo-coins.svg?inline'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { AppLogo } from './AppLogo'
@@ -54,7 +55,7 @@ function Places({ appId, atStart }: { appId: string; atStart: boolean }): JSX.El
   return (
     <>
       <DropdownMenuItem className={ITEM} onSelect={go('home', launcherList)}>
-        <House className="size-6 p-0.5" />
+        <img src={coins} alt="" className="size-6 shrink-0 object-contain" />
         {t('apps.switcher.home')}
       </DropdownMenuItem>
       {apps.map((a) => (

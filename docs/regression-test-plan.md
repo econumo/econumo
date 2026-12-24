@@ -6331,7 +6331,7 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
 - [ ] 📱 The app page's header shows the app's logo, its name and a gear on
       the right. On a phone or tablet the name has a small down arrow and opens a
       menu; there is no Back arrow in this header. On a desktop the name is plain text.
-- [ ] 📱 Phone, the menu on the app's name: Econumo home, then the installed apps in
+- [ ] 📱 Phone, the menu on the app's name: Econumo home (with the three gold rings), then the installed apps in
       the order of the home list, the open one highlighted. Econumo home goes to the
       home list (to the menu while Getting started is not finished) in one step from
       any page of the app. Another app opens that app. The open app: from an inner
