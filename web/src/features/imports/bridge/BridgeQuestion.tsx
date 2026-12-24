@@ -182,7 +182,7 @@ function Field({ field, login, value, disabled, onChange }: { field: BridgeField
     <div className="flex flex-col gap-1">
       <CardField label={field.label} htmlFor={id}>
         {field.type === 'password' ? (
-          <PasswordInput {...props} name="password" autoComplete="current-password" />
+          <PasswordInput {...props} className={` pr-8`} name="password" autoComplete="current-password" />
         ) : field.type === 'code' ? (
           <Input {...props} autoComplete="one-time-code" />
         ) : field.type === 'date' ? (
