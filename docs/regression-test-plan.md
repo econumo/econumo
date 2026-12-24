@@ -2668,8 +2668,8 @@ code `004217`. The protocol is described in `docs/econumo-bridges.md`.
       "Nothing found for this name." and, when a bridge names a site, offers
       "See if <name> supports it" (opens in a new tab).
 - [ ] Password and code 📱: the first question asks for name and password, the second for the
-      code. A wrong code reads "This was not accepted. Check it and try again." and the field
-      is asked again; "Send the code again" gets a new code and the question stays.
+      code. A wrong code reads "This was not accepted. Check it and try again." and what
+      was typed is still there to correct, the password too (hidden, the eye shows it); "Send the code again" gets a new code and the question stays.
       "Econumo passes this on to connect you and never saves it." is under the fields. After
       the last answer the page of the connection opens with its accounts to map.
 - [ ] Approval 📱: "Waiting for an answer. This goes on by itself." shows and the dialog goes on

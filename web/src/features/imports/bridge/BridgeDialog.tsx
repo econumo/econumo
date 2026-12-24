@@ -1,9 +1,12 @@
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ResponsiveDialog, dialogActionsClass } from '@/components/ResponsiveDialog'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { useOnline } from '@/hooks/useOnline'
 import { BridgeQuestion } from './BridgeQuestion'
+import type { BridgeQuestionDto } from '@/api/dto/imports'
+import type { BridgeAnswers } from './runSession'
 import type { BridgeView } from './useBridgeSession'
 
 /** Everything a sign-in shows, in one dialog. Only its own buttons close it: a click beside it
@@ -16,12 +19,33 @@ export function BridgeDialog({ view, onClose }: { view: BridgeView | null; onClo
   )
 }
 
+type Answered = { fields: BridgeQuestionDto['fields']; answers: BridgeAnswers }
+
+/** What to correct after a refused answer. A new picture needs a new text. */
+function typedBefore(question: BridgeQuestionDto, last: Answered | null): BridgeAnswers {
+  if (!last || question.error !== 'wrong_answer' || question.image) {
+    return {}
+  }
+  const same = question.fields.filter((f) => last.answers[f.id] !== undefined && last.fields.some((l) => l.id === f.id && l.type === f.type && l.label === f.label))
+  return Object.fromEntries(same.map((f) => [f.id, last.answers[f.id]]))
+}
+
 function Body({ view, onClose }: { view: BridgeView; onClose: () => void }) {
   const { t } = useTranslation()
   const online = useOnline()
+  // only the last answer, and only while the dialog is open
+  const [last, setLast] = useState<Answered | null>(null)
   switch (view.kind) {
     case 'ask':
-      return <BridgeQuestion key={view.question.id} question={view.question} onAnswer={view.answer} onCancel={onClose} />
+      return (
+        <BridgeQuestion
+          key={view.question.id} question={view.question} initial={typedBefore(view.question, last)} onCancel={onClose}
+          onAnswer={(answers) => {
+            setLast({ fields: view.question.fields, answers })
+            view.answer(answers)
+          }}
+        />
+      )
     case 'wait':
       return <BridgeQuestion key={view.question.id} question={view.question} onAnswer={() => {}} onCancel={onClose} />
     case 'working':

@@ -13,15 +13,17 @@ import { isWaiting, type BridgeAnswers } from './runSession'
 
 interface Props {
   question: BridgeQuestionDto
+  /** values to start with: a refused answer to correct */
+  initial?: BridgeAnswers
   onAnswer: (answers: BridgeAnswers) => void
   onCancel: () => void
 }
 
 /** One question of a bridge. Render it with the question's id as key: what was typed for one
- *  question must never show up in the next. The answers live in this form only. */
-export function BridgeQuestion({ question, onAnswer, onCancel }: Props) {
+ *  question must never show up in the next, except what `initial` repeats. */
+export function BridgeQuestion({ question, initial = {}, onAnswer, onCancel }: Props) {
   const { t } = useTranslation()
-  const [values, setValues] = useState<BridgeAnswers>({})
+  const [values, setValues] = useState<BridgeAnswers>(initial)
   const [sent, setSent] = useState(false)
   const answered = useRef(false)
   const { fields, link } = question

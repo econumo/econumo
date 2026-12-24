@@ -138,7 +138,7 @@ async function sms(page) {
   await dialog(page).getByLabel('Password', { exact: true }).fill('wrong')
   await next(page)
   await dialog(page).getByText('This was not accepted.').waitFor()
-  equal(await dialog(page).getByLabel('Password', { exact: true }).inputValue(), '', 'the password field of the next question')
+  equal(await dialog(page).getByLabel('Password', { exact: true }).inputValue(), 'wrong', 'a refused password is there to correct')
   await password(page)
   await dialog(page).getByLabel('Code').waitFor()
   await dialog(page).getByRole('button', { name: 'Send the code again' }).click()
