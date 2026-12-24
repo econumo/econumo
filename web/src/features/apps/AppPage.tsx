@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type JSX } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type JSX } from 'react'
 import type { AppPermission } from '@/api/dto/apps'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { RouterPage } from '@/app/router-pages'
@@ -66,6 +66,11 @@ function AppPageView({ appId }: { appId: string }): JSX.Element {
   // An app may give its start page another path (a `route` with `replace`): the entry's state keeps
   // that it is still the start page.
   const startEntry = p === null || p === pinnedPage || (location.state as { appStart?: true } | null)?.appStart === true
+  // The app may report several routes before this page renders them.
+  const onStart = useRef(startEntry)
+  useLayoutEffect(() => {
+    onStart.current = startEntry
+  }, [startEntry, location])
 
   // Routes the app reports under the open popup stay out of the address until
   // the popup is gone, however it closed (X, Escape, Cancel, Save, Back): written into
@@ -93,7 +98,8 @@ function AppPageView({ appId }: { appId: string }): JSX.Element {
       pendingRoute.current = { path, replace: (prior?.replace ?? true) && replace }
       return
     }
-    setSearchParams((prev) => withSettings(appSearchParams(path), prev), routeEntry(replace, startEntry))
+    setSearchParams((prev) => withSettings(appSearchParams(path), prev), routeEntry(replace, onStart.current))
+    onStart.current = replace && onStart.current
   }
 
   // Set by the frame host while it can take the app away for a reset; read at

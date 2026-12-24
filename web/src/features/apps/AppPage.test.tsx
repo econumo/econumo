@@ -848,6 +848,18 @@ describe('the menu on the app name on phones', () => {
     expect(router.state.location.search).toBe('')
   })
 
+  test('two routes reported before a render do not make the inner page a start page', async () => {
+    const { router } = renderPage()
+    const { iframe } = await readyFrame()
+    act(() => {
+      fromFrame({ type: 'route', path: '/c/1' }, iframe)
+      fromFrame({ type: 'route', path: '/c/2', replace: true }, iframe)
+    })
+    expect(router.state.location.search).toBe('?p=%2Fc%2F2')
+    await choose(app.name)
+    expect(router.state.historyAction).toBe('PUSH')
+  })
+
   test('a press over the app closes the menu, taken by a layer above the frame', async () => {
     renderPage()
     await readyFrame()
