@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/datetime"
 	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/reqctx"
 	"github.com/econumo/econumo/internal/shared/vo"
@@ -16,6 +17,12 @@ import (
 
 // maxOpenBridgeCalls: one request may wait half a minute for a bank.
 const maxOpenBridgeCalls = 3
+
+const (
+	// bridgeCallTimeout is above the client's own.
+	bridgeCallTimeout = 40 * time.Second
+	busyRetryAfter    = 5
+)
 
 // errConnectionEnded: the user signed out all devices or disconnected while a
 // request was on its way. Nothing of its answer is used.
@@ -60,6 +67,9 @@ func (s *Service) StartBridgeConnection(ctx context.Context, userID vo.Id, req m
 	bridgeID, _, ok := model.EBridgeProviderIDs(req.Provider)
 	if !ok || s.ebridges == nil {
 		return nil, unsupportedProvider()
+	}
+	if err := s.requireConnectionKey(ctx, userID); err != nil {
+		return nil, err
 	}
 	s.ebridges.Refresh(ctx, bridgeID)
 	t, ok := s.ebridges.Get(ctx, req.Provider)
@@ -116,9 +126,118 @@ func (s *Service) currentConnection(ctx context.Context, userID vo.Id, sourceID,
 	return src, t, nil
 }
 
+// requireConnectionKey refuses to ask a bank for a connection that could not
+// be stored.
+func (s *Service) requireConnectionKey(ctx context.Context, userID vo.Id) error {
+	k, err := s.repo.GetCredentialKey(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if k == nil || k.PublicKey == "" {
+		return credentialKeyRequired()
+	}
+	return nil
+}
+
+func credentialKeyRequired() error {
+	return &errs.ValidationError{Msg: "Choose a passphrase first", MsgCode: errs.CodeImportCredentialKeyRequired}
+}
+
+// GetBridgeConnection returns the stored connection to its owner's device,
+// which needs the passphrase to open it.
+func (s *Service) GetBridgeConnection(ctx context.Context, userID vo.Id, sourceID string) (*model.GetBridgeConnectionResult, error) {
+	src, err := s.ownedSource(ctx, userID, sourceID)
+	if err != nil {
+		return nil, err
+	}
+	if !isEBridgeSource(src) {
+		return nil, unsupportedProvider()
+	}
+	out := &model.GetBridgeConnectionResult{ConnectionId: src.EBridgeConnectionID()}
+	c, err := s.storedConnection(ctx, src)
+	if err != nil {
+		return nil, err
+	}
+	if c != nil {
+		out.Revision, out.Ciphertext = c.Revision, c.Ciphertext
+	}
+	runs, err := s.repo.ListRunsByUser(ctx, userID, &src.ID, 1)
+	if err != nil {
+		return nil, err
+	}
+	if len(runs) > 0 {
+		out.LastRunAt = runs[0].StartedAt.UTC().Format(datetime.Layout)
+	}
+	return out, nil
+}
+
+func (s *Service) storedConnection(ctx context.Context, src *model.ImportSource) (*model.EBridgeConnection, error) {
+	c, err := s.repo.GetBridgeConnection(ctx, src.ID)
+	if err != nil || c == nil || c.ConnectionID != src.EBridgeConnectionID() {
+		return nil, err
+	}
+	return c, nil
+}
+
+// connectionOutdated is whether a session starts from something else than what
+// is stored: another device was faster, or the browser would sign in from
+// nothing beside a connection that still counts at the bank.
+func (s *Service) connectionOutdated(ctx context.Context, src *model.ImportSource, req model.CallBridgeRequest) (bool, error) {
+	c, err := s.storedConnection(ctx, src)
+	if err != nil {
+		return false, err
+	}
+	if c == nil {
+		return req.Connection != nil || req.Revision != 0, nil
+	}
+	return req.Connection == nil || req.Revision != c.Revision, nil
+}
+
+// refusedCall answers in place of the bridge: nothing was asked, and no run
+// says that something failed.
+func refusedCall(code string, retryAfter int) *model.CallBridgeResult {
+	return &model.CallBridgeResult{Kind: model.CallBridgeKindError, Error: code, RetryAfter: retryAfter, NoAnswer: true, Accounts: []model.ExternalAccountResult{}}
+}
+
+// keepBridgeAnswer ends or stores the connection as the answer says, before
+// the browser hears of it: the bank may have made the old one useless.
+func (s *Service) keepBridgeAnswer(ctx context.Context, src *model.ImportSource, a EBridgeAnswer) (revision int64, err error) {
+	if a.Error != model.EBridgeErrorSignInAgain && a.Connection == "" {
+		return 0, s.connectionCurrent(ctx, src)
+	}
+	err = s.tx.WithTx(ctx, func(ctx context.Context) error {
+		// The user's lock keeps the key from changing until the row is there.
+		if s.userLock != nil {
+			if err := s.userLock.LockRow(ctx, src.UserID); err != nil {
+				return err
+			}
+		}
+		if _, err := s.lockEBridgeConnection(ctx, src); err != nil {
+			return err
+		}
+		if a.Error == model.EBridgeErrorSignInAgain {
+			return s.endConnection(ctx, src.UserID, src.ID)
+		}
+		k, err := s.repo.GetCredentialKey(ctx, src.UserID)
+		if err != nil {
+			return err
+		}
+		if k == nil || k.PublicKey == "" {
+			return credentialKeyRequired()
+		}
+		sealed, err := sealConnection(k.PublicKey, src.EBridgeConnectionID(), a.Connection)
+		if err != nil {
+			return err
+		}
+		revision, err = s.repo.PutBridgeConnection(ctx, src.ID, src.EBridgeConnectionID(), sealed, s.clk.Now().UTC())
+		return err
+	})
+	return revision, err
+}
+
 // CallBridge passes one step of a sign-in or a sync to the bridge. A question
 // or an error goes back to the browser; accounts are imported when dates were
-// asked for. Nothing about the step itself is kept.
+// asked for. Of the step itself only a returned connection is kept.
 func (s *Service) CallBridge(ctx context.Context, userID vo.Id, req model.CallBridgeRequest) (*model.CallBridgeResult, error) {
 	src, target, err := s.currentConnection(ctx, userID, req.SourceId, req.ConnectionId)
 	if err != nil {
@@ -140,6 +259,39 @@ func (s *Service) CallBridge(ctx context.Context, userID vo.Id, req model.CallBr
 			return nil, err
 		}
 	}
+	if err := s.requireConnectionKey(ctx, userID); err != nil {
+		return nil, err
+	}
+	release, ok := s.openCalls.take(userID)
+	if !ok {
+		return nil, errs.NewTooManyRequests("Too many attempts. Try again later.")
+	}
+	defer release()
+	turn, state, err := s.leases.take(ctx, src.ID, req.Session, req.Ask == "", req.Interactive, s.clk.Now())
+	if err != nil {
+		return nil, err
+	}
+	switch state {
+	case leaseBusy:
+		return refusedCall(model.CallBridgeErrorBusy, busyRetryAfter), nil
+	case leaseLost:
+		return refusedCall(model.EBridgeErrorTryLater, 0), nil
+	}
+	yields, free := false, state == leaseNew
+	defer func() { turn.done(s.clk.Now(), yields, free) }()
+	// The turn may have come after another request ended the connection.
+	if err := s.connectionCurrent(ctx, src); err != nil {
+		return nil, s.endedOr(err)
+	}
+	if state == leaseNew {
+		outdated, err := s.connectionOutdated(ctx, src, req)
+		if err != nil {
+			return nil, err
+		}
+		if outdated {
+			return refusedCall(model.CallBridgeErrorOutdated, 0), nil
+		}
+	}
 	answered := req.Answers != nil || req.AnswersSealed != ""
 	switch {
 	case answered:
@@ -150,14 +302,9 @@ func (s *Service) CallBridge(ctx context.Context, userID vo.Id, req model.CallBr
 	if err != nil {
 		return nil, err
 	}
-	release, ok := s.openCalls.take(userID)
-	if !ok {
-		return nil, errs.NewTooManyRequests("Too many attempts. Try again later.")
-	}
-	defer release()
 
-	// From here a browser that goes away still stops the bridge, but not the
-	// import of what the bridge already answered.
+	// From here a browser that goes away stops nothing: the bridge may be
+	// replacing the bank's token, and its answer has the only copy.
 	fin := context.WithoutCancel(ctx)
 	var seq int64
 	if !req.BalancesOnly {
@@ -166,31 +313,37 @@ func (s *Service) CallBridge(ctx context.Context, userID vo.Id, req model.CallBr
 		}
 	}
 	sentAt := s.clk.Now().UTC().Truncate(time.Second)
-	answer, err := s.askBridge(ctx, target, call)
-	if err != nil {
-		return nil, err
-	}
+	turn.asked()
+	answer := s.askBridge(fin, target, call)
 	if answer.Problem != "" {
 		reqctx.AddLogAttr(ctx, "bridge_problem", answer.Problem)
 	}
-	if err := s.connectionCurrent(fin, src); err != nil {
+	free = answer.Ask == nil && !answer.NoAnswer
+	revision, err := s.keepBridgeAnswer(fin, src, answer)
+	if err != nil {
+		free = true
 		return nil, s.endedOr(err)
+	}
+	if answer.Error == model.EBridgeErrorSignInAgain {
+		answer.Connection = ""
 	}
 	if answered && answer.Ask != nil {
 		// Answers that did not open get the same question again because the
 		// key changed; the browser needs the new one before the user types.
-		s.ebridges.Refresh(ctx, target.Bridge.ID)
+		s.ebridges.Refresh(fin, target.Bridge.ID)
 	}
-	if now, ok := s.ebridges.Find(ctx, src.Provider); ok {
+	if now, ok := s.ebridges.Find(fin, src.Provider); ok {
 		target.AnswerKey = now.AnswerKey
 	}
-	out := &model.CallBridgeResult{Connection: answer.Connection, AnswerKey: target.AnswerKey, Accounts: []model.ExternalAccountResult{}}
+	out := &model.CallBridgeResult{Connection: answer.Connection, Revision: revision, AnswerKey: target.AnswerKey, Accounts: []model.ExternalAccountResult{}}
 	if q := answer.Ask; q != nil {
-		if req.Interactive || (len(q.Fields) == 0 && !q.OK && q.Link == nil) {
+		forUser := len(q.Fields) > 0 || q.OK || q.Link != nil
+		if req.Interactive || !forUser {
+			yields = forUser
 			out.Kind, out.Ask = model.CallBridgeKindAsk, q
 			return out, nil
 		}
-		answer = EBridgeAnswer{Error: model.EBridgeErrorNeedsUser}
+		answer, free = EBridgeAnswer{Error: model.EBridgeErrorNeedsUser}, true
 	}
 	if answer.Accounts == nil {
 		out.Kind, out.Error, out.RetryAfter, out.NoAnswer = model.CallBridgeKindError, answer.Error, answer.RetryAfter, answer.NoAnswer
@@ -207,8 +360,8 @@ func (s *Service) CallBridge(ctx context.Context, userID vo.Id, req model.CallBr
 	}
 
 	out.Kind = model.CallBridgeKindAccounts
-	if req.BalancesOnly || src.LoginID != req.LoginId {
-		if err := s.recordBridgeLogin(fin, src, req.LoginId, target.Service.Name, req.BalancesOnly); err != nil {
+	if req.BalancesOnly || src.LoginID != req.ConnectionId {
+		if err := s.recordBridgeLogin(fin, src, target.Service.Name); err != nil {
 			return nil, s.endedOr(err)
 		}
 	}
@@ -226,7 +379,7 @@ func (s *Service) CallBridge(ctx context.Context, userID vo.Id, req model.CallBr
 	}
 	reqctx.AddLogAttr(ctx, "run_id", run.ID.String())
 	ps := newPendingSync(answer.Accounts, seq, readAt, !call.End.Before(readAt))
-	ps.loginID = req.LoginId
+	ps.connectionID = req.ConnectionId
 	res, err := s.importFetched(fin, src, run, rules, answer.Accounts, ps)
 	if err != nil {
 		return nil, s.endedOr(err)
@@ -235,22 +388,20 @@ func (s *Service) CallBridge(ctx context.Context, userID vo.Id, req model.CallBr
 	return out, nil
 }
 
-// askBridge fails only when the browser went away; every other trouble is a
-// try_later answer.
-func (s *Service) askBridge(ctx context.Context, t EBridgeTarget, r EBridgeRequest) (EBridgeAnswer, error) {
+// askBridge has no error: every trouble is a try_later answer.
+func (s *Service) askBridge(ctx context.Context, t EBridgeTarget, r EBridgeRequest) EBridgeAnswer {
 	if !t.Ready {
-		return EBridgeAnswer{Error: model.EBridgeErrorTryLater, NoAnswer: true, Problem: "the bridge's services could not be read"}, nil
+		return EBridgeAnswer{Error: model.EBridgeErrorTryLater, NoAnswer: true, Problem: "the bridge's services could not be read"}
 	}
+	ctx, cancel := context.WithTimeout(ctx, bridgeCallTimeout)
+	defer cancel()
 	a, err := s.ebridges.Call(ctx, t, r)
 	if err == nil {
-		return a, nil
-	}
-	if ctx.Err() != nil {
-		return EBridgeAnswer{}, ctx.Err()
+		return a
 	}
 	// The operator's problem: the secret is wrong. The error never holds it.
 	slog.ErrorContext(ctx, "import bridge call failed", "bridge", t.Bridge.ID, "error", err)
-	return EBridgeAnswer{Error: model.EBridgeErrorTryLater, NoAnswer: true}, nil
+	return EBridgeAnswer{Error: model.EBridgeErrorTryLater, NoAnswer: true}
 }
 
 // bridgePeriod is syncRange with the exclusive end a bridge gets, cut to the
@@ -312,30 +463,14 @@ func (s *Service) endedOr(err error) error {
 	return err
 }
 
-// recordBridgeLogin makes the sign-in that brought these accounts the source's
-// current one. Holds read through another one may belong to another bank login.
-// A sync does it too, as every device has a sign-in of its own, unless somebody
-// signed in while it ran: that sign-in is newer.
-func (s *Service) recordBridgeLogin(ctx context.Context, src *model.ImportSource, loginID, name string, signIn bool) error {
-	return s.tx.WithTx(ctx, func(ctx context.Context) error {
-		now, err := s.lockEBridgeConnection(ctx, src)
-		if err != nil {
-			return err
-		}
-		if !signIn && now.LoginID != src.LoginID {
-			return nil
-		}
-		if now.LoginID != loginID {
-			if err := s.repo.ClearPendingBySource(ctx, src.ID); err != nil {
-				return err
-			}
-		}
-		current, err := s.repo.SetSourceLogin(ctx, src.ID, src.ConnectionNumber, loginID, name, s.clk.Now().UTC())
-		if err == nil && !current {
-			err = errConnectionEnded
-		}
-		return err
-	})
+// recordBridgeLogin notes that accounts came through this connection, which
+// makes the source a connected one.
+func (s *Service) recordBridgeLogin(ctx context.Context, src *model.ImportSource, name string) error {
+	current, err := s.repo.SetSourceLogin(ctx, src.ID, src.ConnectionNumber, src.EBridgeConnectionID(), name, s.clk.Now().UTC())
+	if err == nil && !current {
+		err = errConnectionEnded
+	}
+	return err
 }
 
 func (s *Service) startBridgeRun(ctx context.Context, src *model.ImportSource, req model.CallBridgeRequest) (*model.ImportRun, error) {
@@ -389,7 +524,7 @@ func (s *Service) CancelBridgeSession(ctx context.Context, userID vo.Id, req mod
 	return &model.CancelBridgeSessionResult{}, nil
 }
 
-// SignOutBridge ends every copy of the connection, on this device too. The
+// SignOutBridge deletes the connection and refuses every copy of it. The
 // accounts' mappings and the history stay.
 func (s *Service) SignOutBridge(ctx context.Context, userID vo.Id, req model.SignOutBridgeRequest) (*model.SignOutBridgeResult, error) {
 	var out *model.SignOutBridgeResult

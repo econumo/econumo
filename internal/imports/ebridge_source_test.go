@@ -99,7 +99,19 @@ func ebridgeHarness(t *testing.T, loginID string) (*harness, *fakeEBridges) {
 	h, f := setup(t), newFakeEBridges()
 	h.f.ImportSource(fixture.ImportSource{ID: ebSource, UserID: userA, Provider: cityBank, Name: "Old Name", LoginID: loginID})
 	h.svc.SetEBridges(f, simplefin.Parser{}, ebCallback)
+	h.withKeyPair(t)
 	return h, f
+}
+
+// withKeyPair gives the user the key the server encrypts connections to.
+func (h *harness) withKeyPair(t *testing.T) {
+	t.Helper()
+	pub, priv := userKey(t)
+	k := &model.ImportCredentialKey{UserID: vo.MustParseId(userA), WrappedDataKey: "v1:iv:ct", KDF: "{}", Revision: 1,
+		PublicKey: pub, PrivateKeyCiphertext: priv, CreatedAt: now, UpdatedAt: now}
+	if err := h.repo.UpsertCredentialKey(context.Background(), k); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func ebSourceItem(t *testing.T, h *harness) *model.ImportSourceResult {

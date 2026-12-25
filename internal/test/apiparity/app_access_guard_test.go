@@ -198,7 +198,7 @@ func TestGuard_AppDenyCategories(t *testing.T) {
 	for _, a := range []string{
 		"create-source", "delete-source", "link-account", "ignore-account", "unlink-account", "claim-setup-token",
 		"get-credential-key", "set-credential-key", "list-external-accounts", "sync-source",
-		"start-bridge-connection", "call-bridge", "cancel-bridge-session", "sign-out-bridge", "search-bank-list",
+		"start-bridge-connection", "get-bridge-connection", "call-bridge", "cancel-bridge-session", "sign-out-bridge", "search-bank-list",
 	} {
 		deniedPaths["/api/v1/import/"+a] = true
 	}

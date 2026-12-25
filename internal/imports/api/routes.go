@@ -55,6 +55,7 @@ func RegisterAPI(h *Handlers, authn middleware.TokenAuthenticator, providers Pro
 		// Bridges are added while the server runs, so their routes are always
 		// there and answer "not supported" when there is none.
 		mux.Handle("POST /api/v1/import/start-bridge-connection", auth(h.StartBridgeConnection))
+		mux.Handle("GET /api/v1/import/get-bridge-connection", auth(h.GetBridgeConnection))
 		mux.Handle("POST /api/v1/import/call-bridge", auth(h.CallBridge))
 		mux.Handle("POST /api/v1/import/cancel-bridge-session", auth(h.CancelBridgeSession))
 		mux.Handle("POST /api/v1/import/sign-out-bridge", auth(h.SignOutBridge))

@@ -22,7 +22,7 @@ import (
 const ebSession = "Jx0vYQ1m5sT8uW2zB4cD6e"
 
 func callReq(over ...func(*model.CallBridgeRequest)) model.CallBridgeRequest {
-	r := model.CallBridgeRequest{SourceId: ebSource, ConnectionId: ebSource + ".0", LoginId: "l1", Session: ebSession,
+	r := model.CallBridgeRequest{SourceId: ebSource, ConnectionId: ebSource + ".0", Session: ebSession,
 		StartDate: "2026-08-01", EndDate: "2026-08-20", Interactive: true}
 	for _, f := range over {
 		f(&r)
@@ -84,6 +84,10 @@ func TestStartBridgeConnection(t *testing.T) {
 	f.set(cityBank, func(e *imports.EBridgeTarget) { e.AnswerKey = "key" })
 	h.svc.SetEBridges(f, simplefin.Parser{}, ebCallback)
 	ctx, user := context.Background(), vo.MustParseId(userA)
+	if _, err := h.svc.StartBridgeConnection(ctx, user, model.StartBridgeConnectionRequest{Provider: cityBank}); codeOf(err) != errs.CodeImportCredentialKeyRequired {
+		t.Fatalf("without a passphrase: %v", err)
+	}
+	h.withKeyPair(t)
 	start := func(p string) (*model.StartBridgeConnectionResult, error) {
 		return h.svc.StartBridgeConnection(ctx, user, model.StartBridgeConnectionRequest{Provider: p})
 	}
@@ -164,6 +168,7 @@ func TestCallBridge_WhatTheBridgeIsSent(t *testing.T) {
 	}
 	ctx := reqctx.WithLanguage(reqctx.WithLocation(context.Background(), kyiv), "uk")
 	connection := "v1.secret"
+	store(t, h, connection)
 	send := func(over ...func(*model.CallBridgeRequest)) imports.EBridgeRequest {
 		t.Helper()
 		if _, err := h.svc.CallBridge(ctx, vo.MustParseId(userA), callReq(over...)); err != nil {
@@ -172,7 +177,7 @@ func TestCallBridge_WhatTheBridgeIsSent(t *testing.T) {
 		return f.calls[len(f.calls)-1]
 	}
 	got := send(func(r *model.CallBridgeRequest) {
-		r.Connection, r.Ask, r.Answers = &connection, "q0", map[string]string{"code": "004217"}
+		r.Connection, r.Revision, r.Ask, r.Answers = &connection, 1, "q0", map[string]string{"code": "004217"}
 	})
 	want := imports.EBridgeRequest{
 		ConnectionID: ebSource + ".0", Connection: &connection, Session: ebSession, Interactive: true,
@@ -211,7 +216,7 @@ func TestCallBridge_AccountsArriveFromASignIn(t *testing.T) {
 		res.Accounts[0].AccountId != acct1 || res.Ask != nil || res.Error != "" {
 		t.Fatalf("answer = %+v", res)
 	}
-	if s := ebRow(t, h); s.LoginID != "l1" || s.Name != "City Bank" {
+	if s := ebRow(t, h); s.LoginID != ebSource+".0" || s.Name != "City Bank" {
 		t.Fatalf("source = %+v", s)
 	}
 	if len(h.txns.created) != 0 || len(ebRuns(t, h)) != 0 {
@@ -220,11 +225,6 @@ func TestCallBridge_AccountsArriveFromASignIn(t *testing.T) {
 	h.f.ImportPendingTransaction(fixture.ImportPendingTransaction{AccountLinkID: link, ExternalID: "P1"})
 	relay(t, h, balances)
 	wantPendingIDs(t, h, link, "P1")
-	relay(t, h, balances, func(r *model.CallBridgeRequest) { r.LoginId = "l2" })
-	wantPendingIDs(t, h, link)
-	if s := ebRow(t, h); s.LoginID != "l2" {
-		t.Fatalf("login = %q", s.LoginID)
-	}
 }
 
 func TestCallBridge_ASyncImportsAndMakesOneRun(t *testing.T) {
@@ -268,7 +268,6 @@ func TestCallBridge_QuestionsAndErrors(t *testing.T) {
 		"a link to a background sync":     {question(model.EBridgeQuestion{Link: &model.EBridgeLink{URL: "https://b.example/"}}), background, "error", "needs_user", errs.CodeImportBridgeNeedsUser},
 		"still working in the background": {question(model.EBridgeQuestion{}), background, "ask", "", ""},
 		"try later":                       {imports.EBridgeAnswer{Error: "try_later", RetryAfter: 60, Connection: "v1.kept"}, nil, "error", "try_later", errs.CodeImportProviderUnavailable},
-		"sign in again":                   {imports.EBridgeAnswer{Error: "sign_in_again", Connection: "v1.kept"}, nil, "error", "sign_in_again", errs.CodeImportBridgeSignInAgain},
 		"needs the user":                  {imports.EBridgeAnswer{Error: "needs_user", Connection: "v1.kept"}, background, "error", "needs_user", errs.CodeImportBridgeNeedsUser},
 		"unsupported":                     {imports.EBridgeAnswer{Error: "unsupported", Connection: "v1.kept"}, nil, "error", "unsupported", errs.CodeImportBridgeUnsupported},
 		"try later while connecting":      {imports.EBridgeAnswer{Error: "try_later", Connection: "v1.kept"}, balances, "error", "try_later", ""},
@@ -423,40 +422,6 @@ func TestCallBridge_OlderHoldsAreNotWritten(t *testing.T) {
 	wantPendingIDs(t, h, link, "SAME")
 }
 
-// Two devices signed in to one bank: each sync shows what it read.
-func TestCallBridge_ASyncMakesItsSignInTheCurrentOne(t *testing.T) {
-	h, f := ebridgeHarness(t, "l1")
-	link := mapped(h)
-	for _, tc := range []struct{ login, hold string }{{"l2", "TWO"}, {"l1", "ONE"}} {
-		f.answers(bankAnswer(time.Time{}, tc.hold))
-		if res := relay(t, h, func(r *model.CallBridgeRequest) { r.LoginId = tc.login }); res.PendingCount != 1 {
-			t.Fatalf("%s: answer = %+v", tc.login, res)
-		}
-		wantPendingIDs(t, h, link, tc.hold)
-		if s := ebRow(t, h); s.LoginID != tc.login {
-			t.Fatalf("login = %q, want %q", s.LoginID, tc.login)
-		}
-	}
-}
-
-// The user signed in to another bank login while an older sync was running.
-func TestCallBridge_ASyncOvertakenByASignInWritesNoHolds(t *testing.T) {
-	h, f := ebridgeHarness(t, "l1")
-	link := mapped(h)
-	f.answer = func(context.Context, imports.EBridgeRequest) (imports.EBridgeAnswer, error) {
-		f.answers(bankAnswer(time.Time{}))
-		relay(t, h, balances, func(r *model.CallBridgeRequest) { r.LoginId = "l2" })
-		return bankAnswer(time.Time{}, "OLD"), nil
-	}
-	if res := relay(t, h); res.Run.ImportedCount != 1 || res.PendingCount != 0 {
-		t.Fatalf("answer = %+v", res)
-	}
-	wantPendingIDs(t, h, link)
-	if s := ebRow(t, h); s.LoginID != "l2" {
-		t.Fatalf("login = %q", s.LoginID)
-	}
-}
-
 func TestSignOutBridge(t *testing.T) {
 	h, f := ebridgeHarness(t, "l1")
 	link := mapped(h)
@@ -481,8 +446,8 @@ func TestSignOutBridge(t *testing.T) {
 	if _, err := h.svc.CallBridge(ctx, user, callReq()); codeOf(err) != errs.CodeImportBridgeConnectionEnded {
 		t.Fatalf("an old copy: %v", err)
 	}
-	relay(t, h, balances, func(r *model.CallBridgeRequest) { r.ConnectionId, r.LoginId = ebSource+".1", "l3" })
-	if s := ebRow(t, h); s.LoginID != "l3" {
+	relay(t, h, balances, func(r *model.CallBridgeRequest) { r.ConnectionId = ebSource + ".1" })
+	if s := ebRow(t, h); s.LoginID != ebSource+".1" {
 		t.Fatalf("signed in again = %+v", s)
 	}
 	h.f.ImportSource(fixture.ImportSource{ID: bankSource, UserID: userA, Provider: model.ImportProviderSimpleFIN, Name: "Bank"})
@@ -571,7 +536,8 @@ func TestCallBridge_ThreeRequestsAtOnce(t *testing.T) {
 	}
 	done := make(chan error)
 	call := func() {
-		_, err := h.svc.CallBridge(context.Background(), vo.MustParseId(userA), callReq(balances))
+		id := h.f.ImportSource(fixture.ImportSource{UserID: userA, Provider: cityBank})
+		_, err := h.svc.CallBridge(context.Background(), vo.MustParseId(userA), callReq(balances, func(r *model.CallBridgeRequest) { r.SourceId, r.ConnectionId = id, id+".0" }))
 		done <- err
 	}
 	for range 3 {
@@ -594,18 +560,27 @@ func TestCallBridge_ThreeRequestsAtOnce(t *testing.T) {
 	}
 }
 
-func TestCallBridge_ABrowserThatWentAwayLeavesNoRun(t *testing.T) {
+func TestCallBridge_WhatWasAskedIsKeptWhenTheBrowserGoesAway(t *testing.T) {
 	h, f := ebridgeHarness(t, "l1")
+	mapped(h)
 	ctx, cancel := context.WithCancel(context.Background())
 	f.answer = func(ctx context.Context, _ imports.EBridgeRequest) (imports.EBridgeAnswer, error) {
 		cancel()
-		return imports.EBridgeAnswer{}, ctx.Err()
+		if ctx.Err() != nil {
+			return imports.EBridgeAnswer{}, ctx.Err()
+		}
+		a := bankAnswer(time.Time{})
+		a.Connection = "v1.rotated"
+		return a, nil
 	}
-	if _, err := h.svc.CallBridge(ctx, vo.MustParseId(userA), callReq()); !errors.Is(err, context.Canceled) {
-		t.Fatalf("err = %v", err)
+	if _, err := h.svc.CallBridge(ctx, vo.MustParseId(userA), callReq()); err != nil {
+		t.Fatal(err)
 	}
-	if runs := ebRuns(t, h); len(runs) != 0 {
-		t.Fatalf("runs = %+v", runs)
+	if got, _ := stored(t, h); got != "v1.rotated" {
+		t.Fatalf("stored %q", got)
+	}
+	if len(h.txns.created) != 1 {
+		t.Fatalf("%d rows", len(h.txns.created))
 	}
 }
 
@@ -614,8 +589,7 @@ func TestCallBridgeRequest_Validate(t *testing.T) {
 	for name, over := range map[string]func(*model.CallBridgeRequest){
 		"no source":                  func(r *model.CallBridgeRequest) { r.SourceId = "" },
 		"no connection id":           func(r *model.CallBridgeRequest) { r.ConnectionId = "" },
-		"no login id":                func(r *model.CallBridgeRequest) { r.LoginId = "" },
-		"a login id with a space":    func(r *model.CallBridgeRequest) { r.LoginId = "a b" },
+		"a negative revision":        func(r *model.CallBridgeRequest) { r.Revision = -1 },
 		"a short session":            func(r *model.CallBridgeRequest) { r.Session = "short" },
 		"a line feed in a session":   func(r *model.CallBridgeRequest) { r.Session = ebSession + "\n" },
 		"a line feed in an ask":      func(r *model.CallBridgeRequest) { r.Ask = "q\n1" },

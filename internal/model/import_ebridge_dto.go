@@ -18,6 +18,11 @@ const (
 	CallBridgeKindAsk      = "ask"
 	CallBridgeKindAccounts = "accounts"
 	CallBridgeKindError    = "error"
+
+	// Econumo's own errors: another device works with the connection, or has
+	// replaced the one this request starts from.
+	CallBridgeErrorBusy     = "busy"
+	CallBridgeErrorOutdated = "outdated"
 )
 
 var ebridgeWireIDRe = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
@@ -49,12 +54,14 @@ type StartBridgeConnectionResult struct {
 
 // CallBridgeRequest is one step of a sign-in or a sync at a bridge. Session,
 // Connection, Answers and AnswersSealed are secrets: they are passed on and
-// never stored, logged or repeated in an error.
+// never stored, logged or repeated in an error. A returned connection is
+// stored encrypted to the user's key.
 type CallBridgeRequest struct {
 	SourceId     string `json:"sourceId"`
 	ConnectionId string `json:"connectionId"`
-	// LoginId is made up by the browser when it starts without a connection.
-	LoginId      string  `json:"loginId"`
+	// Revision is that of the stored connection the session starts from, 0 for
+	// none, and then the newest a result has returned.
+	Revision     int64   `json:"revision"`
 	Session      string  `json:"session"`
 	Connection   *string `json:"connection"`
 	BalancesOnly bool    `json:"balancesOnly"`
@@ -78,7 +85,7 @@ func (r CallBridgeRequest) Validate() error {
 		}
 	}
 	check(ValidEBridgeWireID(r.ConnectionId), "connectionId")
-	check(ValidEBridgeWireID(r.LoginId), "loginId")
+	check(r.Revision >= 0, "revision")
 	check(ValidEBridgeWireID(r.Session) && len(r.Session) >= minEBridgeSession, "session")
 	check(r.Connection == nil || len(*r.Connection) <= maxEBridgeConnectionBytes, "connection")
 	check(r.Ask == "" || ValidEBridgeWireID(r.Ask), "ask")
@@ -105,7 +112,8 @@ func (r CallBridgeRequest) Validate() error {
 
 // CallBridgeResult holds what Kind names: Ask, Error (with RetryAfter), or
 // Accounts, with Run when dates were asked for. Connection, when not empty,
-// replaces the browser's copy whatever the kind.
+// replaces the browser's copy whatever the kind; it is already stored, as
+// Revision.
 type CallBridgeResult struct {
 	Kind         string                  `json:"kind"`
 	Ask          *EBridgeQuestion        `json:"ask"`
@@ -113,10 +121,21 @@ type CallBridgeResult struct {
 	RetryAfter   int                     `json:"retryAfter"`
 	NoAnswer     bool                    `json:"noAnswer"`
 	Connection   string                  `json:"connection"`
+	Revision     int64                   `json:"revision"`
 	AnswerKey    string                  `json:"answerKey"`
 	Accounts     []ExternalAccountResult `json:"accounts"`
 	Run          *ImportRunResult        `json:"run"`
 	PendingCount int                     `json:"pendingCount"`
+}
+
+// GetBridgeConnectionResult: Ciphertext is "" while nothing is stored. It opens
+// with the user's passphrase only.
+type GetBridgeConnectionResult struct {
+	ConnectionId string `json:"connectionId"`
+	Revision     int64  `json:"revision"`
+	Ciphertext   string `json:"ciphertext"`
+	// LastRunAt is when any device last synced the source.
+	LastRunAt string `json:"lastRunAt"`
 }
 
 type CancelBridgeSessionRequest struct {

@@ -116,8 +116,15 @@ func (h *bridgeHarness) postRaw(route string, raw []byte) (int, map[string]any, 
 	return resp.StatusCode, env.Data, string(text)
 }
 
+// testPublicKey is the one of internal/imports/testdata/bridge_connection.json.
+const testPublicKey = "Q9EuzzYPwOYlxz-xLwI955mh01xjIvrdTnF-w9rLMDg"
+
 func (h *bridgeHarness) start() (source, connection string) {
 	h.t.Helper()
+	if status, _, text := h.post("set-credential-key", map[string]any{"wrappedDataKey": "v1:a:b", "kdf": "{}", "replaces": 0,
+		"publicKey": testPublicKey, "privateKeyCiphertext": "v1:c:d"}); status != http.StatusOK {
+		h.t.Fatalf("set-credential-key = %d %s", status, text)
+	}
 	status, data, text := h.post("start-bridge-connection", map[string]any{"provider": "ebridge:example:citybank"})
 	if status != http.StatusOK {
 		h.t.Fatalf("start-bridge-connection = %d %s", status, text)
@@ -135,7 +142,7 @@ func TestBridge_SecretsAreNowhereAfterwards(t *testing.T) {
 	source, connection := h.start()
 	today := time.Now().UTC()
 	base := func(over map[string]any) map[string]any {
-		b := map[string]any{"sourceId": source, "connectionId": connection, "loginId": "login-1", "session": "leak-marker-session-0123456789", "interactive": true,
+		b := map[string]any{"sourceId": source, "connectionId": connection, "session": "leak-marker-session-0123456789", "interactive": true,
 			"startDate": today.AddDate(0, 0, -20).Format("2006-01-02"), "endDate": today.Format("2006-01-02")}
 		for k, v := range over {
 			b[k] = v
@@ -184,6 +191,21 @@ func TestBridge_SecretsAreNowhereAfterwards(t *testing.T) {
 	run, _ := data["run"].(map[string]any)
 	if status != 200 || run["importedCount"] != float64(1) || data["connection"] != "leak-marker-conn-2" {
 		t.Fatalf("sync = %d %s", status, text)
+	}
+
+	req, err := http.NewRequest(http.MethodGet, h.ts.URL+"/api/v1/import/get-bridge-connection?sourceId="+source, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+h.token)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.Header.Get("Cache-Control") != "no-store" || !strings.Contains(string(stored), `"ciphertext":"v1.`) || strings.Contains(string(stored), "leak-marker") {
+		t.Fatalf("get-bridge-connection = %s, %s", resp.Header.Get("Cache-Control"), stored)
 	}
 
 	log := h.log.String()
@@ -267,7 +289,7 @@ func TestBridge_BodyAndCallLimits(t *testing.T) {
 	source, connection := h.start()
 	call := func(over map[string]any) int {
 		t.Helper()
-		b := map[string]any{"sourceId": source, "connectionId": connection, "loginId": "l", "session": "0123456789012345678901", "balancesOnly": true}
+		b := map[string]any{"sourceId": source, "connectionId": connection, "session": "0123456789012345678901", "balancesOnly": true}
 		for k, v := range over {
 			b[k] = v
 		}
@@ -278,6 +300,9 @@ func TestBridge_BodyAndCallLimits(t *testing.T) {
 		return status
 	}
 	mib := strings.Repeat("x", 1<<20)
+	if got := call(nil); got != 200 {
+		t.Errorf("the first start = %d", got)
+	}
 	if got := call(map[string]any{"connection": mib, "ask": "q1", "answersSealed": strings.Repeat("eA", 1<<18)}); got != 200 {
 		t.Errorf("1.5 MiB = %d", got)
 	}
@@ -287,9 +312,9 @@ func TestBridge_BodyAndCallLimits(t *testing.T) {
 	if got := call(map[string]any{"ask": "q1", "answers": map[string]string{}}); got != http.StatusTooManyRequests {
 		t.Errorf("the second answer = %d, want 429", got)
 	}
-	for i, want := range []int{200, 200, http.StatusTooManyRequests} {
+	for i, want := range []int{200, http.StatusTooManyRequests} {
 		if got := call(nil); got != want {
-			t.Errorf("start %d = %d, want %d", i+1, got, want)
+			t.Errorf("start %d = %d, want %d", i+2, got, want)
 		}
 	}
 	if got := call(map[string]any{"ask": "q1"}); got != 200 {

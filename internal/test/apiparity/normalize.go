@@ -25,6 +25,7 @@ func NormalizeParity(b []byte) string {
 	s = oauthParamRe.ReplaceAllString(s, "${1}<random>")
 	s = telegramStartRe.ReplaceAllString(s, "${1}<start-code>")
 	s = appCodeRe.ReplaceAllString(s, `"code":"<app-code>"`)
+	s = sealedConnectionRe.ReplaceAllString(s, `"ciphertext":"<sealed-connection>"`)
 	return oauthFlowRe.ReplaceAllString(s, `"flow":"<oauth-flow>"`)
 }
 
@@ -69,6 +70,9 @@ var (
 
 	// appCodeRe redacts issue-app-code's one-time code (32 random bytes,
 	// base64url); the invite code's 5 characters never match it.
+	// Every encryption of a stored bridge connection is different.
+	sealedConnectionRe = regexp.MustCompile(`"ciphertext":"v1\.[A-Za-z0-9_-]+"`)
+
 	appCodeRe = regexp.MustCompile(`"code":"[A-Za-z0-9_-]{43}"`)
 )
 

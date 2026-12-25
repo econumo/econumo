@@ -262,9 +262,10 @@ type ImportSourceResult struct {
 	// for every provider that has none.
 	PendingEnabled bool `json:"pendingEnabled"`
 	// Only for a service of a bridge that speaks the Econumo protocol.
-	// ConnectionId is the current one: a device's copy with another is dead.
+	// Connected: a connection is stored for all devices (get-bridge-connection).
 	// Background: the service syncs without the user.
 	ConnectionId string `json:"connectionId,omitempty"`
+	Connected    bool   `json:"connected,omitempty"`
 	Background   bool   `json:"background,omitempty"`
 }
 

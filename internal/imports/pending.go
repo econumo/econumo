@@ -19,11 +19,12 @@ const (
 type pendingSync struct {
 	seq        int64
 	credential *string
-	loginID    string // of an "ebridge:" source: the sign-in the answer came from
-	sentAt     time.Time
-	complete   bool
-	rows       map[string][]model.ExternalPendingTransaction
-	count      int
+	// connectionID, of an "ebridge:" source, is what the answer came through.
+	connectionID string
+	sentAt       time.Time
+	complete     bool
+	rows         map[string][]model.ExternalPendingTransaction
+	count        int
 }
 
 // newPendingSync carries an answer's holds to the accounts; covered is whether
@@ -120,7 +121,7 @@ func (s *Service) pendingGate(ctx context.Context, src *model.ImportSource, exte
 		if err != nil {
 			return gone(err)
 		}
-		if now.LoginID != ps.loginID {
+		if now.EBridgeConnectionID() != ps.connectionID {
 			return pendingGate{}, nil
 		}
 	}
@@ -269,7 +270,7 @@ func (s *Service) storePending(ctx context.Context, gate pendingGate, account mo
 	if err := s.repo.SetAccountLinkPendingAppliedSeq(ctx, linkID, ps.seq); err != nil {
 		return 0, err
 	}
-	if ps.loginID != "" {
+	if ps.connectionID != "" {
 		if err := s.repo.SetAccountLinkPendingFetchedAt(ctx, linkID, ps.sentAt); err != nil {
 			return 0, err
 		}

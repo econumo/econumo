@@ -164,6 +164,9 @@ func pairOf(first byte) (public, private string) {
 func TestCredentialKey_ReplacesOnlyTheKeyTheBrowserKnows(t *testing.T) {
 	h, _ := ebridgeHarness(t, "x")
 	ctx, user := context.Background(), vo.MustParseId(userA)
+	if err := h.repo.DeleteCredentialKey(ctx, user); err != nil {
+		t.Fatal(err)
+	}
 	other := h.f.ImportSource(fixture.ImportSource{UserID: userB, Provider: cityBank, LoginID: "x"})
 	stored := func(id string) bool { return must(h.repo.GetBridgeConnection(ctx, vo.MustParseId(id))) != nil }
 	set := func(wrapped string, pair byte, replaces ...int64) (*model.GetImportCredentialKeyResult, error) {

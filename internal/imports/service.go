@@ -43,6 +43,7 @@ type Service struct {
 	ebridgeParser EventParser
 	bridgeReturn  string // where a bank sends the user back to
 	openCalls     openCalls
+	leases        bridgeLeases
 	openSearches  openCalls
 	// suggestLocks runs one owner's suggestion jobs one at a time, so two
 	// imports landing together cannot each open a suggestion for the same
@@ -373,6 +374,11 @@ func (s *Service) sourceResult(ctx context.Context, src *model.ImportSource) (*m
 	}
 	if t, ok := s.findEBridge(ctx, src.Provider); ok {
 		item.ConnectionId, item.Background = src.EBridgeConnectionID(), t.Service.Background
+		stored, err := s.repo.ListBridgeConnectionSources(ctx, src.UserID)
+		if err != nil {
+			return nil, err
+		}
+		item.Connected = containsID(stored, src.ID)
 	}
 	return item, nil
 }

@@ -42,7 +42,7 @@ func (h *Handlers) StartBridgeConnection(w http.ResponseWriter, r *http.Request)
 // CallBridge handles POST /api/v1/import/call-bridge (auth).
 //
 // @Summary     Pass one step of a sign-in or sync to a bridge
-// @Description Sends the step to the bridge and returns its question, its error or the accounts; with dates the accounts are imported and a run is returned. The connection, the session and the answers are passed on and never stored. Request bodies up to 2 MiB.
+// @Description Sends the step to the bridge and returns its question, its error or the accounts; with dates the accounts are imported and a run is returned. A connection the bridge returns is stored encrypted to the user's key before the answer is sent; the session and the answers are passed on and never stored. Errors of Econumo's own: "busy" (another device works with the connection) and "outdated" (it has replaced the one this request starts from). Request bodies up to 2 MiB.
 // @Tags        Import
 // @Accept      json
 // @Produce     json
@@ -92,6 +92,33 @@ func decodeRelay(r *http.Request, dst any) error {
 		return context.Cause(r.Context())
 	}
 	return errs.NewValidation("Request body is not valid JSON.")
+}
+
+// GetBridgeConnection handles GET /api/v1/import/get-bridge-connection (auth).
+//
+// @Summary     Read the stored connection to a bridge service
+// @Description Returns the connection encrypted to the user's key, which only a device that knows the passphrase opens, with its revision and the time of the last sync from any device. The ciphertext is empty while nothing is stored. Never cached.
+// @Tags        Import
+// @Produce     json
+// @Param       sourceId query    string true "Import source id"
+// @Success     200 {object} apidoc.JsonResponseOk{data=model.GetBridgeConnectionResult}
+// @Failure     400 {object} apidoc.JsonResponseError
+// @Failure     401 {object} apidoc.JsonResponseUnauthorized
+// @Failure     500 {object} apidoc.JsonResponseException
+// @Security    Bearer
+// @Router      /api/v1/import/get-bridge-connection [get]
+func (h *Handlers) GetBridgeConnection(w http.ResponseWriter, r *http.Request) {
+	userID, ok := middleware.RequireUser(w, r)
+	if !ok {
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	res, err := h.svc.GetBridgeConnection(r.Context(), userID, r.URL.Query().Get("sourceId"))
+	if err != nil {
+		httpx.WriteError(r.Context(), w, err)
+		return
+	}
+	httpx.OK(w, res)
 }
 
 // CancelBridgeSession handles POST /api/v1/import/cancel-bridge-session (auth).

@@ -353,7 +353,7 @@ func init() {
 			return c
 		}
 		call := func(label, auth string, status int, over map[string]any) Call {
-			body := map[string]any{"sourceId": &source, "connectionId": &connection, "loginId": "login-1", "session": stubEBridgeSession,
+			body := map[string]any{"sourceId": &source, "connectionId": &connection, "session": stubEBridgeSession,
 				"connection": nil, "balancesOnly": true, "interactive": true}
 			for k, v := range over {
 				body[k] = v
@@ -367,6 +367,14 @@ func init() {
 			return Call{Label: label, Method: "POST", Path: "/api/v1/import/cancel-bridge-session", Auth: auth, ExpectStatus: status,
 				Body: map[string]any{"sourceId": &source, "connectionId": &connection, "session": stubEBridgeSession}}
 		}
+		stored := func(label, auth string, status int) Call {
+			return Call{Label: label, Method: "GET", Path: "/api/v1/import/get-bridge-connection?sourceId=", PathID: &source, Auth: auth, ExpectStatus: status}
+		}
+		setKey := func(label string, replaces, status int) Call {
+			return Call{Label: label, Method: "POST", Path: "/api/v1/import/set-credential-key", Auth: "guest", ExpectStatus: status,
+				Body: map[string]any{"wrappedDataKey": "v1:aXY=:Y3Q=", "kdf": "{}", "replaces": replaces,
+					"publicKey": "Q9EuzzYPwOYlxz-xLwI955mh01xjIvrdTnF-w9rLMDg", "privateKeyCiphertext": "v1:aXY=:cHJpdg=="}}
+		}
 		signOut := func(label, auth string, status int) Call {
 			return Call{Label: label, Method: "POST", Path: "/api/v1/import/sign-out-bridge", Auth: auth, ExpectStatus: status,
 				Body: map[string]any{"sourceId": &source}}
@@ -378,6 +386,9 @@ func init() {
 			return Call{Label: label, Method: "GET", Path: "/api/v1/import/search-bank-list?" + query, Auth: "guest", ExpectStatus: status}
 		}
 		return []Call{
+			begin("err:start-bridge-connection-no-passphrase", "guest", stubEBridgeProvider, 400),
+			setKey("set-credential-key-pair", 0, 0),
+			setKey("err:set-credential-key-changed", 0, 400),
 			begun("start-bridge-connection", "data.sourceId", &source),
 			begun("start-bridge-connection-again", "data.connectionId", &connection),
 			begin("err:start-bridge-connection-unknown", "guest", "ebridge:example:nope", 400),
@@ -389,6 +400,9 @@ func init() {
 			call("call-bridge-wrong-code", "guest", 0, map[string]any{"ask": "code", "answers": map[string]any{"code": "1"}}),
 			cancel("cancel-bridge-session", "guest", 0),
 			call("call-bridge-accounts", "guest", 0, map[string]any{"ask": "code", "answers": map[string]any{"code": "004217"}}),
+			stored("get-bridge-connection", "guest", 0),
+			stored("err:get-bridge-connection-foreign", "owner", 400),
+			stored("err:get-bridge-connection-no-token", "", 401),
 			list("get-source-list-connected"),
 			call("call-bridge-sync", "guest", 0, dated("stub-connection")),
 			call("call-bridge-try-later", "guest", 0, dated("down")),
@@ -404,7 +418,9 @@ func init() {
 			search("search-bank-list-empty", "", 0),
 			{Label: "err:search-bank-list-no-token", Method: "GET", Path: "/api/v1/import/search-bank-list", ExpectStatus: 401},
 			signOut("err:sign-out-bridge-foreign", "owner", 400),
+			call("call-bridge-outdated", "guest", 0, map[string]any{"session": "Tw0vYQ1m5sT8uW2zB4cD6e"}),
 			signOut("sign-out-bridge", "guest", 0),
+			stored("get-bridge-connection-signed-out", "guest", 0),
 			call("err:call-bridge-ended", "guest", 400, map[string]any{"connection": "stub-connection"}),
 			cancel("err:cancel-bridge-session-ended", "guest", 400),
 		}

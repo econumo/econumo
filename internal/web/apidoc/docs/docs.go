@@ -8169,7 +8169,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Sends the step to the bridge and returns its question, its error or the accounts; with dates the accounts are imported and a run is returned. The connection, the session and the answers are passed on and never stored. Request bodies up to 2 MiB.",
+                "description": "Sends the step to the bridge and returns its question, its error or the accounts; with dates the accounts are imported and a run is returned. A connection the bridge returns is stored encrypted to the user's key before the answer is sent; the session and the answers are passed on and never stored. Errors of Econumo's own: \"busy\" (another device works with the connection) and \"outdated\" (it has replaced the one this request starts from). Request bodies up to 2 MiB.",
                 "consumes": [
                     "application/json"
                 ],
@@ -8913,6 +8913,70 @@ const docTemplate = `{
                         "description": "Payment Required",
                         "schema": {
                             "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/import/get-bridge-connection": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Returns the connection encrypted to the user's key, which only a device that knows the passphrase opens, with its revision and the time of the last sync from any device. The ciphertext is empty while nothing is stored. Never cached.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Import"
+                ],
+                "summary": "Read the stored connection to a bridge service",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Import source id",
+                        "name": "sourceId",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.GetBridgeConnectionResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
                         }
                     },
                     "500": {
@@ -20314,9 +20378,9 @@ const docTemplate = `{
                 "interactive": {
                     "type": "boolean"
                 },
-                "loginId": {
-                    "description": "LoginId is made up by the browser when it starts without a connection.",
-                    "type": "string"
+                "revision": {
+                    "description": "Revision is that of the stored connection the session starts from, 0 for\nnone, and then the newest a result has returned.",
+                    "type": "integer"
                 },
                 "session": {
                     "type": "string"
@@ -20360,6 +20424,9 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "retryAfter": {
+                    "type": "integer"
+                },
+                "revision": {
                     "type": "integer"
                 },
                 "run": {
@@ -22495,6 +22562,24 @@ const docTemplate = `{
                 }
             }
         },
+        "model.GetBridgeConnectionResult": {
+            "type": "object",
+            "properties": {
+                "ciphertext": {
+                    "type": "string"
+                },
+                "connectionId": {
+                    "type": "string"
+                },
+                "lastRunAt": {
+                    "description": "LastRunAt is when any device last synced the source.",
+                    "type": "string"
+                },
+                "revision": {
+                    "type": "integer"
+                }
+            }
+        },
         "model.GetBudgetListResult": {
             "type": "object",
             "properties": {
@@ -22632,6 +22717,16 @@ const docTemplate = `{
             "properties": {
                 "kdf": {
                     "type": "string"
+                },
+                "privateKeyCiphertext": {
+                    "type": "string"
+                },
+                "publicKey": {
+                    "type": "string"
+                },
+                "revision": {
+                    "description": "Revision is 0 while the user has no key.",
+                    "type": "integer"
                 },
                 "updatedAt": {
                     "type": "string"
@@ -23308,8 +23403,11 @@ const docTemplate = `{
                         "$ref": "#/definitions/model.ImportCardResult"
                     }
                 },
+                "connected": {
+                    "type": "boolean"
+                },
                 "connectionId": {
-                    "description": "Only for a service of a bridge that speaks the Econumo protocol.\nConnectionId is the current one: a device's copy with another is dead.\nBackground: the service syncs without the user.",
+                    "description": "Only for a service of a bridge that speaks the Econumo protocol.\nConnected: a connection is stored for all devices (get-bridge-connection).\nBackground: the service syncs without the user.",
                     "type": "string"
                 },
                 "createdAt": {
@@ -25681,6 +25779,16 @@ const docTemplate = `{
             "properties": {
                 "kdf": {
                     "type": "string"
+                },
+                "privateKeyCiphertext": {
+                    "type": "string"
+                },
+                "publicKey": {
+                    "type": "string"
+                },
+                "replaces": {
+                    "description": "Replaces is the revision of the key the browser has read, 0 for none.\nOlder browsers leave it out.",
+                    "type": "integer"
                 },
                 "wrappedDataKey": {
                     "type": "string"
