@@ -2170,6 +2170,10 @@ Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fr
       a good token and `create-source` failing (block it in the browser's DevTools),
       pressing "Set new passphrase and connect" again after unblocking connects without a new
       token.
+- [ ] A passphrase set on another device in the meantime: open the connect form on device B before
+      any passphrase exists, set one on device A, then submit B's form within 10 minutes. It reads
+      "Your passphrase was set or changed on another device. Enter that one."; entering that one
+      connects without a new setup token.
 - [ ] Failed key read 📱: in a browser profile that never loaded the key (a private window),
       sign in with `get-credential-key` blocked in DevTools: Settings → Automatic import → SimpleFIN (legacy) shows the
       error with a "Retry" button and no passphrase fields, never the "create a passphrase"
@@ -2701,7 +2705,8 @@ code `004217`. The protocol is described in `docs/econumo-bridges.md`.
       explains the same. With the intermediary connected
       already it says to add the bank there and offers to open it. An intermediary without
       a signup link starts connecting at once, or opens its page if it is connected.
-- [ ] Cancel: closing the dialog ends the sign-in; starting again asks from the beginning. If the
+- [ ] Cancel: closing the dialog ends the sign-in; starting again asks from the beginning, at once and also when the
+      closed dialog was waiting for an approval. If the
       accounts were already on their way, the connection appears on Automatic import
       without a message or a jump to its page.
 - [ ] Sync from the page 📱: "Sync now" imports the mapped accounts and toasts the counts; a bank
@@ -2721,7 +2726,8 @@ code `004217`. The protocol is described in `docs/econumo-bridges.md`.
       finish and then syncs too. It never causes a second code or signs anybody out.
 - [ ] Forgotten passphrase 📱: "I forgot my passphrase" warns that it ends all bank connections; "Set new passphrase"
       then offers "Sign in" on every connection, on all devices. Another device reads "Your
-      passphrase was set or changed on another device. Enter that one."
+      passphrase was set or changed on another device. Enter that one." A page that was already
+      open there and still asks for the passphrase takes the new one.
 - [ ] Two logins at one bank 📱: "Connect another login" makes a second row for the same service with its own
       page, accounts, history and sign-out.
 - [ ] "Sign out all devices" 📱 asks first; afterwards every device offers "Sign in" on that connection's page,

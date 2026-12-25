@@ -331,6 +331,7 @@ POST /v1/disconnect
 - The answer is `{}` with status 200 once the connection is over, also when it was gone already. Any other answer, `{"error": "try_later"}`
   for example, makes Econumo try again later. A ticket that does not open gets `{"error": "unsupported"}`: Econumo keeps it, tries once a day
   and logs it for the operator, because the bank may still be counting that connection.
+- A ticket goes out together with the connection it ends. Without one, it belongs to a failed sign-in, and Econumo ends it at once.
 - One connection has one ticket. A new one replaces the old one, and a bridge sends a new one when the old one would stop working.
 - Econumo keeps a ticket even when it can no longer use the rest of the answer, for example after the user signed out meanwhile.
 - A ticket can only end a connection. It never brings accounts or a new connection.

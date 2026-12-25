@@ -96,6 +96,22 @@ func (l *bridgeLeases) take(ctx context.Context, source vo.Id, session string, f
 	}
 }
 
+// release ends the hold of a session that was cancelled.
+func (l *bridgeLeases) release(source vo.Id, session string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if cur := l.held[source]; cur != nil && cur.session == sha256.Sum256([]byte(session)) {
+		cur.free = true
+	}
+}
+
+// forget is for a source whose connection is over: no session of it goes on.
+func (l *bridgeLeases) forget(source vo.Id) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	delete(l.held, source)
+}
+
 // asked notes that the bridge knows the session from now on.
 func (t *bridgeTurn) asked() { t.lease.asked = true }
 

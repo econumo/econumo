@@ -709,8 +709,11 @@ Some time after the connection is over, Econumo sends it to **`POST /v1/disconne
   forgot it. So put in only what ending the connection takes.
 - **A ticket that does not open** gets `{"error": "unsupported"}` and ends nothing. Econumo keeps it, tries once a
   day and tells the operator in its log.
-- **One connection has one ticket.** A new one replaces the old one. Send one as soon as there is something to
-  end, and a fresh one with each sync, so that it is encrypted with your newest key.
+- **Send it together with the `connection` it ends**, not before. Econumo sends a ticket back as soon as it
+  has no connection for it. So a ticket without a `connection` belongs only in the error of a sign-in that
+  failed after it had opened something: that is then ended within minutes.
+- **One connection has one ticket.** A new one replaces the old one. Send a fresh one with each sync, so that
+  it is encrypted with your newest key.
 - **It only ends.** It never brings accounts or a connection.
 
 After `bridge:remove`, Econumo still sends the tickets of that bridge. `bridge:list` says how many are

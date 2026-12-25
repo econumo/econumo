@@ -876,6 +876,8 @@ type Querier interface {
 	// (sort_key as the source, recipient_sort_key as a transfer's recipient), then
 	// id. The time of day takes no part.
 	ListTransactionsByAccount(ctx context.Context, accountID string) ([]Transaction, error)
+	// An empty login id is a source that was signed out: its new sign-in began
+	// when a connection is stored.
 	ListUnfinishedImportBridgeSources(ctx context.Context, updatedAt time.Time) ([]ListUnfinishedImportBridgeSourcesRow, error)
 	ListUnrevokedOAuthGrants(ctx context.Context, userID string) ([]ListUnrevokedOAuthGrantsRow, error)
 	// Global currencies something converts from or to: an account (deleted ones

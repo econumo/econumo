@@ -65,7 +65,7 @@ jobs:
             - uses: actions/checkout@v7
               with:
                   repository: econumo/bridge-kit
-                  ref: fe6c70951e780acc11af463eabe859b028f2fbd3
+                  ref: 8b2eb03356565fbe3c7666fe8d5c06fe7fa2cc50
                   path: .bridges
                   persist-credentials: false
             - uses: actions/setup-go@v7

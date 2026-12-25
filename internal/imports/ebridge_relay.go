@@ -97,7 +97,7 @@ func (s *Service) StartBridgeConnection(ctx context.Context, userID vo.Id, req m
 			if src.Provider != req.Provider {
 				return unsupportedProvider()
 			}
-			if src.Connected {
+			if src.LoginID != "" {
 				return nil
 			}
 			// Keeps the daily cleanup away from a sign-in that begins now.
@@ -560,11 +560,12 @@ func (s *Service) endConnection(ctx context.Context, userID, sourceID vo.Id) err
 // CancelBridgeSession tells the bridge to end an open sign-in. Its answer is
 // not read.
 func (s *Service) CancelBridgeSession(ctx context.Context, userID vo.Id, req model.CancelBridgeSessionRequest) (*model.CancelBridgeSessionResult, error) {
-	_, t, err := s.currentConnection(ctx, userID, req.SourceId, req.ConnectionId)
+	src, t, err := s.currentConnection(ctx, userID, req.SourceId, req.ConnectionId)
 	if err != nil {
 		return nil, err
 	}
 	s.ebridges.Cancel(ctx, t, req.ConnectionId, req.Session)
+	s.leases.release(src.ID, req.Session)
 	return &model.CancelBridgeSessionResult{}, nil
 }
 
@@ -591,6 +592,7 @@ func (s *Service) SignOutBridge(ctx context.Context, userID vo.Id, req model.Sig
 			return err
 		}
 		out = &model.SignOutBridgeResult{Item: *item}
+		s.leases.forget(src.ID)
 		return nil
 	})
 	return out, err

@@ -204,6 +204,32 @@ func TestBridgeTickets_AnUnfinishedSignInIsForgottenAfterADay(t *testing.T) {
 	}
 }
 
+func TestBridgeTickets_AnUnfinishedNewSignInIsEndedAfterADay(t *testing.T) {
+	h, f := ticketHarness(t)
+	ctx, user := context.Background(), vo.MustParseId(userA)
+	must(h.svc.SignOutBridge(ctx, user, model.SignOutBridgeRequest{SourceId: ebSource}))
+	h.pass(t)
+	h.at(f, now.Add(48*time.Hour))
+	h.pass(t)
+	if ebRow(t, h).ConnectionNumber != 1 {
+		t.Fatal("a signed out source has nothing to end")
+	}
+	start := must(h.svc.StartBridgeConnection(ctx, user, model.StartBridgeConnectionRequest{Provider: cityBank, SourceId: ebSource}))
+	f.answers(imports.EBridgeAnswer{Ask: &model.EBridgeQuestion{ID: "q", Text: "Wait"}, Connection: "v1.half", Ticket: "half"})
+	relay(t, h, balances, func(r *model.CallBridgeRequest) { r.ConnectionId = start.ConnectionId })
+	f.ended = nil
+	h.at(f, now.Add(72*time.Hour-time.Second))
+	h.pass(t)
+	if len(f.ended) != 0 {
+		t.Fatalf("within the day: ended %v", f.ended)
+	}
+	h.at(f, now.Add(72*time.Hour+time.Second))
+	h.pass(t)
+	if want := []sentTicket{{cityBank, start.ConnectionId, "half"}}; !reflect.DeepEqual(f.ended, want) || !ebRow(t, h).Connected {
+		t.Fatalf("after a day: ended %v, source %+v", f.ended, ebRow(t, h))
+	}
+}
+
 func TestBridgeTickets_ARemovedBridgeKeepsItsSecretUntilTheLast(t *testing.T) {
 	h, f := ticketHarness(t)
 	ctx := context.Background()

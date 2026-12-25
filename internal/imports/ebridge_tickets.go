@@ -58,7 +58,7 @@ func (s *Service) EndBridgeConnections(ctx context.Context) error {
 	}
 	return errors.Join(
 		s.endRemovedBridges(ctx),
-		s.deleteUnfinishedSources(ctx),
+		s.endUnfinishedSignIns(ctx),
 		s.sendTickets(ctx),
 		s.repo.ForgetRemovedEBridges(ctx, s.clk.Now().UTC().Add(-removedBridgeGrace)),
 	)
@@ -78,9 +78,9 @@ func (s *Service) endRemovedBridges(ctx context.Context) error {
 	return nil
 }
 
-// deleteUnfinishedSources removes what an abandoned sign-in left: no account
-// ever came through it, and no list shows it.
-func (s *Service) deleteUnfinishedSources(ctx context.Context) error {
+// endUnfinishedSignIns ends what an abandoned sign-in left. A source that never
+// had an account goes too: no list shows it.
+func (s *Service) endUnfinishedSignIns(ctx context.Context) error {
 	before := s.clk.Now().UTC().Add(-unfinishedAge)
 	refs, err := s.repo.ListUnfinishedEBridgeSources(ctx, before)
 	if err != nil {
@@ -92,8 +92,11 @@ func (s *Service) deleteUnfinishedSources(ctx context.Context) error {
 				return err
 			}
 			src, err := s.repo.GetSource(ctx, r.ID)
-			if err != nil || src.Connected || !src.UpdatedAt.Before(before) {
+			if err != nil || src.LoginID != "" || !src.UpdatedAt.Before(before) {
 				return err
+			}
+			if src.Connected {
+				return s.endConnection(ctx, r.UserID, r.ID)
 			}
 			return s.repo.DeleteSource(ctx, r.ID)
 		})

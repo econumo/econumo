@@ -89,6 +89,21 @@ export function PassphraseStep({ wrapped, stale, onDone, onCancel, onCard }: Pro
     await done(known.wrapped ? 'reset' : 'choose', saved)
   }
 
+  // The key on the page may be a cached one: another device may have changed the passphrase since.
+  const unlock = async (wrapped: ImportCredentialKeyDto) => {
+    try {
+      await unlockKey(passphrase, wrapped)
+    } catch (err) {
+      const now = err instanceof WrongPassphraseError ? await importsApi.getImportCredentialKey().catch(() => null) : null
+      if (!now || now.wrappedDataKey === wrapped.wrappedDataKey) {
+        throw err
+      }
+      setKnown({ wrapped: now, stale: true })
+      await unlockKey(passphrase, now)
+      queryClient.setQueryData(queryKeys.importCredentialKey, now)
+    }
+  }
+
   const submit = async () => {
     setError('')
     setBusy(true)
@@ -96,7 +111,7 @@ export function PassphraseStep({ wrapped, stale, onDone, onCancel, onCard }: Pro
       if (choosing) {
         await choose()
       } else if (known.wrapped) {
-        await unlockKey(passphrase, known.wrapped)
+        await unlock(known.wrapped)
         await done('enter')
       }
     } catch (err) {

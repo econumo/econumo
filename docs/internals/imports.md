@@ -37,7 +37,7 @@ surface.
     transaction it deletes the stored connection, raises the number and clears the holds. A request
     with an older number is refused (`import.bridge_connection_ended`) before it reaches the bridge;
     the relay checks it again after the bridge answered and once more under the source lock.
-    `import_sources.login_id`: NULL = never connected (hidden from the source list, deleted after a day),
+    `import_sources.login_id`: NULL = never connected (hidden from the source list, deleted after a day; a new sign-in abandoned at a signed-out source is ended after a day too),
     otherwise the connection id that brought accounts last; the source is connected while the two are equal.
   - The connection is stored in `import_bridge_connections` (`ebridge_seal.go`): the browser makes a key
     pair with the passphrase (`import_credential_keys.public_key`, `private_key_ciphertext`), the

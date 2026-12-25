@@ -6,7 +6,7 @@ import { http, HttpResponse } from 'msw'
 import { act } from 'react'
 import type { ImportCredentialKeyDto } from '@/api/dto/imports'
 import { resetDbForTests } from '@/lib/db'
-import { loadStoredKey } from '@/lib/importCrypto'
+import { loadStoredKey, prepareKey } from '@/lib/importCrypto'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { importKey, PASSPHRASE } from '@/test/importKey'
 import { server } from '@/test/msw'
@@ -78,6 +78,22 @@ it('an existing passphrase unlocks this device, a wrong one does not', { timeout
   await waitFor(() => expect(onDone).toHaveBeenCalledWith(false), SLOW)
   expect((await loadStoredKey())?.tag).toBe(key.wrappedDataKey)
   expect(saved).toEqual([])
+})
+
+it('the new passphrase works though this page still has the old key', { timeout: 30_000 }, async () => {
+  const theirs = await importKey(false)
+  server.use(http.get('*/api/v1/import/get-credential-key', () => ok(theirs)))
+  const { wrapped } = await prepareKey('an older passphrase')
+  const { user, onDone } = show({ ...theirs, ...wrapped, revision: 1 })
+  const field = screen.getByLabelText('Your passphrase')
+  await user.type(field, 'wrong')
+  await user.click(submit())
+  expect(await screen.findByRole('alert', {}, SLOW)).toHaveTextContent('Wrong passphrase.')
+  await user.clear(field)
+  await user.type(field, PASSPHRASE)
+  await user.click(submit())
+  await waitFor(() => expect(onDone).toHaveBeenCalledWith(false), SLOW)
+  expect((await loadStoredKey())?.tag).toBe(theirs.wrappedDataKey)
 })
 
 it('a passphrase changed elsewhere is asked for by saying so', async () => {

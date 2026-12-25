@@ -8,7 +8,7 @@ import { resetDbForTests } from '@/lib/db'
 import { http, HttpResponse, type RequestHandler } from 'msw'
 import { server } from '@/test/msw'
 import { coreHandlers } from '@/test/fixtures'
-import { createKey, encryptCredential, forgetKey, loadStoredKey } from '@/lib/importCrypto'
+import { createKey, encryptCredential, forgetKey, loadStoredKey, prepareKey } from '@/lib/importCrypto'
 import { bridgeDescriptor, simplefinDescriptor, type PullProviderDescriptor } from './providers'
 import { credentialBinding } from './usePullCredential'
 import { PullSourcePage } from './PullSourcePage'
@@ -794,6 +794,31 @@ describe('key and credential safety', () => {
     expect(keys[1].wrappedDataKey).toBe(keys[0].wrappedDataKey)
     expect(claims).toBe(1)
     expect((await loadStoredKey())?.tag).toBe(keys[0].wrappedDataKey)
+  }, 30_000)
+
+  it('a passphrase set on another device meanwhile is asked for, and the claimed token is kept', async () => {
+    let claims = 0
+    let theirs: unknown = { wrappedDataKey: '' }
+    const { wrapped } = await prepareKey('their passphrase')
+    const user = await firstConnect([
+      http.get('*/api/v1/import/get-credential-key', () => ok(theirs)),
+      http.post('*/api/v1/import/set-credential-key', () => {
+        theirs = { ...wrapped, revision: 1, updatedAt: '2026-09-07 10:00:00' }
+        return refused('Changed')
+      }),
+      http.post('*/api/v1/import/claim-setup-token', () => {
+        claims += 1
+        return ok({ accessUrl: ACCESS_URL })
+      }),
+      http.post('*/api/v1/import/create-source', async ({ request }) =>
+        ok({ item: source({ credentialCiphertext: ((await request.json()) as { credentialCiphertext: string }).credentialCiphertext }) })),
+    ])
+    await user.click(screen.getByRole('button', { name: 'Connect' }))
+    expect(await screen.findByRole('alert', {}, { timeout: 15_000 })).toHaveTextContent('set or changed on another device')
+    await user.type(await screen.findByLabelText('Your passphrase'), 'their passphrase')
+    await user.click(screen.getByRole('button', { name: 'Connect' }))
+    expect(await screen.findByRole('button', { name: 'Sync now' }, { timeout: 15_000 })).toBeInTheDocument()
+    expect(claims).toBe(1)
   }, 30_000)
 
   it('a failed save after a new key does not rotate the key again', async () => {

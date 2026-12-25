@@ -487,6 +487,35 @@ func TestCancelBridgeSession(t *testing.T) {
 	}
 }
 
+func TestAnAbandonedSessionFreesItsSource(t *testing.T) {
+	ctx, user := context.Background(), vo.MustParseId(userA)
+	waiting := imports.EBridgeAnswer{Ask: &model.EBridgeQuestion{ID: "w", Text: "Approve it in the app"}}
+	for name, leave := range map[string]func(*harness) string{
+		"cancelled": func(h *harness) string {
+			must(h.svc.CancelBridgeSession(ctx, user, model.CancelBridgeSessionRequest{SourceId: ebSource, ConnectionId: ebSource + ".0", Session: ebSession}))
+			return ebSource + ".0"
+		},
+		"signed out": func(h *harness) string {
+			must(h.svc.SignOutBridge(ctx, user, model.SignOutBridgeRequest{SourceId: ebSource}))
+			return ebSource + ".1"
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, f := ebridgeHarness(t, "l1")
+			f.answers(waiting, waiting)
+			relay(t, h)
+			if got := relay(t, h, in("another")); got.Error != model.CallBridgeErrorBusy {
+				t.Fatalf("while it waits: %+v", got)
+			}
+			connection := leave(h)
+			got := relay(t, h, in("another"), func(r *model.CallBridgeRequest) { r.ConnectionId = connection })
+			if got.Kind == model.CallBridgeKindError {
+				t.Fatalf("afterwards: %+v", got)
+			}
+		})
+	}
+}
+
 type bridgeLimiter struct {
 	mu     sync.Mutex
 	counts map[string]int

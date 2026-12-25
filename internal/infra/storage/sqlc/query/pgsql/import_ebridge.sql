@@ -100,9 +100,12 @@ WHERE b.removed_at IS NOT NULL
 ORDER BY s.id;
 
 -- name: ListUnfinishedImportBridgeSources :many
-SELECT id, user_id FROM import_sources
-WHERE provider LIKE 'ebridge:%' AND login_id IS NULL AND updated_at < $1
-ORDER BY id
+-- An empty login id is a source that was signed out: its new sign-in began
+-- when a connection is stored.
+SELECT s.id, s.user_id FROM import_sources s
+WHERE s.provider LIKE 'ebridge:%' AND s.updated_at < $1
+  AND (s.login_id IS NULL OR (s.login_id = '' AND EXISTS (SELECT 1 FROM import_bridge_connections c WHERE c.source_id = s.id)))
+ORDER BY s.id
 LIMIT 100;
 
 -- name: ForgetRemovedImportBridges :exec
