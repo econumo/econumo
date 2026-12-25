@@ -38,6 +38,9 @@ func invalidField(key string) errs.FieldError {
 
 type StartBridgeConnectionRequest struct {
 	Provider string `json:"provider"`
+	// SourceId goes on with this source; without it a new one is made, since a
+	// user may have several logins at one service.
+	SourceId string `json:"sourceId"`
 }
 
 func (r StartBridgeConnectionRequest) Validate() error {
@@ -191,7 +194,6 @@ type BankSearchResult struct {
 	Via               string `json:"via"`
 	Logo              string `json:"logo"`
 	NeedsNewerVersion bool   `json:"needsNewerVersion"`
-	ConnectedSourceId string `json:"connectedSourceId"`
 	SignupUrl         string `json:"signupUrl"`
 }
 

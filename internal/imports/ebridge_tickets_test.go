@@ -183,14 +183,6 @@ func TestBridgeTickets_AnUnfinishedSignInIsForgottenAfterADay(t *testing.T) {
 	h, f := ticketHarness(t)
 	ctx, user := context.Background(), vo.MustParseId(userA)
 	start := must(h.svc.StartBridgeConnection(ctx, user, model.StartBridgeConnectionRequest{Provider: cityBank}))
-	if start.SourceId == ebSource {
-		start = &model.StartBridgeConnectionResult{SourceId: vo.NewId().String()}
-		if err := h.repo.InsertSource(ctx, &model.ImportSource{ID: vo.MustParseId(start.SourceId), UserID: user, Provider: cityBank, Name: "X",
-			Status: model.ImportSourceStatusActive, CreatedAt: now, UpdatedAt: now, PendingEnabled: true}); err != nil {
-			t.Fatal(err)
-		}
-		start.ConnectionId = start.SourceId + ".0"
-	}
 	f.answers(imports.EBridgeAnswer{Ask: &model.EBridgeQuestion{ID: "q", Text: "Wait"}, Connection: "v1.half", Ticket: "half"})
 	relay(t, h, balances, func(r *model.CallBridgeRequest) { r.SourceId, r.ConnectionId = start.SourceId, start.ConnectionId })
 	exists := func() bool {

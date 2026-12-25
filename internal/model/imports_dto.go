@@ -267,6 +267,8 @@ type ImportSourceResult struct {
 	ConnectionId string `json:"connectionId,omitempty"`
 	Connected    bool   `json:"connected,omitempty"`
 	Background   bool   `json:"background,omitempty"`
+	// Via is the service's name when the source has the name of its bank.
+	Via string `json:"via,omitempty"`
 }
 
 type CreateImportSourceResult struct {

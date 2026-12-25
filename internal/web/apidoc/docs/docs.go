@@ -20037,9 +20037,6 @@ const docTemplate = `{
         "model.BankSearchResult": {
             "type": "object",
             "properties": {
-                "connectedSourceId": {
-                    "type": "string"
-                },
                 "logo": {
                     "type": "string"
                 },
@@ -23449,6 +23446,10 @@ const docTemplate = `{
                 },
                 "status": {
                     "type": "string"
+                },
+                "via": {
+                    "description": "Via is the service's name when the source has the name of its bank.",
+                    "type": "string"
                 }
             }
         },
@@ -26146,6 +26147,10 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "provider": {
+                    "type": "string"
+                },
+                "sourceId": {
+                    "description": "SourceId goes on with this source; without it a new one is made, since a\nuser may have several logins at one service.",
                     "type": "string"
                 }
             }

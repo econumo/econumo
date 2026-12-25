@@ -95,9 +95,23 @@ func TestStartBridgeConnection(t *testing.T) {
 	if first.AnswerKey != "key" || first.ConnectionId != first.SourceId+".0" || len(f.refreshed) != 1 {
 		t.Fatalf("start = %+v, refreshed %v", first, f.refreshed)
 	}
-	if again := must(start(cityBank)); *again != *first {
+	on := func(user, provider, source string) (*model.StartBridgeConnectionResult, error) {
+		return h.svc.StartBridgeConnection(ctx, vo.MustParseId(user), model.StartBridgeConnectionRequest{Provider: provider, SourceId: source})
+	}
+	if again := must(on(userA, cityBank, first.SourceId)); *again != *first {
 		t.Fatalf("again = %+v, want the same source %+v", again, first)
 	}
+	if other := must(start(cityBank)); other.SourceId == first.SourceId {
+		t.Fatal("a second login at the same bank needs a source of its own")
+	}
+	if _, err := on(userB, cityBank, first.SourceId); err == nil {
+		t.Fatal("went on with somebody else's source")
+	}
+	f.targets["ebridge:example:second"] = f.targets[cityBank]
+	if _, err := on(userA, "ebridge:example:second", first.SourceId); err == nil {
+		t.Fatal("went on with a source of another service")
+	}
+	delete(f.targets, "ebridge:example:second")
 	src := must(h.repo.GetSource(ctx, vo.MustParseId(first.SourceId)))
 	if src.Connected || src.Name != "City Bank" || src.Provider != cityBank || !src.PendingEnabled {
 		t.Fatalf("source = %+v", src)
@@ -622,5 +636,67 @@ func TestCallBridgeRequest_Validate(t *testing.T) {
 		if err := callReq(over).Validate(); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+}
+
+func TestCallBridge_NamesTheConnectionAfterItsBank(t *testing.T) {
+	h, f := ebridgeHarness(t, "l1")
+	at := func(banks ...string) imports.EBridgeAnswer {
+		a := bankAnswer(time.Time{})
+		a.Accounts.Accounts = nil
+		for i, b := range banks {
+			a.Accounts.Accounts = append(a.Accounts.Accounts, model.ExternalAccount{ID: "ACT-" + string(rune('1'+i)), Name: "Checking", Currency: "USD", Balance: "10", OrgName: b})
+		}
+		return a
+	}
+	for _, tc := range []struct {
+		name  string
+		banks []string
+		want  string
+		via   string
+	}{
+		{"one bank", []string{"Lakeside Bank", "Lakeside Bank"}, "Lakeside Bank", "City Bank"},
+		{"no accounts now", nil, "Lakeside Bank", "City Bank"},
+		{"two banks", []string{"Lakeside Bank", "River Bank"}, "City Bank", ""},
+		{"one without a name", []string{"Lakeside Bank", ""}, "City Bank", ""},
+		{"the service itself", []string{"City Bank"}, "City Bank", ""},
+	} {
+		f.answers(at(tc.banks...))
+		relay(t, h)
+		if got := ebSourceItem(t, h); got.Name != tc.want || got.Via != tc.via {
+			t.Errorf("%s: %q via %q, want %q via %q", tc.name, got.Name, got.Via, tc.want, tc.via)
+		}
+	}
+}
+
+func TestCallBridge_TwoLoginsAtOneBankAreApart(t *testing.T) {
+	h, f := ebridgeHarness(t, "l1")
+	ctx, user := context.Background(), vo.MustParseId(userA)
+	mapped(h)
+	second := must(h.svc.StartBridgeConnection(ctx, user, model.StartBridgeConnectionRequest{Provider: cityBank}))
+	on := func(r *model.CallBridgeRequest) { r.SourceId, r.ConnectionId = second.SourceId, second.ConnectionId }
+	a := bankAnswer(time.Time{}, "H1")
+	a.Connection = "v1.first"
+	f.answers(a)
+	relay(t, h)
+	a.Connection = "v1.second"
+	f.answers(a)
+	if res := relay(t, h, on); res.Revision != 1 || res.Accounts[0].State != model.ImportCardStateUnmapped {
+		t.Fatalf("the second login = %+v", res)
+	}
+	items := must(h.svc.GetSourceList(ctx, user)).Items
+	names := map[string]*model.ImportSourceResult{}
+	for i := range items {
+		names[items[i].Id] = &items[i]
+	}
+	if one, two := names[ebSource], names[second.SourceId]; one == nil || two == nil || !one.Connected || !two.Connected || one.Cards[0].State != model.ImportCardStateMapped {
+		t.Fatalf("sources = %+v", items)
+	}
+	must(h.svc.SignOutBridge(ctx, user, model.SignOutBridgeRequest{SourceId: second.SourceId}))
+	if c, _ := stored(t, h); c != "v1.first" {
+		t.Fatalf("signing out of one login left %q of the other", c)
+	}
+	if runs := ebRuns(t, h); len(runs) != 1 {
+		t.Fatalf("%d runs at the first login", len(runs))
 	}
 }

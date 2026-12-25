@@ -336,7 +336,8 @@ func readAccounts(body []byte, holds bool) imports.EBridgeAnswer {
 		return tryLater("the accounts are not the JSON of the guide")
 	}
 	seen := map[string]bool{}
-	for _, a := range res.Accounts {
+	for i, a := range res.Accounts {
+		res.Accounts[i].OrgName = cut(plain(a.OrgName, false), maxNameRunes)
 		key := strings.ToLower(a.ID)
 		if a.ID == "" || len(a.ID) > maxAccountIDBytes || a.ID != plain(a.ID, false) {
 			return tryLater("an account id is empty, too long or has spaces around it (A1)")

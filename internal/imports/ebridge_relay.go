@@ -61,7 +61,7 @@ func (o *openCalls) take(user vo.Id) (release func(), ok bool) {
 }
 
 // StartBridgeConnection gives the browser what it needs before the first
-// request to a bridge, and makes the source on the first visit. The source
+// request to a bridge, and makes a source unless it is given one. The source
 // stays out of every list until accounts arrive.
 func (s *Service) StartBridgeConnection(ctx context.Context, userID vo.Id, req model.StartBridgeConnectionRequest) (*model.StartBridgeConnectionResult, error) {
 	bridgeID, _, ok := model.EBridgeProviderIDs(req.Provider)
@@ -86,18 +86,21 @@ func (s *Service) StartBridgeConnection(ctx context.Context, userID vo.Id, req m
 				return err
 			}
 		}
-		var err error
-		if src, err = s.repo.GetSourceByUserProvider(ctx, userID, req.Provider); err == nil {
+		now := s.clk.Now().UTC()
+		if req.SourceId != "" {
+			var err error
+			if src, err = s.ownedSource(ctx, userID, req.SourceId); err != nil {
+				return err
+			}
+			if src.Provider != req.Provider {
+				return unsupportedProvider()
+			}
 			if src.Connected {
 				return nil
 			}
 			// Keeps the daily cleanup away from a sign-in that begins now.
-			return s.repo.TouchSource(ctx, src.ID, s.clk.Now().UTC())
+			return s.repo.TouchSource(ctx, src.ID, now)
 		}
-		if _, ok := errs.AsNotFound(err); !ok {
-			return err
-		}
-		now := s.clk.Now().UTC()
 		src = &model.ImportSource{
 			ID: vo.NewId(), UserID: userID, Provider: req.Provider, Name: t.Service.Name,
 			Status: model.ImportSourceStatusActive, CreatedAt: now, UpdatedAt: now, PendingEnabled: true,
@@ -378,8 +381,9 @@ func (s *Service) CallBridge(ctx context.Context, userID vo.Id, req model.CallBr
 	}
 
 	out.Kind = model.CallBridgeKindAccounts
-	if req.BalancesOnly || src.LoginID != req.ConnectionId {
-		if err := s.recordBridgeLogin(fin, src, target.Service.Name); err != nil {
+	name := connectionName(src, target.Service.Name, answer.Accounts.Accounts)
+	if req.BalancesOnly || src.LoginID != req.ConnectionId || src.Name != name {
+		if err := s.recordBridgeLogin(fin, src, name); err != nil {
 			return nil, s.endedOr(err)
 		}
 	}
@@ -404,6 +408,24 @@ func (s *Service) CallBridge(ctx context.Context, userID vo.Id, req model.CallBr
 	}
 	out.Accounts, out.Run, out.PendingCount = res.Accounts, &res.Run, res.PendingCount
 	return out, nil
+}
+
+// connectionName is the bank's name when every account names the same one, so
+// that several banks reached through one service can be told apart.
+func connectionName(src *model.ImportSource, service string, accounts []model.ExternalAccount) string {
+	if len(accounts) == 0 {
+		if src.Connected {
+			return src.Name
+		}
+		return service
+	}
+	bank := accounts[0].OrgName
+	for _, a := range accounts {
+		if a.OrgName == "" || a.OrgName != bank {
+			return service
+		}
+	}
+	return bank
 }
 
 // askBridge has no error: every trouble is a try_later answer.

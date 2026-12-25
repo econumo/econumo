@@ -521,3 +521,14 @@ func TestDisconnect(t *testing.T) {
 		}
 	}
 }
+
+func TestCall_BankNamesAreShort(t *testing.T) {
+	b := newBridge(t, `{"accounts":[{"id":"A","name":"Checking","currency":"USD","balance":"1","org":{"name":" Lake\u202eside `+strings.Repeat("ї", 200)+`"}}]}`)
+	a, err := ebridge.New(nil).Call(context.Background(), b.EBridge, imports.EBridgeRequest{Service: "citybank", BalancesOnly: true})
+	if err != nil || a.Accounts == nil {
+		t.Fatalf("%+v, %v", a, err)
+	}
+	if got := a.Accounts.Accounts[0].OrgName; got != "Lakeside "+strings.Repeat("ї", 91) {
+		t.Fatalf("org = %q", got)
+	}
+}

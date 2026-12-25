@@ -119,9 +119,6 @@ func (s *Service) sourceDisplayName(ctx context.Context, provider, stored string
 	if _, ok := model.ImportBridgeProviderID(provider); ok && s.providerEnabled(ctx, provider) {
 		return s.providerName(provider)
 	}
-	if t, ok := s.findEBridge(ctx, provider); ok && t.Ready {
-		return t.Service.Name
-	}
 	return stored
 }
 
@@ -374,6 +371,9 @@ func (s *Service) sourceResult(ctx context.Context, src *model.ImportSource) (*m
 	}
 	if t, ok := s.findEBridge(ctx, src.Provider); ok {
 		item.ConnectionId, item.Background = src.EBridgeConnectionID(), t.Service.Background
+		if src.Name != t.Service.Name {
+			item.Via = t.Service.Name
+		}
 		stored, err := s.repo.ListBridgeConnectionSources(ctx, src.UserID)
 		if err != nil {
 			return nil, err

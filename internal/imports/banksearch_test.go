@@ -155,17 +155,6 @@ func TestSearchBankList_AtMostFifty(t *testing.T) {
 	}
 }
 
-func TestSearchBankList_ShowsTheUsersConnection(t *testing.T) {
-	h, _ := searchHarness(t, searchServices...)
-	h.f.ImportSource(fixture.ImportSource{ID: ebSource, UserID: userA, Provider: "ebridge:example:a-hub", Name: "Hub", LoginID: "l1"})
-	// A sign-in that never ended is no connection.
-	h.f.ImportSource(fixture.ImportSource{ID: bankSource, UserID: userA, Provider: "ebridge:example:b-lakeside", Name: "Lakeside"})
-	items := search(t, h, "lakeside bank").Items
-	if items[0].ConnectedSourceId != "" || items[1].ConnectedSourceId != ebSource {
-		t.Fatalf("items = %+v", items)
-	}
-}
-
 // The page takes the logo of a connected service from its own row.
 func TestSearchBankList_AConnectedIntermediaryHasItsOwnRow(t *testing.T) {
 	h, _ := searchHarness(t, model.EBridgeService{ID: "hub", Name: "Hub", Banks: []string{"Lake Bank"}})

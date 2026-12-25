@@ -45,10 +45,10 @@ func (s *Service) SearchBankList(ctx context.Context, userID vo.Id, req model.Se
 	if err != nil {
 		return nil, err
 	}
-	connected := map[string]string{}
+	connected := map[string]bool{}
 	for _, src := range sources {
 		if src.Connected {
-			connected[src.Provider] = src.ID.String()
+			connected[src.Provider] = true
 		}
 	}
 	for _, t := range targets {
@@ -73,10 +73,9 @@ func (s *Service) SearchBankList(ctx context.Context, userID vo.Id, req model.Se
 		}
 	}
 	for _, m := range found {
-		provider := m.Target.Provider()
 		out.Items = append(out.Items, model.BankSearchResult{
-			Provider: provider, Name: m.Name, Via: m.Via, Logo: m.Logo,
-			NeedsNewerVersion: m.Target.Service.NeedsNewer, ConnectedSourceId: connected[provider], SignupUrl: m.Target.Service.SignupURL,
+			Provider: m.Target.Provider(), Name: m.Name, Via: m.Via, Logo: m.Logo,
+			NeedsNewerVersion: m.Target.Service.NeedsNewer, SignupUrl: m.Target.Service.SignupURL,
 		})
 	}
 	return out, nil
@@ -133,7 +132,7 @@ func (s *Service) searchRemote(ctx context.Context, userID vo.Id, all []EBridgeT
 
 // listBanks is what there is to choose from before a search: the services, then
 // the banks that others list, by name. more says that only a search finds the rest.
-func listBanks(targets []EBridgeTarget, connected map[string]string, countries []string) (rows []BankMatch, more bool) {
+func listBanks(targets []EBridgeTarget, connected map[string]bool, countries []string) (rows []BankMatch, more bool) {
 	type listed struct {
 		BankMatch
 		key string
@@ -146,7 +145,7 @@ func listBanks(targets []EBridgeTarget, connected map[string]string, countries [
 		named := len(t.Service.Banks) > 0 && !t.Service.NeedsNewer
 		// Its banks stand for the service, unless its users have an account there and
 		// may look for it by name; a connected one is still needed for its logo.
-		if !named || t.Service.SignupURL != "" || connected[t.Provider()] != "" {
+		if !named || t.Service.SignupURL != "" || connected[t.Provider()] {
 			services = append(services, listed{BankMatch{t, t.Service.Name, "", t.Service.Logo}, "", far})
 		}
 		if named {

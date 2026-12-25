@@ -139,11 +139,11 @@ func ebSourceItem(t *testing.T, h *harness) *model.ImportSourceResult {
 
 func TestEBridgeSource_FollowsItsServiceAtRuntime(t *testing.T) {
 	h, f := ebridgeHarness(t, "l1")
-	if got := ebSourceItem(t, h); got == nil || got.Name != "City Bank" || got.ConnectionId != ebSource+".0" || got.Background {
+	if got := ebSourceItem(t, h); got == nil || got.Name != "Old Name" || got.ConnectionId != ebSource+".0" || got.Background {
 		t.Fatalf("item = %+v", got)
 	}
 	f.set(cityBank, func(e *imports.EBridgeTarget) { e.Service.Name, e.Service.Background = "City", true })
-	if got := ebSourceItem(t, h); got.Name != "City" || !got.Background {
+	if got := ebSourceItem(t, h); got.Name != "Old Name" || got.Via != "City" || !got.Background {
 		t.Fatalf("after a rename = %+v", got)
 	}
 	// The bridge is down since the start: only the id is known.
@@ -242,7 +242,7 @@ func TestEBridgeSource_HoldsShowUnderItsName(t *testing.T) {
 		}
 		return out
 	}
-	if got := names(); len(got) != 1 || got[0] != "City Bank" {
+	if got := names(); len(got) != 1 || got[0] != "Old Name" {
 		t.Fatalf("names = %v", got)
 	}
 	f.set(cityBank, func(e *imports.EBridgeTarget) { e.Service, e.Ready = model.EBridgeService{ID: "citybank"}, false })

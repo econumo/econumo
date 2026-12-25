@@ -352,6 +352,8 @@ func init() {
 			c.CapturePath, c.CaptureIDInto = path, into
 			return c
 		}
+		again := begun("start-bridge-connection-again", "data.connectionId", &connection)
+		again.Body = map[string]any{"provider": stubEBridgeProvider, "sourceId": &source}
 		call := func(label, auth string, status int, over map[string]any) Call {
 			body := map[string]any{"sourceId": &source, "connectionId": &connection, "session": stubEBridgeSession,
 				"connection": nil, "balancesOnly": true, "interactive": true}
@@ -390,7 +392,7 @@ func init() {
 			setKey("set-credential-key-pair", 0, 0),
 			setKey("err:set-credential-key-changed", 0, 400),
 			begun("start-bridge-connection", "data.sourceId", &source),
-			begun("start-bridge-connection-again", "data.connectionId", &connection),
+			again,
 			begin("err:start-bridge-connection-unknown", "guest", "ebridge:example:nope", 400),
 			begin("err:start-bridge-connection-blank", "guest", "", 400),
 			begin("err:start-bridge-connection-readonly", "readonly", stubEBridgeProvider, 402),
