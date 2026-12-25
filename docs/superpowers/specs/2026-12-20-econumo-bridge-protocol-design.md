@@ -32,8 +32,10 @@ one common package. A rule that breaks this is dropped or made optional.
 - Sign-in, second steps included, happens in Econumo's own dialog, drawn from the fields a bridge
   asks for (a password field has a show/hide eye). A bank's own page opens in a new tab only when
   the bank allows nothing else, OAuth for example. No command line for a bank sign-in.
-- **The bank connection is stored on the user's device only, for every provider, SimpleFIN
-  included.** A second device signs in again.
+- **One bank connection serves all the user's devices.** Econumo's server keeps it, encrypted twice: by the bridge's key
+  and by a key that only the user's passphrase opens. Each device asks for the passphrase once. (Until 2026-12-24 the
+  connection stayed on one device; see "One connection on all devices".)
+- **A user can have several connections at one service**, such as two banks through the same intermediary.
 - Econumo connects to each bridge directly, asks which services it offers and shows them, so a
   bridge can add one without Econumo being redeployed.
 - **The user types the name of their bank and Econumo suggests how to connect it.** A bank reached
@@ -62,7 +64,6 @@ Everything else is the designer's call.
 ## Non-goals
 
 - Background or scheduled syncs, and bank webhooks.
-- Connections that follow the user to another device.
 - Reading a bank page's cookies through a controlled browser (no website can).
 - Investment and loan details, receipts, cashback.
 - Protection against whoever controls Econumo's server.
@@ -199,7 +200,7 @@ Only `connection` may differ from the first request: it is always the newest one
 Status 401 means the secret is wrong: an operator's problem, shown as "temporarily unavailable" to
 users and logged for the operator.
 
-Any of the three may carry `connection`. Whenever it does, the browser stores it at once in
+Any of the three may carry `connection`. Whenever it does, Econumo stores it at once in
 place of the old one. The codes carry no text: a message from the bank worth reading ("set a new password in
 the app") is shown first, as a question with `ok`.
 
@@ -300,21 +301,37 @@ whoever reads an unused code in the proxy's log could use it.
 ### The connection
 
 `connection` is any text up to 1 MiB that the bridge needs next time: a token, cookies, a device id.
-Econumo keeps it only in the browser (IndexedDB) and passes it along.
+Econumo keeps it for the user, locked with their passphrase ("One connection on all devices"), and passes it along.
 
 - **The bridge MUST encrypt it** with a key only the bridge has, using authenticated encryption
   (AES-256-GCM or similar) with `service` and `connection_id` as additional data. One that does not open is
   `sign_in_again`. That is one function of about ten lines; the examples show it in Go and Python.
 - **A bank that replaces its token at every use**: the bridge answers as soon as it has the new connection, with "still
-  working", and does not wait for the end of the sync. If that answer is lost, the browser gets it again with the
-  session's id for 5 minutes. After that the user signs in again.
+  working", and does not wait for the end of the sync. Econumo's server stores it before
+  it passes the answer on. If the answer is lost on the way to the server, the session's id brings it again for 5 minutes.
 - A connection may be unfinished, for example hold only a device id the bank should see again. The bridge must be able to go on from
   it. The user is connected when accounts arrive, not when a `connection` does.
-- So a copied database, a log or a stolen device copy alone reveals nothing, and a copy cannot be used for
+- So a copied database or a log alone reveals nothing, not even together with the bridge's key, and a copy cannot be used for
   another user.
-- **Signing out all devices**: `connection_id` is `<source id>.<number>`. Econumo raises the number on
-  "Sign out all devices" and Disconnect, and no older copy opens any more, the one on this device
-  included, so the user signs in again. A bridge does nothing for this.
+- **Signing out**: `connection_id` is `<source id>.<number>`. Econumo deletes the connection and raises the number on
+  "Sign out", and no older copy opens any more. The mappings and the history stay.
+
+### Ending a connection at the bank
+
+Some services must be told when a connection is over: Plaid bills for each one until it is removed. An answer that carries a
+`connection` may also carry `disconnect_ticket`, a text up to 16 KiB that the bridge encrypts like the connection. Econumo
+stores it and, once that connection is over, sends
+
+```json
+POST /v1/disconnect
+{ "service": "plaid", "connection_id": "0197a1c2-7d1e-7c44-9b0a-3f5d2c1b0a99.0", "ticket": "v1.p2Jx..." }
+```
+
+- The answer is `{}` with status 200, also for a connection that is already gone and for a ticket that does not open: there is
+  nothing left to do. Any other answer makes Econumo try again later.
+- A ticket can only end a connection. It never brings accounts or a new connection.
+- A bridge that sends no ticket is never asked, so a simple bridge has nothing to write. `core` answers the route for all its
+  services, and a service that needs it sets one function.
 
 ### Rules a bridge must follow
 
@@ -359,7 +376,8 @@ part of an error, trace, analytics event or audit entry.
 
 **What this does not cover**, stated in the user guide: whoever controls Econumo's server, a
 compromised bridge or connector (which is why every connector is reviewed before it is enabled), and malware
-on the user's device. The bridge's key together with a device copy opens that connection.
+on the user's device. A stored connection opens only with all three: Econumo's database, the bridge's key and the user's
+passphrase. A disconnect ticket has no passphrase lock, so the database and the bridge's key open it; for Plaid it holds the token.
 
 ## Econumo's side
 
@@ -395,9 +413,8 @@ its data kept.
 - Holds need changes wherever `isBridgeSource` is used (`internal/imports/pending.go`, `source.go`, `pending_read.go`,
   `sync.go`, `accountlink.go`, `service.go`). Today a reconnect changes `credential_ciphertext`, which clears the holds and
   rejects late answers of the old bank login. Here a login id does that. The browser makes one up whenever it starts with
-  `connection: null`, keeps it beside the connection, an unfinished one included, and sends it to Econumo with every
-  request; the bridge never sees it. When accounts arrive, from a sign-in or a sync, Econumo stores its login id on the source
-  and clears the holds if it changed, so with two devices the one that synced last shows its holds. A sync that a sign-in
+  `connection: null`, and it is stored with the connection; the bridge never sees it. When accounts arrive, Econumo stores the login id on the source
+  and clears the holds if it changed. A sync that a sign-in
   overtook changes no login and writes no holds, and nothing is written once the number has changed.
 - An accounts answer may carry `fetched_at` (Unix seconds; `core` sets it): when the bank was read. Without it, or with a time in the
   future, the answer is new. A final
@@ -405,15 +422,51 @@ its data kept.
 - Before an import commits, the number is compared under the source lock, so a sync that was running
   when the user pressed Disconnect imports nothing.
 
+### One connection on all devices
+
+**The keys.** Econumo already has a passphrase for the access URLs of `simplefin` and today's bridges: it opens a data key,
+which each device keeps in a form no script can read. The same passphrase serves here. Beside the data key the browser makes a key
+pair (X25519). The server stores the public half as it is and the private half encrypted with the data key.
+
+- **The server locks, a device opens.** When a bridge returns a connection, the server encrypts it to the public half (HPKE, as
+  for the answers) and stores it before it answers the browser. It cannot open what it stored. So a tab that closes loses nothing,
+  and the browser never uploads a connection. While a request runs, the server sees the connection in the bridge's encryption, as before.
+- **Stored** in `import_bridge_connections`: source, connection id, login id, ciphertext, and a revision that rises with every write.
+  `get-bridge-connection` returns them; `get-source-list` says only whether there is a connection, because that list is kept in the
+  browser's storage. The ciphertext is never logged.
+- **A new device** shows the connections with "Enter your passphrase". After that it syncs like the first one.
+- **First connection**: choose a passphrase, at least 12 characters, typed twice. One passphrase for everything.
+- **Forgotten passphrase**: a new one makes new keys. In the same transaction the server deletes every stored bridge connection,
+  because none can be opened any more. Mappings and history stay, and the user connects each bank again.
+- Two devices that choose a first passphrase at the same moment: `set-credential-key` says which key it replaces, and the
+  second one is refused and asks for the passphrase of the first.
+
+**One sync at a time.** The server gives a source to one session. The first request of another session gets `busy` while the first
+works, for at most 60 seconds after its last request. A sidebar sync then leaves the source alone; a user who pressed Sync waits.
+A session that only waits for its user to type gives way to another device's user. The first request names the revision it read;
+if a newer one exists, the browser reads again. So two devices never use one bank token twice. The sidebar's ten minutes count from the
+server's last run, whichever device made it.
+
+**Login id.** It belongs to the stored connection now, not to a device: a sign-in from nothing makes a new one, and every device uses it.
+
+**Tickets** are in a table of their own, `import_bridge_tickets`, without foreign keys. A ticket is current while the stored connection
+with its connection id and login id exists. A worker sends every other one to its bridge until the bridge confirms, waiting longer after each failure, up to a day.
+So every way a connection can end is covered without a hook in each: Sign out, Disconnect, a new passphrase, `sign_in_again`, another login, a
+deleted account. Sources that never got accounts are deleted after a day. `bridge:remove` ends that bridge's connections first and
+stops if a ticket is left; `--force` removes the bridge anyway and says how many were not ended.
+
+**Several connections at one service.** `start-bridge-connection` makes a new source every time, or goes on with the one it is given.
+Pages go by source, not by provider. A source is named after its bank when all its accounts name one bank, with "via" the service below; otherwise after the
+service. Somebody who picks a bank that is connected already is asked: open it, or connect another login.
+
 ### Server and browser
 
 - A provider beside `simplefin` that speaks `/v1/accounts`; it shares today's parser for accounts and
   transactions. One new route relays a request from the browser and either returns the
   question or imports the accounts.
-- The browser keeps `connection` per source, runs one request at a time per source (a Web Lock), and deletes the
-  copy on Disconnect and sign-out. Econumo checks the number again before it passes any answer on, and the browser
-  stores a `connection` only while its source, number and login id are current, so a late answer cannot bring back a deleted copy
-  or an earlier bank login. Accounts are imported on the same condition.
+- The browser runs one request at a time per source over its tabs (a Web Lock) and keeps only the id of the running session.
+  Econumo checks the number again before it passes any answer on, and stores a `connection` only while its source, number and session are
+  current, so a late answer cannot bring back a deleted one. Accounts are imported on the same condition.
 - Econumo checks the bridge's limits itself. Images and logos are taken only as PNG or JPEG data URLs, checked by content, size and
   dimensions, never as an address. At most 50 `errors` of 300 characters are kept. A question over a limit counts as `try_later`.
 - The relay route takes request bodies up to 2 MiB; the shared JSON decoder stops at 1 MiB.
@@ -424,7 +477,7 @@ its data kept.
 ### What the user sees
 
 - **Settings, Automatic import** (`/settings/institutions`): one page for every connector, in place of a Settings entry per provider. It lists
-  the connected ones (SimpleFIN and today's bridges included), each with the first thing to do there: sign in on this device, a sync problem,
+  the connected ones (SimpleFIN and today's bridges included), each with the first thing to do there: enter the passphrase, sign in, a sync problem,
   choose where its accounts go, or else its last sync. Below, "Available connectors": one field
   where the user types a bank's name, and one list without sections, the services of all bridges first, then today's bridges, and the
   built-in SimpleFIN last as "SimpleFIN (legacy)". The banks that a service lists follow by name, each "via" it, in place of the
@@ -457,8 +510,8 @@ its data kept.
     the user. It is not logged and not sent to analytics.
   - The last line is shown for each intermediary with a `banks_url`, also when nothing was found.
 - **Connect**: the dialog walks the questions, then account mapping as today.
-- **A connection's page**: Sync, history, Disconnect, pending holds as today, plus "Sign out all
-  devices". A device without a copy shows "Sign in on this device".
+- **A connection's page**: Sync, history, Disconnect, pending holds as today, plus "Sign
+  out", which ends the connection on every device and keeps mappings and history. A device without the key asks for the passphrase.
 - **Sidebar sync**: only services with `background: true`. `needs_user` marks the row and the Inbox.
 - **Callback page** `/import/bridge-callback`: static, never from the service worker's cache, sent with
   `Referrer-Policy: no-referrer` and `no-store`. It hands the address to the open dialog over a
