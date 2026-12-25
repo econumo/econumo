@@ -491,6 +491,16 @@ func TestCall_Ticket(t *testing.T) {
 	}
 }
 
+// The bank may bill for a connection that Econumo cannot take.
+func TestCall_TicketNextToAnOversizedConnection(t *testing.T) {
+	b := newBridge(t, "")
+	b.body = `{"accounts":[],"disconnect_ticket":"v1.t","connection":"` + strings.Repeat("x", 1<<20+1) + `"}`
+	a, err := ebridge.New(nil).Call(context.Background(), b.EBridge, imports.EBridgeRequest{Service: "citybank"})
+	if err != nil || a.Error != "try_later" || a.Connection != "" || a.Ticket != "v1.t" || a.Problem == "" {
+		t.Fatalf("%+v, %v", a, err)
+	}
+}
+
 func TestDisconnect(t *testing.T) {
 	b := newBridge(t, `{}`)
 	send := func() error {

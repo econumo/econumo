@@ -287,10 +287,12 @@ func readAnswer(body []byte, holds bool) imports.EBridgeAnswer {
 	if json.Unmarshal(body, &doc) != nil {
 		return tryLater("the answer is not the JSON of the guide")
 	}
-	if len(doc.Connection) > maxConnectionBytes {
-		return tryLater("the connection is over 1 MiB (C4)")
-	}
 	ticket, ticketProblem := readTicket(doc.Ticket)
+	if len(doc.Connection) > maxConnectionBytes {
+		a := tryLater("the connection is over 1 MiB (C4)")
+		a.Ticket = ticket // something may be open at the bank already
+		return a
+	}
 	out := func() imports.EBridgeAnswer {
 		kinds := 0
 		for _, present := range []bool{!isNull(doc.Accounts), !isNull(doc.Ask), doc.Error != ""} {
