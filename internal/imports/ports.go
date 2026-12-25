@@ -149,4 +149,7 @@ const (
 	RateScopePreviewRule     = "import-preview"
 	RateScopeSuggest         = "import-ai-suggest"
 	RateScopeClassify        = "import-classify"
+	RateScopeBridgeStart     = "import-bridge-start"
+	RateScopeBridgeAnswer    = "import-bridge-answer"
+	RateScopeBridgeSearch    = "import-bridge-search"
 )

@@ -255,6 +255,9 @@ func TestLoad_RateLimitDefaults(t *testing.T) {
 		t.Fatalf("claim/sync/preview = %d/%d/%d, want 5/10/120",
 			c.RateLimitClaimSetupToken, c.RateLimitSync, c.RateLimitPreviewRule)
 	}
+	if c.RateLimitBridgeStart != 30 || c.RateLimitBridgeAnswer != 60 || c.RateLimitBridgeSearch != 120 {
+		t.Fatalf("bridge start/answer/search = %d/%d/%d, want 30/60/120", c.RateLimitBridgeStart, c.RateLimitBridgeAnswer, c.RateLimitBridgeSearch)
+	}
 }
 
 func TestLoad_RateLimitOverridesAndDisable(t *testing.T) {
@@ -268,6 +271,9 @@ func TestLoad_RateLimitOverridesAndDisable(t *testing.T) {
 	t.Setenv("ECONUMO_RATE_LIMIT_INGEST", "0")
 	t.Setenv("ECONUMO_RATE_LIMIT_CLAIM_SETUP_TOKEN", "0")
 	t.Setenv("ECONUMO_RATE_LIMIT_SYNC", "2")
+	t.Setenv("ECONUMO_RATE_LIMIT_BRIDGE_START", "3")
+	t.Setenv("ECONUMO_RATE_LIMIT_BRIDGE_ANSWER", "4")
+	t.Setenv("ECONUMO_RATE_LIMIT_BRIDGE_SEARCH", "5")
 	c, err := Load()
 	if err != nil {
 		t.Fatal(err)
@@ -280,6 +286,9 @@ func TestLoad_RateLimitOverridesAndDisable(t *testing.T) {
 	}
 	if c.RateLimitClaimSetupToken != 0 || c.RateLimitSync != 2 {
 		t.Fatalf("claim/sync overrides not applied: %d / %d", c.RateLimitClaimSetupToken, c.RateLimitSync)
+	}
+	if c.RateLimitBridgeStart != 3 || c.RateLimitBridgeAnswer != 4 || c.RateLimitBridgeSearch != 5 {
+		t.Fatalf("bridge overrides not applied: %d / %d / %d", c.RateLimitBridgeStart, c.RateLimitBridgeAnswer, c.RateLimitBridgeSearch)
 	}
 }
 

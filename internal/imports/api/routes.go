@@ -52,6 +52,15 @@ func RegisterAPI(h *Handlers, authn middleware.TokenAuthenticator, providers Pro
 		mux.Handle("POST /api/v1/import/dismiss-suggestion", auth(h.DismissSuggestion))
 		mux.Handle("POST /api/v1/import/suggest-match-text", auth(h.SuggestMatchText))
 		mux.Handle("POST /api/v1/import/classify-rows", auth(h.ClassifyRows))
+		// Bridges are added while the server runs, so their routes are always
+		// there and answer "not supported" when there is none.
+		mux.Handle("POST /api/v1/import/start-bridge-connection", auth(h.StartBridgeConnection))
+		mux.Handle("GET /api/v1/import/get-bridge-connection", auth(h.GetBridgeConnection))
+		mux.Handle("POST /api/v1/import/call-bridge", auth(h.CallBridge))
+		mux.Handle("POST /api/v1/import/cancel-bridge-session", auth(h.CancelBridgeSession))
+		mux.Handle("POST /api/v1/import/sign-out-bridge", auth(h.SignOutBridge))
+		mux.Handle("GET /api/v1/import/search-bank-list", auth(h.SearchBankList))
+		mux.Handle("POST /api/v1/import/update-source-pending", auth(h.UpdateSourcePending))
 		if providers.AppleWallet {
 			// The only route an ingest-scoped PAT may call (middleware.IngestPathPrefix).
 			mux.Handle("POST /api/v1/import/ingest-apple-wallet-event", auth(h.IngestAppleWalletEvent))
@@ -63,7 +72,6 @@ func RegisterAPI(h *Handlers, authn middleware.TokenAuthenticator, providers Pro
 			// POST, not GET: the access URL rides in the body, never a query string.
 			mux.Handle("POST /api/v1/import/list-external-accounts", auth(h.ListExternalAccounts))
 			mux.Handle("POST /api/v1/import/sync-source", auth(h.SyncSource))
-			mux.Handle("POST /api/v1/import/update-source-pending", auth(h.UpdateSourcePending))
 		}
 	}
 }

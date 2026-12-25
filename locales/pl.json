@@ -1048,6 +1048,84 @@
       "sync_all_pending_only": "Nie zaimportowano nic nowego, oczekujące w banku: {pending}",
       "sync_all_pending_failed": "Nie zaimportowano nic nowego, oczekujące w banku: {pending}, niepowodzeń: {failed}"
     },
+    "institutions": {
+      "title": "Automatyczny import",
+      "connected": "Połączone",
+      "connectors": "Dostępne łączniki",
+      "show_all": "Pokaż wszystkie ({count})",
+      "choose_accounts": "Wybierz, dokąd trafią konta",
+      "intro": "Połącz bank raz, a potem synchronizuj, kiedy chcesz. Wybierasz, do którego konta trafi każde z nich.",
+      "nothing_left": "W tej chwili nie ma nic więcej do połączenia.",
+      "more_banks": "Banków jest więcej. Wpisz nazwę swojego, aby go znaleźć.",
+      "search_placeholder": "Wpisz nazwę swojego banku lub instytucji",
+      "via": "przez {name}",
+      "via_dialog": {
+        "text": "{bank} łączy się przez {name}. Potrzebujesz konta {name} z dodaną tą instytucją.",
+        "own_text": "Potrzebujesz konta {name} z dodanymi Twoimi instytucjami.",
+        "signup": "Załóż konto {name}",
+        "connected_text": "Korzystasz już z {name}. Dodaj {bank} na stronie tej usługi, a konta pojawią się tutaj przy następnej synchronizacji.",
+        "again_text": "Masz już połączenie z {name}. Otwórz je albo połącz inny login.",
+        "another": "Połącz inny login"
+      },
+      "update_needed": "Wymaga nowszej wersji Econumo",
+      "nothing_found": "Nie znaleziono niczego o tej nazwie.",
+      "searching": "Wyszukiwanie…",
+      "search_failed": "Wyszukiwanie się nie powiodło. Spróbuj ponownie później.",
+      "not_here": "Nie ma na liście?",
+      "check_site": "Sprawdź, czy {name} ją obsługuje",
+      "sync_problem": "Podczas ostatniej synchronizacji wystąpił problem",
+      "question": {
+        "note": "Econumo przekazuje te dane i nigdy ich nie zapisuje. Przechowuje tylko połączenie, zablokowane Twoim hasłem do połączeń.",
+        "wrong_answer": "Dane nie zostały przyjęte. Sprawdź je i spróbuj ponownie.",
+        "code_expired": "Ten kod wygasł. Wpisz nowy.",
+        "continue": "Dalej",
+        "resend": "Wyślij kod ponownie",
+        "image": "Obrazek ze znakami do przepisania",
+        "waiting": "Oczekiwanie na odpowiedź. Dalszy ciąg nastąpi automatycznie.",
+        "open_site": "Otwórz {host}",
+        "coming_back": "Oczekiwanie na Twój powrót z tej strony.",
+        "paste": "Nic się nie stało? Wklej adres strony, na której się znajdujesz po zalogowaniu",
+        "paste_wrong": "Ten adres nie należy do tego logowania. Skopiuj cały adres strony, na której się znajdujesz po zalogowaniu."
+      },
+      "connecting": "Łączenie…",
+      "retry": "Spróbuj ponownie",
+      "errors": {
+        "sign_in_again": "Musisz ponownie zalogować się do {name}.",
+        "needs_user": "{name} wymaga Twojego potwierdzenia. Uruchom synchronizację tutaj, aby kontynuować.",
+        "try_later": "Nie można teraz połączyć się z {name}. Spróbuj ponownie później.",
+        "unsupported": "Tego konta nie można używać z Econumo."
+      },
+      "connected_toast": "Połączono z {name}. Wybierz, dokąd mają trafiać konta.",
+      "signed_out": "Wylogowano z {name}. Zaloguj się, aby znów synchronizować.",
+      "passphrase": {
+        "choose_text": "Wybierz hasło do swoich połączeń z bankami. Econumo przechowuje je zablokowane tym hasłem, a Ty wpisujesz je raz na każdym urządzeniu.",
+        "enter_text": "Wprowadź hasło, aby korzystać z połączeń z bankami na tym urządzeniu.",
+        "changed_text": "Twoje hasło zostało ustawione lub zmienione na innym urządzeniu. Wpisz tamto hasło.",
+        "forgotten_text": "Spowoduje to ustawienie nowego hasła i zakończenie wszystkich połączeń z bankami. Potem trzeba będzie połączyć każde z nich ponownie. Twoje konta, transakcje i historia importu pozostaną.",
+        "forgotten": "Nie pamiętam hasła",
+        "remembered": "Wpisz jednak hasło",
+        "submit_new": "Ustaw nowe hasło",
+        "enter": "Wprowadź hasło"
+      },
+      "sign_out": {
+        "button": "Wyloguj wszystkie urządzenia",
+        "title": "Wylogować się z {name} na wszystkich urządzeniach?",
+        "question": "Nikt nie zsynchronizuje {name}, dopóki nie zalogujesz się ponownie. Twoje konta, transakcje i historia importu pozostaną.",
+        "confirm": "Wyloguj się"
+      },
+      "disclaimer": "Econumo nie jest powiązane z {name}.",
+      "callback": {
+        "title": "Wróć do Econumo",
+        "text": "Econumo nie przejęło tego automatycznie. Skopiuj poniższy adres i wklej go w oknie, w którym nawiązujesz połączenie.",
+        "copy": "Kopiuj adres",
+        "copied": "Skopiowano",
+        "warning": "Wklej to tylko we własnym Econumo. Nigdy nikomu tego nie wysyłaj. Jeśli to nie Ty rozpoczynasz to połączenie, zamknij stronę.",
+        "taken_title": "Możesz zamknąć tę stronę",
+        "taken_text": "Econumo kontynuuje w miejscu, w którym rozpoczęto łączenie."
+      },
+      "sign_in": "Zaloguj się",
+      "insecure": "Aby się połączyć, otwórz Econumo przez https (lub na localhost): tylko wtedy przeglądarka chroni Twoje logowanie. Poproś administratora o udostępnienie Econumo przez https."
+    },
     "apple_wallet": {
       "header": "Apple Wallet",
       "menu_item": "Apple Wallet",
@@ -1157,8 +1235,7 @@
         "label": "Pokazuj oczekujące transakcje",
         "note": "Zakupy, których bank jeszcze nie zaksięgował. Są widoczne na koncie i nie są wliczane."
       },
-      "menu_item": "{name}",
-      "title": "{name}",
+      "legacy": "{name} (stara wersja)",
       "intro": "Skonfiguruj synchronizację przez {name} Bridge. Twoje dane logowania do {name} są szyfrowane na tym urządzeniu hasłem, które znasz tylko ty; serwer przechowuje je zaszyfrowane.",
       "disclaimer": "Econumo nie jest powiązane z {name}. {name} Bridge to usługa zewnętrzna z własnym regulaminem; korzystasz z niej na własne ryzyko.",
       "insecure": "{name} wymaga otwarcia Econumo przez https (lub na localhost): przeglądarka szyfruje dane logowania do {name} tylko na bezpiecznej stronie. Poproś administratora o udostępnienie Econumo przez https.",
@@ -1179,13 +1256,13 @@
         "passphrase_new": "Hasło",
         "passphrase_existing": "Twoje hasło",
         "passphrase_confirm": "Powtórz hasło",
-        "passphrase_help": "Co najmniej 8 znaków. Nie można go odzyskać: nikt, łącznie z nami, nie może go przywrócić.",
+        "passphrase_help": "Co najmniej 12 znaków. Nie można go odzyskać: nikt, łącznie z nami, nie może go przywrócić.",
         "submit": "Połącz",
         "submit_reconnect": "Połącz ponownie",
         "submit_reset": "Ustaw nowe hasło i połącz",
         "errors": {
           "token_required": "Najpierw wklej token konfiguracyjny.",
-          "passphrase_short": "Hasło musi mieć co najmniej 8 znaków.",
+          "passphrase_short": "Hasło musi mieć co najmniej 12 znaków.",
           "passphrase_mismatch": "Hasła nie są takie same."
         }
       },
@@ -1493,8 +1570,12 @@
         "action": "Otwórz: {page}"
       },
       "form": {
-        "password": { "label": "Hasło" },
-        "submit": { "label": "Wyślij kod potwierdzający" }
+        "password": {
+          "label": "Hasło"
+        },
+        "submit": {
+          "label": "Wyślij kod potwierdzający"
+        }
       },
       "code": {
         "header": "Wpisz kod",
@@ -3278,6 +3359,12 @@
       "provider_unavailable": "Nie udało się połączyć z {name}. Spróbuj ponownie za kilka minut.",
       "sync_range_invalid": "Zakres dat jest nieprawidłowy: data początkowa nie może być późniejsza niż końcowa, a zakres nie może przekraczać 400 dni.",
       "access_url_invalid": "Zapisane połączenie z {name} jest nieprawidłowe. Połącz {name} ponownie, używając nowego tokenu konfiguracyjnego.",
+      "bridge_connection_ended": "To połączenie zostało zakończone. Zaloguj się ponownie.",
+      "credential_key_changed": "Hasło zostało zmienione na innym urządzeniu. Odśwież stronę i spróbuj ponownie.",
+      "credential_key_required": "Najpierw wybierz hasło.",
+      "bridge_needs_user": "Bank wymaga zalogowania lub potwierdzenia. Otwórz połączenie i zsynchronizuj je tam.",
+      "bridge_sign_in_again": "Zapisane logowanie już nie działa. Zaloguj się ponownie.",
+      "bridge_unsupported": "Tego konta lub banku nie można użyć z tym połączeniem.",
       "rule_skip_not_applicable": "Reguła pomijania nie może być zastosowana do istniejących transakcji"
     },
     "label": {

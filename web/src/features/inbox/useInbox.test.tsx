@@ -63,6 +63,10 @@ it('a failed bridge sync is a sync problem', () => {
   expect(isSyncProblem(src({ provider: 'bridge:monobank', lastRunStatus: 'completed' }) as never)).toBe(false)
 })
 
+it('a failed sync of a bank connected through a bridge is a sync problem', () => {
+  expect(isSyncProblem(src({ provider: 'ebridge:example:citybank', lastRunStatus: 'failed' }) as never)).toBe(true)
+})
+
 it('an Apple Wallet partial run is still not a sync problem', () => {
   expect(isSyncProblem(src({ provider: 'apple-wallet', lastRunStatus: 'partial' }) as never)).toBe(false)
 })

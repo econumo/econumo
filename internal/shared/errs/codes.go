@@ -149,6 +149,12 @@ const (
 	CodeImportSyncRangeInvalid      = "import.sync_range_invalid"
 	CodeImportAccessUrlInvalid      = "import.access_url_invalid"
 	CodeImportRuleSkipNotApplicable = "import.rule_skip_not_applicable"
+	CodeImportBridgeConnectionEnded = "import.bridge_connection_ended"
+	CodeImportCredentialKeyChanged  = "import.credential_key_changed"
+	CodeImportCredentialKeyRequired = "import.credential_key_required"
+	CodeImportBridgeNeedsUser       = "import.bridge_needs_user"
+	CodeImportBridgeSignInAgain     = "import.bridge_sign_in_again"
+	CodeImportBridgeUnsupported     = "import.bridge_unsupported"
 	CodeOAuthProviderNotConfigured  = "oauth.provider_not_configured"
 	CodeOAuthHandoffInvalid         = "oauth.handoff_invalid"
 	CodeOAuthLastIdentity           = "oauth.last_identity"
@@ -349,6 +355,12 @@ var AllCodes = []string{
 	CodeImportSyncRangeInvalid,
 	CodeImportAccessUrlInvalid,
 	CodeImportRuleSkipNotApplicable,
+	CodeImportBridgeConnectionEnded,
+	CodeImportCredentialKeyChanged,
+	CodeImportCredentialKeyRequired,
+	CodeImportBridgeNeedsUser,
+	CodeImportBridgeSignInAgain,
+	CodeImportBridgeUnsupported,
 	CodeOAuthProviderNotConfigured,
 	CodeOAuthHandoffInvalid,
 	CodeOAuthLastIdentity,

@@ -33,7 +33,7 @@ let cachedShellOpenedAt = -Infinity
 
 // Never intercepted: the API and server-owned routes must hit the server, and
 // a navigation to one of them must never be answered with the SPA shell.
-const BYPASS = [/^\/api(\/|$)/, /^\/mcp(\/|$)/, /^\/oauth\/(register|token|introspect)$/, /^\/\.well-known\//, /^\/health$/, /^\/_(\/|$)/, /^\/liltag/]
+const BYPASS = [/^\/api(\/|$)/, /^\/mcp(\/|$)/, /^\/oauth\/(register|token|introspect)$/, /^\/\.well-known\//, /^\/health$/, /^\/import\/bridge-callback\/?$/, /^\/_(\/|$)/, /^\/liltag/]
 
 self.addEventListener('install', (event) => {
   event.waitUntil(precache().then(() => self.skipWaiting()))

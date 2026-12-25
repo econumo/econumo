@@ -14,7 +14,7 @@ import { codeCurrency, type CurrencyLike, type MoneyFormatter } from '@/lib/mone
 import { useCurrencies } from '@/features/currencies/queries'
 import { sub } from '@/lib/decimal'
 import { MapAccountDialog } from './MapAccountDialog'
-import { descriptorFor, isPullProvider, sourceDisplayName } from './providers'
+import { sourceDescriptor, isBankProvider, sourceDisplayName } from './providers'
 import { useBridges } from './useBridges'
 import { useDiscardImportEvent, useIgnoreImportAccount, useImportSources, useRetryImportEvent, useSkipQueuedEvent, useUnskipQueuedEvent } from './queries'
 
@@ -47,15 +47,16 @@ function bankAccountName(source: ImportSourceDto | undefined, externalAccountId:
 // source's name is what tells their rows apart. A row whose source is not known (yet) keeps
 // the card wording every row had before pull sources got their own.
 function usePullOrigin(row: ImportQueuedEventDto): { pull: boolean; source: string; account: string } {
+  const { t } = useTranslation()
   const { data: sources = [] } = useImportSources()
   const { bridges } = useBridges()
   const source = sources.find((s) => s.id === row.sourceId)
-  if (!source || !isPullProvider(source.provider)) {
+  if (!source || !isBankProvider(source.provider)) {
     return { pull: false, source: '', account: '' }
   }
   return {
     pull: true,
-    source: sourceDisplayName(source, descriptorFor(source.provider, bridges)),
+    source: sourceDisplayName(t, source, sourceDescriptor(source, bridges)),
     account: bankAccountName(source, row.externalAccountId),
   }
 }
@@ -129,7 +130,7 @@ export function ToReviewSection({ queued }: { queued: ImportQueuedEventDto[] }) 
         const first = rows[0]
         const card = cardOf(first)
         const state = card.state
-        const ns = isPullProvider(sourceOf(first)?.provider) ? 'imports.simplefin.accounts' : 'imports.apple_wallet.cards'
+        const ns = isBankProvider(sourceOf(first)?.provider) ? 'imports.simplefin.accounts' : 'imports.apple_wallet.cards'
         return (
           <div key={key} className="flex flex-col gap-2">
             <div className="flex items-center justify-between gap-2 px-1 pt-2 text-sm">

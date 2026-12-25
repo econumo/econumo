@@ -1048,6 +1048,84 @@
       "sync_all_pending_only": "Niets nieuws geïmporteerd, {pending} in afwachting bij de bank",
       "sync_all_pending_failed": "Niets nieuws geïmporteerd, {pending} in afwachting bij de bank, {failed} mislukt"
     },
+    "institutions": {
+      "title": "Automatisch importeren",
+      "connected": "Verbonden",
+      "connectors": "Beschikbare connectors",
+      "show_all": "Alle {count} tonen",
+      "choose_accounts": "Kies waar de rekeningen heen gaan",
+      "intro": "Verbind uw bank één keer en synchroniseer wanneer u wilt. U kiest naar welke rekening elke bankrekening gaat.",
+      "nothing_left": "Er is op dit moment niets meer om te verbinden.",
+      "more_banks": "Er zijn meer banken. Typ de naam van uw bank om die te vinden.",
+      "search_placeholder": "Typ de naam van uw bank of instelling",
+      "via": "via {name}",
+      "via_dialog": {
+        "text": "{bank} wordt verbonden via {name}. U hebt een {name}-account nodig waaraan deze instelling is toegevoegd.",
+        "own_text": "U hebt een {name}-account nodig waaraan uw instellingen zijn toegevoegd.",
+        "signup": "Een {name}-account aanmaken",
+        "connected_text": "U gebruikt {name} al. Voeg {bank} toe op de website van {name}; de rekeningen verschijnen hier bij de volgende synchronisatie.",
+        "again_text": "U hebt al een verbinding met {name}. Open die of verbind een andere login.",
+        "another": "Andere login verbinden"
+      },
+      "update_needed": "Vereist een nieuwere versie van Econumo",
+      "nothing_found": "Niets gevonden voor deze naam.",
+      "searching": "Zoeken…",
+      "search_failed": "Het zoeken is niet gelukt. Probeer het later opnieuw.",
+      "not_here": "Staat uw instelling er niet bij?",
+      "check_site": "Kijk of {name} deze ondersteunt",
+      "sync_problem": "Bij de laatste synchronisatie was er een probleem",
+      "question": {
+        "note": "Econumo geeft dit door en slaat het nooit op. Alleen de verbinding wordt bewaard, vergrendeld met uw wachtwoordzin.",
+        "wrong_answer": "Dit is niet geaccepteerd. Controleer het en probeer het opnieuw.",
+        "code_expired": "Deze code is verlopen. Voer de nieuwe in.",
+        "continue": "Doorgaan",
+        "resend": "Code opnieuw verzenden",
+        "image": "Afbeelding met de tekens die u moet typen",
+        "waiting": "Wachten op een antwoord. Dit gaat vanzelf verder.",
+        "open_site": "{host} openen",
+        "coming_back": "Wachten tot u terugkomt van die pagina.",
+        "paste": "Gebeurt er niets? Plak het adres van de pagina waarop u bent uitgekomen",
+        "paste_wrong": "Dit adres hoort niet bij deze aanmelding. Kopieer het volledige adres van de pagina waarop u bent uitgekomen."
+      },
+      "connecting": "Verbinden…",
+      "retry": "Opnieuw proberen",
+      "errors": {
+        "sign_in_again": "U moet opnieuw inloggen bij {name}.",
+        "needs_user": "{name} heeft een bevestiging van u nodig. Start de synchronisatie hier om verder te gaan.",
+        "try_later": "{name} is nu niet bereikbaar. Probeer het later opnieuw.",
+        "unsupported": "Deze rekening kan niet met Econumo worden gebruikt."
+      },
+      "connected_toast": "{name} is verbonden. Kies waar de rekeningen naartoe gaan.",
+      "signed_out": "U bent uitgelogd bij {name}. Log in om weer te synchroniseren.",
+      "passphrase": {
+        "choose_text": "Kies een wachtwoordzin voor uw bankverbindingen. Econumo bewaart ze daarmee vergrendeld en u voert de wachtwoordzin op elk apparaat één keer in.",
+        "enter_text": "Voer uw wachtwoordzin in om uw bankverbindingen op dit apparaat te gebruiken.",
+        "changed_text": "Uw wachtwoordzin is op een ander apparaat ingesteld of gewijzigd. Voer die in.",
+        "forgotten_text": "Hiermee stelt u een nieuwe wachtwoordzin in en beëindigt u al uw bankverbindingen. Daarna verbindt u ze elk opnieuw. Uw rekeningen, transacties en importgeschiedenis blijven behouden.",
+        "forgotten": "Ik ben mijn wachtwoordzin vergeten",
+        "remembered": "Toch mijn wachtwoordzin invoeren",
+        "submit_new": "Nieuwe wachtwoordzin instellen",
+        "enter": "Voer uw wachtwoordzin in"
+      },
+      "sign_out": {
+        "button": "Alle apparaten uitloggen",
+        "title": "Op alle apparaten uitloggen bij {name}?",
+        "question": "Niemand kan {name} synchroniseren totdat u opnieuw inlogt. Uw rekeningen, transacties en importgeschiedenis blijven behouden.",
+        "confirm": "Uitloggen"
+      },
+      "disclaimer": "Econumo is niet verbonden aan {name}.",
+      "callback": {
+        "title": "Ga terug naar Econumo",
+        "text": "Econumo heeft dit niet vanzelf opgepakt. Kopieer het adres hieronder en plak het in het venster waarin u de verbinding maakt.",
+        "copy": "Adres kopiëren",
+        "copied": "Gekopieerd",
+        "warning": "Plak dit alleen in uw eigen Econumo. Stuur het nooit naar iemand. Sluit de pagina als u dit niet zelf bent gestart.",
+        "taken_title": "U kunt deze pagina sluiten",
+        "taken_text": "Econumo gaat verder waar u bent begonnen."
+      },
+      "sign_in": "Inloggen",
+      "insecure": "Om te verbinden moet Econumo via https (of op localhost) zijn geopend: alleen dan beschermt de browser uw aanmelding. Vraag uw beheerder Econumo via https aan te bieden."
+    },
     "apple_wallet": {
       "header": "Apple Wallet",
       "menu_item": "Apple Wallet",
@@ -1157,8 +1235,7 @@
         "label": "Transacties in afwachting tonen",
         "note": "Aankopen die uw bank nog niet heeft geboekt. Ze worden bij de rekening getoond en niet meegeteld."
       },
-      "menu_item": "{name}",
-      "title": "{name}",
+      "legacy": "{name} (oude versie)",
       "intro": "Stel synchronisatie in via {name} Bridge. Uw {name}-gegevens worden op dit apparaat versleuteld met een wachtwoordzin die alleen u kent; de server bewaart ze versleuteld.",
       "disclaimer": "Econumo is niet verbonden aan {name}. {name} Bridge is een dienst van derden met eigen voorwaarden; u gebruikt deze op eigen risico.",
       "insecure": "{name} vereist dat Econumo via https (of op localhost) wordt geopend: de browser versleutelt uw {name}-gegevens alleen op een beveiligde pagina. Vraag uw beheerder Econumo via https aan te bieden.",
@@ -1179,13 +1256,13 @@
         "passphrase_new": "Wachtwoordzin",
         "passphrase_existing": "Uw wachtwoordzin",
         "passphrase_confirm": "Herhaal de wachtwoordzin",
-        "passphrase_help": "Minstens 8 tekens. Niet herstelbaar: niemand, ook wij niet, kan deze terughalen.",
+        "passphrase_help": "Minstens 12 tekens. Niet herstelbaar: niemand, ook wij niet, kan deze terughalen.",
         "submit": "Verbinden",
         "submit_reconnect": "Opnieuw verbinden",
         "submit_reset": "Nieuwe wachtwoordzin instellen en verbinden",
         "errors": {
           "token_required": "Plak eerst het installatietoken.",
-          "passphrase_short": "De wachtwoordzin moet minstens 8 tekens lang zijn.",
+          "passphrase_short": "De wachtwoordzin moet minstens 12 tekens lang zijn.",
           "passphrase_mismatch": "De wachtwoordzinnen komen niet overeen."
         }
       },
@@ -1493,8 +1570,12 @@
         "action": "{page} openen"
       },
       "form": {
-        "password": { "label": "Wachtwoord" },
-        "submit": { "label": "Bevestigingscode verzenden" }
+        "password": {
+          "label": "Wachtwoord"
+        },
+        "submit": {
+          "label": "Bevestigingscode verzenden"
+        }
       },
       "code": {
         "header": "Voer de code in",
@@ -3278,6 +3359,12 @@
       "provider_unavailable": "{name} is niet bereikbaar. Probeer het over een paar minuten opnieuw.",
       "sync_range_invalid": "De datumreeks is ongeldig: de startdatum mag niet na de einddatum liggen en de reeks mag niet langer dan 400 dagen zijn.",
       "access_url_invalid": "De opgeslagen {name}-verbinding is ongeldig. Verbind {name} opnieuw met een nieuw installatietoken.",
+      "bridge_connection_ended": "Deze verbinding is beëindigd. Log opnieuw in.",
+      "credential_key_changed": "De wachtwoordzin is op een ander apparaat gewijzigd. Laad de pagina opnieuw en probeer het nog eens.",
+      "credential_key_required": "Kies eerst een wachtwoordzin.",
+      "bridge_needs_user": "De bank vraagt u in te loggen of te bevestigen. Open de verbinding en synchroniseer daar.",
+      "bridge_sign_in_again": "De opgeslagen aanmelding werkt niet meer. Log opnieuw in.",
+      "bridge_unsupported": "Deze rekening of bank kan niet met deze verbinding worden gebruikt.",
       "rule_skip_not_applicable": "Een overslaan-regel kan niet worden toegepast op bestaande transacties"
     },
     "label": {

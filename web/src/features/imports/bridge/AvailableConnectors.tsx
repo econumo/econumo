@@ -1,0 +1,211 @@
+import { useState, type ReactElement } from 'react'
+import { useIsRestoring, useQueryClient } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
+import { ExternalLink } from 'lucide-react'
+import { Link, useNavigate } from 'react-router'
+import { toast } from 'sonner'
+import type { BankSearchItemDto, CallBridgeResultDto, ImportSourceDto } from '@/api/dto/imports'
+import { queryKeys } from '@/app/queryKeys'
+import { ResponsiveDialog, dialogActionsClass } from '@/components/ResponsiveDialog'
+import { SearchInput } from '@/components/SearchInput'
+import { Button } from '@/components/ui/button'
+import { useOnline } from '@/hooks/useOnline'
+import { isSimpleFINImportEnabled } from '@/lib/config'
+import { METRICS, trackEvent } from '@/lib/metrics'
+import { matchRank } from '@/lib/search'
+import { useBridgeListFailed } from '../bridgeGate'
+import { BridgeListError } from '../BridgeListStatus'
+import { bankDescriptor, bridgeDescriptor, providerTitle, simplefinDescriptor } from '../providers'
+import { useImportSources } from '../queries'
+import { useBridges } from '../useBridges'
+import { BridgeDialog } from './BridgeDialog'
+import { connectorRowClass, ConnectorRowBody } from './ConnectorRow'
+import { useBankSearch, useBridgeServices } from './useBankSearch'
+import { useBridgeSession } from './useBridgeSession'
+
+// the list before anything is typed; the rest is behind "Show all"
+const SHOWN = 5
+
+/** What can be connected: one search over every bridge, and the list before anything is typed. Folded once something is connected. */
+export function AvailableConnectors({ hasConnected }: { hasConnected: boolean }) {
+  const { t } = useTranslation()
+  const online = useOnline()
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const sourcesQuery = useImportSources()
+  const sources = sourcesQuery.data ?? []
+  const { bridges, query: bridgeQuery, refetch: refetchBridges } = useBridges()
+  const bridgesFailed = useBridgeListFailed(bridgeQuery)
+  const services = useBridgeServices()
+  const servicesFailed = useBridgeListFailed(services)
+  const [text, setText] = useState('')
+  const [all, setAll] = useState(false)
+  const [unfolded, setUnfolded] = useState<boolean | null>(null)
+  const search = useBankSearch(text)
+  const [via, setVia] = useState<BankSearchItemDto | null>(null)
+  const session = useBridgeSession()
+  const restoring = useIsRestoring()
+  const secure = window.isSecureContext
+
+  // A connection serves the whole service, or, where the user adds banks at an intermediary, all
+  // of its banks. At an intermediary without a site for the user each bank is a connection.
+  const connectionsOf = (item: BankSearchItemDto) => sources.filter((s) => s.provider === item.provider
+    && (item.via === '' || item.signupUrl !== '' || s.name.toLowerCase() === item.name.toLowerCase()))
+  const isConnected = (provider: string) => sources.some((s) => s.provider === provider)
+
+  const query = text.trim()
+  const offered = services.data?.items ?? []
+  // SimpleFIN and the bridges with a page of their own have no list of banks: they go by name
+  const byName = [...bridges.map(bridgeDescriptor), ...(isSimpleFINImportEnabled() ? [simplefinDescriptor] : [])]
+    .filter((d) => (query !== '' || !isConnected(d.provider)) && matchRank(d.name, query) !== null)
+  const found = query === '' ? offered.filter((i) => i.via === '' && !isConnected(i.provider)) : search.local
+  const banks = query === '' ? offered.filter((i) => i.via !== '') : search.remote
+  const links = services.data?.links ?? []
+  const nothing = query !== '' && !search.searching && !search.failed && byName.length + found.length + banks.length === 0
+
+  const connect = (item: BankSearchItemDto) => {
+    setVia(null)
+    const name = item.via || item.name
+    void session.start({
+      provider: item.provider,
+      name,
+      onAccounts: (answer: CallBridgeResultDto, sourceId, connectionId, closed) => {
+        queryClient.setQueryData(queryKeys.importExternalAccounts(sourceId, connectionId), answer.accounts)
+        trackEvent(METRICS.BRIDGE_CONNECT)
+        // the page of the connection opens only once the list has it
+        void queryClient.invalidateQueries({ queryKey: queryKeys.importSources }).then(() => {
+          void queryClient.invalidateQueries({ queryKey: queryKeys.bridgeServices })
+          if (closed) {
+            return
+          }
+          const source = queryClient.getQueryData<ImportSourceDto[]>(queryKeys.importSources)?.find((s) => s.id === sourceId)
+          toast.success(t('imports.institutions.connected_toast', { name: source?.name ?? name }))
+          void navigate(bankDescriptor({ id: sourceId, provider: item.provider, name }).page)
+        })
+      },
+    })
+  }
+  const choose = (item: BankSearchItemDto) => {
+    if (item.signupUrl || connectionsOf(item).length > 0) { // with a signup page the user needs an account there
+      setVia(item)
+    } else {
+      connect(item)
+    }
+  }
+
+  const viaName = via ? via.via || via.name : ''
+  const existing = via ? connectionsOf(via) : []
+  const viaText = existing.length > 0 ? (via?.via && via.signupUrl ? 'connected_text' : 'again_text') : via?.via ? 'text' : 'own_text'
+
+  const serviceRow = (item: BankSearchItemDto) => (
+    <li key={`${item.provider} ${item.via} ${item.name}`}>
+      <button type="button" className={connectorRowClass} disabled={!online || !secure || item.needsNewerVersion || session.running} onClick={() => choose(item)}>
+        <ConnectorRowBody name={item.name} logo={item.logo} via={item.needsNewerVersion ? undefined : item.via} sub={item.needsNewerVersion ? t('imports.institutions.update_needed') : undefined} />
+      </button>
+    </li>
+  )
+  const rows: ReactElement[] = [
+    ...found.map(serviceRow),
+    ...byName.map((d) => (
+      <li key={d.provider}>
+        <Link to={d.page} className={connectorRowClass}><ConnectorRowBody name={providerTitle(t, d)} /></Link>
+      </li>
+    )),
+    ...banks.map(serviceRow), // last: found ones arrive late and must not move a row under the finger
+  ]
+  // each of these goes above the next, so none is shown before the first try of all has ended
+  const firstTry = (q: { isPending: boolean; fetchStatus: string; failureCount: number; errorUpdateCount: number }) => q.isPending && q.fetchStatus === 'fetching' && q.failureCount === 0 && q.errorUpdateCount === 0
+  // whether something is connected is not known before these two, and the search must not flash
+  const unknown = restoring || firstTry(sourcesQuery) || firstTry(bridgeQuery)
+  const loading = unknown || firstTry(services)
+  // decided once: a connection made on another device must not fold what is in use here
+  if (!unknown && unfolded === null) {
+    setUnfolded(!hasConnected)
+  }
+  const open = !unknown && (unfolded === true || !hasConnected)
+  const nothingLeft = query === '' && !services.data?.moreBanks && rows.length === 0 && sourcesQuery.isSuccess && services.isSuccess && bridgeQuery.isSuccess
+  const more = query === '' && services.data?.moreBanks === true
+  const cut = query === '' && !all && rows.length > SHOWN
+
+  const fold = () => {
+    setUnfolded(!open)
+    setText('')
+    setAll(false)
+  }
+
+  return (
+    <section aria-labelledby="connectors" className="flex flex-col gap-2">
+      <div className="flex min-h-8 items-center justify-between gap-2 px-1 pt-2">
+        <h2 id="connectors" className="text-xs text-muted-foreground uppercase">{t('imports.institutions.connectors')}</h2>
+        {hasConnected && !unknown ? (
+          <Button type="button" variant="ghost" size="sm" aria-expanded={open} aria-describedby="connectors" onClick={fold}>{t(open ? 'common.button.hide.label' : 'common.button.show.label')}</Button>
+        ) : null}
+      </div>
+      {open ? (
+        <>
+          {secure ? null : <p role="alert" className="rounded-lg bg-econumo-card px-4 py-3.5 text-sm text-muted-foreground">{t('imports.institutions.insecure')}</p>}
+          <SearchInput
+            value={text} onChange={(e) => setText(e.target.value)} onClear={() => setText('')} disabled={!online} maxLength={100}
+            aria-label={t('imports.institutions.search_placeholder')} placeholder={t('imports.institutions.search_placeholder')} autoComplete="off" className="h-11"
+          />
+          <ul className="flex flex-col gap-2">{loading ? null : cut ? rows.slice(0, SHOWN) : rows}</ul>
+          {cut && !loading ? (
+            <Button type="button" variant="ghost" className="self-start" onClick={() => setAll(true)}>{t('imports.institutions.show_all', { count: rows.length })}</Button>
+          ) : null}
+          {more && !loading ? <p className="px-1 text-sm text-muted-foreground">{t('imports.institutions.more_banks')}</p> : null}
+          <p role="status" className="px-1 text-sm text-muted-foreground empty:hidden">
+            {query !== '' && search.searching ? t('imports.institutions.searching') : nothing ? t('imports.institutions.nothing_found') : nothingLeft ? t('imports.institutions.nothing_left') : null}
+          </p>
+          {query !== '' && search.failed ? <p role="alert" className="px-1 text-sm text-destructive">{t('imports.institutions.search_failed')}</p> : null}
+        </>
+      ) : null}
+      {online && (bridgesFailed || servicesFailed) ? (
+        <BridgeListError
+          retry={() => {
+            if (bridgesFailed) refetchBridges()
+            if (servicesFailed) void services.refetch()
+          }}
+        />
+      ) : null}
+      {open && links.length > 0 && !loading ? (
+        <p className="flex flex-wrap gap-x-3 gap-y-1 px-1 pt-1 text-sm text-muted-foreground">
+          {t('imports.institutions.not_here')}
+          {links.map((link) => (
+            <a key={link.url} href={link.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-econumo-link underline-offset-2 hover:underline">
+              {t('imports.institutions.check_site', { name: link.name })}
+              <ExternalLink className="size-3.5" />
+            </a>
+          ))}
+        </p>
+      ) : null}
+
+      <ResponsiveDialog open={via !== null} onOpenChange={(open) => !open && setVia(null)} title={via?.name ?? ''}>
+        {via ? (
+          <div className="flex flex-col gap-3">
+            <p className="text-sm">{t(`imports.institutions.via_dialog.${viaText}`, { bank: via.name, name: viaName })}</p>
+            {existing.length > 0 ? (
+              <ul className="flex flex-col gap-2">
+                {existing.map((s) => (
+                  <li key={s.id}>
+                    <Link to={bankDescriptor({ ...s, provider: via.provider }).page} className={connectorRowClass}><ConnectorRowBody name={s.name} via={s.via} /></Link>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {existing.length === 0 && via.signupUrl ? (
+              <a href={via.signupUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 self-start text-sm text-econumo-link underline-offset-2 hover:underline">
+                {t('imports.institutions.via_dialog.signup', { name: viaName })}
+                <ExternalLink className="size-3.5" />
+              </a>
+            ) : null}
+            <div className={dialogActionsClass}>
+              <Button type="button" variant="secondary" onClick={() => setVia(null)}>{t('common.button.cancel.label')}</Button>
+              <Button type="button" disabled={!online} onClick={() => connect(via)}>{t(existing.length > 0 ? 'imports.institutions.via_dialog.another' : 'imports.institutions.question.continue')}</Button>
+            </div>
+          </div>
+        ) : null}
+      </ResponsiveDialog>
+      <BridgeDialog view={session.view} onClose={session.stop} />
+    </section>
+  )
+}

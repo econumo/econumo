@@ -242,7 +242,7 @@ func (q *Queries) DeleteQueuedImportTransactionLinksByExternalAccount(ctx contex
 }
 
 const getImportAccountLinkByID = `-- name: GetImportAccountLinkByID :one
-SELECT id, source_id, external_account_id, external_name, external_currency, account_id, mode, created_at, updated_at, pending_checked_at, pending_applied_seq
+SELECT id, source_id, external_account_id, external_name, external_currency, account_id, mode, created_at, updated_at, pending_checked_at, pending_applied_seq, pending_fetched_at
 FROM import_account_links
 WHERE id = ?
 `
@@ -262,12 +262,13 @@ func (q *Queries) GetImportAccountLinkByID(ctx context.Context, id string) (Impo
 		&i.UpdatedAt,
 		&i.PendingCheckedAt,
 		&i.PendingAppliedSeq,
+		&i.PendingFetchedAt,
 	)
 	return i, err
 }
 
 const getImportCredentialKey = `-- name: GetImportCredentialKey :one
-SELECT user_id, wrapped_data_key, kdf, created_at, updated_at
+SELECT user_id, wrapped_data_key, kdf, created_at, updated_at, revision, public_key, private_key_ciphertext
 FROM import_credential_keys
 WHERE user_id = ?
 `
@@ -281,6 +282,9 @@ func (q *Queries) GetImportCredentialKey(ctx context.Context, userID string) (Im
 		&i.Kdf,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Revision,
+		&i.PublicKey,
+		&i.PrivateKeyCiphertext,
 	)
 	return i, err
 }
@@ -385,7 +389,7 @@ func (q *Queries) GetImportRunByID(ctx context.Context, id string) (GetImportRun
 }
 
 const getImportSourceByID = `-- name: GetImportSourceByID :one
-SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, pending_fetch_seq, pending_enabled
+SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, pending_fetch_seq, pending_enabled, connection_number, login_id
 FROM import_sources
 WHERE id = ?
 `
@@ -405,12 +409,14 @@ func (q *Queries) GetImportSourceByID(ctx context.Context, id string) (ImportSou
 		&i.UpdatedAt,
 		&i.PendingFetchSeq,
 		&i.PendingEnabled,
+		&i.ConnectionNumber,
+		&i.LoginID,
 	)
 	return i, err
 }
 
 const getImportSourceByUserProvider = `-- name: GetImportSourceByUserProvider :one
-SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, pending_fetch_seq, pending_enabled
+SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, pending_fetch_seq, pending_enabled, connection_number, login_id
 FROM import_sources
 WHERE user_id = ? AND provider = ?
 ORDER BY created_at, id
@@ -437,6 +443,8 @@ func (q *Queries) GetImportSourceByUserProvider(ctx context.Context, arg GetImpo
 		&i.UpdatedAt,
 		&i.PendingFetchSeq,
 		&i.PendingEnabled,
+		&i.ConnectionNumber,
+		&i.LoginID,
 	)
 	return i, err
 }
@@ -885,7 +893,7 @@ func (q *Queries) KeyShareImportUser(ctx context.Context, id string) (string, er
 }
 
 const listImportAccountLinksBySource = `-- name: ListImportAccountLinksBySource :many
-SELECT id, source_id, external_account_id, external_name, external_currency, account_id, mode, created_at, updated_at, pending_checked_at, pending_applied_seq
+SELECT id, source_id, external_account_id, external_name, external_currency, account_id, mode, created_at, updated_at, pending_checked_at, pending_applied_seq, pending_fetched_at
 FROM import_account_links
 WHERE source_id = ?
 ORDER BY created_at, id
@@ -912,6 +920,7 @@ func (q *Queries) ListImportAccountLinksBySource(ctx context.Context, sourceID s
 			&i.UpdatedAt,
 			&i.PendingCheckedAt,
 			&i.PendingAppliedSeq,
+			&i.PendingFetchedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -1033,7 +1042,7 @@ func (q *Queries) ListImportLinkAppliedLabels(ctx context.Context, linkID string
 }
 
 const listImportPendingTransactionsByAccount = `-- name: ListImportPendingTransactionsByAccount :many
-SELECT p.id, p.account_link_id, p.external_id, p.amount, p.currency, p.payee, p.description, p.transacted_at, p.first_seen_at, p.last_seen_at, l.account_id, l.mode, l.pending_checked_at, l.source_id, s.user_id AS source_user_id, s.provider, s.pending_enabled AS source_pending_enabled
+SELECT p.id, p.account_link_id, p.external_id, p.amount, p.currency, p.payee, p.description, p.transacted_at, p.first_seen_at, p.last_seen_at, l.account_id, l.mode, l.pending_checked_at, l.source_id, s.user_id AS source_user_id, s.provider, s.pending_enabled AS source_pending_enabled, s.name AS source_name
 FROM import_pending_transactions p
 JOIN import_account_links l ON l.id = p.account_link_id
 JOIN import_sources s ON s.id = l.source_id
@@ -1059,6 +1068,7 @@ type ListImportPendingTransactionsByAccountRow struct {
 	SourceUserID         string
 	Provider             string
 	SourcePendingEnabled bool
+	SourceName           string
 }
 
 func (q *Queries) ListImportPendingTransactionsByAccount(ctx context.Context, accountID *string) ([]ListImportPendingTransactionsByAccountRow, error) {
@@ -1088,6 +1098,7 @@ func (q *Queries) ListImportPendingTransactionsByAccount(ctx context.Context, ac
 			&i.SourceUserID,
 			&i.Provider,
 			&i.SourcePendingEnabled,
+			&i.SourceName,
 		); err != nil {
 			return nil, err
 		}
@@ -1419,7 +1430,7 @@ func (q *Queries) ListImportSourceIDsByProvider(ctx context.Context, provider st
 }
 
 const listImportSourcesByUser = `-- name: ListImportSourcesByUser :many
-SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, pending_fetch_seq, pending_enabled
+SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, pending_fetch_seq, pending_enabled, connection_number, login_id
 FROM import_sources
 WHERE user_id = ?
 ORDER BY created_at, id
@@ -1446,6 +1457,8 @@ func (q *Queries) ListImportSourcesByUser(ctx context.Context, userID string) ([
 			&i.UpdatedAt,
 			&i.PendingFetchSeq,
 			&i.PendingEnabled,
+			&i.ConnectionNumber,
+			&i.LoginID,
 		); err != nil {
 			return nil, err
 		}
@@ -1875,7 +1888,7 @@ func (q *Queries) ListOpenImportSuggestionsByUser(ctx context.Context, userID st
 }
 
 const lockImportAccountLink = `-- name: LockImportAccountLink :one
-SELECT id, source_id, external_account_id, external_name, external_currency, account_id, mode, created_at, updated_at, pending_checked_at, pending_applied_seq
+SELECT id, source_id, external_account_id, external_name, external_currency, account_id, mode, created_at, updated_at, pending_checked_at, pending_applied_seq, pending_fetched_at
 FROM import_account_links
 WHERE id = ?
 `
@@ -1896,6 +1909,7 @@ func (q *Queries) LockImportAccountLink(ctx context.Context, id string) (ImportA
 		&i.UpdatedAt,
 		&i.PendingCheckedAt,
 		&i.PendingAppliedSeq,
+		&i.PendingFetchedAt,
 	)
 	return i, err
 }
@@ -2250,17 +2264,21 @@ func (q *Queries) UpdateImportTransactionLink(ctx context.Context, arg UpdateImp
 }
 
 const upsertImportCredentialKey = `-- name: UpsertImportCredentialKey :exec
-INSERT INTO import_credential_keys (user_id, wrapped_data_key, kdf, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?)
-ON CONFLICT (user_id) DO UPDATE SET wrapped_data_key = excluded.wrapped_data_key, kdf = excluded.kdf, updated_at = excluded.updated_at
+INSERT INTO import_credential_keys (user_id, wrapped_data_key, kdf, revision, public_key, private_key_ciphertext, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (user_id) DO UPDATE SET wrapped_data_key = excluded.wrapped_data_key, kdf = excluded.kdf, revision = excluded.revision,
+    public_key = excluded.public_key, private_key_ciphertext = excluded.private_key_ciphertext, updated_at = excluded.updated_at
 `
 
 type UpsertImportCredentialKeyParams struct {
-	UserID         string
-	WrappedDataKey string
-	Kdf            string
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	UserID               string
+	WrappedDataKey       string
+	Kdf                  string
+	Revision             int64
+	PublicKey            string
+	PrivateKeyCiphertext string
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
 }
 
 func (q *Queries) UpsertImportCredentialKey(ctx context.Context, arg UpsertImportCredentialKeyParams) error {
@@ -2268,6 +2286,9 @@ func (q *Queries) UpsertImportCredentialKey(ctx context.Context, arg UpsertImpor
 		arg.UserID,
 		arg.WrappedDataKey,
 		arg.Kdf,
+		arg.Revision,
+		arg.PublicKey,
+		arg.PrivateKeyCiphertext,
 		arg.CreatedAt,
 		arg.UpdatedAt,
 	)

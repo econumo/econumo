@@ -89,6 +89,9 @@ the quick-start subset. Non-obvious points:
   services), each the provider `bridge:<id>` (id = name lowercased, spaces to dashes) pinned
   to its origin (`http` and private hosts allowed, no SSRF guard, proxy or redirects).
   Errors name the entry's position, never its URL. Guide `docs/import-bridges.md`.
+- Bridges of the Econumo bridge protocol have no variable: `bridge:add` stores them
+  (`docs/econumo-bridges.md`). Their limits per user are `ECONUMO_RATE_LIMIT_BRIDGE_START`,
+  `_ANSWER` and `_SEARCH`; banks with their own sign-in page need `ECONUMO_URL`.
 - Rate limits (`ECONUMO_RATE_LIMIT_*`) are in-memory. **No limit may be shared by unrelated
   callers**: email-keyed limits count per address AND client IP under a per-address ceiling;
   `ECONUMO_RATE_LIMIT_IP` is per endpoint per client IP. The client IP comes from

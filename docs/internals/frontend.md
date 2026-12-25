@@ -106,6 +106,25 @@ components with `pnpm dlx shadcn add`. Lint is oxlint, tests are vitest.
   `complete-onboarding` with `skipHandoff`; a skip survives a later turn-on, so a skipped step is
   locked. Push permission is asked only by `useThisDevice.turnOn`, inside the tap.
   Onboarding never creates debts.
+- **Automatic import** (`/settings/institutions`, `web/src/features/imports/bridge`): one page
+  lists every connected source with the first thing to do there and, below (`AvailableConnectors.tsx`),
+  connects new ones: SimpleFIN and `bridge:<id>` by name and the services of Econumo bridges, through
+  one search. Each source keeps its own page and history.
+  Settings hides the entry only when there is nothing to connect AND both lists loaded.
+  - `runSession.ts` is the only loop of a sign-in or sync (repeats, waiting, retries, one per source
+    over all tabs through `sourceLock.ts`); `useBridgeSession.ts` + `BridgeDialog.tsx` show it. What
+    the user types lives in the form of ONE question (keyed by its id), never in a cache or store.
+  - The connection is on the server, encrypted to the key pair of the import passphrase
+    (`lib/importCrypto.ts`, the same key SimpleFIN and `bridge:<id>` use). `deviceKey.ts` gives a session
+    the unlocked key, `PassphraseStep.tsx` chooses, enters or replaces the passphrase: in the dialog
+    of a first connect, on the page of a locked device. A connection is opened in memory for one
+    session and never kept on the device. Bank searches and questions are never persisted.
+  - `sessionMarks.ts` notes the session a source is in (localStorage, bound to the user, 5 minutes), so
+    that a reload goes on with it and causes no second code. Pages are addressed by the source id
+    (`/settings/institutions/:source`), as one service can be connected twice.
+  - `/import/bridge-callback`: a script in `index.html` takes the address and clears the address
+    bar before any other script runs; then only `BridgeCallbackPage` is rendered (no analytics, no
+    app). It is never cached (`internal/web/spa`, `web/sw/sw.js`).
 - **CSV import** (`web/src/features/csvImport`, spec `2026-11-16-csv-import-wizard-design.md`):
   the step wizard behind Getting started's "Import a file" link and Settings → Data; `prepareRows` builds
   both the preview and the upload. During onboarding every upload that landed rows or created

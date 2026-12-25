@@ -84,7 +84,8 @@ reserved for releases, never for development.
 - **Bridge protocol**: a change to what Econumo sends a bridge or accepts from one
   (`docs/import-bridges.md`, `internal/imports/simplefin`, pending rows, limits) is followed by
   the same change to the `build-econumo-bridge` skill in `econumo/skills` and to
-  `econumo/bridge-example` (`PROTOCOL.md`, the checker).
+  `econumo/bridge-example` (`PROTOCOL.md`, the checker). The drafted next protocol is
+  `docs/econumo-bridges.md`: a change there also changes its spec and the vectors.
 - **Audit log**: a new app-allowed route or MCP tool names its subject and verb for the audit
   log; a new subject gets its `audit.subject.*` and `audit.subjects.*` keys, a new verb its
   `audit.verb.*` key (guard `i18ntest/audit_keys_test.go`). Every new `/api/v1` route is
@@ -238,7 +239,7 @@ user:create|change-email|change-password|activate|deactivate|verify-email|set-ac
 currency:update-rates|show-rate-gaps|backfill-rates|add      connection:connect-all
 token:purge [days]      data:remove-salt      data:import-sqlite [--force] <sqlite-path>
 app:register|list|show|update|make-global|rotate-secret|disconnect|delete|install
-bridge:list|rename|delete      icons:reassign --categories (<email>|--all) [--dry-run]
+bridge:add|remove|list|rename|delete      icons:reassign --categories (<email>|--all) [--dry-run]
 migration:*      # idempotent boot steps, also runnable by hand
 ```
 
@@ -328,6 +329,6 @@ Read the internals file before touching the area.
 | Debts | `debts.md` | `2026-11-13-debts-on-elements-design.md` |
 | User deletion, inactivity | `user-deletion.md` | `2026-11-26-user-deletion-design.md` |
 | Low balance, daily reminder, Telegram, web push | `notifications.md` | `2026-12-04-low-balance-notifications-design.md`, `telegram-setup.md`, `webpush-setup.md` |
-| Imports: Apple Wallet, SimpleFIN, bridges, rules | `imports.md` | `2026-08-15-transaction-import-design.md`, `import-bridges.md` |
+| Imports: Apple Wallet, SimpleFIN, bridges, rules | `imports.md` | `2026-08-15-transaction-import-design.md`, `import-bridges.md`, `econumo-bridges.md` (draft) |
 | AI prompts, decisions, icons | `ai.md` | `2026-11-28-ai-decisions-design.md` |
 | Publishing, releases, image, self-hosting, desktop app | `publishing-and-deployment.md` | `desktop.md`, `run-without-docker.md`, the `publish-release` skill |

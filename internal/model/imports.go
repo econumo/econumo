@@ -65,6 +65,13 @@ type ImportSource struct {
 	// PendingEnabled is the owner's "Show pending transactions" switch: it
 	// hides a bridge's holds, never stops a sync from storing them.
 	PendingEnabled bool
+	// ConnectionNumber and LoginID belong to "ebridge:" sources. The number is
+	// raised to end every copy of the connection; the login id names the bank
+	// sign-in the accounts came from, "" after "Sign out all devices".
+	// Connected is false until the first sign-in succeeded.
+	ConnectionNumber int64
+	LoginID          string
+	Connected        bool
 }
 
 // ImportAccountLink is the user's decision for one external account (a
@@ -84,6 +91,7 @@ type ImportAccountLink struct {
 	UpdatedAt         time.Time
 	PendingCheckedAt  *time.Time // set only by a complete view
 	PendingAppliedSeq int64      // the fetch number of the last pending write
+	PendingFetchedAt  *time.Time // when the bridge read the bank for that write
 }
 
 type ImportEvent struct {
@@ -123,8 +131,37 @@ type ImportCredentialKey struct {
 	UserID         vo.Id
 	WrappedDataKey string
 	KDF            string
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	// Revision rises with every write, so a browser replaces only the key it
+	// has read.
+	Revision int64
+	// PublicKey is what the server encrypts bridge connections to; the private
+	// half is encrypted with the data key. Both are "" for an older key.
+	PublicKey            string
+	PrivateKeyCiphertext string
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
+}
+
+// EBridgeConnection is the stored connection of an "ebridge:" source, readable
+// only with the user's passphrase.
+type EBridgeConnection struct {
+	ConnectionID string
+	Ciphertext   string
+	Revision     int64
+}
+
+// EBridgeTicket is what a bridge needs to end one connection at the bank. The
+// bridge sealed it; Econumo only passes it back.
+type EBridgeTicket struct {
+	ConnectionID string
+	Provider     string
+	Ticket       string
+	Attempts     int64
+}
+
+type ImportSourceRef struct {
+	ID     vo.Id
+	UserID vo.Id
 }
 
 // ImportTransactionLink is one ledger row: what an external transaction id
@@ -267,6 +304,7 @@ type ImportPendingView struct {
 	SourceUserID     vo.Id
 	Provider         string
 	SourcePending    bool
+	SourceName       string
 }
 
 const (

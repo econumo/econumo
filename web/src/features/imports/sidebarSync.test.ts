@@ -7,6 +7,7 @@ import { decryptCredential, loadStoredKey } from '@/lib/importCrypto'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { credentialBinding } from './usePullCredential'
 import { useSyncImportSource } from './queries'
+import { runSession } from './bridge/runSession'
 import { lastPullSync, notePullSync, resetPullSyncTimers, SIDEBAR_SYNC_INTERVAL_MS, syncPullSourcesIfDue } from './sidebarSync'
 
 vi.mock('@/lib/importCrypto', () => ({
@@ -17,6 +18,7 @@ vi.mock('@/lib/metrics', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/metrics')>()
   return { ...actual, trackEvent: vi.fn() }
 })
+vi.mock('./bridge/runSession', () => ({ runSession: vi.fn() }))
 vi.mock('@/api/imports', () => ({
   getImportSourceList: vi.fn(),
   getImportCredentialKey: vi.fn(),
@@ -66,6 +68,7 @@ beforeEach(() => {
   vi.mocked(importsApi.getBridgeList).mockReset().mockResolvedValue([] as never)
   vi.mocked(importsApi.getImportCredentialKey).mockReset().mockResolvedValue({ wrappedDataKey: 'wrapped', kdf: '' } as never)
   vi.mocked(importsApi.syncImportSource).mockReset().mockResolvedValue({ run, accounts: [] } as never)
+  vi.mocked(runSession).mockReset().mockResolvedValue({ kind: 'accounts', answer: { run: { ...run, provider: 'ebridge:example:citybank' }, accounts: [], pendingCount: 3 } } as never)
   vi.mocked(loadStoredKey).mockReset().mockResolvedValue({ tag: 'wrapped' } as never)
   vi.mocked(decryptCredential).mockReset().mockResolvedValue('https://u:p@bridge.example/simplefin')
 })
@@ -376,4 +379,70 @@ it('a sidebar sync adds the holds each source stored, tracks them and refreshes 
   expect(await syncPullSourcesIfDue(qc)).toEqual({ imported: 4, matched: 2, failed: 0, pending: 2 })
   expect(vi.mocked(trackEvent).mock.calls.filter(([m]) => m === METRICS.IMPORT_SYNC).map(([, data]) => (data as { pending: number }).pending)).toEqual([0, 2])
   await vi.waitFor(() => expect(qc.getQueryState(queryKeys.importPending)?.isInvalidated).toBe(true))
+})
+
+const cityBank = (over: object = {}) => ({
+  ...source('e1', 'ebridge:example:citybank', 'City Bank'), credentialCiphertext: '', connectionId: 'e1.0', connected: true, background: true, ...over,
+})
+
+it('syncs a connected bank, without anybody to answer', async () => {
+  sources([cityBank()])
+  expect(await syncPullSourcesIfDue(client())).toEqual({ imported: 2, matched: 1, failed: 0, pending: 3 })
+  expect(runSession).toHaveBeenCalledTimes(1)
+  const [options, handlers] = vi.mocked(runSession).mock.calls[0]
+  expect(options).toMatchObject({ sourceId: 'e1', connectionId: 'e1.0', provider: 'ebridge:example:citybank', interactive: false, skipIfBusy: true, key: { wrappedDataKey: 'wrapped' } })
+  expect(options.unlessSyncedSince).toBeLessThanOrEqual(Date.now() - SIDEBAR_SYNC_INTERVAL_MS)
+  expect(options.period?.startDate).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+  expect(options.period?.endDate).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+  expect(handlers.onAsk).toBeUndefined()
+  // a second tap is not another request to the bank
+  expect(await syncPullSourcesIfDue(client())).toBeNull()
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.BRIDGE_SYNC, expect.objectContaining({ imported: 2, from: 'sidebar' }))
+})
+
+it.each([
+  ['that is signed out', cityBank({ connected: false })],
+  ['that needs the user for every sync', cityBank({ background: false })],
+])('leaves alone a bank %s', async (_name, bankSource) => {
+  sources([bankSource])
+  expect(await syncPullSourcesIfDue(client())).toBeNull()
+  expect(runSession).not.toHaveBeenCalled()
+})
+
+it('a bank that wants the user counts as failed and is not asked again at once', async () => {
+  sources([cityBank()])
+  vi.mocked(runSession).mockResolvedValue({ kind: 'error', error: 'needs_user', retryAfter: 0 })
+  expect(await syncPullSourcesIfDue(client())).toEqual({ imported: 0, matched: 0, failed: 1, pending: 0 })
+  expect(await syncPullSourcesIfDue(client())).toBeNull()
+})
+
+it('a bank busy in another tab was not attempted', async () => {
+  sources([cityBank()])
+  vi.mocked(runSession).mockResolvedValue({ kind: 'busy' })
+  expect(await syncPullSourcesIfDue(client())).toBeNull()
+  expect(lastPullSync('e1')).toBe(0)
+})
+
+it('without the passphrase on this device no bank is asked', async () => {
+  sources([bank, cityBank()])
+  vi.mocked(loadStoredKey).mockResolvedValue({ tag: 'an older one' } as never)
+  expect(await syncPullSourcesIfDue(client())).toBeNull()
+  expect(runSession).not.toHaveBeenCalled()
+  expect(requested()).toEqual([])
+})
+
+it('a bank another device has just synced waits from that time', async () => {
+  const at = Date.now() - 2 * MIN
+  sources([cityBank()])
+  vi.mocked(runSession).mockResolvedValue({ kind: 'recent', at })
+  expect(await syncPullSourcesIfDue(client())).toBeNull()
+  expect(lastPullSync('e1')).toBe(at)
+})
+
+it('a connection that ended meanwhile is no failed sync, and the list is read again', async () => {
+  sources([cityBank()])
+  vi.mocked(runSession).mockResolvedValue({ kind: 'ended' })
+  const qc = client()
+  expect(await syncPullSourcesIfDue(qc)).toBeNull()
+  expect(qc.getQueryState(queryKeys.importSources)?.isInvalidated).toBe(true)
 })

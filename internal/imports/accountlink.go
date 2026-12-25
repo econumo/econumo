@@ -29,7 +29,7 @@ func (s *Service) LinkAccount(ctx context.Context, userID vo.Id, req model.LinkI
 				return err
 			}
 		}
-		if err := s.requireEnabled(src); err != nil {
+		if err := s.requireEnabled(ctx, src); err != nil {
 			return err
 		}
 		accountID, err := vo.ParseId(strings.TrimSpace(req.AccountId))

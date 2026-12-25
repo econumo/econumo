@@ -272,14 +272,46 @@ type ImportAccountLink struct {
 	UpdatedAt         time.Time
 	PendingCheckedAt  *time.Time
 	PendingAppliedSeq int64
+	PendingFetchedAt  *time.Time
+}
+
+type ImportBridge struct {
+	ID            string
+	Name          string
+	Address       string
+	Secret        string
+	AnswerKeySeen bool
+	RemovedAt     *time.Time
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+}
+
+type ImportBridgeConnection struct {
+	SourceID     string
+	ConnectionID string
+	Ciphertext   string
+	Revision     int64
+	UpdatedAt    time.Time
+}
+
+type ImportBridgeTicket struct {
+	ConnectionID  string
+	Provider      string
+	Ticket        string
+	Attempts      int64
+	NextAttemptAt time.Time
+	CreatedAt     time.Time
 }
 
 type ImportCredentialKey struct {
-	UserID         string
-	WrappedDataKey string
-	Kdf            string
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	UserID               string
+	WrappedDataKey       string
+	Kdf                  string
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
+	Revision             int64
+	PublicKey            string
+	PrivateKeyCiphertext string
 }
 
 type ImportEvent struct {
@@ -364,6 +396,8 @@ type ImportSource struct {
 	UpdatedAt            time.Time
 	PendingFetchSeq      int64
 	PendingEnabled       bool
+	ConnectionNumber     int64
+	LoginID              *string
 }
 
 type ImportSuggestion struct {

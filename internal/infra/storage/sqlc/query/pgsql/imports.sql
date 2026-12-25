@@ -7,7 +7,7 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 ;
 
 -- name: GetImportSourceByID :one
-SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, pending_fetch_seq, pending_enabled
+SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, pending_fetch_seq, pending_enabled, connection_number, login_id
 FROM import_sources
 WHERE id = $1
 ;
@@ -82,7 +82,7 @@ ORDER BY imported_at, id
 ;
 
 -- name: GetImportSourceByUserProvider :one
-SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, pending_fetch_seq, pending_enabled
+SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, pending_fetch_seq, pending_enabled, connection_number, login_id
 FROM import_sources
 WHERE user_id = $1 AND provider = $2
 ORDER BY created_at, id
@@ -90,7 +90,7 @@ LIMIT 1
 ;
 
 -- name: ListImportSourcesByUser :many
-SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, pending_fetch_seq, pending_enabled
+SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, pending_fetch_seq, pending_enabled, connection_number, login_id
 FROM import_sources
 WHERE user_id = $1
 ORDER BY created_at, id
@@ -114,13 +114,13 @@ DELETE FROM import_account_links WHERE id = $1
 ;
 
 -- name: GetImportAccountLinkByID :one
-SELECT id, source_id, external_account_id, external_name, external_currency, account_id, mode, created_at, updated_at, pending_checked_at, pending_applied_seq
+SELECT id, source_id, external_account_id, external_name, external_currency, account_id, mode, created_at, updated_at, pending_checked_at, pending_applied_seq, pending_fetched_at
 FROM import_account_links
 WHERE id = $1
 ;
 
 -- name: ListImportAccountLinksBySource :many
-SELECT id, source_id, external_account_id, external_name, external_currency, account_id, mode, created_at, updated_at, pending_checked_at, pending_applied_seq
+SELECT id, source_id, external_account_id, external_name, external_currency, account_id, mode, created_at, updated_at, pending_checked_at, pending_applied_seq, pending_fetched_at
 FROM import_account_links
 WHERE source_id = $1
 ORDER BY created_at, id
@@ -187,16 +187,15 @@ UPDATE import_sources SET updated_at = $1 WHERE id = $2;
 UPDATE import_sources SET name = $1, credential_ciphertext = $2, updated_at = $3 WHERE id = $4;
 
 -- name: UpsertImportCredentialKey :exec
-INSERT INTO import_credential_keys (user_id, wrapped_data_key, kdf, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5)
-ON CONFLICT (user_id) DO UPDATE SET wrapped_data_key = excluded.wrapped_data_key, kdf = excluded.kdf, updated_at = excluded.updated_at
-;
+INSERT INTO import_credential_keys (user_id, wrapped_data_key, kdf, revision, public_key, private_key_ciphertext, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+ON CONFLICT (user_id) DO UPDATE SET wrapped_data_key = excluded.wrapped_data_key, kdf = excluded.kdf, revision = excluded.revision,
+    public_key = excluded.public_key, private_key_ciphertext = excluded.private_key_ciphertext, updated_at = excluded.updated_at;
 
 -- name: GetImportCredentialKey :one
-SELECT user_id, wrapped_data_key, kdf, created_at, updated_at
+SELECT user_id, wrapped_data_key, kdf, created_at, updated_at, revision, public_key, private_key_ciphertext
 FROM import_credential_keys
-WHERE user_id = $1
-;
+WHERE user_id = $1;
 
 -- name: DeleteImportCredentialKey :exec
 DELETE FROM import_credential_keys WHERE user_id = $1
@@ -392,7 +391,7 @@ SELECT id FROM users WHERE id = $1 FOR KEY SHARE;
 SELECT id FROM accounts WHERE id = $1 FOR KEY SHARE;
 
 -- name: LockImportAccountLink :one
-SELECT id, source_id, external_account_id, external_name, external_currency, account_id, mode, created_at, updated_at, pending_checked_at, pending_applied_seq
+SELECT id, source_id, external_account_id, external_name, external_currency, account_id, mode, created_at, updated_at, pending_checked_at, pending_applied_seq, pending_fetched_at
 FROM import_account_links
 WHERE id = $1 FOR UPDATE;
 
@@ -429,7 +428,7 @@ DELETE FROM import_pending_transactions WHERE account_link_id IN (SELECT id FROM
 UPDATE import_account_links SET pending_checked_at = NULL WHERE source_id = $1;
 
 -- name: ListImportPendingTransactionsByAccount :many
-SELECT p.id, p.account_link_id, p.external_id, p.amount, p.currency, p.payee, p.description, p.transacted_at, p.first_seen_at, p.last_seen_at, l.account_id, l.mode, l.pending_checked_at, l.source_id, s.user_id AS source_user_id, s.provider, s.pending_enabled AS source_pending_enabled
+SELECT p.id, p.account_link_id, p.external_id, p.amount, p.currency, p.payee, p.description, p.transacted_at, p.first_seen_at, p.last_seen_at, l.account_id, l.mode, l.pending_checked_at, l.source_id, s.user_id AS source_user_id, s.provider, s.pending_enabled AS source_pending_enabled, s.name AS source_name
 FROM import_pending_transactions p
 JOIN import_account_links l ON l.id = p.account_link_id
 JOIN import_sources s ON s.id = l.source_id

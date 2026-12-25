@@ -38,6 +38,8 @@ export const queryKeys = {
   importCredentialKey: ['importCredentialKey'] as const,
   // binding: what the access URL was decrypted from, so a list asked with an older credential
   // lands under a key nobody reads
+  bridgeServices: ['bridgeServices'] as const,
+  bankSearch: (query: string, remote: boolean) => ['bankSearch', query, remote] as const,
   importExternalAccounts: (sourceId: string, binding: string) => ['importExternalAccounts', sourceId, binding] as const,
   importLocalKey: ['importLocalKey'] as const,
   importBridges: (apiBase: string) => ['importBridges', apiBase] as const,

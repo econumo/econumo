@@ -1,0 +1,283 @@
+package imports_test
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/econumo/econumo/internal/imports"
+	"github.com/econumo/econumo/internal/imports/simplefin"
+	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/vo"
+	"github.com/econumo/econumo/internal/test/fixture"
+)
+
+func searchHarness(t *testing.T, services ...model.EBridgeService) (*harness, *fakeEBridges) {
+	t.Helper()
+	h, f := setup(t), &fakeEBridges{targets: map[string]imports.EBridgeTarget{}}
+	for _, s := range services {
+		e := imports.EBridgeTarget{Bridge: model.EBridge{ID: "example", Name: "Example"}, Service: s, Ready: true}
+		f.targets[e.Provider()] = e
+	}
+	h.svc.SetEBridges(f, simplefin.Parser{}, ebCallback)
+	return h, f
+}
+
+func search(t *testing.T, h *harness, query string, over ...func(*model.SearchBankListRequest)) *model.SearchBankListResult {
+	t.Helper()
+	req := model.SearchBankListRequest{Query: query}
+	for _, f := range over {
+		f(&req)
+	}
+	return must(h.svc.SearchBankList(context.Background(), vo.MustParseId(userA), req))
+}
+
+func remote(r *model.SearchBankListRequest) { r.Remote = true }
+
+func shown(res *model.SearchBankListResult) string {
+	var rows []string
+	for _, i := range res.Items {
+		row := i.Name
+		if i.Via != "" {
+			row += " via " + i.Via
+		}
+		rows = append(rows, row)
+	}
+	return strings.Join(rows, ", ")
+}
+
+var searchServices = []model.EBridgeService{
+	{ID: "a-hub", Name: "Fake Hub", Banks: []string{"Lakeside Credit Union", "Lakeside Bank", "Northern Bank"},
+		BanksURL: "https://hub.example/search", SignupURL: "https://hub.example"},
+	{ID: "b-lakeside", Name: "Lakeside Bank", Countries: []string{"IE"}},
+	{ID: "c-river", Name: "River Bank", Aliases: []string{"Речной банк"}, Countries: []string{"DE"}, NeedsNewer: true},
+}
+
+func TestSearchBankList(t *testing.T) {
+	h, _ := searchHarness(t, searchServices...)
+	for query, want := range map[string]string{
+		"lake":           "Lakeside Bank, Lakeside Credit Union via Fake Hub, Lakeside Bank via Fake Hub",
+		" LAKESIDE BANK": "Lakeside Bank, Lakeside Bank via Fake Hub",
+		"union lake":     "Lakeside Credit Union via Fake Hub",
+		"речной":         "River Bank",
+		"hub":            "Fake Hub",
+		"side cr":        "Lakeside Credit Union via Fake Hub",
+		"nrthrn":         "Northern Bank via Fake Hub",
+		"zzz":            "",
+	} {
+		if got := shown(search(t, h, query)); got != want {
+			t.Errorf("%q: %q, want %q", query, got, want)
+		}
+	}
+	res := search(t, h, "zzz")
+	if res.Items == nil || len(res.Links) != 1 || res.Links[0] != (model.BankSearchLink{Name: "Fake Hub", Url: "https://hub.example/search"}) {
+		t.Errorf("nothing found: %+v", res)
+	}
+	hub := search(t, h, "northern").Items[0]
+	if hub.Provider != "ebridge:example:a-hub" || hub.SignupUrl != "https://hub.example" || hub.NeedsNewerVersion {
+		t.Errorf("a bank via the hub = %+v", hub)
+	}
+	if river := search(t, h, "river").Items[0]; !river.NeedsNewerVersion || river.Provider != "ebridge:example:c-river" {
+		t.Errorf("a service for a newer Econumo = %+v", river)
+	}
+}
+
+func TestSearchBankList_TheUsersCountriesComeFirst(t *testing.T) {
+	h, _ := searchHarness(t, searchServices...)
+	in := func(c ...string) func(*model.SearchBankListRequest) {
+		return func(r *model.SearchBankListRequest) { r.Countries = c }
+	}
+	if got := shown(search(t, h, "", in("de"))); !strings.HasPrefix(got, "River Bank, Fake Hub, Lakeside Bank, ") {
+		t.Errorf("for DE: %q", got)
+	}
+	// A better match beats the country.
+	if got := shown(search(t, h, "lakeside bank", in("DE"))); got != "Lakeside Bank, Lakeside Bank via Fake Hub" {
+		t.Errorf("a better match: %q", got)
+	}
+}
+
+// Without a search the banks of an intermediary stand for it, unless its users
+// have an account there and may look for it by name.
+func TestSearchBankList_WithoutAQuery(t *testing.T) {
+	h, _ := searchHarness(t, append([]model.EBridgeService{
+		{ID: "d-newer", Name: "Newer Hub", Banks: []string{"Hidden Bank"}, NeedsNewer: true},
+		{ID: "e-irish", Name: "Irish Hub", Banks: []string{"Zenith Bank", "abbey bank"}, Countries: []string{"IE"}},
+	}, searchServices...)...)
+	const hub = "Lakeside Bank via Fake Hub, Lakeside Credit Union via Fake Hub, Northern Bank via Fake Hub"
+	res := search(t, h, "")
+	if got := shown(res); got != "Fake Hub, Lakeside Bank, River Bank, Newer Hub, abbey bank via Irish Hub, "+hub+", Zenith Bank via Irish Hub" {
+		t.Errorf("rows = %q", got)
+	}
+	if res.MoreBanks {
+		t.Error("every bank is listed")
+	}
+	irish := func(r *model.SearchBankListRequest) { r.Countries = []string{"IE"} }
+	if got := shown(search(t, h, "", irish)); got != "Lakeside Bank, Fake Hub, River Bank, Newer Hub, abbey bank via Irish Hub, Zenith Bank via Irish Hub, "+hub {
+		t.Errorf("for IE: %q", got)
+	}
+}
+
+func TestSearchBankList_SaysWhenOnlyASearchFindsTheRest(t *testing.T) {
+	var banks []string
+	for i := range 600 {
+		banks = append(banks, fmt.Sprintf("Lake Bank %03d", i))
+	}
+	services := []model.EBridgeService{{ID: "hub", Name: "Hub", Banks: banks}}
+	for i := range 60 {
+		services = append(services, model.EBridgeService{ID: fmt.Sprintf("s%d", i), Name: fmt.Sprintf("Bank %d", i)})
+	}
+	t.Run("a long list", func(t *testing.T) {
+		h, _ := searchHarness(t, services...)
+		if res := search(t, h, ""); len(res.Items) != 60+500 || !res.MoreBanks {
+			t.Errorf("%d items, more = %v", len(res.Items), res.MoreBanks)
+		}
+	})
+	t.Run("a service that only searches", func(t *testing.T) {
+		h, _ := searchHarness(t, model.EBridgeService{ID: "finder", Name: "Finder", BankSearch: true})
+		if res := search(t, h, ""); shown(res) != "Finder" || !res.MoreBanks {
+			t.Errorf("%q, more = %v", shown(res), res.MoreBanks)
+		}
+	})
+}
+
+func TestSearchBankList_AtMostFifty(t *testing.T) {
+	var banks []string
+	for i := range 200 {
+		banks = append(banks, fmt.Sprintf("Lake Bank %d", i))
+	}
+	h, _ := searchHarness(t, model.EBridgeService{ID: "hub", Name: "Hub", Banks: banks})
+	if n := len(search(t, h, "lake").Items); n != 50 {
+		t.Fatalf("%d items", n)
+	}
+}
+
+// The page takes the logo of a connected service from its own row.
+func TestSearchBankList_AConnectedIntermediaryHasItsOwnRow(t *testing.T) {
+	h, _ := searchHarness(t, model.EBridgeService{ID: "hub", Name: "Hub", Banks: []string{"Lake Bank"}})
+	if got := shown(search(t, h, "")); got != "Lake Bank via Hub" {
+		t.Errorf("not connected: %q", got)
+	}
+	h.f.ImportSource(fixture.ImportSource{ID: ebSource, UserID: userA, Provider: "ebridge:example:hub", Name: "Hub", LoginID: "l1"})
+	if got := shown(search(t, h, "")); got != "Hub, Lake Bank via Hub" {
+		t.Errorf("connected: %q", got)
+	}
+}
+
+func TestSearchBankList_WithoutBridges(t *testing.T) {
+	h := setup(t)
+	if res := search(t, h, "lake", remote); res.Items == nil || res.Links == nil || len(res.Items)+len(res.Links) != 0 {
+		t.Fatalf("res = %+v", res)
+	}
+}
+
+func TestSearchBankList_Remote(t *testing.T) {
+	h, f := searchHarness(t,
+		model.EBridgeService{ID: "a-slow", Name: "Slow Hub", BankSearch: true},
+		model.EBridgeService{ID: "b-hub", Name: "Hub", BankSearch: true, Banks: []string{"Lake One"}, BanksURL: "https://hub.example"},
+		model.EBridgeService{ID: "c-newer", Name: "Newer", BankSearch: true, NeedsNewer: true},
+		model.EBridgeService{ID: "d-plain", Name: "Lake Plain"},
+	)
+	var mu sync.Mutex
+	var asked []string
+	both := make(chan struct{})
+	f.banks = func(ctx context.Context, e imports.EBridgeTarget, query string) []model.EBridgeBank {
+		mu.Lock()
+		if asked = append(asked, e.Service.ID+"="+query); len(asked) == 2 {
+			close(both)
+		}
+		mu.Unlock()
+		select {
+		case <-both:
+		case <-time.After(2 * time.Second):
+			t.Error("the services were not asked at once")
+		}
+		if e.Service.ID == "a-slow" {
+			return nil
+		}
+		return []model.EBridgeBank{{Name: "Lake One"}, {Name: "Lake Two", Logo: "data:image/png;base64,AA=="}}
+	}
+	res := search(t, h, "  lak ", remote)
+	// Lake One is already in the first answer.
+	if got := shown(res); got != "Lake Two via Hub" || res.Items[0].Logo == "" || res.Items[0].Provider != "ebridge:example:b-hub" {
+		t.Errorf("remote = %q %+v", got, res.Items)
+	}
+	slices.Sort(asked)
+	if want := []string{"a-slow=lak", "b-hub=lak"}; !slices.Equal(asked, want) {
+		t.Errorf("asked %v, want %v", asked, want)
+	}
+	if len(res.Links) != 1 {
+		t.Errorf("links = %+v", res.Links)
+	}
+
+	f.banks = func(context.Context, imports.EBridgeTarget, string) []model.EBridgeBank {
+		t.Error("a bridge was asked")
+		return nil
+	}
+	for _, q := range []string{"", "ла", strings.Repeat("b", 101)} {
+		if res := search(t, h, q, remote); len(res.Items) != 0 {
+			t.Errorf("%q: %+v", q, res.Items)
+		}
+	}
+	search(t, h, "lake")
+}
+
+func BenchmarkSearchBankList(b *testing.B) {
+	banks := make([]string, 20000)
+	for i := range banks {
+		banks[i] = fmt.Sprintf("Community Savings Bank of District %d", i)
+	}
+	targets := []imports.EBridgeTarget{{Service: model.EBridgeService{ID: "hub", Name: "Hub", Banks: banks}}}
+	for b.Loop() {
+		imports.MatchBanks(targets, "savngs distr", nil)
+	}
+}
+
+func TestSearchBankList_Limits(t *testing.T) {
+	h, f := searchHarness(t, model.EBridgeService{ID: "hub", Name: "Hub", BankSearch: true, Banks: []string{strings.Repeat("a", 200)}})
+	if res := search(t, h, strings.Repeat("a", 101)); len(res.Items) != 0 {
+		t.Errorf("a query over the limit found %d", len(res.Items))
+	}
+	l := &bridgeLimiter{counts: map[string]int{}}
+	h.withEBridgeLimiter(l, f)
+	started, release := make(chan struct{}, 3), make(chan struct{})
+	f.banks = func(context.Context, imports.EBridgeTarget, string) []model.EBridgeBank {
+		started <- struct{}{}
+		<-release
+		return nil
+	}
+	ask := func() error {
+		_, err := h.svc.SearchBankList(context.Background(), vo.MustParseId(userA), model.SearchBankListRequest{Query: "lake", Remote: true})
+		return err
+	}
+	var wg sync.WaitGroup
+	for range 3 {
+		wg.Go(func() {
+			if err := ask(); err != nil {
+				t.Errorf("a search within the limit: %v", err)
+			}
+		})
+	}
+	for range 3 {
+		<-started
+	}
+	if err := ask(); !isTooMany(err) {
+		t.Errorf("a fourth search at once: %v", err)
+	}
+	close(release)
+	wg.Wait()
+	// Only what reaches a bridge counts.
+	l.counts = map[string]int{}
+	search(t, h, "lake")
+	search(t, h, "la", remote)
+	if l.counts[imports.RateScopeBridgeSearch] != 0 {
+		t.Errorf("counted %v", l.counts)
+	}
+	l.deny = imports.RateScopeBridgeSearch
+	if err := ask(); !isTooMany(err) {
+		t.Errorf("over the limit: %v", err)
+	}
+}

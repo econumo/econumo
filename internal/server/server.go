@@ -52,6 +52,9 @@ type Seams struct {
 	// scenario reaches the network. Config alone decides which providers are
 	// enabled: an entry for a provider that is not enabled is ignored.
 	ImportProviders map[string]appimports.Provider
+	// ImportEBridges replaces the services of the bridges added by command,
+	// for the same reason.
+	ImportEBridges appimports.EBridges
 	// OAuthProviders, when non-nil, are the provider clients to mount; serve
 	// builds them once (so the boot probe warms the same discovery cache the
 	// server uses) and tests inject fakes. nil builds them from cfg.

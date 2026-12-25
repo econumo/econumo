@@ -4,7 +4,9 @@ import type { TransactionBodyDto, TransactionDto, TransactionType } from './tran
 
 export type BridgeProvider = `bridge:${string}`
 export type PullProvider = 'simplefin' | BridgeProvider
-export type ImportProvider = 'apple-wallet' | PullProvider
+/** a service of a bridge that speaks docs/econumo-bridges.md */
+export type EBridgeProvider = `ebridge:${string}:${string}`
+export type ImportProvider = 'apple-wallet' | PullProvider | EBridgeProvider
 export type ImportCardState = 'mapped' | 'ignored' | 'unmapped'
 export type ImportQueueReason = 'unmapped' | 'account_deleted' | 'no_access' | 'no_rate'
 export type IngestStatus = 'created' | 'queued' | 'skipped' | 'duplicate' | 'failed'
@@ -51,6 +53,14 @@ export interface ImportSourceDto {
   cards: ImportCardDto[]
   /** a bridge's "Show pending transactions" switch; true for every other provider, absent from an older server */
   pendingEnabled?: boolean
+  /** ebridge sources only: what call-bridge must name; it changes when every device is signed out */
+  connectionId?: string
+  /** ebridge sources only: accounts came through the current connection, on any device */
+  connected?: boolean
+  /** ebridge sources only: a sync can run without the user */
+  background?: boolean
+  /** the service's name when the source has the name of its bank */
+  via?: string
 }
 
 export interface ImportRunErrorDto {
@@ -117,6 +127,20 @@ export interface ImportCredentialKeyDto {
   wrappedDataKey: string
   kdf: string
   updatedAt: string
+  /** names the key in the next change of it */
+  revision: number
+  /** '' for a key made before there were bank connections to lock with it */
+  publicKey: string
+  privateKeyCiphertext: string
+}
+
+export interface SetImportCredentialKeyDto {
+  wrappedDataKey: string
+  kdf: string
+  publicKey?: string
+  privateKeyCiphertext?: string
+  /** the revision this one replaces, 0 for none */
+  replaces: number
 }
 
 export interface SyncImportSourceResultDto {
@@ -345,4 +369,96 @@ export interface ClassifyRowsResultDto {
   aiSkipped: ClassifyAiSkipped
   aiCapped: number
   canCreate: boolean
+}
+
+export interface StartBridgeConnectionDto {
+  sourceId: Id
+  connectionId: string
+  /** '' when the bridge takes readable answers */
+  answerKey: string
+}
+
+export interface BridgeConnectionDto {
+  connectionId: string
+  revision: number
+  /** '' while nothing is stored */
+  ciphertext: string
+  /** "YYYY-MM-DD HH:mm:ss" of the last sync from any device, '' before the first */
+  lastRunAt: string
+}
+
+export interface CallBridgeRequestDto {
+  sourceId: Id
+  connectionId: string
+  /** of the stored connection this starts from, then the newest an answer returned; 0 for none */
+  revision: number
+  session: string
+  connection: string | null
+  balancesOnly: boolean
+  startDate?: string
+  endDate?: string
+  interactive: boolean
+  ask?: string
+  answers?: Record<string, string>
+  answersSealed?: string
+}
+
+export type BridgeErrorCode = 'sign_in_again' | 'needs_user' | 'try_later' | 'unsupported'
+
+export interface BridgeFieldDto {
+  id: string
+  type: 'text' | 'password' | 'code' | 'choice' | 'date'
+  label: string
+  hint: string
+  options: { value: string; label: string }[]
+}
+
+/** Written by a bridge: every text is shown as plain text. */
+export interface BridgeQuestionDto {
+  id: string
+  title: string
+  text: string
+  error: '' | 'wrong_answer' | 'code_expired'
+  fields: BridgeFieldDto[]
+  ok: boolean
+  /** a PNG or JPEG data URL, '' when none */
+  image: string
+  resend: boolean
+  link: { url: string; returns: boolean } | null
+}
+
+export interface CallBridgeResultDto {
+  kind: 'ask' | 'accounts' | 'error'
+  ask: BridgeQuestionDto | null
+  /** 'busy' and 'outdated' come from Econumo itself: the bridge was not asked */
+  error: '' | BridgeErrorCode | 'busy' | 'outdated'
+  /** seconds, 0 when the bridge gave none */
+  retryAfter: number
+  /** the bridge did not answer: its session may still be open */
+  noAnswer: boolean
+  /** '' when the old one stays */
+  connection: string
+  /** of the connection above, which the server has already stored */
+  revision: number
+  answerKey: string
+  accounts: ExternalAccountDto[]
+  run: ImportRunDto | null
+  pendingCount: number
+}
+
+export interface BankSearchItemDto {
+  provider: EBridgeProvider
+  name: string
+  /** the intermediary the user needs an account with, '' for a direct connection */
+  via: string
+  logo: string
+  needsNewerVersion: boolean
+  signupUrl: string
+}
+
+export interface BankSearchDto {
+  items: BankSearchItemDto[]
+  links: { name: string; url: string }[]
+  /** without a query: some banks are only found by one */
+  moreBanks: boolean
 }

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	appaccount "github.com/econumo/econumo/internal/account"
@@ -45,6 +46,7 @@ import (
 	appimports "github.com/econumo/econumo/internal/imports"
 	handlerimports "github.com/econumo/econumo/internal/imports/api"
 	"github.com/econumo/econumo/internal/imports/applewallet"
+	"github.com/econumo/econumo/internal/imports/ebridge"
 	importsrepo "github.com/econumo/econumo/internal/imports/repo"
 	"github.com/econumo/econumo/internal/imports/simplefin"
 	"github.com/econumo/econumo/internal/infra/ai"
@@ -192,6 +194,9 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 		appimports.RateScopeIngest:            cfg.RateLimitIngest,
 		appimports.RateScopeClaimSetupToken:   cfg.RateLimitClaimSetupToken,
 		appimports.RateScopeSync:              cfg.RateLimitSync,
+		appimports.RateScopeBridgeStart:       cfg.RateLimitBridgeStart,
+		appimports.RateScopeBridgeAnswer:      cfg.RateLimitBridgeAnswer,
+		appimports.RateScopeBridgeSearch:      cfg.RateLimitBridgeSearch,
 		appimports.RateScopePreviewRule:       cfg.RateLimitPreviewRule,
 		// A background AI round trip per import batch; the job is skipped over the cap.
 		appimports.RateScopeSuggest: 30,
@@ -623,6 +628,16 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 		}
 		importsSvc.RegisterProvider(p.name, client)
 	}
+	bridges := seams.ImportEBridges
+	if bridges == nil {
+		bridges = ebridge.NewDirectory(importsRepo, ebridge.New(nil), clk.Now)
+	}
+	// No own address, no callback page: the user then pastes the bank's one.
+	callbackURL := ""
+	if cfg.AppURL != "" {
+		callbackURL = strings.TrimRight(cfg.AppURL, "/") + "/import/bridge-callback"
+	}
+	importsSvc.SetEBridges(bridges, simplefin.Parser{}, callbackURL)
 	// The AI client is injected here, never imported by the feature:
 	// internal/imports declares the Completer and Decider interfaces and
 	// nothing more.

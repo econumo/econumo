@@ -39,7 +39,7 @@ func (s *Service) GetPendingTransactionList(ctx context.Context, userID vo.Id) (
 				return err
 			}
 			for _, v := range views {
-				if _, bridge := model.ImportBridgeProviderID(v.Provider); !bridge || !s.providerEnabled(v.Provider) {
+				if !isBridgeProvider(v.Provider) || !s.providerEnabled(ctx, v.Provider) {
 					continue
 				}
 				if v.Mode != model.ImportAccountLinkModeImport || !v.SourcePending {
@@ -73,7 +73,7 @@ func (s *Service) GetPendingTransactionList(ctx context.Context, userID vo.Id) (
 				}
 				rows = append(rows, dated{at: v.TransactedAt, item: model.ImportPendingTransactionResult{
 					Id: v.ID.String(), AccountId: v.AccountID.String(), SourceId: v.SourceID.String(),
-					SourceName: s.providerName(v.Provider), Payee: v.Payee, Description: v.Description,
+					SourceName: s.sourceDisplayName(ctx, v.Provider, v.SourceName), Payee: v.Payee, Description: v.Description,
 					Amount: v.Amount, Currency: v.Currency,
 					Date: optionalTime(utcPtr(v.TransactedAt)), CheckedAt: optionalTime(utcPtr(v.PendingCheckedAt)),
 				}})

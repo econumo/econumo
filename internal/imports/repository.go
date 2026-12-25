@@ -19,6 +19,33 @@ type Repository interface {
 	MarkSourceSynced(ctx context.Context, id vo.Id, at time.Time) error
 	TouchSource(ctx context.Context, id vo.Id, at time.Time) error
 	ReconnectSource(ctx context.Context, id vo.Id, name, credentialCiphertext string, at time.Time) error
+	// SetSourceLogin records a successful sign-in at a bridge and the
+	// service's current name, unless the connection's number has moved on.
+	SetSourceLogin(ctx context.Context, id vo.Id, number int64, loginID, name string, at time.Time) (current bool, err error)
+	// EndSourceConnection raises the number, empties the login id and deletes
+	// the stored connection.
+	EndSourceConnection(ctx context.Context, id vo.Id, at time.Time) error
+	// PutBridgeConnection stores the encrypted connection of a source and
+	// returns its new revision; GetBridgeConnection returns (nil, nil) for none.
+	PutBridgeConnection(ctx context.Context, sourceID vo.Id, connectionID, ciphertext string, at time.Time) (revision int64, err error)
+	GetBridgeConnection(ctx context.Context, sourceID vo.Id) (*model.EBridgeConnection, error)
+	ListBridgeConnectionSources(ctx context.Context, userID vo.Id) ([]vo.Id, error)
+	// PutBridgeTicket keeps the newest ticket of a connection. A due ticket is
+	// one whose connection is no longer stored; claiming it moves its next
+	// attempt, and false means that another pass was faster.
+	PutBridgeTicket(ctx context.Context, connectionID, provider, ticket string, at time.Time) error
+	ListDueBridgeTickets(ctx context.Context, at time.Time) ([]model.EBridgeTicket, error)
+	ClaimBridgeTicket(ctx context.Context, t model.EBridgeTicket, next time.Time) (claimed bool, err error)
+	PostponeBridgeTicket(ctx context.Context, t model.EBridgeTicket, next time.Time) error
+	DeleteBridgeTicket(ctx context.Context, t model.EBridgeTicket) error
+	// ListRemovedEBridgeConnections are the stored connections of bridges the
+	// operator removed, ListUnfinishedEBridgeSources the sources no account
+	// ever came through.
+	ListRemovedEBridgeConnections(ctx context.Context) ([]model.ImportSourceRef, error)
+	ListUnfinishedEBridgeSources(ctx context.Context, before time.Time) ([]model.ImportSourceRef, error)
+	// ForgetRemovedEBridges empties the secret of bridges removed before the
+	// time that have nothing left to be told.
+	ForgetRemovedEBridges(ctx context.Context, before time.Time) error
 	SetSourcePendingEnabled(ctx context.Context, id vo.Id, enabled bool, at time.Time) error
 	DeleteSource(ctx context.Context, id vo.Id) error
 
@@ -112,6 +139,7 @@ type Repository interface {
 	// returns the full current row; errs.NotFound when gone.
 	LockAccountLink(ctx context.Context, linkID vo.Id) (*model.ImportAccountLink, error)
 	SetAccountLinkPendingAppliedSeq(ctx context.Context, linkID vo.Id, seq int64) error
+	SetAccountLinkPendingFetchedAt(ctx context.Context, linkID vo.Id, at time.Time) error
 	SetAccountLinkPendingCheckedAt(ctx context.Context, linkID vo.Id, at time.Time) error
 	// UpsertPendingTransaction keys on (account link, external id): an existing
 	// row keeps its id and first_seen_at; every other column is replaced.

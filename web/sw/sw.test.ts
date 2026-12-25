@@ -244,6 +244,7 @@ it.each([
   ['/oauth/introspect', 'cors'],
   ['/.well-known/oauth-authorization-server', 'navigate'],
   ['/health', 'cors'],
+  ['/import/bridge-callback?code=demo&state=s', 'navigate'],
   ['/liltag-config.json', 'cors'],
   ['/shortcuts/econumo.shortcut', 'navigate'],
 ])('leaves %s to the network', (pathname, mode) => {

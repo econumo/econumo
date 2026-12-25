@@ -4,11 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"regexp"
 	"strings"
 	"time"
 
 	"github.com/econumo/econumo/internal/imports"
+	"github.com/econumo/econumo/internal/imports/sfdoc"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/reqctx"
 	"github.com/econumo/econumo/internal/shared/vo"
@@ -22,8 +22,6 @@ func (Parser) ParseEvent(ctx context.Context, ev *model.ImportEvent) (model.Inge
 	return Parse([]byte(ev.Payload), reqctx.Location(ctx))
 }
 
-var signedDecimalRe = regexp.MustCompile(`^-?[0-9]+(\.[0-9]+)?$`)
-
 func Parse(payload []byte, loc *time.Location) (model.IngestEvent, error) {
 	var env imports.PullEvent
 	if err := json.Unmarshal(payload, &env); err != nil {
@@ -33,7 +31,7 @@ func Parse(payload []byte, loc *time.Location) (model.IngestEvent, error) {
 	if account == "" {
 		return model.IngestEvent{}, errors.New("externalAccountId is required")
 	}
-	var tx transaction
+	var tx sfdoc.Transaction
 	if err := json.Unmarshal(env.Transaction, &tx); err != nil {
 		return model.IngestEvent{}, errors.New("invalid transaction")
 	}
@@ -45,7 +43,7 @@ func Parse(payload []byte, loc *time.Location) (model.IngestEvent, error) {
 		return model.IngestEvent{}, errors.New("posted is required")
 	}
 	amount := strings.TrimSpace(tx.Amount)
-	if !signedDecimalRe.MatchString(amount) {
+	if !sfdoc.SignedDecimalRe.MatchString(amount) {
 		return model.IngestEvent{}, errors.New("amount must be a signed decimal")
 	}
 	d := vo.NewDecimal(amount)

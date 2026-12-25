@@ -1048,6 +1048,84 @@
       "sync_all_pending_only": "Nothing new imported, {pending} pending at bank",
       "sync_all_pending_failed": "Nothing new imported, {pending} pending at bank, {failed} failed"
     },
+    "institutions": {
+      "title": "Automatic import",
+      "connected": "Connected",
+      "connectors": "Available connectors",
+      "show_all": "Show all {count}",
+      "choose_accounts": "Choose where its accounts go",
+      "intro": "Connect your bank once, then sync whenever you like. You choose which account each one goes to.",
+      "nothing_left": "There is nothing more to connect right now.",
+      "more_banks": "There are more banks. Type the name of yours to find it.",
+      "search_placeholder": "Type the name of your bank or institution",
+      "via": "via {name}",
+      "via_dialog": {
+        "text": "{bank} connects through {name}. You need a {name} account with this institution added to it.",
+        "own_text": "You need a {name} account with your institutions added to it.",
+        "signup": "Get a {name} account",
+        "connected_text": "You already use {name}. Add {bank} on its website, and its accounts appear here with the next sync.",
+        "again_text": "You already have a connection to {name}. Open it, or connect another login.",
+        "another": "Connect another login"
+      },
+      "update_needed": "Needs a newer version of Econumo",
+      "nothing_found": "Nothing found for this name.",
+      "searching": "Searching…",
+      "search_failed": "The search did not work. Try again later.",
+      "not_here": "Not here?",
+      "check_site": "See if {name} supports it",
+      "sync_problem": "The last sync had a problem",
+      "question": {
+        "note": "Econumo passes this on and never saves it. It keeps only the connection, locked with your passphrase.",
+        "wrong_answer": "This was not accepted. Check it and try again.",
+        "code_expired": "This code has expired. Enter the new one.",
+        "continue": "Continue",
+        "resend": "Send the code again",
+        "image": "Picture with the characters to type",
+        "waiting": "Waiting for an answer. This goes on by itself.",
+        "open_site": "Open {host}",
+        "coming_back": "Waiting for you to come back from that page.",
+        "paste": "Nothing happened? Paste the address of the page you ended on",
+        "paste_wrong": "This address does not belong to this sign-in. Copy the whole address of the page you ended on."
+      },
+      "connecting": "Connecting…",
+      "retry": "Try again",
+      "errors": {
+        "sign_in_again": "You need to sign in to {name} again.",
+        "needs_user": "{name} needs you to confirm something. Start the sync here to continue.",
+        "try_later": "{name} cannot be reached right now. Try again later.",
+        "unsupported": "This account cannot be used with Econumo."
+      },
+      "connected_toast": "{name} is connected. Choose where its accounts go.",
+      "signed_out": "You are signed out of {name}. Sign in to sync again.",
+      "passphrase": {
+        "choose_text": "Choose a passphrase for your bank connections. Econumo keeps them locked with it, and you enter it once on each device.",
+        "enter_text": "Enter your passphrase to use your bank connections on this device.",
+        "changed_text": "Your passphrase was set or changed on another device. Enter that one.",
+        "forgotten_text": "This sets a new passphrase and ends all your bank connections. You then connect each one again. Your accounts, transactions and import history stay.",
+        "forgotten": "I forgot my passphrase",
+        "remembered": "Enter my passphrase instead",
+        "submit_new": "Set new passphrase",
+        "enter": "Enter your passphrase"
+      },
+      "sign_out": {
+        "button": "Sign out all devices",
+        "title": "Sign out of {name} on all devices?",
+        "question": "Nobody can sync {name} until you sign in again. Your accounts, transactions and import history stay.",
+        "confirm": "Sign out"
+      },
+      "disclaimer": "Econumo is not affiliated with {name}.",
+      "callback": {
+        "title": "Go back to Econumo",
+        "text": "Econumo did not pick this up by itself. Copy the address below and paste it into the window where you are connecting.",
+        "copy": "Copy the address",
+        "copied": "Copied",
+        "warning": "Paste this only into your own Econumo. Never send it to anybody. If you did not start this, close the page.",
+        "taken_title": "You can close this page",
+        "taken_text": "Econumo goes on where you started."
+      },
+      "sign_in": "Sign in",
+      "insecure": "Connecting needs Econumo opened over https (or on localhost): only there does the browser protect your sign-in. Ask your administrator to serve Econumo over https."
+    },
     "apple_wallet": {
       "header": "Apple Wallet",
       "menu_item": "Apple Wallet",
@@ -1157,8 +1235,7 @@
         "label": "Show pending transactions",
         "note": "Purchases your bank has not booked yet. They are shown on the account and not counted."
       },
-      "menu_item": "{name}",
-      "title": "{name}",
+      "legacy": "{name} (legacy)",
       "intro": "Set up syncing through {name} Bridge. Your {name} credentials are encrypted on this device with a passphrase only you know; the server stores them encrypted.",
       "disclaimer": "Econumo is not affiliated with {name}. {name} Bridge is a third-party service with its own terms; you use it at your own risk.",
       "insecure": "{name} needs Econumo opened over https (or on localhost): the browser only encrypts your {name} credentials on a secure page. Ask your administrator to serve Econumo over https.",
@@ -1179,13 +1256,13 @@
         "passphrase_new": "Passphrase",
         "passphrase_existing": "Your passphrase",
         "passphrase_confirm": "Repeat passphrase",
-        "passphrase_help": "At least 8 characters. Not recoverable: nobody, including us, can restore it.",
+        "passphrase_help": "At least 12 characters. Not recoverable: nobody, including us, can restore it.",
         "submit": "Connect",
         "submit_reconnect": "Reconnect",
         "submit_reset": "Set new passphrase and connect",
         "errors": {
           "token_required": "Paste the setup token first.",
-          "passphrase_short": "The passphrase must be at least 8 characters.",
+          "passphrase_short": "The passphrase must be at least 12 characters.",
           "passphrase_mismatch": "The passphrases do not match."
         }
       },
@@ -1493,8 +1570,12 @@
         "action": "Open {page}"
       },
       "form": {
-        "password": { "label": "Password" },
-        "submit": { "label": "Send confirmation code" }
+        "password": {
+          "label": "Password"
+        },
+        "submit": {
+          "label": "Send confirmation code"
+        }
       },
       "code": {
         "header": "Enter the code",
@@ -3278,6 +3359,12 @@
       "provider_unavailable": "{name} could not be reached. Try again in a few minutes.",
       "sync_range_invalid": "The date range is invalid: the start must not be after the end, and the range must not exceed 400 days.",
       "access_url_invalid": "The saved {name} connection is not valid. Reconnect {name} with a new setup token.",
+      "bridge_connection_ended": "This connection was ended. Sign in again.",
+      "credential_key_changed": "The passphrase was changed on another device. Reload the page and try again.",
+      "credential_key_required": "Choose a passphrase first.",
+      "bridge_needs_user": "The bank needs you to sign in or confirm. Open the connection and sync from there.",
+      "bridge_sign_in_again": "The saved sign-in no longer works. Sign in again.",
+      "bridge_unsupported": "This account or bank cannot be used with this connection.",
       "rule_skip_not_applicable": "A skip rule cannot be applied to existing transactions"
     },
     "label": {

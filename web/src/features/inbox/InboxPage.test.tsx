@@ -65,7 +65,7 @@ it('renders the sections in a fixed order: To review, Sync problems, Failed impo
     importQueue: { queued: [queued()], skipped: [queued({ linkId: 'l2' })], failed: [failedEvent] },
   }))
   renderInbox()
-  await screen.findByText('Bank sync failed')
+  await screen.findByText('Bank (legacy) sync failed')
   const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
   expect(headings).toEqual(['To review', 'Sync problems', 'Failed imports', 'Skipped (1)'])
 })
@@ -201,9 +201,9 @@ it('keeps a cached queued row visible alongside the error notice when a backgrou
 it('a failed sync problem links to SimpleFIN settings and shows the run error', async () => {
   server.use(...coreHandlers({ importSources: [syncProblemSource()] }))
   renderInbox()
-  expect(await screen.findByText('Bank sync failed')).toBeInTheDocument()
+  expect(await screen.findByText('Bank (legacy) sync failed')).toBeInTheDocument()
   expect(screen.getByText('token expired')).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: /Bank sync failed/ })).toHaveAttribute('href', '/settings/simplefin')
+  expect(screen.getByRole('link', { name: /Bank \(legacy\) sync failed/ })).toHaveAttribute('href', '/settings/simplefin')
 })
 
 it('a failed bridge sync is a sync problem', async () => {
@@ -278,14 +278,14 @@ it("a failed sync's reason is shown in the user's words, naming the source once"
 it('a failed sync that kept no reason says the sync did not finish', async () => {
   server.use(...coreHandlers({ importSources: [syncProblemSource({ lastRunError: '' })] }))
   renderInbox()
-  expect(await screen.findByText('Bank sync failed')).toBeInTheDocument()
+  expect(await screen.findByText('Bank (legacy) sync failed')).toBeInTheDocument()
   expect(screen.getByText('The sync did not finish.')).toBeInTheDocument()
 })
 
 it('a partial sync problem is worded differently', async () => {
   server.use(...coreHandlers({ importSources: [syncProblemSource({ lastRunStatus: 'partial' })] }))
   renderInbox()
-  expect(await screen.findByText('Bank synced with errors')).toBeInTheDocument()
+  expect(await screen.findByText('Bank (legacy) synced with errors')).toBeInTheDocument()
 })
 
 it('puts Sharing last, after To review, and accepting a budget invite drops it, navigates to the budget page, and lowers the Inbox count', async () => {

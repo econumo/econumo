@@ -67,6 +67,23 @@ type (
 	sourcePendingLockRow      = sqlitegen.LockImportSourceForPendingRow
 	linkAppliedSeqParams      = sqlitegen.SetImportAccountLinkPendingAppliedSeqParams
 	linkCheckedAtParams       = sqlitegen.SetImportAccountLinkPendingCheckedAtParams
+	ebridgeRow                = sqlitegen.ImportBridge
+	upsertEBridgeParams       = sqlitegen.UpsertImportBridgeParams
+	removeEBridgeParams       = sqlitegen.RemoveImportBridgeParams
+	ebridgeConnectionsRow     = sqlitegen.ListImportEBridgeConnectionsRow
+	setSourceLoginParams      = sqlitegen.SetImportSourceLoginParams
+	endConnectionParams       = sqlitegen.EndImportSourceConnectionParams
+	putConnectionParams       = sqlitegen.PutImportBridgeConnectionParams
+	putTicketParams           = sqlitegen.PutImportBridgeTicketParams
+	ticketRow                 = sqlitegen.ImportBridgeTicket
+	claimTicketParams         = sqlitegen.ClaimImportBridgeTicketParams
+	postponeTicketParams      = sqlitegen.PostponeImportBridgeTicketParams
+	deleteTicketParams        = sqlitegen.DeleteImportBridgeTicketParams
+	countTicketsRow           = sqlitegen.CountImportBridgeTicketsRow
+	removedConnectionRow      = sqlitegen.ListConnectionsOfRemovedImportBridgesRow
+	unfinishedSourceRow       = sqlitegen.ListUnfinishedImportBridgeSourcesRow
+	bridgeConnectionRow       = sqlitegen.ImportBridgeConnection
+	linkFetchedAtParams       = sqlitegen.SetImportAccountLinkPendingFetchedAtParams
 )
 
 // querier method signatures mirror the sqlc-generated ones exactly, including
@@ -112,6 +129,28 @@ type querier interface {
 	SetImportSourcePendingEnabled(ctx context.Context, db backend.DBTX, p setSourcePendingParams) error
 	ListImportBridgeConnections(ctx context.Context, db backend.DBTX) ([]bridgeConnectionsRow, error)
 	ListImportSourceIDsByProvider(ctx context.Context, db backend.DBTX, provider string) ([]string, error)
+	ListImportBridges(ctx context.Context, db backend.DBTX) ([]ebridgeRow, error)
+	UpsertImportBridge(ctx context.Context, db backend.DBTX, p upsertEBridgeParams) error
+	RemoveImportBridge(ctx context.Context, db backend.DBTX, p removeEBridgeParams) (int64, error)
+	MarkImportBridgeAnswerKeySeen(ctx context.Context, db backend.DBTX, id string) error
+	ListImportEBridgeConnections(ctx context.Context, db backend.DBTX) ([]ebridgeConnectionsRow, error)
+	SetImportSourceLogin(ctx context.Context, db backend.DBTX, p setSourceLoginParams) (int64, error)
+	EndImportSourceConnection(ctx context.Context, db backend.DBTX, p endConnectionParams) error
+	PutImportBridgeConnection(ctx context.Context, db backend.DBTX, p putConnectionParams) (int64, error)
+	GetImportBridgeConnection(ctx context.Context, db backend.DBTX, sourceID string) (bridgeConnectionRow, error)
+	DeleteImportBridgeConnection(ctx context.Context, db backend.DBTX, sourceID string) error
+	ListImportBridgeConnectionSources(ctx context.Context, db backend.DBTX, userID string) ([]string, error)
+	PutImportBridgeTicket(ctx context.Context, db backend.DBTX, p putTicketParams) error
+	ListDueImportBridgeTickets(ctx context.Context, db backend.DBTX, at time.Time) ([]ticketRow, error)
+	ClaimImportBridgeTicket(ctx context.Context, db backend.DBTX, p claimTicketParams) (int64, error)
+	PostponeImportBridgeTicket(ctx context.Context, db backend.DBTX, p postponeTicketParams) error
+	DeleteImportBridgeTicket(ctx context.Context, db backend.DBTX, p deleteTicketParams) error
+	CountImportBridgeTickets(ctx context.Context, db backend.DBTX) ([]countTicketsRow, error)
+	GetImportBridge(ctx context.Context, db backend.DBTX, id string) (ebridgeRow, error)
+	ListConnectionsOfRemovedImportBridges(ctx context.Context, db backend.DBTX) ([]removedConnectionRow, error)
+	ListUnfinishedImportBridgeSources(ctx context.Context, db backend.DBTX, before time.Time) ([]unfinishedSourceRow, error)
+	ForgetRemovedImportBridges(ctx context.Context, db backend.DBTX, before *time.Time) error
+	SetImportAccountLinkPendingFetchedAt(ctx context.Context, db backend.DBTX, p linkFetchedAtParams) error
 	RenameImportSourcesProvider(ctx context.Context, db backend.DBTX, p renameSourcesProviderPs) (int64, error)
 	RenameImportRunsProvider(ctx context.Context, db backend.DBTX, p renameRunsProviderPs) error
 	UpsertImportCredentialKey(ctx context.Context, db backend.DBTX, p upsertCredentialKeyParams) error
@@ -218,11 +257,16 @@ func sourceFromRow(row sourceRow) (*model.ImportSource, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &model.ImportSource{
+	s := &model.ImportSource{
 		ID: id, UserID: userID, Provider: row.Provider, Name: row.Name,
 		CredentialCiphertext: row.CredentialCiphertext, Status: row.Status, LastSyncedAt: row.LastSyncedAt,
 		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, PendingEnabled: row.PendingEnabled,
-	}, nil
+		ConnectionNumber: row.ConnectionNumber,
+	}
+	if row.LoginID != nil {
+		s.LoginID, s.Connected = *row.LoginID, true
+	}
+	return s, nil
 }
 
 func (r *Repo) InsertEvent(ctx context.Context, e *model.ImportEvent) (bool, error) {
@@ -582,7 +626,7 @@ func accountLinkFromRow(row accountLinkRow) (*model.ImportAccountLink, error) {
 	return &model.ImportAccountLink{
 		ID: id, SourceID: sourceID, ExternalAccountID: row.ExternalAccountID, ExternalName: row.ExternalName,
 		ExternalCurrency: row.ExternalCurrency, AccountID: accountID, Mode: row.Mode, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
-		PendingCheckedAt: row.PendingCheckedAt, PendingAppliedSeq: row.PendingAppliedSeq,
+		PendingCheckedAt: row.PendingCheckedAt, PendingAppliedSeq: row.PendingAppliedSeq, PendingFetchedAt: row.PendingFetchedAt,
 	}, nil
 }
 
@@ -730,7 +774,8 @@ func (r *Repo) SetSourcePendingEnabled(ctx context.Context, id vo.Id, enabled bo
 
 func (r *Repo) UpsertCredentialKey(ctx context.Context, k *model.ImportCredentialKey) error {
 	return r.q.UpsertImportCredentialKey(ctx, r.db(ctx), upsertCredentialKeyParams{
-		UserID: k.UserID.String(), WrappedDataKey: k.WrappedDataKey, Kdf: k.KDF, CreatedAt: k.CreatedAt, UpdatedAt: k.UpdatedAt,
+		UserID: k.UserID.String(), WrappedDataKey: k.WrappedDataKey, Kdf: k.KDF, Revision: k.Revision,
+		PublicKey: k.PublicKey, PrivateKeyCiphertext: k.PrivateKeyCiphertext, CreatedAt: k.CreatedAt, UpdatedAt: k.UpdatedAt,
 	})
 }
 
@@ -742,7 +787,10 @@ func (r *Repo) GetCredentialKey(ctx context.Context, userID vo.Id) (*model.Impor
 		}
 		return nil, err
 	}
-	return &model.ImportCredentialKey{UserID: userID, WrappedDataKey: row.WrappedDataKey, KDF: row.Kdf, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt}, nil
+	return &model.ImportCredentialKey{
+		UserID: userID, WrappedDataKey: row.WrappedDataKey, KDF: row.Kdf, Revision: row.Revision,
+		PublicKey: row.PublicKey, PrivateKeyCiphertext: row.PrivateKeyCiphertext, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
+	}, nil
 }
 
 func (r *Repo) DeleteCredentialKey(ctx context.Context, userID vo.Id) error {

@@ -2,7 +2,9 @@ package imports_test
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/econumo/econumo/internal/imports"
@@ -152,3 +154,96 @@ func TestCreateSource_SimpleFINStoresAndReconnectOverwritesCiphertext(t *testing
 }
 
 func errorsAs(err error, target any) bool { return err != nil && errors.As(err, target) }
+
+func pairOf(first byte) (public, private string) {
+	raw := make([]byte, 32)
+	raw[0] = first
+	return base64.RawURLEncoding.EncodeToString(raw), "v1:iv:private" + string('0'+first)
+}
+
+func TestCredentialKey_ReplacesOnlyTheKeyTheBrowserKnows(t *testing.T) {
+	h, _ := ebridgeHarness(t, "x")
+	ctx, user := context.Background(), vo.MustParseId(userA)
+	if err := h.repo.DeleteCredentialKey(ctx, user); err != nil {
+		t.Fatal(err)
+	}
+	other := h.f.ImportSource(fixture.ImportSource{UserID: userB, Provider: cityBank, LoginID: "x"})
+	stored := func(id string) bool { return must(h.repo.GetBridgeConnection(ctx, vo.MustParseId(id))) != nil }
+	set := func(wrapped string, pair byte, replaces ...int64) (*model.GetImportCredentialKeyResult, error) {
+		req := model.SetImportCredentialKeyRequest{WrappedDataKey: wrapped, Kdf: "{}"}
+		if pair > 0 {
+			req.PublicKey, req.PrivateKeyCiphertext = pairOf(pair)
+		}
+		if len(replaces) > 0 {
+			req.Replaces = &replaces[0]
+		}
+		return h.svc.SetCredentialKey(ctx, user, req)
+	}
+	refused := func(name string, err error, wrapped string) {
+		t.Helper()
+		if codeOf(err) != errs.CodeImportCredentialKeyChanged {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if got := must(h.svc.GetCredentialKey(ctx, user)); got.WrappedDataKey != wrapped || !stored(ebSource) {
+			t.Fatalf("%s wrote something: %+v", name, got)
+		}
+	}
+	if _, err := set("one", 1, 3); codeOf(err) != errs.CodeImportCredentialKeyChanged {
+		t.Fatalf("a key that is not there: %v", err)
+	}
+	if res := must(set("one", 0, 0)); res.Revision != 1 || res.PublicKey != "" {
+		t.Fatalf("first = %+v", res)
+	}
+	for _, id := range []string{ebSource, other} {
+		if _, err := h.repo.PutBridgeConnection(ctx, vo.MustParseId(id), id+".0", "v1.sealed", now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err := set("two", 0)
+	refused("a browser that names no key", err, "one")
+	_, err = set("two", 1, 0)
+	refused("a second first key", err, "one")
+	res := must(set("one", 1, 1))
+	if pub, priv := pairOf(1); res.Revision != 2 || res.PublicKey != pub || res.PrivateKeyCiphertext != priv || !stored(ebSource) {
+		t.Fatalf("a first pair = %+v", res)
+	}
+	_, err = set("one", 2, 1)
+	refused("two first pairs", err, "one")
+
+	mapped(h)
+	res = must(set("two", 2, 2))
+	if res.Revision != 3 || stored(ebSource) || !stored(other) {
+		t.Fatalf("a new passphrase = %+v", res)
+	}
+	if src := ebRow(t, h); src.ConnectionNumber != 1 || !src.Connected || src.LoginID != "" {
+		t.Fatalf("source after it = %+v", src)
+	}
+	if links := must(h.repo.ListAccountLinksBySource(ctx, vo.MustParseId(ebSource))); len(links) != 1 {
+		t.Fatal("the mapping is gone")
+	}
+	// Nothing is left to lose, so an older browser may set a key again.
+	if res := must(set("three", 0)); res.Revision != 4 || res.PublicKey != "" {
+		t.Fatalf("an older browser = %+v", res)
+	}
+}
+
+func TestSetImportCredentialKeyRequest_Validate(t *testing.T) {
+	pub, priv := pairOf(1)
+	for name, tc := range map[string]struct {
+		pub, priv string
+		ok        bool
+	}{
+		"no pair":       {"", "", true},
+		"a pair":        {pub, priv, true},
+		"half a pair":   {pub, "", false},
+		"other half":    {"", priv, false},
+		"short key":     {"AAAA", priv, false},
+		"not base64url": {strings.Repeat("+", 43), priv, false},
+		"too long":      {pub, strings.Repeat("a", 5000), false},
+	} {
+		err := model.SetImportCredentialKeyRequest{WrappedDataKey: "k", Kdf: "{}", PublicKey: tc.pub, PrivateKeyCiphertext: tc.priv}.Validate()
+		if (err == nil) != tc.ok {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

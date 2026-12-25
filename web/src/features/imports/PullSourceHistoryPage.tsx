@@ -6,26 +6,26 @@ import { RouterPage } from '@/app/router-pages'
 import { SettingsShell } from '@/features/settings/SettingsShell'
 import { apiErrorMessage } from '@/lib/apiError'
 import { ImportRunSummary } from './ImportRunSummary'
-import type { PullProviderDescriptor } from './providers'
+import { providerTitle, type SourceDescriptor } from './providers'
 import { useImportRuns, useImportSources } from './queries'
 
 // A pull provider's history is its syncs: each run lists the rows it wrote.
-export function PullSourceHistoryPage({ descriptor, notice }: { descriptor: PullProviderDescriptor; notice?: ReactNode }) {
+export function PullSourceHistoryPage({ descriptor, notice }: { descriptor: SourceDescriptor; notice?: ReactNode }) {
   const { t } = useTranslation()
   const sourcesQuery = useImportSources()
   const { data: sources } = sourcesQuery
-  const source = sources?.find((s) => s.provider === descriptor.provider)
+  const source = sources?.find((s) => (descriptor.sourceId ? s.id === descriptor.sourceId : s.provider === descriptor.provider))
   const runs = useImportRuns(source?.id)
   const items = source ? runs.data : []
   const offline = useUnavailableOffline(sourcesQuery, ...(source ? [runs] : []))
   return (
     <SettingsShell
       title={t('imports.runs.header')}
-      subtitle={t('imports.simplefin.title', { name: descriptor.name })}
+      subtitle={providerTitle(t, descriptor)}
       backTo={descriptor.page}
       crumbs={[
         { label: t('settings.page.header_desktop'), to: RouterPage.SETTINGS },
-        { label: t('imports.simplefin.title', { name: descriptor.name }), to: descriptor.page },
+        { label: providerTitle(t, descriptor), to: descriptor.page },
       ]}
     >
       <div className="mx-auto flex w-full max-w-xl flex-col gap-2">

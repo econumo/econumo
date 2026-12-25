@@ -5,6 +5,13 @@ import type { Id } from './types'
 import type {
   ImportRuleMatchField,
   AcceptImportSuggestionDto,
+  BankSearchDto,
+  CallBridgeRequestDto,
+  CallBridgeResultDto,
+  BridgeConnectionDto,
+  SetImportCredentialKeyDto,
+  EBridgeProvider,
+  StartBridgeConnectionDto,
   ApplyImportRuleDto,
   ClassifyRowsRequestDto,
   ClassifyRowsResultDto,
@@ -95,7 +102,7 @@ export async function getImportCredentialKey(): Promise<ImportCredentialKeyDto |
   return response.data.data.wrappedDataKey ? response.data.data : null
 }
 
-export async function setImportCredentialKey(key: { wrappedDataKey: string; kdf: string }): Promise<ImportCredentialKeyDto> {
+export async function setImportCredentialKey(key: SetImportCredentialKeyDto): Promise<ImportCredentialKeyDto> {
   const response = await api.post<Envelope<ImportCredentialKeyDto>>(apiUrl('/api/v1/import/set-credential-key'), key)
   return response.data.data
 }
@@ -272,4 +279,42 @@ export interface SuggestedMatchTextDto {
 export async function suggestImportMatchText(linkId: Id): Promise<SuggestedMatchTextDto> {
   const response = await api.post<Envelope<SuggestedMatchTextDto>>(apiUrl('/api/v1/import/suggest-match-text'), { linkId })
   return response.data.data
+}
+
+export async function searchBankList(query: string, opts: { remote?: boolean; country?: string; signal?: AbortSignal } = {}): Promise<BankSearchDto> {
+  const params: Record<string, string> = { query }
+  if (opts.remote) {
+    params.remote = '1'
+  }
+  if (opts.country) {
+    params.country = opts.country
+  }
+  const response = await api.get<Envelope<BankSearchDto>>(apiUrl('/api/v1/import/search-bank-list'), { params, signal: opts.signal })
+  return response.data.data
+}
+
+/** Without a source this makes a new one: a user may have several logins at one service. */
+export async function startBridgeConnection(provider: EBridgeProvider, sourceId?: Id): Promise<StartBridgeConnectionDto> {
+  const response = await api.post<Envelope<StartBridgeConnectionDto>>(apiUrl('/api/v1/import/start-bridge-connection'), { provider, sourceId })
+  return response.data.data
+}
+
+export async function getBridgeConnection(sourceId: Id): Promise<BridgeConnectionDto> {
+  const response = await api.get<Envelope<BridgeConnectionDto>>(apiUrl('/api/v1/import/get-bridge-connection'), { params: { sourceId } })
+  return response.data.data
+}
+
+// A bridge has 35 s to answer; an import of a long history adds to that.
+export async function callBridge(body: CallBridgeRequestDto): Promise<CallBridgeResultDto> {
+  const response = await api.post<Envelope<CallBridgeResultDto>>(apiUrl('/api/v1/import/call-bridge'), body, { timeout: 180_000 })
+  return response.data.data
+}
+
+export async function cancelBridgeSession(body: { sourceId: Id; connectionId: string; session: string }): Promise<void> {
+  await api.post(apiUrl('/api/v1/import/cancel-bridge-session'), body, { timeout: 15_000 })
+}
+
+export async function signOutBridge(sourceId: Id): Promise<ImportSourceDto> {
+  const response = await api.post<Envelope<{ item: ImportSourceDto }>>(apiUrl('/api/v1/import/sign-out-bridge'), { sourceId })
+  return response.data.data.item
 }

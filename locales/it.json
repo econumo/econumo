@@ -1048,6 +1048,84 @@
       "sync_all_pending_only": "Niente di nuovo importato, {pending} in attesa presso la banca",
       "sync_all_pending_failed": "Niente di nuovo importato, {pending} in attesa presso la banca, {failed} non riuscite"
     },
+    "institutions": {
+      "title": "Importazione automatica",
+      "connected": "Collegati",
+      "connectors": "Connettori disponibili",
+      "show_all": "Mostra tutti ({count})",
+      "choose_accounts": "Scegli dove vanno i suoi conti",
+      "intro": "Collega la tua banca una volta, poi sincronizza quando vuoi. Scegli tu a quale conto va ciascuno.",
+      "nothing_left": "Al momento non c’è altro da collegare.",
+      "more_banks": "Ci sono altre banche. Scrivi il nome della tua per trovarla.",
+      "search_placeholder": "Scrivi il nome della tua banca o del tuo istituto",
+      "via": "tramite {name}",
+      "via_dialog": {
+        "text": "{bank} si collega tramite {name}. Ti serve un account {name} a cui è stato aggiunto questo istituto.",
+        "own_text": "Ti serve un account {name} a cui sono stati aggiunti i tuoi istituti.",
+        "signup": "Crea un account {name}",
+        "connected_text": "Usi già {name}. Aggiungi {bank} sul suo sito web e i suoi conti appariranno qui alla prossima sincronizzazione.",
+        "again_text": "Hai già una connessione a {name}. Aprila o collega un altro accesso.",
+        "another": "Collega un altro accesso"
+      },
+      "update_needed": "Richiede una versione più recente di Econumo",
+      "nothing_found": "Nessun risultato per questo nome.",
+      "searching": "Ricerca in corso…",
+      "search_failed": "La ricerca non ha funzionato. Riprova più tardi.",
+      "not_here": "Non è qui?",
+      "check_site": "Verifica se {name} lo supporta",
+      "sync_problem": "L’ultima sincronizzazione ha avuto un problema",
+      "question": {
+        "note": "Econumo trasmette questi dati e non li salva mai. Conserva solo la connessione, bloccata con la tua passphrase.",
+        "wrong_answer": "Non è stato accettato. Controlla e riprova.",
+        "code_expired": "Questo codice è scaduto. Inserisci quello nuovo.",
+        "continue": "Continua",
+        "resend": "Invia di nuovo il codice",
+        "image": "Immagine con i caratteri da scrivere",
+        "waiting": "In attesa di una risposta. Si prosegue automaticamente.",
+        "open_site": "Apri {host}",
+        "coming_back": "In attesa che torni da quella pagina.",
+        "paste": "Non è successo nulla? Incolla l’indirizzo della pagina su cui sei arrivato",
+        "paste_wrong": "Questo indirizzo non appartiene a questo accesso. Copia l’indirizzo completo della pagina su cui sei arrivato."
+      },
+      "connecting": "Collegamento in corso…",
+      "retry": "Riprova",
+      "errors": {
+        "sign_in_again": "Devi accedere di nuovo a {name}.",
+        "needs_user": "{name} ha bisogno di una tua conferma. Avvia la sincronizzazione qui per continuare.",
+        "try_later": "{name} non è raggiungibile al momento. Riprova più tardi.",
+        "unsupported": "Questo conto non può essere usato con Econumo."
+      },
+      "connected_toast": "{name} è collegato. Scegli dove vanno i suoi conti.",
+      "signed_out": "Sei disconnesso da {name}. Accedi per sincronizzare di nuovo.",
+      "passphrase": {
+        "choose_text": "Scegli una passphrase per le tue connessioni bancarie. Econumo le conserva bloccate con essa e tu la inserisci una volta su ogni dispositivo.",
+        "enter_text": "Inserisci la tua passphrase per usare le tue connessioni bancarie su questo dispositivo.",
+        "changed_text": "La tua passphrase è stata impostata o modificata su un altro dispositivo. Inserisci quella.",
+        "forgotten_text": "Così imposti una nuova passphrase e termini tutte le tue connessioni bancarie. Poi dovrai ricollegarle una per una. I tuoi conti, le transazioni e la cronologia delle importazioni restano.",
+        "forgotten": "Ho dimenticato la passphrase",
+        "remembered": "Inserisci invece la mia passphrase",
+        "submit_new": "Imposta una nuova passphrase",
+        "enter": "Inserisci la tua passphrase"
+      },
+      "sign_out": {
+        "button": "Disconnetti tutti i dispositivi",
+        "title": "Uscire da {name} su tutti i dispositivi?",
+        "question": "Nessuno potrà sincronizzare {name} finché non accedi di nuovo. I tuoi conti, le transazioni e la cronologia delle importazioni restano.",
+        "confirm": "Esci"
+      },
+      "disclaimer": "Econumo non è affiliato a {name}.",
+      "callback": {
+        "title": "Torna a Econumo",
+        "text": "Econumo non ha proseguito da solo. Copia l’indirizzo qui sotto e incollalo nella finestra in cui stai effettuando il collegamento.",
+        "copy": "Copia l’indirizzo",
+        "copied": "Copiato",
+        "warning": "Incollalo solo nel tuo Econumo. Non inviarlo mai a nessuno. Se non hai avviato tu questa operazione, chiudi la pagina.",
+        "taken_title": "Puoi chiudere questa pagina",
+        "taken_text": "Econumo prosegue da dove hai iniziato."
+      },
+      "sign_in": "Accedi",
+      "insecure": "Per collegarti, Econumo deve essere aperto tramite https (o su localhost): solo così il browser protegge il tuo accesso. Chiedi al tuo amministratore di servire Econumo tramite https."
+    },
     "apple_wallet": {
       "header": "Apple Wallet",
       "menu_item": "Apple Wallet",
@@ -1157,8 +1235,7 @@
         "label": "Mostra transazioni in sospeso",
         "note": "Acquisti che la tua banca non ha ancora contabilizzato. Sono mostrati sul conto e non vengono conteggiati."
       },
-      "menu_item": "{name}",
-      "title": "{name}",
+      "legacy": "{name} (versione precedente)",
       "intro": "Configura la sincronizzazione tramite {name} Bridge. Le tue credenziali {name} sono cifrate su questo dispositivo con una passphrase che solo tu conosci; il server le memorizza cifrate.",
       "disclaimer": "Econumo non è affiliato a {name}. {name} Bridge è un servizio di terze parti con i propri termini; lo usi a tuo rischio.",
       "insecure": "{name} richiede che Econumo sia aperto tramite https (o su localhost): il browser cifra le tue credenziali {name} solo su una pagina sicura. Chiedi al tuo amministratore di servire Econumo tramite https.",
@@ -1179,13 +1256,13 @@
         "passphrase_new": "Passphrase",
         "passphrase_existing": "La tua passphrase",
         "passphrase_confirm": "Ripeti la passphrase",
-        "passphrase_help": "Almeno 8 caratteri. Non recuperabile: nessuno, nemmeno noi, può ripristinarla.",
+        "passphrase_help": "Almeno 12 caratteri. Non recuperabile: nessuno, nemmeno noi, può ripristinarla.",
         "submit": "Connetti",
         "submit_reconnect": "Riconnetti",
         "submit_reset": "Imposta una nuova passphrase e connetti",
         "errors": {
           "token_required": "Incolla prima il token di configurazione.",
-          "passphrase_short": "La passphrase deve contenere almeno 8 caratteri.",
+          "passphrase_short": "La passphrase deve contenere almeno 12 caratteri.",
           "passphrase_mismatch": "Le passphrase non coincidono."
         }
       },
@@ -1493,8 +1570,12 @@
         "action": "Apri «{page}»"
       },
       "form": {
-        "password": { "label": "Password" },
-        "submit": { "label": "Invia il codice di conferma" }
+        "password": {
+          "label": "Password"
+        },
+        "submit": {
+          "label": "Invia il codice di conferma"
+        }
       },
       "code": {
         "header": "Inserisci il codice",
@@ -3278,6 +3359,12 @@
       "provider_unavailable": "Impossibile raggiungere {name}. Riprova tra qualche minuto.",
       "sync_range_invalid": "L'intervallo di date non è valido: la data di inizio non deve essere successiva a quella di fine e l'intervallo non deve superare i 400 giorni.",
       "access_url_invalid": "La connessione {name} salvata non è valida. Riconnetti {name} con un nuovo token di configurazione.",
+      "bridge_connection_ended": "Questa connessione è stata chiusa. Accedi di nuovo.",
+      "credential_key_changed": "La passphrase è stata cambiata su un altro dispositivo. Ricarica la pagina e riprova.",
+      "credential_key_required": "Scegli prima una passphrase.",
+      "bridge_needs_user": "La banca richiede l'accesso o una conferma. Apri la connessione e sincronizza da lì.",
+      "bridge_sign_in_again": "L'accesso salvato non funziona più. Accedi di nuovo.",
+      "bridge_unsupported": "Questo conto o questa banca non può essere usato con questa connessione.",
       "rule_skip_not_applicable": "Una regola di esclusione non può essere applicata a transazioni esistenti"
     },
     "label": {

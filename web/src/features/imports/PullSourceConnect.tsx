@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
+import * as importsApi from '@/api/imports'
+import { queryKeys } from '@/app/queryKeys'
 import { CardField, cardFieldControlClass } from '@/components/CardField'
 import { Checkbox } from '@/components/ui/checkbox'
 import { PasswordInput } from '@/components/PasswordInput'
@@ -7,8 +10,9 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { useOnline } from '@/hooks/useOnline'
 import { apiErrorMessage } from '@/lib/apiError'
-import { WrongPassphraseError, encryptCredential, prepareKey, unlockKey } from '@/lib/importCrypto'
+import { MIN_PASSPHRASE_LENGTH, WrongPassphraseError, encryptCredential, prepareKey, unlockKey } from '@/lib/importCrypto'
 import type { ImportSourceDto } from '@/api/dto/imports'
+import { isRefusal } from './bridge/deviceKey'
 import type { PullProviderDescriptor } from './providers'
 import type { ImportKeyState } from './useImportKey'
 import { useClaimSetupToken, useCreateImportSource, useSetImportCredentialKey } from './queries'
@@ -39,8 +43,8 @@ export function PullSourceConnect({ descriptor, keyState, onConnected, onHold, o
   descriptor: PullProviderDescriptor
   keyState: Exclude<ImportKeyState, { status: 'loading' } | { status: 'error' }>
   onConnected: (source: ImportSourceDto) => void
-  // true while a submit runs or after this attempt saved a key: the key state then changes under
-  // the form (none turns locked mid-submit), and the parent must keep it mounted regardless
+  // true while a submit runs, or after this attempt saved a key or spent the one-time token: the key
+  // state may change under the form (none turns locked), and the parent must keep it mounted regardless
   onHold?: (held: boolean) => void
   onCancel?: () => void
   // a source that cannot be reconnected (its token is lost) must still be removable
@@ -50,6 +54,7 @@ export function PullSourceConnect({ descriptor, keyState, onConnected, onHold, o
 }) {
   const { t } = useTranslation()
   const online = useOnline()
+  const queryClient = useQueryClient()
   const claim = useClaimSetupToken()
   const setKey = useSetImportCredentialKey()
   const create = useCreateImportSource({ handlesOwnErrors: true })
@@ -96,7 +101,11 @@ export function PullSourceConnect({ descriptor, keyState, onConnected, onHold, o
       setError(t('imports.simplefin.connect.errors.token_required'))
       return
     }
-    if (needsPassphrase && passphrase.length < 8) {
+    if (locked && !resetKey && !passphrase) {
+      setError(t('imports.simplefin.unlock.wrong_passphrase'))
+      return
+    }
+    if (needsNewKey && passphrase.length < MIN_PASSPHRASE_LENGTH) {
       setError(t('imports.simplefin.connect.errors.passphrase_short'))
       return
     }
@@ -125,7 +134,20 @@ export function PullSourceConnect({ descriptor, keyState, onConnected, onHold, o
         }
         current.passphrase = passphrase
         current.prepared ??= await prepareKey(passphrase)
-        await setKey.mutateAsync(current.prepared.wrapped)
+        const replaces = keyState.status === 'none' ? 0 : keyState.wrapped.revision
+        try {
+          await setKey.mutateAsync({ ...current.prepared.wrapped, replaces })
+        } catch (err) {
+          // another device may have set a passphrase first; the refusal does not say why
+          const now = isRefusal(err) ? await importsApi.getImportCredentialKey() : null
+          if (!now || now.revision === replaces) {
+            throw err
+          }
+          toggleReset(false)
+          queryClient.setQueryData(queryKeys.importCredentialKey, now)
+          setError(t('imports.institutions.passphrase.changed_text'))
+          return
+        }
         await current.prepared.commit()
         current.keyAcked = true
         current.prepared = null
@@ -142,7 +164,7 @@ export function PullSourceConnect({ descriptor, keyState, onConnected, onHold, o
       setBusy(false)
       // an unmounted form (a disconnect, a route change) has already released its hold
       if (!connected && mounted.current) {
-        onHold?.(current.keyAcked)
+        onHold?.(current.keyAcked || current.accessUrl !== null)
       }
     }
   }

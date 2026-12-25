@@ -35,6 +35,8 @@ import { ImportsDataPage } from '@/features/imports/ImportsDataPage'
 import { AppleWalletHistoryPage } from '@/features/imports/AppleWalletHistoryPage'
 import { AppleWalletPage } from '@/features/imports/AppleWalletPage'
 import { SimpleFINRoute } from '@/features/imports/PullProviderRoute'
+import { InstitutionRoute } from '@/features/imports/bridge/InstitutionPage'
+import { InstitutionsPage } from '@/features/imports/bridge/InstitutionsPage'
 import { BridgeRoute } from '@/features/imports/PullProviderRoute'
 import { InboxPage } from '@/features/inbox/InboxPage'
 import { ImportRulesPage } from '@/features/imports/ImportRulesPage'
@@ -120,6 +122,10 @@ export function appRoutes(): RouteObject[] {
                       { path: '/settings/simplefin/history/:id', element: <SimpleFINRoute screen="run" /> },
                     ]
                   : []),
+                { path: '/settings/institutions', element: <InstitutionsPage /> },
+                { path: '/settings/institutions/:source', element: <InstitutionRoute screen="page" /> },
+                { path: '/settings/institutions/:source/history', element: <InstitutionRoute screen="history" /> },
+                { path: '/settings/institutions/:source/history/:id', element: <InstitutionRoute screen="run" /> },
                 { path: '/settings/bridges/:bridge', element: <BridgeRoute screen="page" /> },
                 { path: '/settings/bridges/:bridge/history', element: <BridgeRoute screen="history" /> },
                 { path: '/settings/bridges/:bridge/history/:id', element: <BridgeRoute screen="run" /> },

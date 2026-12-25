@@ -37,6 +37,14 @@ type Service struct {
 	// absent from it is off, whatever sources the database holds.
 	enabled map[string]string
 	bridges []model.ImportBridgeResult
+	// ebridges finds the services of bridges added while the server runs;
+	// the maps above are filled at start and never written again.
+	ebridges      EBridges
+	ebridgeParser EventParser
+	bridgeReturn  string // where a bank sends the user back to
+	openCalls     openCalls
+	leases        bridgeLeases
+	openSearches  openCalls
 	// suggestLocks runs one owner's suggestion jobs one at a time, so two
 	// imports landing together cannot each open a suggestion for the same
 	// merchant.
@@ -64,12 +72,38 @@ func (s *Service) EnableProvider(name, displayName string, parser EventParser) {
 	}
 }
 
-func (s *Service) providerEnabled(name string) bool {
-	_, ok := s.enabled[name]
+// SetEBridges turns on the bridges of the Econumo protocol. parser reads
+// their stored events; callbackURL is this instance's page a bank returns to.
+func (s *Service) SetEBridges(e EBridges, parser EventParser, callbackURL string) {
+	s.ebridges, s.ebridgeParser, s.bridgeReturn = e, parser, callbackURL
+}
+
+func (s *Service) findEBridge(ctx context.Context, provider string) (EBridgeTarget, bool) {
+	if s.ebridges == nil || !strings.HasPrefix(provider, model.EBridgeProviderPrefix) {
+		return EBridgeTarget{}, false
+	}
+	return s.ebridges.Find(ctx, provider)
+}
+
+func (s *Service) providerEnabled(ctx context.Context, name string) bool {
+	if _, ok := s.enabled[name]; ok {
+		return true
+	}
+	_, ok := s.findEBridge(ctx, name)
 	return ok
 }
 
 func (s *Service) providerName(name string) string { return s.enabled[name] }
+
+func (s *Service) eventParser(ctx context.Context, provider string) (EventParser, bool) {
+	if p, ok := s.parsers[provider]; ok {
+		return p, true
+	}
+	if _, ok := s.findEBridge(ctx, provider); ok {
+		return s.ebridgeParser, s.ebridgeParser != nil
+	}
+	return nil, false
+}
 
 func (s *Service) SetBridgeList(items []model.ImportBridgeResult) {
 	s.bridges = append([]model.ImportBridgeResult{}, items...)
@@ -81,14 +115,15 @@ func (s *Service) GetBridgeList(context.Context, vo.Id) (*model.GetImportBridgeL
 
 // sourceDisplayName follows the setting for an enabled bridge, so a rename
 // there shows at once without rewriting the stored name.
-func (s *Service) sourceDisplayName(src *model.ImportSource) string {
-	if _, ok := model.ImportBridgeProviderID(src.Provider); ok && s.providerEnabled(src.Provider) {
-		return s.providerName(src.Provider)
+func (s *Service) sourceDisplayName(ctx context.Context, provider, stored string) string {
+	if _, ok := model.ImportBridgeProviderID(provider); ok && s.providerEnabled(ctx, provider) {
+		return s.providerName(provider)
 	}
-	return src.Name
+	return stored
 }
 
-// enabledSources lists the caller's sources whose provider is switched on.
+// enabledSources lists the caller's sources whose provider is switched on. A
+// bridge service that never signed in is an unfinished attempt, not a source.
 func (s *Service) enabledSources(ctx context.Context, userID vo.Id) ([]model.ImportSource, error) {
 	sources, err := s.repo.ListSourcesByUser(ctx, userID)
 	if err != nil {
@@ -96,7 +131,7 @@ func (s *Service) enabledSources(ctx context.Context, userID vo.Id) ([]model.Imp
 	}
 	out := sources[:0]
 	for _, src := range sources {
-		if s.providerEnabled(src.Provider) {
+		if s.providerEnabled(ctx, src.Provider) && (src.Connected || !isEBridgeSource(&src)) {
 			out = append(out, src)
 		}
 	}
@@ -327,13 +362,21 @@ func (s *Service) sourceResult(ctx context.Context, src *model.ImportSource) (*m
 			lastErrCode = r.Errors[0].Code
 		}
 	}
-	return &model.ImportSourceResult{
-		Id: src.ID.String(), Provider: src.Provider, Name: s.sourceDisplayName(src), Status: src.Status,
+	item := &model.ImportSourceResult{
+		Id: src.ID.String(), Provider: src.Provider, Name: s.sourceDisplayName(ctx, src.Provider, src.Name), Status: src.Status,
 		CreatedAt: src.CreatedAt.Format(datetime.Layout), LastSyncedAt: optionalTime(src.LastSyncedAt),
 		LastRunStatus: lastStatus, LastRunAt: lastAt, LastRunError: lastErr, LastRunErrorAccountId: lastErrAccountId, LastRunErrorCode: lastErrCode,
 		CredentialCiphertext: derefString(src.CredentialCiphertext), Cards: cards,
 		PendingEnabled: src.PendingEnabled || !isBridgeSource(src),
-	}, nil
+	}
+	if t, ok := s.findEBridge(ctx, src.Provider); ok {
+		item.ConnectionId, item.Background = src.EBridgeConnectionID(), t.Service.Background
+		if src.Name != t.Service.Name {
+			item.Via = t.Service.Name
+		}
+		item.Connected = src.LoginID == item.ConnectionId
+	}
+	return item, nil
 }
 
 func optionalTime(t *time.Time) string {

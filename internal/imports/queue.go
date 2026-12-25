@@ -109,7 +109,7 @@ func (s *Service) ImportQueuedEvent(ctx context.Context, userID vo.Id, req model
 		if err != nil {
 			return err
 		}
-		if err := s.requireEnabled(src); err != nil {
+		if err := s.requireEnabled(ctx, src); err != nil {
 			return err
 		}
 		if link, err = s.lockedLink(ctx, link.ID); err != nil {
@@ -316,7 +316,7 @@ func (s *Service) linkResult(ctx context.Context, src *model.ImportSource, l *mo
 		return model.TransactionImportLinkResult{}, err
 	}
 	return model.TransactionImportLinkResult{
-		Id: l.ID.String(), SourceId: src.ID.String(), Provider: src.Provider, SourceName: s.sourceDisplayName(src), RunId: idString(l.RunID),
+		Id: l.ID.String(), SourceId: src.ID.String(), Provider: src.Provider, SourceName: s.sourceDisplayName(ctx, src.Provider, src.Name), RunId: idString(l.RunID),
 		ExternalAccountId: l.ExternalAccountID, ExternalTransactionId: l.ExternalTransactionID,
 		ExternalPayee: l.ExternalPayee, ExternalDescription: l.ExternalDescription,
 		ExternalAmount: vo.NewDecimal(l.ExternalAmount).String(), ExternalCurrency: derefString(l.ExternalCurrency),

@@ -8,6 +8,10 @@ map its accounts, sync, see the import history and disconnect, exactly as with S
 Econumo ships no bank connectors. A bridge lives in its own repository. The example bridge
 (`github.com/econumo/bridge-example`) serves made-up data and is the template to copy.
 
+A second protocol, for bridges that serve many users and banks and can ask for an SMS code, is
+described in [econumo-bridges.md](econumo-bridges.md). It is a draft that no released Econumo speaks
+yet. This guide describes the bridges that work today; they keep working until version 2.
+
 This guide has three parts: running bridges (operators), writing one (bridge authors), and
 the maintenance commands.
 
@@ -98,7 +102,7 @@ Without Docker, run the bridge on the same machine and use
   path they choose, and Econumo will send a POST to that path on the bridge's origin. Do
   not put anything else on that scheme, host and port.
 - **One bridge serves one person's bank.** Whoever holds a bridge's token reads that feed.
-  Every user of the installation sees every bridge's row in Settings, but only someone with
+  Every user of the installation sees every bridge under Settings → Automatic import, but only someone with
   its token can connect. A second person's bank is a second bridge instance with its own
   token and its own entry.
 - Econumo sends what a user enters for a bridge, and its access URL, only to that bridge's

@@ -14,7 +14,10 @@ token:purge [days]
 data:remove-salt            # decrypt legacy salted emails; run with the old salt still set
 data:import-sqlite [--force] <sqlite-path>   # copy a SQLite database into PostgreSQL
 app:register|list|show|update|make-global|rotate-secret|disconnect|delete|install   # MCP OAuth clients
-bridge:list|rename|delete   # import bridge connections; rename/delete with the server stopped (docs/import-bridges.md)
+bridge:list                 # both kinds of import bridges and their connections
+bridge:add <name> <address> # a bridge of the Econumo bridge protocol; the secret on standard input (docs/econumo-bridges.md)
+bridge:remove <name>        # hides it and signs its users out; accounts and history stay
+bridge:rename|delete        # today's bridges (ECONUMO_IMPORT_BRIDGES); with the server stopped (docs/import-bridges.md)
 icons:reassign --categories (<email>|--all) [--dry-run]   # AI re-picks category icons
 migration:*                 # idempotent boot steps, also runnable by hand
 ```
@@ -44,3 +47,13 @@ optional permission only with its flag and only when the manifest asks for it (e
 replaced `app:preinstall`, whose standing approval
 `migration:materialize-app-preinstalls` turns into install rows. `user:change-password` is the account reclaim (see `authentication.md`). `app:register` creates a
 global app and prints its secret once. CLI-created users never get a trial.
+
+`bridge:add` asks the bridge for `/v1/services`, prints the services and whether answers are
+encrypted, and saves only then. The bridge's id is its name in lower case with dashes, so the same
+name again replaces the address and the secret, and brings back the sources of a removed bridge, signed
+out. After `bridge:remove` the server still tells the bridge which connections are over, if it asked for that
+(disconnect tickets): keep it running until `bridge:list` shows none left.
+A bridge that had an answer key and offers none now is refused until `bridge:remove`. The secret is never an argument (`ps` would show it): pipe it,
+`printf %s "$BRIDGE_SECRET" | docker exec -i <container> /app/econumo bridge:add "Example"
+http://example-bridge:8192`. No restart is needed: a running server reads `import_bridges` at most
+once a minute.

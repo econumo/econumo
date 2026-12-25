@@ -19,10 +19,22 @@ const (
 type pendingSync struct {
 	seq        int64
 	credential *string
-	sentAt     time.Time
-	complete   bool
-	rows       map[string][]model.ExternalPendingTransaction
-	count      int
+	// connectionID, of an "ebridge:" source, is what the answer came through.
+	connectionID string
+	sentAt       time.Time
+	complete     bool
+	rows         map[string][]model.ExternalPendingTransaction
+	count        int
+}
+
+// newPendingSync carries an answer's holds to the accounts; covered is whether
+// the requested dates reach the moment the bank was read.
+func newPendingSync(fetched *FetchResult, seq int64, readAt time.Time, covered bool) *pendingSync {
+	ps := &pendingSync{seq: seq, sentAt: readAt, complete: !fetched.ErrorsReported && covered, rows: map[string][]model.ExternalPendingTransaction{}}
+	for _, r := range fetched.Pending {
+		ps.rows[r.ExternalAccountID] = append(ps.rows[r.ExternalAccountID], r)
+	}
+	return ps
 }
 
 // pendingGate is what an account's transaction may do with the mapping's
@@ -34,8 +46,18 @@ type pendingGate struct {
 }
 
 func isBridgeSource(src *model.ImportSource) bool {
-	_, ok := model.ImportBridgeProviderID(src.Provider)
-	return ok
+	return isBridgeProvider(src.Provider)
+}
+
+// isBridgeProvider covers both kinds of bridge, the ones that can report
+// holds; isEBridgeSource only those that speak the Econumo protocol.
+func isBridgeProvider(provider string) bool {
+	_, ok := model.ImportBridgeProviderID(provider)
+	return ok || strings.HasPrefix(provider, model.EBridgeProviderPrefix)
+}
+
+func isEBridgeSource(src *model.ImportSource) bool {
+	return strings.HasPrefix(src.Provider, model.EBridgeProviderPrefix)
 }
 
 // lockSourceForPending takes the first two locks of a bridge source's pending
@@ -94,6 +116,15 @@ func (s *Service) pendingGate(ctx context.Context, src *model.ImportSource, exte
 	if !equalCredential(cred, ps.credential) {
 		return pendingGate{}, nil
 	}
+	if isEBridgeSource(src) {
+		now, err := s.repo.GetSource(ctx, src.ID)
+		if err != nil {
+			return gone(err)
+		}
+		if now.EBridgeConnectionID() != ps.connectionID {
+			return pendingGate{}, nil
+		}
+	}
 	links, err := s.repo.ListAccountLinksBySource(ctx, src.ID)
 	if err != nil {
 		return pendingGate{}, err
@@ -112,6 +143,10 @@ func (s *Service) pendingGate(ctx context.Context, src *model.ImportSource, exte
 		return gone(err)
 	}
 	if cur.PendingAppliedSeq >= ps.seq {
+		return pendingGate{}, nil
+	}
+	// A bridge may repeat a kept answer after a newer one was applied.
+	if isEBridgeSource(src) && cur.PendingFetchedAt != nil && cur.PendingFetchedAt.After(ps.sentAt) {
 		return pendingGate{}, nil
 	}
 	active, err := s.pendingMappingActive(ctx, src, cur)
@@ -234,6 +269,11 @@ func (s *Service) storePending(ctx context.Context, gate pendingGate, account mo
 	}
 	if err := s.repo.SetAccountLinkPendingAppliedSeq(ctx, linkID, ps.seq); err != nil {
 		return 0, err
+	}
+	if ps.connectionID != "" {
+		if err := s.repo.SetAccountLinkPendingFetchedAt(ctx, linkID, ps.sentAt); err != nil {
+			return 0, err
+		}
 	}
 	return len(stored), nil
 }

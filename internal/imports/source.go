@@ -2,6 +2,7 @@ package imports
 
 import (
 	"context"
+	"strings"
 
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/errs"
@@ -11,7 +12,7 @@ import (
 // CreateSource is idempotent per (user, provider): the shortcut setup can
 // be re-run without leaving duplicate sources behind.
 func (s *Service) CreateSource(ctx context.Context, userID vo.Id, req model.CreateImportSourceRequest) (*model.CreateImportSourceResult, error) {
-	if !s.providerEnabled(req.Provider) {
+	if strings.HasPrefix(req.Provider, model.EBridgeProviderPrefix) || !s.providerEnabled(ctx, req.Provider) {
 		return nil, errs.NewValidation("Validation failed", errs.FieldError{Key: "provider", Message: "This import provider is not supported.", Code: errs.CodeImportProviderUnsupported})
 	}
 	var out *model.CreateImportSourceResult
@@ -115,7 +116,7 @@ func (s *Service) UpdateSourcePending(ctx context.Context, userID vo.Id, req mod
 		if !isBridgeSource(src) {
 			return &errs.ValidationError{Msg: "Provider is not supported", MsgCode: errs.CodeImportProviderUnsupported}
 		}
-		if err := s.requireEnabled(src); err != nil {
+		if err := s.requireEnabled(ctx, src); err != nil {
 			return err
 		}
 		if _, err := s.lockSourceForPending(ctx, src); err != nil {
