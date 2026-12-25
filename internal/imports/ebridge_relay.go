@@ -366,6 +366,18 @@ func bridgeRunError(code string) model.ImportRunError {
 	return model.ImportRunError{Message: "The provider could not be reached", Code: errs.CodeImportProviderUnavailable}
 }
 
+// endConnection ends a source's connection on every device, inside the
+// caller's transaction. Mappings and history stay.
+func (s *Service) endConnection(ctx context.Context, userID, sourceID vo.Id) error {
+	if _, err := s.lockSourceForPending(ctx, &model.ImportSource{ID: sourceID, UserID: userID}); err != nil {
+		return err
+	}
+	if err := s.repo.EndSourceConnection(ctx, sourceID, s.clk.Now().UTC()); err != nil {
+		return err
+	}
+	return s.repo.ClearPendingBySource(ctx, sourceID)
+}
+
 // CancelBridgeSession tells the bridge to end an open sign-in. Its answer is
 // not read.
 func (s *Service) CancelBridgeSession(ctx context.Context, userID vo.Id, req model.CancelBridgeSessionRequest) (*model.CancelBridgeSessionResult, error) {
@@ -389,13 +401,7 @@ func (s *Service) SignOutBridge(ctx context.Context, userID vo.Id, req model.Sig
 		if !isEBridgeSource(src) {
 			return unsupportedProvider()
 		}
-		if _, err := s.lockSourceForPending(ctx, src); err != nil {
-			return err
-		}
-		if err := s.repo.EndSourceConnection(ctx, src.ID, s.clk.Now().UTC()); err != nil {
-			return err
-		}
-		if err := s.repo.ClearPendingBySource(ctx, src.ID); err != nil {
+		if err := s.endConnection(ctx, userID, src.ID); err != nil {
 			return err
 		}
 		if src, err = s.repo.GetSource(ctx, src.ID); err != nil {

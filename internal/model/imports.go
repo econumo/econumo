@@ -131,8 +131,23 @@ type ImportCredentialKey struct {
 	UserID         vo.Id
 	WrappedDataKey string
 	KDF            string
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	// Revision rises with every write, so a browser replaces only the key it
+	// has read.
+	Revision int64
+	// PublicKey is what the server encrypts bridge connections to; the private
+	// half is encrypted with the data key. Both are "" for an older key.
+	PublicKey            string
+	PrivateKeyCiphertext string
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
+}
+
+// EBridgeConnection is the stored connection of an "ebridge:" source, readable
+// only with the user's passphrase.
+type EBridgeConnection struct {
+	ConnectionID string
+	Ciphertext   string
+	Revision     int64
 }
 
 // ImportTransactionLink is one ledger row: what an external transaction id

@@ -413,3 +413,19 @@ func (sqliteQuerier) EndImportSourceConnection(ctx context.Context, db backend.D
 func (sqliteQuerier) SetImportAccountLinkPendingFetchedAt(ctx context.Context, db backend.DBTX, p linkFetchedAtParams) error {
 	return sqlitegen.New(db).SetImportAccountLinkPendingFetchedAt(ctx, p)
 }
+
+func (sqliteQuerier) PutImportBridgeConnection(ctx context.Context, db backend.DBTX, p putConnectionParams) (int64, error) {
+	return sqlitegen.New(db).PutImportBridgeConnection(ctx, p)
+}
+
+func (sqliteQuerier) GetImportBridgeConnection(ctx context.Context, db backend.DBTX, sourceID string) (bridgeConnectionRow, error) {
+	return sqlitegen.New(db).GetImportBridgeConnection(ctx, sourceID)
+}
+
+func (sqliteQuerier) DeleteImportBridgeConnection(ctx context.Context, db backend.DBTX, sourceID string) error {
+	return sqlitegen.New(db).DeleteImportBridgeConnection(ctx, sourceID)
+}
+
+func (sqliteQuerier) ListImportBridgeConnectionSources(ctx context.Context, db backend.DBTX, userID string) ([]string, error) {
+	return sqlitegen.New(db).ListImportBridgeConnectionSources(ctx, userID)
+}

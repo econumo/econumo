@@ -73,6 +73,8 @@ type (
 	ebridgeConnectionsRow     = sqlitegen.ListImportEBridgeConnectionsRow
 	setSourceLoginParams      = sqlitegen.SetImportSourceLoginParams
 	endConnectionParams       = sqlitegen.EndImportSourceConnectionParams
+	putConnectionParams       = sqlitegen.PutImportBridgeConnectionParams
+	bridgeConnectionRow       = sqlitegen.ImportBridgeConnection
 	linkFetchedAtParams       = sqlitegen.SetImportAccountLinkPendingFetchedAtParams
 )
 
@@ -126,6 +128,10 @@ type querier interface {
 	ListImportEBridgeConnections(ctx context.Context, db backend.DBTX) ([]ebridgeConnectionsRow, error)
 	SetImportSourceLogin(ctx context.Context, db backend.DBTX, p setSourceLoginParams) (int64, error)
 	EndImportSourceConnection(ctx context.Context, db backend.DBTX, p endConnectionParams) error
+	PutImportBridgeConnection(ctx context.Context, db backend.DBTX, p putConnectionParams) (int64, error)
+	GetImportBridgeConnection(ctx context.Context, db backend.DBTX, sourceID string) (bridgeConnectionRow, error)
+	DeleteImportBridgeConnection(ctx context.Context, db backend.DBTX, sourceID string) error
+	ListImportBridgeConnectionSources(ctx context.Context, db backend.DBTX, userID string) ([]string, error)
 	SetImportAccountLinkPendingFetchedAt(ctx context.Context, db backend.DBTX, p linkFetchedAtParams) error
 	RenameImportSourcesProvider(ctx context.Context, db backend.DBTX, p renameSourcesProviderPs) (int64, error)
 	RenameImportRunsProvider(ctx context.Context, db backend.DBTX, p renameRunsProviderPs) error
@@ -750,7 +756,8 @@ func (r *Repo) SetSourcePendingEnabled(ctx context.Context, id vo.Id, enabled bo
 
 func (r *Repo) UpsertCredentialKey(ctx context.Context, k *model.ImportCredentialKey) error {
 	return r.q.UpsertImportCredentialKey(ctx, r.db(ctx), upsertCredentialKeyParams{
-		UserID: k.UserID.String(), WrappedDataKey: k.WrappedDataKey, Kdf: k.KDF, CreatedAt: k.CreatedAt, UpdatedAt: k.UpdatedAt,
+		UserID: k.UserID.String(), WrappedDataKey: k.WrappedDataKey, Kdf: k.KDF, Revision: k.Revision,
+		PublicKey: k.PublicKey, PrivateKeyCiphertext: k.PrivateKeyCiphertext, CreatedAt: k.CreatedAt, UpdatedAt: k.UpdatedAt,
 	})
 }
 
@@ -762,7 +769,10 @@ func (r *Repo) GetCredentialKey(ctx context.Context, userID vo.Id) (*model.Impor
 		}
 		return nil, err
 	}
-	return &model.ImportCredentialKey{UserID: userID, WrappedDataKey: row.WrappedDataKey, KDF: row.Kdf, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt}, nil
+	return &model.ImportCredentialKey{
+		UserID: userID, WrappedDataKey: row.WrappedDataKey, KDF: row.Kdf, Revision: row.Revision,
+		PublicKey: row.PublicKey, PrivateKeyCiphertext: row.PrivateKeyCiphertext, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
+	}, nil
 }
 
 func (r *Repo) DeleteCredentialKey(ctx context.Context, userID vo.Id) error {

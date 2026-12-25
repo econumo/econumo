@@ -286,12 +286,32 @@ type ImportBridge struct {
 	UpdatedAt     time.Time
 }
 
+type ImportBridgeConnection struct {
+	SourceID     string
+	ConnectionID string
+	Ciphertext   string
+	Revision     int64
+	UpdatedAt    time.Time
+}
+
+type ImportBridgeTicket struct {
+	ConnectionID  string
+	Provider      string
+	Ticket        string
+	Attempts      int64
+	NextAttemptAt time.Time
+	CreatedAt     time.Time
+}
+
 type ImportCredentialKey struct {
-	UserID         string
-	WrappedDataKey string
-	Kdf            string
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	UserID               string
+	WrappedDataKey       string
+	Kdf                  string
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
+	Revision             int64
+	PublicKey            string
+	PrivateKeyCiphertext string
 }
 
 type ImportEvent struct {

@@ -1,6 +1,7 @@
 package model
 
 import (
+	"encoding/base64"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -132,11 +133,20 @@ type GetImportCredentialKeyResult struct {
 	WrappedDataKey string `json:"wrappedDataKey"`
 	Kdf            string `json:"kdf"`
 	UpdatedAt      string `json:"updatedAt"`
+	// Revision is 0 while the user has no key.
+	Revision             int64  `json:"revision"`
+	PublicKey            string `json:"publicKey"`
+	PrivateKeyCiphertext string `json:"privateKeyCiphertext"`
 }
 
 type SetImportCredentialKeyRequest struct {
-	WrappedDataKey string `json:"wrappedDataKey"`
-	Kdf            string `json:"kdf"`
+	WrappedDataKey       string `json:"wrappedDataKey"`
+	Kdf                  string `json:"kdf"`
+	PublicKey            string `json:"publicKey"`
+	PrivateKeyCiphertext string `json:"privateKeyCiphertext"`
+	// Replaces is the revision of the key the browser has read, 0 for none.
+	// Older browsers leave it out.
+	Replaces *int64 `json:"replaces"`
 }
 
 func (r SetImportCredentialKeyRequest) Validate() error {
@@ -147,6 +157,15 @@ func (r SetImportCredentialKeyRequest) Validate() error {
 			fields = append(fields, blankField(f.key))
 		case len(f.val) > importCredentialFieldMax:
 			fields = append(fields, tooLongField(f.key))
+		}
+	}
+	if r.PublicKey != "" || r.PrivateKeyCiphertext != "" {
+		key, err := base64.RawURLEncoding.Strict().DecodeString(r.PublicKey)
+		if err != nil || len(key) != 32 || strings.ContainsAny(r.PublicKey, "\r\n") {
+			fields = append(fields, invalidField("publicKey"))
+		}
+		if r.PrivateKeyCiphertext == "" || len(r.PrivateKeyCiphertext) > importCredentialFieldMax {
+			fields = append(fields, invalidField("privateKeyCiphertext"))
 		}
 	}
 	if len(fields) > 0 {

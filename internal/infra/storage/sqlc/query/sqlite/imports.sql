@@ -159,12 +159,13 @@ UPDATE import_sources SET updated_at = ? WHERE id = ?;
 UPDATE import_sources SET name = ?, credential_ciphertext = ?, updated_at = ? WHERE id = ?;
 
 -- name: UpsertImportCredentialKey :exec
-INSERT INTO import_credential_keys (user_id, wrapped_data_key, kdf, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?)
-ON CONFLICT (user_id) DO UPDATE SET wrapped_data_key = excluded.wrapped_data_key, kdf = excluded.kdf, updated_at = excluded.updated_at;
+INSERT INTO import_credential_keys (user_id, wrapped_data_key, kdf, revision, public_key, private_key_ciphertext, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (user_id) DO UPDATE SET wrapped_data_key = excluded.wrapped_data_key, kdf = excluded.kdf, revision = excluded.revision,
+    public_key = excluded.public_key, private_key_ciphertext = excluded.private_key_ciphertext, updated_at = excluded.updated_at;
 
 -- name: GetImportCredentialKey :one
-SELECT user_id, wrapped_data_key, kdf, created_at, updated_at
+SELECT user_id, wrapped_data_key, kdf, created_at, updated_at, revision, public_key, private_key_ciphertext
 FROM import_credential_keys
 WHERE user_id = ?;
 

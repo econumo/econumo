@@ -129,6 +129,7 @@ type Querier interface {
 	DeleteIdempotencyKeysOfMissingUser(ctx context.Context, userID string) error
 	DeleteIdentityByUserProvider(ctx context.Context, arg DeleteIdentityByUserProviderParams) (int64, error)
 	DeleteImportAccountLink(ctx context.Context, id string) error
+	DeleteImportBridgeConnection(ctx context.Context, sourceID string) error
 	DeleteImportCredentialKey(ctx context.Context, userID string) error
 	DeleteImportEvent(ctx context.Context, id string) error
 	DeleteImportLinkAppliedLabels(ctx context.Context, linkID string) error
@@ -308,6 +309,7 @@ type Querier interface {
 	// store a newer token between this read and the cascade delete.
 	GetIdentityRefreshToken(ctx context.Context, arg GetIdentityRefreshTokenParams) (GetIdentityRefreshTokenRow, error)
 	GetImportAccountLinkByID(ctx context.Context, id string) (ImportAccountLink, error)
+	GetImportBridgeConnection(ctx context.Context, sourceID string) (ImportBridgeConnection, error)
 	GetImportCredentialKey(ctx context.Context, userID string) (ImportCredentialKey, error)
 	GetImportEventByID(ctx context.Context, id string) (ImportEvent, error)
 	GetImportRuleByID(ctx context.Context, id string) (ImportRule, error)
@@ -600,6 +602,7 @@ type Querier interface {
 	ListGrantedOAuthClientIDs(ctx context.Context, arg ListGrantedOAuthClientIDsParams) ([]string, error)
 	ListIdentitiesByUser(ctx context.Context, userID string) ([]ListIdentitiesByUserRow, error)
 	ListImportAccountLinksBySource(ctx context.Context, sourceID string) ([]ImportAccountLink, error)
+	ListImportBridgeConnectionSources(ctx context.Context, userID string) ([]string, error)
 	ListImportBridgeConnections(ctx context.Context) ([]ListImportBridgeConnectionsRow, error)
 	ListImportBridges(ctx context.Context) ([]ImportBridge, error)
 	// Only connected sources: a row without a login id is an unfinished sign-in.
@@ -817,6 +820,7 @@ type Querier interface {
 	// Also a row whose last attempt crashed: exhausted, its lease expired.
 	PurgeOAuthAppDataDeletions(ctx context.Context, arg PurgeOAuthAppDataDeletionsParams) (int64, error)
 	PurgeUnusedOAuthClients(ctx context.Context, createdAt time.Time) (int64, error)
+	PutImportBridgeConnection(ctx context.Context, arg PutImportBridgeConnectionParams) (int64, error)
 	PutNotificationCursor(ctx context.Context, arg PutNotificationCursorParams) error
 	// What a deleted user leaves in other people's accounts (PostgreSQL: $N
 	// placeholders). See the sqlite variant.

@@ -10,6 +10,15 @@ import (
 	"time"
 )
 
+const deleteImportBridgeConnection = `-- name: DeleteImportBridgeConnection :exec
+DELETE FROM import_bridge_connections WHERE source_id = $1
+`
+
+func (q *Queries) DeleteImportBridgeConnection(ctx context.Context, sourceID string) error {
+	_, err := q.db.ExecContext(ctx, deleteImportBridgeConnection, sourceID)
+	return err
+}
+
 const endImportSourceConnection = `-- name: EndImportSourceConnection :exec
 UPDATE import_sources SET connection_number = connection_number + 1,
     login_id = CASE WHEN login_id IS NULL THEN NULL ELSE '' END, updated_at = $1 WHERE id = $2
@@ -24,6 +33,51 @@ type EndImportSourceConnectionParams struct {
 func (q *Queries) EndImportSourceConnection(ctx context.Context, arg EndImportSourceConnectionParams) error {
 	_, err := q.db.ExecContext(ctx, endImportSourceConnection, arg.UpdatedAt, arg.ID)
 	return err
+}
+
+const getImportBridgeConnection = `-- name: GetImportBridgeConnection :one
+SELECT source_id, connection_id, ciphertext, revision, updated_at FROM import_bridge_connections WHERE source_id = $1
+`
+
+func (q *Queries) GetImportBridgeConnection(ctx context.Context, sourceID string) (ImportBridgeConnection, error) {
+	row := q.db.QueryRowContext(ctx, getImportBridgeConnection, sourceID)
+	var i ImportBridgeConnection
+	err := row.Scan(
+		&i.SourceID,
+		&i.ConnectionID,
+		&i.Ciphertext,
+		&i.Revision,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const listImportBridgeConnectionSources = `-- name: ListImportBridgeConnectionSources :many
+SELECT c.source_id FROM import_bridge_connections c JOIN import_sources s ON s.id = c.source_id
+WHERE s.user_id = $1 ORDER BY c.source_id
+`
+
+func (q *Queries) ListImportBridgeConnectionSources(ctx context.Context, userID string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listImportBridgeConnectionSources, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var source_id string
+		if err := rows.Scan(&source_id); err != nil {
+			return nil, err
+		}
+		items = append(items, source_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listImportBridges = `-- name: ListImportBridges :many
@@ -108,6 +162,33 @@ UPDATE import_bridges SET answer_key_seen = true WHERE id = $1
 func (q *Queries) MarkImportBridgeAnswerKeySeen(ctx context.Context, id string) error {
 	_, err := q.db.ExecContext(ctx, markImportBridgeAnswerKeySeen, id)
 	return err
+}
+
+const putImportBridgeConnection = `-- name: PutImportBridgeConnection :one
+INSERT INTO import_bridge_connections (source_id, connection_id, ciphertext, revision, updated_at)
+VALUES ($1, $2, $3, 1, $4)
+ON CONFLICT (source_id) DO UPDATE SET connection_id = excluded.connection_id, ciphertext = excluded.ciphertext,
+    revision = import_bridge_connections.revision + 1, updated_at = excluded.updated_at
+RETURNING revision
+`
+
+type PutImportBridgeConnectionParams struct {
+	SourceID     string
+	ConnectionID string
+	Ciphertext   string
+	UpdatedAt    time.Time
+}
+
+func (q *Queries) PutImportBridgeConnection(ctx context.Context, arg PutImportBridgeConnectionParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, putImportBridgeConnection,
+		arg.SourceID,
+		arg.ConnectionID,
+		arg.Ciphertext,
+		arg.UpdatedAt,
+	)
+	var revision int64
+	err := row.Scan(&revision)
+	return revision, err
 }
 
 const removeImportBridge = `-- name: RemoveImportBridge :execrows

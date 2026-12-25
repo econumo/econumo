@@ -187,16 +187,15 @@ UPDATE import_sources SET updated_at = $1 WHERE id = $2;
 UPDATE import_sources SET name = $1, credential_ciphertext = $2, updated_at = $3 WHERE id = $4;
 
 -- name: UpsertImportCredentialKey :exec
-INSERT INTO import_credential_keys (user_id, wrapped_data_key, kdf, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5)
-ON CONFLICT (user_id) DO UPDATE SET wrapped_data_key = excluded.wrapped_data_key, kdf = excluded.kdf, updated_at = excluded.updated_at
-;
+INSERT INTO import_credential_keys (user_id, wrapped_data_key, kdf, revision, public_key, private_key_ciphertext, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+ON CONFLICT (user_id) DO UPDATE SET wrapped_data_key = excluded.wrapped_data_key, kdf = excluded.kdf, revision = excluded.revision,
+    public_key = excluded.public_key, private_key_ciphertext = excluded.private_key_ciphertext, updated_at = excluded.updated_at;
 
 -- name: GetImportCredentialKey :one
-SELECT user_id, wrapped_data_key, kdf, created_at, updated_at
+SELECT user_id, wrapped_data_key, kdf, created_at, updated_at, revision, public_key, private_key_ciphertext
 FROM import_credential_keys
-WHERE user_id = $1
-;
+WHERE user_id = $1;
 
 -- name: DeleteImportCredentialKey :exec
 DELETE FROM import_credential_keys WHERE user_id = $1

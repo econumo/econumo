@@ -69,17 +69,58 @@ func (s *Service) GetCredentialKey(ctx context.Context, userID vo.Id) (*model.Ge
 	return credentialKeyResult(k), nil
 }
 
+// SetCredentialKey stores the user's key. A key that opens other connections
+// than the one before ends every stored bridge connection: no device could
+// open them any more.
 func (s *Service) SetCredentialKey(ctx context.Context, userID vo.Id, req model.SetImportCredentialKeyRequest) (*model.GetImportCredentialKeyResult, error) {
-	now := s.clk.Now().UTC()
-	k := &model.ImportCredentialKey{UserID: userID, WrappedDataKey: req.WrappedDataKey, KDF: req.Kdf, CreatedAt: now, UpdatedAt: now}
-	if err := s.repo.UpsertCredentialKey(ctx, k); err != nil {
+	var k *model.ImportCredentialKey
+	err := s.tx.WithTx(ctx, func(ctx context.Context) error {
+		if s.userLock != nil {
+			if err := s.userLock.LockRow(ctx, userID); err != nil {
+				return err
+			}
+		}
+		old, err := s.repo.GetCredentialKey(ctx, userID)
+		if err != nil {
+			return err
+		}
+		connected, err := s.repo.ListBridgeConnectionSources(ctx, userID)
+		if err != nil {
+			return err
+		}
+		if old == nil {
+			old = &model.ImportCredentialKey{}
+		}
+		// A browser that names no key may be older than bridge connections and
+		// would end them without a word to its user.
+		if (req.Replaces == nil && len(connected) > 0) || (req.Replaces != nil && *req.Replaces != old.Revision) {
+			return &errs.ValidationError{Msg: "The passphrase was changed on another device", MsgCode: errs.CodeImportCredentialKeyChanged}
+		}
+		now := s.clk.Now().UTC()
+		k = &model.ImportCredentialKey{
+			UserID: userID, WrappedDataKey: req.WrappedDataKey, KDF: req.Kdf, Revision: old.Revision + 1,
+			PublicKey: req.PublicKey, PrivateKeyCiphertext: req.PrivateKeyCiphertext, CreatedAt: now, UpdatedAt: now,
+		}
+		if old.WrappedDataKey != k.WrappedDataKey || (old.PublicKey != "" && old.PublicKey != k.PublicKey) {
+			for _, id := range connected {
+				if err := s.endConnection(ctx, userID, id); err != nil {
+					return err
+				}
+			}
+		}
+		return s.repo.UpsertCredentialKey(ctx, k)
+	})
+	if err != nil {
 		return nil, err
 	}
 	return credentialKeyResult(k), nil
 }
 
 func credentialKeyResult(k *model.ImportCredentialKey) *model.GetImportCredentialKeyResult {
-	return &model.GetImportCredentialKeyResult{WrappedDataKey: k.WrappedDataKey, Kdf: k.KDF, UpdatedAt: k.UpdatedAt.Format(datetime.Layout)}
+	return &model.GetImportCredentialKeyResult{
+		WrappedDataKey: k.WrappedDataKey, Kdf: k.KDF, UpdatedAt: k.UpdatedAt.Format(datetime.Layout),
+		Revision: k.Revision, PublicKey: k.PublicKey, PrivateKeyCiphertext: k.PrivateKeyCiphertext,
+	}
 }
 
 // pullSource is ownedSource plus the pull-provider checks every credential

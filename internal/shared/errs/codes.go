@@ -150,6 +150,8 @@ const (
 	CodeImportAccessUrlInvalid      = "import.access_url_invalid"
 	CodeImportRuleSkipNotApplicable = "import.rule_skip_not_applicable"
 	CodeImportBridgeConnectionEnded = "import.bridge_connection_ended"
+	CodeImportCredentialKeyChanged  = "import.credential_key_changed"
+	CodeImportCredentialKeyRequired = "import.credential_key_required"
 	CodeImportBridgeNeedsUser       = "import.bridge_needs_user"
 	CodeImportBridgeSignInAgain     = "import.bridge_sign_in_again"
 	CodeImportBridgeUnsupported     = "import.bridge_unsupported"
@@ -354,6 +356,8 @@ var AllCodes = []string{
 	CodeImportAccessUrlInvalid,
 	CodeImportRuleSkipNotApplicable,
 	CodeImportBridgeConnectionEnded,
+	CodeImportCredentialKeyChanged,
+	CodeImportCredentialKeyRequired,
 	CodeImportBridgeNeedsUser,
 	CodeImportBridgeSignInAgain,
 	CodeImportBridgeUnsupported,

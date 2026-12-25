@@ -146,3 +146,56 @@ func TestEBridge_LoginAndSignOut(t *testing.T) {
 		t.Fatalf("link = %+v, %v", l, err)
 	}
 }
+
+func TestEBridge_StoredConnection(t *testing.T) {
+	repo, db, f := setupTwoUsers(t)
+	ctx := context.Background()
+	add := func(user string) vo.Id {
+		return vo.MustParseId(f.ImportSource(fixture.ImportSource{UserID: user, Provider: "ebridge:example:citybank", LoginID: "x"}))
+	}
+	mine, other := add(userA), add(userB)
+	get := func(id vo.Id) *model.EBridgeConnection {
+		t.Helper()
+		c, err := repo.GetBridgeConnection(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	if get(mine) != nil {
+		t.Fatal("a source without a stored connection has one")
+	}
+	for i, text := range []string{"v1.one", "v1.two"} {
+		for _, id := range []vo.Id{mine, other} {
+			rev, err := repo.PutBridgeConnection(ctx, id, id.String()+".0", text, ebridgeNow)
+			if err != nil || rev != int64(i+1) {
+				t.Fatalf("put = %d, %v", rev, err)
+			}
+		}
+	}
+	if want := (model.EBridgeConnection{ConnectionID: mine.String() + ".0", Ciphertext: "v1.two", Revision: 2}); *get(mine) != want {
+		t.Fatalf("stored = %+v, want %+v", *get(mine), want)
+	}
+	if ids, err := repo.ListBridgeConnectionSources(ctx, vo.MustParseId(userA)); err != nil || !reflect.DeepEqual(ids, []vo.Id{mine}) {
+		t.Fatalf("sources = %v, %v", ids, err)
+	}
+	if err := repo.EndSourceConnection(ctx, mine, ebridgeNow); err != nil {
+		t.Fatal(err)
+	}
+	if get(mine) != nil || get(other) == nil {
+		t.Fatal("ending a connection deletes its own row and no other")
+	}
+	if _, err := db.Raw.ExecContext(ctx, "INSERT INTO import_bridge_tickets (connection_id, provider, ticket, next_attempt_at, created_at) VALUES ('c', 'ebridge:example:citybank', 't', '2026-03-01 12:00:00', '2026-03-01 12:00:00')"); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.DeleteSource(ctx, other); err != nil {
+		t.Fatal(err)
+	}
+	var connections, tickets int
+	if err := db.Raw.QueryRowContext(ctx, "SELECT (SELECT COUNT(*) FROM import_bridge_connections), (SELECT COUNT(*) FROM import_bridge_tickets)").Scan(&connections, &tickets); err != nil {
+		t.Fatal(err)
+	}
+	if connections != 0 || tickets != 1 {
+		t.Fatalf("after deleting the source: %d connections, %d tickets", connections, tickets)
+	}
+}

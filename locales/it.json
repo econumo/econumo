@@ -3346,6 +3346,8 @@
       "sync_range_invalid": "L'intervallo di date non è valido: la data di inizio non deve essere successiva a quella di fine e l'intervallo non deve superare i 400 giorni.",
       "access_url_invalid": "La connessione {name} salvata non è valida. Riconnetti {name} con un nuovo token di configurazione.",
       "bridge_connection_ended": "Questa connessione è stata chiusa. Accedi di nuovo.",
+      "credential_key_changed": "La passphrase è stata cambiata su un altro dispositivo. Ricarica la pagina e riprova.",
+      "credential_key_required": "Scegli prima una passphrase.",
       "bridge_needs_user": "La banca richiede l'accesso o una conferma. Apri la connessione e sincronizza da lì.",
       "bridge_sign_in_again": "L'accesso salvato non funziona più. Accedi di nuovo.",
       "bridge_unsupported": "Questo conto o questa banca non può essere usato con questa connessione.",

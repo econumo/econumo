@@ -36,3 +36,20 @@ UPDATE import_sources SET connection_number = connection_number + 1,
 
 -- name: SetImportAccountLinkPendingFetchedAt :exec
 UPDATE import_account_links SET pending_fetched_at = ? WHERE id = ?;
+
+-- name: PutImportBridgeConnection :one
+INSERT INTO import_bridge_connections (source_id, connection_id, ciphertext, revision, updated_at)
+VALUES (?, ?, ?, 1, ?)
+ON CONFLICT (source_id) DO UPDATE SET connection_id = excluded.connection_id, ciphertext = excluded.ciphertext,
+    revision = import_bridge_connections.revision + 1, updated_at = excluded.updated_at
+RETURNING revision;
+
+-- name: GetImportBridgeConnection :one
+SELECT source_id, connection_id, ciphertext, revision, updated_at FROM import_bridge_connections WHERE source_id = ?;
+
+-- name: DeleteImportBridgeConnection :exec
+DELETE FROM import_bridge_connections WHERE source_id = ?;
+
+-- name: ListImportBridgeConnectionSources :many
+SELECT c.source_id FROM import_bridge_connections c JOIN import_sources s ON s.id = c.source_id
+WHERE s.user_id = ? ORDER BY c.source_id;

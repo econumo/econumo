@@ -594,3 +594,20 @@ func (pgsqlQuerier) EndImportSourceConnection(ctx context.Context, db backend.DB
 func (pgsqlQuerier) SetImportAccountLinkPendingFetchedAt(ctx context.Context, db backend.DBTX, p linkFetchedAtParams) error {
 	return pgsqlgen.New(db).SetImportAccountLinkPendingFetchedAt(ctx, pgsqlgen.SetImportAccountLinkPendingFetchedAtParams(p))
 }
+
+func (pgsqlQuerier) PutImportBridgeConnection(ctx context.Context, db backend.DBTX, p putConnectionParams) (int64, error) {
+	return pgsqlgen.New(db).PutImportBridgeConnection(ctx, pgsqlgen.PutImportBridgeConnectionParams(p))
+}
+
+func (pgsqlQuerier) GetImportBridgeConnection(ctx context.Context, db backend.DBTX, sourceID string) (bridgeConnectionRow, error) {
+	c, err := pgsqlgen.New(db).GetImportBridgeConnection(ctx, sourceID)
+	return bridgeConnectionRow(c), err
+}
+
+func (pgsqlQuerier) DeleteImportBridgeConnection(ctx context.Context, db backend.DBTX, sourceID string) error {
+	return pgsqlgen.New(db).DeleteImportBridgeConnection(ctx, sourceID)
+}
+
+func (pgsqlQuerier) ListImportBridgeConnectionSources(ctx context.Context, db backend.DBTX, userID string) ([]string, error) {
+	return pgsqlgen.New(db).ListImportBridgeConnectionSources(ctx, userID)
+}

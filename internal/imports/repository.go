@@ -22,8 +22,14 @@ type Repository interface {
 	// SetSourceLogin records a successful sign-in at a bridge and the
 	// service's current name, unless the connection's number has moved on.
 	SetSourceLogin(ctx context.Context, id vo.Id, number int64, loginID, name string, at time.Time) (current bool, err error)
-	// EndSourceConnection raises the number and empties the login id.
+	// EndSourceConnection raises the number, empties the login id and deletes
+	// the stored connection.
 	EndSourceConnection(ctx context.Context, id vo.Id, at time.Time) error
+	// PutBridgeConnection stores the encrypted connection of a source and
+	// returns its new revision; GetBridgeConnection returns (nil, nil) for none.
+	PutBridgeConnection(ctx context.Context, sourceID vo.Id, connectionID, ciphertext string, at time.Time) (revision int64, err error)
+	GetBridgeConnection(ctx context.Context, sourceID vo.Id) (*model.EBridgeConnection, error)
+	ListBridgeConnectionSources(ctx context.Context, userID vo.Id) ([]vo.Id, error)
 	SetSourcePendingEnabled(ctx context.Context, id vo.Id, enabled bool, at time.Time) error
 	DeleteSource(ctx context.Context, id vo.Id) error
 

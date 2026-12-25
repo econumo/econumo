@@ -2,6 +2,8 @@ package repo
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"time"
 
 	"github.com/econumo/econumo/internal/model"
@@ -55,7 +57,39 @@ func (r *Repo) SetSourceLogin(ctx context.Context, id vo.Id, number int64, login
 }
 
 func (r *Repo) EndSourceConnection(ctx context.Context, id vo.Id, at time.Time) error {
+	if err := r.q.DeleteImportBridgeConnection(ctx, r.db(ctx), id.String()); err != nil {
+		return err
+	}
 	return r.q.EndImportSourceConnection(ctx, r.db(ctx), endConnectionParams{UpdatedAt: at, ID: id.String()})
+}
+
+func (r *Repo) PutBridgeConnection(ctx context.Context, sourceID vo.Id, connectionID, ciphertext string, at time.Time) (int64, error) {
+	return r.q.PutImportBridgeConnection(ctx, r.db(ctx), putConnectionParams{SourceID: sourceID.String(), ConnectionID: connectionID, Ciphertext: ciphertext, UpdatedAt: at})
+}
+
+func (r *Repo) GetBridgeConnection(ctx context.Context, sourceID vo.Id) (*model.EBridgeConnection, error) {
+	row, err := r.q.GetImportBridgeConnection(ctx, r.db(ctx), sourceID.String())
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &model.EBridgeConnection{ConnectionID: row.ConnectionID, Ciphertext: row.Ciphertext, Revision: row.Revision}, nil
+}
+
+func (r *Repo) ListBridgeConnectionSources(ctx context.Context, userID vo.Id) ([]vo.Id, error) {
+	rows, err := r.q.ListImportBridgeConnectionSources(ctx, r.db(ctx), userID.String())
+	if err != nil {
+		return nil, err
+	}
+	out := make([]vo.Id, len(rows))
+	for i, id := range rows {
+		if out[i], err = vo.ParseId(id); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }
 
 func (r *Repo) SetAccountLinkPendingFetchedAt(ctx context.Context, linkID vo.Id, at time.Time) error {

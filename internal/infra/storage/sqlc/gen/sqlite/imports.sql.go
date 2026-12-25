@@ -268,7 +268,7 @@ func (q *Queries) GetImportAccountLinkByID(ctx context.Context, id string) (Impo
 }
 
 const getImportCredentialKey = `-- name: GetImportCredentialKey :one
-SELECT user_id, wrapped_data_key, kdf, created_at, updated_at
+SELECT user_id, wrapped_data_key, kdf, created_at, updated_at, revision, public_key, private_key_ciphertext
 FROM import_credential_keys
 WHERE user_id = ?
 `
@@ -282,6 +282,9 @@ func (q *Queries) GetImportCredentialKey(ctx context.Context, userID string) (Im
 		&i.Kdf,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Revision,
+		&i.PublicKey,
+		&i.PrivateKeyCiphertext,
 	)
 	return i, err
 }
@@ -2261,17 +2264,21 @@ func (q *Queries) UpdateImportTransactionLink(ctx context.Context, arg UpdateImp
 }
 
 const upsertImportCredentialKey = `-- name: UpsertImportCredentialKey :exec
-INSERT INTO import_credential_keys (user_id, wrapped_data_key, kdf, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?)
-ON CONFLICT (user_id) DO UPDATE SET wrapped_data_key = excluded.wrapped_data_key, kdf = excluded.kdf, updated_at = excluded.updated_at
+INSERT INTO import_credential_keys (user_id, wrapped_data_key, kdf, revision, public_key, private_key_ciphertext, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (user_id) DO UPDATE SET wrapped_data_key = excluded.wrapped_data_key, kdf = excluded.kdf, revision = excluded.revision,
+    public_key = excluded.public_key, private_key_ciphertext = excluded.private_key_ciphertext, updated_at = excluded.updated_at
 `
 
 type UpsertImportCredentialKeyParams struct {
-	UserID         string
-	WrappedDataKey string
-	Kdf            string
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	UserID               string
+	WrappedDataKey       string
+	Kdf                  string
+	Revision             int64
+	PublicKey            string
+	PrivateKeyCiphertext string
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
 }
 
 func (q *Queries) UpsertImportCredentialKey(ctx context.Context, arg UpsertImportCredentialKeyParams) error {
@@ -2279,6 +2286,9 @@ func (q *Queries) UpsertImportCredentialKey(ctx context.Context, arg UpsertImpor
 		arg.UserID,
 		arg.WrappedDataKey,
 		arg.Kdf,
+		arg.Revision,
+		arg.PublicKey,
+		arg.PrivateKeyCiphertext,
 		arg.CreatedAt,
 		arg.UpdatedAt,
 	)

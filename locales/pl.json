@@ -3346,6 +3346,8 @@
       "sync_range_invalid": "Zakres dat jest nieprawidłowy: data początkowa nie może być późniejsza niż końcowa, a zakres nie może przekraczać 400 dni.",
       "access_url_invalid": "Zapisane połączenie z {name} jest nieprawidłowe. Połącz {name} ponownie, używając nowego tokenu konfiguracyjnego.",
       "bridge_connection_ended": "To połączenie zostało zakończone. Zaloguj się ponownie.",
+      "credential_key_changed": "Hasło zostało zmienione na innym urządzeniu. Odśwież stronę i spróbuj ponownie.",
+      "credential_key_required": "Najpierw wybierz hasło.",
       "bridge_needs_user": "Bank wymaga zalogowania lub potwierdzenia. Otwórz połączenie i zsynchronizuj je tam.",
       "bridge_sign_in_again": "Zapisane logowanie już nie działa. Zaloguj się ponownie.",
       "bridge_unsupported": "Tego konta lub banku nie można użyć z tym połączeniem.",
