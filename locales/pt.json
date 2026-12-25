@@ -3717,6 +3717,9 @@
       "hasNotifications": "{name}: notificações por ver",
       "actionRequired": "Ação necessária"
     },
+    "switcher": {
+      "home": "Econumo"
+    },
     "settings": {
       "menuItem": "Aplicações",
       "title": "Aplicações",

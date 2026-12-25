@@ -3717,6 +3717,9 @@
       "hasNotifications": "{name}: meldingen",
       "actionRequired": "Actie vereist"
     },
+    "switcher": {
+      "home": "Econumo"
+    },
     "settings": {
       "menuItem": "Apps",
       "title": "Apps",

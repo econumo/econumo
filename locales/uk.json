@@ -3717,6 +3717,9 @@
       "hasNotifications": "{name}: є сповіщення",
       "actionRequired": "Потрібна дія"
     },
+    "switcher": {
+      "home": "Econumo"
+    },
     "settings": {
       "menuItem": "Застосунки",
       "title": "Застосунки",

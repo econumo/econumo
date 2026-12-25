@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import type { AppDto } from '@/api/dto/apps'
 import { useLockStore } from '@/features/appLock/lockStore'
-import { appsIssuer } from '@/lib/config'
+import { appsAvailable, appsIssuer } from '@/lib/config'
 import { useSessionSnapshot } from '@/lib/sessionSnapshot'
 import { getSessionUserId, getToken } from '@/lib/storage'
 import { onAppKeysChanged } from './appKeys'
@@ -123,4 +123,12 @@ export function useOfflineLaunchers(): AppDto[] {
   return records
     .filter((r) => !installed.has(r.appId) && offlineOpenable(r, { now, locked, keys: keysNow(r.appId) }) && usableNow(r, keysNow(r.appId), now))
     .map(recordAsApp)
+}
+
+// The apps the launcher lists, in its order; beside the installed ones, every app a saved record
+// can open offline that the list lacks.
+export function useLauncherApps(): AppDto[] {
+  const listed = useAppList().data
+  const fromRecords = useOfflineLaunchers()
+  return appsAvailable() ? [...(listed?.filter((app) => app.isInstalled) ?? []), ...fromRecords] : []
 }

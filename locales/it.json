@@ -3717,6 +3717,9 @@
       "hasNotifications": "{name}: notifiche in attesa",
       "actionRequired": "Azione richiesta"
     },
+    "switcher": {
+      "home": "Econumo"
+    },
     "settings": {
       "menuItem": "App",
       "title": "App",

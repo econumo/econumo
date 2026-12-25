@@ -3717,6 +3717,9 @@
       "hasNotifications": "{name}: notifications waiting",
       "actionRequired": "Action required"
     },
+    "switcher": {
+      "home": "Econumo"
+    },
     "settings": {
       "menuItem": "Apps",
       "title": "Apps",

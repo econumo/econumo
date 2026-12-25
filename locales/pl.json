@@ -3717,6 +3717,9 @@
       "hasNotifications": "{name}: oczekujące powiadomienia",
       "actionRequired": "Wymagane działanie"
     },
+    "switcher": {
+      "home": "Econumo"
+    },
     "settings": {
       "menuItem": "Aplikacje",
       "title": "Aplikacje",
