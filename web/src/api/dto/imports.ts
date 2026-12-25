@@ -55,8 +55,12 @@ export interface ImportSourceDto {
   pendingEnabled?: boolean
   /** ebridge sources only: what call-bridge must name; it changes when every device is signed out */
   connectionId?: string
+  /** ebridge sources only: accounts came through the current connection, on any device */
+  connected?: boolean
   /** ebridge sources only: a sync can run without the user */
   background?: boolean
+  /** the service's name when the source has the name of its bank */
+  via?: string
 }
 
 export interface ImportRunErrorDto {
@@ -123,6 +127,20 @@ export interface ImportCredentialKeyDto {
   wrappedDataKey: string
   kdf: string
   updatedAt: string
+  /** names the key in the next change of it */
+  revision: number
+  /** '' for a key made before there were bank connections to lock with it */
+  publicKey: string
+  privateKeyCiphertext: string
+}
+
+export interface SetImportCredentialKeyDto {
+  wrappedDataKey: string
+  kdf: string
+  publicKey?: string
+  privateKeyCiphertext?: string
+  /** the revision this one replaces, 0 for none */
+  replaces: number
 }
 
 export interface SyncImportSourceResultDto {
@@ -360,10 +378,20 @@ export interface StartBridgeConnectionDto {
   answerKey: string
 }
 
+export interface BridgeConnectionDto {
+  connectionId: string
+  revision: number
+  /** '' while nothing is stored */
+  ciphertext: string
+  /** "YYYY-MM-DD HH:mm:ss" of the last sync from any device, '' before the first */
+  lastRunAt: string
+}
+
 export interface CallBridgeRequestDto {
   sourceId: Id
   connectionId: string
-  loginId: string
+  /** of the stored connection this starts from, then the newest an answer returned; 0 for none */
+  revision: number
   session: string
   connection: string | null
   balancesOnly: boolean
@@ -402,13 +430,16 @@ export interface BridgeQuestionDto {
 export interface CallBridgeResultDto {
   kind: 'ask' | 'accounts' | 'error'
   ask: BridgeQuestionDto | null
-  error: '' | BridgeErrorCode
+  /** 'busy' and 'outdated' come from Econumo itself: the bridge was not asked */
+  error: '' | BridgeErrorCode | 'busy' | 'outdated'
   /** seconds, 0 when the bridge gave none */
   retryAfter: number
   /** the bridge did not answer: its session may still be open */
   noAnswer: boolean
   /** '' when the old one stays */
   connection: string
+  /** of the connection above, which the server has already stored */
+  revision: number
   answerKey: string
   accounts: ExternalAccountDto[]
   run: ImportRunDto | null
@@ -422,8 +453,6 @@ export interface BankSearchItemDto {
   via: string
   logo: string
   needsNewerVersion: boolean
-  /** '' unless the user has this service connected */
-  connectedSourceId: Id | ''
   signupUrl: string
 }
 

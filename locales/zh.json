@@ -1064,7 +1064,8 @@
         "own_text": "您需要一个已添加您的机构的 {name} 账号。",
         "signup": "注册 {name} 账号",
         "connected_text": "您已在使用 {name}。请在其网站上添加 {bank}，其账户将在下次同步时显示在这里。",
-        "open": "打开 {name}"
+        "again_text": "您已有与 {name} 的连接。请打开它，或连接另一个登录账号。",
+        "another": "连接另一个登录账号"
       },
       "update_needed": "需要更新版本的 Econumo",
       "nothing_found": "未找到与此名称匹配的结果。",
@@ -1074,7 +1075,7 @@
       "check_site": "查看 {name} 是否支持",
       "sync_problem": "上次同步出现问题",
       "question": {
-        "note": "Econumo 仅转发此信息以建立连接，绝不会保存。",
+        "note": "Econumo 仅转发此信息，绝不会保存。只保存以您的密码锁定的连接。",
         "wrong_answer": "未被接受。请检查后重试。",
         "code_expired": "此验证码已过期。请输入新的验证码。",
         "continue": "继续",
@@ -1095,8 +1096,17 @@
         "unsupported": "此账户无法与 Econumo 一起使用。"
       },
       "connected_toast": "{name} 已连接。请选择其账户的导入位置。",
-      "device_text": "{name} 的登录信息仅保存在登录时所用的设备上。在此登录即可从本设备同步。",
-      "device_button": "在此设备上登录",
+      "signed_out": "您已退出 {name}。请登录以再次同步。",
+      "passphrase": {
+        "choose_text": "请为您的银行连接设置密码。Econumo 会用它锁定保存这些连接，您在每台设备上只需输入一次。",
+        "enter_text": "输入您的密码以在此设备上使用您的银行连接。",
+        "changed_text": "您的密码已在其他设备上设置或更改。请输入该密码。",
+        "forgotten_text": "这将设置新密码并终止您的所有银行连接，之后您需要逐一重新连接。您的账户、交易和导入历史会保留。",
+        "forgotten": "我忘记了密码",
+        "remembered": "改为输入我的密码",
+        "submit_new": "设置新密码",
+        "enter": "输入您的密码"
+      },
       "sign_out": {
         "button": "退出所有设备",
         "title": "要在所有设备上退出 {name} 吗？",
@@ -1246,13 +1256,13 @@
         "passphrase_new": "密码",
         "passphrase_existing": "您的密码",
         "passphrase_confirm": "重复密码",
-        "passphrase_help": "至少 8 个字符。无法找回：包括我们在内，没有人能够找回它。",
+        "passphrase_help": "至少 12 个字符。无法找回：包括我们在内，没有人能够找回它。",
         "submit": "连接",
         "submit_reconnect": "重新连接",
         "submit_reset": "设置新密码并连接",
         "errors": {
           "token_required": "请先粘贴设置令牌。",
-          "passphrase_short": "密码必须至少 8 个字符。",
+          "passphrase_short": "密码必须至少 12 个字符。",
           "passphrase_mismatch": "两次输入的密码不一致。"
         }
       },
@@ -1560,8 +1570,12 @@
         "action": "打开“{page}”"
       },
       "form": {
-        "password": { "label": "密码" },
-        "submit": { "label": "发送验证码" }
+        "password": {
+          "label": "密码"
+        },
+        "submit": {
+          "label": "发送验证码"
+        }
       },
       "code": {
         "header": "输入验证码",

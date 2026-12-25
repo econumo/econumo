@@ -2,10 +2,9 @@ export const STORE_IMPORT_KEYS = 'importKeys'
 export const STORE_ACCOUNT_TRANSACTIONS = 'accountTransactions'
 export const STORE_META = 'meta'
 export const STORE_PENDING_WRITES = 'pendingWrites'
-export const STORE_BRIDGE_CONNECTIONS = 'bridgeConnections'
 
 const DB_NAME = 'econumo'
-const DB_VERSION = 3
+const DB_VERSION = 2
 const LEGACY_DB_NAME = 'econumo-import'
 const LEGACY_STORE = 'keys'
 const DATA_KEY_RECORD = 'dataKey'
@@ -21,9 +20,6 @@ function upgrade(db: IDBDatabase, oldVersion: number): void {
   }
   if (oldVersion < 2) {
     db.createObjectStore(STORE_PENDING_WRITES, { keyPath: 'key' })
-  }
-  if (oldVersion < 3) {
-    db.createObjectStore(STORE_BRIDGE_CONNECTIONS, { keyPath: 'sourceId' })
   }
 }
 

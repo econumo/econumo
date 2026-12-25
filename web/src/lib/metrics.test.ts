@@ -224,7 +224,7 @@ describe('scrubbedPage', () => {
     ['/settings/bridges/monobank/history', 'settings/bridges/:bridge/history'],
     ['/settings/bridges/monobank/history/01980e2c-1111-7000-8000-123456789abc', 'settings/bridges/:bridge/history/:id'],
     ['/settings/institutions', 'settings/institutions'],
-    ['/settings/institutions/hub/monobank', 'settings/institutions/:bridge/:service'],
+    ['/settings/institutions/01980e2c-1111-7000-8000-123456789abc', 'settings/institutions/:id'],
   ])('%s -> %s', (path, expected) => {
     expect(scrubbedPage(path)).toBe(expected)
   })
@@ -235,7 +235,6 @@ describe('bridge routes', () => {
     ['/settings/bridges/monobank', '/settings/bridges/:bridge'],
     ['/settings/bridges/monobank/history', '/settings/bridges/:bridge/history'],
     ['/settings/bridges/monobank/history/01980e2c-1111-7000-8000-123456789abc', '/settings/bridges/:bridge/history/:id'],
-    ['/settings/institutions/hub/monobank/history/01980e2c-1111-7000-8000-123456789abc', '/settings/institutions/:bridge/:service/history/:id'],
   ])('a page view on %s sends only the templated path', (path, templated) => {
     window.history.replaceState({}, '', path)
     trackEvent(METRICS.PAGE_VIEW)

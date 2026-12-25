@@ -23404,7 +23404,7 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "connectionId": {
-                    "description": "Only for a service of a bridge that speaks the Econumo protocol.\nConnected: a connection is stored for all devices (get-bridge-connection).\nBackground: the service syncs without the user.",
+                    "description": "Only for a service of a bridge that speaks the Econumo protocol.\nConnected: accounts came through the current connection, on any device.\nBackground: the service syncs without the user.",
                     "type": "string"
                 },
                 "createdAt": {

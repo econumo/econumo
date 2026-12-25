@@ -123,9 +123,9 @@ export function appRoutes(): RouteObject[] {
                     ]
                   : []),
                 { path: '/settings/institutions', element: <InstitutionsPage /> },
-                { path: '/settings/institutions/:bridge/:service', element: <InstitutionRoute screen="page" /> },
-                { path: '/settings/institutions/:bridge/:service/history', element: <InstitutionRoute screen="history" /> },
-                { path: '/settings/institutions/:bridge/:service/history/:id', element: <InstitutionRoute screen="run" /> },
+                { path: '/settings/institutions/:source', element: <InstitutionRoute screen="page" /> },
+                { path: '/settings/institutions/:source/history', element: <InstitutionRoute screen="history" /> },
+                { path: '/settings/institutions/:source/history/:id', element: <InstitutionRoute screen="run" /> },
                 { path: '/settings/bridges/:bridge', element: <BridgeRoute screen="page" /> },
                 { path: '/settings/bridges/:bridge/history', element: <BridgeRoute screen="history" /> },
                 { path: '/settings/bridges/:bridge/history/:id', element: <BridgeRoute screen="run" /> },

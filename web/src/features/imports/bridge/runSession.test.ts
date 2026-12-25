@@ -1,13 +1,12 @@
-import { IDBFactory } from 'fake-indexeddb'
 import * as importsApi from '@/api/imports'
-import type { BridgeQuestionDto, CallBridgeRequestDto, CallBridgeResultDto } from '@/api/dto/imports'
-import { resetDbForTests } from '@/lib/db'
+import type { BridgeConnectionDto, BridgeQuestionDto, CallBridgeRequestDto, CallBridgeResultDto, ImportCredentialKeyDto } from '@/api/dto/imports'
+import { KeyLockedError, openConnection } from '@/lib/importCrypto'
 import { setToken } from '@/lib/storage'
 import { sealAnswers } from './answers'
-import { connectionStore } from './connectionStore'
 import { runSession, type SessionOptions } from './runSession'
 
-vi.mock('@/api/imports', () => ({ callBridge: vi.fn(), cancelBridgeSession: vi.fn(async () => {}) }))
+vi.mock('@/api/imports', () => ({ callBridge: vi.fn(), cancelBridgeSession: vi.fn(async () => {}), getBridgeConnection: vi.fn() }))
+vi.mock('@/lib/importCrypto', () => ({ KeyLockedError: class extends Error {}, openConnection: vi.fn() }))
 vi.mock('./answers', async (original) => ({ ...(await original<typeof import('./answers')>()), sealAnswers: vi.fn(async () => 'sealed') }))
 
 const question = (over: Partial<BridgeQuestionDto> = {}): BridgeQuestionDto => ({
@@ -16,12 +15,15 @@ const question = (over: Partial<BridgeQuestionDto> = {}): BridgeQuestionDto => (
 })
 const waiting = (id = 'w1') => question({ id, text: 'Approve it in the app', fields: [] })
 const result = (over: Partial<CallBridgeResultDto>): CallBridgeResultDto => ({
-  kind: 'accounts', ask: null, error: '', retryAfter: 0, noAnswer: false, connection: '', answerKey: '', accounts: [], run: null, pendingCount: 0, ...over,
+  kind: 'accounts', ask: null, error: '', retryAfter: 0, noAnswer: false, connection: '', revision: 0, answerKey: '', accounts: [], run: null, pendingCount: 0, ...over,
 })
 const asked = (q: BridgeQuestionDto, over: Partial<CallBridgeResultDto> = {}) => result({ kind: 'ask', ask: q, ...over })
 const failed = (error: CallBridgeResultDto['error']) => result({ kind: 'error', error })
 
-const connect: SessionOptions = { sourceId: 's1', connectionId: 's1.0', provider: 'ebridge:example:citybank', answerKey: '', interactive: true }
+const key = { wrappedDataKey: 'w', privateKeyCiphertext: 'p' } as ImportCredentialKeyDto
+const refusal = (error: 'busy' | 'outdated', retryAfter = 0) => result({ kind: 'error', error, retryAfter, noAnswer: true })
+const refused = () => Object.assign(new Error('refused'), { isAxiosError: true, response: { status: 400 } })
+const connect: SessionOptions = { sourceId: 's1', connectionId: 's1.0', provider: 'ebridge:example:citybank', key, answerKey: '', interactive: true }
 const sync: SessionOptions = { ...connect, period: { startDate: '2026-08-01', endDate: '2026-08-20' } }
 const code = async () => ({ code: '004217' })
 
@@ -36,6 +38,14 @@ function answers(...list: (CallBridgeResultDto | Error)[]) {
   }
 }
 
+const read = vi.mocked(importsApi.getBridgeConnection)
+const locked = (over: Partial<BridgeConnectionDto> = {}): BridgeConnectionDto => ({ connectionId: 's1.0', revision: 0, ciphertext: '', lastRunAt: '', ...over })
+function stored(...each: Partial<BridgeConnectionDto>[]) {
+  read.mockReset()
+  each.slice(0, -1).forEach((c) => read.mockResolvedValueOnce(locked(c)))
+  read.mockResolvedValue(locked(each[each.length - 1]))
+}
+
 function held<T>() {
   let release!: (value: T) => void
   const promise = new Promise<T>((r) => { release = r })
@@ -43,39 +53,48 @@ function held<T>() {
 }
 
 beforeEach(() => {
-  globalThis.indexedDB = new IDBFactory()
-  resetDbForTests()
+  localStorage.clear()
   setToken('t', 'u1')
   call.mockReset()
   cancel.mockReset().mockResolvedValue(undefined)
+  stored({})
+  vi.mocked(openConnection).mockReset().mockImplementation(async (ciphertext) => ciphertext.replace('locked ', ''))
   vi.mocked(sealAnswers).mockClear()
 })
 afterEach(() => vi.useRealTimers())
 
-it('walks from the first question to the accounts and keeps the connection', async () => {
-  answers(asked(question()), result({ connection: 'c1' }))
+it('walks from the first question to the accounts', async () => {
+  answers(asked(question()), result({ connection: 'c1', revision: 1 }))
   const onAsk = vi.fn(code)
   const done = await runSession(connect, { onAsk })
   expect(done).toMatchObject({ kind: 'accounts' })
   expect(onAsk).toHaveBeenCalledTimes(1)
   const [one, two] = sent()
-  expect(one).toMatchObject({ sourceId: 's1', connectionId: 's1.0', connection: null, balancesOnly: true, interactive: true })
+  expect(one).toMatchObject({ sourceId: 's1', connectionId: 's1.0', connection: null, revision: 0, balancesOnly: true, interactive: true })
   expect(one.ask).toBeUndefined()
   expect(one.session).toMatch(/^[A-Za-z0-9_-]{22,}$/)
-  expect(two).toMatchObject({ session: one.session, loginId: one.loginId, ask: 'q1', answers: { code: '004217' } })
-  expect(await connectionStore.get('s1')).toEqual({ connectionId: 's1.0', loginId: one.loginId, connection: 'c1' })
+  expect(two).toMatchObject({ session: one.session, ask: 'q1', answers: { code: '004217' } })
 })
 
-it('stores a connection from any answer before the next request', async () => {
-  let stored: string | null | undefined
-  call.mockResolvedValueOnce(asked(question(), { connection: 'device' }))
-  call.mockImplementationOnce(async () => {
-    stored = (await connectionStore.get('s1'))?.connection
-    return result({ connection: 'c1' })
-  })
+it('opens the stored connection and sends it with every request', async () => {
+  stored({ ciphertext: 'locked c1', revision: 4 })
+  answers(asked(question()), result({}))
+  await runSession(sync, { onAsk: code })
+  expect(openConnection).toHaveBeenCalledWith('locked c1', 's1.0', key)
+  expect(sent().map((r) => [r.connection, r.revision])).toEqual([['c1', 4], ['c1', 4]])
+})
+
+it('goes on with a connection from any answer', async () => {
+  answers(asked(question(), { connection: 'device', revision: 1 }), result({ connection: 'c1', revision: 2 }))
   await runSession(connect, { onAsk: code })
-  expect(stored).toBe('device')
-  expect(sent()[1].connection).toBe('device')
+  expect(sent()[1]).toMatchObject({ connection: 'device', revision: 1 })
+})
+
+it('keeps the connection nowhere on the device', async () => {
+  answers(asked(question(), { connection: 'secret-device', revision: 1 }), new Error('Network Error'))
+  await expect(runSession(connect, { onAsk: code })).rejects.toThrow()
+  expect(JSON.stringify({ ...localStorage })).toContain(sent()[0].session)
+  expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toMatch(/secret-device|004217/)
 })
 
 it('asks "what now?" again after two seconds and shows a waiting text once', async () => {
@@ -119,7 +138,8 @@ it('does not join a session of another kind', async () => {
 it('runs two calls for one source one after the other', async () => {
   const one = held<CallBridgeResultDto>()
   call.mockReturnValueOnce(one.promise)
-  answers(result({ connection: 'c2' }))
+  answers(result({}))
+  stored({}, { ciphertext: 'locked c1', revision: 1 })
   const a = runSession(connect, {})
   const b = runSession(sync, {})
   await vi.waitFor(() => expect(call).toHaveBeenCalledTimes(1))
@@ -140,56 +160,102 @@ it('leaves a busy source alone when told to', async () => {
   await a
 })
 
-it('stores nothing when the copy was removed while a request ran', async () => {
-  const one = held<CallBridgeResultDto>()
-  call.mockReturnValueOnce(one.promise)
-  const done = runSession(connect, {})
-  await vi.waitFor(() => expect(call).toHaveBeenCalledTimes(1))
-  await connectionStore.remove('s1')
-  one.release(result({ connection: 'late' }))
-  expect(await done).toEqual({ kind: 'ended' })
-  expect(await connectionStore.get('s1')).toBeNull()
+it('stops when the connection was ended while a request ran', async () => {
+  stored({}, { connectionId: 's1.1' })
+  answers(refused())
+  expect(await runSession(connect, {})).toEqual({ kind: 'ended' })
 })
 
-it('sign_in_again deletes the copy', async () => {
-  await connectionStore.begin('s1', { connectionId: 's1.0', loginId: 'l1', connection: 'old' })
-  answers(failed('sign_in_again'))
+it('any other refusal is not taken for an end', async () => {
+  answers(refused())
+  await expect(runSession(connect, {})).rejects.toThrow('refused')
+})
+
+it('a connection ended before is not asked for at the bridge', async () => {
+  stored({ connectionId: 's1.1' })
+  expect(await runSession(sync, {})).toEqual({ kind: 'ended' })
+  expect(call).not.toHaveBeenCalled()
+})
+
+it('says that the device needs the passphrase', async () => {
+  stored({ ciphertext: 'locked c1', revision: 1 })
+  vi.mocked(openConnection).mockRejectedValue(new KeyLockedError())
+  expect(await runSession(sync, {})).toEqual({ kind: 'locked' })
+  expect(call).not.toHaveBeenCalled()
+})
+
+it('an error of the bridge ends the session', async () => {
+  answers(failed('needs_user'), failed('sign_in_again'), result({}))
+  expect(await runSession(sync, {})).toMatchObject({ kind: 'error', error: 'needs_user' })
   expect(await runSession(sync, {})).toMatchObject({ kind: 'error', error: 'sign_in_again' })
-  expect(await connectionStore.get('s1')).toBeNull()
+  await runSession(sync, {})
+  expect(new Set(sent().map((r) => r.session)).size).toBe(3)
 })
 
-it('any other error keeps the copy and ends the session', async () => {
-  await connectionStore.begin('s1', { connectionId: 's1.0', loginId: 'l1', connection: 'old' })
-  answers(failed('needs_user'), failed('try_later'))
-  await runSession(sync, {})
-  await runSession(sync, {})
-  expect(sent()[0]).toMatchObject({ connection: 'old', loginId: 'l1' })
-  expect(sent()[1].session).not.toBe(sent()[0].session)
-  expect(await connectionStore.get('s1')).toEqual({ connectionId: 's1.0', loginId: 'l1', connection: 'old' })
+it('waits for a sync on another device and starts from what that one left', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], shouldAdvanceTime: true })
+  stored({ ciphertext: 'locked c1', revision: 1 }, { ciphertext: 'locked c2', revision: 2 })
+  answers(refusal('busy', 5), result({}))
+  const done = runSession(sync, {})
+  await vi.waitFor(() => expect(call).toHaveBeenCalledTimes(1))
+  await vi.advanceTimersByTimeAsync(4000)
+  expect(call).toHaveBeenCalledTimes(1)
+  await vi.advanceTimersByTimeAsync(2000)
+  expect(await done).toMatchObject({ kind: 'accounts' })
+  expect(sent()[1]).toMatchObject({ connection: 'c2', revision: 2, session: sent()[0].session })
+})
+
+it('does not wait for another device for ever', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], shouldAdvanceTime: true })
+  call.mockResolvedValue(refusal('busy', 5))
+  const done = runSession(sync, {})
+  await vi.waitFor(() => expect(call).toHaveBeenCalled())
+  await vi.advanceTimersByTimeAsync(4 * 60_000)
+  expect(await done).toMatchObject({ kind: 'error', error: 'try_later' })
+})
+
+it('closing while another device syncs cancels nothing at the bridge', async () => {
+  answers(refusal('busy', 5))
+  const abort = new AbortController()
+  const done = runSession(sync, { signal: abort.signal })
+  await vi.waitFor(() => expect(call).toHaveBeenCalledTimes(1))
+  abort.abort()
+  expect(await done).toEqual({ kind: 'cancelled' })
+  expect(cancel).not.toHaveBeenCalled()
+})
+
+it('leaves a source alone that another device syncs when told to', async () => {
+  answers(refusal('busy', 5))
+  expect(await runSession({ ...sync, skipIfBusy: true }, {})).toEqual({ kind: 'busy' })
+  expect(call).toHaveBeenCalledTimes(1)
+})
+
+it('reads an outdated connection again, once', async () => {
+  stored({ ciphertext: 'locked c1', revision: 1 }, { ciphertext: 'locked c2', revision: 2 })
+  answers(refusal('outdated'), result({}))
+  expect(await runSession(sync, {})).toMatchObject({ kind: 'accounts' })
+  expect(sent()[1]).toMatchObject({ connection: 'c2', revision: 2 })
+  answers(refusal('outdated'), refusal('outdated'))
+  expect(await runSession(sync, {})).toMatchObject({ kind: 'error', error: 'try_later' })
+  expect(call).toHaveBeenCalledTimes(4)
+})
+
+it('leaves a source alone that another device synced a moment ago', async () => {
+  const at = Date.UTC(2026, 7, 20, 11, 55)
+  vi.useFakeTimers({ toFake: ['Date'], now: at + 5 * 60_000 })
+  stored({ ciphertext: 'locked c1', revision: 1, lastRunAt: '2026-08-20 11:55:00' })
+  answers(result({}))
+  expect(await runSession({ ...sync, unlessSyncedSince: at - 5 * 60_000 }, {})).toEqual({ kind: 'recent', at })
+  expect(call).not.toHaveBeenCalled()
+  expect(await runSession({ ...sync, unlessSyncedSince: at }, {})).toMatchObject({ kind: 'accounts' })
 })
 
 it('goes on with the session of a bridge that gave no answer', async () => {
   answers(asked(question()), result({ kind: 'error', error: 'try_later', noAnswer: true }), result({ connection: 'c1' }))
   expect(await runSession(connect, { onAsk: code })).toMatchObject({ kind: 'error', error: 'try_later' })
   await runSession(connect, { onAsk: code })
-  expect(sent()[2]).toMatchObject({ session: sent()[0].session, loginId: sent()[0].loginId })
+  expect(sent()[2]).toMatchObject({ session: sent()[0].session })
   expect(sent()[2].ask).toBeUndefined()
-})
-
-it('a bridge that needs no connection counts as signed in', async () => {
-  answers(result({}), result({}))
-  await runSession(connect, {})
-  expect([...(await connectionStore.signedIn())]).toEqual([['s1', 's1.0']])
-  await runSession(sync, {})
-  expect(sent()[1]).toMatchObject({ connection: null, loginId: sent()[0].loginId })
-})
-
-it('a copy of an ended connection is not used', async () => {
-  await connectionStore.begin('s1', { connectionId: 's1.0', loginId: 'l1', connection: 'old' })
-  answers(result({}))
-  await runSession({ ...sync, connectionId: 's1.1' }, {})
-  expect(sent()[0]).toMatchObject({ connection: null, connectionId: 's1.1' })
-  expect(sent()[0].loginId).not.toBe('l1')
 })
 
 it('closing cancels only after the request in flight has ended', async () => {
@@ -205,7 +271,6 @@ it('closing cancels only after the request in flight has ended', async () => {
   expect(await done).toEqual({ kind: 'cancelled' })
   expect(cancel).toHaveBeenCalledWith({ sourceId: 's1', connectionId: 's1.0', session: sent()[0].session })
   expect(call).toHaveBeenCalledTimes(1)
-  expect(await connectionStore.get('s1')).toEqual({ connectionId: 's1.0', loginId: sent()[0].loginId, connection: 'device' })
 })
 
 it('closing while a question is open cancels at once, whatever the cancel answers', async () => {

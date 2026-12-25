@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { useOnline } from '@/hooks/useOnline'
 import { apiErrorMessage } from '@/lib/apiError'
-import { WrongPassphraseError, encryptCredential, prepareKey, unlockKey } from '@/lib/importCrypto'
+import { MIN_PASSPHRASE_LENGTH, WrongPassphraseError, encryptCredential, prepareKey, unlockKey } from '@/lib/importCrypto'
 import type { ImportSourceDto } from '@/api/dto/imports'
 import type { PullProviderDescriptor } from './providers'
 import type { ImportKeyState } from './useImportKey'
@@ -96,7 +96,11 @@ export function PullSourceConnect({ descriptor, keyState, onConnected, onHold, o
       setError(t('imports.simplefin.connect.errors.token_required'))
       return
     }
-    if (needsPassphrase && passphrase.length < 8) {
+    if (locked && !resetKey && !passphrase) {
+      setError(t('imports.simplefin.unlock.wrong_passphrase'))
+      return
+    }
+    if (needsNewKey && passphrase.length < MIN_PASSPHRASE_LENGTH) {
       setError(t('imports.simplefin.connect.errors.passphrase_short'))
       return
     }
@@ -125,7 +129,7 @@ export function PullSourceConnect({ descriptor, keyState, onConnected, onHold, o
         }
         current.passphrase = passphrase
         current.prepared ??= await prepareKey(passphrase)
-        await setKey.mutateAsync(current.prepared.wrapped)
+        await setKey.mutateAsync({ ...current.prepared.wrapped, replaces: keyState.status === 'none' ? 0 : keyState.wrapped.revision })
         await current.prepared.commit()
         current.keyAcked = true
         current.prepared = null

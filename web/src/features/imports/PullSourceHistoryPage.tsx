@@ -14,7 +14,7 @@ export function PullSourceHistoryPage({ descriptor, notice }: { descriptor: Sour
   const { t } = useTranslation()
   const sourcesQuery = useImportSources()
   const { data: sources } = sourcesQuery
-  const source = sources?.find((s) => s.provider === descriptor.provider)
+  const source = sources?.find((s) => (descriptor.sourceId ? s.id === descriptor.sourceId : s.provider === descriptor.provider))
   const runs = useImportRuns(source?.id)
   const items = source ? runs.data : []
   const offline = useUnavailableOffline(sourcesQuery, ...(source ? [runs] : []))

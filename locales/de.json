@@ -1064,7 +1064,8 @@
         "own_text": "Sie benötigen ein {name}-Konto, dem Ihre Institute hinzugefügt wurden.",
         "signup": "{name}-Konto erstellen",
         "connected_text": "Sie nutzen {name} bereits. Fügen Sie {bank} auf der Website von {name} hinzu; die Konten erscheinen hier bei der nächsten Synchronisierung.",
-        "open": "{name} öffnen"
+        "again_text": "Sie haben bereits eine Verbindung zu {name}. Öffnen Sie sie oder verbinden Sie einen weiteren Zugang.",
+        "another": "Weiteren Zugang verbinden"
       },
       "update_needed": "Benötigt eine neuere Version von Econumo",
       "nothing_found": "Zu diesem Namen wurde nichts gefunden.",
@@ -1074,7 +1075,7 @@
       "check_site": "Prüfen, ob {name} es unterstützt",
       "sync_problem": "Bei der letzten Synchronisierung gab es ein Problem",
       "question": {
-        "note": "Econumo gibt diese Angaben zum Verbinden weiter und speichert sie nie.",
+        "note": "Econumo gibt diese Angaben weiter und speichert sie nie. Gespeichert wird nur die Verbindung, gesperrt mit Ihrer Passphrase.",
         "wrong_answer": "Die Eingabe wurde nicht akzeptiert. Prüfen Sie sie und versuchen Sie es erneut.",
         "code_expired": "Dieser Code ist abgelaufen. Geben Sie den neuen ein.",
         "continue": "Weiter",
@@ -1095,8 +1096,17 @@
         "unsupported": "Dieses Konto kann nicht mit Econumo verwendet werden."
       },
       "connected_toast": "{name} ist verbunden. Wählen Sie, wohin die Konten importiert werden.",
-      "device_text": "Die Anmeldung bei {name} bleibt nur auf dem Gerät, auf dem sie erfolgt ist. Melden Sie sich hier an, um auch von diesem Gerät zu synchronisieren.",
-      "device_button": "Auf diesem Gerät anmelden",
+      "signed_out": "Sie sind bei {name} abgemeldet. Melden Sie sich an, um wieder zu synchronisieren.",
+      "passphrase": {
+        "choose_text": "Wählen Sie eine Passphrase für Ihre Bankverbindungen. Econumo bewahrt sie damit gesperrt auf; Sie geben die Passphrase auf jedem Gerät einmal ein.",
+        "enter_text": "Geben Sie Ihre Passphrase ein, um Ihre Bankverbindungen auf diesem Gerät zu nutzen.",
+        "changed_text": "Ihre Passphrase wurde auf einem anderen Gerät festgelegt oder geändert. Geben Sie diese ein.",
+        "forgotten_text": "Damit legen Sie eine neue Passphrase fest und beenden alle Ihre Bankverbindungen. Danach verbinden Sie jede erneut. Ihre Konten, Transaktionen und der Importverlauf bleiben erhalten.",
+        "forgotten": "Ich habe meine Passphrase vergessen",
+        "remembered": "Doch meine Passphrase eingeben",
+        "submit_new": "Neue Passphrase festlegen",
+        "enter": "Passphrase eingeben"
+      },
       "sign_out": {
         "button": "Alle Geräte abmelden",
         "title": "Auf allen Geräten von {name} abmelden?",
@@ -1246,13 +1256,13 @@
         "passphrase_new": "Passphrase",
         "passphrase_existing": "Ihre Passphrase",
         "passphrase_confirm": "Passphrase wiederholen",
-        "passphrase_help": "Mindestens 8 Zeichen. Nicht wiederherstellbar: Niemand, auch wir nicht, kann sie wiederherstellen.",
+        "passphrase_help": "Mindestens 12 Zeichen. Nicht wiederherstellbar: Niemand, auch wir nicht, kann sie wiederherstellen.",
         "submit": "Verbinden",
         "submit_reconnect": "Erneut verbinden",
         "submit_reset": "Neue Passphrase festlegen und verbinden",
         "errors": {
           "token_required": "Fügen Sie zuerst das Setup-Token ein.",
-          "passphrase_short": "Die Passphrase muss mindestens 8 Zeichen lang sein.",
+          "passphrase_short": "Die Passphrase muss mindestens 12 Zeichen lang sein.",
           "passphrase_mismatch": "Die Passphrasen stimmen nicht überein."
         }
       },
@@ -1560,8 +1570,12 @@
         "action": "„{page}“ öffnen"
       },
       "form": {
-        "password": { "label": "Passwort" },
-        "submit": { "label": "Bestätigungscode senden" }
+        "password": {
+          "label": "Passwort"
+        },
+        "submit": {
+          "label": "Bestätigungscode senden"
+        }
       },
       "code": {
         "header": "Code eingeben",

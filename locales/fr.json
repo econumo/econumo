@@ -1064,7 +1064,8 @@
         "own_text": "Il vous faut un compte {name} auquel vos établissements sont ajoutés.",
         "signup": "Créer un compte {name}",
         "connected_text": "Vous utilisez déjà {name}. Ajoutez {bank} sur son site web et ses comptes apparaîtront ici à la prochaine synchronisation.",
-        "open": "Ouvrir {name}"
+        "again_text": "Vous avez déjà une connexion à {name}. Ouvrez-la ou connectez un autre identifiant.",
+        "another": "Connecter un autre identifiant"
       },
       "update_needed": "Nécessite une version plus récente d’Econumo",
       "nothing_found": "Aucun résultat pour ce nom.",
@@ -1074,7 +1075,7 @@
       "check_site": "Vérifier si {name} le prend en charge",
       "sync_problem": "La dernière synchronisation a rencontré un problème",
       "question": {
-        "note": "Econumo transmet ces informations pour vous connecter et ne les enregistre jamais.",
+        "note": "Econumo transmet ces informations et ne les enregistre jamais. Seule la connexion est conservée, verrouillée par votre phrase secrète.",
         "wrong_answer": "La saisie n’a pas été acceptée. Vérifiez-la et réessayez.",
         "code_expired": "Ce code a expiré. Saisissez le nouveau.",
         "continue": "Continuer",
@@ -1095,8 +1096,17 @@
         "unsupported": "Ce compte ne peut pas être utilisé avec Econumo."
       },
       "connected_toast": "{name} est connecté. Choisissez où vont ses comptes.",
-      "device_text": "La connexion à {name} est conservée uniquement sur l’appareil où elle a été faite. Connectez-vous ici pour synchroniser aussi depuis cet appareil.",
-      "device_button": "Se connecter sur cet appareil",
+      "signed_out": "Vous êtes déconnecté de {name}. Connectez-vous pour synchroniser à nouveau.",
+      "passphrase": {
+        "choose_text": "Choisissez une phrase secrète pour vos connexions bancaires. Econumo les conserve verrouillées avec elle, et vous la saisissez une fois sur chaque appareil.",
+        "enter_text": "Saisissez votre phrase secrète pour utiliser vos connexions bancaires sur cet appareil.",
+        "changed_text": "Votre phrase secrète a été définie ou modifiée sur un autre appareil. Saisissez celle-ci.",
+        "forgotten_text": "Cela définit une nouvelle phrase secrète et met fin à toutes vos connexions bancaires. Vous devrez ensuite reconnecter chacune d’elles. Vos comptes, vos transactions et l’historique d’import sont conservés.",
+        "forgotten": "J’ai oublié ma phrase secrète",
+        "remembered": "Saisir plutôt ma phrase secrète",
+        "submit_new": "Définir une nouvelle phrase secrète",
+        "enter": "Saisissez votre phrase secrète"
+      },
       "sign_out": {
         "button": "Déconnecter tous les appareils",
         "title": "Se déconnecter de {name} sur tous les appareils ?",
@@ -1246,13 +1256,13 @@
         "passphrase_new": "Phrase secrète",
         "passphrase_existing": "Votre phrase secrète",
         "passphrase_confirm": "Répétez la phrase secrète",
-        "passphrase_help": "Au moins 8 caractères. Non récupérable : personne, pas même nous, ne peut la restaurer.",
+        "passphrase_help": "Au moins 12 caractères. Non récupérable : personne, pas même nous, ne peut la restaurer.",
         "submit": "Connecter",
         "submit_reconnect": "Se reconnecter",
         "submit_reset": "Définir une nouvelle phrase secrète et connecter",
         "errors": {
           "token_required": "Collez d’abord le jeton de configuration.",
-          "passphrase_short": "La phrase secrète doit comporter au moins 8 caractères.",
+          "passphrase_short": "La phrase secrète doit comporter au moins 12 caractères.",
           "passphrase_mismatch": "Les phrases secrètes ne correspondent pas."
         }
       },
@@ -1560,8 +1570,12 @@
         "action": "Ouvrir « {page} »"
       },
       "form": {
-        "password": { "label": "Mot de passe" },
-        "submit": { "label": "Envoyer le code de confirmation" }
+        "password": {
+          "label": "Mot de passe"
+        },
+        "submit": {
+          "label": "Envoyer le code de confirmation"
+        }
       },
       "code": {
         "header": "Saisissez le code",

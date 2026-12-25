@@ -1064,7 +1064,8 @@
         "own_text": "Ti serve un account {name} a cui sono stati aggiunti i tuoi istituti.",
         "signup": "Crea un account {name}",
         "connected_text": "Usi già {name}. Aggiungi {bank} sul suo sito web e i suoi conti appariranno qui alla prossima sincronizzazione.",
-        "open": "Apri {name}"
+        "again_text": "Hai già una connessione a {name}. Aprila o collega un altro accesso.",
+        "another": "Collega un altro accesso"
       },
       "update_needed": "Richiede una versione più recente di Econumo",
       "nothing_found": "Nessun risultato per questo nome.",
@@ -1074,7 +1075,7 @@
       "check_site": "Verifica se {name} lo supporta",
       "sync_problem": "L’ultima sincronizzazione ha avuto un problema",
       "question": {
-        "note": "Econumo trasmette questi dati per collegarti e non li salva mai.",
+        "note": "Econumo trasmette questi dati e non li salva mai. Conserva solo la connessione, bloccata con la tua passphrase.",
         "wrong_answer": "Non è stato accettato. Controlla e riprova.",
         "code_expired": "Questo codice è scaduto. Inserisci quello nuovo.",
         "continue": "Continua",
@@ -1095,8 +1096,17 @@
         "unsupported": "Questo conto non può essere usato con Econumo."
       },
       "connected_toast": "{name} è collegato. Scegli dove vanno i suoi conti.",
-      "device_text": "L’accesso a {name} è conservato solo sul dispositivo in cui è stato effettuato. Accedi qui per sincronizzare anche da questo dispositivo.",
-      "device_button": "Accedi su questo dispositivo",
+      "signed_out": "Sei disconnesso da {name}. Accedi per sincronizzare di nuovo.",
+      "passphrase": {
+        "choose_text": "Scegli una passphrase per le tue connessioni bancarie. Econumo le conserva bloccate con essa e tu la inserisci una volta su ogni dispositivo.",
+        "enter_text": "Inserisci la tua passphrase per usare le tue connessioni bancarie su questo dispositivo.",
+        "changed_text": "La tua passphrase è stata impostata o modificata su un altro dispositivo. Inserisci quella.",
+        "forgotten_text": "Così imposti una nuova passphrase e termini tutte le tue connessioni bancarie. Poi dovrai ricollegarle una per una. I tuoi conti, le transazioni e la cronologia delle importazioni restano.",
+        "forgotten": "Ho dimenticato la passphrase",
+        "remembered": "Inserisci invece la mia passphrase",
+        "submit_new": "Imposta una nuova passphrase",
+        "enter": "Inserisci la tua passphrase"
+      },
       "sign_out": {
         "button": "Disconnetti tutti i dispositivi",
         "title": "Uscire da {name} su tutti i dispositivi?",
@@ -1246,13 +1256,13 @@
         "passphrase_new": "Passphrase",
         "passphrase_existing": "La tua passphrase",
         "passphrase_confirm": "Ripeti la passphrase",
-        "passphrase_help": "Almeno 8 caratteri. Non recuperabile: nessuno, nemmeno noi, può ripristinarla.",
+        "passphrase_help": "Almeno 12 caratteri. Non recuperabile: nessuno, nemmeno noi, può ripristinarla.",
         "submit": "Connetti",
         "submit_reconnect": "Riconnetti",
         "submit_reset": "Imposta una nuova passphrase e connetti",
         "errors": {
           "token_required": "Incolla prima il token di configurazione.",
-          "passphrase_short": "La passphrase deve contenere almeno 8 caratteri.",
+          "passphrase_short": "La passphrase deve contenere almeno 12 caratteri.",
           "passphrase_mismatch": "Le passphrase non coincidono."
         }
       },
@@ -1560,8 +1570,12 @@
         "action": "Apri «{page}»"
       },
       "form": {
-        "password": { "label": "Password" },
-        "submit": { "label": "Invia il codice di conferma" }
+        "password": {
+          "label": "Password"
+        },
+        "submit": {
+          "label": "Invia il codice di conferma"
+        }
       },
       "code": {
         "header": "Inserisci il codice",

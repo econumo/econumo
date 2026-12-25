@@ -374,11 +374,7 @@ func (s *Service) sourceResult(ctx context.Context, src *model.ImportSource) (*m
 		if src.Name != t.Service.Name {
 			item.Via = t.Service.Name
 		}
-		stored, err := s.repo.ListBridgeConnectionSources(ctx, src.UserID)
-		if err != nil {
-			return nil, err
-		}
-		item.Connected = containsID(stored, src.ID)
+		item.Connected = src.LoginID == item.ConnectionId
 	}
 	return item, nil
 }

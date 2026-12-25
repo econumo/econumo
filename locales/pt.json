@@ -1064,7 +1064,8 @@
         "own_text": "Precisa de uma conta {name} com as suas instituições adicionadas.",
         "signup": "Criar uma conta {name}",
         "connected_text": "Já utiliza {name}. Adicione {bank} no respetivo site e as contas aparecem aqui na próxima sincronização.",
-        "open": "Abrir {name}"
+        "again_text": "Já tem uma ligação a {name}. Abra-a ou ligue outro acesso.",
+        "another": "Ligar outro acesso"
       },
       "update_needed": "Requer uma versão mais recente do Econumo",
       "nothing_found": "Não foi encontrado nada com este nome.",
@@ -1074,7 +1075,7 @@
       "check_site": "Ver se {name} a suporta",
       "sync_problem": "A última sincronização teve um problema",
       "question": {
-        "note": "O Econumo transmite estes dados para fazer a ligação e nunca os guarda.",
+        "note": "O Econumo transmite estes dados e nunca os guarda. Guarda apenas a ligação, bloqueada com a sua frase-passe.",
         "wrong_answer": "Não foi aceite. Verifique e tente novamente.",
         "code_expired": "Este código expirou. Introduza o novo.",
         "continue": "Continuar",
@@ -1095,8 +1096,17 @@
         "unsupported": "Esta conta não pode ser utilizada com o Econumo."
       },
       "connected_toast": "A ligação a {name} está feita. Escolha para onde vão as contas.",
-      "device_text": "O início de sessão em {name} é guardado apenas no dispositivo onde foi feito. Inicie sessão aqui para sincronizar também a partir deste dispositivo.",
-      "device_button": "Iniciar sessão neste dispositivo",
+      "signed_out": "Terminou a sessão em {name}. Inicie sessão para voltar a sincronizar.",
+      "passphrase": {
+        "choose_text": "Escolha uma frase-passe para as suas ligações bancárias. O Econumo guarda-as bloqueadas com ela, e só a introduz uma vez em cada dispositivo.",
+        "enter_text": "Introduza a sua frase-passe para usar as suas ligações bancárias neste dispositivo.",
+        "changed_text": "A sua frase-passe foi definida ou alterada noutro dispositivo. Introduza essa.",
+        "forgotten_text": "Isto define uma nova frase-passe e termina todas as suas ligações bancárias. Depois terá de ligar cada uma novamente. As suas contas, transações e histórico de importação mantêm-se.",
+        "forgotten": "Esqueci a minha frase-passe",
+        "remembered": "Introduzir a minha frase-passe",
+        "submit_new": "Definir nova frase-passe",
+        "enter": "Introduza a sua frase-passe"
+      },
       "sign_out": {
         "button": "Terminar sessão em todos os dispositivos",
         "title": "Terminar a sessão de {name} em todos os dispositivos?",
@@ -1246,13 +1256,13 @@
         "passphrase_new": "Frase-passe",
         "passphrase_existing": "A sua frase-passe",
         "passphrase_confirm": "Repita a frase-passe",
-        "passphrase_help": "Pelo menos 8 caracteres. Não recuperável: ninguém, nem nós, a pode restaurar.",
+        "passphrase_help": "Pelo menos 12 caracteres. Não recuperável: ninguém, nem nós, a pode restaurar.",
         "submit": "Ligar",
         "submit_reconnect": "Ligar novamente",
         "submit_reset": "Definir uma nova frase-passe e ligar",
         "errors": {
           "token_required": "Cole primeiro o token de configuração.",
-          "passphrase_short": "A frase-passe deve ter pelo menos 8 caracteres.",
+          "passphrase_short": "A frase-passe deve ter pelo menos 12 caracteres.",
           "passphrase_mismatch": "As frases-passe não coincidem."
         }
       },
@@ -1560,8 +1570,12 @@
         "action": "Abrir «{page}»"
       },
       "form": {
-        "password": { "label": "Palavra-passe" },
-        "submit": { "label": "Enviar código de confirmação" }
+        "password": {
+          "label": "Palavra-passe"
+        },
+        "submit": {
+          "label": "Enviar código de confirmação"
+        }
       },
       "code": {
         "header": "Introduza o código",

@@ -8,6 +8,8 @@ import type {
   BankSearchDto,
   CallBridgeRequestDto,
   CallBridgeResultDto,
+  BridgeConnectionDto,
+  SetImportCredentialKeyDto,
   EBridgeProvider,
   StartBridgeConnectionDto,
   ApplyImportRuleDto,
@@ -100,7 +102,7 @@ export async function getImportCredentialKey(): Promise<ImportCredentialKeyDto |
   return response.data.data.wrappedDataKey ? response.data.data : null
 }
 
-export async function setImportCredentialKey(key: { wrappedDataKey: string; kdf: string }): Promise<ImportCredentialKeyDto> {
+export async function setImportCredentialKey(key: SetImportCredentialKeyDto): Promise<ImportCredentialKeyDto> {
   const response = await api.post<Envelope<ImportCredentialKeyDto>>(apiUrl('/api/v1/import/set-credential-key'), key)
   return response.data.data
 }
@@ -291,8 +293,14 @@ export async function searchBankList(query: string, opts: { remote?: boolean; co
   return response.data.data
 }
 
-export async function startBridgeConnection(provider: EBridgeProvider): Promise<StartBridgeConnectionDto> {
-  const response = await api.post<Envelope<StartBridgeConnectionDto>>(apiUrl('/api/v1/import/start-bridge-connection'), { provider })
+/** Without a source this makes a new one: a user may have several logins at one service. */
+export async function startBridgeConnection(provider: EBridgeProvider, sourceId?: Id): Promise<StartBridgeConnectionDto> {
+  const response = await api.post<Envelope<StartBridgeConnectionDto>>(apiUrl('/api/v1/import/start-bridge-connection'), { provider, sourceId })
+  return response.data.data
+}
+
+export async function getBridgeConnection(sourceId: Id): Promise<BridgeConnectionDto> {
+  const response = await api.get<Envelope<BridgeConnectionDto>>(apiUrl('/api/v1/import/get-bridge-connection'), { params: { sourceId } })
   return response.data.data
 }
 

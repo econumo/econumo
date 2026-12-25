@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { useOnline } from '@/hooks/useOnline'
 import { BridgeQuestion } from './BridgeQuestion'
+import { PassphraseStep } from './PassphraseStep'
 import type { BridgeQuestionDto } from '@/api/dto/imports'
 import type { BridgeAnswers } from './runSession'
 import type { BridgeView } from './useBridgeSession'
@@ -48,6 +49,8 @@ function Body({ view, onClose }: { view: BridgeView; onClose: () => void }) {
       )
     case 'wait':
       return <BridgeQuestion key={view.question.id} question={view.question} onAnswer={() => {}} onCancel={onClose} />
+    case 'passphrase':
+      return <PassphraseStep wrapped={view.wrapped} stale={view.stale} onDone={view.done} onCancel={onClose} />
     case 'working':
       return (
         <div className="flex flex-col gap-3">

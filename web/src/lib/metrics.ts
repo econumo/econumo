@@ -264,6 +264,7 @@ export const METRICS = {
   BRIDGE_CONNECT: 'appBridgeConnected',
   BRIDGE_SYNC: 'appBridgeSynced',
   BRIDGE_SIGN_OUT: 'appBridgeSignedOut',
+  BRIDGE_PASSPHRASE: 'appBridgePassphrase',
   IMPORT_PENDING_TOGGLE: 'appImportPendingToggle',
   IMPORT_RULE_CREATE: 'appImportRuleCreate',
   IMPORT_RULE_APPLY: 'appImportRuleApply',
@@ -318,18 +319,17 @@ const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi
 
 // A bridge's route segment is the id of a name the operator chose.
 const BRIDGE_ROUTE_RE = /^\/settings\/bridges\/[^/]+/
-const INSTITUTION_ROUTE_RE = /^\/settings\/institutions\/[^/]+\/[^/]+/
 
 // Route with UUID segments templated to ":id" and a bridge's segment to
 // ":bridge": no instance data may ride along on an analytics event.
 export function scrubbedPage(pathname: string): string {
-  return pathname.replace(BRIDGE_ROUTE_RE, '/settings/bridges/:bridge').replace(INSTITUTION_ROUTE_RE, '/settings/institutions/:bridge/:service').substring(1).replace(UUID_RE, ':id')
+  return pathname.replace(BRIDGE_ROUTE_RE, '/settings/bridges/:bridge').substring(1).replace(UUID_RE, ':id')
 }
 
 // The SDK dedupes page views on this argument, so it stays the raw path (two
 // accounts are two views) except where the path itself names a bridge.
 export function pageViewPath(pathname: string): string {
-  return BRIDGE_ROUTE_RE.test(pathname) || INSTITUTION_ROUTE_RE.test(pathname) ? `/${scrubbedPage(pathname)}` : pathname
+  return BRIDGE_ROUTE_RE.test(pathname) ? `/${scrubbedPage(pathname)}` : pathname
 }
 
 // Collector names: the app-prefixed camelCase becomes snake_case,

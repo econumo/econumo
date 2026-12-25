@@ -3,9 +3,7 @@ import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react
 import { http, HttpResponse } from 'msw'
 import type { ReactNode } from 'react'
 import { server } from '@/test/msw'
-import { getSessionUserId, getToken, setToken } from '@/lib/storage'
-import { connectionStore } from '@/features/imports/bridge/connectionStore'
-import { STORE_BRIDGE_CONNECTIONS, dbRequest } from '@/lib/db'
+import { getSessionUserId, getToken } from '@/lib/storage'
 import { analyticsAllowed, rememberAnalyticsPreference } from '@/lib/analyticsPreference'
 import { useConfirmEmail, useLogin, useResendVerification } from './queries'
 
@@ -43,25 +41,6 @@ it('stores the token after a successful login', async () => {
   await waitFor(() => expect(result.current.isSuccess).toBe(true))
   expect(getToken()).toBe('fresh-jwt')
   expect(getSessionUserId()).toBe('u1')
-})
-
-it('a login keeps the bank connections of that user and nobody else', async () => {
-  setToken('old', 'somebody-else')
-  await connectionStore.begin('theirs', { connectionId: 'theirs.0', loginId: 'l1', connection: 'c1' })
-  setToken('old', 'u1')
-  await connectionStore.begin('mine', { connectionId: 'mine.0', loginId: 'l2', connection: 'c2' })
-  localStorage.clear()
-  server.use(
-    http.post('*/api/v1/user/login-user', () =>
-      HttpResponse.json({
-        user: { id: 'u1', name: 'Ada', email: 'a@b', avatar: '', options: [], currency: 'USD', reportPeriod: 'month' },
-        token: 'fresh-jwt',
-      }),
-    ),
-  )
-  const { result } = renderHook(() => useLogin(), { wrapper })
-  await result.current.mutateAsync({ username: 'a@b', password: 'pw' })
-  expect(await dbRequest(STORE_BRIDGE_CONNECTIONS, 'readonly', (s) => s.getAllKeys())).toEqual(['mine'])
 })
 
 it('a login drops the previous user\'s cached data before storing the token', async () => {

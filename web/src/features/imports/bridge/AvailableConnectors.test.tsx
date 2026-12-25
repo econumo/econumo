@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import { queryKeys } from '@/app/queryKeys'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { coreHandlers } from '@/test/fixtures'
+import { importKey } from '@/test/importKey'
 import { server } from '@/test/msw'
 import { InstitutionsPage } from './InstitutionsPage'
 import { runSession } from './runSession'
@@ -18,15 +19,16 @@ vi.mock('@/lib/metrics', async (importOriginal) => ({ ...(await importOriginal<t
 
 const source = (over: Record<string, unknown> = {}) => ({
   id: 's1', provider: 'ebridge:hub:northwind', name: 'Northwind Bank', status: 'active', createdAt: '2026-12-01 00:00:00',
-  lastSyncedAt: '', lastRunStatus: '', credentialCiphertext: '', cards: [], connectionId: 's1.0', background: true, ...over,
+  lastSyncedAt: '', lastRunStatus: '', credentialCiphertext: '', cards: [], connectionId: 's1.0', connected: true, via: '', background: true, ...over,
 })
 const item = (over: Record<string, unknown> = {}) => ({
-  provider: 'ebridge:hub:lakeside', name: 'Lakeside Bank', via: '', logo: '', needsNewerVersion: false, connectedSourceId: '', signupUrl: '', ...over,
+  provider: 'ebridge:hub:lakeside', name: 'Lakeside Bank', via: '', logo: '', needsNewerVersion: false, signupUrl: '', ...over,
 })
 const union = item({ provider: 'ebridge:hub:gather', name: 'Lakeside Credit Union', via: 'Gather', signupUrl: 'https://gather.example/signup' })
 
 const MORE = 'There are more banks. Type the name of yours to find it.'
 
+let key: unknown
 let searches: { query: string; remote: boolean }[]
 
 function renderPage({ local = [] as unknown[], remote = [] as unknown[], services = [] as unknown[], links = [] as unknown[], moreBanks = [] as unknown[], ...data }: Record<string, unknown[]> = {}, restoring = false) {
@@ -38,7 +40,7 @@ function renderPage({ local = [] as unknown[], remote = [] as unknown[], service
       searches.push({ query, remote: isRemote })
       return HttpResponse.json({ success: true, message: '', data: { items: query === '' ? services : isRemote ? remote : local, links, moreBanks: moreBanks.length > 0 } })
     }),
-    ...coreHandlers(data),
+    ...coreHandlers({ importCredentialKey: key, ...data }),
   )
   const router = createMemoryRouter(
     [{ path: '/settings/institutions', element: <InstitutionsPage /> }, { path: '*', element: <p>elsewhere</p> }],
@@ -54,7 +56,8 @@ function renderPage({ local = [] as unknown[], remote = [] as unknown[], service
 }
 const field = () => screen.findByRole('textbox', { name: 'Type the name of your bank or institution' })
 
-beforeEach(() => {
+beforeEach(async () => {
+  key = await importKey()
   searches = []
   window.econumoConfig = { IMPORT_SIMPLEFIN: true }
   Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true })
@@ -64,7 +67,7 @@ beforeEach(() => {
 })
 
 it('without a search it offers what can be connected, whichever kind of bridge it is', async () => {
-  renderPage({ services: [item(), item({ provider: 'ebridge:hub:northwind', name: 'Northwind Bank', connectedSourceId: 's1' })], importSources: [source()], importBridges: [{ provider: 'bridge:monobank', name: 'Monobank' }] })
+  renderPage({ services: [item(), item({ provider: 'ebridge:hub:northwind', name: 'Northwind Bank' })], importSources: [source()], importBridges: [{ provider: 'bridge:monobank', name: 'Monobank' }] })
   await userEvent.click(await screen.findByRole('button', { name: 'Show' }))
   const connect = await screen.findByRole('region', { name: 'Available connectors' })
   expect(await within(connect).findByRole('button', { name: 'Lakeside Bank' })).toBeInTheDocument()
@@ -93,7 +96,8 @@ it('says so when there is nothing left to connect, and a search still finds it',
 
 it('names the banks of an intermediary below the connectors, connected or not', async () => {
   const river = { ...union, name: 'River Bank' }
-  renderPage({ services: [item(), item({ provider: 'ebridge:hub:gather', name: 'Gather', connectedSourceId: 's9' }), { ...river, connectedSourceId: 's9' }, union] })
+  renderPage({ services: [item(), item({ provider: 'ebridge:hub:gather', name: 'Gather' }), river, union], importSources: [source({ id: 's9', provider: 'ebridge:hub:gather', name: 'Gather' })] })
+  await userEvent.click(await screen.findByRole('button', { name: 'Show' }))
   const list = await screen.findByRole('region', { name: 'Available connectors' })
   await waitFor(() => expect(within(list).getAllByRole('listitem').map((r) => r.textContent)).toEqual([
     'LLakeside Bank', 'SSimpleFIN (legacy)', 'RRiver Bankvia Gather', 'LLakeside Credit Unionvia Gather',
@@ -250,15 +254,6 @@ it('an intermediary picked by its own name says what is needed too', async () =>
   expect(runSession).not.toHaveBeenCalled()
 })
 
-it('an intermediary already connected opens its page instead of a second connection', async () => {
-  const { user, router } = renderPage({ local: [item({ ...union, connectedSourceId: 's9' })] })
-  await user.type(await field(), 'union')
-  await user.click(await screen.findByRole('button', { name: /Lakeside Credit Union/ }))
-  expect(await screen.findByText(/You already use Gather/)).toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: 'Open Gather' }))
-  await waitFor(() => expect(router.state.location.pathname).toBe('/settings/institutions/hub/gather'))
-})
-
 it('an intermediary without a signup link connects at once, because the user needs no account there', async () => {
   server.use(http.post('*/api/v1/import/start-bridge-connection', () => HttpResponse.json({ success: true, message: '', data: { sourceId: 's5', connectionId: 's5.0', answerKey: 'key' } })))
   vi.mocked(runSession).mockReturnValue(new Promise(() => {}))
@@ -269,11 +264,45 @@ it('an intermediary without a signup link connects at once, because the user nee
   expect(screen.queryByText(/You need a Gather account/)).toBeNull()
 })
 
-it('an intermediary without a signup link that is connected already opens its page', async () => {
-  const { user, router } = renderPage({ local: [item({ ...union, signupUrl: '', connectedSourceId: 's9' })] })
+it('an intermediary already in use lists its connections, and takes another login', async () => {
+  let body: unknown
+  server.use(http.post('*/api/v1/import/start-bridge-connection', async ({ request }) => {
+    body = await request.json()
+    return HttpResponse.json({ success: true, message: '', data: { sourceId: 's5', connectionId: 's5.0', answerKey: 'key' } })
+  }))
+  vi.mocked(runSession).mockReturnValue(new Promise(() => {}))
+  const connected = [source({ id: 's9', provider: 'ebridge:hub:gather', name: 'River Bank', via: 'Gather' }), source({ id: 's10', provider: 'ebridge:hub:gather', name: 'Gather' })]
+  const { user } = renderPage({ local: [union], importSources: connected })
+  await user.click(await screen.findByRole('button', { name: 'Show' }))
   await user.type(await field(), 'union')
   await user.click(await screen.findByRole('button', { name: /Lakeside Credit Union/ }))
-  await waitFor(() => expect(router.state.location.pathname).toBe('/settings/institutions/hub/gather'))
+  const dialog = within(await screen.findByRole('dialog'))
+  expect(dialog.getByText(/You already use Gather/)).toBeInTheDocument()
+  expect(dialog.getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/settings/institutions/s9', '/settings/institutions/s10'])
+  await user.click(dialog.getByRole('button', { name: 'Connect another login' }))
+  await waitFor(() => expect(runSession).toHaveBeenCalled())
+  expect(body).toEqual({ provider: 'ebridge:hub:gather' })
+})
+
+it('a bank connected already opens its page from the search', async () => {
+  const { user, router } = renderPage({ local: [item()], importSources: [source({ provider: 'ebridge:hub:lakeside', name: 'Lakeside Bank' })] })
+  await user.click(await screen.findByRole('button', { name: 'Show' }))
+  await user.type(await field(), 'lake')
+  await user.click(await screen.findByRole('button', { name: 'Lakeside Bank' }))
+  const dialog = within(await screen.findByRole('dialog'))
+  expect(dialog.getByText('You already have a connection to Lakeside Bank. Open it, or connect another login.')).toBeInTheDocument()
+  await user.click(dialog.getByRole('link'))
+  await waitFor(() => expect(router.state.location.pathname).toBe('/settings/institutions/s1'))
+})
+
+it('where the user needs no account, another bank of the same intermediary connects at once', async () => {
+  server.use(http.post('*/api/v1/import/start-bridge-connection', () => HttpResponse.json({ success: true, message: '', data: { sourceId: 's5', connectionId: 's5.0', answerKey: 'key' } })))
+  vi.mocked(runSession).mockReturnValue(new Promise(() => {}))
+  const { user } = renderPage({ local: [item({ ...union, signupUrl: '' })], importSources: [source({ provider: 'ebridge:hub:gather', name: 'River Bank', via: 'Gather' })] })
+  await user.click(await screen.findByRole('button', { name: 'Show' }))
+  await user.type(await field(), 'union')
+  await user.click(await screen.findByRole('button', { name: /Lakeside Credit Union/ }))
+  await waitFor(() => expect(runSession).toHaveBeenCalled())
 })
 
 it('a service that needs a newer Econumo cannot be chosen', async () => {
@@ -284,11 +313,11 @@ it('a service that needs a newer Econumo cannot be chosen', async () => {
 
 it('connecting ends on the page of the new connection, with no name in analytics', async () => {
   server.use(http.post('*/api/v1/import/start-bridge-connection', () => HttpResponse.json({ success: true, message: '', data: { sourceId: 's5', connectionId: 's5.0', answerKey: 'key' } })))
-  vi.mocked(runSession).mockResolvedValue({ kind: 'accounts', answer: { kind: 'accounts', ask: null, error: '', retryAfter: 0, noAnswer: false, connection: 'c', answerKey: 'key', accounts: [], run: null, pendingCount: 0 } })
+  vi.mocked(runSession).mockResolvedValue({ kind: 'accounts', answer: { kind: 'accounts', ask: null, error: '', retryAfter: 0, noAnswer: false, revision: 1, connection: 'c', answerKey: 'key', accounts: [], run: null, pendingCount: 0 } })
   const { user, router } = renderPage({ services: [item()] })
   await user.click(await screen.findByRole('button', { name: 'Lakeside Bank' }))
-  await waitFor(() => expect(router.state.location.pathname).toBe('/settings/institutions/hub/lakeside'))
-  expect(vi.mocked(runSession).mock.calls[0][0]).toEqual({ sourceId: 's5', connectionId: 's5.0', answerKey: 'key', provider: 'ebridge:hub:lakeside', interactive: true, period: undefined })
+  await waitFor(() => expect(router.state.location.pathname).toBe('/settings/institutions/s5'))
+  expect(vi.mocked(runSession).mock.calls[0][0]).toEqual({ sourceId: 's5', connectionId: 's5.0', answerKey: 'key', provider: 'ebridge:hub:lakeside', key, interactive: true, period: undefined, skipIfBusy: false })
   expect(vi.mocked(trackEvent).mock.calls).toContainEqual([METRICS.BRIDGE_CONNECT])
 })
 
@@ -296,7 +325,7 @@ it('accounts that arrive after Cancel show up in the list without a jump to thei
   server.use(http.post('*/api/v1/import/start-bridge-connection', () => HttpResponse.json({ success: true, message: '', data: { sourceId: 's5', connectionId: 's5.0', answerKey: '' } })))
   let arrive!: () => void
   vi.mocked(runSession).mockReturnValue(new Promise((resolve) => {
-    arrive = () => resolve({ kind: 'accounts', answer: { kind: 'accounts', ask: null, error: '', retryAfter: 0, noAnswer: false, connection: 'c', answerKey: '', accounts: [], run: null, pendingCount: 0 } })
+    arrive = () => resolve({ kind: 'accounts', answer: { kind: 'accounts', ask: null, error: '', retryAfter: 0, noAnswer: false, revision: 1, connection: 'c', answerKey: '', accounts: [], run: null, pendingCount: 0 } })
   }))
   const { user, router } = renderPage({ services: [item()] })
   await user.click(await screen.findByRole('button', { name: 'Lakeside Bank' }))

@@ -1064,7 +1064,8 @@
         "own_text": "Potrzebujesz konta {name} z dodanymi Twoimi instytucjami.",
         "signup": "Załóż konto {name}",
         "connected_text": "Korzystasz już z {name}. Dodaj {bank} na stronie tej usługi, a konta pojawią się tutaj przy następnej synchronizacji.",
-        "open": "Otwórz {name}"
+        "again_text": "Masz już połączenie z {name}. Otwórz je albo połącz inny login.",
+        "another": "Połącz inny login"
       },
       "update_needed": "Wymaga nowszej wersji Econumo",
       "nothing_found": "Nie znaleziono niczego o tej nazwie.",
@@ -1074,7 +1075,7 @@
       "check_site": "Sprawdź, czy {name} ją obsługuje",
       "sync_problem": "Podczas ostatniej synchronizacji wystąpił problem",
       "question": {
-        "note": "Econumo przekazuje te dane, aby nawiązać połączenie, i nigdy ich nie zapisuje.",
+        "note": "Econumo przekazuje te dane i nigdy ich nie zapisuje. Przechowuje tylko połączenie, zablokowane Twoim hasłem do połączeń.",
         "wrong_answer": "Dane nie zostały przyjęte. Sprawdź je i spróbuj ponownie.",
         "code_expired": "Ten kod wygasł. Wpisz nowy.",
         "continue": "Dalej",
@@ -1095,8 +1096,17 @@
         "unsupported": "Tego konta nie można używać z Econumo."
       },
       "connected_toast": "Połączono z {name}. Wybierz, dokąd mają trafiać konta.",
-      "device_text": "Logowanie do {name} jest przechowywane tylko na urządzeniu, na którym go dokonano. Zaloguj się tutaj, aby synchronizować także z tego urządzenia.",
-      "device_button": "Zaloguj się na tym urządzeniu",
+      "signed_out": "Wylogowano z {name}. Zaloguj się, aby znów synchronizować.",
+      "passphrase": {
+        "choose_text": "Wybierz hasło do swoich połączeń z bankami. Econumo przechowuje je zablokowane tym hasłem, a Ty wpisujesz je raz na każdym urządzeniu.",
+        "enter_text": "Wprowadź hasło, aby korzystać z połączeń z bankami na tym urządzeniu.",
+        "changed_text": "Twoje hasło zostało ustawione lub zmienione na innym urządzeniu. Wpisz tamto hasło.",
+        "forgotten_text": "Spowoduje to ustawienie nowego hasła i zakończenie wszystkich połączeń z bankami. Potem trzeba będzie połączyć każde z nich ponownie. Twoje konta, transakcje i historia importu pozostaną.",
+        "forgotten": "Nie pamiętam hasła",
+        "remembered": "Wpisz jednak hasło",
+        "submit_new": "Ustaw nowe hasło",
+        "enter": "Wprowadź hasło"
+      },
       "sign_out": {
         "button": "Wyloguj wszystkie urządzenia",
         "title": "Wylogować się z {name} na wszystkich urządzeniach?",
@@ -1246,13 +1256,13 @@
         "passphrase_new": "Hasło",
         "passphrase_existing": "Twoje hasło",
         "passphrase_confirm": "Powtórz hasło",
-        "passphrase_help": "Co najmniej 8 znaków. Nie można go odzyskać: nikt, łącznie z nami, nie może go przywrócić.",
+        "passphrase_help": "Co najmniej 12 znaków. Nie można go odzyskać: nikt, łącznie z nami, nie może go przywrócić.",
         "submit": "Połącz",
         "submit_reconnect": "Połącz ponownie",
         "submit_reset": "Ustaw nowe hasło i połącz",
         "errors": {
           "token_required": "Najpierw wklej token konfiguracyjny.",
-          "passphrase_short": "Hasło musi mieć co najmniej 8 znaków.",
+          "passphrase_short": "Hasło musi mieć co najmniej 12 znaków.",
           "passphrase_mismatch": "Hasła nie są takie same."
         }
       },
@@ -1560,8 +1570,12 @@
         "action": "Otwórz: {page}"
       },
       "form": {
-        "password": { "label": "Hasło" },
-        "submit": { "label": "Wyślij kod potwierdzający" }
+        "password": {
+          "label": "Hasło"
+        },
+        "submit": {
+          "label": "Wyślij kod potwierdzający"
+        }
       },
       "code": {
         "header": "Wpisz kod",

@@ -1064,7 +1064,8 @@
         "own_text": "You need a {name} account with your institutions added to it.",
         "signup": "Get a {name} account",
         "connected_text": "You already use {name}. Add {bank} on its website, and its accounts appear here with the next sync.",
-        "open": "Open {name}"
+        "again_text": "You already have a connection to {name}. Open it, or connect another login.",
+        "another": "Connect another login"
       },
       "update_needed": "Needs a newer version of Econumo",
       "nothing_found": "Nothing found for this name.",
@@ -1074,7 +1075,7 @@
       "check_site": "See if {name} supports it",
       "sync_problem": "The last sync had a problem",
       "question": {
-        "note": "Econumo passes this on to connect you and never saves it.",
+        "note": "Econumo passes this on and never saves it. It keeps only the connection, locked with your passphrase.",
         "wrong_answer": "This was not accepted. Check it and try again.",
         "code_expired": "This code has expired. Enter the new one.",
         "continue": "Continue",
@@ -1095,8 +1096,17 @@
         "unsupported": "This account cannot be used with Econumo."
       },
       "connected_toast": "{name} is connected. Choose where its accounts go.",
-      "device_text": "The sign-in to {name} is kept only on the device where it was made. Sign in here to sync from this device too.",
-      "device_button": "Sign in on this device",
+      "signed_out": "You are signed out of {name}. Sign in to sync again.",
+      "passphrase": {
+        "choose_text": "Choose a passphrase for your bank connections. Econumo keeps them locked with it, and you enter it once on each device.",
+        "enter_text": "Enter your passphrase to use your bank connections on this device.",
+        "changed_text": "Your passphrase was set or changed on another device. Enter that one.",
+        "forgotten_text": "This sets a new passphrase and ends all your bank connections. You then connect each one again. Your accounts, transactions and import history stay.",
+        "forgotten": "I forgot my passphrase",
+        "remembered": "Enter my passphrase instead",
+        "submit_new": "Set new passphrase",
+        "enter": "Enter your passphrase"
+      },
       "sign_out": {
         "button": "Sign out all devices",
         "title": "Sign out of {name} on all devices?",
@@ -1246,13 +1256,13 @@
         "passphrase_new": "Passphrase",
         "passphrase_existing": "Your passphrase",
         "passphrase_confirm": "Repeat passphrase",
-        "passphrase_help": "At least 8 characters. Not recoverable: nobody, including us, can restore it.",
+        "passphrase_help": "At least 12 characters. Not recoverable: nobody, including us, can restore it.",
         "submit": "Connect",
         "submit_reconnect": "Reconnect",
         "submit_reset": "Set new passphrase and connect",
         "errors": {
           "token_required": "Paste the setup token first.",
-          "passphrase_short": "The passphrase must be at least 8 characters.",
+          "passphrase_short": "The passphrase must be at least 12 characters.",
           "passphrase_mismatch": "The passphrases do not match."
         }
       },
@@ -1560,8 +1570,12 @@
         "action": "Open {page}"
       },
       "form": {
-        "password": { "label": "Password" },
-        "submit": { "label": "Send confirmation code" }
+        "password": {
+          "label": "Password"
+        },
+        "submit": {
+          "label": "Send confirmation code"
+        }
       },
       "code": {
         "header": "Enter the code",

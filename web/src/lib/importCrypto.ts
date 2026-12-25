@@ -12,6 +12,11 @@
 //   kdf:            {"alg":"PBKDF2-SHA256","salt":<b64 16B>,"iterations":600000}
 //   wrappedDataKey: v1:<b64 iv 12B>:<b64 AES-GCM(raw 32B data key)>
 //   credential:     v1:<b64 iv 12B>:<b64 AES-GCM(utf8 plaintext)>
+//   privateKey:     v1:<b64 iv 12B>:<b64 AES-GCM(raw 32B X25519 private key)>
+//   connection:     v1.<b64url HPKE(X25519, HKDF-SHA256, AES-256-GCM): enc, ciphertext>
+//
+// The key pair is for the connections of docs/econumo-bridges.md: the server
+// locks one with the public half, and only a device with the data key opens it.
 
 import { STORE_IMPORT_KEYS, dbRequest, dbTransaction } from '@/lib/db'
 
@@ -20,7 +25,15 @@ export interface WrappedKey {
   kdf: string
 }
 
+export interface KeyPair {
+  /** base64url */
+  publicKey: string
+  privateKeyCiphertext: string
+}
+
 export const KDF_ITERATIONS = 600_000
+// for a new passphrase; one chosen earlier may be shorter
+export const MIN_PASSPHRASE_LENGTH = 12
 // Floors for the kdf the SERVER hands back: it is untrusted input here, and a
 // tampered row must fail loudly instead of deriving a weak key.
 const MIN_KDF_ITERATIONS = 100_000
@@ -219,16 +232,57 @@ function freshParams(): KdfParams {
   return { alg: KDF_ALG, salt: b64(crypto.getRandomValues(new Uint8Array(16))), iterations: KDF_ITERATIONS }
 }
 
+async function hpke() {
+  const { Aes256Gcm, CipherSuite, DhkemX25519HkdfSha256, HkdfSha256 } = await import('@hpke/core')
+  return new CipherSuite({ kem: new DhkemX25519HkdfSha256(), kdf: new HkdfSha256(), aead: new Aes256Gcm() })
+}
+
+const b64url = (bytes: ArrayBuffer): string => b64(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+const unb64url = (s: string): Uint8Array => unb64(s.replace(/-/g, '+').replace(/_/g, '/'))
+
+async function newKeyPair(dataKey: CryptoKey): Promise<KeyPair> {
+  const { kem } = await hpke()
+  const pair = await kem.generateKeyPair()
+  const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES))
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv as BufferSource }, dataKey, await kem.serializePrivateKey(pair.privateKey))
+  return { publicKey: b64url(await kem.serializePublicKey(pair.publicKey)), privateKeyCiphertext: encode(iv, ct) }
+}
+
+/** A pair for a key made before there were pairs. */
+export async function createKeyPair(wrappedDataKey: string): Promise<KeyPair> {
+  return newKeyPair(await requireKey(wrappedDataKey))
+}
+
+/** Opens a stored bank connection; only this one's id fits its ciphertext. */
+export async function openConnection(ciphertext: string, connectionId: string, key: { wrappedDataKey: string; privateKeyCiphertext: string }): Promise<string> {
+  const dataKey = await requireKey(key.wrappedDataKey)
+  const { iv, ct } = decode(key.privateKeyCiphertext, 'private key')
+  const raw = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: iv as BufferSource }, dataKey, ct as BufferSource)
+  if (!ciphertext.startsWith(`${VERSION_TAG}.`)) {
+    throw new Error('Malformed connection')
+  }
+  const sealed = unb64url(ciphertext.slice(VERSION_TAG.length + 1))
+  const suite = await hpke()
+  const { encSize } = suite.kem
+  const plain = await suite.open(
+    { recipientKey: await suite.kem.importKey('raw', raw, false), enc: sealed.slice(0, encSize).buffer as ArrayBuffer, info: new TextEncoder().encode(`econumo bridge connection\n${connectionId}`) },
+    sealed.slice(encSize).buffer as ArrayBuffer,
+  )
+  return new TextDecoder().decode(plain)
+}
+
 // The device keeps its current key until commit, so a key the server never acknowledged is
 // never the one this device encrypts with.
-export async function prepareKey(passphrase: string): Promise<{ wrapped: WrappedKey; commit: () => Promise<void> }> {
+export async function prepareKey(passphrase: string): Promise<{ wrapped: WrappedKey & Partial<KeyPair>; commit: () => Promise<void> }> {
   const raw = crypto.getRandomValues(new Uint8Array(32)).buffer
-  const wrapped = await wrap(raw, passphrase, freshParams())
   const key = await importDataKey(raw)
+  // a browser without X25519 can still lock a SimpleFIN access URL
+  const pair = await newKeyPair(key).catch(() => undefined)
+  const wrapped = { ...(await wrap(raw, passphrase, freshParams())), ...pair }
   return { wrapped, commit: () => storeKey(key, wrapped.wrappedDataKey) }
 }
 
-export async function createKey(passphrase: string): Promise<WrappedKey> {
+export async function createKey(passphrase: string): Promise<WrappedKey & Partial<KeyPair>> {
   const prepared = await prepareKey(passphrase)
   await prepared.commit()
   return prepared.wrapped
@@ -249,9 +303,10 @@ export async function changePassphrase(oldPassphrase: string, wrapped: WrappedKe
   return rewrapped
 }
 
-async function requireKey(): Promise<CryptoKey> {
+/** `tag`: the wrapped form the key must be of */
+async function requireKey(tag?: string): Promise<CryptoKey> {
   const stored = await loadStoredKey()
-  if (!stored) {
+  if (!stored || (tag !== undefined && stored.tag !== tag)) {
     throw new KeyLockedError()
   }
   return stored.key

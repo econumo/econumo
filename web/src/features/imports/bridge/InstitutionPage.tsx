@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight } from 'lucide-react'
@@ -21,29 +21,31 @@ import { ErrorRow } from '../BridgeListStatus'
 import { ImportCards } from '../ImportCards'
 import { ImportRunPage } from '../ImportRunPage'
 import { ImportRunSummary } from '../ImportRunSummary'
-import { bankDescriptor, institutionCrumbs, type SourceDescriptor } from '../providers'
+import { bankDescriptor, institutionCrumbs, isEBridgeProvider, type SourceDescriptor } from '../providers'
 import { PullSourceHistoryPage } from '../PullSourceHistoryPage'
 import { useDeleteImportSource, useImportRuns, useImportSources } from '../queries'
 import { afterFailedPullSync, afterPullSync, notePullSync } from '../sidebarSync'
 import { mergeCards } from '../sourceCards'
 import { PendingSwitch, SourceSyncCard, useSyncDate } from '../SourceSyncCard'
 import { pageSyncToast } from '../syncMessage'
+import { useImportKey } from '../useImportKey'
 import { BridgeDialog } from './BridgeDialog'
-import { connectionStore } from './connectionStore'
+import { PassphraseStep } from './PassphraseStep'
+import { sessionMarks } from './sessionMarks'
 import { useBridgeSession } from './useBridgeSession'
 
 type Screen = 'page' | 'history' | 'run'
 
 export function InstitutionRoute({ screen }: { screen: Screen }) {
   const { t } = useTranslation()
-  const { bridge = '', service = '' } = useParams()
-  const provider = `ebridge:${bridge}:${service}` as EBridgeProvider
+  const { source: sourceId = '' } = useParams()
   const sources = useImportSources()
   const offline = useUnavailableOffline(sources)
-  const source = sources.data?.find((s) => s.provider === provider)
+  const source = sources.data?.find((s) => s.id === sourceId)
 
-  if (source) {
-    const descriptor = bankDescriptor(provider, source.name)
+  if (source && isEBridgeProvider(source.provider)) {
+    const { provider } = source
+    const descriptor = bankDescriptor({ ...source, provider })
     switch (screen) {
       case 'page':
         return <InstitutionPage key={source.id} source={source} provider={provider} descriptor={descriptor} />
@@ -70,26 +72,6 @@ export function InstitutionRoute({ screen }: { screen: Screen }) {
   )
 }
 
-// Whether this device holds the current sign-in; null while it is read.
-function useSignedInHere(source: ImportSourceDto) {
-  const [here, setHere] = useState<boolean | null>(null)
-  const [reads, setReads] = useState(0)
-  const { id, connectionId, lastRunAt } = source
-  useEffect(() => {
-    let mounted = true
-    connectionStore.get(id).catch(() => null).then((copy) => {
-      if (mounted) {
-        setHere(copy !== null && copy.connection !== null && copy.connectionId === connectionId)
-      }
-    })
-    return () => {
-      mounted = false
-    }
-    // a sync in the background may have dropped the sign-in, and always leaves a run
-  }, [id, connectionId, lastRunAt, reads])
-  return { here, readAgain: () => setReads((n) => n + 1) }
-}
-
 function InstitutionPage({ source, provider, descriptor }: { source: ImportSourceDto; provider: EBridgeProvider; descriptor: SourceDescriptor }) {
   const { t } = useTranslation()
   const { name } = descriptor
@@ -97,7 +79,8 @@ function InstitutionPage({ source, provider, descriptor }: { source: ImportSourc
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const connectionId = source.connectionId ?? ''
-  const { here, readAgain } = useSignedInHere(source)
+  const { state: key, retry: retryKey } = useImportKey()
+  const secure = window.isSecureContext
   const date = useSyncDate(source)
   const session = useBridgeSession()
   const { data: runs = [] } = useImportRuns(source.id)
@@ -111,24 +94,22 @@ function InstitutionPage({ source, provider, descriptor }: { source: ImportSourc
   const signOut = useMutation({
     meta: { handlesOwnErrors: true },
     mutationFn: () => signOutBridge(source.id),
-    onSuccess: async (item) => {
-      await connectionStore.remove(source.id).catch(() => undefined)
+    onSuccess: (item) => {
+      sessionMarks.remove(source.id)
       queryClient.setQueryData<ImportSourceDto[]>(queryKeys.importSources, (prev) => prev?.map((s) => (s.id === item.id ? item : s)))
       trackEvent(METRICS.BRIDGE_SIGN_OUT)
-      readAgain()
     },
     onError: (err) => toast.error(apiErrorMessage(err)),
   })
   const busy = session.running || signOut.isPending || disconnect.isPending
 
-  const onAccounts = (answer: CallBridgeResultDto) => {
-    readAgain()
+  const onAccounts = (answer: CallBridgeResultDto, _sourceId: string, current: string) => {
     if (!answer.run) {
-      queryClient.setQueryData(queryKeys.importExternalAccounts(source.id, connectionId), answer.accounts)
+      queryClient.setQueryData(queryKeys.importExternalAccounts(source.id, current), answer.accounts)
       void queryClient.invalidateQueries({ queryKey: queryKeys.importSources })
       return
     }
-    afterPullSync(queryClient, source.id, connectionId, { run: answer.run, accounts: answer.accounts, pendingCount: answer.pendingCount }, 'settings')
+    afterPullSync(queryClient, source.id, current, { run: answer.run, accounts: answer.accounts, pendingCount: answer.pendingCount }, 'settings')
     date.synced(answer.run)
     const msg = pageSyncToast(t, answer.run, answer.pendingCount)
     if (msg) {
@@ -141,7 +122,6 @@ function InstitutionPage({ source, provider, descriptor }: { source: ImportSourc
       source: { sourceId: source.id, connectionId },
       onAccounts,
       onFailed: () => {
-        readAgain()
         if (period) {
           notePullSync(source.id)
         }
@@ -152,19 +132,25 @@ function InstitutionPage({ source, provider, descriptor }: { source: ImportSourc
   return (
     <SettingsShell title={name} backTo={RouterPage.SETTINGS_INSTITUTIONS} crumbs={institutionCrumbs(t)}>
       <div className="mx-auto flex w-full max-w-xl flex-col gap-2">
-        {window.isSecureContext ? null : <p role="alert" className="rounded-lg bg-econumo-card px-4 py-3.5 text-sm text-muted-foreground">{t('imports.institutions.insecure')}</p>}
-        {here === false ? (
+        {source.via ? <p className="px-1 text-sm text-muted-foreground">{t('imports.institutions.via', { name: source.via })}</p> : null}
+        {secure ? null : <p role="alert" className="rounded-lg bg-econumo-card px-4 py-3.5 text-sm text-muted-foreground">{t('imports.institutions.insecure')}</p>}
+        {!source.connected ? (
           <div className="flex flex-col gap-3 rounded-lg bg-econumo-card px-4 py-4 text-sm">
-            <p>{t('imports.institutions.device_text', { name })}</p>
-            <Button type="button" className="h-11" disabled={!online || busy || !window.isSecureContext} onClick={() => start()}>{t('imports.institutions.device_button')}</Button>
+            <p>{t('imports.institutions.signed_out', { name })}</p>
+            <Button type="button" className="h-11" disabled={!online || busy || !secure} onClick={() => start()}>{t('imports.institutions.sign_in')}</Button>
           </div>
-        ) : null}
-        {here ? (
+        ) : key.status === 'error' ? (
+          <ErrorRow message={t('common.app.error')} retry={retryKey} />
+        ) : key.status === 'locked' && secure ? (
+          <div className="rounded-lg bg-econumo-card px-4 py-4">
+            <PassphraseStep key={key.wrapped.revision} wrapped={key.wrapped} stale={key.stale} onCard onDone={() => {}} />
+          </div>
+        ) : key.status === 'loading' ? null : (
           <SourceSyncCard
-            name={name} source={source} date={date} syncing={session.running} disabled={!online || busy || !window.isSecureContext}
+            name={name} source={source} date={date} syncing={session.running} disabled={!online || busy || !secure}
             onSync={() => start({ startDate: date.startDate, endDate: formatDate(new Date()) })}
           />
-        ) : null}
+        )}
         {lastRun ? <ImportRunSummary run={lastRun} sourceName={name} accountName={accountName} to={descriptor.run(lastRun.id)} /> : null}
         {lastRun ? (
           <Link to={descriptor.history} className="flex items-center justify-between gap-2 rounded-lg bg-econumo-card px-4 py-3 text-sm hover:bg-econumo-hover">
@@ -202,7 +188,7 @@ function InstitutionPage({ source, provider, descriptor }: { source: ImportSourc
           setConfirming(null)
           disconnect.mutate(source.id, {
             onSuccess: () => {
-              void connectionStore.remove(source.id).catch(() => undefined)
+              sessionMarks.remove(source.id)
               void navigate(RouterPage.SETTINGS_INSTITUTIONS, { replace: true })
             },
             onError: (err) => toast.error(apiErrorMessage(err)),

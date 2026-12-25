@@ -5,7 +5,6 @@ import type { OAuthProviderId, ProviderDto } from '@/api/dto/oauth'
 import { backendHost, isPasswordLoginAllowed } from '@/lib/config'
 import { endAppsSession } from '@/features/apps/session'
 import { endAuditSession } from '@/features/audit/session'
-import { forgetOtherUsersBankConnections } from '@/features/imports/bridge/forget'
 import { clearPersistedQueryCache } from '@/lib/queryPersist'
 import { setToken } from '@/lib/storage'
 import { METRICS, trackEvent } from '@/lib/metrics'
@@ -293,7 +292,6 @@ export function useExchangeHandoff() {
       endAppsSession(queryClient)
       endAuditSession(queryClient)
       await clearPersistedQueryCache()
-      await forgetOtherUsersBankConnections(data.user.id)
       queryClient.clear()
       setToken(data.token, data.user.id)
       // After the token is stored, for the same reason as the password login

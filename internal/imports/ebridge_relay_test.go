@@ -700,3 +700,14 @@ func TestCallBridge_TwoLoginsAtOneBankAreApart(t *testing.T) {
 		t.Fatalf("%d runs at the first login", len(runs))
 	}
 }
+
+func TestCallBridge_ABankThatNeedsNothingSavedIsConnected(t *testing.T) {
+	h, f := ebridgeHarness(t, "")
+	a := bankAnswer(time.Time{}, "H1")
+	a.Connection = ""
+	f.answers(a)
+	relay(t, h)
+	if c, _ := stored(t, h); c != "" || !ebSourceItem(t, h).Connected {
+		t.Fatalf("stored %q, item = %+v", c, ebSourceItem(t, h))
+	}
+}

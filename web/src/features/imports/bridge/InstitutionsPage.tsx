@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import type { ImportSourceDto } from '@/api/dto/imports'
@@ -14,34 +13,16 @@ import { ErrorRow } from '../BridgeListStatus'
 import { isBankProvider, isEBridgeProvider, sourceDescriptor, sourceDisplayName } from '../providers'
 import { useImportSources } from '../queries'
 import { useBridges } from '../useBridges'
+import { useImportKey } from '../useImportKey'
 import { AvailableConnectors } from './AvailableConnectors'
-import { connectionStore } from './connectionStore'
 import { connectorRowClass, ConnectorRowBody } from './ConnectorRow'
 import { useBridgeServices } from './useBankSearch'
-
-/** The connection ids signed in on this device by source, null until read. */
-function useSignedIn(sources: ImportSourceDto[] | undefined): Map<string, string> | null {
-  const [signedIn, setSignedIn] = useState<Map<string, string> | null>(null)
-  useEffect(() => {
-    let mounted = true
-    connectionStore.signedIn().catch(() => new Map<string, string>()).then((found) => {
-      if (mounted) {
-        setSignedIn(found)
-      }
-    })
-    return () => {
-      mounted = false
-    }
-    // a sync in the background may have dropped a sign-in, and always changes the list
-  }, [sources])
-  return signedIn
-}
 
 export function InstitutionsPage() {
   const { t } = useTranslation()
   const sourcesQuery = useImportSources()
   const sources = (sourcesQuery.data ?? []).filter((s) => isBankProvider(s.provider))
-  const signedIn = useSignedIn(sourcesQuery.data)
+  const { state: key } = useImportKey()
   const { bridges, query: bridgeQuery } = useBridges()
   const bridgesFailed = useBridgeListFailed(bridgeQuery)
   const services = useBridgeServices()
@@ -58,8 +39,11 @@ export function InstitutionsPage() {
 
   // the first thing there is to do; the times only when there is nothing
   const status = (source: ImportSourceDto): { sub: string; tone?: string } => {
-    if (isEBridgeProvider(source.provider) && signedIn && signedIn.get(source.id) !== source.connectionId) {
-      return { sub: t('imports.institutions.device_button'), tone: 'text-econumo-link' }
+    if (isEBridgeProvider(source.provider) && !source.connected) {
+      return { sub: t('imports.institutions.sign_in'), tone: 'text-econumo-link' }
+    }
+    if (isEBridgeProvider(source.provider) && key.status === 'locked') {
+      return { sub: t('imports.institutions.passphrase.enter'), tone: 'text-econumo-link' }
     }
     if (isSyncProblem(source)) {
       return { sub: t('imports.institutions.sync_problem'), tone: 'text-destructive' }
@@ -83,7 +67,7 @@ export function InstitutionsPage() {
               {connected.map(({ source, page, name }) => (
                 <li key={source.id}>
                   <Link to={page} className={connectorRowClass}>
-                    <ConnectorRowBody name={name} logo={logos.get(source.provider)} {...status(source)} />
+                    <ConnectorRowBody name={name} logo={logos.get(source.provider)} via={source.via} {...status(source)} />
                   </Link>
                 </li>
               ))}

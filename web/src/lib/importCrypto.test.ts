@@ -1,9 +1,12 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { Aes256Gcm, CipherSuite, DhkemX25519HkdfSha256, HkdfSha256 } from '@hpke/core'
 import { IDBFactory } from 'fake-indexeddb'
 import { resetDbForTests } from './db'
 import { delayOpen } from '@/test/idbDelay'
 import {
   KDF_ITERATIONS, KeyLockedError, WrongPassphraseError,
-  changePassphrase, createKey, decryptCredential, encryptCredential, forgetKey, loadStoredKey, prepareKey, unlockKey,
+  changePassphrase, createKey, createKeyPair, decryptCredential, encryptCredential, forgetKey, loadStoredKey, openConnection, prepareKey, unlockKey,
 } from './importCrypto'
 
 beforeEach(() => {
@@ -153,5 +156,49 @@ describe('forgetKey for a sign-out', () => {
     await createKey('pw')
     await forgetKey(() => true)
     expect(await loadStoredKey()).toBeNull()
+  })
+})
+
+describe('the key pair for bank connections', () => {
+  const suite = new CipherSuite({ kem: new DhkemX25519HkdfSha256(), kdf: new HkdfSha256(), aead: new Aes256Gcm() })
+  const bytes = (text: string) => new Uint8Array(Buffer.from(text, 'base64url'))
+
+  // what the server does with the public half
+  async function lock(publicKey: string, connectionId: string, connection: string) {
+    const recipientPublicKey = await suite.kem.importKey('raw', bytes(publicKey).buffer, true)
+    const { enc, ct } = await suite.seal({ recipientPublicKey, info: new TextEncoder().encode(`econumo bridge connection\n${connectionId}`) }, new TextEncoder().encode(connection))
+    return `v1.${Buffer.concat([Buffer.from(enc), Buffer.from(ct)]).toString('base64url')}`
+  }
+
+  it('a new key has one, and every device with the passphrase opens what it locks', async () => {
+    const key = await createKey('correct horse')
+    expect(bytes(key.publicKey ?? '')).toHaveLength(32)
+    expect(key.privateKeyCiphertext).toMatch(/^v1:[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+$/)
+    const own = { wrappedDataKey: key.wrappedDataKey, privateKeyCiphertext: key.privateKeyCiphertext ?? '' }
+    const locked = await lock(key.publicKey ?? '', 's1.0', 'c1 – Сіті')
+    expect(await openConnection(locked, 's1.0', own)).toBe('c1 – Сіті')
+    await expect(openConnection(locked, 's1.1', own)).rejects.toThrow()
+    await forgetKey()
+    await expect(openConnection(locked, 's1.0', own)).rejects.toBeInstanceOf(KeyLockedError)
+    await unlockKey('correct horse', key)
+    expect(await openConnection(locked, 's1.0', own)).toBe('c1 – Сіті')
+  })
+
+  it('an older key gets one, but only the key this device holds', async () => {
+    const { wrappedDataKey } = await createKey('pw')
+    await expect(createKeyPair('another')).rejects.toBeInstanceOf(KeyLockedError)
+    const pair = await createKeyPair(wrappedDataKey)
+    const locked = await lock(pair.publicKey, 's1.0', 'c1')
+    expect(await openConnection(locked, 's1.0', { wrappedDataKey, privateKeyCiphertext: pair.privateKeyCiphertext })).toBe('c1')
+  })
+
+  it('opens what the server locked', async () => {
+    const vector = JSON.parse(readFileSync(resolve(process.cwd(), '../internal/imports/testdata/bridge_connection.json'), 'utf8')) as Record<string, string>
+    const { wrappedDataKey } = await createKey('pw')
+    const stored = await loadStoredKey()
+    const iv = crypto.getRandomValues(new Uint8Array(12))
+    const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, stored!.key, bytes(vector.private_key))
+    const privateKeyCiphertext = `v1:${btoa(String.fromCharCode(...iv))}:${btoa(String.fromCharCode(...new Uint8Array(ct)))}`
+    expect(await openConnection(vector.ciphertext, vector.connection_id, { wrappedDataKey, privateKeyCiphertext })).toBe(vector.connection)
   })
 })

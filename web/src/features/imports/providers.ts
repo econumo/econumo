@@ -1,4 +1,5 @@
 import type { TFunction } from 'i18next'
+import type { Id } from '@/api/types'
 import type { BridgeProvider, EBridgeProvider, ImportBridgeDto, ImportProvider, PullProvider } from '@/api/dto/imports'
 import { RouterPage } from '@/app/router-pages'
 import { isSimpleFINImportEnabled } from '@/lib/config'
@@ -20,7 +21,7 @@ export function isBankProvider(p: ImportProvider | undefined): p is PullProvider
   return p !== undefined && p !== 'apple-wallet'
 }
 
-/** a bank connected through docs/econumo-bridges.md; its sign-in lives on this device only */
+/** a bank connected through docs/econumo-bridges.md */
 export function isEBridgeProvider(p: ImportProvider | undefined): p is EBridgeProvider {
   return p !== undefined && p.startsWith(EBRIDGE_PREFIX)
 }
@@ -36,6 +37,8 @@ export function analyticsProvider(p: ImportProvider): 'apple-wallet' | 'simplefi
 
 export interface SourceDescriptor {
   provider: PullProvider | EBridgeProvider
+  /** set where a provider may have several sources */
+  sourceId?: Id
   name: string
   page: string
   history: string
@@ -67,12 +70,18 @@ export function bridgeDescriptor(bridge: ImportBridgeDto): PullProviderDescripto
   }
 }
 
-/** The page of one connected bank. The server names its source as the bridge does now. */
-export function bankDescriptor(provider: EBridgeProvider, name: string): SourceDescriptor {
-  const [, bridge, service] = provider.split(':')
-  const path = (route: string) => route.replace(':bridge', bridge).replace(':service', service)
+interface NamedSource {
+  id: Id
+  provider: ImportProvider
+  name: string
+}
+
+/** The page of one connection: a user may have several at one service. */
+export function bankDescriptor({ id: sourceId, provider, name }: NamedSource & { provider: EBridgeProvider }): SourceDescriptor {
+  const path = (route: string) => route.replace(':source', sourceId)
   return {
     provider,
+    sourceId,
     name,
     page: path(RouterPage.SETTINGS_INSTITUTION),
     history: path(RouterPage.SETTINGS_INSTITUTION_HISTORY),
@@ -80,8 +89,9 @@ export function bankDescriptor(provider: EBridgeProvider, name: string): SourceD
   }
 }
 
-export function sourceDescriptor(source: { provider: ImportProvider; name: string }, bridges: ImportBridgeDto[]): SourceDescriptor | null {
-  return isEBridgeProvider(source.provider) ? bankDescriptor(source.provider, source.name) : descriptorFor(source.provider, bridges)
+export function sourceDescriptor(source: NamedSource, bridges: ImportBridgeDto[]): SourceDescriptor | null {
+  const { provider } = source
+  return isEBridgeProvider(provider) ? bankDescriptor({ ...source, provider }) : descriptorFor(provider, bridges)
 }
 
 export function descriptorFor(provider: ImportProvider, bridges: ImportBridgeDto[]): PullProviderDescriptor | null {

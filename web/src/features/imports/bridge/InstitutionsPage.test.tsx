@@ -7,7 +7,7 @@ import { resetDbForTests } from '@/lib/db'
 import { setToken } from '@/lib/storage'
 import { coreHandlers } from '@/test/fixtures'
 import { server } from '@/test/msw'
-import { connectionStore } from './connectionStore'
+import { importKey } from '@/test/importKey'
 import { InstitutionsPage } from './InstitutionsPage'
 
 vi.mock('@/hooks/useIsCompact', () => ({ useIsCompact: () => false }))
@@ -15,10 +15,10 @@ vi.mock('@/hooks/useIsCompact', () => ({ useIsCompact: () => false }))
 const card = (state: string) => ({ externalAccountId: 'a1', externalName: 'Checking', externalCurrency: 'EUR', state, accountId: state === 'mapped' ? 'acc1' : '', queuedCount: 0, tapCount: 0, lastSeenAt: '' })
 const source = (over: Record<string, unknown> = {}) => ({
   id: 's1', provider: 'ebridge:hub:northwind', name: 'Northwind Bank', status: 'active', createdAt: '2026-12-01 00:00:00',
-  lastSyncedAt: '2026-12-02 10:00:00', lastRunStatus: 'completed', credentialCiphertext: '', cards: [card('mapped')], connectionId: 's1.0', background: true, ...over,
+  lastSyncedAt: '2026-12-02 10:00:00', lastRunStatus: 'completed', credentialCiphertext: '', cards: [card('mapped')], connectionId: 's1.0', connected: true, via: '', background: true, ...over,
 })
 
-function renderPage(data: Record<string, unknown[]> = {}) {
+function renderPage(data: Record<string, unknown> = {}) {
   server.use(
     http.get('*/api/v1/import/search-bank-list', () => HttpResponse.json({ success: true, message: '', data: { items: [], links: [] } })),
     ...coreHandlers(data),
@@ -30,7 +30,6 @@ function renderPage(data: Record<string, unknown[]> = {}) {
     </QueryClientProvider>,
   )
 }
-const signIn = () => connectionStore.begin('s1', { connectionId: 's1.0', loginId: 'l1', connection: 'c1' })
 
 beforeEach(() => {
   window.econumoConfig = { IMPORT_SIMPLEFIN: true }
@@ -46,7 +45,7 @@ it('lists every connected provider and links each to its own page', async () => 
   })
   const connected = within(await screen.findByRole('region', { name: 'Connected' }))
   await waitFor(() => expect(connected.getAllByRole('listitem').map((li) => li.querySelector('a')?.getAttribute('href'))).toEqual([
-    '/settings/institutions/hub/northwind', '/settings/simplefin', '/settings/bridges/monobank',
+    '/settings/institutions/s1', '/settings/simplefin', '/settings/bridges/monobank',
   ]))
   expect(screen.getByText('Monobank')).toBeInTheDocument()
   expect(screen.getByText('SimpleFIN (legacy)')).toBeInTheDocument()
@@ -72,20 +71,25 @@ it('a list that did not load is not taken for an empty one', async () => {
 })
 
 it.each([
-  ['a sign-in kept on another device before anything else', {}, false, 'Sign in on this device'],
+  ['a sign-in before anything else', { connected: false, lastRunStatus: 'failed' }, true, 'Sign in'],
+  ['the passphrase before what it hides', { lastRunStatus: 'failed' }, false, 'Enter your passphrase'],
   ['a sync problem', { lastRunStatus: 'failed', cards: [] }, true, 'The last sync had a problem'],
   ['accounts nobody has chosen a place for', { cards: [card('unmapped')] }, true, 'Choose where its accounts go'],
   ['nothing to do when every account is left out', { cards: [card('ignored')], lastSyncedAt: '' }, true, 'Never synced'],
-])('a row says %s', async (_name, over, here, text) => {
-  if (here) {
-    await signIn()
-  }
-  renderPage({ importSources: [source(over)] })
+])('a row says %s', async (_name, over, unlocked, text) => {
+  renderPage({ importSources: [source(over)], importCredentialKey: await importKey(unlocked) })
   expect(await screen.findByText(text)).toBeInTheDocument()
 })
 
-it('the built-in SimpleFIN has no sign-in per device', async () => {
+it('the built-in SimpleFIN is never signed out', async () => {
   renderPage({ importSources: [source({ provider: 'simplefin', name: 'SimpleFIN' })] })
   expect(await screen.findByText(/^Last synced/)).toBeInTheDocument()
-  expect(screen.queryByText('Sign in on this device')).toBeNull()
+  expect(screen.queryByText('Sign in')).toBeNull()
+})
+
+it('a row names the service behind the bank, and two logins at one service are two rows', async () => {
+  renderPage({ importSources: [source({ via: 'Gather' }), source({ id: 's2', name: 'River Bank', via: 'Gather' })], importCredentialKey: await importKey() })
+  const rows = within(await screen.findByRole('region', { name: 'Connected' })).getAllByRole('link')
+  expect(rows.map((a) => a.getAttribute('href'))).toEqual(['/settings/institutions/s1', '/settings/institutions/s2'])
+  expect(rows[0]).toHaveTextContent('via Gather')
 })

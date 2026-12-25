@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { ExternalLink } from 'lucide-react'
 import { Link, useNavigate } from 'react-router'
 import { toast } from 'sonner'
-import type { BankSearchItemDto, CallBridgeResultDto } from '@/api/dto/imports'
+import type { BankSearchItemDto, CallBridgeResultDto, ImportSourceDto } from '@/api/dto/imports'
 import { queryKeys } from '@/app/queryKeys'
 import { ResponsiveDialog, dialogActionsClass } from '@/components/ResponsiveDialog'
 import { SearchInput } from '@/components/SearchInput'
@@ -47,6 +47,10 @@ export function AvailableConnectors({ hasConnected }: { hasConnected: boolean })
   const restoring = useIsRestoring()
   const secure = window.isSecureContext
 
+  // A connection serves the whole service, or, where the user adds banks at an intermediary, all
+  // of its banks. At an intermediary without a site for the user each bank is a connection.
+  const connectionsOf = (item: BankSearchItemDto) => sources.filter((s) => s.provider === item.provider
+    && (item.via === '' || item.signupUrl !== '' || s.name.toLowerCase() === item.name.toLowerCase()))
   const isConnected = (provider: string) => sources.some((s) => s.provider === provider)
 
   const query = text.trim()
@@ -54,7 +58,7 @@ export function AvailableConnectors({ hasConnected }: { hasConnected: boolean })
   // SimpleFIN and the bridges with a page of their own have no list of banks: they go by name
   const byName = [...bridges.map(bridgeDescriptor), ...(isSimpleFINImportEnabled() ? [simplefinDescriptor] : [])]
     .filter((d) => (query !== '' || !isConnected(d.provider)) && matchRank(d.name, query) !== null)
-  const found = query === '' ? offered.filter((i) => i.via === '' && i.connectedSourceId === '') : search.local
+  const found = query === '' ? offered.filter((i) => i.via === '' && !isConnected(i.provider)) : search.local
   const banks = query === '' ? offered.filter((i) => i.via !== '') : search.remote
   const links = services.data?.links ?? []
   const nothing = query !== '' && !search.searching && !search.failed && byName.length + found.length + banks.length === 0
@@ -74,29 +78,29 @@ export function AvailableConnectors({ hasConnected }: { hasConnected: boolean })
           if (closed) {
             return
           }
-          toast.success(t('imports.institutions.connected_toast', { name }))
-          void navigate(bankDescriptor(item.provider, name).page)
+          const source = queryClient.getQueryData<ImportSourceDto[]>(queryKeys.importSources)?.find((s) => s.id === sourceId)
+          toast.success(t('imports.institutions.connected_toast', { name: source?.name ?? name }))
+          void navigate(bankDescriptor({ id: sourceId, provider: item.provider, name }).page)
         })
       },
     })
   }
   const choose = (item: BankSearchItemDto) => {
-    if (item.signupUrl && (item.via || !item.connectedSourceId)) { // only then the user needs an account there
+    if (item.signupUrl || connectionsOf(item).length > 0) { // with a signup page the user needs an account there
       setVia(item)
-    } else if (item.connectedSourceId) {
-      void navigate(bankDescriptor(item.provider, item.via || item.name).page)
     } else {
       connect(item)
     }
   }
 
   const viaName = via ? via.via || via.name : ''
-  const viaText = via?.connectedSourceId ? 'connected_text' : via?.via ? 'text' : 'own_text'
+  const existing = via ? connectionsOf(via) : []
+  const viaText = existing.length > 0 ? (via?.via && via.signupUrl ? 'connected_text' : 'again_text') : via?.via ? 'text' : 'own_text'
 
   const serviceRow = (item: BankSearchItemDto) => (
     <li key={`${item.provider} ${item.via} ${item.name}`}>
       <button type="button" className={connectorRowClass} disabled={!online || !secure || item.needsNewerVersion || session.running} onClick={() => choose(item)}>
-        <ConnectorRowBody name={item.name} logo={item.logo} sub={item.needsNewerVersion ? t('imports.institutions.update_needed') : item.via ? t('imports.institutions.via', { name: item.via }) : undefined} />
+        <ConnectorRowBody name={item.name} logo={item.logo} via={item.needsNewerVersion ? undefined : item.via} sub={item.needsNewerVersion ? t('imports.institutions.update_needed') : undefined} />
       </button>
     </li>
   )
@@ -179,7 +183,16 @@ export function AvailableConnectors({ hasConnected }: { hasConnected: boolean })
         {via ? (
           <div className="flex flex-col gap-3">
             <p className="text-sm">{t(`imports.institutions.via_dialog.${viaText}`, { bank: via.name, name: viaName })}</p>
-            {!via.connectedSourceId ? (
+            {existing.length > 0 ? (
+              <ul className="flex flex-col gap-2">
+                {existing.map((s) => (
+                  <li key={s.id}>
+                    <Link to={bankDescriptor({ ...s, provider: via.provider }).page} className={connectorRowClass}><ConnectorRowBody name={s.name} via={s.via} /></Link>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {existing.length === 0 && via.signupUrl ? (
               <a href={via.signupUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 self-start text-sm text-econumo-link underline-offset-2 hover:underline">
                 {t('imports.institutions.via_dialog.signup', { name: viaName })}
                 <ExternalLink className="size-3.5" />
@@ -187,11 +200,7 @@ export function AvailableConnectors({ hasConnected }: { hasConnected: boolean })
             ) : null}
             <div className={dialogActionsClass}>
               <Button type="button" variant="secondary" onClick={() => setVia(null)}>{t('common.button.cancel.label')}</Button>
-              {via.connectedSourceId ? (
-                <Button type="button" onClick={() => void navigate(bankDescriptor(via.provider, viaName).page)}>{t('imports.institutions.via_dialog.open', { name: viaName })}</Button>
-              ) : (
-                <Button type="button" disabled={!online} onClick={() => connect(via)}>{t('imports.institutions.question.continue')}</Button>
-              )}
+              <Button type="button" disabled={!online} onClick={() => connect(via)}>{t(existing.length > 0 ? 'imports.institutions.via_dialog.another' : 'imports.institutions.question.continue')}</Button>
             </div>
           </div>
         ) : null}
