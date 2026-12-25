@@ -17,6 +17,8 @@ type Querier interface {
 	AddEnvelopeCategory(ctx context.Context, arg AddEnvelopeCategoryParams) error
 	BumpNotificationChallengeAttempts(ctx context.Context, arg BumpNotificationChallengeAttemptsParams) (int16, error)
 	BumpUserCredentialsGeneration(ctx context.Context, id string) (int64, error)
+	// Of two passes that read the same row only one moves the count.
+	ClaimImportBridgeTicket(ctx context.Context, arg ClaimImportBridgeTicketParams) (int64, error)
 	ClaimNotificationDelivery(ctx context.Context, arg ClaimNotificationDeliveryParams) (int64, error)
 	// Conditional, so of two processes polling in the same cycle exactly one fetches.
 	ClaimOAuthAppCheck(ctx context.Context, arg ClaimOAuthAppCheckParams) (int64, error)
@@ -75,6 +77,9 @@ type Querier interface {
 	CountDailyRemindersForDate(ctx context.Context, arg CountDailyRemindersForDateParams) (int64, error)
 	CountFoldersByUser(ctx context.Context, userID string) (int64, error)
 	CountIdentitiesByUser(ctx context.Context, userID string) (int64, error)
+	// Those still to be sent: the connection is over, or will be because its
+	// bridge was removed.
+	CountImportBridgeTickets(ctx context.Context) ([]CountImportBridgeTicketsRow, error)
 	CountLabelsByOwner(ctx context.Context, userID string) (int64, error)
 	CountNotificationDestinationsOfUser(ctx context.Context, arg CountNotificationDestinationsOfUserParams) (int64, error)
 	CountPayeesByOwner(ctx context.Context, userID string) (int64, error)
@@ -133,6 +138,7 @@ type Querier interface {
 	DeleteIdentityByUserProvider(ctx context.Context, arg DeleteIdentityByUserProviderParams) (int64, error)
 	DeleteImportAccountLink(ctx context.Context, id string) error
 	DeleteImportBridgeConnection(ctx context.Context, sourceID string) error
+	DeleteImportBridgeTicket(ctx context.Context, arg DeleteImportBridgeTicketParams) error
 	DeleteImportCredentialKey(ctx context.Context, userID string) error
 	DeleteImportEvent(ctx context.Context, id string) error
 	DeleteImportLinkAppliedLabels(ctx context.Context, linkID string) error
@@ -240,6 +246,7 @@ type Querier interface {
 	// Soft-deleted accounts count too: they would cascade away with the currency.
 	// No row means nobody else uses the currency.
 	FirstForeignOwnerOfCurrency(ctx context.Context, arg FirstForeignOwnerOfCurrencyParams) (string, error)
+	ForgetRemovedImportBridges(ctx context.Context, removedAt *time.Time) error
 	// Joins users for access_level/access_until so per-request auth can report
 	// the caller's effective access level in the same round trip. This does NOT
 	// reuse the is_active shortcut (see GetAccessTokenByHash's Go caller): a
@@ -378,6 +385,8 @@ type Querier interface {
 	// single writer already serializes it with a returning sign-in's update.
 	GetIdentityRefreshToken(ctx context.Context, arg GetIdentityRefreshTokenParams) (GetIdentityRefreshTokenRow, error)
 	GetImportAccountLinkByID(ctx context.Context, id string) (ImportAccountLink, error)
+	// Also a removed one: its last connections are still to be ended.
+	GetImportBridge(ctx context.Context, id string) (ImportBridge, error)
 	GetImportBridgeConnection(ctx context.Context, sourceID string) (ImportBridgeConnection, error)
 	GetImportCredentialKey(ctx context.Context, userID string) (ImportCredentialKey, error)
 	GetImportEventByID(ctx context.Context, id string) (ImportEvent, error)
@@ -724,6 +733,7 @@ type Querier interface {
 	// is verified.
 	ListConnectableUserIDs(ctx context.Context) ([]string, error)
 	ListConnectedUserIDs(ctx context.Context, userID string) ([]string, error)
+	ListConnectionsOfRemovedImportBridges(ctx context.Context) ([]ListConnectionsOfRemovedImportBridgesRow, error)
 	// Transfers with exactly one side on the user's accounts. Args: user_id (x4).
 	ListCrossOwnerTransfers(ctx context.Context, arg ListCrossOwnerTransfersParams) ([]ListCrossOwnerTransfersRow, error)
 	// Write-side queries for the currency module: the CLI admin commands
@@ -743,6 +753,8 @@ type Querier interface {
 	ListCurrencyCodes(ctx context.Context) ([]ListCurrencyCodesRow, error)
 	ListDebtsByBudget(ctx context.Context, budgetID string) ([]Debt, error)
 	ListDeletedAccounts(ctx context.Context) ([]Account, error)
+	// A ticket whose connection is still stored is in use and never sent.
+	ListDueImportBridgeTickets(ctx context.Context, nextAttemptAt time.Time) ([]ImportBridgeTicket, error)
 	ListDueNotificationDeliveries(ctx context.Context, arg ListDueNotificationDeliveriesParams) ([]NotificationDelivery, error)
 	ListEnvelopeCategoryIDs(ctx context.Context, budgetEnvelopeID string) ([]string, error)
 	ListExpiredAppNotifications(ctx context.Context, expiresAt *time.Time) ([]ListExpiredAppNotificationsRow, error)
@@ -864,6 +876,7 @@ type Querier interface {
 	// (sort_key as the source, recipient_sort_key as a transfer's recipient), then
 	// id. The time of day takes no part.
 	ListTransactionsByAccount(ctx context.Context, accountID string) ([]Transaction, error)
+	ListUnfinishedImportBridgeSources(ctx context.Context, updatedAt time.Time) ([]ListUnfinishedImportBridgeSourcesRow, error)
 	ListUnrevokedOAuthGrants(ctx context.Context, userID string) ([]ListUnrevokedOAuthGrantsRow, error)
 	// Global currencies something converts from or to: an account (deleted ones
 	// too, their history still counts), a budget, a budget element, a debt (paid-off
@@ -930,6 +943,7 @@ type Querier interface {
 	NextImportSourcePendingFetchSeq(ctx context.Context, id string) (int64, error)
 	// Deleted customs release their code, so they must not block a re-create.
 	OwnerCurrencyCodeExists(ctx context.Context, arg OwnerCurrencyCodeExistsParams) (int64, error)
+	PostponeImportBridgeTicket(ctx context.Context, arg PostponeImportBridgeTicketParams) error
 	PurgeAuditEvents(ctx context.Context, arg PurgeAuditEventsParams) (int64, error)
 	PurgeExcessUnusedOAuthClients(ctx context.Context, limit int64) (int64, error)
 	PurgeExpiredOAuthCodes(ctx context.Context, arg PurgeExpiredOAuthCodesParams) (int64, error)
@@ -938,6 +952,7 @@ type Querier interface {
 	PurgeOAuthAppDataDeletions(ctx context.Context, arg PurgeOAuthAppDataDeletionsParams) (int64, error)
 	PurgeUnusedOAuthClients(ctx context.Context, createdAt time.Time) (int64, error)
 	PutImportBridgeConnection(ctx context.Context, arg PutImportBridgeConnectionParams) (int64, error)
+	PutImportBridgeTicket(ctx context.Context, arg PutImportBridgeTicketParams) error
 	PutNotificationCursor(ctx context.Context, arg PutNotificationCursorParams) error
 	// What a deleted user leaves in other people's accounts (SQLite). See
 	// internal/transaction/wipe.go.

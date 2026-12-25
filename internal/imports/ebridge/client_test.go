@@ -468,3 +468,56 @@ func TestCancel(t *testing.T) {
 		t.Fatalf("sent %v", got)
 	}
 }
+
+func TestCall_Ticket(t *testing.T) {
+	b := newBridge(t, "")
+	big := strings.Repeat("x", 16<<10)
+	for name, tc := range map[string]struct {
+		field, want string
+		problem     bool
+	}{
+		"none":        {``, "", false},
+		"null":        {`,"disconnect_ticket":null`, "", false},
+		"a ticket":    {`,"disconnect_ticket":"v1.t"`, "v1.t", false},
+		"at 16 KiB":   {`,"disconnect_ticket":"` + big + `"`, big, false},
+		"over 16 KiB": {`,"disconnect_ticket":"` + big + `x"`, "", true},
+		"a number":    {`,"disconnect_ticket":5`, "", true},
+	} {
+		b.body = `{"ask":{"id":"q","text":"Wait"},"connection":"v1.c"` + tc.field + `}`
+		a, err := ebridge.New(nil).Call(context.Background(), b.EBridge, imports.EBridgeRequest{Service: "citybank"})
+		if err != nil || a.Ticket != tc.want || a.Connection != "v1.c" || a.Ask == nil || (a.Problem != "") != tc.problem {
+			t.Errorf("%s: %d bytes, problem %q, answer %+v, %v", name, len(a.Ticket), a.Problem, a.Ask, err)
+		}
+	}
+}
+
+func TestDisconnect(t *testing.T) {
+	b := newBridge(t, `{}`)
+	send := func() error {
+		return ebridge.New(nil).Disconnect(context.Background(), b.EBridge, "plaid", "c.0", "v1.t")
+	}
+	if err := send(); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := string(b.request), `{"connection_id":"c.0","service":"plaid","ticket":"v1.t"}`; got != want || b.seen.URL.Path != "/v1/disconnect" || b.seen.Header.Get("Authorization") != "Bearer "+secret {
+		t.Fatalf("sent %s to %s", got, b.seen.URL.Path)
+	}
+	for name, tc := range map[string]struct {
+		status  int
+		body    string
+		refused bool
+	}{
+		"unsupported":        {200, `{"error":"unsupported"}`, true},
+		"try later":          {200, `{"error":"try_later"}`, false},
+		"not JSON":           {200, `ok`, false},
+		"not an object":      {200, `null`, false},
+		"no route":           {404, `{}`, false},
+		"another secret":     {401, `{}`, false},
+		"an answer of sorts": {200, `{"error":5}`, false},
+	} {
+		b.status, b.body = tc.status, tc.body
+		if err := send(); err == nil || errors.Is(err, imports.ErrTicketRefused) != tc.refused {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

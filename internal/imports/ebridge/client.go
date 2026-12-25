@@ -22,10 +22,13 @@ const (
 	callTimeout   = 35 * time.Second
 	listTimeout   = 10 * time.Second
 	searchTimeout = 5 * time.Second
+	// disconnectTimeout: the bridge asks the bank meanwhile, and no user waits.
+	disconnectTimeout = 30 * time.Second
 
-	maxAnswer   = 16 << 20
-	maxServices = 4 << 20
-	maxBanks    = 4 << 20
+	maxAnswer       = 16 << 20
+	maxServices     = 4 << 20
+	maxBanks        = 4 << 20
+	maxDisconnected = 64 << 10
 )
 
 // None of these carries the address, the secret or a word of the answer.
@@ -158,4 +161,32 @@ func (c *Client) Cancel(ctx context.Context, b model.EBridge, service, connectio
 		return
 	}
 	_, _, _ = c.do(ctx, b, http.MethodPost, "/v1/accounts", body, maxAnswer)
+}
+
+// Disconnect tells the bridge that a connection is over. Only an empty answer
+// confirms it.
+func (c *Client) Disconnect(ctx context.Context, b model.EBridge, service, connectionID, ticket string) error {
+	ctx, cancel := context.WithTimeout(ctx, disconnectTimeout)
+	defer cancel()
+	body, err := json.Marshal(map[string]string{"service": service, "connection_id": connectionID, "ticket": ticket})
+	if err != nil {
+		return err
+	}
+	_, answer, err := c.do(ctx, b, http.MethodPost, "/v1/disconnect", body, maxDisconnected)
+	if err != nil {
+		return err
+	}
+	var doc *struct {
+		Error json.RawMessage `json:"error"`
+	}
+	if json.Unmarshal(answer, &doc) != nil || doc == nil {
+		return ErrBridgeAnswer
+	}
+	switch {
+	case isNull(doc.Error):
+		return nil
+	case string(doc.Error) == `"`+model.EBridgeErrorUnsupported+`"`:
+		return imports.ErrTicketRefused
+	}
+	return ErrBridgeAnswer
 }

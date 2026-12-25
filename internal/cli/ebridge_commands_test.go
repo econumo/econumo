@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	importsrepo "github.com/econumo/econumo/internal/imports/repo"
 	"github.com/econumo/econumo/internal/test/fixture"
 )
 
@@ -122,7 +123,8 @@ func TestBridgeAdd_ALostKeyIsRefusedUntilTheBridgeIsRemoved(t *testing.T) {
 }
 
 func TestBridgeCommands_BothKinds(t *testing.T) {
-	c, _, f := bridgeEnv(t, "Monobank")
+	c, db, f := bridgeEnv(t, "Monobank")
+	repo := importsrepo.NewRepo(db.Engine, db.TX)
 	ctx := context.Background()
 	addr := serviceServer(t, `{"services":[{"id":"citybank","name":"City Bank"},{"id":"other","name":"Other"}]}`)
 	var out bytes.Buffer
@@ -160,6 +162,14 @@ func TestBridgeCommands_BothKinds(t *testing.T) {
 	out.Reset()
 	if err := bridgeRemove(ctx, c, &out, "Example"); err != nil {
 		t.Fatal(err)
+	}
+	for _, id := range []string{"c1", "c2"} {
+		if err := repo.PutBridgeTicket(ctx, id, "ebridge:example:citybank", "leak-marker", c.clk.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := list(); !strings.Contains(got, "2 connection(s) at example are still to be ended") || strings.Contains(got, "leak-marker") {
+		t.Fatalf("after the removal\n%s", got)
 	}
 	if err := bridgeRemove(ctx, c, &out, "Example"); err == nil {
 		t.Error("removing it twice succeeded")

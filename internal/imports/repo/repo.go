@@ -74,6 +74,14 @@ type (
 	setSourceLoginParams      = sqlitegen.SetImportSourceLoginParams
 	endConnectionParams       = sqlitegen.EndImportSourceConnectionParams
 	putConnectionParams       = sqlitegen.PutImportBridgeConnectionParams
+	putTicketParams           = sqlitegen.PutImportBridgeTicketParams
+	ticketRow                 = sqlitegen.ImportBridgeTicket
+	claimTicketParams         = sqlitegen.ClaimImportBridgeTicketParams
+	postponeTicketParams      = sqlitegen.PostponeImportBridgeTicketParams
+	deleteTicketParams        = sqlitegen.DeleteImportBridgeTicketParams
+	countTicketsRow           = sqlitegen.CountImportBridgeTicketsRow
+	removedConnectionRow      = sqlitegen.ListConnectionsOfRemovedImportBridgesRow
+	unfinishedSourceRow       = sqlitegen.ListUnfinishedImportBridgeSourcesRow
 	bridgeConnectionRow       = sqlitegen.ImportBridgeConnection
 	linkFetchedAtParams       = sqlitegen.SetImportAccountLinkPendingFetchedAtParams
 )
@@ -132,6 +140,16 @@ type querier interface {
 	GetImportBridgeConnection(ctx context.Context, db backend.DBTX, sourceID string) (bridgeConnectionRow, error)
 	DeleteImportBridgeConnection(ctx context.Context, db backend.DBTX, sourceID string) error
 	ListImportBridgeConnectionSources(ctx context.Context, db backend.DBTX, userID string) ([]string, error)
+	PutImportBridgeTicket(ctx context.Context, db backend.DBTX, p putTicketParams) error
+	ListDueImportBridgeTickets(ctx context.Context, db backend.DBTX, at time.Time) ([]ticketRow, error)
+	ClaimImportBridgeTicket(ctx context.Context, db backend.DBTX, p claimTicketParams) (int64, error)
+	PostponeImportBridgeTicket(ctx context.Context, db backend.DBTX, p postponeTicketParams) error
+	DeleteImportBridgeTicket(ctx context.Context, db backend.DBTX, p deleteTicketParams) error
+	CountImportBridgeTickets(ctx context.Context, db backend.DBTX) ([]countTicketsRow, error)
+	GetImportBridge(ctx context.Context, db backend.DBTX, id string) (ebridgeRow, error)
+	ListConnectionsOfRemovedImportBridges(ctx context.Context, db backend.DBTX) ([]removedConnectionRow, error)
+	ListUnfinishedImportBridgeSources(ctx context.Context, db backend.DBTX, before time.Time) ([]unfinishedSourceRow, error)
+	ForgetRemovedImportBridges(ctx context.Context, db backend.DBTX, before *time.Time) error
 	SetImportAccountLinkPendingFetchedAt(ctx context.Context, db backend.DBTX, p linkFetchedAtParams) error
 	RenameImportSourcesProvider(ctx context.Context, db backend.DBTX, p renameSourcesProviderPs) (int64, error)
 	RenameImportRunsProvider(ctx context.Context, db backend.DBTX, p renameRunsProviderPs) error

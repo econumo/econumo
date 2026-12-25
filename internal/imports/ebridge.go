@@ -34,6 +34,7 @@ type EBridgeAnswer struct {
 	Error      string
 	RetryAfter int
 	Connection string
+	Ticket     string    // what the bridge needs to end the connection
 	FetchedAt  time.Time // zero: now
 	// NoAnswer: the bridge did not answer this request, so its session may
 	// still be open.
@@ -72,4 +73,7 @@ type EBridges interface {
 	Call(ctx context.Context, t EBridgeTarget, r EBridgeRequest) (EBridgeAnswer, error)
 	Cancel(ctx context.Context, t EBridgeTarget, connectionID, session string)
 	SearchBanks(ctx context.Context, t EBridgeTarget, query string) []model.EBridgeBank
+	// Disconnect returns nil once the bridge confirmed that the connection is
+	// over, and ErrTicketRefused when it cannot read the ticket.
+	Disconnect(ctx context.Context, provider, connectionID, ticket string) error
 }

@@ -2,6 +2,7 @@ package repo
 
 import (
 	"context"
+	"time"
 
 	"github.com/econumo/econumo/internal/infra/storage/backend"
 	sqlitegen "github.com/econumo/econumo/internal/infra/storage/sqlc/gen/sqlite"
@@ -428,4 +429,44 @@ func (sqliteQuerier) DeleteImportBridgeConnection(ctx context.Context, db backen
 
 func (sqliteQuerier) ListImportBridgeConnectionSources(ctx context.Context, db backend.DBTX, userID string) ([]string, error) {
 	return sqlitegen.New(db).ListImportBridgeConnectionSources(ctx, userID)
+}
+
+func (sqliteQuerier) PutImportBridgeTicket(ctx context.Context, db backend.DBTX, p putTicketParams) error {
+	return sqlitegen.New(db).PutImportBridgeTicket(ctx, p)
+}
+
+func (sqliteQuerier) ListDueImportBridgeTickets(ctx context.Context, db backend.DBTX, at time.Time) ([]ticketRow, error) {
+	return sqlitegen.New(db).ListDueImportBridgeTickets(ctx, at)
+}
+
+func (sqliteQuerier) ClaimImportBridgeTicket(ctx context.Context, db backend.DBTX, p claimTicketParams) (int64, error) {
+	return sqlitegen.New(db).ClaimImportBridgeTicket(ctx, p)
+}
+
+func (sqliteQuerier) PostponeImportBridgeTicket(ctx context.Context, db backend.DBTX, p postponeTicketParams) error {
+	return sqlitegen.New(db).PostponeImportBridgeTicket(ctx, p)
+}
+
+func (sqliteQuerier) DeleteImportBridgeTicket(ctx context.Context, db backend.DBTX, p deleteTicketParams) error {
+	return sqlitegen.New(db).DeleteImportBridgeTicket(ctx, p)
+}
+
+func (sqliteQuerier) CountImportBridgeTickets(ctx context.Context, db backend.DBTX) ([]countTicketsRow, error) {
+	return sqlitegen.New(db).CountImportBridgeTickets(ctx)
+}
+
+func (sqliteQuerier) GetImportBridge(ctx context.Context, db backend.DBTX, id string) (ebridgeRow, error) {
+	return sqlitegen.New(db).GetImportBridge(ctx, id)
+}
+
+func (sqliteQuerier) ListConnectionsOfRemovedImportBridges(ctx context.Context, db backend.DBTX) ([]removedConnectionRow, error) {
+	return sqlitegen.New(db).ListConnectionsOfRemovedImportBridges(ctx)
+}
+
+func (sqliteQuerier) ListUnfinishedImportBridgeSources(ctx context.Context, db backend.DBTX, before time.Time) ([]unfinishedSourceRow, error) {
+	return sqlitegen.New(db).ListUnfinishedImportBridgeSources(ctx, before)
+}
+
+func (sqliteQuerier) ForgetRemovedImportBridges(ctx context.Context, db backend.DBTX, before *time.Time) error {
+	return sqlitegen.New(db).ForgetRemovedImportBridges(ctx, before)
 }

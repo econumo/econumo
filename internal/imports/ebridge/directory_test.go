@@ -18,6 +18,7 @@ import (
 type store struct {
 	mu      sync.Mutex
 	bridges []model.EBridge
+	removed []model.EBridge
 	broken  bool // the mark cannot be written
 	marks   int
 }
@@ -26,6 +27,17 @@ func (s *store) ListEBridges(context.Context) ([]model.EBridge, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]model.EBridge(nil), s.bridges...), nil
+}
+
+func (s *store) GetEBridge(_ context.Context, id string) (*model.EBridge, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, b := range append(s.bridges, s.removed...) {
+		if b.ID == id {
+			return &b, nil
+		}
+	}
+	return nil, nil
 }
 
 func (s *store) MarkEBridgeAnswerKeySeen(_ context.Context, id string) error {
@@ -341,6 +353,23 @@ func TestDirectory_ReadableAnswersNeverLeaveForABridgeWithAKey(t *testing.T) {
 	} {
 		if got, err := d.Call(context.Background(), tc.target, tc.req); err != nil || got.Accounts == nil {
 			t.Errorf("%s = %+v, %v", name, got, err)
+		}
+	}
+}
+
+func TestDirectory_ARemovedBridgeStillHearsAboutItsConnections(t *testing.T) {
+	b := newBridge(t, `{}`)
+	b.EBridge.ID = "example"
+	d := ebridge.NewDirectory(&store{removed: []model.EBridge{b.EBridge}}, ebridge.New(nil), time.Now)
+	if err := d.Disconnect(context.Background(), "ebridge:example:citybank", "c.0", "v1.t"); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := string(b.request), `{"connection_id":"c.0","service":"citybank","ticket":"v1.t"}`; got != want {
+		t.Fatalf("sent %s", got)
+	}
+	for _, unknown := range []string{"ebridge:other:citybank", "simplefin"} {
+		if err := d.Disconnect(context.Background(), unknown, "c.0", "v1.t"); err == nil {
+			t.Errorf("%s: no error", unknown)
 		}
 	}
 }

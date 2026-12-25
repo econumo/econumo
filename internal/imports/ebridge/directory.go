@@ -25,6 +25,7 @@ const (
 type Store interface {
 	ListEBridges(ctx context.Context) ([]model.EBridge, error)
 	MarkEBridgeAnswerKeySeen(ctx context.Context, id string) error
+	GetEBridge(ctx context.Context, id string) (*model.EBridge, error)
 }
 
 // Directory knows the services of every added bridge. It holds no lock while
@@ -262,13 +263,30 @@ func (d *Directory) Call(ctx context.Context, t imports.EBridgeTarget, r imports
 		return a, err
 	}
 	if t.KeyMissing && a.Ask != nil && (len(a.Ask.Fields) > 0 || a.Ask.OK || a.Ask.Link != nil) {
-		return imports.EBridgeAnswer{Error: model.EBridgeErrorTryLater, Connection: a.Connection, Problem: "the bridge lost its answer_key and asks a question"}, nil
+		return imports.EBridgeAnswer{Error: model.EBridgeErrorTryLater, Connection: a.Connection, Ticket: a.Ticket, Problem: "the bridge lost its answer_key and asks a question"}, nil
 	}
 	return a, nil
 }
 
 func (d *Directory) Cancel(ctx context.Context, t imports.EBridgeTarget, connectionID, session string) {
 	d.client.Cancel(ctx, t.Bridge, t.Service.ID, connectionID, session)
+}
+
+// Disconnect reads the bridge from the table: a removed one is in no list and
+// still has to hear about its connections.
+func (d *Directory) Disconnect(ctx context.Context, provider, connectionID, ticket string) error {
+	bridgeID, serviceID, ok := model.EBridgeProviderIDs(provider)
+	if !ok {
+		return ErrBridgeUnavailable
+	}
+	b, err := d.store.GetEBridge(ctx, bridgeID)
+	if err != nil {
+		return err
+	}
+	if b == nil {
+		return ErrBridgeUnavailable
+	}
+	return d.client.Disconnect(ctx, *b, serviceID, connectionID, ticket)
 }
 
 func (d *Directory) SearchBanks(ctx context.Context, t imports.EBridgeTarget, query string) []model.EBridgeBank {

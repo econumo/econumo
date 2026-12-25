@@ -150,6 +150,20 @@ type EBridgeConnection struct {
 	Revision     int64
 }
 
+// EBridgeTicket is what a bridge needs to end one connection at the bank. The
+// bridge sealed it; Econumo only passes it back.
+type EBridgeTicket struct {
+	ConnectionID string
+	Provider     string
+	Ticket       string
+	Attempts     int64
+}
+
+type ImportSourceRef struct {
+	ID     vo.Id
+	UserID vo.Id
+}
+
 // ImportTransactionLink is one ledger row: what an external transaction id
 // became. A linked row whose TransactionID is nil is a tombstone — the user
 // deleted the transaction, and the external id must never be re-imported.

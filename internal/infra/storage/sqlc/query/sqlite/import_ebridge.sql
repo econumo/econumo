@@ -13,7 +13,7 @@ ON CONFLICT (id) DO UPDATE SET name = excluded.name, address = excluded.address,
     removed_at = NULL, updated_at = excluded.updated_at;
 
 -- name: RemoveImportBridge :execrows
-UPDATE import_bridges SET secret = '', removed_at = ?, updated_at = ? WHERE id = ? AND removed_at IS NULL;
+UPDATE import_bridges SET removed_at = ?, updated_at = ? WHERE id = ? AND removed_at IS NULL;
 
 -- name: MarkImportBridgeAnswerKeySeen :exec
 UPDATE import_bridges SET answer_key_seen = '1' WHERE id = ?;
@@ -53,3 +53,60 @@ DELETE FROM import_bridge_connections WHERE source_id = ?;
 -- name: ListImportBridgeConnectionSources :many
 SELECT c.source_id FROM import_bridge_connections c JOIN import_sources s ON s.id = c.source_id
 WHERE s.user_id = ? ORDER BY c.source_id;
+
+-- name: PutImportBridgeTicket :exec
+INSERT INTO import_bridge_tickets (connection_id, provider, ticket, attempts, next_attempt_at, created_at)
+VALUES (?, ?, ?, 0, ?, ?)
+ON CONFLICT (connection_id) DO UPDATE SET ticket = excluded.ticket, attempts = 0, next_attempt_at = excluded.next_attempt_at;
+
+-- name: ListDueImportBridgeTickets :many
+-- A ticket whose connection is still stored is in use and never sent.
+SELECT t.connection_id, t.provider, t.ticket, t.attempts, t.next_attempt_at, t.created_at
+FROM import_bridge_tickets t
+WHERE t.next_attempt_at <= ?
+  AND NOT EXISTS (SELECT 1 FROM import_bridge_connections c WHERE c.connection_id = t.connection_id)
+ORDER BY t.next_attempt_at, t.connection_id
+LIMIT 100;
+
+-- name: ClaimImportBridgeTicket :execrows
+-- Of two passes that read the same row only one moves the count.
+UPDATE import_bridge_tickets SET attempts = attempts + 1, next_attempt_at = ? WHERE connection_id = ? AND ticket = ? AND attempts = ?;
+
+-- name: PostponeImportBridgeTicket :exec
+UPDATE import_bridge_tickets SET next_attempt_at = ? WHERE connection_id = ? AND ticket = ?;
+
+-- name: DeleteImportBridgeTicket :exec
+DELETE FROM import_bridge_tickets WHERE connection_id = ? AND ticket = ?;
+
+-- name: CountImportBridgeTickets :many
+-- Those still to be sent: the connection is over, or will be because its
+-- bridge was removed.
+SELECT t.provider, COUNT(*) AS tickets FROM import_bridge_tickets t
+WHERE NOT EXISTS (SELECT 1 FROM import_bridge_connections c WHERE c.connection_id = t.connection_id)
+   OR EXISTS (SELECT 1 FROM import_bridges b WHERE b.removed_at IS NOT NULL AND t.provider LIKE 'ebridge:' || b.id || ':%')
+GROUP BY t.provider
+ORDER BY t.provider;
+
+-- name: GetImportBridge :one
+-- Also a removed one: its last connections are still to be ended.
+SELECT id, name, address, secret, answer_key_seen, removed_at, created_at, updated_at
+FROM import_bridges WHERE id = ?;
+
+-- name: ListConnectionsOfRemovedImportBridges :many
+SELECT s.id, s.user_id FROM import_bridge_connections c
+JOIN import_sources s ON s.id = c.source_id
+JOIN import_bridges b ON s.provider LIKE 'ebridge:' || b.id || ':%'
+WHERE b.removed_at IS NOT NULL
+ORDER BY s.id;
+
+-- name: ListUnfinishedImportBridgeSources :many
+SELECT id, user_id FROM import_sources
+WHERE provider LIKE 'ebridge:%' AND login_id IS NULL AND updated_at < ?
+ORDER BY id
+LIMIT 100;
+
+-- name: ForgetRemovedImportBridges :exec
+UPDATE import_bridges SET secret = ''
+WHERE removed_at < ? AND secret <> ''
+  AND NOT EXISTS (SELECT 1 FROM import_bridge_tickets t WHERE t.provider LIKE 'ebridge:' || import_bridges.id || ':%')
+  AND NOT EXISTS (SELECT 1 FROM import_bridge_connections c JOIN import_sources s ON s.id = c.source_id WHERE s.provider LIKE 'ebridge:' || import_bridges.id || ':%');

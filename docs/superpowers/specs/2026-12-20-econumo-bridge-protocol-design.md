@@ -411,7 +411,7 @@ its data kept.
 
 - A `bridges` table: id, name, address, secret, whether an answer key was seen, added at.
 - A connection is an `import_sources` row: `provider` = `ebridge:<bridge id>:<service id>`,
-  `credential_ciphertext` NULL, and two new columns: the number in `connection_id` and the login id (below).
+  `credential_ciphertext` NULL, and two new columns: the number in `connection_id`, and the connection id the last accounts came through (below).
 - Mappings, links, events, runs, rules and suggestions keep their tables: they key on `source_id`. But parser, name and
   enabled state are looked up by the exact provider and filled at start (`ingest.go`, `internal/server/services.go`), so services
   found at runtime need a lookup by the `ebridge:` prefix that is safe to use from several requests.

@@ -133,7 +133,7 @@ func (h *bridgeHarness) start() (source, connection string) {
 }
 
 const leakAccounts = `{"accounts":[{"id":"ACT-1","name":"Checking","currency":"USD","balance":"10.00","balance-date":1772000000,
-	"transactions":[{"id":"T1","posted":%d,"amount":"-5.00","description":"Coffee"}]}],"connection":"leak-marker-conn-2"}`
+	"transactions":[{"id":"T1","posted":%d,"amount":"-5.00","description":"Coffee"}]}],"connection":"leak-marker-conn-2","disconnect_ticket":"leak-marker-ticket"}`
 
 // The markers go through every step a real sign-in takes, a failing one
 // included, on the server as it runs and with the log at debug.
@@ -219,7 +219,8 @@ func TestBridge_SecretsAreNowhereAfterwards(t *testing.T) {
 	}
 	for where, text := range dumpDatabase(t, h.db) {
 		if strings.Contains(text, "leak-marker") || strings.Contains(text, "leak marker") {
-			if where != "import_bridges" {
+			// The bridge sealed the ticket for itself; here it is only passed on.
+			if where != "import_bridges" && (where != "import_bridge_tickets" || strings.Count(text, "leak-marker") != 1) {
 				t.Errorf("stored in %s: %s", where, text)
 			}
 		}

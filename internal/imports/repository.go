@@ -30,6 +30,22 @@ type Repository interface {
 	PutBridgeConnection(ctx context.Context, sourceID vo.Id, connectionID, ciphertext string, at time.Time) (revision int64, err error)
 	GetBridgeConnection(ctx context.Context, sourceID vo.Id) (*model.EBridgeConnection, error)
 	ListBridgeConnectionSources(ctx context.Context, userID vo.Id) ([]vo.Id, error)
+	// PutBridgeTicket keeps the newest ticket of a connection. A due ticket is
+	// one whose connection is no longer stored; claiming it moves its next
+	// attempt, and false means that another pass was faster.
+	PutBridgeTicket(ctx context.Context, connectionID, provider, ticket string, at time.Time) error
+	ListDueBridgeTickets(ctx context.Context, at time.Time) ([]model.EBridgeTicket, error)
+	ClaimBridgeTicket(ctx context.Context, t model.EBridgeTicket, next time.Time) (claimed bool, err error)
+	PostponeBridgeTicket(ctx context.Context, t model.EBridgeTicket, next time.Time) error
+	DeleteBridgeTicket(ctx context.Context, t model.EBridgeTicket) error
+	// ListRemovedEBridgeConnections are the stored connections of bridges the
+	// operator removed, ListUnfinishedEBridgeSources the sources no account
+	// ever came through.
+	ListRemovedEBridgeConnections(ctx context.Context) ([]model.ImportSourceRef, error)
+	ListUnfinishedEBridgeSources(ctx context.Context, before time.Time) ([]model.ImportSourceRef, error)
+	// ForgetRemovedEBridges empties the secret of bridges removed before the
+	// time that have nothing left to be told.
+	ForgetRemovedEBridges(ctx context.Context, before time.Time) error
 	SetSourcePendingEnabled(ctx context.Context, id vo.Id, enabled bool, at time.Time) error
 	DeleteSource(ctx context.Context, id vo.Id) error
 

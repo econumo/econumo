@@ -46,6 +46,8 @@ func (stubEBridge) Refresh(context.Context, string) {}
 
 func (stubEBridge) Cancel(context.Context, imports.EBridgeTarget, string, string) {}
 
+func (stubEBridge) Disconnect(context.Context, string, string, string) error { return nil }
+
 func (stubEBridge) SearchBanks(context.Context, imports.EBridgeTarget, string) []model.EBridgeBank {
 	return []model.EBridgeBank{{Name: "City Savings", Logo: "data:image/png;base64,iVBORw0KGgo="}}
 }

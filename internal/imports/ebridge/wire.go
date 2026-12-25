@@ -39,6 +39,7 @@ const (
 	maxFields          = 8
 	maxOptions         = 50
 	maxConnectionBytes = 1 << 20
+	maxTicketBytes     = 16 << 10
 	maxAccountIDBytes  = 255
 	maxWarnings        = 50
 	maxWarningRunes    = 300
@@ -258,6 +259,21 @@ func noAnswer(problem string) imports.EBridgeAnswer {
 	return a
 }
 
+// readTicket: an unusable ticket is dropped alone, since the connection still
+// works without it.
+func readTicket(raw json.RawMessage) (ticket, problem string) {
+	if isNull(raw) {
+		return "", ""
+	}
+	if json.Unmarshal(raw, &ticket) != nil {
+		return "", "the disconnect_ticket is not a text"
+	}
+	if len(ticket) > maxTicketBytes {
+		return "", "the disconnect_ticket is over 16 KiB"
+	}
+	return ticket, ""
+}
+
 func readAnswer(body []byte, holds bool) imports.EBridgeAnswer {
 	var doc struct {
 		Accounts   json.RawMessage `json:"accounts"`
@@ -266,6 +282,7 @@ func readAnswer(body []byte, holds bool) imports.EBridgeAnswer {
 		RetryAfter json.Number     `json:"retry_after"`
 		FetchedAt  json.Number     `json:"fetched_at"`
 		Connection string          `json:"connection"`
+		Ticket     json.RawMessage `json:"disconnect_ticket"`
 	}
 	if json.Unmarshal(body, &doc) != nil {
 		return tryLater("the answer is not the JSON of the guide")
@@ -273,6 +290,7 @@ func readAnswer(body []byte, holds bool) imports.EBridgeAnswer {
 	if len(doc.Connection) > maxConnectionBytes {
 		return tryLater("the connection is over 1 MiB (C4)")
 	}
+	ticket, ticketProblem := readTicket(doc.Ticket)
 	out := func() imports.EBridgeAnswer {
 		kinds := 0
 		for _, present := range []bool{!isNull(doc.Accounts), !isNull(doc.Ask), doc.Error != ""} {
@@ -300,7 +318,10 @@ func readAnswer(body []byte, holds bool) imports.EBridgeAnswer {
 		retry, _ := doc.RetryAfter.Int64()
 		return imports.EBridgeAnswer{Error: model.EBridgeErrorTryLater, RetryAfter: int(min(max(retry, 0), maxRetryAfter))}
 	}()
-	out.Connection = doc.Connection
+	out.Connection, out.Ticket = doc.Connection, ticket
+	if out.Problem == "" {
+		out.Problem = ticketProblem
+	}
 	if n, err := doc.FetchedAt.Int64(); err == nil && n > 0 {
 		if at := time.Unix(n, 0).UTC(); !at.After(time.Now()) {
 			out.FetchedAt = at

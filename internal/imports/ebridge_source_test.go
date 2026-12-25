@@ -24,14 +24,16 @@ const (
 
 // fakeEBridges is the operator's bridges as one test needs them.
 type fakeEBridges struct {
-	mu        sync.Mutex
-	targets   map[string]imports.EBridgeTarget
-	calls     []imports.EBridgeRequest
-	called    []imports.EBridgeTarget
-	answer    func(ctx context.Context, r imports.EBridgeRequest) (imports.EBridgeAnswer, error)
-	refreshed []string
-	cancelled [][2]string
-	banks     func(ctx context.Context, t imports.EBridgeTarget, query string) []model.EBridgeBank
+	mu         sync.Mutex
+	targets    map[string]imports.EBridgeTarget
+	calls      []imports.EBridgeRequest
+	called     []imports.EBridgeTarget
+	answer     func(ctx context.Context, r imports.EBridgeRequest) (imports.EBridgeAnswer, error)
+	refreshed  []string
+	cancelled  [][2]string
+	ended      []sentTicket
+	disconnect error
+	banks      func(ctx context.Context, t imports.EBridgeTarget, query string) []model.EBridgeBank
 }
 
 func newFakeEBridges() *fakeEBridges {
@@ -82,6 +84,13 @@ func (f *fakeEBridges) Call(ctx context.Context, t imports.EBridgeTarget, r impo
 	answer := f.answer
 	f.mu.Unlock()
 	return answer(ctx, r)
+}
+
+func (f *fakeEBridges) Disconnect(_ context.Context, provider, connectionID, ticket string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.ended = append(f.ended, sentTicket{provider, connectionID, ticket})
+	return f.disconnect
 }
 
 func (f *fakeEBridges) Cancel(_ context.Context, _ imports.EBridgeTarget, connectionID, session string) {

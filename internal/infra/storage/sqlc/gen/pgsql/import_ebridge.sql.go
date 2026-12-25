@@ -10,12 +10,89 @@ import (
 	"time"
 )
 
+const claimImportBridgeTicket = `-- name: ClaimImportBridgeTicket :execrows
+UPDATE import_bridge_tickets SET attempts = attempts + 1, next_attempt_at = $1 WHERE connection_id = $2 AND ticket = $3 AND attempts = $4
+`
+
+type ClaimImportBridgeTicketParams struct {
+	NextAttemptAt time.Time
+	ConnectionID  string
+	Ticket        string
+	Attempts      int64
+}
+
+// Of two passes that read the same row only one moves the count.
+func (q *Queries) ClaimImportBridgeTicket(ctx context.Context, arg ClaimImportBridgeTicketParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, claimImportBridgeTicket,
+		arg.NextAttemptAt,
+		arg.ConnectionID,
+		arg.Ticket,
+		arg.Attempts,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const countImportBridgeTickets = `-- name: CountImportBridgeTickets :many
+SELECT t.provider, COUNT(*) AS tickets FROM import_bridge_tickets t
+WHERE NOT EXISTS (SELECT 1 FROM import_bridge_connections c WHERE c.connection_id = t.connection_id)
+   OR EXISTS (SELECT 1 FROM import_bridges b WHERE b.removed_at IS NOT NULL AND t.provider LIKE 'ebridge:' || b.id || ':%')
+GROUP BY t.provider
+ORDER BY t.provider COLLATE "C"
+`
+
+type CountImportBridgeTicketsRow struct {
+	Provider string
+	Tickets  int64
+}
+
+// Those still to be sent: the connection is over, or will be because its
+// bridge was removed.
+func (q *Queries) CountImportBridgeTickets(ctx context.Context) ([]CountImportBridgeTicketsRow, error) {
+	rows, err := q.db.QueryContext(ctx, countImportBridgeTickets)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CountImportBridgeTicketsRow{}
+	for rows.Next() {
+		var i CountImportBridgeTicketsRow
+		if err := rows.Scan(&i.Provider, &i.Tickets); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deleteImportBridgeConnection = `-- name: DeleteImportBridgeConnection :exec
 DELETE FROM import_bridge_connections WHERE source_id = $1
 `
 
 func (q *Queries) DeleteImportBridgeConnection(ctx context.Context, sourceID string) error {
 	_, err := q.db.ExecContext(ctx, deleteImportBridgeConnection, sourceID)
+	return err
+}
+
+const deleteImportBridgeTicket = `-- name: DeleteImportBridgeTicket :exec
+DELETE FROM import_bridge_tickets WHERE connection_id = $1 AND ticket = $2
+`
+
+type DeleteImportBridgeTicketParams struct {
+	ConnectionID string
+	Ticket       string
+}
+
+func (q *Queries) DeleteImportBridgeTicket(ctx context.Context, arg DeleteImportBridgeTicketParams) error {
+	_, err := q.db.ExecContext(ctx, deleteImportBridgeTicket, arg.ConnectionID, arg.Ticket)
 	return err
 }
 
@@ -35,6 +112,40 @@ func (q *Queries) EndImportSourceConnection(ctx context.Context, arg EndImportSo
 	return err
 }
 
+const forgetRemovedImportBridges = `-- name: ForgetRemovedImportBridges :exec
+UPDATE import_bridges SET secret = ''
+WHERE removed_at < $1 AND secret <> ''
+  AND NOT EXISTS (SELECT 1 FROM import_bridge_tickets t WHERE t.provider LIKE 'ebridge:' || import_bridges.id || ':%')
+  AND NOT EXISTS (SELECT 1 FROM import_bridge_connections c JOIN import_sources s ON s.id = c.source_id WHERE s.provider LIKE 'ebridge:' || import_bridges.id || ':%')
+`
+
+func (q *Queries) ForgetRemovedImportBridges(ctx context.Context, removedAt *time.Time) error {
+	_, err := q.db.ExecContext(ctx, forgetRemovedImportBridges, removedAt)
+	return err
+}
+
+const getImportBridge = `-- name: GetImportBridge :one
+SELECT id, name, address, secret, answer_key_seen, removed_at, created_at, updated_at
+FROM import_bridges WHERE id = $1
+`
+
+// Also a removed one: its last connections are still to be ended.
+func (q *Queries) GetImportBridge(ctx context.Context, id string) (ImportBridge, error) {
+	row := q.db.QueryRowContext(ctx, getImportBridge, id)
+	var i ImportBridge
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Address,
+		&i.Secret,
+		&i.AnswerKeySeen,
+		&i.RemovedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getImportBridgeConnection = `-- name: GetImportBridgeConnection :one
 SELECT source_id, connection_id, ciphertext, revision, updated_at FROM import_bridge_connections WHERE source_id = $1
 `
@@ -50,6 +161,82 @@ func (q *Queries) GetImportBridgeConnection(ctx context.Context, sourceID string
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const listConnectionsOfRemovedImportBridges = `-- name: ListConnectionsOfRemovedImportBridges :many
+SELECT s.id, s.user_id FROM import_bridge_connections c
+JOIN import_sources s ON s.id = c.source_id
+JOIN import_bridges b ON s.provider LIKE 'ebridge:' || b.id || ':%'
+WHERE b.removed_at IS NOT NULL
+ORDER BY s.id
+`
+
+type ListConnectionsOfRemovedImportBridgesRow struct {
+	ID     string
+	UserID string
+}
+
+func (q *Queries) ListConnectionsOfRemovedImportBridges(ctx context.Context) ([]ListConnectionsOfRemovedImportBridgesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listConnectionsOfRemovedImportBridges)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListConnectionsOfRemovedImportBridgesRow{}
+	for rows.Next() {
+		var i ListConnectionsOfRemovedImportBridgesRow
+		if err := rows.Scan(&i.ID, &i.UserID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDueImportBridgeTickets = `-- name: ListDueImportBridgeTickets :many
+SELECT t.connection_id, t.provider, t.ticket, t.attempts, t.next_attempt_at, t.created_at
+FROM import_bridge_tickets t
+WHERE t.next_attempt_at <= $1
+  AND NOT EXISTS (SELECT 1 FROM import_bridge_connections c WHERE c.connection_id = t.connection_id)
+ORDER BY t.next_attempt_at, t.connection_id
+LIMIT 100
+`
+
+// A ticket whose connection is still stored is in use and never sent.
+func (q *Queries) ListDueImportBridgeTickets(ctx context.Context, nextAttemptAt time.Time) ([]ImportBridgeTicket, error) {
+	rows, err := q.db.QueryContext(ctx, listDueImportBridgeTickets, nextAttemptAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ImportBridgeTicket{}
+	for rows.Next() {
+		var i ImportBridgeTicket
+		if err := rows.Scan(
+			&i.ConnectionID,
+			&i.Provider,
+			&i.Ticket,
+			&i.Attempts,
+			&i.NextAttemptAt,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listImportBridgeConnectionSources = `-- name: ListImportBridgeConnectionSources :many
@@ -155,12 +342,62 @@ func (q *Queries) ListImportEBridgeConnections(ctx context.Context) ([]ListImpor
 	return items, nil
 }
 
+const listUnfinishedImportBridgeSources = `-- name: ListUnfinishedImportBridgeSources :many
+SELECT id, user_id FROM import_sources
+WHERE provider LIKE 'ebridge:%' AND login_id IS NULL AND updated_at < $1
+ORDER BY id
+LIMIT 100
+`
+
+type ListUnfinishedImportBridgeSourcesRow struct {
+	ID     string
+	UserID string
+}
+
+func (q *Queries) ListUnfinishedImportBridgeSources(ctx context.Context, updatedAt time.Time) ([]ListUnfinishedImportBridgeSourcesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listUnfinishedImportBridgeSources, updatedAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListUnfinishedImportBridgeSourcesRow{}
+	for rows.Next() {
+		var i ListUnfinishedImportBridgeSourcesRow
+		if err := rows.Scan(&i.ID, &i.UserID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const markImportBridgeAnswerKeySeen = `-- name: MarkImportBridgeAnswerKeySeen :exec
 UPDATE import_bridges SET answer_key_seen = true WHERE id = $1
 `
 
 func (q *Queries) MarkImportBridgeAnswerKeySeen(ctx context.Context, id string) error {
 	_, err := q.db.ExecContext(ctx, markImportBridgeAnswerKeySeen, id)
+	return err
+}
+
+const postponeImportBridgeTicket = `-- name: PostponeImportBridgeTicket :exec
+UPDATE import_bridge_tickets SET next_attempt_at = $1 WHERE connection_id = $2 AND ticket = $3
+`
+
+type PostponeImportBridgeTicketParams struct {
+	NextAttemptAt time.Time
+	ConnectionID  string
+	Ticket        string
+}
+
+func (q *Queries) PostponeImportBridgeTicket(ctx context.Context, arg PostponeImportBridgeTicketParams) error {
+	_, err := q.db.ExecContext(ctx, postponeImportBridgeTicket, arg.NextAttemptAt, arg.ConnectionID, arg.Ticket)
 	return err
 }
 
@@ -191,8 +428,33 @@ func (q *Queries) PutImportBridgeConnection(ctx context.Context, arg PutImportBr
 	return revision, err
 }
 
+const putImportBridgeTicket = `-- name: PutImportBridgeTicket :exec
+INSERT INTO import_bridge_tickets (connection_id, provider, ticket, attempts, next_attempt_at, created_at)
+VALUES ($1, $2, $3, 0, $4, $5)
+ON CONFLICT (connection_id) DO UPDATE SET ticket = excluded.ticket, attempts = 0, next_attempt_at = excluded.next_attempt_at
+`
+
+type PutImportBridgeTicketParams struct {
+	ConnectionID  string
+	Provider      string
+	Ticket        string
+	NextAttemptAt time.Time
+	CreatedAt     time.Time
+}
+
+func (q *Queries) PutImportBridgeTicket(ctx context.Context, arg PutImportBridgeTicketParams) error {
+	_, err := q.db.ExecContext(ctx, putImportBridgeTicket,
+		arg.ConnectionID,
+		arg.Provider,
+		arg.Ticket,
+		arg.NextAttemptAt,
+		arg.CreatedAt,
+	)
+	return err
+}
+
 const removeImportBridge = `-- name: RemoveImportBridge :execrows
-UPDATE import_bridges SET secret = '', removed_at = $1, updated_at = $2 WHERE id = $3 AND removed_at IS NULL
+UPDATE import_bridges SET removed_at = $1, updated_at = $2 WHERE id = $3 AND removed_at IS NULL
 `
 
 type RemoveImportBridgeParams struct {

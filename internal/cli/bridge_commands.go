@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -27,6 +29,7 @@ type bridgeStore interface {
 	UpsertEBridge(ctx context.Context, b model.EBridge, now time.Time) error
 	RemoveEBridge(ctx context.Context, id string, now time.Time) (bool, error)
 	ListEBridgeConnections(ctx context.Context) ([]importsrepo.BridgeConnections, error)
+	ListEBridgeTicketCounts(ctx context.Context) ([]importsrepo.BridgeConnections, error)
 }
 
 const minBridgeSecret = 32
@@ -47,7 +50,7 @@ func bridgeCommands() []command {
 		},
 		{
 			name:    "bridge:remove",
-			summary: "Hide a bridge added with bridge:add; its connections are kept",
+			summary: "Hide a bridge added with bridge:add and end its connections",
 			run: func(ctx context.Context, c *container, args []string) error {
 				if len(args) != 1 {
 					return usageErr("bridge:remove <name>")
@@ -164,6 +167,20 @@ func bridgeList(ctx context.Context, c *container, w io.Writer) error {
 			printed++
 		}
 	}
+	ending, err := c.bridges.ListEBridgeTicketCounts(ctx)
+	if err != nil {
+		return err
+	}
+	left := map[string]int{}
+	for _, t := range ending {
+		if id, _, ok := model.EBridgeProviderIDs(t.Provider); ok {
+			left[id] += t.Count
+		}
+	}
+	for _, id := range slices.Sorted(maps.Keys(left)) {
+		fmt.Fprintf(w, "%d connection(s) at %s are still to be ended: keep this bridge running.\n", left[id], id)
+		printed++
+	}
 	if printed == 0 {
 		fmt.Fprintln(w, "No bridges.")
 	}
@@ -275,7 +292,8 @@ func bridgeRemove(ctx context.Context, c *container, w io.Writer, name string) e
 	if !removed {
 		return fmt.Errorf("no bridge named %q was added with bridge:add", name)
 	}
-	fmt.Fprintf(w, "Removed %s. Its connections are hidden and kept: add it again under the same name to bring them back.\n", name)
+	fmt.Fprintf(w, "Removed %s. A running server ends its connections within a minute; the users' mappings and history are kept.\n", name)
+	fmt.Fprintln(w, "Keep the bridge itself running until bridge:list shows no connection of it that is still to be ended.")
 	return nil
 }
 

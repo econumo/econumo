@@ -2,6 +2,7 @@ package repo
 
 import (
 	"context"
+	"time"
 
 	"github.com/econumo/econumo/internal/infra/storage/backend"
 	pgsqlgen "github.com/econumo/econumo/internal/infra/storage/sqlc/gen/pgsql"
@@ -610,4 +611,77 @@ func (pgsqlQuerier) DeleteImportBridgeConnection(ctx context.Context, db backend
 
 func (pgsqlQuerier) ListImportBridgeConnectionSources(ctx context.Context, db backend.DBTX, userID string) ([]string, error) {
 	return pgsqlgen.New(db).ListImportBridgeConnectionSources(ctx, userID)
+}
+
+func (pgsqlQuerier) PutImportBridgeTicket(ctx context.Context, db backend.DBTX, p putTicketParams) error {
+	return pgsqlgen.New(db).PutImportBridgeTicket(ctx, pgsqlgen.PutImportBridgeTicketParams(p))
+}
+
+func (pgsqlQuerier) ListDueImportBridgeTickets(ctx context.Context, db backend.DBTX, at time.Time) ([]ticketRow, error) {
+	rows, err := pgsqlgen.New(db).ListDueImportBridgeTickets(ctx, at)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ticketRow, len(rows))
+	for i, row := range rows {
+		out[i] = ticketRow(row)
+	}
+	return out, nil
+}
+
+func (pgsqlQuerier) ClaimImportBridgeTicket(ctx context.Context, db backend.DBTX, p claimTicketParams) (int64, error) {
+	return pgsqlgen.New(db).ClaimImportBridgeTicket(ctx, pgsqlgen.ClaimImportBridgeTicketParams(p))
+}
+
+func (pgsqlQuerier) PostponeImportBridgeTicket(ctx context.Context, db backend.DBTX, p postponeTicketParams) error {
+	return pgsqlgen.New(db).PostponeImportBridgeTicket(ctx, pgsqlgen.PostponeImportBridgeTicketParams(p))
+}
+
+func (pgsqlQuerier) DeleteImportBridgeTicket(ctx context.Context, db backend.DBTX, p deleteTicketParams) error {
+	return pgsqlgen.New(db).DeleteImportBridgeTicket(ctx, pgsqlgen.DeleteImportBridgeTicketParams(p))
+}
+
+func (pgsqlQuerier) CountImportBridgeTickets(ctx context.Context, db backend.DBTX) ([]countTicketsRow, error) {
+	rows, err := pgsqlgen.New(db).CountImportBridgeTickets(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]countTicketsRow, len(rows))
+	for i, row := range rows {
+		out[i] = countTicketsRow(row)
+	}
+	return out, nil
+}
+
+func (pgsqlQuerier) GetImportBridge(ctx context.Context, db backend.DBTX, id string) (ebridgeRow, error) {
+	row, err := pgsqlgen.New(db).GetImportBridge(ctx, id)
+	return ebridgeRow(row), err
+}
+
+func (pgsqlQuerier) ListConnectionsOfRemovedImportBridges(ctx context.Context, db backend.DBTX) ([]removedConnectionRow, error) {
+	rows, err := pgsqlgen.New(db).ListConnectionsOfRemovedImportBridges(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]removedConnectionRow, len(rows))
+	for i, row := range rows {
+		out[i] = removedConnectionRow(row)
+	}
+	return out, nil
+}
+
+func (pgsqlQuerier) ListUnfinishedImportBridgeSources(ctx context.Context, db backend.DBTX, before time.Time) ([]unfinishedSourceRow, error) {
+	rows, err := pgsqlgen.New(db).ListUnfinishedImportBridgeSources(ctx, before)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]unfinishedSourceRow, len(rows))
+	for i, row := range rows {
+		out[i] = unfinishedSourceRow(row)
+	}
+	return out, nil
+}
+
+func (pgsqlQuerier) ForgetRemovedImportBridges(ctx context.Context, db backend.DBTX, before *time.Time) error {
+	return pgsqlgen.New(db).ForgetRemovedImportBridges(ctx, before)
 }

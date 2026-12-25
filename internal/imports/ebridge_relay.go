@@ -88,7 +88,11 @@ func (s *Service) StartBridgeConnection(ctx context.Context, userID vo.Id, req m
 		}
 		var err error
 		if src, err = s.repo.GetSourceByUserProvider(ctx, userID, req.Provider); err == nil {
-			return nil
+			if src.Connected {
+				return nil
+			}
+			// Keeps the daily cleanup away from a sign-in that begins now.
+			return s.repo.TouchSource(ctx, src.ID, s.clk.Now().UTC())
 		}
 		if _, ok := errs.AsNotFound(err); !ok {
 			return err
@@ -202,7 +206,7 @@ func refusedCall(code string, retryAfter int) *model.CallBridgeResult {
 // keepBridgeAnswer ends or stores the connection as the answer says, before
 // the browser hears of it: the bank may have made the old one useless.
 func (s *Service) keepBridgeAnswer(ctx context.Context, src *model.ImportSource, a EBridgeAnswer) (revision int64, err error) {
-	if a.Error != model.EBridgeErrorSignInAgain && a.Connection == "" {
+	if a.Error != model.EBridgeErrorSignInAgain && a.Connection == "" && a.Ticket == "" {
 		return 0, s.connectionCurrent(ctx, src)
 	}
 	err = s.tx.WithTx(ctx, func(ctx context.Context) error {
@@ -215,8 +219,16 @@ func (s *Service) keepBridgeAnswer(ctx context.Context, src *model.ImportSource,
 		if _, err := s.lockEBridgeConnection(ctx, src); err != nil {
 			return err
 		}
+		if a.Ticket != "" {
+			if err := s.repo.PutBridgeTicket(ctx, src.EBridgeConnectionID(), src.Provider, a.Ticket, s.clk.Now().UTC()); err != nil {
+				return err
+			}
+		}
 		if a.Error == model.EBridgeErrorSignInAgain {
 			return s.endConnection(ctx, src.UserID, src.ID)
+		}
+		if a.Connection == "" {
+			return nil
 		}
 		k, err := s.repo.GetCredentialKey(ctx, src.UserID)
 		if err != nil {
@@ -232,6 +244,12 @@ func (s *Service) keepBridgeAnswer(ctx context.Context, src *model.ImportSource,
 		revision, err = s.repo.PutBridgeConnection(ctx, src.ID, src.EBridgeConnectionID(), sealed, s.clk.Now().UTC())
 		return err
 	})
+	if err != nil && a.Ticket != "" {
+		// Nothing of the answer is used, but the bank has the connection.
+		if err := s.repo.PutBridgeTicket(ctx, src.EBridgeConnectionID(), src.Provider, a.Ticket, s.clk.Now().UTC()); err != nil {
+			slog.ErrorContext(ctx, "import bridge ticket could not be stored", "source_id", src.ID.String(), "error", err)
+		}
+	}
 	return revision, err
 }
 

@@ -115,13 +115,14 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 	// shutdown never renews a lease or sends on a closing pool. Desktop mode
 	// runs it too: without an external channel it still keeps the Inbox
 	// low-balance warnings current. The audit event purge, the expired
-	// authorization code purge and the app data deletion dispatcher stop and
-	// are awaited the same way.
+	// authorization code purge, the import bridge disconnects and the app data
+	// deletion dispatcher stop and are awaited the same way.
 	workerCtx, stopWorker := context.WithCancel(ctx)
 	defer stopWorker()
 	notificationsDone := built.Notifications.Start(workerCtx)
 	purgeDone := built.AuditPurge.Start(workerCtx)
 	codePurgeDone := built.CodePurge.Start(workerCtx)
+	bridgesDone := built.Imports.StartEndingBridgeConnections(workerCtx)
 	// The dispatcher waits for the public listener: an app confirms a request
 	// while it is in flight, and a confirmation refused at boot would cost
 	// the request an attempt.
@@ -249,6 +250,11 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 	case <-codePurgeDone:
 	case <-shutdownCtx.Done():
 		slog.Warn("oauth code purge did not stop before the shutdown deadline")
+	}
+	select {
+	case <-bridgesDone:
+	case <-shutdownCtx.Done():
+		slog.Warn("import bridge disconnects did not stop before the shutdown deadline")
 	}
 	select {
 	case <-dataDeletionsDone:

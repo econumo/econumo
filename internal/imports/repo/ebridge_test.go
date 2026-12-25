@@ -81,8 +81,16 @@ func TestEBridge_RemovedIsHiddenAndKeepsItsSources(t *testing.T) {
 		t.Fatalf("a removed bridge is listed: %+v", got)
 	}
 	var secret string
-	if err := db.Raw.QueryRowContext(ctx, "SELECT secret FROM import_bridges").Scan(&secret); err != nil || secret != "" {
-		t.Fatalf("secret left after the removal: %q, %v", secret, err)
+	if err := repo.ForgetRemovedEBridges(ctx, ebridgeNow); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"stored-secret", ""} {
+		if err := db.Raw.QueryRowContext(ctx, "SELECT secret FROM import_bridges").Scan(&secret); err != nil || secret != want {
+			t.Fatalf("secret after the removal: %q, %v", secret, err)
+		}
+		if err := repo.ForgetRemovedEBridges(ctx, ebridgeNow.Add(time.Second)); err != nil {
+			t.Fatal(err)
+		}
 	}
 	got, err := repo.GetSource(ctx, vo.MustParseId(src))
 	if err != nil || got.LoginID != "l1" {
