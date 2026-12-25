@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -168,12 +170,14 @@ func (s *Service) GetBridgeConnection(ctx context.Context, userID vo.Id, sourceI
 	if c != nil {
 		out.Revision, out.Ciphertext = c.Revision, c.Ciphertext
 	}
-	runs, err := s.repo.ListRunsByUser(ctx, userID, &src.ID, 1)
+	runs, err := s.repo.ListRunsByUser(ctx, userID, &src.ID, RunListLimit)
 	if err != nil {
 		return nil, err
 	}
-	if len(runs) > 0 {
-		out.LastRunAt = runs[0].StartedAt.UTC().Format(datetime.Layout)
+	// Mapping an account writes a run too, which asked the bank for nothing.
+	last := slices.IndexFunc(runs, func(r model.ImportRun) bool { return strings.Contains(r.Params, `"startDate"`) })
+	if last >= 0 {
+		out.LastRunAt = runs[last].StartedAt.UTC().Format(datetime.Layout)
 	}
 	return out, nil
 }

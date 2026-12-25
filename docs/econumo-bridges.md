@@ -11,12 +11,13 @@ a password or an SMS code, the bridge answers with a question. Econumo shows it 
 request again with the answer.
 
 A bridge has no database. What it needs next time, such as a bank token, it encrypts and hands to
-Econumo, which keeps it in the user's browser and brings it back with the next request.
+Econumo, which stores it and brings it back with the next request.
 
 **What to read:** for a bank with an API token, the next two sections, [The
 connection](#the-connection) and the [rules](#rules) G, S, A and C. Read [Questions](#questions)
 when you ask for more than one text, and [Sessions](#sessions) only if the bank sends a code, waits
-for an approval, signs the user in on its own page or replaces its token at every use.
+for an approval, signs the user in on its own page or replaces its token at every use. Read [Ending a
+connection](#ending-a-connection-optional) if something stays open or costs money after the user left.
 
 ## A whole bridge
 
@@ -188,8 +189,8 @@ What each part does:
 - **`services`** says which banks the bridge offers.
 - **`answer`** is the whole logic. No token yet: ask for it. A token: read the bank and return the
   accounts. A token the bank refuses: ask again, or say that the user has to sign in again.
-- **`seal` and `open`** encrypt the token for the user's browser. The service and the user's
-  `connection_id` are part of the encryption, so nobody can use somebody else's copy.
+- **`seal` and `open`** encrypt the token, so that Econumo stores something it cannot read. The service
+  and the `connection_id` are part of the encryption, so nobody can use somebody else's copy.
 - **`readBank`** is your part. Here it returns one made-up transaction, of 1 March 2026. All its
   requests to the bank together must stay well under 30 seconds, and it must not follow a redirect
   to another host, which would get the user's token.
@@ -313,7 +314,7 @@ each one belongs to. Every sync after that is a request with dates and a new `se
 | Field | |
 |---|---|
 | `service` | One of your service ids |
-| `connection_id` | Stands for one user at one service. It is the same on all devices of the user, who may be signed in differently on each and may sync two at once. The part before the dot never changes for this connection; the number after it rises with "Sign out all devices" |
+| `connection_id` | Stands for one sign-in of one user at one service, on all of the user's devices. A user with two logins at a bank has two. After the user signed out, or you answered `sign_in_again`, the next sign-in has a new number after the dot |
 | `connection` | What you returned last time, or `null` the first time |
 | `session` | The same in every request of one connect or one sync. See [Sessions](#sessions) |
 | `balances_only` | `true`: return the accounts without transactions. Econumo does this to connect. There are no dates then |
@@ -388,7 +389,8 @@ three things.
 - `fetched_at` (optional, Unix seconds) says when the bank was read. It helps when a
   [session](#sessions) repeats an answer it has kept.
 - `connection` is what you need next time. If you leave it out, the old one stays; if there never was
-  one, Econumo goes on sending `null`.
+  one, Econumo goes on sending `null`. `disconnect_ticket` may stand next to it, see [Ending a
+  connection](#ending-a-connection-optional).
 
 **2. A question**
 
@@ -441,7 +443,7 @@ An unknown error code and no answer at all count as `try_later`. An error has no
 says something the user should read ("Set a new password in the app"), show it first, as a [question
 with `ok`](#questions).
 
-Any of the three may carry a new `connection`.
+Any of the three may carry a new `connection` and a new `disconnect_ticket`.
 
 ## Questions
 
@@ -633,7 +635,7 @@ sign_in(s, request):
     bank.sign_in(login)                          # the bank sends the SMS, once
     code = ask(s, code from the SMS)             # waits here
     token = bank.confirm(code)
-    s.connection = seal(token)                   # reaches the browser at once
+    s.connection = seal(token)                   # reaches Econumo at once
     s.final = accounts
 ```
 
@@ -649,17 +651,20 @@ expired or was wrong too often, ask with `"error": "code_expired"`, `"ok": true`
 
 ## The connection
 
-`connection` is any text up to 1 MiB: a token, cookies, a device id. Econumo keeps it only in the
-user's browser and never looks into it. When you return one, in whatever kind of answer, it replaces
-the old one at once.
+`connection` is any text up to 1 MiB: a token, cookies, a device id. Econumo never looks into it.
+When you return one, in whatever kind of answer, it replaces the old one at once.
+
+Econumo stores one connection per sign-in, for all devices of the user, and locks it with a passphrase
+that the user enters once on each device. Only one device works with a connection at a time, always
+with the newest one. A sync therefore needs a device of the user: Econumo's server cannot start one.
 
 - **Encrypt it.** Use a key that only the bridge has, and authenticated encryption (AES-256-GCM, for
-  example) with `service` and `connection_id` as additional data. The copy in the browser is then
-  useless to anybody without the bridge, and useless for any other user.
+  example) with `service` and `connection_id` as additional data. A stolen copy is then useless without the bridge, and useless for any other user.
 - **Return a freshly encrypted one with the accounts**, even if nothing in it changed. After you put
   a new key in front, users move to it with their next sync.
-- **If it does not open, answer `sign_in_again`.** This also happens on purpose: when a user chooses
-  "Sign out all devices", Econumo changes the `connection_id`, and no old copy opens any more.
+- **If it does not open, answer `sign_in_again`.** Econumo then deletes it, and the next sign-in has a
+  new `connection_id`. The same happens when the user signs out, sets a new passphrase after
+  forgetting the old one, or removes the connection.
 - **If the bank replaces its token at every use**, return the new connection as soon as you have it,
   together with a question that has nothing to answer, and go on. The outline above does this. If
   you wait for the end of the sync and the user closes the tab, the token is lost and the user has
@@ -673,6 +678,43 @@ Your own format is fine. The example's is: `v1.` and then, in base64url without 
 12-byte nonce followed by the AES-256-GCM output. The key is the SHA-256 of one entry of
 `BRIDGE_KEY`, and the additional data is the service, a line feed and the connection id. Never use a
 nonce twice.
+
+## Ending a connection (optional)
+
+When a user signs out, Econumo deletes the connection, and for most banks that is all. If something
+stays open on the other side, such as an access that is billed every month, give Econumo a ticket to
+end it with. A bridge that never sends a ticket is never asked and needs nothing for this.
+
+`disconnect_ticket` is a text of up to 16 KiB in any answer that may carry a `connection`:
+
+```json
+{ "accounts": [], "connection": "v1.f7Z2jcrp...", "disconnect_ticket": "v1.p2JxQ0sV..." }
+```
+
+Some time after the connection is over, Econumo sends it to **`POST /v1/disconnect`**:
+
+```json
+{
+  "service": "citybank",
+  "connection_id": "0197a1c2-7d1e-7c44-9b0a-3f5d2c1b0a99.0",
+  "ticket": "v1.p2JxQ0sV..."
+}
+```
+
+- **Answer `{}` once the connection is over**, also if it was over already: the same ticket can come
+  twice. Any other answer, such as `try_later`, makes Econumo send the ticket again later, first after a minute
+  and in the end once a day, until you answer `{}`.
+- **Encrypt it like the connection, but so that neither opens as the other**: add a word for its purpose
+  to the additional data. It is not behind the user's passphrase, because it must work after the user
+  forgot it. So put in only what ending the connection takes.
+- **A ticket that does not open** gets `{"error": "unsupported"}` and ends nothing. Econumo keeps it, tries once a
+  day and tells the operator in its log.
+- **One connection has one ticket.** A new one replaces the old one. Send one as soon as there is something to
+  end, and a fresh one with each sync, so that it is encrypted with your newest key.
+- **It only ends.** It never brings accounts or a connection.
+
+After `bridge:remove`, Econumo still sends the tickets of that bridge. `bridge:list` says how many are
+left, so stop the bridge when there are none.
 
 ## Encrypted answers (optional)
 
@@ -732,8 +774,8 @@ controls Econumo's server, because that server delivers the page that encrypts.
 
 ## Rules
 
-Every rule has an id. A checker that tests a running bridge and prints these ids will come with the
-example bridges. An id never changes its meaning, and a dropped one is not used again.
+Every rule has an id. The checker in [bridge-kit](https://github.com/econumo/bridge-kit) tests a
+running bridge and prints these ids. An id never changes its meaning, and a dropped one is not used again.
 
 **All requests**
 
@@ -807,6 +849,13 @@ example bridges. An id never changes its meaning, and a dropped one is not used 
 - **C3** One that does not open gets `sign_in_again`.
 - **C4** It is at most 1 MiB, and a replaced bank token is returned at once.
 
+**Ending a connection** (if you send tickets)
+
+- **D1** `/v1/disconnect` ends the connection of its ticket and answers `{}`, also the second time.
+- **D2** A ticket opens only as a ticket, for the `service` and `connection_id` it was made for. Anything else
+  gets an error and ends nothing.
+- **D3** A ticket is at most 16 KiB.
+
 **Encrypted answers** (if you publish `answer_key`)
 
 - **E1** Readable `answers` are refused.
@@ -853,8 +902,8 @@ networks:
 
 What stays possible: whoever controls Econumo's server can read what users type, a bad bridge can
 misuse the bank access it is given, and malware on a user's device sees what the user sees.
-`BRIDGE_KEY` together with a copy from a user's browser opens that user's bank connection, so keep
-the key as safe as a password. If it leaks, replace it without keeping the old one: everybody signs
+`BRIDGE_KEY` together with an unlocked connection opens that user's bank connection, and together with
+Econumo's database it can end connections, so keep the key as safe as a password. If it leaks, replace it without keeping the old one: everybody signs
 in again. Copies made before stay readable for whoever has the old key, so users should also revoke
 the access at their bank and change passwords they typed.
 

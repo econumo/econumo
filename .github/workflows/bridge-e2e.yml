@@ -2,7 +2,7 @@ name: Bank bridges (browser)
 
 # Connects every service of the fake bank (econumo/bridge-kit) to this commit's
 # binary in Chrome, on SQLite and PostgreSQL: questions, the return from a bank's own
-# page, syncs, signing out, and a search of the logs and the database for what was
+# page, syncs, a second browser, signing out, and a search of the logs and the database for what was
 # typed. The script is web/e2e/bridges.mjs.
 on:
     push:
@@ -65,7 +65,7 @@ jobs:
             - uses: actions/checkout@v7
               with:
                   repository: econumo/bridge-kit
-                  ref: d56263ce8ebfed5516b12205dc6b5e43273d8c79
+                  ref: fe6c70951e780acc11af463eabe859b028f2fbd3
                   path: .bridges
                   persist-credentials: false
             - uses: actions/setup-go@v7

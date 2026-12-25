@@ -30,13 +30,28 @@ surface.
   - `call-bridge` relays ONE request of a sign-in or a sync: the answer is a question, an error or
     accounts. Econumo keeps no session: the browser chooses its id and repeats the request with
     the answer. **Answers, the sealed answers, `connection`, `session`, question and search texts
-    are never stored, logged, traced or put in an error.** The connection lives in the browser.
-  - `connection_id` = `<source id>.<import_sources.connection_number>`. "Sign out all devices"
-    raises the number, so every older copy is refused (`import.bridge_connection_ended`) before it
-    reaches the bridge; the relay checks it again after the bridge answered and once more under the
-    source lock. `import_sources.login_id`: NULL = never connected (hidden from the source list),
-    `''` = signed out (still listed), otherwise the sign-in that synced last (each device has its
-    own; a change clears the holds, and a sync overtaken by a sign-in writes none).
+    are never logged, traced or put in an error**, and only the connection is stored, encrypted.
+  - `connection_id` = `<source id>.<import_sources.connection_number>` IS the sign-in, one for all of the
+    user's devices; a user may have several sources at one service. Whatever ends it (Sign out,
+    `sign_in_again`, a new passphrase, `bridge:remove`) goes through `endConnection`: in one
+    transaction it deletes the stored connection, raises the number and clears the holds. A request
+    with an older number is refused (`import.bridge_connection_ended`) before it reaches the bridge;
+    the relay checks it again after the bridge answered and once more under the source lock.
+    `import_sources.login_id`: NULL = never connected (hidden from the source list, deleted after a day),
+    otherwise the connection id that brought accounts last; the source is connected while the two are equal.
+  - The connection is stored in `import_bridge_connections` (`ebridge_seal.go`): the browser makes a key
+    pair with the passphrase (`import_credential_keys.public_key`, `private_key_ciphertext`), the
+    server encrypts to the public key and cannot open what it stored. It is saved, with its ticket in the
+    same transaction, BEFORE the answer goes to the browser, because a bank may have replaced its
+    token. `set-credential-key` names the revision it replaces (0 = none), so two devices cannot
+    choose a passphrase over each other; replacing one ends every connection of the user.
+  - One session per source at a time (`ebridge_lease.go`, in memory; the server is one process). Another gets
+    `busy`, a first request with an older copy gets `outdated`; both carry `noAnswer`. A
+    session that only waits for its user to type gives way to a new one started by a person.
+  - Tickets (`ebridge_tickets.go`, table `import_bridge_tickets`, deliberately without foreign keys: a ticket outlives
+    its connection, source and user). A ticket is due once its connection id is stored nowhere; a
+    worker sends due ones every minute, one failure per bridge and pass, with pauses from 1 minute to 24
+    hours. `ErrTicketRefused` keeps the ticket and tries daily. The ticket and its text are never logged.
   - `noAnswer` in an answer: the bridge did not answer the request, so its session may be open. The
     browser keeps the session's id then and a retry goes on with it instead of causing a second code.
   - Answers are sealed to the bridge's key when it has one (HPKE; `web/src/features/imports/bridge/answers.ts`).

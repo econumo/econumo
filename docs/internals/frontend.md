@@ -42,7 +42,7 @@ components with `pnpm dlx shadcn add`. Lint is oxlint, tests are vitest.
   filled Safari's quota.
 - **Transactions live in IndexedDB**, not the localStorage query cache: database `econumo`
   (`web/src/lib/db.ts`) with stores `pendingWrites`, `importKeys`, `accountTransactions`,
-  `meta`, `bridgeConnections` (the sign-ins at banks, see below). Embedded apps' saved data has its own database next to it, `econumo-apps`
+  `meta`. Embedded apps' saved data has its own database next to it, `econumo-apps`
   (`features/apps/savedStore.ts`), so `econumo`'s version never moves for it.
   `transactionStore.ts` is the only reader/writer; errors never surface, and an epoch
   bumped on login/logout fences in-flight syncs. The `['transactions']` query is the
@@ -114,9 +114,14 @@ components with `pnpm dlx shadcn add`. Lint is oxlint, tests are vitest.
   - `runSession.ts` is the only loop of a sign-in or sync (repeats, waiting, retries, one per source
     over all tabs through `sourceLock.ts`); `useBridgeSession.ts` + `BridgeDialog.tsx` show it. What
     the user types lives in the form of ONE question (keyed by its id), never in a cache or store.
-  - `connectionStore.ts` keeps the bridge's encrypted copy in IndexedDB, bound to the user id and
-    removed on sign-out and when somebody else signs in. Nothing else holds it. Bank searches and
-    questions are never persisted.
+  - The connection is on the server, encrypted to the key pair of the import passphrase
+    (`lib/importCrypto.ts`, the same key SimpleFIN and `bridge:<id>` use). `deviceKey.ts` gives a session
+    the unlocked key, `PassphraseStep.tsx` chooses, enters or replaces the passphrase: in the dialog
+    of a first connect, on the page of a locked device. A connection is opened in memory for one
+    session and never kept on the device. Bank searches and questions are never persisted.
+  - `sessionMarks.ts` notes the session a source is in (localStorage, bound to the user, 5 minutes), so
+    that a reload goes on with it and causes no second code. Pages are addressed by the source id
+    (`/settings/institutions/:source`), as one service can be connected twice.
   - `/import/bridge-callback`: a script in `index.html` takes the address and clears the address
     bar before any other script runs; then only `BridgeCallbackPage` is rendered (no analytics, no
     app). It is never cached (`internal/web/spa`, `web/sw/sw.js`).

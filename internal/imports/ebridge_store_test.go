@@ -246,3 +246,25 @@ func TestCallBridge_SignInAgainEndsTheConnection(t *testing.T) {
 		t.Fatalf("runs = %+v", runs)
 	}
 }
+
+// Mapping an account writes a run of its own, which must not keep the sidebar
+// from the first sync.
+func TestLastRunAtCountsOnlySyncs(t *testing.T) {
+	h, f := ebridgeHarness(t, ebSource+".0")
+	ctx, user := context.Background(), vo.MustParseId(userA)
+	last := func() string {
+		return must(h.svc.GetBridgeConnection(ctx, user, ebSource)).LastRunAt
+	}
+	mapped(h)
+	if _, err := h.svc.LinkAccount(ctx, user, model.LinkImportAccountRequest{SourceId: ebSource, ExternalAccountId: "ACT-2", AccountId: acct1}); err != nil {
+		t.Fatal(err)
+	}
+	if len(ebRuns(t, h)) != 1 || last() != "" {
+		t.Fatalf("runs = %d, last sync = %q", len(ebRuns(t, h)), last())
+	}
+	f.answers(bankAnswer(now))
+	relay(t, h)
+	if last() == "" {
+		t.Fatal("a sync does not count")
+	}
+}

@@ -1,5 +1,6 @@
 // Connects every service of the fake bank (econumo/bridge-kit, bridges/example) in a real
-// browser, syncs, signs out, and then looks for what was typed in the log and the database.
+// browser, syncs, goes on in a second browser with the passphrase, signs out, and then looks for
+// what was typed in the log and the database.
 //
 //   ECONUMO_BIN=./econumo BRIDGE_BIN=./fakebank node web/e2e/bridges.mjs
 //
@@ -33,6 +34,7 @@ const env = {
 const USER = { name: 'Test', email: 'user@example.test', password: 'secret-secret' }
 const PASSWORD = 'pä ss"wörd'
 const SEARCH = 'zzmarker'
+const PASSPHRASE = 'orchard lantern seven'
 
 const children = []
 function start(name, bin, childEnv, args = []) {
@@ -116,7 +118,7 @@ async function choose(page, name) {
   await page.getByRole('button', { name }).first().click()
 }
 async function connected(page, service) {
-  await page.waitForURL(`**${PAGE}/example/${service}`)
+  await page.waitForURL(/\/settings\/institutions\/[0-9a-f-]{36}$/)
   await page.getByText('Needs mapping').waitFor()
   await page.getByRole('button', { name: 'Map to account Checking' }).waitFor()
   await page.getByRole('button', { name: 'Map to account Savings' }).waitFor()
@@ -161,12 +163,16 @@ async function sms(page) {
   const [run] = await runsOf('fake-sms')
   equal(run.status, 'completed', 'the status of the run')
   step('fake-sms: synced')
-  await page.goto(`${BASE}${PAGE}/example/fake-sms/history`)
+  await page.goto(`${page.url()}/history`)
   await page.getByText('Import history').first().waitFor()
 }
 
+// the first connection: it asks for the passphrase of all of them
 async function approval(page) {
   await choose(page, 'Fake Bank: approval in the app')
+  await dialog(page).getByLabel('Passphrase', { exact: true }).fill(PASSPHRASE)
+  await dialog(page).getByLabel('Repeat passphrase', { exact: true }).fill(PASSPHRASE)
+  await next(page)
   await button(page, 'OK').click()
   await dialog(page).getByText('Waiting for an answer.').waitFor()
   await connected(page, 'fake-approval')
@@ -203,7 +209,7 @@ async function oauth(page) {
 
   await page.getByRole('button', { name: 'Sign out all devices' }).click()
   await page.getByRole('button', { name: 'Sign out', exact: true }).click()
-  await page.getByRole('button', { name: 'Sign in on this device' }).click()
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   const paste = dialog(page).getByLabel('Nothing happened?')
   await paste.fill(`${BASE}/import/bridge-callback?code=demo&state=another`)
   await dialog(page).getByText('This address does not belong to this sign-in.').waitFor()
@@ -257,23 +263,68 @@ async function sidebar(page) {
   step('sidebar sync')
 }
 
-// What the browser keeps of each sign-in; it must be nowhere else.
-const copies = (page) => page.evaluate(async () => {
+async function login(page) {
+  await page.goto(`${BASE}/login`)
+  await page.locator('#login-email').fill(USER.email)
+  await page.locator('#login-password').fill(USER.password)
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await page.waitForURL((url) => url.pathname !== '/login')
+  await page.waitForLoadState('networkidle')
+}
+
+const pageOf = async (service) => `${BASE}${PAGE}/${(await sourceOf(service)).id}`
+
+async function secondDevice(first, page) {
+  await login(page)
+  await page.goto(await pageOf('fake-captcha'))
+  const field = page.getByLabel('Your passphrase', { exact: true })
+  await field.fill('not the passphrase')
+  await page.getByRole('button', { name: 'Continue', exact: true }).click()
+  await page.getByText('Wrong passphrase.').waitFor()
+  await field.fill(PASSPHRASE)
+  await page.getByRole('button', { name: 'Continue', exact: true }).click()
+  const before = (await runsOf('fake-captcha')).length
+  await sync(page)
+  await newRun('fake-captcha', before, 'completed')
+  step('second device: synced with nothing but the passphrase')
+
+  await page.goto(await pageOf('fake-sms'))
+  await page.getByRole('button', { name: 'Sign out all devices' }).click()
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+  await page.getByRole('button', { name: 'Sign in', exact: true }).waitFor()
+  await first.goto(await pageOf('fake-sms'))
+  await first.getByRole('button', { name: 'Sign in', exact: true }).waitFor()
+  step('second device: signed out of fake-sms, on the first one too')
+  for (let i = 0; !readFileSync(join(dir, 'bridge.log'), 'utf8').includes('connection ended'); i++) {
+    if (i === 100) fail('the bridge was not told that the connection is over')
+    await new Promise((done) => setTimeout(done, 1000))
+  }
+  step('fake-sms: the bridge ended the connection')
+}
+
+// every connection a browser opened, seen on its way to the bridge
+const opened = new Set()
+function watch(context) {
+  context.on('request', (request) => {
+    if (!request.url().endsWith('/import/call-bridge')) return
+    const { connection } = request.postDataJSON()
+    if (connection) opened.add(connection)
+  })
+}
+const stored = (page) => page.evaluate(async () => {
   const ask = (request) => new Promise((done, failed) => {
     request.onsuccess = () => done(request.result)
     request.onerror = () => failed(request.error)
   })
-  const found = []
+  const found = [JSON.stringify(localStorage), JSON.stringify(sessionStorage)]
   for (const { name } of await indexedDB.databases()) {
     const db = await ask(indexedDB.open(name))
     for (const store of db.objectStoreNames) {
-      for (const row of await ask(db.transaction(store).objectStore(store).getAll())) {
-        if (typeof row?.connection === 'string') found.push(row.connection)
-      }
+      found.push(JSON.stringify(await ask(db.transaction(store).objectStore(store).getAll())))
     }
     db.close()
   }
-  return found
+  return found.join('\n')
 })
 
 function leaks(secrets) {
@@ -312,20 +363,19 @@ try {
   step('Econumo and the fake bank are up')
 
   browser = await chromium.launch({ executablePath: process.env.CHROME_BIN || undefined, channel: process.env.CHROME_BIN ? undefined : 'chrome' })
-  const context = await browser.newContext({ locale: 'en-US', viewport: { width: 1280, height: 900 } })
-  context.setDefaultTimeout(15_000)
-  const open = async () => {
-    const page = await context.newPage()
-    pages.push(page)
-    return page
+  const device = async () => {
+    const context = await browser.newContext({ locale: 'en-US', viewport: { width: 1280, height: 900 } })
+    context.setDefaultTimeout(15_000)
+    watch(context)
+    return async () => {
+      const page = await context.newPage()
+      pages.push(page)
+      return page
+    }
   }
+  const open = await device()
   const page = await open()
-  await page.goto(`${BASE}/login`)
-  await page.locator('#login-email').fill(USER.email)
-  await page.locator('#login-password').fill(USER.password)
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-  await page.waitForURL((url) => url.pathname !== '/login')
-  await page.waitForLoadState('networkidle')
+  await login(page)
   token = await page.evaluate(() => localStorage.getItem('token'))
   const euro = (await api('currency/get-currency-list')).items.find((c) => c.code === 'EUR')
   for (const name of ['Euro one', 'Euro two', 'Euro three']) {
@@ -333,22 +383,29 @@ try {
     await api('account/create-account', { name, currencyId: euro.id, balance: '0', icon: 'wallet', folderId: folder?.id ?? '' })
   }
 
+  await approval(page)
   await Promise.all([
     trouble(await open()),
     sms(await open()),
     (async () => {
-      for (const run of [approval, captcha, oauth, hub]) await run(page)
+      for (const run of [captcha, oauth, hub]) await run(page)
     })(),
   ])
   await sidebar(page)
 
-  const kept = await copies(page)
-  equal(kept.length, 6, 'the sign-ins this browser keeps')
-  await context.close()
+  const other = await (await device())()
+  await secondDevice(page, other)
+
+  if (opened.size === 0) fail('no connection was seen on its way to the bridge')
+  for (const [where, kept] of [['the first browser', await stored(page)], ['the second browser', await stored(other)]]) {
+    if ([PASSPHRASE, ...opened].some((secret) => kept.includes(secret))) fail(`a connection or the passphrase is kept in ${where}`)
+  }
+  await Promise.all(browser.contexts().map((context) => context.close()))
   await stopAll()
   leaks([
     ['the password', 'wörd'], ['the password', 'w%C3%B6rd'], ['the token', 'demo-token'], ['the code', /\b004217\b/], ['the captcha', /\b7K2M\b/],
-    ['the return address', 'code=demo'], ['the text of a search', SEARCH], ...kept.map((c) => ['a sign-in', c]),
+    ['the return address', 'code=demo'], ['the text of a search', SEARCH], ['the passphrase', PASSPHRASE],
+    ...[...opened].map((c) => ['a connection', c]),
   ])
   step('nothing typed is in the logs or the database')
 } catch (err) {

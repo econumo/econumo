@@ -455,7 +455,7 @@ A `connection` that comes with `sign_in_again` is not used.
 session gets `busy` while the first works, for at most 60 seconds after its last request. A sidebar sync then leaves the source alone; a user who pressed Sync waits.
 A session that only waits for its user to type gives way to another device's user, and its next answer gets `try_later`. The first request names the revision it read;
 if a newer one exists, the browser reads again. After a restart of the server only the revision protects, which can cost a new sign-in. The sidebar's ten minutes count from the
-server's last run, whichever device made it.
+server's last sync, whichever device made it (mapping an account is not a sync).
 
 **Tickets** are in a table of their own, `import_bridge_tickets`, without foreign keys. A ticket is current while its connection id is stored. A worker sends every other
 one to its bridge until the bridge confirms, waiting longer after each failure, up to a day.

@@ -2131,7 +2131,7 @@ Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fr
 
 - [ ] Settings → Automatic import → SimpleFIN (legacy) on a device with no key: one card holds the intro, the setup
       token and passphrase (+ repeat) fields, each a card-style field with its label
-      inside (as in the transaction and account dialogs); a passphrase under 8
+      inside (as in the transaction and account dialogs); a passphrase under 12
       characters or a mismatch is rejected inline before any request. 📱
 - [ ] The connect card and the foot of the connected page both say Econumo is not
       affiliated with SimpleFIN and that SimpleFIN Bridge is used at the user's own
@@ -2659,14 +2659,14 @@ the answers they take are in its README; the common ones: name `demo`, password 
 code `004217`. The protocol is described in `docs/econumo-bridges.md`.
 
 - [ ] One page 📱: Settings → Automatic import lists what is connected first ("Connected"), each with
-      one line, the first that applies: "Sign in on this device", "The last sync had a problem" (red),
+      one line, the first that applies: "Sign in", "Enter your passphrase" (this device is locked), "The last sync had a problem" (red),
       "Choose where its accounts go" (until one is mapped or ignored), "Never synced" or the last
       sync. A row opens that connection's own page, back returns. With nothing connected, one
       sentence says what the page is for instead.
 - [ ] Available connectors 📱: below, a search field and one list: the services of every added
       bridge, the bridges of §5d by name, then SimpleFIN (named "SimpleFIN (legacy)" here, on its own
       page and in the Inbox, to tell it from a bridge that offers SimpleFIN too). What is connected
-      already is only found by its name; with nothing left it reads "There is nothing more to
+      already is only found by its name, and choosing it offers to open it or to "Connect another login"; with nothing left it reads "There is nothing more to
       connect right now." Then the banks an
       intermediary lists, by name, each "via <name>"; the intermediary keeps a row of its own
       only if users have an account there (such as SimpleFIN), and is found by its name otherwise. "Not
@@ -2683,7 +2683,8 @@ code `004217`. The protocol is described in `docs/econumo-bridges.md`.
 - [ ] Password and code 📱: the first question asks for name and password, the second for the
       code. A wrong code reads "This was not accepted. Check it and try again." and what
       was typed is still there to correct, the password too (hidden, the eye shows it); "Send the code again" gets a new code and the question stays.
-      "Econumo passes this on to connect you and never saves it." is under the fields. After
+      "Econumo passes this on and never saves it. It keeps only the connection, locked with your
+      passphrase." is under the fields. After
       the last answer the page of the connection opens with its accounts to map.
 - [ ] Approval 📱: "Waiting for an answer. This goes on by itself." shows and the dialog goes on
       without a tap once the approval is there.
@@ -2706,21 +2707,33 @@ code `004217`. The protocol is described in `docs/econumo-bridges.md`.
 - [ ] Sync from the page 📱: "Sync now" imports the mapped accounts and toasts the counts; a bank
       that wants a code asks for it there. The run is in that connection's own "Import
       history" only.
-- [ ] Sidebar sync 📱: a tap syncs the connections signed in on this device; one that needs an
+- [ ] Sidebar sync 📱: a tap syncs all connections, if this device is unlocked; one that needs an
       answer asks nothing and shows in the Inbox as a sync problem that opens its page.
-- [ ] Another device 📱: the page reads "The sign-in to <name> is kept only on the device where
-      it was made." with "Sign in on this device"; mappings and history are the same there.
-      Signing in on the second device does not sign out the first, and pending transactions show
-      after a sync from either.
-- [ ] "Sign out all devices" 📱 asks first; afterwards every device offers the sign-in again,
-      and accounts, transactions, mappings and history stay.
+- [ ] First passphrase 📱: with no passphrase yet, connecting asks for one first ("Choose a passphrase for your
+      bank connections…", Passphrase and Repeat passphrase, at least 12 characters), then goes on to
+      the bank's questions. The next connection does not ask again, and SimpleFIN and the bridges of §5d
+      use the same passphrase.
+- [ ] Another device 📱: every connection is listed there too. Its page asks for the passphrase
+      ("Enter your passphrase to use your bank connections on this device."); a wrong one reads "Wrong
+      passphrase."; the right one unlocks all connections, and "Sync now" works without signing in
+      at the bank. Mappings, history and pending transactions are the same on both.
+- [ ] Two devices at once: while one device syncs, "Sync now" on the other waits for it to
+      finish and then syncs too. It never causes a second code or signs anybody out.
+- [ ] Forgotten passphrase 📱: "I forgot my passphrase" warns that it ends all bank connections; "Set new passphrase"
+      then offers "Sign in" on every connection, on all devices. Another device reads "Your
+      passphrase was set or changed on another device. Enter that one."
+- [ ] Two logins at one bank 📱: "Connect another login" makes a second row for the same service with its own
+      page, accounts, history and sign-out.
+- [ ] "Sign out all devices" 📱 asks first; afterwards every device offers "Sign in" on that connection's page,
+      and accounts, transactions, mappings and history stay. After "Fake Bank: SMS code" was signed out, the fake bank's log
+      reads "connection ended" within two minutes.
 - [ ] Disconnect 📱 removes the connection, its mappings and its history, keeps the imported
       transactions and returns to Automatic import, where it is offered again.
-- [ ] Signing out of Econumo, or another user signing in, removes the sign-ins from the browser
-      (IndexedDB has none).
+- [ ] After signing out of Econumo, or when another user signs in, the browser is locked: the passphrase is asked
+      again. The browser never holds a sign-in (IndexedDB `econumo` has only the key).
 - [ ] Bridge gone 📱: with the bridge stopped a sync reads "<name> cannot be reached right now.
       Try again later." and changes nothing. After `bridge:remove Example` its services are not
-      offered any more.
+      offered any more; after adding it again its connections are back and ask to sign in.
 - [ ] A lost key: `bridge:add` with the name of a bridge that encrypted answers before and offers
       no key now changes nothing and names `bridge:remove` as the way out.
 - [ ] Nothing leaks: after connecting, neither Econumo's log nor its database holds the
