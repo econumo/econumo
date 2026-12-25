@@ -34,13 +34,14 @@
 **Files:** Create a migration for both engines above every existing one; modify `internal/infra/storage/sqlc/query/{sqlite,pgsql}/import_ebridge.sql`, `internal/imports/repo/`, `internal/imports/credential.go`, `internal/model/imports_dto.go`, `internal/test/wipeguard`. Test: `internal/imports/repo/ebridge_test.go`, `internal/imports/credential_test.go`.
 
 **Interfaces — produces:**
-- `import_credential_keys` gets `public_key TEXT NOT NULL DEFAULT ''`, `private_key_ciphertext TEXT NOT NULL DEFAULT ''`.
-- `import_bridge_connections(source_id PK, FK import_sources ON DELETE CASCADE, connection_id, login_id, ciphertext, revision, updated_at)`
-- `import_bridge_tickets(source_id, connection_id, login_id, provider, ticket, attempts, next_attempt_at, created_at, PK (source_id, connection_id, login_id))`, no foreign key.
-- `SetImportCredentialKeyRequest` gets optional `publicKey`, `privateKeyCiphertext`, `replaces *string` (the `wrappedDataKey` the browser knows, `""` for none). Results carry the first two.
-- Repository: `GetBridgeConnection`, `PutBridgeConnection` (raises the revision), `DeleteBridgeConnection`, `DeleteBridgeConnectionsByUser`.
+- `import_credential_keys` gets `revision INTEGER NOT NULL DEFAULT 1`, `public_key TEXT NOT NULL DEFAULT ''`, `private_key_ciphertext TEXT NOT NULL DEFAULT ''`.
+- `import_bridge_connections(source_id PK, FK import_sources ON DELETE CASCADE, connection_id, ciphertext, revision, updated_at)`
+- `import_bridge_tickets(connection_id PK, provider, ticket, attempts, next_attempt_at, created_at)`, no foreign key.
+- `import_sources.login_id` keeps its three states; its value is now the connection id accounts last came through. `loginId` leaves the wire.
+- `SetImportCredentialKeyRequest` gets optional `publicKey`, `privateKeyCiphertext`, `replaces *int64` (the key's revision the browser knows, 0 for none). Results carry the first two and `revision`. Without `replaces` a key can be set only while the user has no stored bridge connection.
+- Repository: `GetBridgeConnection`, `PutBridgeConnection` (raises the revision), `EndBridgeConnection` and `EndBridgeConnectionsByUser` (delete it, raise the number, clear the holds).
 
-- [ ] **Step 1: Write failing tests.** `replaces` that differs from the stored key: 400 `import.credential_key_changed`, nothing written. Another public key, or a changed `wrappedDataKey` without a public key: the user's stored bridge connections are gone, another user's stay. The same public key with a new `wrappedDataKey`: they stay. Deleting a source removes its connection and keeps its ticket.
+- [ ] **Step 1: Write failing tests.** `replaces` that differs from the stored revision, or two first pairs for one key: 400 `import.credential_key_changed`, nothing written. A new `wrappedDataKey`: the user's bridge connections are ended and their numbers raised, another user's stay. A first pair for the same `wrappedDataKey`: nothing ends. Deleting a source removes its connection and keeps its ticket.
 - [ ] **Step 2:** `go test ./internal/imports/...`. Expected: FAIL.
 - [ ] **Step 3: Implement**, under the user row lock.
 - [ ] **Step 4:** Tests pass. Commit `feat(imports): Store bridge connections under the user's key`.
@@ -50,13 +51,13 @@
 **Files:** Create `internal/imports/ebridge_lease.go`, `internal/imports/ebridge_seal.go` with tests; modify `ebridge_relay.go`, `internal/model/import_ebridge_dto.go`, `internal/imports/api/{ebridge,routes}.go`, the apiparity catalogue, `appaccess.go`, `docs/econumo-bridges-vectors.json`.
 
 **Interfaces — produces:**
-- `GET /api/v1/import/get-bridge-connection?sourceId=` → `{connectionId, loginId, revision, ciphertext}`; empty `ciphertext` when there is none.
-- `CallBridgeRequest.Revision int64`; `CallBridgeResult.Error` can also be `busy` or `outdated`, with `noAnswer: true`; neither writes a run.
+- `GET /api/v1/import/get-bridge-connection?sourceId=` → `{connectionId, revision, ciphertext, lastRunAt}` for the owner only, `Cache-Control: no-store`; empty `ciphertext` when there is none.
+- `CallBridgeRequest.Revision int64`, checked on a session's first request only; `CallBridgeResult.Error` can also be `busy` or `outdated`, with `noAnswer: true` and `retryAfter`; neither writes a run or counts as an attempt.
 - `ImportSourceResult.Connected bool` (a stored connection exists).
 - `sealConnection(publicKey, connectionID, connection string) (string, error)`; the vectors get a `connection` case that Go and the browser both open.
-- `leases.take(source vo.Id, session string, interactive bool) bool`, `.asking`, `.release`; holds a hash of the session.
+- `leases.take(ctx, source vo.Id, session string, first, interactive bool) (done func(state), ok bool)`: one request at a time per session; holds a hash of the session.
 
-- [ ] **Step 1: Write failing tests.** Every answer with a `connection` stores it, sealed, with the next revision, before the result is returned, for questions, errors and accounts alike; the database holds no readable copy. No public key: `start-bridge-connection` and `call-bridge` answer 400 `import.credential_key_required`. A second session gets `busy` during the first and `outdated` after it with the old revision; the bridge is asked once. A session at a question with fields gives way to an interactive one, and its next request gets `try_later`. `sign_in_again` deletes the stored connection only if the session still has the lease. After Sign out a late answer stores nothing.
+- [ ] **Step 1: Write failing tests.** Every answer with a `connection` stores it, sealed, with the next revision, before the result is returned, for questions, errors and accounts alike; the database holds no readable copy. No public key: `start-bridge-connection` and `call-bridge` answer 400 `import.credential_key_required`. A second session gets `busy` during the first and `outdated` after it with the old revision; the bridge is asked once. A session at a question with fields gives way to an interactive one, and its next request gets `try_later`. The browser goes away while the bank replaces its token: the new connection is stored. An answer with a bad question or ticket still stores its connection. `sign_in_again` ends the connection. After Sign out a late answer stores its ticket and nothing else, and an old connection id never reaches the bridge.
 - [ ] **Step 2:** Run them. Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4:** Tests and goldens pass. Commit `feat(imports): Keep one bridge connection for all devices`.
@@ -69,9 +70,9 @@
 - `EBridgeAnswer.Ticket string`; `EBridges.Disconnect(ctx, t EBridgeTarget, connectionID, ticket string) error`
 - `(*Service) EndBridgeConnections(ctx) (left int, err error)`: one pass over tickets that are due and not current. A loop in `serve` runs it every minute and once after a call that ended a connection.
 
-- [ ] **Step 1: Write failing tests.** A ticket over 16 KiB, or one without a `connection`, is a `try_later` answer. A current ticket is never sent. Each of these sends it once: Sign out, Disconnect, passphrase reset, `sign_in_again`, a new login with accounts, deleting the user, an unfinished source after a day. A bridge that is down gets it later, with growing pauses; status 200 deletes it. `bridge:remove` stops while a ticket is left, `--force` does not.
+- [ ] **Step 1: Write failing tests.** A ticket over 16 KiB is dropped and logged for the operator, without its text. A current ticket is never sent. Each of these sends it once: Sign out, Disconnect, passphrase reset, `sign_in_again`, deleting the user, an unfinished source after a day. A bridge that is down gets it later, with growing pauses; `{}` deletes it, an `error` or another status keeps it. Two passes at once send it once. A removed bridge keeps its secret until its last ticket is gone, and `bridge:list` counts them.
 - [ ] **Step 2:** Run them. Expected: FAIL.
-- [ ] **Step 3: Implement.** Delete a ticket only after the bridge confirmed.
+- [ ] **Step 3: Implement.** Claim a ticket by moving `next_attempt_at`; delete it only if its text is still the one that was sent.
 - [ ] **Step 4:** Tests pass on both engines. Commit `feat(imports): Tell a bridge when a connection is over`.
 
 ### Task 4: Several connections per service
@@ -93,7 +94,7 @@
 **Files:** Modify `web/src/lib/importCrypto.ts`, `web/src/lib/db.ts`, `useImportKey.ts`, `sidebarSync.ts`, `PullSourceConnect.tsx`, `PullSourceUnlock.tsx`, `bridge/{runSession,useBridgeSession,InstitutionPage,InstitutionsPage,BridgeDialog}`; create `bridge/PassphraseStep.tsx`; replace `bridge/connectionStore.ts` with `bridge/sessionMarks.ts`; all `locales/`.
 
 **Interfaces — produces:**
-- `prepareKey(passphrase)` also returns the key pair; `ensureKeyPair(wrapped)` adds one to a key made before there were pairs; `openConnection(ciphertext, connectionId)`.
+- `prepareKey(passphrase)` also returns the key pair, its private half encrypted with the prepared key and not the stored one; `ensureKeyPair(wrapped)` adds one to a key made before there were pairs; `openConnection(ciphertext, connectionId)`.
 - `ImportKeyState` stays; `PassphraseStep` shows "choose", "enter" or "forgotten" and continues with the sign-in.
 
 - [ ] **Step 1: Write failing tests.** First connection: passphrase of 11 characters refused, 12 accepted, then the bank's first question. A second device: enter the passphrase, then sync without a sign-in. An old key on the device: asked again, nothing deleted. `busy`: a pressed Sync waits and goes on, the sidebar skips. `outdated`: reads again once. A reload during a sign-in joins the same session. The sidebar skips a source another device synced 5 minutes ago. IndexedDB holds no connection.
@@ -105,7 +106,7 @@
 
 **Files:** `docs/econumo-bridges.md`, `docs/internals/{imports,frontend,cli,database}.md`, `docs/regression-test-plan.md`, `web/e2e/bridges.mjs`; `econumo/bridge-kit` (`core`, `checker`, `bridgetest`, the fake bank); the vendored kit in `bridge-simplefin` and `bridge-zenmoney`.
 
-**Interfaces — produces:** `core.Service.Disconnect func(ctx context.Context, call *core.Call) error`, `(*core.Call).Ticket(data []byte)`; checker rules **D1** (`/v1/disconnect` answers `{}` for a ticket of its own, twice), **D2** (a changed ticket gets `{}` and causes nothing), **D3** (a ticket has no readable text in it).
+**Interfaces — produces:** `core.Service.Disconnect func(ctx context.Context, call *core.Call) error`, `(*core.Call).Ticket(data []byte)`; checker rules **D1** (`/v1/disconnect` answers `{}` for a ticket of its own, twice), **D2** (a changed ticket, a connection in place of a ticket, or a ticket of another connection gets an `error` and ends nothing). Both run only for a service that sends tickets.
 
 - [ ] **Step 1:** Failing tests in the kit, then `core` and the checker.
 - [ ] **Step 2:** The fake bank sends tickets; the browser test connects on one device, unlocks on a second, syncs there, signs out, and checks that the bank was told.

@@ -319,7 +319,8 @@ Econumo keeps it for the user, locked with their passphrase ("One connection on 
 ### Ending a connection at the bank
 
 Some services must be told when a connection is over: Plaid bills for each one until it is removed. An answer that carries a
-`connection` may also carry `disconnect_ticket`, a text up to 16 KiB that the bridge encrypts like the connection. Econumo
+`connection` may also carry `disconnect_ticket`, a text up to 16 KiB that the bridge encrypts with its own key and another purpose in the
+additional data, so a ticket never opens as a connection, nor a connection as a ticket. Econumo
 stores it and, once that connection is over, sends
 
 ```json
@@ -327,8 +328,11 @@ POST /v1/disconnect
 { "service": "plaid", "connection_id": "0197a1c2-7d1e-7c44-9b0a-3f5d2c1b0a99.0", "ticket": "v1.p2Jx..." }
 ```
 
-- The answer is `{}` with status 200, also for a connection that is already gone and for a ticket that does not open: there is
-  nothing left to do. Any other answer makes Econumo try again later.
+- The answer is `{}` with status 200 once the connection is over, also when it was gone already. Any other answer, `{"error": "try_later"}`
+  for example, makes Econumo try again later. A ticket that does not open gets `{"error": "unsupported"}`: Econumo keeps it, tries once a day
+  and logs it for the operator, because the bank may still be counting that connection.
+- One connection has one ticket. A new one replaces the old one, and a bridge sends a new one when the old one would stop working.
+- Econumo keeps a ticket even when it can no longer use the rest of the answer, for example after the user signed out meanwhile.
 - A ticket can only end a connection. It never brings accounts or a new connection.
 - A bridge that sends no ticket is never asked, so a simple bridge has nothing to write. `core` answers the route for all its
   services, and a service that needs it sets one function.
@@ -377,7 +381,8 @@ part of an error, trace, analytics event or audit entry.
 **What this does not cover**, stated in the user guide: whoever controls Econumo's server, a
 compromised bridge or connector (which is why every connector is reviewed before it is enabled), and malware
 on the user's device. A stored connection opens only with all three: Econumo's database, the bridge's key and the user's
-passphrase. A disconnect ticket has no passphrase lock, so the database and the bridge's key open it; for Plaid it holds the token.
+passphrase. A disconnect ticket is the exception the maintainer accepted: it has no passphrase lock, because it must work after a forgotten passphrase, so the database and the bridge's key
+open it, and for Plaid it holds the token.
 
 ## Econumo's side
 
@@ -412,10 +417,8 @@ its data kept.
   found at runtime need a lookup by the `ebridge:` prefix that is safe to use from several requests.
 - Holds need changes wherever `isBridgeSource` is used (`internal/imports/pending.go`, `source.go`, `pending_read.go`,
   `sync.go`, `accountlink.go`, `service.go`). Today a reconnect changes `credential_ciphertext`, which clears the holds and
-  rejects late answers of the old bank login. Here a login id does that. The browser makes one up whenever it starts with
-  `connection: null`, and it is stored with the connection; the bridge never sees it. When accounts arrive, Econumo stores the login id on the source
-  and clears the holds if it changed. A sync that a sign-in
-  overtook changes no login and writes no holds, and nothing is written once the number has changed.
+  rejects late answers of the old bank login. Here the connection's number does that: whatever ends a
+  connection raises it and clears the holds, and nothing is written once it has changed.
 - An accounts answer may carry `fetched_at` (Unix seconds; `core` sets it): when the bank was read. Without it, or with a time in the
   future, the answer is new. A final
   answer that is asked for again keeps its time, and holds older than those already applied are not applied.
@@ -429,35 +432,40 @@ which each device keeps in a form no script can read. The same passphrase serves
 pair (X25519). The server stores the public half as it is and the private half encrypted with the data key.
 
 - **The server locks, a device opens.** When a bridge returns a connection, the server encrypts it to the public half (HPKE, as
-  for the answers) and stores it before it answers the browser. It cannot open what it stored. So a tab that closes loses nothing,
-  and the browser never uploads a connection. While a request runs, the server sees the connection in the bridge's encryption, as before.
-- **Stored** in `import_bridge_connections`: source, connection id, login id, ciphertext, and a revision that rises with every write.
-  `get-bridge-connection` returns them; `get-source-list` says only whether there is a connection, because that list is kept in the
-  browser's storage. The ciphertext is never logged.
+  for the answers) and stores it, with its ticket in the same transaction, before it answers the browser. It cannot open what it stored.
+  A request that has gone out to the bridge is finished and stored even if the tab closes. For a sync the browser opens the stored connection
+  and sends it, still in the bridge's encryption, with each request; it keeps it in memory only.
+- **Stored** in `import_bridge_connections`: source, connection id, ciphertext, and a revision that rises with every write.
+  `get-bridge-connection` returns them to their owner, never cached; `get-source-list` says only whether there is a connection, because
+  that list is kept in the browser's storage.
 - **A new device** shows the connections with "Enter your passphrase". After that it syncs like the first one.
 - **First connection**: choose a passphrase, at least 12 characters, typed twice. One passphrase for everything.
-- **Forgotten passphrase**: a new one makes new keys. In the same transaction the server deletes every stored bridge connection,
-  because none can be opened any more. Mappings and history stay, and the user connects each bank again.
-- Two devices that choose a first passphrase at the same moment: `set-credential-key` says which key it replaces, and the
-  second one is refused and asks for the passphrase of the first.
+- **Forgotten passphrase**: a new one makes new keys. In the same transaction the server ends every stored bridge connection,
+  because none can be opened any more. Mappings and history stay, and the user connects each bank again. `simplefin` and today's
+  bridges need a reconnect too, as they do today; the form says so before.
+- The stored key has a revision, and `set-credential-key` names the one it replaces. So two devices that choose a first passphrase, or add
+  the pair to an older key, at the same moment do not overwrite each other. A browser too old to name one is refused once there are
+  bridge connections to lose.
 
-**One sync at a time.** The server gives a source to one session. The first request of another session gets `busy` while the first
-works, for at most 60 seconds after its last request. A sidebar sync then leaves the source alone; a user who pressed Sync waits.
-A session that only waits for its user to type gives way to another device's user. The first request names the revision it read;
-if a newer one exists, the browser reads again. So two devices never use one bank token twice. The sidebar's ten minutes count from the
+**The connection id is the sign-in.** Whatever ends a connection (Sign out, `sign_in_again`, a new passphrase) deletes it, raises the number and clears the holds in
+one transaction. A sign-in from nothing therefore always has a number of its own, and every late request or answer with an older one is refused.
+A `connection` that comes with `sign_in_again` is not used.
+
+**One sync at a time.** The server, which is one process, gives a source to one session and handles that session's requests one after another. The first request of another
+session gets `busy` while the first works, for at most 60 seconds after its last request. A sidebar sync then leaves the source alone; a user who pressed Sync waits.
+A session that only waits for its user to type gives way to another device's user, and its next answer gets `try_later`. The first request names the revision it read;
+if a newer one exists, the browser reads again. After a restart of the server only the revision protects, which can cost a new sign-in. The sidebar's ten minutes count from the
 server's last run, whichever device made it.
 
-**Login id.** It belongs to the stored connection now, not to a device: a sign-in from nothing makes a new one, and every device uses it.
-
-**Tickets** are in a table of their own, `import_bridge_tickets`, without foreign keys. A ticket is current while the stored connection
-with its connection id and login id exists. A worker sends every other one to its bridge until the bridge confirms, waiting longer after each failure, up to a day.
-So every way a connection can end is covered without a hook in each: Sign out, Disconnect, a new passphrase, `sign_in_again`, another login, a
-deleted account. Sources that never got accounts are deleted after a day. `bridge:remove` ends that bridge's connections first and
-stops if a ticket is left; `--force` removes the bridge anyway and says how many were not ended.
+**Tickets** are in a table of their own, `import_bridge_tickets`, without foreign keys. A ticket is current while its connection id is stored. A worker sends every other
+one to its bridge until the bridge confirms, waiting longer after each failure, up to a day.
+So every way a connection can end is covered without a hook in each: Sign out, Disconnect, a new passphrase, `sign_in_again`, a
+deleted account. Sources that never got accounts are deleted after a day. `bridge:remove` hides the bridge at once and ends its connections; Econumo keeps its address and secret
+until the last ticket is confirmed, and `bridge:list` says how many are left, so the operator knows when the bridge can be stopped.
 
 **Several connections at one service.** `start-bridge-connection` makes a new source every time, or goes on with the one it is given.
 Pages go by source, not by provider. A source is named after its bank when all its accounts name one bank, with "via" the service below; otherwise after the
-service. Somebody who picks a bank that is connected already is asked: open it, or connect another login.
+service. Somebody who picks a bank or a service that has a connection with that name is asked: open it, or connect another login.
 
 ### Server and browser
 
