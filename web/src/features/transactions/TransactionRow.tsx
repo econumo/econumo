@@ -56,8 +56,8 @@ interface TransactionRowProps {
       to the default; the recurring settings list turns it off, since there
       EVERY row is a template and dimming them all would just look disabled. */
   dimmed?: boolean
-  /** muted note trailing the title (the recurring list's "Monthly") — kept
-      outside the truncating box so a long title can never clip it */
+  /** muted note trailing the title (the recurring list's "Monthly"), on its own
+      line when the two do not fit side by side */
   titleNote?: string
   /** small muted line under the amount (the recurring list's next payment) */
   amountNote?: React.ReactNode
@@ -126,26 +126,30 @@ export function TransactionRow({ transaction: tx, pageAccount, dimmed, titleNote
       <span className="flex min-w-0 flex-1 flex-col gap-1">
         {/* the icon trails the name but must survive truncation, so the name
             truncates inside its own box and the icon stays a shrink-0 sibling */}
-        <span className="flex min-w-0 items-center text-base leading-6">
-          <span className="truncate" title={title.text}>
-            {title.text}
+        <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-base leading-6">
+          {/* max-w-full: a name that fills the column pushes the note to the next line
+              instead of losing its own width to it */}
+          <span className="flex min-w-0 max-w-full items-center">
+            <span className="truncate" title={title.text}>
+              {title.text}
+            </span>
+            {isRecurring ? (
+              // the wrapper carries the tooltip: lucide icons take no title prop
+              <span title={t('recurring.preview.header')} className="ml-1 flex shrink-0 items-center">
+                <Repeat className="size-3 text-muted-foreground" aria-label={t('recurring.preview.header')} />
+              </span>
+            ) : null}
+            {tx.isAiAssigned === 1 && (tx.category || tx.payee) ? (
+              <span title={t('transactions.ai_assigned')} className="ml-1 flex shrink-0 items-center">
+                <Sparkles className="size-3 text-muted-foreground" aria-label={t('transactions.ai_assigned')} />
+              </span>
+            ) : tx.isImported === 1 ? (
+              <span title={t('imports.badge')} className="ml-1 flex shrink-0 items-center">
+                <ArrowDownToLine className="size-3 text-muted-foreground" aria-label={t('imports.badge')} />
+              </span>
+            ) : null}
           </span>
-          {isRecurring ? (
-            // the wrapper carries the tooltip: lucide icons take no title prop
-            <span title={t('recurring.preview.header')} className="ml-1 flex shrink-0 items-center">
-              <Repeat className="size-3 text-muted-foreground" aria-label={t('recurring.preview.header')} />
-            </span>
-          ) : null}
-          {tx.isAiAssigned === 1 && (tx.category || tx.payee) ? (
-            <span title={t('transactions.ai_assigned')} className="ml-1 flex shrink-0 items-center">
-              <Sparkles className="size-3 text-muted-foreground" aria-label={t('transactions.ai_assigned')} />
-            </span>
-          ) : tx.isImported === 1 ? (
-            <span title={t('imports.badge')} className="ml-1 flex shrink-0 items-center">
-              <ArrowDownToLine className="size-3 text-muted-foreground" aria-label={t('imports.badge')} />
-            </span>
-          ) : null}
-          {titleNote ? <span className="ml-1.5 shrink-0 text-[13px] text-muted-foreground">{titleNote}</span> : null}
+          {titleNote ? <span className="max-w-full text-[13px] leading-5 text-muted-foreground">{titleNote}</span> : null}
         </span>
         {title.source !== 'description' && tx.description ? (
           <span className="line-clamp-2 text-sm text-muted-foreground [overflow-wrap:anywhere]">{tx.description}</span>
