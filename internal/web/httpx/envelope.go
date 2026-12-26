@@ -108,6 +108,12 @@ func OK(w http.ResponseWriter, data any) {
 	writeJSON(w, http.StatusOK, okEnvelope{Success: true, Message: "", Data: data})
 }
 
+// Unavailable writes a 503 that keeps the success envelope's data key, so a
+// monitor reading /health finds the same field whatever the status.
+func Unavailable(w http.ResponseWriter, data any) {
+	writeJSON(w, http.StatusServiceUnavailable, okEnvelope{Success: false, Message: "", Data: data})
+}
+
 // Raw writes a 200 with the payload serialized AT THE TOP LEVEL — no
 // {success,message,data} envelope. The login endpoint emits the raw {token,user}
 // object this way, and the SPA reads response.token off the top level
