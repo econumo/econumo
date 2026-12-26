@@ -71,19 +71,19 @@ function ServerConnectedAppsPage() {
       <InfoBox>{t('authserver.apps.description')}</InfoBox>
 
       <div className="flex max-w-md flex-col gap-2 py-2">
+        <div className="flex flex-col gap-2 px-1 pb-2">
+          {address ? (
+            <>
+              <CopyAddress address={address} copyLabel={t('authserver.apps.copy')} copiedLabel={t('authserver.apps.copied')} />
+              <p className="text-xs text-muted-foreground">{t('authserver.apps.howTo')}</p>
+            </>
+          ) : (
+            <p className="text-xs text-muted-foreground">{t('authserver.apps.unavailable')}</p>
+          )}
+        </div>
         {offline ? <OfflineUnavailable /> : null}
         {apps && apps.length === 0 ? (
-          <div className="flex flex-col gap-3 px-1">
-            <p className="text-sm text-muted-foreground">{t('authserver.apps.empty')}</p>
-            {address ? (
-              <>
-                <CopyAddress address={address} copyLabel={t('authserver.apps.copy')} copiedLabel={t('authserver.apps.copied')} />
-                <p className="text-xs text-muted-foreground">{t('authserver.apps.howTo')}</p>
-              </>
-            ) : (
-              <p className="text-xs text-muted-foreground">{t('authserver.apps.unavailable')}</p>
-            )}
-          </div>
+          <p className="px-1 text-sm text-muted-foreground">{t('authserver.apps.empty')}</p>
         ) : null}
         {groupConnectedApps(apps ?? []).map((entry) =>
           entry.kind === 'app' ? (

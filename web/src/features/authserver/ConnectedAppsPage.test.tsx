@@ -128,17 +128,31 @@ test('cancelling the confirmation revokes nothing', async () => {
   expect(trackEvent).not.toHaveBeenCalled()
 })
 
-test('empty state shows the served MCP address, not the page origin, with a copy button', async () => {
+test('with nothing connected the page shows the served MCP address, not the page origin, with a copy button', async () => {
   vi.mocked(getConnectedApps).mockResolvedValue([])
   const writeText = vi.fn().mockResolvedValue(undefined)
   const user = userEvent.setup()
   Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
   renderPage()
-  expect(await screen.findByText('https://money.example.test/mcp')).toBeInTheDocument()
+  expect(await screen.findByText('No apps are connected yet.')).toBeInTheDocument()
+  expect(screen.getByText('https://money.example.test/mcp')).toBeInTheDocument()
   expect(screen.queryByText(`${window.location.origin}/mcp`)).not.toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: /copy/i }))
   expect(writeText).toHaveBeenCalledWith('https://money.example.test/mcp')
   expect(await screen.findByRole('button', { name: 'Copied' })).toBeInTheDocument()
+})
+
+test.each([
+  ['an app that opens inside Econumo', [embedded[0]], 'connected-app-client-app1'],
+  ['an assistant', [apps[0]], 'connected-app-g1'],
+])('the MCP address stays above the list with %s connected', async (_, connected, row) => {
+  vi.mocked(getConnectedApps).mockResolvedValue(connected)
+  renderPage()
+  const entry = await screen.findByTestId(row)
+  const address = screen.getByText('https://money.example.test/mcp')
+  expect(address.compareDocumentPosition(entry) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Copy' })).toBeInTheDocument()
+  expect(screen.queryByText('No apps are connected yet.')).not.toBeInTheDocument()
 })
 
 test('without a served MCP address the empty state says it is unavailable and offers no copy', async () => {
@@ -157,6 +171,7 @@ test('existing grants stay listed and revocable when the MCP address is unavaila
   renderPage()
   expect(await screen.findByText('Claude')).toBeInTheDocument()
   expect(screen.getAllByRole('button', { name: 'Revoke' })).toHaveLength(2)
+  expect(screen.getByText(/with no path/)).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /copy/i })).not.toBeInTheDocument()
 })
 
