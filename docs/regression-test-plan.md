@@ -2832,11 +2832,12 @@ and on tablet/phone only with a hardware keyboard.
       that item's templates too; the empty-query feed shows none. Selecting one
       opens its preview: Post and Skip act on it (search stays open), the
       schedule row opens the template form (search closes).
-- [ ] 📱 At 390px in Spanish, a biweekly template in the category "Comida" shows
-      the whole name and its repeat icon in the search results, with
+- [ ] 📱 At 390px in Spanish, a biweekly template in the category "Comida" on an
+      account with a long name ("Main checking account") shows the whole
+      category name and its repeat icon in the search results, with
       "Cada 2 semanas" on its own line below; a name and label that fit side by
-      side stay on one line. The same in Inbox Due, Settings → Recurring and the
-      account page.
+      side stay on one line. Inbox Due, Settings → Recurring and the account
+      page also move the label down rather than cut the name for it.
 - [ ] Keyboard: ↑/↓ move the highlight, Enter opens the highlighted row, Esc
       closes search.
 - [ ] 📱 On a phone the search field reads "Search" with a ✕ to its right that
