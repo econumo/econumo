@@ -143,6 +143,8 @@ navigation (single-pane vs sidebar).
 - [ ] Language badge/selector on the login page switches the auth UI language
       and persists; signing in then stores that language (the browser's when
       none was picked) as the account's language, replacing the stored one.
+- [ ] The language list shows "Português (Brasil)"; picking it gives Brazilian texts in the app, the
+      calendars and the emails ("Senha", "Salvar", "Configurações"). A pt-PT browser gets the same.
 - [ ] 📱 With Google/Apple/SSO configured: "Continue with…" buttons appear on
       both `/login` and `/register`, on desktop and mobile; sign-in through
       each provider completes and lands the user in the app.
