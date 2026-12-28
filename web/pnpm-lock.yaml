@@ -128,7 +128,7 @@ importers:
         version: 4.3.5
       '@testing-library/jest-dom':
         specifier: ^7.0.1
-        version: 7.0.1(@testing-library/dom@10.4.1)(vitest@5.1.0(@types/node@26.6.11)(jsdom@31.2.0(@noble/hashes@2.5.1))(msw@2.15.0(@types/node@26.6.11)(typescript@7.1.2))(vite@8.4.2(@types/node@26.6.11)(jiti@2.7.0)))
+        version: 7.0.1(@testing-library/dom@10.4.1)(vitest@5.1.0(@types/node@26.6.11)(jsdom@31.3.0(@noble/hashes@2.5.1))(msw@2.15.0(@types/node@26.6.11)(typescript@7.1.2))(vite@8.4.2(@types/node@26.6.11)(jiti@2.7.0)))
       '@testing-library/react':
         specifier: ^16.3.3
         version: 16.3.3(@testing-library/dom@10.4.1)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -154,8 +154,8 @@ importers:
         specifier: ^6.2.8
         version: 6.2.8
       jsdom:
-        specifier: ~31.2.0
-        version: 31.2.0(@noble/hashes@2.5.1)
+        specifier: ~31.3.0
+        version: 31.3.0(@noble/hashes@2.5.1)
       msw:
         specifier: ^2.15.0
         version: 2.15.0(@types/node@26.6.11)(typescript@7.1.2)
@@ -170,7 +170,7 @@ importers:
         version: 8.4.2(@types/node@26.6.11)(jiti@2.7.0)
       vitest:
         specifier: ^5.1.0
-        version: 5.1.0(@types/node@26.6.11)(jsdom@31.2.0(@noble/hashes@2.5.1))(msw@2.15.0(@types/node@26.6.11)(typescript@7.1.2))(vite@8.4.2(@types/node@26.6.11)(jiti@2.7.0))
+        version: 5.1.0(@types/node@26.6.11)(jsdom@31.3.0(@noble/hashes@2.5.1))(msw@2.15.0(@types/node@26.6.11)(typescript@7.1.2))(vite@8.4.2(@types/node@26.6.11)(jiti@2.7.0))
 
 packages:
 
@@ -1822,6 +1822,9 @@ packages:
     resolution: {integrity: sha512-XWAtwJ6OHO+tj0EKCs0Y2UamnyOxseZWltU4x2U2wh8g4AigdjwvtUjvLP2tqkA/avxHEtzxNaqGq/YGNwckKg==}
     engines: {node: '>=18'}
 
+  character-entities@2.0.2:
+    resolution: {integrity: sha512-shx7oQ0Awen/BRIdkjkvz54PnEEI/EjwXDSIZp86/KKdbafHh1Df/RYGBhn4hbe2+uKC9FnT5UCEdyPz3ai9hQ==}
+
   class-variance-authority@0.7.1:
     resolution: {integrity: sha512-Ka+9Trutv7G8M6WT6SeiRWz792K5qEqIGEGzXKhAE6xOWAY6pPH8U+9IY3oCMv6kqTmLsv7Xh/2w2RigkePMsg==}
 
@@ -2173,8 +2176,8 @@ packages:
   js-tokens@4.0.0:
     resolution: {integrity: sha512-RdJUflcE3cUzKiMqQgsCu06FPu9UdIJO0beYbPhHN4k6apgJtifcoCtT9bcxOpYBtpD2kCM6Sbzg4CausW/PKQ==}
 
-  jsdom@31.2.0:
-    resolution: {integrity: sha512-caXr7Roz//+6iDEMOs+qZr0Fs9CPMx2AErFoDQmmGA14mM4iefbbcikeY5odc8OtlqLaObaB/5P1nlgNzkh9RA==}
+  jsdom@31.3.0:
+    resolution: {integrity: sha512-hyf2HAV7ephSEDFJmJDEgNqPb303dTULcAgSJWnbNMzSd1Rcaj/CNZ6NUKnA3b59WvlMnq4jufTJ1x9TNY1fmQ==}
     engines: {node: ^22.22.2 || ^24.15.0 || >=26.0.0}
     peerDependencies:
       '@napi-rs/canvas': ^1.0.13
@@ -2256,8 +2259,8 @@ packages:
     resolution: {integrity: sha512-WkUDrojuJs0xkgGf2udWxa3yGBRxPtxUkB79i6aCZLRgc7PM8fZe9TosfPDcvEpQZbuFASnHYmRLBLUbmLOIIA==}
     engines: {node: '>= 12.0.0'}
 
-  lru-cache@11.6.0:
-    resolution: {integrity: sha512-YkzBl7mf6lJnQyG73hQg/cP4ScPVne3glI5MWlBRdHawpugolNHSQE6hQQ98JhSLldiMpC0JC38DUgZsKqXrDQ==}
+  lru-cache@11.6.6:
+    resolution: {integrity: sha512-Heyr7jU6mBSH7OHibrSrq9YqnGbWmIoYpJgGwhht+5bKBRHK1yPNf/OFk+1MnWTewID1IoALBqctcte5zvu/Kw==}
     engines: {node: 20 || >=22}
 
   lucide-react@1.77.0:
@@ -2634,15 +2637,15 @@ packages:
   tldts-core@7.4.10:
     resolution: {integrity: sha512-KnQjp53ZekKgm/r3l+u8kJGGzYgrWdP8+Mql7a4vijh2WE0IrZWspQj/TpTxDho/YxO+AnOZnIjQcCD+q6iJsw==}
 
-  tldts-core@7.6.4:
-    resolution: {integrity: sha512-QywQ9lgQyZMuc3NVlqmuxHOhlwirSdvgD/vDLvX8dZYcYgy1cdri5rY/TXDHcF4J3VBSdJLcJNIJI6zGJ7jE+w==}
+  tldts-core@7.6.10:
+    resolution: {integrity: sha512-vzgx1/xfJPXPeq9CsQn1iWvAAlwRiMuy62EXUNo8Sxgb5T2BHKhSt0uFLmx0OCTIECZS5qwaRz1IdolM4UneRA==}
 
   tldts@7.4.10:
     resolution: {integrity: sha512-GgouD1B+sWwvkaEq8vXC15DjQitxbvs12oIXELpconwm+Tg3zfcEv4jgzq3vtKverDXsg3VI8aRgNL2Nra0Iog==}
     hasBin: true
 
-  tldts@7.6.4:
-    resolution: {integrity: sha512-wp+ZdvQyov404xynNcjbXoJyeGM28W/aCwMmry/rJ+Y0SsObukJYkWwuxWGbNpIjeqMaEbNUtXPNtPPfI5cTFA==}
+  tldts@7.6.10:
+    resolution: {integrity: sha512-wtF8fVtodOhD/V/JmDIE9HrE1y6tTaLWlCQXHiJ3C7dMEMQqd6QPVMnY4zHlYaLwHZ27vrNSMkb2HAGgPobH7Q==}
     hasBin: true
 
   tough-cookie@6.0.2:
@@ -4089,7 +4092,7 @@ snapshots:
       picocolors: 1.1.1
       pretty-format: 27.5.1
 
-  '@testing-library/jest-dom@7.0.1(@testing-library/dom@10.4.1)(vitest@5.1.0(@types/node@26.6.11)(jsdom@31.2.0(@noble/hashes@2.5.1))(msw@2.15.0(@types/node@26.6.11)(typescript@7.1.2))(vite@8.4.2(@types/node@26.6.11)(jiti@2.7.0)))':
+  '@testing-library/jest-dom@7.0.1(@testing-library/dom@10.4.1)(vitest@5.1.0(@types/node@26.6.11)(jsdom@31.3.0(@noble/hashes@2.5.1))(msw@2.15.0(@types/node@26.6.11)(typescript@7.1.2))(vite@8.4.2(@types/node@26.6.11)(jiti@2.7.0)))':
     dependencies:
       '@adobe/css-tools': 4.5.0
       '@testing-library/dom': 10.4.1
@@ -4099,7 +4102,7 @@ snapshots:
       picocolors: 1.1.1
       redent: 3.0.0
     optionalDependencies:
-      vitest: 5.1.0(@types/node@26.6.11)(jsdom@31.2.0(@noble/hashes@2.5.1))(msw@2.15.0(@types/node@26.6.11)(typescript@7.1.2))(vite@8.4.2(@types/node@26.6.11)(jiti@2.7.0))
+      vitest: 5.1.0(@types/node@26.6.11)(jsdom@31.3.0(@noble/hashes@2.5.1))(msw@2.15.0(@types/node@26.6.11)(typescript@7.1.2))(vite@8.4.2(@types/node@26.6.11)(jiti@2.7.0))
 
   '@testing-library/react@16.3.3(@testing-library/dom@10.4.1)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
@@ -4305,6 +4308,8 @@ snapshots:
       function-bind: 1.1.2
 
   chai@6.3.0: {}
+
+  character-entities@2.0.2: {}
 
   class-variance-authority@0.7.1:
     dependencies:
@@ -4602,16 +4607,17 @@ snapshots:
 
   js-tokens@4.0.0: {}
 
-  jsdom@31.2.0(@noble/hashes@2.5.1):
+  jsdom@31.3.0(@noble/hashes@2.5.1):
     dependencies:
       '@exodus/bytes': 1.16.0(@noble/hashes@2.5.1)
       bcp-47: 3.0.1
       bcp-47-match: 3.0.0
+      character-entities: 2.0.2
       data-urls: 8.0.0(@noble/hashes@2.5.1)
       decimal.js: 10.6.0
       html-encoding-sniffer: 7.0.0(@noble/hashes@2.5.1)
       is-potential-custom-element-name: 1.0.1
-      lru-cache: 11.6.0
+      lru-cache: 11.6.6
       parse5: 8.1.1
       parse5-parser-stream: 8.1.1
       saxes: 6.0.0
@@ -4674,7 +4680,7 @@ snapshots:
       lightningcss-win32-arm64-msvc: 1.33.0
       lightningcss-win32-x64-msvc: 1.33.0
 
-  lru-cache@11.6.0: {}
+  lru-cache@11.6.6: {}
 
   lucide-react@1.77.0(@types/react@19.3.4)(react@19.3.1):
     dependencies:
@@ -5066,15 +5072,15 @@ snapshots:
 
   tldts-core@7.4.10: {}
 
-  tldts-core@7.6.4: {}
+  tldts-core@7.6.10: {}
 
   tldts@7.4.10:
     dependencies:
       tldts-core: 7.4.10
 
-  tldts@7.6.4:
+  tldts@7.6.10:
     dependencies:
-      tldts-core: 7.6.4
+      tldts-core: 7.6.10
 
   tough-cookie@6.0.2:
     dependencies:
@@ -5082,7 +5088,7 @@ snapshots:
 
   tough-cookie@6.1.1:
     dependencies:
-      tldts: 7.6.4
+      tldts: 7.6.10
 
   tr46@7.0.0:
     dependencies:
@@ -5186,7 +5192,7 @@ snapshots:
       jiti: 2.7.0
       napi-windows-process-start-time: 0.1.0
 
-  vitest@5.1.0(@types/node@26.6.11)(jsdom@31.2.0(@noble/hashes@2.5.1))(msw@2.15.0(@types/node@26.6.11)(typescript@7.1.2))(vite@8.4.2(@types/node@26.6.11)(jiti@2.7.0)):
+  vitest@5.1.0(@types/node@26.6.11)(jsdom@31.3.0(@noble/hashes@2.5.1))(msw@2.15.0(@types/node@26.6.11)(typescript@7.1.2))(vite@8.4.2(@types/node@26.6.11)(jiti@2.7.0)):
     dependencies:
       '@types/chai': 5.2.3
       '@vitest/mocker': 5.1.0(msw@2.15.0(@types/node@26.6.11)(typescript@7.1.2))(vite@8.4.2(@types/node@26.6.11)(jiti@2.7.0))
@@ -5204,7 +5210,7 @@ snapshots:
       why-is-node-running: 3.2.1
     optionalDependencies:
       '@types/node': 26.6.11
-      jsdom: 31.2.0(@noble/hashes@2.5.1)
+      jsdom: 31.3.0(@noble/hashes@2.5.1)
     transitivePeerDependencies:
       - msw
 
