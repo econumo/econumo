@@ -198,7 +198,7 @@
         "overdraft": "Limite do cheque especial",
         "credit_limit": "Limite de crédito",
         "placeholder": "Opcional",
-        "invalid": "Digite um número igual ou maior que zero, por exemplo 2000.",
+        "invalid": "Digite um número maior ou igual a zero, por exemplo 2000.",
         "invalid_decimals": "Use no máximo 8 casas decimais.",
         "invalid_too_large": "Digite um valor menor que 100.000.000.000."
       }
@@ -297,10 +297,10 @@
     },
     "pending": {
       "show_fewer": "Mostrar menos",
-      "heading": "Pendente no banco · {count}",
+      "heading": "Pendentes no banco · {count}",
       "heading_sum": "Pendente no banco · {amount}",
       "no_date": "Sem data",
-      "show_all": "Mostrar todos ({count})",
+      "show_all": "Mostrar todas ({count})",
       "balance_sum": "{amount} pendente · fora do saldo",
       "balance_count": "Pendentes: {count} · fora do saldo",
       "mark": "Transações bancárias pendentes"
@@ -516,15 +516,15 @@
         "choose": "Qual destes é a data?"
       },
       "amount": {
-        "none_in": "Nenhum é dinheiro que entra",
-        "none_out": "Nenhum é dinheiro que sai",
+        "none_in": "Nenhum destes é dinheiro que entra",
+        "none_out": "Nenhum destes é dinheiro que sai",
         "skipped": "{count} linha não tem um valor legível e será ignorada | {count} linhas não têm um valor legível e serão ignoradas",
         "title": "De quanto foi cada pagamento?",
         "single": "Um valor só, com sinal de menos nas despesas",
         "dual": "Dinheiro que entra e dinheiro que sai",
         "money_in": "Dinheiro que entra",
         "money_out": "Dinheiro que sai",
-        "separator_question": "Quanto é {example}?",
+        "separator_question": "Que valor é {example}?",
         "sign_question": "Como seu arquivo mostra as despesas?",
         "sign_minus": "Com sinal de menos",
         "sign_plain": "Sem sinal de menos",
@@ -561,7 +561,7 @@
       "description": {
         "none": "O arquivo não tem descrição",
         "title": "Para que foi cada pagamento?",
-        "choose": "Qual destes diz para que foi?"
+        "choose": "Qual destes descreve o pagamento?"
       },
       "payee": {
         "title": "Quem recebeu, ou quem pagou a você?",
@@ -589,7 +589,7 @@
         "custom_separator": "Outro",
         "role_hint": {
           "tag": "Um projeto ou uma viagem",
-          "labels": "Pode haver várias de uma vez"
+          "labels": "Uma transação pode ter várias"
         },
         "answer": "Também vamos trazer:",
         "found": {
@@ -605,8 +605,8 @@
           "labels": "Sua etiqueta existente"
         },
         "status_taken": {
-          "tag": "De fora: já é uma etiqueta",
-          "labels": "De fora: já é uma tag"
+          "tag": "Não incluída: já é uma etiqueta",
+          "labels": "Não incluída: já é uma tag"
         }
       },
       "preview": {
@@ -642,11 +642,11 @@
         "classify_done": "Concluído",
         "classify_failed": "Não foi possível categorizar automaticamente.",
         "retry": "Tentar novamente",
-        "ai_limited": "A IA está em pausa por um tempo depois de muitas solicitações. Suas regras foram aplicadas.",
+        "ai_limited": "A IA está temporariamente em pausa após muitas solicitações. Suas regras foram aplicadas.",
         "ai_failed": "A IA não conseguiu categorizar desta vez. Suas regras foram aplicadas.",
         "ai_off": "A IA não é usada nesta conta. Suas regras foram aplicadas.",
         "ai_off_payee_column": "A IA não é usada nesta conta. Suas regras foram aplicadas, e a coluna de beneficiários é importada como nomes de beneficiários.",
-        "ai_capped": "{count} linha não foi categorizada pela IA: o arquivo tem estabelecimentos diferentes demais. | {count} linhas não foram categorizadas pela IA: o arquivo tem estabelecimentos diferentes demais.",
+        "ai_capped": "{count} linha não foi categorizada pela IA: o arquivo tem estabelecimentos demais. | {count} linhas não foram categorizadas pela IA: o arquivo tem estabelecimentos demais.",
         "filled": "Preenchido automaticamente: {list}",
         "by_rules": "{count} pelas suas regras",
         "by_ai": "{count} pela IA",
@@ -676,13 +676,13 @@
       "column_reference": "Um número de referência longo",
       "other_parts": "Outras partes do seu arquivo",
       "nothing_fits": {
-        "date": "Nada no seu arquivo parece uma data, por isso aqui está tudo.",
-        "amount": "Nada no seu arquivo parece um valor, por isso aqui está tudo.",
-        "account": "Nada no seu arquivo parece um nome de conta, por isso aqui está tudo.",
-        "category": "Nada no seu arquivo parece uma categoria, por isso aqui está tudo.",
-        "description": "Nada no seu arquivo parece uma descrição, por isso aqui está tudo.",
-        "payee": "Nada no seu arquivo parece um beneficiário, por isso aqui está tudo.",
-        "tags": "Nada no seu arquivo parece uma tag ou uma etiqueta, por isso aqui está tudo."
+        "date": "Nada no seu arquivo parece uma data, por isso mostramos tudo.",
+        "amount": "Nada no seu arquivo parece um valor, por isso mostramos tudo.",
+        "account": "Nada no seu arquivo parece um nome de conta, por isso mostramos tudo.",
+        "category": "Nada no seu arquivo parece uma categoria, por isso mostramos tudo.",
+        "description": "Nada no seu arquivo parece uma descrição, por isso mostramos tudo.",
+        "payee": "Nada no seu arquivo parece um beneficiário, por isso mostramos tudo.",
+        "tags": "Nada no seu arquivo parece uma tag ou uma etiqueta, por isso mostramos tudo."
       },
       "only_one": {
         "date": "Esta é a única parte do seu arquivo que parece uma data.",
@@ -791,7 +791,7 @@
       },
       "return_by": {
         "label": "Pagar até",
-        "hint": "A data até quando a dívida deve ser paga",
+        "hint": "Data em que a dívida deve estar paga",
         "after_today": "Escolha uma data posterior a hoje."
       },
       "last_payment_date": {
@@ -847,7 +847,7 @@
       "form": {
         "balance": "Saldo do extrato",
         "date": "Data do extrato",
-        "date_range": "Escolha uma data depois do início da dívida e, no máximo, hoje. Para mudar o valor da dívida, corrija-o nas configurações.",
+        "date_range": "Escolha uma data posterior ao início da dívida e não posterior a hoje. Para mudar o valor da dívida, corrija-o nas configurações.",
         "save": "Conciliar"
       },
       "column": {
@@ -861,7 +861,7 @@
       "delete": "Excluir o extrato de {date}",
       "delete_confirm": {
         "title": "Excluir este extrato?",
-        "question": "Os pagamentos depois da data dele voltam a ser contados a partir do saldo anterior."
+        "question": "Os pagamentos posteriores à data deste extrato voltam a ser contados a partir do saldo anterior."
       },
       "delete_paid_off_confirm": {
         "title": "Excluir a marcação de quitada?",
@@ -886,14 +886,14 @@
       },
       "form": {
         "date": "Data",
-        "rate": "Taxa, % ao ano",
+        "rate": "Taxa anual, %",
         "payment": "Pagamento",
         "save": "Adicionar"
       },
       "delete": "Excluir a mudança na taxa de {date}",
       "delete_confirm": {
         "title": "Excluir esta mudança na taxa?",
-        "question": "Os pagamentos depois da data dela voltam a ser contados com a taxa e o pagamento anteriores."
+        "question": "Os pagamentos posteriores à data desta mudança voltam a ser contados com a taxa e o pagamento anteriores."
       },
       "per_month": "{amount} por mês",
       "add": "Adicionar uma mudança na taxa"
@@ -966,7 +966,7 @@
     "uncomplete": "Retomar",
     "complete_confirm": {
       "title": "Concluir esta transação recorrente?",
-      "body": "Nenhum outro pagamento será esperado. As transações já lançadas são mantidas.",
+      "body": "Não haverá mais pagamentos previstos. As transações já lançadas são mantidas.",
       "confirm": "Concluir"
     },
     "until": "Até {date}",
@@ -1043,8 +1043,8 @@
       "menu_item": "Importar e exportar",
       "header": "Importar e exportar",
       "history": "Histórico de importações",
-      "sync_all_done": "{imported} importadas, {matched} correspondidas, {failed} com falha",
-      "sync_all_done_pending": "{imported} importadas, {matched} correspondidas, {failed} com falha, {pending} pendentes no banco",
+      "sync_all_done": "{imported} importadas, {matched} com correspondência, {failed} com falha",
+      "sync_all_done_pending": "{imported} importadas, {matched} com correspondência, {failed} com falha, {pending} pendentes no banco",
       "sync_all_pending_only": "Nada de novo importado, {pending} pendentes no banco",
       "sync_all_pending_failed": "Nada de novo importado, {pending} pendentes no banco, {failed} com falha"
     },
@@ -1095,8 +1095,8 @@
           "text": "Toque em “Conectar o atalho” e depois em “Permitir Sempre” em cada solicitação.",
           "button": "Conectar o atalho",
           "open": "Conectar o Econumo",
-          "waiting": "Aguardando o atalho chegar ao Econumo…",
-          "again_note": "Conectar de novo substitui o token que o atalho usa agora: os pagamentos deixam de ser importados até você abrir o econumo com o novo."
+          "waiting": "Aguardando o atalho se conectar ao Econumo…",
+          "again_note": "Conectar novamente substitui o token que o atalho usa agora: os pagamentos deixam de ser importados até você abrir o atalho econumo com o novo token."
         },
         "automate": {
           "title": "Criar a automação",
@@ -1116,7 +1116,7 @@
         },
         "immediate": {
           "title": "Mudar a automação para “Executar Imediatamente”",
-          "text": "Desative a confirmação para que os pagamentos sejam importados sem perguntar: abra a automação no app Atalhos e escolha “Executar Imediatamente” (iOS 26) ou desative “Confirmar Antes de Executar” (iOS 27)."
+          "text": "Desative a confirmação para que os pagamentos sejam importados automaticamente: abra a automação no app Atalhos e escolha “Executar Imediatamente” (iOS 26) ou desative “Confirmar Antes de Executar” (iOS 27)."
         },
         "done": "Concluído",
         "guide_title": "Guia passo a passo com capturas de tela:",
@@ -1149,7 +1149,7 @@
           "account": "Conta",
           "submit": "Associar"
         },
-        "mapped_toast": "{imported} importadas, {matched} correspondidas, {skipped} ignoradas"
+        "mapped_toast": "{imported} importadas, {matched} com correspondência, {skipped} ignoradas"
       }
     },
     "simplefin": {
@@ -1174,7 +1174,7 @@
         "token_placeholder": "aHR0cHM6Ly9…",
         "token_help": "{bridge} → Nova conexão → copie o token de configuração. Cada token só pode ser usado uma vez.",
         "token_help_bridge": "Cole o token definido para o {name}. Se outra pessoa cuida dele, peça o token a ela.",
-        "forgot_passphrase": "Esqueci minha frase secreta, definir uma nova",
+        "forgot_passphrase": "Esqueci minha frase secreta e quero definir uma nova",
         "forgot_passphrase_note": "Isso define uma nova frase secreta para todas as suas conexões bancárias. As outras precisarão ser conectadas novamente.",
         "passphrase_new": "Frase secreta",
         "passphrase_existing": "Sua frase secreta",
@@ -1208,7 +1208,7 @@
         "taps": "{count} transação | {count} transações",
         "waiting": "{count} para revisar",
         "map": "Associar a uma conta",
-        "mapped_to": "associado a",
+        "mapped_to": "associada a",
         "remap": "Associar a outra conta",
         "ignore": "Ignorar",
         "unlink": "Desassociar",
@@ -1222,7 +1222,7 @@
           "submit": "Associar",
           "currency_warning": "Esta conta bancária está em {from}. Os valores serão convertidos para {to}, a moeda desta conta."
         },
-        "mapped_toast": "{imported} importadas, {matched} correspondidas, {skipped} ignoradas"
+        "mapped_toast": "{imported} importadas, {matched} com correspondência, {skipped} ignoradas"
       },
       "sync": {
         "button": "Sincronizar agora",
@@ -1232,10 +1232,10 @@
         "change": "Alterar",
         "last_synced": "Última sincronização {date}",
         "never": "Nunca sincronizado",
-        "done_toast": "{imported} importadas, {matched} correspondidas",
-        "done_pending_toast": "{imported} importadas, {matched} correspondidas, {pending} pendentes no banco",
+        "done_toast": "{imported} importadas, {matched} com correspondência",
+        "done_pending_toast": "{imported} importadas, {matched} com correspondência, {pending} pendentes no banco",
         "pending_only_toast": "Nada de novo importado, {pending} pendentes no banco",
-        "partial_pending_toast": "Sincronizado com problemas: {imported} importadas, {matched} correspondidas, {pending} pendentes no banco"
+        "partial_pending_toast": "Sincronizado com problemas: {imported} importadas, {matched} com correspondência, {pending} pendentes no banco"
       }
     },
     "runs": {
@@ -1253,11 +1253,11 @@
       "failed_rejected": "O {name} recusou a conexão salva durante esta sincronização.",
       "status": {
         "running": "Em andamento",
-        "completed": "Concluído",
-        "partial": "Concluído com erros",
+        "completed": "Concluída",
+        "partial": "Concluída com erros",
         "failed": "Falhou"
       },
-      "counts": "{imported} importadas · {matched} correspondidas · {updated} valores atualizados · {queued} na fila · {skipped} ignoradas · {failed} com falha",
+      "counts": "{imported} importadas · {matched} com correspondência · {updated} valores atualizados · {queued} na fila · {skipped} ignoradas · {failed} com falha",
       "row_status": {
         "imported": "Importada",
         "deleted": "Excluída depois",
@@ -1266,8 +1266,8 @@
       }
     },
     "queue": {
-      "card_amount": "Valor do cartão: {amount}",
-      "account_amount": "Valor do banco: {amount}",
+      "card_amount": "Valor no cartão: {amount}",
+      "account_amount": "Valor no banco: {amount}",
       "reason": {
         "unmapped": "Cartão sem associação",
         "unmapped_account": "Conta sem associação",
@@ -1354,7 +1354,7 @@
         "title": "Regras de importação",
         "intro": "As regras classificam ou ignoram automaticamente as transações importadas. Elas são executadas de cima para baixo; arraste para mudar a ordem.",
         "add": "Adicionar regra",
-        "empty": "Ainda não há regras. Corrija uma transação importada, e o Econumo vai sugerir a criação de uma.",
+        "empty": "Ainda não há regras. Corrija uma transação importada, e o Econumo vai sugerir a criação de uma regra.",
         "reorder": "Reordenar",
         "edit": "Editar",
         "delete": "Excluir",
@@ -1692,7 +1692,7 @@
             "menu_item": "Recursos de IA",
             "label": "Usar recursos de IA",
             "description": "A IA ajuda você a manter suas finanças organizadas e deixa o Econumo mais fácil de usar.",
-            "promise": "O Econumo envia à IA apenas o que cada recurso precisa e pergunta ou avisa antes de enviar qualquer dado financeiro.",
+            "promise": "O Econumo envia à IA apenas os dados de que cada recurso precisa e pergunta ou avisa antes de enviar seus dados financeiros.",
             "suggest_rules_label": "Sugerir regras",
             "suggest_fill_label": "Categorizar automaticamente",
             "info_button": "Quais dados a IA usa",
@@ -1701,10 +1701,10 @@
             "info_type": "se é uma receita ou uma despesa",
             "info_account": "o nome e a moeda da conta",
             "info_categories": "os nomes das suas categorias",
-            "info_payees": "os nomes dos seus beneficiários que podem corresponder",
+            "info_payees": "os nomes dos seus beneficiários que podem corresponder ao estabelecimento",
             "info_locale": "seu idioma e fuso horário",
             "info_never": "Nunca enviados: valores, saldos, planos do orçamento, datas, notas ou descrições, seu nome ou e-mail.",
-            "info_imports_shared": "Sugerir regras e Categorizar automaticamente usam as mesmas solicitações à IA; com as duas opções desativadas, elas não são feitas.",
+            "info_imports_shared": "Sugerir regras e Categorizar automaticamente usam as mesmas solicitações à IA; com as duas opções desativadas, nenhuma solicitação é feita.",
             "suggest_rules_info": "Propõe uma regra de importação para um estabelecimento cujas transações importadas não têm categoria. Nada muda até você salvar a regra.",
             "suggest_fill_info": "Preenche a categoria e o beneficiário das novas transações importadas que nenhuma regra categorizou e das linhas que você importa de um arquivo.",
             "suggest_icons_label": "Sugerir ícones",
@@ -1823,7 +1823,7 @@
         "denied": "O login foi cancelado.",
         "invalid_state": "A tentativa de login expirou ou já foi usada. Tente novamente.",
         "provider_error": "O provedor de login retornou um erro. Tente novamente.",
-        "email_required": "O provedor de login não compartilhou um endereço de e-mail, que o Econumo exige.",
+        "email_required": "O provedor de login não compartilhou um endereço de e-mail, e o Econumo precisa dele.",
         "email_unverified": "O provedor de login não verificou este endereço de e-mail.",
         "registration_disabled": "A criação de contas está desativada neste servidor. Entre primeiro com uma conta existente.",
         "identity_taken": "Esta conta externa já está vinculada a outra conta Econumo.",
@@ -1879,7 +1879,7 @@
     },
     "categories_step": {
       "heading": "Com o que você gasta?",
-      "subtext": "Remova o que não precisa. Você pode editar esta lista depois.",
+      "subtext": "Remova as que você não vai usar. Você pode editar esta lista depois.",
       "expenses": "Despesas",
       "income": "Receitas",
       "name_label": "Nome da categoria",
@@ -1949,7 +1949,7 @@
     },
     "connect_step": {
       "heading": "Conecte suas contas",
-      "text": "Deixe suas transações chegarem sozinhas em vez de digitá-las.",
+      "text": "Importe suas transações automaticamente em vez de digitá-las.",
       "apple_wallet": {
         "title": "Apple Wallet",
         "text": "Uma automação do app Atalhos no seu iPhone envia cada pagamento com Apple Pay para o Econumo.",
@@ -1967,7 +1967,7 @@
       },
       "copy": "Copiar",
       "copied": "Copiado",
-      "later": "Você pode configurá-los depois nas Configurações.",
+      "later": "Você pode configurar isso depois nas Configurações.",
       "finish": "Concluir configuração"
     },
     "import_link": {
@@ -1997,7 +1997,7 @@
       "add_account": "Adicionar uma conta",
       "no_categories": "Ainda não há categorias para planejar. Adicione algumas primeiro.",
       "add_categories": "Adicionar categorias",
-      "amount_invalid": "Digite um valor igual ou maior que zero, por exemplo 250,50"
+      "amount_invalid": "Digite um valor maior ou igual a zero, por exemplo 250,50"
     }
   },
   "budgets": {
@@ -2159,7 +2159,7 @@
         "spent": "Já gasto",
         "received": "Já recebido",
         "saved": "Já guardado",
-        "posted": "Registrado",
+        "posted": "Lançado",
         "total": "Total"
       },
       "budget": {
@@ -2228,7 +2228,7 @@
             "count": "{count} tag | {count} tags"
           }
         },
-        "archived_banner": "Este orçamento está arquivado e é somente leitura",
+        "archived_banner": "Este orçamento está arquivado e disponível somente para leitura",
         "nav": {
           "prev": "Rolar para meses anteriores",
           "next": "Rolar para meses posteriores"
@@ -2309,7 +2309,7 @@
         },
         "selection": {
           "count": "{count} célula | {count} células",
-          "planned": "Plano",
+          "planned": "Previsto",
           "actual": "Real"
         }
       },
@@ -2347,7 +2347,7 @@
       },
       "sheet": {
         "received": "Recebido",
-        "covered": "Passou {over} — coberto por {carry} de sobra dos meses anteriores",
+        "covered": "{over} acima do previsto — coberto por {carry} de sobra dos meses anteriores",
         "transactions": "Transações",
         "set_plan": "Definir plano",
         "balance": "Saldo",
@@ -2459,7 +2459,7 @@
     },
     "insight": {
       "empty": "Ainda não há transações",
-      "spending_top": "{name} é o maior: {amount}, {share}% do total",
+      "spending_top": "Maior: {name}, {amount}, {share}% do total",
       "networth_up": "Alta de {amount} no período",
       "networth_down": "Queda de {amount} no período",
       "networth_flat": "Sem mudança no período"
@@ -2481,7 +2481,7 @@
       "group_by": "Agrupar por",
       "group_category": "Categoria",
       "group_payee": "Beneficiário",
-      "group_tag": "Etiqueta"
+      "group_tag": "Tag"
     },
     "spending": {
       "headline": "Resumo",
@@ -2499,7 +2499,7 @@
       "new_activity": "Nova",
       "other": "Outros",
       "no_payee": "Sem beneficiário",
-      "no_tag": "Sem etiqueta",
+      "no_tag": "Sem tag",
       "total": "Total",
       "projected": "Projeção",
       "legend": "Legenda",
@@ -2563,7 +2563,7 @@
         "action": "Mesclar com…",
         "title": "Mesclar “{name}” com",
         "confirm": "Mesclar",
-        "warning": "Todas as transações de “{name}” serão movidas e “{name}” será excluído.",
+        "warning": "Todas as transações de “{name}” serão movidas, e o Econumo excluirá “{name}”.",
         "envelope_info": "Se as duas estiverem em envelopes diferentes, atualize primeiro seu orçamento para não perder os valores previstos, pois os limites são somados ao mesclar."
       },
       "archive": {
@@ -2849,7 +2849,7 @@
         },
         "list_empty": "Nenhuma conexão encontrada",
         "tap_to_share": "Selecione um usuário com quem compartilhar o acesso",
-        "choose_access_level": "Escolha o nível de acesso a conceder",
+        "choose_access_level": "Escolha o nível de acesso",
         "select_user": "Selecionar o usuário {name}"
       }
     },
@@ -2928,7 +2928,7 @@
       "status": {
         "trial": "A assinatura termina em {date}",
         "trial_ends": "O período de teste termina em {date}",
-        "renews": "Renova em {date}",
+        "renews": "Renovação em {date}",
         "active": "Assinatura ativa",
         "readonly": "Expirada"
       }
@@ -2956,7 +2956,7 @@
       "title": "Conectar um app ao Econumo",
       "wantsAccess": "quer acessar sua conta do Econumo.",
       "official": "Oficial",
-      "redirect": "Depois de permitir, você será enviado para {host}.",
+      "redirect": "Depois de permitir, você será redirecionado para {host}.",
       "loopback": "Depois de permitir, você voltará para um app neste computador.",
       "unverified": "Registrado pelo próprio aplicativo. O Econumo não verifica o nome; confira o endereço abaixo.",
       "unverifiedLoopback": "Registrado pelo próprio aplicativo. O Econumo não verifica o nome.",
@@ -2984,17 +2984,17 @@
     },
     "apps": {
       "title": "Aplicativos conectados",
-      "description": "Aplicativos como Claude ou Codex aos quais você permitiu usar seus dados do Econumo. Revogar um aplicativo encerra a sessão dele imediatamente.",
+      "description": "Aplicativos como Claude ou Codex que você autorizou a usar seus dados do Econumo. Revogar o acesso de um aplicativo encerra a sessão dele imediatamente.",
       "empty": "Nenhum aplicativo conectado ainda.",
       "howTo": "No Claude ou no Codex, adicione um conector personalizado ou servidor MCP com este endereço e entre quando for solicitado.",
-      "unavailable": "Conectar aplicativos de IA não está disponível neste servidor. O administrador precisa definir ECONUMO_URL com o endereço https do servidor, sem caminho.",
+      "unavailable": "A conexão de aplicativos de IA não está disponível neste servidor. O administrador precisa definir ECONUMO_URL com o endereço https do servidor, sem caminho.",
       "copy": "Copiar",
       "copied": "Copiado",
       "revoke": "Revogar",
       "revokeConfirm": "{name} perderá o acesso aos seus dados do Econumo.",
       "connected": "Conectado em {date}",
       "lastUsed": "Último uso {when}",
-      "loopback": "Executa neste computador",
+      "loopback": "Funciona neste computador",
       "returnsTo": "Leva você de volta para {host}",
       "official": "Oficial",
       "menuItem": "Aplicativos conectados",
@@ -3196,7 +3196,7 @@
       "readonly_access": "Acesso somente leitura. As operações de escrita estão desativadas.",
       "operation_locked": "A operação está bloqueada.",
       "invalid_datetime_format": "Formato de data inválido, o esperado é Y-m-d H:i:s.",
-      "invalid_datetime": "Este valor não é uma data e hora válidas.",
+      "invalid_datetime": "Este valor não é uma data e hora válida.",
       "icon_required": "O valor do ícone não deve estar vazio.",
       "folder_name_length": "O nome da pasta deve ter entre {min} e {max} caracteres.",
       "invalid_currency_code": "O código da moeda está incorreto.",
@@ -3212,7 +3212,7 @@
       "folder_already_exists": "A pasta já existe.",
       "kind_invalid": "Escolha um tipo de conta da lista.",
       "limit_not_allowed": "Este tipo de conta não tem cheque especial nem limite de crédito.",
-      "limit_invalid": "Digite um número igual ou maior que zero, por exemplo 2000."
+      "limit_invalid": "Digite um número maior ou igual a zero, por exemplo 2000."
     },
     "budget": {
       "name_length": "O nome do orçamento deve ter entre {min} e {max} caracteres.",
@@ -3222,7 +3222,7 @@
       "transaction_filter_required": "Falha na validação.",
       "envelope_side_mixed": "Um envelope não pode conter ao mesmo tempo categorias de receita e despesa.",
       "folder_side_mixed": "Uma pasta não pode conter ao mesmo tempo receitas e despesas.",
-      "envelope_member_not_category": "Só é possível adicionar uma categoria a um envelope",
+      "envelope_member_not_category": "Só é possível adicionar categorias a um envelope",
       "savings_folder_not_allowed": "As contas poupança não podem ser colocadas em uma pasta",
       "element_has_debt": "Uma categoria com uma dívida não pode ser adicionada a um envelope. Marque primeiro a dívida como quitada.",
       "account_not_removable": "Esta conta tem transações em meses anteriores e não pode mais ser removida do orçamento",
@@ -3268,9 +3268,9 @@
       "source_not_found": "O Apple Wallet não está conectado. Conecte-o primeiro em Configurações → Apple Wallet.",
       "provider_unsupported": "Este provedor de importação não é compatível.",
       "account_link_exists": "Isto já está associado a essa conta.",
-      "currency_mismatch": "A moeda desta conta importada não corresponde à conta selecionada.",
+      "currency_mismatch": "A moeda desta conta importada não corresponde à da conta selecionada.",
       "link_not_queued": "Este evento não está aguardando revisão.",
-      "link_not_skipped": "Este evento não está ignorado.",
+      "link_not_skipped": "Este evento não foi ignorado.",
       "event_not_failed": "Este evento não falhou.",
       "link_not_deleted": "Esta transação não foi excluída.",
       "setup_token_rejected": "O {name} recusou este token de configuração. Talvez ele já tenha sido usado; crie um novo no {name} Bridge.",
@@ -3278,7 +3278,7 @@
       "provider_unavailable": "Não foi possível acessar o {name}. Tente novamente em alguns minutos.",
       "sync_range_invalid": "O intervalo de datas é inválido: o início não pode ser depois do fim, e o intervalo não pode passar de 400 dias.",
       "access_url_invalid": "A conexão salva com o {name} não é válida. Conecte o {name} novamente com um novo token de configuração.",
-      "rule_skip_not_applicable": "Uma regra de ignorar não pode ser aplicada a transações existentes"
+      "rule_skip_not_applicable": "Uma regra que ignora transações não pode ser aplicada a transações existentes"
     },
     "label": {
       "name_length": "O nome da etiqueta deve ter entre {min} e {max} caracteres.",
@@ -3361,7 +3361,7 @@
       "too_many_labels": "Uma transação pode ter no máximo 50 etiquetas.",
       "account_deleted": "Esta conta foi excluída.",
       "category_type_mismatch": "O tipo de categoria deve corresponder ao tipo de transação.",
-      "day_changed": "Este dia foi alterado nesse meio-tempo. Atualize e tente novamente.",
+      "day_changed": "As transações deste dia mudaram enquanto isso. Atualize e tente novamente.",
       "cannot_move": "Esta transação não pode ser movida para outro dia.",
       "statement_unavailable": "A leitura de extratos com IA não está disponível.",
       "statement_unreadable": "Não foi possível ler o extrato. Tente outro arquivo ou adicione as transações de outra forma.",
@@ -3577,7 +3577,7 @@
       "push_off_here": "Desativadas neste dispositivo",
       "push_install_short": "Adicione à tela inicial para ativar",
       "push_unavailable_short": "Indisponíveis neste dispositivo",
-      "push_not_ready_short": "Ainda não prontas neste dispositivo",
+      "push_not_ready_short": "Ainda não estão prontas neste dispositivo",
       "push_other_devices": "{count} outro dispositivo | {count} outros dispositivos",
       "push_other_devices_title": "Outros dispositivos",
       "push_device_actions": "Ações para {name}",
@@ -3726,13 +3726,13 @@
     "filter": "Aplicativo ou token de API",
     "empty": "Ainda não há atividade.",
     "loadFailed": "Não foi possível carregar a atividade.",
-    "pageFailed": "Não foi possível carregar mais atividade.",
+    "pageFailed": "Não foi possível carregar mais atividades.",
     "loadMore": "Mostrar mais",
     "refused": "Recusado",
     "failed": "Falhou",
     "refusedCount": "Recusados: {count}",
     "failedCount": "Falhas: {count}",
-    "lastAt": "última às {time}",
+    "lastAt": "última vez às {time}",
     "subject": {
       "account": "Conta",
       "ai": "IA",
