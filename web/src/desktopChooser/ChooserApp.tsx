@@ -233,8 +233,9 @@ export function ChooserApp() {
           title={t('desktopChooser.language')}
           value={lang}
           onChange={(e) => {
-            setLang(e.target.value)
-            document.documentElement.lang = e.target.value
+            const picked = languages.find((o) => o.value === e.target.value)?.value ?? 'en'
+            setLang(picked)
+            document.documentElement.lang = picked
           }}
           className="absolute inset-0 cursor-pointer opacity-0"
         >
