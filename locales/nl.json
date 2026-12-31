@@ -1276,6 +1276,7 @@
         "stale_intro": "Uw wachtwoordzin is op een ander apparaat gewijzigd. Voer de nieuwe wachtwoordzin in om {name} hier te blijven gebruiken."
       },
       "accounts": {
+        "unnamed": "Rekening zonder naam",
         "header": "Rekeningen",
         "empty": "{name} heeft nog geen rekeningen gemeld.",
         "needs_mapping": "Niet gekoppeld",

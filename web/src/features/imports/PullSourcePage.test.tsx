@@ -227,7 +227,7 @@ it('unlocked device: Sync now posts the decrypted access URL and shows the run s
   await user.click(syncButton)
   await waitFor(() => expect(syncBody).toEqual({ sourceId: 's2', accessUrl: ACCESS_URL, startDate: '2026-09-02' }))
   expect(await screen.findByText('Completed with errors')).toBeInTheDocument()
-  expect(screen.getByText(/ACT-SAV: unsupported currency/)).toBeInTheDocument()
+  expect(screen.getByText(/Unnamed account -SAV: unsupported currency/)).toBeInTheDocument()
 })
 
 it('a sync with warnings that stored holds warns, and says what it brought', async () => {

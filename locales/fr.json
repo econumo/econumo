@@ -1276,6 +1276,7 @@
         "stale_intro": "Votre phrase secrète a été modifiée sur un autre appareil. Saisissez la nouvelle phrase secrète pour continuer à utiliser {name} ici."
       },
       "accounts": {
+        "unnamed": "Compte sans nom",
         "header": "Comptes",
         "empty": "{name} n’a encore signalé aucun compte.",
         "needs_mapping": "Non associés",

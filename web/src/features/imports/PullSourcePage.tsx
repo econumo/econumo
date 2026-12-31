@@ -13,6 +13,7 @@ import { useUnavailableOffline } from '@/lib/offlineQuery'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { SettingsShell } from '@/features/settings/SettingsShell'
 import { apiErrorMessage } from '@/lib/apiError'
+import { useBankAccountName } from './useBankAccountName'
 import { ErrorRow } from './BridgeListStatus'
 import { ImportCards } from './ImportCards'
 import { ImportRunSummary } from './ImportRunSummary'
@@ -73,7 +74,8 @@ function PullSourceSettings({ descriptor, notice }: { descriptor: PullProviderDe
 
   const cards = useMemo(() => mergeCards(source, external.data), [source, external.data])
 
-  const accountName = (externalAccountId: string) => cards.find((c) => c.externalAccountId === externalAccountId)?.externalName ?? ''
+  const bankName = useBankAccountName()
+  const accountName = (externalAccountId: string) => bankName(source && { id: source.id, cards }, externalAccountId)
   const lastRun = runs[0]
 
   const runSync = () => {

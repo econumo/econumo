@@ -2510,7 +2510,8 @@ Run the section once with SimpleFIN on; run the items marked **(SimpleFIN off)**
       "… · Account not mapped" (never "Card not mapped"); the group offers "Map to account"
       and "Ignore". With Second Bank also holding an unmapped account of the same id, its
       group is headed "<account> · Second Bank", so the two groups differ. The account is
-      named by the bank's name once it was mapped, else by its id. On Example's page the
+      named by the bank's name; on a device that has not synced yet and before it was mapped,
+      by "Unnamed account" and the end of its id. On Example's page the
       same account under "Needs mapping" reads the bank's name ("Savings"). Tapping a row
       opens the add-transaction dialog with "Example · <account> · Bank amount: USD
       <amount>" under the amount (never "Card amount"). On a 390 px phone with a long bridge name
@@ -2733,6 +2734,8 @@ code `004217`. The protocol is described in `docs/econumo-bridges.md`.
 - [ ] "Sign out all devices" 📱 asks first; afterwards every device offers "Sign in" on that connection's page,
       and accounts, transactions, mappings and history stay. After "Fake Bank: SMS code" was signed out, the fake bank's log
       reads "connection ended" within two minutes.
+      A bank account that was never mapped keeps its name on this device; on one that never synced it
+      reads "Unnamed account" and the end of its id until the next sign-in.
 - [ ] Disconnect 📱 removes the connection, its mappings and its history, keeps the imported
       transactions and returns to Automatic import, where it is offered again.
 - [ ] After signing out of Econumo, or when another user signs in, the browser is locked: the passphrase is asked

@@ -1276,6 +1276,7 @@
         "stale_intro": "Twoje hasło zostało zmienione na innym urządzeniu. Wpisz nowe hasło, aby dalej korzystać z {name} tutaj."
       },
       "accounts": {
+        "unnamed": "Konto bez nazwy",
         "header": "Konta",
         "empty": "{name} nie zgłosił jeszcze żadnych kont.",
         "needs_mapping": "Nieprzypisane",

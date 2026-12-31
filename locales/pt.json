@@ -1276,6 +1276,7 @@
         "stale_intro": "A sua frase-passe foi alterada noutro dispositivo. Introduza a nova frase-passe para continuar a usar o {name} aqui."
       },
       "accounts": {
+        "unnamed": "Conta sem nome",
         "header": "Contas",
         "empty": "O {name} ainda não reportou nenhuma conta.",
         "needs_mapping": "Sem associação",

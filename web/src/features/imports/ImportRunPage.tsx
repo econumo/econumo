@@ -11,12 +11,13 @@ import { isAppleWalletImportEnabled } from '@/lib/config'
 import { dayKey, formatDayHeading } from '@/lib/datetime'
 import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
 import { codeCurrency } from '@/lib/money'
+import { useBankAccountName } from './useBankAccountName'
 import { useBridgeGate } from './bridgeGate'
 import { BridgeListStatus } from './BridgeListStatus'
 import { ImportedTapDialog } from './ImportedTapDialog'
 import { ImportRunSummary } from './ImportRunSummary'
 import { isRunGone, useImportRun, useImportSources } from './queries'
-import { isBridgeProvider, providerTitle, sourceDescriptor, type SourceDescriptor } from './providers'
+import { isBankProvider, isBridgeProvider, providerTitle, sourceDescriptor, type SourceDescriptor } from './providers'
 import { rowStatus } from './runRows'
 
 export function ImportRunPage({ descriptor, notice }: { descriptor: SourceDescriptor; notice?: ReactNode }) {
@@ -34,10 +35,8 @@ export function ImportRunPage({ descriptor, notice }: { descriptor: SourceDescri
   // a failed run's summary already says why it stopped; "touched no transactions" would read as
   // if it had finished
   const failedWithoutRows = detail.data?.item.status === 'failed' && detail.data.links.length === 0
-  // A bridge account id ("ACT-…") means nothing to the user; the source's
-  // cards carry the bank's own name for it.
-  const accountName = (externalAccountId: string) =>
-    source?.cards.find((c) => c.externalAccountId === externalAccountId)?.externalName || externalAccountId
+  const bankName = useBankAccountName()
+  const accountName = (externalAccountId: string) => (source && isBankProvider(source.provider) ? bankName(source, externalAccountId) : externalAccountId)
   return (
     <SettingsShell
       title={t('imports.runs.detail_header')}

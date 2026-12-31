@@ -1276,6 +1276,7 @@
         "stale_intro": "Your passphrase was changed on another device. Enter the new passphrase to keep using {name} here."
       },
       "accounts": {
+        "unnamed": "Unnamed account",
         "header": "Accounts",
         "empty": "{name} has not reported any accounts yet.",
         "needs_mapping": "Needs mapping",

@@ -17,6 +17,7 @@ import { apiErrorMessage } from '@/lib/apiError'
 import { formatDate } from '@/lib/datetime'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { useUnavailableOffline } from '@/lib/offlineQuery'
+import { useBankAccountName } from '../useBankAccountName'
 import { ErrorRow } from '../BridgeListStatus'
 import { ImportCards } from '../ImportCards'
 import { ImportRunPage } from '../ImportRunPage'
@@ -87,7 +88,8 @@ function InstitutionPage({ source, provider, descriptor }: { source: ImportSourc
   // filled by a sign-in or a sync: asking the bank only to draw this page could send a code
   const { data: external } = useQuery<ExternalAccountDto[]>({ queryKey: queryKeys.importExternalAccounts(source.id, connectionId), enabled: false })
   const cards = useMemo(() => mergeCards(source, external), [source, external])
-  const accountName = (externalAccountId: string) => cards.find((c) => c.externalAccountId === externalAccountId)?.externalName ?? ''
+  const bankName = useBankAccountName()
+  const accountName = (externalAccountId: string) => bankName({ id: source.id, cards }, externalAccountId)
   const lastRun = runs[0]
   const [confirming, setConfirming] = useState<'sign-out' | 'disconnect' | null>(null)
   const disconnect = useDeleteImportSource({ handlesOwnErrors: true })

@@ -1276,6 +1276,7 @@
         "stale_intro": "Ihre Passphrase wurde auf einem anderen Gerät geändert. Geben Sie die neue Passphrase ein, um {name} hier weiter zu nutzen."
       },
       "accounts": {
+        "unnamed": "Konto ohne Namen",
         "header": "Konten",
         "empty": "{name} hat noch keine Konten gemeldet.",
         "needs_mapping": "Nicht zugeordnet",

@@ -13,10 +13,12 @@ import { EntitySelect } from '@/features/transactions/EntitySelect'
 import { SelectCard } from '@/features/transactions/SelectCard'
 import { isBankProvider } from './providers'
 import { useLinkImportAccount } from './queries'
+import { useBankAccountName } from './useBankAccountName'
 
 export function MapAccountDialog({ sourceId, provider, card, onClose }: { sourceId: string; provider: ImportProvider | undefined; card: ImportCardDto | null; onClose: () => void }) {
   const { t } = useTranslation()
   const online = useOnline()
+  const bankName = useBankAccountName()
   const ns = isBankProvider(provider) ? 'imports.simplefin.accounts' : 'imports.apple_wallet.cards'
   const { data: accounts = [] } = useAccounts()
   const { data: user } = useUserData()
@@ -72,7 +74,7 @@ export function MapAccountDialog({ sourceId, provider, card, onClose }: { source
     <ResponsiveDialog
       open={card !== null}
       onOpenChange={(o) => !o && close()}
-      title={t(`${ns}.map_modal.header`, { card: card?.externalName ?? '' })}
+      title={t(`${ns}.map_modal.header`, { card: !card ? '' : isBankProvider(provider) ? bankName({ id: sourceId, cards: [card] }, card.externalAccountId) : card.externalName })}
     >
       <div className="flex flex-col gap-3">
         {/* the app's account picker, as on a transaction: searchable, a sheet on a phone */}

@@ -11,6 +11,7 @@ import { useAccounts } from '@/features/accounts/queries'
 import { apiErrorMessage } from '@/lib/apiError'
 import { pluralPick } from '@/lib/plural'
 import { MapAccountDialog } from './MapAccountDialog'
+import { useBankAccountName } from './useBankAccountName'
 import { useIgnoreImportAccount, useUnlinkImportAccount } from './queries'
 import { relativeTime } from './relativeTime'
 
@@ -42,6 +43,7 @@ type ImportCardsProps = {
 export function ImportCards({ source, cards = source.cards, variant = 'card', footnote, providerName }: ImportCardsProps) {
   const { t, i18n } = useTranslation()
   const online = useOnline()
+  const bankName = useBankAccountName()
   const ns = variant === 'account' ? 'imports.simplefin.accounts' : 'imports.apple_wallet.cards'
   const { data: accounts = [] } = useAccounts()
   const ignore = useIgnoreImportAccount()
@@ -57,7 +59,8 @@ export function ImportCards({ source, cards = source.cards, variant = 'card', fo
   const when = (card: ImportCardDto) => (card.lastSeenAt ? relativeTime(card.lastSeenAt, i18n.language) : '')
   const details = (...parts: string[]) => parts.filter(Boolean).join(' · ')
   const taps = (card: ImportCardDto) => pluralPick(t(`${ns}.taps`), card.tapCount, i18n.language)
-  const action = (label: string, card: ImportCardDto) => `${label} ${card.externalName}`
+  const nameOf = (card: ImportCardDto) => (variant === 'account' ? bankName({ id: source.id, cards }, card.externalAccountId) : card.externalName)
+  const action = (label: string, card: ImportCardDto) => `${label} ${nameOf(card)}`
 
   const ignoreCard = (card: ImportCardDto) =>
     ignore.mutate(
@@ -70,7 +73,7 @@ export function ImportCards({ source, cards = source.cards, variant = 'card', fo
       key={card.externalAccountId}
       attention
       tile={<span className={`${tileClass} bg-econumo-purple/10 text-econumo-purple`}><CreditCard className="size-5" /></span>}
-      title={<div className="truncate">{card.externalName}</div>}
+      title={<div className="truncate">{nameOf(card)}</div>}
       // a bridge account the last sync just listed has nothing queued yet
       sub={details(variant === 'account' && card.queuedCount === 0 ? card.externalCurrency : pluralPick(t(`${ns}.waiting`), card.queuedCount, i18n.language), when(card))}
       actions={
@@ -92,7 +95,7 @@ export function ImportCards({ source, cards = source.cards, variant = 'card', fo
         <CardRow
           key={card.externalAccountId}
           tile={<span className={`${tileClass} bg-background text-muted-foreground`}><EyeOff className="size-5" /></span>}
-          title={<div className="truncate text-muted-foreground">{card.externalName}</div>}
+          title={<div className="truncate text-muted-foreground">{nameOf(card)}</div>}
           sub={details(t(`${ns}.state.ignored`), taps(card), when(card))}
           actions={
             <Button type="button" size="sm" variant="secondary" aria-label={action(t(`${ns}.map`), card)} disabled={!online} onClick={() => setMapTarget(card)}>
@@ -109,7 +112,7 @@ export function ImportCards({ source, cards = source.cards, variant = 'card', fo
         tile={<span className={`${tileClass} bg-background`}><EntityIcon name={account?.icon} className="text-lg text-[#666666]" /></span>}
         title={
           <div className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate">{card.externalName}</span>
+            <span className="truncate">{nameOf(card)}</span>
             <ArrowRight className="size-3.5 shrink-0 text-muted-foreground" aria-label={t(`${ns}.mapped_to`)} />
             <span className="truncate">{account?.name ?? ''}</span>
           </div>
@@ -166,7 +169,7 @@ export function ImportCards({ source, cards = source.cards, variant = 'card', fo
             )
           }
         }}
-        title={t(`${ns}.unlink_modal.title`, { card: unlinkTarget?.externalName ?? '' })}
+        title={t(`${ns}.unlink_modal.title`, { card: unlinkTarget ? nameOf(unlinkTarget) : '' })}
         question={t(`${ns}.unlink_modal.question`)}
         confirmLabel={t(`${ns}.unlink`)}
         cancelLabel={t('common.button.cancel.label')}

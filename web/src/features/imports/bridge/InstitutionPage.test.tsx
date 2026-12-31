@@ -99,6 +99,18 @@ it('a sign-in the bank no longer takes leads to a new one', async () => {
   expect(vi.mocked(runSession).mock.calls[1][0].period).toBeUndefined()
 })
 
+it('an account the bank has not named here yet is never shown by its id', async () => {
+  const cards = [...source.cards, { ...source.cards[0], externalAccountId: '01S0qJK', externalName: '01S0qJK', state: 'unmapped', queuedCount: 2 }]
+  const { queryClient } = await renderPage({ sources: [{ ...source, cards }] })
+  expect(await screen.findByText('Everyday 1234')).toBeInTheDocument()
+  expect(screen.getByText('Unnamed account 0qJK')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Map to account Unnamed account 0qJK' })).toBeEnabled()
+  expect(screen.queryByText(/01S0qJK/)).toBeNull()
+  const named = [{ externalAccountId: '01S0qJK', externalName: 'Savings', externalCurrency: 'EUR', state: 'unmapped', accountId: '' }]
+  act(() => void queryClient.setQueryData(queryKeys.importExternalAccounts('s1', 's1.0'), named))
+  expect(await screen.findByText('Savings')).toBeInTheDocument()
+})
+
 it('a bank that is signed out offers to sign in', async () => {
   vi.mocked(runSession).mockImplementation(async () => {
     server.use(...coreHandlers({ importSources: [source], importRuns: [run], importCredentialKey: await importKey() }))

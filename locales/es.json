@@ -1276,6 +1276,7 @@
         "stale_intro": "Tu frase de contraseña se cambió en otro dispositivo. Introduce la nueva frase para seguir usando {name} aquí."
       },
       "accounts": {
+        "unnamed": "Cuenta sin nombre",
         "header": "Cuentas",
         "empty": "{name} aún no ha informado de ninguna cuenta.",
         "needs_mapping": "Sin asignar",

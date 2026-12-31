@@ -85,7 +85,7 @@ it('SimpleFIN history lists its runs with status, counts and per-account errors,
 it('run detail shows imported, tombstone and queued rows; only the tombstone opens', async () => {
   renderAt('/settings/simplefin/history/r1')
   expect(await screen.findByText('Blue Bottle')).toBeInTheDocument()
-  expect(screen.getByText(/ACT-CHK · .* · Imported$/)).toBeInTheDocument()
+  expect(screen.getByText(/Unnamed account -CHK · .* · Imported$/)).toBeInTheDocument()
   expect(screen.getByText('Payroll')).toHaveClass('line-through')
   expect(screen.getByText(/Deleted since$/)).toBeInTheDocument()
   expect(screen.getByText(/Waiting for review$/)).toBeInTheDocument()

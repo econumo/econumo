@@ -1276,6 +1276,7 @@
         "stale_intro": "您的密码已在其他设备上更改。请输入新密码以继续在此设备上使用 {name}。"
       },
       "accounts": {
+        "unnamed": "未命名账户",
         "header": "账户",
         "empty": "{name} 尚未报告任何账户。",
         "needs_mapping": "未映射",

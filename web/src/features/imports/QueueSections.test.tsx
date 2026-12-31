@@ -189,13 +189,15 @@ it('a pull source\'s group is headed by the account and the source, so two bridg
     importBridges: [{ provider: 'bridge:monobank', name: 'Monobank' }, { provider: 'bridge:citybank', name: 'Citybank' }],
   }))
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  // this device has synced Monobank, not Citybank
+  queryClient.setQueryData(['importExternalAccounts', 'sm', 'any'], [{ externalAccountId: 'savings', externalName: 'Savings' }])
   const router = createMemoryRouter([{ path: '/', element: <Sections /> }], { initialEntries: ['/'] })
   render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>)
   expect(await screen.findByText('Checking · Monobank')).toBeInTheDocument()
-  expect(screen.getByText('savings · Monobank')).toBeInTheDocument()
-  expect(screen.getByText('savings · Citybank')).toBeInTheDocument()
+  expect(screen.getByText('Savings · Monobank')).toBeInTheDocument()
+  expect(screen.getByText('Unnamed account ings · Citybank')).toBeInTheDocument()
   // on a phone a long heading wraps, account first: truncated, it would lose the source's name
-  const heading = screen.getByText('savings · Citybank')
+  const heading = screen.getByText('Unnamed account ings · Citybank')
   expect(heading).toHaveClass('break-words')
   for (let el: HTMLElement | null = heading; el; el = el.parentElement) {
     expect(el.className).not.toMatch(/\btruncate\b|whitespace-nowrap/)
@@ -207,7 +209,7 @@ it('a pull source\'s group is headed by the account and the source, so two bridg
   expect(screen.getByText('Apple Card')).toBeInTheDocument()
   const user = userEvent.setup()
   await user.click(screen.getByText('Deposit'))
-  expect(useUiStore.getState().transactionModal?.importQueued?.origin).toBe('Citybank · savings')
+  expect(useUiStore.getState().transactionModal?.importQueued?.origin).toBe('Citybank · Unnamed account ings')
   await user.click(screen.getByText('Payroll'))
   expect(useUiStore.getState().transactionModal?.importQueued?.origin).toBe('Monobank · Checking')
   await user.click(screen.getByText('Blue Bottle'))
