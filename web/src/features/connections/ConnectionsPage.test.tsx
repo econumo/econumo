@@ -46,6 +46,19 @@ it('shows the empty state without connections', async () => {
   expect(await screen.findByText('List is empty')).toBeInTheDocument()
 })
 
+it('leaves the phone header to the title: both labelled buttons sit in the page body', async () => {
+  window.matchMedia = vi.fn().mockImplementation((q: string) => ({
+    matches: q === '(max-width: 1023px)', media: q, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+  }))
+  server.use(...coreHandlers())
+  renderPage()
+  const header = (await screen.findByRole('heading', { name: 'Shared access' })).closest('header')!
+  expect(within(header).getAllByRole('button')).toEqual([within(header).getByRole('button', { name: 'back' })])
+  expect(screen.getByText('Create invitation')).not.toHaveClass('hidden')
+  expect(screen.getByRole('button', { name: 'Create invitation' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Accept invitation' })).toBeInTheDocument()
+})
+
 it('generate invite posts an empty body and shows the code dialog', async () => {
   let body: unknown
   server.use(

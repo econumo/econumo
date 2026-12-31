@@ -4820,6 +4820,10 @@ User C sees none of it.
       connection with avatars; wrong/expired code → clear error; rate limiting
       after repeated bad codes: the 429's "Too many attempts. Try again
       later." shows inline under the code field (not a toast).
+- [ ] 📱 At 390px Settings → Shared access shows its whole title in every language
+      (e.g. "Acesso compartilhado" in Portuguese): "Create invitation" and "Accept
+      invitation" sit under the header, both with their full label. On a desktop they
+      are under the large title.
 - [ ] Delete the connection (confirm) → shared grants are revoked on both
       sides.
 - [ ] 📱 A read-only account (trial ended, or `user:set-access <email> readonly`) removes a
