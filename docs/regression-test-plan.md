@@ -143,6 +143,12 @@ navigation (single-pane vs sidebar).
 - [ ] Language badge/selector on the login page switches the auth UI language
       and persists; signing in then stores that language (the browser's when
       none was picked) as the account's language, replacing the stored one.
+- [ ] 📱 A link's language: in a browser set to English with nothing picked, `/register?lang=de&utm_source=x`
+      shows the German form with no flash of English, and the address becomes `/register?utm_source=x`;
+      `/login?lang=de` and `/?lang=de` (signed out) do the same. German stays on the way to sign-in and
+      back, after a reload, through a provider sign-in, in the app after signing in and after logging out.
+      An unknown code (`?lang=xx`) changes nothing but is dropped from the address too. After picking
+      English in the app, or while signed in, a `?lang=de` link does not change the language.
 - [ ] The language list shows "Português (Brasil)"; picking it gives Brazilian texts in the app, the
       calendars and the emails ("Senha", "Salvar", "Configurações"). A pt-PT browser gets the same.
 - [ ] 📱 With Google/Apple/SSO configured: "Continue with…" buttons appear on
@@ -7329,8 +7335,12 @@ switch (Settings > Profile) is on unless an item says otherwise.
       Wallet guide) opens with `utm_source` (`econumo-cloud` on app.econumo.com,
       `econumo-desktop` in the desktop app, `econumo-selfhosted` elsewhere, never
       the server's address), `utm_medium=app` and a `utm_campaign` naming the
-      spot; an anchor stays after the tags. The account-deleted email's
-      econumo.com button carries `utm_source=econumo-email&utm_medium=email&utm_campaign=account-deleted`.
+      spot; an anchor stays after the tags. Home page links (the sign-in and Settings
+      footers, the desktop location chooser) open the page in the language shown,
+      `https://econumo.com/fr/` for French and `https://econumo.com/` for English, and
+      follow a switch without a reload; docs, legal and release links stay the same in
+      every language. The account-deleted email's
+      econumo.com button opens the page in the email's language and carries `utm_source=econumo-email&utm_medium=email&utm_campaign=account-deleted`.
 - [ ] Version label: with `ECONUMO_VERSION=demo-42` set at RUNTIME, the
       sidebar header reads `demo-42`, while the update notice above still
       compares the real binary version (so a current build shows no update

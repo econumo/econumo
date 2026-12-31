@@ -9,6 +9,7 @@ const KEPT_KEYS = new Set([
   'econumo.desktopKey',
   // device preferences, not the account's
   'locale',
+  'econumo.linkLocale',
   'econumo.theme',
   'analyticsOptOut',
   'econumo.install-notice-dismissed',

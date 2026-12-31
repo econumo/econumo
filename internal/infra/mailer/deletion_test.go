@@ -113,7 +113,7 @@ func TestDeletionSender_DataDeletedEnglish(t *testing.T) {
 		t.Error("the two links must be separate buttons, not stacked lines")
 	}
 	body := strings.Index(m.Text, "Here are the Econumo website and our GitHub repository:")
-	links := strings.Index(m.Text, projectWebsite+"\nhttps://github.com/econumo/econumo\n")
+	links := strings.Index(m.Text, projectWebsite("en")+"\nhttps://github.com/econumo/econumo\n")
 	note := strings.Index(m.Text, "This cannot be undone.")
 	if body < 0 || links < 0 || note < 0 || !(body < links && links < note) {
 		t.Errorf("text must hold the two URLs on consecutive lines between body and note:\n%s", m.Text)
@@ -148,7 +148,7 @@ func TestDeletionSender_DataDeletedOtherLanguage(t *testing.T) {
 	if strings.Contains(c.msg.Text, testAppURL) || strings.Contains(c.msg.HTML, testAppURL) {
 		t.Error("the app URL must not appear")
 	}
-	for _, url := range []string{projectWebsite, "https://github.com/econumo/econumo"} {
+	for _, url := range []string{"https://econumo.com/de/?utm_source=econumo-email&utm_medium=email&utm_campaign=account-deleted", "https://github.com/econumo/econumo"} {
 		if !strings.Contains(c.msg.Text, url) || !strings.Contains(c.msg.HTML, `href="`+html.EscapeString(url)+`"`) {
 			t.Errorf("German notice is missing %s", url)
 		}
