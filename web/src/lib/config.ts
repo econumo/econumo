@@ -103,8 +103,13 @@ const LINK_LOCALE_KEY = 'econumo.linkLocale'
 // The pages a signed-out visitor can be sent to; '/' leads on to sign-in.
 // Elsewhere (an OAuth client's authorize request) the parameter is not ours.
 const LINK_LOCALE_PATHS = new Set(['/', '/login', '/register'])
+// Read once per page load: a link opened in another tab must not change the
+// language this tab sends while it still shows its own.
+let linkLocale: string | null = null
 
 export function captureLinkLocale(): void {
+  const stored = getItem(LINK_LOCALE_KEY)
+  linkLocale = isSupportedLocale(stored) ? stored : null
   if (!LINK_LOCALE_PATHS.has(location.pathname.replace(/(.)\/+$/, '$1'))) {
     return
   }
@@ -114,7 +119,12 @@ export function captureLinkLocale(): void {
     return
   }
   if (!hasToken() && isSupportedLocale(lang)) {
-    setItem(LINK_LOCALE_KEY, lang)
+    linkLocale = lang
+    try {
+      setItem(LINK_LOCALE_KEY, lang)
+    } catch {
+      // storage full: the language lasts until the next page load
+    }
   }
   params.delete('lang')
   const rest = params.toString()
@@ -127,11 +137,12 @@ function isSupportedLocale(value: unknown): value is string {
 
 export function locale(value?: string): string {
   if (value === undefined) {
-    for (const key of ['locale', LINK_LOCALE_KEY]) {
-      const stored = getItem(key)
-      if (isSupportedLocale(stored)) {
-        return stored
-      }
+    const picked = getItem('locale')
+    if (isSupportedLocale(picked)) {
+      return picked
+    }
+    if (linkLocale !== null) {
+      return linkLocale
     }
     const candidates = navigator.languages?.length ? navigator.languages : [navigator.language]
     for (const tag of candidates) {

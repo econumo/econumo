@@ -162,7 +162,10 @@ describe('the language of a link', () => {
   })
   afterEach(() => {
     vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+    localStorage.clear()
     history.replaceState(null, '', '/')
+    captureLinkLocale()
   })
 
   function open(address: string) {
@@ -221,6 +224,22 @@ describe('the language of a link', () => {
     expect(locale()).toBe('de')
     removeToken()
     clearSignedOutStorage()
+    open('/login')
+    expect(locale()).toBe('de')
+  })
+
+  it('works on this page when the browser cannot store it', () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError')
+    })
+    open('/register?lang=de')
+    expect(locale()).toBe('de')
+    expect(address()).toBe('/register')
+  })
+
+  it('does not follow a link opened in another tab', () => {
+    open('/register?lang=de')
+    localStorage.setItem('econumo.linkLocale', JSON.stringify('es'))
     expect(locale()).toBe('de')
   })
 
