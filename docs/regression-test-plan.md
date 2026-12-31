@@ -5163,7 +5163,7 @@ User C sees none of it.
       instance, whose `$path` has every UUID replaced by `:id`
       (`/account/:id`), and which carry no `$referrer`.
 - [ ] App events say which app only for our own apps (same Network filter): opening,
-      installing, allowing and uninstalling Checklists or Share, opening it offline and
+      installing, allowing, updating and uninstalling Checklists or Share, opening it offline and
       allowing AI for an app carry `app` = `checklists` or `share`; any other app,
       official on this server or installed by address, carries `app` = `custom`, and
       its name and address appear in no app event.

@@ -274,7 +274,7 @@ test('update fires appAppUpdate; reorder fires appAppReorder with no properties'
   const update = renderHook(() => useAppUpdate(), { wrapper }).result
   update.current.mutate(app.id)
   await waitFor(() => expect(update.current.isSuccess).toBe(true))
-  expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_UPDATE, { permissions: 'read', global: false })
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_UPDATE, { app: 'custom', permissions: 'read', global: false })
 
   invalidate.mockClear()
   const order = renderHook(() => useAppOrder(), { wrapper }).result

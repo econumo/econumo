@@ -500,7 +500,7 @@ export function useAppUpdate(): AppMutationResult<AppDto, Id> {
     authority: 'entry',
     mutationFn: (id: Id) => withEntryContext([id], () => appsApi.updateApp(id)),
     onSuccess: (app) => {
-      trackEvent(METRICS.APP_UPDATE, { permissions: permissionsProp(appPermissions(app)), global: false })
+      trackEvent(METRICS.APP_UPDATE, appProps(app))
       updateCachedApps(queryClient, (apps) => withApp(apps, app))
       return invalidateAppsAndNotices(queryClient)
     },
