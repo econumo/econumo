@@ -20,7 +20,7 @@ import { recoveryActive, requestFreshAnswer } from './connectivity'
 import { moveDrop } from './listState'
 import { useAppView } from './useAppView'
 import { isResetOwed, resetCodeResetForTests } from './codeReset'
-import { APPS_REFETCH_MS, oweResetOfListedApps } from './queries'
+import { APPS_REFETCH_MS, oweResetOfListedApps, useRefreshAppLanguage } from './queries'
 import { installAppsSessionListener, uninstallAppsSessionListenerForTests } from './session'
 import { IDBFactory } from 'fake-indexeddb'
 import { fakeLocks, installLocks, removeLocks } from '@/test/fakeLocks'
@@ -1790,4 +1790,20 @@ describe('the loader of a quick open', () => {
     expect(frameEl()).not.toBeNull()
     expect(loaders()).toHaveLength(1)
   })
+})
+
+test('the header follows the app\'s name in a new language and the frame keeps running', async () => {
+  const { client } = renderPage()
+  const { result: refresh } = renderHook(() => useRefreshAppLanguage(), {
+    wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+  })
+  expect(await screen.findByRole('heading', { name: app.name })).toBeInTheDocument()
+  await waitFor(() => expect(frameEl()).not.toBeNull())
+  const frame = frameEl()
+
+  vi.mocked(getAppList).mockResolvedValue([{ ...app, name: 'Rechnungen' }])
+  act(() => refresh.current())
+  expect(await screen.findByRole('heading', { name: 'Rechnungen' })).toBeInTheDocument()
+  expect(frameEl()).toBe(frame)
+  expect(frame).toHaveAttribute('title', 'Rechnungen')
 })
