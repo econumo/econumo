@@ -8,6 +8,7 @@ import type { AppNotificationDto, AppNotificationListDto } from '@/api/dto/notif
 import { toast } from 'sonner'
 import { removeToken, setToken } from '@/lib/storage'
 import { METRICS, trackEvent } from '@/lib/metrics'
+import { analyticsAppId } from './appFields'
 import { SessionChangedError } from './errors'
 import { authorityEpoch, authorityOf, ensureAppKeys, readRepair, readStop, resetAppKeysForTests } from './appKeys'
 import { setLauncherOverride, useLauncherOverrides } from './launcherStore'
@@ -182,16 +183,16 @@ test('useApp with freshAfter refetches on mount over a cached list and finds the
   expect(renderHook(() => useApp(undefined), { wrapper }).result.current.app).toBeUndefined()
 })
 
-test('install fires appAppInstall with the requested permissions and global only', async () => {
+test('install fires appAppInstall with the app id, the requested permissions and global only', async () => {
   server.use(http.post('*/api/v1/apps/install-app', () => ok(app)))
   const { queryClient, wrapper } = makeWrapper()
   const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
   const { result } = renderHook(() => useAppInstall(), { wrapper })
   result.current.mutate({ id: app.id })
   await waitFor(() => expect(result.current.isSuccess).toBe(true))
-  expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_INSTALL, { permissions: 'read write import', global: true })
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_INSTALL, { app: 'custom', permissions: 'read write import', global: true })
   const props = vi.mocked(trackEvent).mock.calls[0][1]!
-  expect(Object.keys(props).sort()).toEqual(['global', 'permissions'])
+  expect(Object.keys(props).sort()).toEqual(['app', 'global', 'permissions'])
   expect(invalidate).toHaveBeenCalledWith({ queryKey: ['apps'] })
 })
 
@@ -202,7 +203,7 @@ test('approve fires appAppApprove and invalidates apps', async () => {
   const { result } = renderHook(() => useAppApprove(), { wrapper })
   result.current.mutate({ id: app.id, origin: app.origin, permissions: ['read'], grant: [] })
   await waitFor(() => expect(result.current.isSuccess).toBe(true))
-  expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_APPROVE, { permissions: 'read', global: false })
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_APPROVE, { app: 'custom', permissions: 'read', global: false })
   expect(invalidate).toHaveBeenCalledWith({ queryKey: ['apps'] })
 })
 
@@ -216,11 +217,21 @@ test('allowing with ai switched on fires the AI event; without it, none', async 
   const writes = renderHook(() => ({ approve: useAppApprove(), install: useAppInstall() }), { wrapper }).result
   writes.current.approve.mutate({ id: app.id, origin: app.origin, permissions: asks, grant: ['ai'] })
   await waitFor(() => expect(writes.current.approve.isSuccess).toBe(true))
-  expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_AI_ALLOWED, { global: true })
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_AI_ALLOWED, { app: 'custom', global: true })
   vi.mocked(trackEvent).mockClear()
   writes.current.install.mutate({ url: app.origin, permissions: asks, grant: [] })
   await waitFor(() => expect(writes.current.install.isSuccess).toBe(true))
   expect(trackEvent).not.toHaveBeenCalledWith(METRICS.APP_AI_ALLOWED, expect.anything())
+})
+
+test.each([
+  ['https://checklists.econumo.com', 'checklists'],
+  ['https://share.econumo.com', 'share'],
+  ['https://planner.econumo.com', 'custom'],
+  ['https://checklists.econumo.com.example.test', 'custom'],
+  ['http://checklists.econumo.com', 'custom'],
+])('analytics name only our own apps: %s is %s', (origin, id) => {
+  expect(analyticsAppId(origin)).toBe(id)
 })
 
 test('installing with ai switched on fires the AI event', async () => {
@@ -230,7 +241,7 @@ test('installing with ai switched on fires the AI event', async () => {
   const { result } = renderHook(() => useAppInstall(), { wrapper })
   result.current.mutate({ url: app.origin, permissions: asks, grant: ['ai'] })
   await waitFor(() => expect(result.current.isSuccess).toBe(true))
-  expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_AI_ALLOWED, { global: false })
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_AI_ALLOWED, { app: 'custom', global: false })
 })
 
 test('uninstall invalidates apps and connected apps, clears the launcher override, fires appAppUninstall', async () => {
@@ -242,7 +253,7 @@ test('uninstall invalidates apps and connected apps, clears the launcher overrid
   const { result } = renderHook(() => useAppUninstall(), { wrapper })
   result.current.mutate(app)
   await waitFor(() => expect(result.current.isSuccess).toBe(true))
-  expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_UNINSTALL, { global: true, permissions: 'read write import' })
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_UNINSTALL, { app: 'custom', global: true, permissions: 'read write import' })
   expect(invalidate).toHaveBeenCalledWith({ queryKey: ['apps'] })
   expect(invalidate).toHaveBeenCalledWith({ queryKey: ['authserver', 'connected-apps'] })
   expect(useLauncherOverrides.getState().texts).toEqual({ other: 'kept' })
@@ -962,7 +973,7 @@ describe('the optional permission switch', () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(vi.mocked(trackEvent).mock.calls).toEqual([
       [METRICS.APP_PERMISSIONS_SET, { permission: 'ai', on: true, global: true }],
-      [METRICS.APP_AI_ALLOWED, { global: true }],
+      [METRICS.APP_AI_ALLOWED, { app: 'custom', global: true }],
     ])
   })
 
@@ -1253,7 +1264,7 @@ describe('a consent granting notifications', () => {
     expect(trackEvent).not.toHaveBeenCalledWith(METRICS.APP_NOTIFICATION_SEND_CHANGE, expect.anything())
     expect(trackEvent).not.toHaveBeenCalledWith(METRICS.APP_NOTIFICATION_DOT_CHANGE, expect.anything())
     expect(trackEvent).not.toHaveBeenCalledWith(METRICS.APP_NOTIFICATION_STATUS_CHANGE, expect.anything())
-    expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_APPROVE, { permissions: 'read notifications', global: true })
+    expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_APPROVE, { app: 'custom', permissions: 'read notifications', global: true })
   })
 
   test('install sends no switches, makes no second call and fires no switch event', async () => {

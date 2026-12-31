@@ -17,7 +17,7 @@ import { appsAvailable } from '@/lib/config'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { getToken, hasToken } from '@/lib/storage'
 import { useAnsweredQuery, type AnsweredQueryResult } from './answers'
-import { appGranted, appOffline, appPermissions } from './appFields'
+import { analyticsAppId, appGranted, appOffline, appPermissions } from './appFields'
 import { appListOptions, appsRetry, APPS_REFETCH_MS } from './appListQuery'
 import { bounded, boundedInvalidate, recordCacheEdit, requestAppsRefetch, requestFreshAnswer } from './connectivity'
 import { applyMutationAnswer, applyRemoval, mutationContext, rememberAppContext, takeAppContext } from './authority'
@@ -355,14 +355,14 @@ function permissionsProp(permissions: readonly AppPermission[]): string {
   return permissions.join(' ')
 }
 
-function appProps(app: AppDto): { permissions: string; global: boolean } {
-  return { permissions: permissionsProp(appPermissions(app)), global: app.isGlobal }
+function appProps(app: AppDto): { app: string; permissions: string; global: boolean } {
+  return { app: analyticsAppId(app.origin), permissions: permissionsProp(appPermissions(app)), global: app.isGlobal }
 }
 
 // Only the user's own switch counts: AI granted in the answer alone may be another device's doing.
 function trackAiAllowed(app: AppDto, requested: boolean): void {
   if (requested && appGranted(app).includes('ai')) {
-    trackEvent(METRICS.APP_AI_ALLOWED, { global: app.isGlobal })
+    trackEvent(METRICS.APP_AI_ALLOWED, { app: analyticsAppId(app.origin), global: app.isGlobal })
   }
 }
 
@@ -445,6 +445,8 @@ export function useAppApprove(): AppMutationResult<AppDto, ApproveAppDto> {
 export interface UninstallTarget {
   id: Id
   isGlobal: boolean
+  // Both unknown for an app missing from the apps list.
+  origin?: string
   permissions?: AppPermission[]
 }
 
@@ -469,7 +471,11 @@ export function useAppUninstall(): AppMutationResult<AppRemovalDto, UninstallTar
       return removed
     },
     onSuccess: (_data, target) => {
-      trackEvent(METRICS.APP_UNINSTALL, target.permissions ? { global: target.isGlobal, permissions: permissionsProp(target.permissions) } : { global: target.isGlobal })
+      trackEvent(METRICS.APP_UNINSTALL, {
+        global: target.isGlobal,
+        ...(target.origin !== undefined ? { app: analyticsAppId(target.origin) } : {}),
+        ...(target.permissions ? { permissions: permissionsProp(target.permissions) } : {}),
+      })
       clearLauncherOverride(target.id)
       updateCachedApps(queryClient, (apps) => withoutInstalled(apps, target))
       // Best effort and not awaited: a reset that does not finish stays owed

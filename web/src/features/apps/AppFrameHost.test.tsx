@@ -500,7 +500,7 @@ test('fires appAppOpen once with the requested permissions and global only', asy
   await ready()
   await ready()
   expect(trackEvent).toHaveBeenCalledTimes(1)
-  expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_OPEN, { permissions: 'read', global: true })
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_OPEN, { app: 'custom', permissions: 'read', global: true })
 })
 
 test('a navigate message inside the allowlist moves the shell', () => {
@@ -2110,7 +2110,9 @@ describe('offline mode, opened from the record', () => {
       frameEl().dispatchEvent(new Event('load'))
     })
     await ready()
-    expect(vi.mocked(trackEvent).mock.calls.filter((c) => c[0] === METRICS.APP_OPEN_OFFLINE)).toHaveLength(1)
+    expect(vi.mocked(trackEvent).mock.calls.filter((c) => c[0] === METRICS.APP_OPEN_OFFLINE)).toEqual([
+      [METRICS.APP_OPEN_OFFLINE, { app: 'custom', permissions: 'read', global: true }],
+    ])
     expect(vi.mocked(trackEvent).mock.calls.filter((c) => c[0] === METRICS.APP_OPEN)).toHaveLength(0)
   })
 

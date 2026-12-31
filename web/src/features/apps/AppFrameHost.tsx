@@ -32,6 +32,7 @@ import { entryOf } from './savedEligibility'
 import { markSuspect, type SavedLauncher, type SavedRecord } from './savedStore'
 import type { DeliveryCandidate } from './savedTypes'
 import { sessionHashNow } from './sessionHash'
+import { analyticsAppId } from './appFields'
 import { appGranted, appOffline, appPermissions } from './queries'
 import { useFrameAttempts } from './useFrameAttempts'
 import { FRAME_READY_TIMEOUT_MS, FRAME_SANDBOX, isShellOrigin, shellOrigins, USER_WAIT_MS, type AppTheme, type InitPayload } from './protocol'
@@ -708,11 +709,10 @@ export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, 
       return
     }
     openCountedRef.current = true
-    if (offline) {
-      trackEvent(METRICS.APP_OPEN_OFFLINE)
-    } else {
-      trackEvent(METRICS.APP_OPEN, { permissions: appPermissions(latest.current.app).join(' '), global: latest.current.app.isGlobal })
-    }
+    const { app } = latest.current
+    trackEvent(offline ? METRICS.APP_OPEN_OFFLINE : METRICS.APP_OPEN, {
+      app: analyticsAppId(app.origin), permissions: appPermissions(app).join(' '), global: app.isGlobal,
+    })
   }
 
   function settleEarlyOpen(slot: FrameSlot): void {
