@@ -13,12 +13,13 @@ import { EntitySelect } from '@/features/transactions/EntitySelect'
 import { SelectCard } from '@/features/transactions/SelectCard'
 import { isBankProvider } from './providers'
 import { useLinkImportAccount } from './queries'
-import { useBankAccountName } from './useBankAccountName'
+import { useBankAccountName, useKnownBankName } from './useBankAccountName'
 
 export function MapAccountDialog({ sourceId, provider, card, onClose }: { sourceId: string; provider: ImportProvider | undefined; card: ImportCardDto | null; onClose: () => void }) {
   const { t } = useTranslation()
   const online = useOnline()
   const bankName = useBankAccountName()
+  const knownName = useKnownBankName()
   const ns = isBankProvider(provider) ? 'imports.simplefin.accounts' : 'imports.apple_wallet.cards'
   const { data: accounts = [] } = useAccounts()
   const { data: user } = useUserData()
@@ -53,7 +54,7 @@ export function MapAccountDialog({ sourceId, provider, card, onClose }: { source
       return
     }
     link.mutate(
-      { sourceId, externalAccountId: card.externalAccountId, accountId, externalName: card.externalName },
+      { sourceId, externalAccountId: card.externalAccountId, accountId, externalName: knownName({ id: sourceId, cards: [card] }, card.externalAccountId) ?? card.externalName },
       {
         onSuccess: (result) => {
           close()

@@ -11,7 +11,7 @@ import { useAccounts } from '@/features/accounts/queries'
 import { apiErrorMessage } from '@/lib/apiError'
 import { pluralPick } from '@/lib/plural'
 import { MapAccountDialog } from './MapAccountDialog'
-import { useBankAccountName } from './useBankAccountName'
+import { useBankAccountName, useKnownBankName } from './useBankAccountName'
 import { useIgnoreImportAccount, useUnlinkImportAccount } from './queries'
 import { relativeTime } from './relativeTime'
 
@@ -44,6 +44,7 @@ export function ImportCards({ source, cards = source.cards, variant = 'card', fo
   const { t, i18n } = useTranslation()
   const online = useOnline()
   const bankName = useBankAccountName()
+  const knownName = useKnownBankName()
   const ns = variant === 'account' ? 'imports.simplefin.accounts' : 'imports.apple_wallet.cards'
   const { data: accounts = [] } = useAccounts()
   const ignore = useIgnoreImportAccount()
@@ -64,7 +65,7 @@ export function ImportCards({ source, cards = source.cards, variant = 'card', fo
 
   const ignoreCard = (card: ImportCardDto) =>
     ignore.mutate(
-      { sourceId: source.id, externalAccountId: card.externalAccountId, externalName: card.externalName },
+      { sourceId: source.id, externalAccountId: card.externalAccountId, externalName: knownName({ id: source.id, cards }, card.externalAccountId) ?? card.externalName },
       { onError: (err) => toast.error(apiErrorMessage(err)) },
     )
 

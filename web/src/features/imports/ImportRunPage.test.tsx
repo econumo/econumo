@@ -78,7 +78,7 @@ it('SimpleFIN history lists its runs with status, counts and per-account errors,
   renderAt('/settings/simplefin/history')
   expect(await screen.findByText('Completed with errors')).toBeInTheDocument()
   expect(screen.getByText(/1 imported · 0 matched/)).toBeInTheDocument()
-  expect(screen.getByText(/ACT-SAV: unsupported currency/)).toBeInTheDocument()
+  expect(screen.getByText(/Unnamed account -SAV: unsupported currency/)).toBeInTheDocument()
   expect(screen.getByRole('link', { name: /Completed with errors/ })).toHaveAttribute('href', '/settings/simplefin/history/r1')
 })
 

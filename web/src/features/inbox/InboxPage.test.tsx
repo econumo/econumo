@@ -252,12 +252,12 @@ it('a per-account run error names the card by its external name', async () => {
   expect(await screen.findByText('Chase Checking: Import failed for this account')).toBeInTheDocument()
 })
 
-it('a per-account run error falls back to the raw external id when the card is unknown', async () => {
+it('a per-account run error reads as an unnamed account when the card is unknown', async () => {
   server.use(...coreHandlers({
     importSources: [syncProblemSource({ lastRunError: 'Import failed for this account', lastRunErrorAccountId: 'acct-9', cards: [] })],
   }))
   renderInbox()
-  expect(await screen.findByText('acct-9: Import failed for this account')).toBeInTheDocument()
+  expect(await screen.findByText('Unnamed account ct-9: Import failed for this account')).toBeInTheDocument()
 })
 
 it("a failed sync's reason is shown in the user's words, naming the source once", async () => {

@@ -17,7 +17,7 @@ import { MapAccountDialog } from './MapAccountDialog'
 import { sourceDescriptor, isBankProvider, sourceDisplayName } from './providers'
 import { useBridges } from './useBridges'
 import { useDiscardImportEvent, useIgnoreImportAccount, useImportSources, useRetryImportEvent, useSkipQueuedEvent, useUnskipQueuedEvent } from './queries'
-import { useBankAccountName } from './useBankAccountName'
+import { useBankAccountName, useKnownBankName } from './useBankAccountName'
 
 function groupByCard(rows: ImportQueuedEventDto[]): Map<string, ImportQueuedEventDto[]> {
   const out = new Map<string, ImportQueuedEventDto[]>()
@@ -110,6 +110,7 @@ export function ToReviewSection({ queued }: { queued: ImportQueuedEventDto[] }) 
   const { data: accounts = [] } = useAccounts()
   const skip = useSkipQueuedEvent()
   const ignore = useIgnoreImportAccount()
+  const knownName = useKnownBankName()
   const [mapTarget, setMapTarget] = useState<{ sourceId: string; card: ImportCardDto } | null>(null)
   const onError = (err: unknown) => toast.error(apiErrorMessage(err))
 
@@ -140,7 +141,7 @@ export function ToReviewSection({ queued }: { queued: ImportQueuedEventDto[] }) 
                   </button>
                   <button type="button" className="text-muted-foreground underline-offset-2 hover:underline disabled:opacity-50"
                     disabled={!online || (ignore.isPending && ignore.variables?.sourceId === first.sourceId && ignore.variables?.externalAccountId === first.externalAccountId)}
-                    onClick={() => ignore.mutate({ sourceId: first.sourceId, externalAccountId: first.externalAccountId }, { onError })}>
+                    onClick={() => ignore.mutate({ sourceId: first.sourceId, externalAccountId: first.externalAccountId, externalName: knownName(sourceOf(first), first.externalAccountId) }, { onError })}>
                     {t('imports.apple_wallet.cards.ignore')}
                   </button>
                 </span>
