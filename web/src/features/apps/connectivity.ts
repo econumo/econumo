@@ -437,7 +437,9 @@ function fetchNow(s: State): void {
     return
   }
   const query = appsQuery(s)
-  if (query === undefined || query.isDisabled()) {
+  // A list restored from storage that nothing has mounted yet has no queryFn: a refetch would only
+  // fail, and a view mounting meanwhile would join it.
+  if (query === undefined || query.isDisabled() || query.options.queryFn === undefined) {
     void s.probe?.()
     return
   }

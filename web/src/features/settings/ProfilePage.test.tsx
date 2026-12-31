@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
-import { act } from 'react'
+import { hashKey, hydrate, QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
+import { act, type ReactNode } from 'react'
 import { createMemoryRouter, RouterProvider, useLocation } from 'react-router'
 import { http, HttpResponse } from 'msw'
 import { toast } from 'sonner'
@@ -276,18 +276,17 @@ describe('an installed app with a translated name', () => {
     document.documentElement.lang = 'en'
   })
 
-  function renderWithMenu() {
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
-    const router = createMemoryRouter(
-      [{ path: '/settings/profile', element: <><SidebarApps collapsed={false} /><ProfilePage /></> }],
-      { initialEntries: ['/settings/profile'] },
-    )
+  function renderProfile(element: ReactNode, queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })) {
+    const router = createMemoryRouter([{ path: '/settings/profile', element }], { initialEntries: ['/settings/profile'] })
     render(
       <QueryClientProvider client={queryClient}>
         <ThemeProvider><RouterProvider router={router} /></ThemeProvider>
       </QueryClientProvider>,
     )
+    return queryClient
   }
+
+  const renderWithMenu = () => renderProfile(<><SidebarApps collapsed={false} /><ProfilePage /></>)
 
   async function pickGerman() {
     const user = userEvent.setup()
@@ -313,6 +312,22 @@ describe('an installed app with a translated name', () => {
     release()
     expect(await screen.findByText('Checklisten')).toBeInTheDocument()
     expect(asked).toEqual(['en', 'de'])
+  })
+
+  // A phone reloaded in Settings: the list comes from storage and no menu is mounted.
+  it('refreshes a restored list that no menu shows', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    hydrate(queryClient, { mutations: [], queries: [{
+      queryKey: queryKeys.apps, queryHash: hashKey(queryKeys.apps), dehydratedAt: Date.now(),
+      state: {
+        data: [{ ...app, name: 'Checklists' }], dataUpdateCount: 1, dataUpdatedAt: Date.now(), error: null, errorUpdateCount: 0,
+        errorUpdatedAt: 0, fetchFailureCount: 0, fetchFailureReason: null, fetchMeta: null, isInvalidated: false, status: 'success', fetchStatus: 'idle',
+      },
+    }] })
+    renderProfile(<ProfilePage />, queryClient)
+    await pickGerman()
+    await waitFor(() => expect(queryClient.getQueryData<{ name: string }[]>(queryKeys.apps)?.[0].name).toBe('Checklisten'))
+    expect(asked).toEqual(['de'])
   })
 })
 

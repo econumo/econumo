@@ -62,6 +62,8 @@ export function useRefreshAppLanguage(): () => void {
   const client = useQueryClient()
   return () => {
     if (appsAvailable() && hasToken()) {
+      // Binds the list's probe: on a phone no list is mounted next to Settings.
+      appListOptions(client)
       requestFreshAnswer(client, authorityTick())
     }
   }
