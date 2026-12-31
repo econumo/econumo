@@ -7,7 +7,7 @@ import './index.css'
 import { createRouter } from '@/app/routes'
 import { createPersistOptions, refreshRestoredQueries } from '@/lib/queryPersist'
 import { queryClient } from '@/app/queryClient'
-import { attemptedWritesResolved, holdRestoredReads, startPendingWrites } from '@/features/pendingWrites/sender'
+import { waitingWritesResolved, holdRestoredReads, startPendingWrites } from '@/features/pendingWrites/sender'
 import { setRouter } from '@/app/routerRef'
 import { registerServiceWorker } from '@/lib/serviceWorker'
 import { listenForInstallPrompt } from '@/features/install/installPrompt'
@@ -40,7 +40,7 @@ void resumeDeletionCleanup().then(eraseAtStart).then(() => {
         persistOptions={createPersistOptions()}
         onSuccess={async () => {
           startPendingWrites(queryClient)
-          const resolved = attemptedWritesResolved()
+          const resolved = waitingWritesResolved()
           // the provider keeps the observers from mounting until this settles
           await holdRestoredReads(queryClient)
           void resolved.then(() => refreshRestoredQueries(queryClient))

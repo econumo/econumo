@@ -218,10 +218,11 @@ Multi-cell fill sends one `set-limit` per cell, each with its own key.
   read back (bounded by the 10 s write timeout); if that read fails the change stays waiting,
   attempted, and retries after a backoff. The read cancels a sync already running rather than
   joining it, and the mark that the balances already count the change is persisted with the
-  operation. At boot, online, the refresh of the restored caches waits for attempted changes
-  to resolve, for at most that timeout, and the restored accounts and transactions count as
-  fresh until then, so a screen mounting does not fetch them either. Only changes a previous
-  run attempted count: one this page sends for the first time holds nothing. A 409 with no resource id for an add
+  operation. At boot, online, the refresh of the restored caches waits for the waiting changes
+  to resolve, sent before or not (the sender starts beside the refresh, which could read a
+  change back before its answer and count it twice), for at most that timeout, and the restored accounts and transactions count as
+  fresh until then, so a screen mounting does not fetch them either. A
+  reconnect holds the same two reads the same way. A 409 with no resource id for an add
   (the rare crash between commit and storing it, on a handler with no transaction) sends any
   change queued behind it to the Inbox.
 - The 401 path pauses the queue. `clearPersistedQueryCache` runs on every login, and must

@@ -2,12 +2,13 @@ import { createElement, type ReactNode } from 'react'
 import { act, renderHook } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { AxiosError, type AxiosResponse } from 'axios'
-import { onlineManager, QueryClientProvider, type QueryClient, QueryObserver } from '@tanstack/react-query'
+import { notifyManager, onlineManager, QueryClientProvider, type QueryClient, QueryObserver } from '@tanstack/react-query'
 import { server } from '@/test/msw'
 import { queryKeys, TEN_MINUTES } from '@/app/queryKeys'
 import type { AccountDto } from '@/api/dto/account'
 import type { BudgetDto, BudgetPlanDto } from '@/api/dto/budget'
 import type { CreateTransactionDto, TransactionDto } from '@/api/dto/transaction'
+import { getAccountList } from '@/api/account'
 import { createTransaction } from '@/api/transaction'
 import { createAppQueryClient } from '@/lib/appQueryClient'
 import { STORE_PENDING_WRITES, dbRequest } from '@/lib/db'
@@ -21,7 +22,7 @@ import { useTransactions } from '@/features/transactions/queries'
 import { overlayAccounts, overlayBudget, overlayPlan, overlayTransactions } from './overlay'
 import { addChange } from './queue'
 import { refreshRestoredQueries } from '@/lib/queryPersist'
-import { attemptedWritesResolved, holdRestoredReads, kickPendingWrites, startPendingWrites } from './sender'
+import { waitingWritesResolved, holdRestoredReads, kickPendingWrites, startPendingWrites } from './sender'
 import { submitChange } from './submit'
 import { realIdOf } from './tempIds'
 import { getOps, loadPendingWrites, mutate, resetPendingWritesForTests, subscribe } from './store'
@@ -680,13 +681,13 @@ describe('a change submitted while the stored queue is still loading', () => {
   })
 })
 
-describe('holding the boot refresh for changes a previous run may have sent', () => {
+describe('holding the boot refresh for waiting changes', () => {
   // The queue as a killed app left it, the page starting over.
-  async function reopen(attempted: boolean, unsentBehind = false) {
+  async function reopen(attempted: boolean, another = false) {
     stop()
     onlineManager.setOnline(false)
     await mutate((ops) => addChange(ops, limit('e1'), { key: 'k1', seq: 1 }).map((o) => ({ ...o, attempted })))
-    if (unsentBehind) {
+    if (another) {
       await queue(limit('e2'), 'k2', 2)
     }
     resetPendingWritesForTests()
@@ -694,7 +695,7 @@ describe('holding the boot refresh for changes a previous run may have sent', ()
   }
   const watch = () => {
     let resolved = false
-    const done = attemptedWritesResolved().then(() => { resolved = true })
+    const done = waitingWritesResolved().then(() => { resolved = true })
     return { done, isResolved: () => resolved }
   }
 
@@ -758,6 +759,7 @@ describe('holding the boot refresh for changes a previous run may have sent', ()
     expect(op('k1')).toMatchObject({ attempted: true })
   })
 
+  // Without Web Locks (plain http) the sender marks a change attempted before the boot looks at the queue.
   describe.each([
     ['without Web Locks', () => {}],
     ['with Web Locks', () => installLocks(fakeLocks())],
@@ -765,49 +767,62 @@ describe('holding the boot refresh for changes a previous run may have sent', ()
     beforeEach(setLocks)
     afterEach(removeLocks)
 
-    it('does not wait for a change that was never sent', async () => {
-      let release: () => void = () => {}
-      const held = new Promise<void>((resolve) => { release = resolve })
-      answerWith(async () => { await held; return undefined })
-      await reopen(false)
-      stop = startPendingWrites(client)
-      const { isResolved } = watch()
-      await vi.waitFor(() => expect(isResolved()).toBe(true))
-      await vi.waitFor(() => expect(seen).toHaveLength(1))
-      expect(op('k1')).toMatchObject({ attempted: true, status: 'waiting' })
-      release()
-      await vi.waitFor(() => expect(getOps()).toEqual([]))
-    })
-
-    it('waits for the attempted change only, not for one sent for the first time after it', async () => {
+    it('waits for a change that was never sent too, and for every one behind it', async () => {
       const releases: (() => void)[] = []
       answerWith(async () => { await new Promise<void>((resolve) => { releases.push(resolve) }); return undefined })
-      await reopen(true, true)
+      await reopen(false, true)
       stop = startPendingWrites(client)
-      const { isResolved } = watch()
-      await vi.waitFor(() => expect(releases).toHaveLength(1))
-      await new Promise((r) => setTimeout(r, 30))
-      expect(isResolved()).toBe(false)
-      releases[0]()
-      await vi.waitFor(() => expect(isResolved()).toBe(true))
-      await vi.waitFor(() => expect(releases).toHaveLength(2))
-      expect(op('k2')).toMatchObject({ attempted: true, status: 'waiting' })
-      releases[1]()
-      await vi.waitFor(() => expect(getOps()).toEqual([]))
+      const { done, isResolved } = watch()
+      for (const n of [1, 2]) {
+        await vi.waitFor(() => expect(releases).toHaveLength(n))
+        await new Promise((r) => setTimeout(r, 30))
+        expect(isResolved()).toBe(false)
+        releases[n - 1]()
+      }
+      await done
+      expect(getOps()).toEqual([])
     })
 
-    it('does not hold the restored reads for a change that was never sent', async () => {
+    it('never counts a change sent for the first time twice', async () => {
+      const account = (balance: string) => ({ id: 'a1', balance, transactionsRevision: 3, owner: me, sharedAccess: [] }) as unknown as AccountDto
       let release: () => void = () => {}
       const held = new Promise<void>((resolve) => { release = resolve })
-      answerWith(async () => { await held; return undefined })
-      await reopen(false)
-      const old = Date.now() - 11 * 60_000
-      client.setQueryData(queryKeys.accounts, [], { updatedAt: old })
+      let committed = false
+      readBack = () => HttpResponse.json({ success: true, message: '', data: { items: [account(committed ? '95' : '100')] } })
+      answerWith(async () => {
+        committed = true
+        await held
+        return HttpResponse.json({ success: true, message: '', data: { item: row('real'), accounts: [account('95')] } })
+      })
+      stop()
+      onlineManager.setOnline(false)
+      await queue({ kind: 'tx-create', txId: 'temp', payload: payload('temp') }, 'k1', 1)
+      resetPendingWritesForTests()
+      onlineManager.setOnline(true)
+      client.setQueryData(queryKeys.accounts, [account('100')], { updatedAt: Date.now() - 11 * 60_000 })
+
+      const balances = new Set<string>()
+      // subscribed as the React hooks are: they never render the middle of a batch
+      const look = () => {
+        const shown = overlayAccounts(client.getQueryData<AccountDto[]>(queryKeys.accounts) ?? [], getOps(), [], new Date())
+        balances.add(String(Number(shown[0].balance)))
+      }
       stop = startPendingWrites(client)
+      const resolved = waitingWritesResolved()
       await holdRestoredReads(client)
-      expect(client.getQueryState(queryKeys.accounts)?.dataUpdatedAt).toBe(old)
+      onTestFinished(new QueryObserver(client, { queryKey: queryKeys.accounts, queryFn: getAccountList, staleTime: TEN_MINUTES }).subscribe(notifyManager.batchCalls(look)))
+      look()
+      const refreshed = resolved.then(async () => {
+        await vi.waitFor(() => expect(committed).toBe(true))
+        await client.invalidateQueries({ queryKey: queryKeys.accounts })
+      })
+      await vi.waitFor(() => expect(committed).toBe(true))
+      await new Promise((r) => setTimeout(r, 50))
+      look()
       release()
-      await vi.waitFor(() => expect(getOps()).toEqual([]))
+      await refreshed
+      look()
+      expect([...balances]).toEqual(['95'])
     })
   })
 
@@ -832,7 +847,7 @@ describe('holding the boot refresh for changes a previous run may have sent', ()
       await reopen(true)
       stop = startPendingWrites(client)
       restoredAged()
-      const resolved = attemptedWritesResolved()
+      const resolved = waitingWritesResolved()
       await holdRestoredReads(client)
       expect(client.getQueryState(queryKeys.transactions)?.dataUpdatedAt).toBeGreaterThan(TEN_MINUTES_AGO())
       const fetched = mountAccounts()
@@ -856,22 +871,22 @@ describe('holding the boot refresh for changes a previous run may have sent', ()
 
   it('does not wait with an empty queue, offline or with no session', async () => {
     answerWith(() => undefined)
-    await attemptedWritesResolved()
+    await waitingWritesResolved()
     expect(seen).toEqual([])
 
     await reopen(true)
     onlineManager.setOnline(false)
-    await attemptedWritesResolved()
+    await waitingWritesResolved()
     expect(seen).toEqual([])
 
     onlineManager.setOnline(true)
     removeToken()
-    await attemptedWritesResolved()
+    await waitingWritesResolved()
     expect(seen).toEqual([])
   })
 })
 
-describe('reconnecting with a change whose outcome is unknown', () => {
+describe('reconnecting with waiting changes', () => {
   const OLD = () => Date.now() - 11 * 60_000
   const heldKeys = [queryKeys.accounts, queryKeys.transactions]
   let release: () => void
@@ -908,8 +923,10 @@ describe('reconnecting with a change whose outcome is unknown', () => {
   }
   const settle = () => new Promise((r) => setTimeout(r, 30))
 
-  it.each(['client first', 'sender first'] as const)('holds both reads until it is resolved, then reads them (%s)', async (order) => {
-    const observers = await offlineAndStale(true, order)
+  it.each([
+    ['attempted', 'client first'], ['attempted', 'sender first'], ['never sent', 'client first'], ['never sent', 'sender first'],
+  ] as const)('holds both reads until it is resolved, then reads them (%s, %s)', async (state, order) => {
+    const observers = await offlineAndStale(state === 'attempted', order)
     onlineManager.setOnline(true)
     await vi.waitFor(() => expect(seen).toHaveLength(1))
     await settle()
@@ -921,38 +938,6 @@ describe('reconnecting with a change whose outcome is unknown', () => {
     await vi.waitFor(() => expect(getOps()).toEqual([]))
     for (const { queryFn } of observers) {
       await vi.waitFor(() => expect(queryFn).toHaveBeenCalledTimes(1))
-    }
-  })
-
-  it('holds both reads for a change this page itself sent, its answer lost', async () => {
-    const observers = await offlineAndStale(false)
-    let lost = true
-    answerWith(async () => {
-      if (lost) return HttpResponse.error()
-      await held
-      return undefined
-    })
-    // nothing to hold for yet: the reads run beside the first attempt
-    onlineManager.setOnline(true)
-    await vi.waitFor(() => expect(seen).toHaveLength(1))
-    await vi.waitFor(() => expect(client.isFetching()).toBe(0))
-    await settle()
-    onlineManager.setOnline(false)
-    lost = false
-    for (const [i, queryKey] of heldKeys.entries()) {
-      client.setQueryData(queryKey, [], { updatedAt: OLD() })
-      observers[i].queryFn.mockClear()
-    }
-
-    onlineManager.setOnline(true)
-    await vi.waitFor(() => expect(seen).toHaveLength(2))
-    await settle()
-    for (const { queryFn } of observers) {
-      expect(queryFn).not.toHaveBeenCalled()
-    }
-    release()
-    for (const { queryFn } of observers) {
-      await vi.waitFor(() => expect(queryFn).toHaveBeenCalled())
     }
   })
 
@@ -990,13 +975,14 @@ describe('reconnecting with a change whose outcome is unknown', () => {
     expect(op('k1')).toMatchObject({ attempted: true })
   })
 
-  it('changes nothing with no attempted change', async () => {
+  it('changes nothing with nothing waiting', async () => {
     const observers = await offlineAndStale(false)
+    await mutate(() => [])
     onlineManager.setOnline(true)
     for (const { queryFn } of observers) {
       await vi.waitFor(() => expect(queryFn).toHaveBeenCalledTimes(1))
     }
-    expect(getOps()).toHaveLength(1)
+    expect(seen).toEqual([])
   })
 })
 
