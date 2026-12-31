@@ -129,7 +129,7 @@ export function getLocaleOptions(): LocaleOption[] {
     { value: 'it', label: 'Italiano', short: 'IT' },
     { value: 'nl', label: 'Nederlands', short: 'NL' },
     { value: 'pl', label: 'Polski', short: 'PL' },
-    { value: 'pt', label: 'Português', short: 'PT' },
+    { value: 'pt', label: 'Português (Brasil)', short: 'PT' },
     { value: 'ru', label: 'Русский', short: 'РУ' },
     { value: 'uk', label: 'Українська', short: 'УК' },
     { value: 'zh', label: '简体中文', short: '中文' },

@@ -143,6 +143,8 @@ navigation (single-pane vs sidebar).
 - [ ] Language badge/selector on the login page switches the auth UI language
       and persists; signing in then stores that language (the browser's when
       none was picked) as the account's language, replacing the stored one.
+- [ ] The language list shows "Português (Brasil)"; picking it gives Brazilian texts in the app, the
+      calendars and the emails ("Senha", "Salvar", "Configurações"). A pt-PT browser gets the same.
 - [ ] 📱 With Google/Apple/SSO configured: "Continue with…" buttons appear on
       both `/login` and `/register`, on desktop and mobile; sign-in through
       each provider completes and lands the user in the app.
@@ -2937,6 +2939,12 @@ and on tablet/phone only with a hardware keyboard.
       that item's templates too; the empty-query feed shows none. Selecting one
       opens its preview: Post and Skip act on it (search stays open), the
       schedule row opens the template form (search closes).
+- [ ] 📱 At 390px in Spanish, a biweekly template in the category "Comida" on an
+      account with a long name ("Main checking account") shows the whole
+      category name and its repeat icon in the search results, with
+      "Cada 2 semanas" on its own line below; a name and label that fit side by
+      side stay on one line. Inbox Due, Settings → Recurring and the account
+      page also move the label down rather than cut the name for it.
 - [ ] Keyboard: ↑/↓ move the highlight, Enter opens the highlighted row, Esc
       closes search.
 - [ ] 📱 On a phone the search field reads "Search" with a ✕ to its right that
@@ -5800,10 +5808,12 @@ and an MCP client — Claude Code (`claude mcp add --transport http econumo
 - [ ] After an app changes its name in the manifest (Checklists to Lists, `app:update <id> --refresh`),
       Connected apps shows "Lists" for the app and "for Lists" under its assistants (the manifest's
       `name`, not its translations).
-- [ ] With no connected apps the page shows "No apps are connected yet.", the MCP
-      address the server reports (`<ECONUMO_URL>/mcp`, the same address the
-      client is told to use) with a Copy button (the button shows
-      "Copied") and the hint on adding it to Claude or Codex.
+- [ ] 📱 Connected apps always starts with the MCP address the server reports
+      (`<ECONUMO_URL>/mcp`, the same address the client is told to use), a Copy
+      button (the button shows "Copied") and the hint on adding it to Claude or
+      Codex: with nothing connected, followed by "No apps are connected yet.";
+      with only an app that opens inside Econumo connected, and with an
+      assistant connected, followed by the list.
 - [ ] An MCP-issued token works only on `/mcp`: using the same token against a
       REST route (for example `get-user-data`) answers 401 "Invalid access
       token".

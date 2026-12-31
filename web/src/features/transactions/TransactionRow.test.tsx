@@ -102,6 +102,24 @@ it('renders the icon after the name, and the name still truncates', () => {
   expect(name.compareDocumentPosition(icon!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
 
+it('lets the title note wrap below the name instead of taking its width', () => {
+  render(
+    <TransactionRow
+      transaction={{ ...baseTx, recurringId: 'r1', category: { id: 'cat1', name: 'Groceries', icon: 'fastfood' } } as ViewTransaction}
+      pageAccount={pageAccount}
+      titleNote="Every 2 weeks"
+    />,
+  )
+  const note = screen.getByText('Every 2 weeks')
+  expect(note.parentElement).toHaveClass('flex-wrap')
+  expect(note).not.toHaveClass('shrink-0')
+  // the name and its icon move as one item, so the icon never wraps away from the name
+  const name = screen.getByTitle('Groceries').parentElement
+  expect(name).toHaveClass('max-w-full')
+  expect(name).toContainElement(recurringIcon() as HTMLElement)
+  expect(name).not.toContainElement(note)
+})
+
 it('shows labels beside the tag', () => {
   const row = renderRow({
     tag: { id: 'tg1', name: 'Italy 2026', icon: 'tag' },

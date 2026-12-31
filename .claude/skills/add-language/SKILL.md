@@ -60,6 +60,8 @@ answers questions `en.json` can't:
   имя»), so the app's established voice is formal — pick whatever register is
   conventional for software UI in the target language, but let ru's formality
   inform the call for languages where it's a real choice (German Sie, not du).
+- **Variant**: where a language has several, one catalogue follows one of them
+  throughout: `pt` is Brazilian (`docs/internals/i18n.md`).
 - **What stays untranslated**: the "Econumo" brand, currency codes, icon
   names, format strings — visible in what ru left alone.
 
