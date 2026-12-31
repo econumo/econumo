@@ -218,8 +218,8 @@ Multi-cell fill sends one `set-limit` per cell, each with its own key.
   read back (bounded by the 10 s write timeout); if that read fails the change stays waiting,
   attempted, and retries after a backoff. The read cancels a sync already running rather than
   joining it, and the mark that the balances already count the change is persisted with the
-  operation. At boot, online, the refresh of the restored caches waits for the waiting changes
-  to resolve, sent before or not (the sender starts beside the refresh, which could read a
+  operation. At boot, online, the refresh of the restored caches waits for the waiting
+  transaction changes to resolve (a limit is an absolute value and holds nothing), sent before or not (the sender starts beside the refresh, which could read a
   change back before its answer and count it twice), for at most that timeout without a
   change leaving the queue, and the restored accounts and transactions count as
   fresh until then, so a screen mounting does not fetch them either. A

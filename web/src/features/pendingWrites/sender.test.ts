@@ -44,6 +44,7 @@ const payload = (id: string, over: Partial<CreateTransactionDto> = {}): CreateTr
 const row = (id: string): TransactionDto => ({ ...payload(id), author: me, recurringId: null, isImported: 0, isAiAssigned: 0 })
 const accounts = [{ id: 'a1', transactionsRevision: 2 } as AccountDto]
 const limit = (elementId: string): OpChange => ({ kind: 'limit', budgetId: 'b1', elementId, period: '2026-11-01', amount: '10' })
+const adding = (id: string): OpChange => ({ kind: 'tx-create', txId: id, payload: payload(id) })
 const envelope = (message = 'Nope') => ({ success: false, message, code: 0, errors: {} })
 
 type Seen = { path: string; key: string | null; body: Record<string, unknown> }
@@ -686,9 +687,9 @@ describe('holding the boot refresh for waiting changes', () => {
   async function reopen(attempted: boolean, another = false) {
     stop()
     onlineManager.setOnline(false)
-    await mutate((ops) => addChange(ops, limit('e1'), { key: 'k1', seq: 1 }).map((o) => ({ ...o, attempted })))
+    await mutate((ops) => addChange(ops, adding('t1'), { key: 'k1', seq: 1 }).map((o) => ({ ...o, attempted })))
     if (another) {
-      await queue(limit('e2'), 'k2', 2)
+      await queue(adding('t2'), 'k2', 2)
     }
     resetPendingWritesForTests()
     onlineManager.setOnline(true)
@@ -781,6 +782,24 @@ describe('holding the boot refresh for waiting changes', () => {
       }
       await done
       expect(getOps()).toEqual([])
+    })
+
+    it('does not wait for a limit, which reads the same however often it is applied', async () => {
+      let release: () => void = () => {}
+      const held = new Promise<void>((resolve) => { release = resolve })
+      answerWith(async () => { await held; return undefined })
+      stop()
+      onlineManager.setOnline(false)
+      await queue(limit('e1'), 'k1', 1)
+      resetPendingWritesForTests()
+      onlineManager.setOnline(true)
+      stop = startPendingWrites(client)
+      const { isResolved } = watch()
+      await vi.waitFor(() => expect(seen).toHaveLength(1))
+      await vi.waitFor(() => expect(isResolved()).toBe(true))
+      expect(getOps()).toHaveLength(1)
+      release()
+      await vi.waitFor(() => expect(getOps()).toEqual([]))
     })
 
     it('starts the write timeout again with each change that leaves', async () => {
@@ -939,7 +958,7 @@ describe('reconnecting with waiting changes', () => {
       return { observer, queryFn }
     })
     onlineManager.setOnline(false)
-    await mutate((ops) => addChange(ops, limit('e1'), { key: 'k1', seq: 1 }).map((o) => ({ ...o, attempted })))
+    await mutate((ops) => addChange(ops, adding('t1'), { key: 'k1', seq: 1 }).map((o) => ({ ...o, attempted })))
     for (const queryKey of heldKeys) {
       client.setQueryData(queryKey, [], { updatedAt: OLD() })
     }
@@ -1007,6 +1026,26 @@ describe('reconnecting with waiting changes', () => {
       await vi.waitFor(() => expect(queryFn).toHaveBeenCalledTimes(1))
     }
     expect(seen).toEqual([])
+  })
+
+  it('an earlier reconnect running out does not end the hold of a later one', async () => {
+    const observers = await offlineAndStale(false)
+    const timers = vi.spyOn(globalThis, 'setTimeout')
+    onlineManager.setOnline(true)
+    const first = timers.mock.calls.find(([, delay]) => delay === 10_000)![0] as () => void
+    onlineManager.setOnline(false)
+    onlineManager.setOnline(true)
+    await vi.waitFor(() => expect(seen).toHaveLength(1))
+    first()
+    await settle()
+    for (const { queryFn } of observers) {
+      expect(queryFn).not.toHaveBeenCalled()
+    }
+
+    release()
+    for (const { queryFn } of observers) {
+      await vi.waitFor(() => expect(queryFn).toHaveBeenCalled())
+    }
   })
 })
 

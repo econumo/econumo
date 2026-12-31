@@ -50,6 +50,7 @@ let rerun = false
 let wakeTimer: ReturnType<typeof setTimeout> | null = null
 let networkFailures = 0
 let blockedUntil = 0
+let reconnectHold = 0
 
 const backoff = (failures: number) => Math.min(BACKOFF_MIN_MS * 2 ** failures, BACKOFF_MAX_MS)
 
@@ -397,6 +398,8 @@ export function kickPendingWrites(): Promise<void> {
 }
 
 const isWaiting = (op: PendingOp) => op.status === 'waiting'
+// A limit is overlaid as an absolute value: read back early, it changes nothing.
+const couldCountTwice = (op: PendingOp) => isWaiting(op) && op.kind !== 'limit'
 const HELD_READS = [queryKeys.accounts, queryKeys.transactions]
 
 function stampHeldReadsFresh(queryClient: QueryClient): void {
@@ -407,7 +410,7 @@ function stampHeldReadsFresh(queryClient: QueryClient): void {
 }
 
 /**
- * The boot refresh goes after this: a waiting change may reach the server before its
+ * The boot refresh goes after this: a waiting transaction change may reach the server before its
  * answer reaches this page, and a read that brings its row and balance in between
  * shows the row twice and counts the money twice. That holds for a change sent for
  * the first time as much as for one whose answer a previous run lost, since the
@@ -435,14 +438,14 @@ export async function waitingWritesResolved(): Promise<void> {
       if (!isQueueLoaded(user)) {
         await loadPendingWrites(user)
       }
-      let left = getOps().filter(isWaiting).length
-      if (left === 0) {
+      if (!getOps().some(couldCountTwice)) {
         return
       }
+      let left = getOps().filter(isWaiting).length
       await new Promise<void>((resolve) => {
         unsubscribeOps = subscribe(() => {
           const now = getOps().filter(isWaiting).length
-          if (now === 0) {
+          if (!getOps().some(couldCountTwice)) {
             resolve()
           } else if (now < left) {
             limitOneWrite()
@@ -469,7 +472,7 @@ export async function holdRestoredReads(queryClient: QueryClient): Promise<void>
     return
   }
   await loadPendingWrites(user)
-  if (!getOps().some(isWaiting)) {
+  if (!getOps().some(couldCountTwice)) {
     return
   }
   stampHeldReadsFresh(queryClient)
@@ -479,7 +482,7 @@ export async function holdRestoredReads(queryClient: QueryClient): Promise<void>
 // same double count as at boot. Synchronous on purpose: QueryClient awaits the paused
 // mutations before its onOnline, so this is ahead of it whichever subscribed first.
 function holdReadsOverReconnect(queryClient: QueryClient): void {
-  if (!getOps().some(isWaiting)) {
+  if (!getOps().some(couldCountTwice)) {
     return
   }
   for (const queryKey of HELD_READS) {
@@ -489,7 +492,12 @@ function holdReadsOverReconnect(queryClient: QueryClient): void {
     }
   }
   stampHeldReadsFresh(queryClient)
+  const hold = ++reconnectHold
   void waitingWritesResolved().then(() => {
+    // a later reconnect holds the reads for its own attempt
+    if (hold !== reconnectHold) {
+      return
+    }
     for (const queryKey of HELD_READS) {
       void queryClient.invalidateQueries({ queryKey, exact: true })
     }
