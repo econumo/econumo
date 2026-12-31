@@ -12,6 +12,7 @@ import { createTransaction } from '@/api/transaction'
 import { createAppQueryClient } from '@/lib/appQueryClient'
 import { STORE_PENDING_WRITES, dbRequest } from '@/lib/db'
 import { STORE_TIMEOUT_MS } from '@/lib/transactionStore'
+import { fakeLocks, installLocks, removeLocks } from '@/test/fakeLocks'
 import { delayTransactionCompletion } from '@/test/idbDelay'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { removeToken, setToken } from '@/lib/storage'
@@ -681,10 +682,13 @@ describe('a change submitted while the stored queue is still loading', () => {
 
 describe('holding the boot refresh for changes a previous run may have sent', () => {
   // The queue as a killed app left it, the page starting over.
-  async function reopen(attempted: boolean) {
+  async function reopen(attempted: boolean, unsentBehind = false) {
     stop()
     onlineManager.setOnline(false)
     await mutate((ops) => addChange(ops, limit('e1'), { key: 'k1', seq: 1 }).map((o) => ({ ...o, attempted })))
+    if (unsentBehind) {
+      await queue(limit('e2'), 'k2', 2)
+    }
     resetPendingWritesForTests()
     onlineManager.setOnline(true)
   }
@@ -754,15 +758,57 @@ describe('holding the boot refresh for changes a previous run may have sent', ()
     expect(op('k1')).toMatchObject({ attempted: true })
   })
 
-  it('does not wait for a change that was never sent', async () => {
-    let release: () => void = () => {}
-    const held = new Promise<void>((resolve) => { release = resolve })
-    answerWith(async () => { await held; return undefined })
-    await reopen(false)
-    stop = startPendingWrites(client)
-    await attemptedWritesResolved()
-    release()
-    await vi.waitFor(() => expect(getOps()).toEqual([]))
+  describe.each([
+    ['without Web Locks', () => {}],
+    ['with Web Locks', () => installLocks(fakeLocks())],
+  ])('%s', (_name, setLocks) => {
+    beforeEach(setLocks)
+    afterEach(removeLocks)
+
+    it('does not wait for a change that was never sent', async () => {
+      let release: () => void = () => {}
+      const held = new Promise<void>((resolve) => { release = resolve })
+      answerWith(async () => { await held; return undefined })
+      await reopen(false)
+      stop = startPendingWrites(client)
+      const { isResolved } = watch()
+      await vi.waitFor(() => expect(isResolved()).toBe(true))
+      await vi.waitFor(() => expect(seen).toHaveLength(1))
+      expect(op('k1')).toMatchObject({ attempted: true, status: 'waiting' })
+      release()
+      await vi.waitFor(() => expect(getOps()).toEqual([]))
+    })
+
+    it('waits for the attempted change only, not for one sent for the first time after it', async () => {
+      const releases: (() => void)[] = []
+      answerWith(async () => { await new Promise<void>((resolve) => { releases.push(resolve) }); return undefined })
+      await reopen(true, true)
+      stop = startPendingWrites(client)
+      const { isResolved } = watch()
+      await vi.waitFor(() => expect(releases).toHaveLength(1))
+      await new Promise((r) => setTimeout(r, 30))
+      expect(isResolved()).toBe(false)
+      releases[0]()
+      await vi.waitFor(() => expect(isResolved()).toBe(true))
+      await vi.waitFor(() => expect(releases).toHaveLength(2))
+      expect(op('k2')).toMatchObject({ attempted: true, status: 'waiting' })
+      releases[1]()
+      await vi.waitFor(() => expect(getOps()).toEqual([]))
+    })
+
+    it('does not hold the restored reads for a change that was never sent', async () => {
+      let release: () => void = () => {}
+      const held = new Promise<void>((resolve) => { release = resolve })
+      answerWith(async () => { await held; return undefined })
+      await reopen(false)
+      const old = Date.now() - 11 * 60_000
+      client.setQueryData(queryKeys.accounts, [], { updatedAt: old })
+      stop = startPendingWrites(client)
+      await holdRestoredReads(client)
+      expect(client.getQueryState(queryKeys.accounts)?.dataUpdatedAt).toBe(old)
+      release()
+      await vi.waitFor(() => expect(getOps()).toEqual([]))
+    })
   })
 
   describe('restored accounts and transactions older than their staleTime', () => {
@@ -875,6 +921,38 @@ describe('reconnecting with a change whose outcome is unknown', () => {
     await vi.waitFor(() => expect(getOps()).toEqual([]))
     for (const { queryFn } of observers) {
       await vi.waitFor(() => expect(queryFn).toHaveBeenCalledTimes(1))
+    }
+  })
+
+  it('holds both reads for a change this page itself sent, its answer lost', async () => {
+    const observers = await offlineAndStale(false)
+    let lost = true
+    answerWith(async () => {
+      if (lost) return HttpResponse.error()
+      await held
+      return undefined
+    })
+    // nothing to hold for yet: the reads run beside the first attempt
+    onlineManager.setOnline(true)
+    await vi.waitFor(() => expect(seen).toHaveLength(1))
+    await vi.waitFor(() => expect(client.isFetching()).toBe(0))
+    await settle()
+    onlineManager.setOnline(false)
+    lost = false
+    for (const [i, queryKey] of heldKeys.entries()) {
+      client.setQueryData(queryKey, [], { updatedAt: OLD() })
+      observers[i].queryFn.mockClear()
+    }
+
+    onlineManager.setOnline(true)
+    await vi.waitFor(() => expect(seen).toHaveLength(2))
+    await settle()
+    for (const { queryFn } of observers) {
+      expect(queryFn).not.toHaveBeenCalled()
+    }
+    release()
+    for (const { queryFn } of observers) {
+      await vi.waitFor(() => expect(queryFn).toHaveBeenCalled())
     }
   })
 

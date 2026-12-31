@@ -50,6 +50,8 @@ let rerun = false
 let wakeTimer: ReturnType<typeof setTimeout> | null = null
 let networkFailures = 0
 let blockedUntil = 0
+// Keys whose first attempt is this page's own: no previous run can have sent them.
+const firstSentHere = new Set<string>()
 
 const backoff = (failures: number) => Math.min(BACKOFF_MIN_MS * 2 ** failures, BACKOFF_MAX_MS)
 
@@ -279,6 +281,9 @@ async function settleFailure(queryClient: QueryClient, op: PendingOp, err: unkno
 }
 
 async function sendNext(queryClient: QueryClient, next: PendingOp): Promise<boolean> {
+  if (!next.attempted) {
+    firstSentHere.add(next.key)
+  }
   // Before the request leaves: a reload after this, or another tab, must not
   // fold new values under a key the server may already hold.
   const op = await claimForSend(next.key)
@@ -397,6 +402,9 @@ export function kickPendingWrites(): Promise<void> {
 }
 
 const awaitsItsOutcome = (op: PendingOp) => op.attempted && op.status === 'waiting'
+// The sender starts before the boot looks at the queue, and without Web Locks it has
+// marked a never-sent change attempted by then.
+const leftByPreviousRun = (op: PendingOp) => awaitsItsOutcome(op) && !firstSentHere.has(op.key)
 const HELD_READS = [queryKeys.accounts, queryKeys.transactions]
 
 function stampHeldReadsFresh(queryClient: QueryClient): void {
@@ -410,9 +418,13 @@ function stampHeldReadsFresh(queryClient: QueryClient): void {
  * The boot refresh goes after this: a change the previous run sent may be on the
  * server with its answer lost, and a read that brings its row and balance before
  * the sender has found that out shows the row twice and counts the money twice.
- * With nothing attempted there is nothing to wait for; never longer than one write.
+ * With nothing left by that run there is nothing to wait for; never longer than one write.
  */
-export async function attemptedWritesResolved(): Promise<void> {
+export function attemptedWritesResolved(): Promise<void> {
+  return resolved(leftByPreviousRun)
+}
+
+async function resolved(awaited: (op: PendingOp) => boolean): Promise<void> {
   const user = sessionUser()
   if (!user || !onlineManager.isOnline()) {
     return
@@ -425,12 +437,12 @@ export async function attemptedWritesResolved(): Promise<void> {
       if (!isQueueLoaded(user)) {
         await loadPendingWrites(user)
       }
-      if (!getOps().some(awaitsItsOutcome)) {
+      if (!getOps().some(awaited)) {
         return
       }
       await new Promise<void>((resolve) => {
         unsubscribeOps = subscribe(() => {
-          if (!getOps().some(awaitsItsOutcome)) {
+          if (!getOps().some(awaited)) {
             resolve()
           }
         })
@@ -454,7 +466,7 @@ export async function holdRestoredReads(queryClient: QueryClient): Promise<void>
     return
   }
   await loadPendingWrites(user)
-  if (!getOps().some(awaitsItsOutcome)) {
+  if (!getOps().some(leftByPreviousRun)) {
     return
   }
   stampHeldReadsFresh(queryClient)
@@ -474,7 +486,7 @@ function holdReadsOverReconnect(queryClient: QueryClient): void {
     }
   }
   stampHeldReadsFresh(queryClient)
-  void attemptedWritesResolved().then(() => {
+  void resolved(awaitsItsOutcome).then(() => {
     for (const queryKey of HELD_READS) {
       void queryClient.invalidateQueries({ queryKey, exact: true })
     }
@@ -512,6 +524,7 @@ export function startPendingWrites(queryClient: QueryClient): () => void {
     unsubscribe?.()
     unsubscribe = null
     client = null
+    firstSentHere.clear()
     if (wakeTimer !== null) {
       clearTimeout(wakeTimer)
       wakeTimer = null
