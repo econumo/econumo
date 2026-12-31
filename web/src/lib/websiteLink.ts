@@ -1,5 +1,5 @@
 import i18n from '@/app/i18n'
-import { isDesktop, websiteHomePath } from './config'
+import { isDesktop, websiteHomePath, websiteReleasePath } from './config'
 import { deploymentKind } from './metrics'
 
 // Links to the project website carry UTM tags so the site can tell where a visit came from.
@@ -16,6 +16,8 @@ export function websiteLink(url: string, campaign: string): string {
   }
   if (parsed.pathname === '/') {
     parsed.pathname = websiteHomePath(i18n.language)
+  } else {
+    parsed.pathname = websiteReleasePath(parsed.pathname, i18n.language)
   }
   const source = isDesktop() ? 'econumo-desktop' : deploymentKind() === 'cloud' ? 'econumo-cloud' : 'econumo-selfhosted'
   parsed.searchParams.set('utm_source', source)

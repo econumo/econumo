@@ -110,9 +110,10 @@ grep -rn "\bru\b" web/src/lib web/src/app web/src/components
 (That grep is exactly how `calendarLocale.ts` was found after an earlier
 version of this skill missed it.)
 
-The website (econumo.com) needs a home page in the new language before the app
-ships it: the app and the account-deleted email link to `https://econumo.com/<lang>/`,
-which is a 404 until then.
+The website (econumo.com) needs a home page and release addresses in the new language
+before the app ships it: the app and the account-deleted email link to
+`https://econumo.com/<lang>/`, and the app's release links go to
+`https://econumo.com/<lang>/releases/vX.Y.Z/`. Both are a 404 until then.
 
 ## 4. Check for hardcoded-tag collisions
 

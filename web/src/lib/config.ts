@@ -174,9 +174,18 @@ export function getLocaleOptions(): LocaleOption[] {
   ]
 }
 
-// The website translates its home page only, one page per app language.
+// The website has its home page in every app language.
 export function websiteHomePath(lang: string): string {
   return lang === 'en' ? '/' : `/${lang}/`
+}
+
+// The website has an address for every release in every app language, which opens the English notes
+// until they are translated. The list of releases is English only.
+export function websiteReleasePath(path: string, lang: string): string {
+  if (!/^\/releases\/v\d+\.\d+\.\d+\/?$/.test(path) || !isSupportedLocale(lang)) {
+    return path
+  }
+  return websiteHomePath(lang) + path.slice(1)
 }
 
 export function getWebsiteUrl(): string {
