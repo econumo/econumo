@@ -411,7 +411,8 @@ function stampHeldReadsFresh(queryClient: QueryClient): void {
  * answer reaches this page, and a read that brings its row and balance in between
  * shows the row twice and counts the money twice. That holds for a change sent for
  * the first time as much as for one whose answer a previous run lost, since the
- * sender starts along with the refresh. Never longer than one write.
+ * sender starts along with the refresh. Never longer than one write without progress:
+ * changes go out one at a time, so the limit starts again with each one that leaves.
  */
 export async function waitingWritesResolved(): Promise<void> {
   const user = sessionUser()
@@ -420,20 +421,33 @@ export async function waitingWritesResolved(): Promise<void> {
   }
   let timer: ReturnType<typeof setTimeout> | undefined
   let unsubscribeOps = () => {}
+  let giveUp = () => {}
+  const limitOneWrite = () => {
+    clearTimeout(timer)
+    timer = setTimeout(() => giveUp(), WRITE_TIMEOUT_MS)
+  }
   await Promise.race([
-    new Promise<void>((resolve) => { timer = setTimeout(resolve, WRITE_TIMEOUT_MS) }),
+    new Promise<void>((resolve) => {
+      giveUp = resolve
+      limitOneWrite()
+    }),
     (async () => {
       if (!isQueueLoaded(user)) {
         await loadPendingWrites(user)
       }
-      if (!getOps().some(isWaiting)) {
+      let left = getOps().filter(isWaiting).length
+      if (left === 0) {
         return
       }
       await new Promise<void>((resolve) => {
         unsubscribeOps = subscribe(() => {
-          if (!getOps().some(isWaiting)) {
+          const now = getOps().filter(isWaiting).length
+          if (now === 0) {
             resolve()
+          } else if (now < left) {
+            limitOneWrite()
           }
+          left = now
         })
         void kickPendingWrites()
       })

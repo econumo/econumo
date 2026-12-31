@@ -783,6 +783,30 @@ describe('holding the boot refresh for waiting changes', () => {
       expect(getOps()).toEqual([])
     })
 
+    it('starts the write timeout again with each change that leaves', async () => {
+      const releases: (() => void)[] = []
+      answerWith(async () => { await new Promise<void>((resolve) => { releases.push(resolve) }); return undefined })
+      await reopen(false, true)
+      const timers = vi.spyOn(globalThis, 'setTimeout')
+      const cleared = vi.spyOn(globalThis, 'clearTimeout')
+      const limits = () => timers.mock.calls.flatMap(([, delay], i) => (delay === 10_000 ? [i] : []))
+      const { done, isResolved } = watch()
+      const first = limits()[0]
+      stop = startPendingWrites(client)
+      await vi.waitFor(() => expect(releases).toHaveLength(1))
+      releases[0]()
+      await vi.waitFor(() => expect(releases).toHaveLength(2))
+      expect(cleared).toHaveBeenCalledWith(timers.mock.results[first].value)
+      expect(isResolved()).toBe(false)
+      // the request has a 10 s limit of its own, so every one still running goes off
+      const stopped = new Set(cleared.mock.calls.map(([id]) => id))
+      for (const i of limits()) {
+        if (!stopped.has(timers.mock.results[i].value)) (timers.mock.calls[i][0] as () => void)()
+      }
+      await done
+      expect(op('k2')).toMatchObject({ status: 'waiting' })
+    })
+
     it('never counts a change sent for the first time twice', async () => {
       const account = (balance: string) => ({ id: 'a1', balance, transactionsRevision: 3, owner: me, sharedAccess: [] }) as unknown as AccountDto
       let release: () => void = () => {}
