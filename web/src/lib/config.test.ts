@@ -1,4 +1,4 @@
-import { getInstanceId, backendHost, selfHosted, locale, captureLinkLocale, websiteHomePath, isCustomApiAllowed, isRegistrationAllowed, getVersion, getVersionLabel, getVersionRef, getCacheBuster, getBillingUrl, getUserDeletionDays, mcpUrl, isAiDecisionsEnabled, isDesktop, isAppleWalletImportEnabled, desktopMcpUrl, desktopExecutable, appsAvailable, appsIssuer, isAppsEnabled, isAppInstallByAddressEnabled, isAppsAllowHttpEnabled, getAccountKinds, isAiStatementsEnabled, desktopChannel, isStoreBuild, ratesProvider } from './config'
+import { getInstanceId, backendHost, selfHosted, locale, captureLinkLocale, websiteHomePath, websiteReleasePath, isCustomApiAllowed, isRegistrationAllowed, getVersion, getVersionLabel, getVersionRef, getCacheBuster, getBillingUrl, getUserDeletionDays, mcpUrl, isAiDecisionsEnabled, isDesktop, isAppleWalletImportEnabled, desktopMcpUrl, desktopExecutable, appsAvailable, appsIssuer, isAppsEnabled, isAppInstallByAddressEnabled, isAppsAllowHttpEnabled, getAccountKinds, isAiStatementsEnabled, desktopChannel, isStoreBuild, ratesProvider } from './config'
 import { clearSignedOutStorage } from './signOutStorage'
 import { removeToken, setToken } from './storage'
 
@@ -253,6 +253,16 @@ describe('the language of a link', () => {
 it('names the home page of the website in a language', () => {
   expect(websiteHomePath('en')).toBe('/')
   expect(websiteHomePath('de')).toBe('/de/')
+})
+
+it('names a release note of the website in a language the website has', () => {
+  expect(websiteReleasePath('/releases/v1.10.0/', 'en')).toBe('/releases/v1.10.0/')
+  expect(websiteReleasePath('/releases/v1.10.0/', 'de')).toBe('/de/releases/v1.10.0/')
+  expect(websiteReleasePath('/releases/v1.10.0', 'de')).toBe('/de/releases/v1.10.0')
+  expect(websiteReleasePath('/releases/v1.10.0/', 'tr')).toBe('/releases/v1.10.0/')
+  for (const path of ['/releases/', '/releases/latest.json', '/releases/v1.10.0/extra', '/de/releases/v1.10.0/', '/docs/']) {
+    expect(websiteReleasePath(path, 'de')).toBe(path)
+  }
 })
 
 describe('getInstanceId', () => {

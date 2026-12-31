@@ -7324,7 +7324,8 @@ switch (Settings > Profile) is on unless an item says otherwise.
       line, an existing user sees "What's new in vX.Y", with no patch number,
       in the sidebar (expanded sidebar and the phone drawer; not the
       collapsed rail). The link opens `https://econumo.com/releases/vX.Y.0`
-      (with `utm_campaign=whats-new` tags)
+      (`https://econumo.com/de/releases/vX.Y.0` with the app in German, and so on;
+      with `utm_campaign=whats-new` tags)
       in a new window, whatever patch is running (v1.6.x -> v1.7.2 shows
       v1.7 and links v1.7.0); a patch upgrade within
       the line (v1.7.0 -> v1.7.2) shows no card. Hidden while onboarding is
@@ -7342,8 +7343,10 @@ switch (Settings > Profile) is on unless an item says otherwise.
       spot; an anchor stays after the tags. Home page links (the sign-in and Settings
       footers, the desktop location chooser) open the page in the language shown,
       `https://econumo.com/fr/` for French and `https://econumo.com/` for English, and
-      follow a switch without a reload; docs, legal and release links stay the same in
-      every language. The account-deleted email's
+      follow a switch without a reload. So do the release links (What's new, the update
+      notice, the Settings new-version row): `https://econumo.com/fr/releases/vX.Y.Z/` for
+      French, which opens the English notes, tags kept, while there is no translation. Docs
+      and legal links stay the same in every language. The account-deleted email's
       econumo.com button opens the page in the email's language and carries `utm_source=econumo-email&utm_medium=email&utm_campaign=account-deleted`.
 - [ ] Version label: with `ECONUMO_VERSION=demo-42` set at RUNTIME, the
       sidebar header reads `demo-42`, while the update notice above still
