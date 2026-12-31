@@ -762,6 +762,9 @@ a fresh answer establishes.
   is on the wire; any other dispatch (a TanStack retry, focus, polling, a mount, a refetch)
   waits for a permit without sending, and the query's `retry` is off. Global invalidations
   pass `notAppsDuringRecovery(client)`, and `requestAppsRefetch` only marks the list stale.
+- App names come translated by the request's `Accept-Language`, so a language change in Settings
+  asks for one more answer (`useRefreshAppLanguage`, a `requestFreshAnswer`): a request already on
+  the wire asked in the old language. It does not wait for `update-language`, which is best effort.
 - Outside recovery the list behaves as before: invalidations cancel an in-flight fetch with
   data, polling every 60 s, `appsRetry`. Cache edits made while a request is on the wire
   (`recordCacheEdit`) are replayed onto its answer. `listSettledSince(client, tick)` is what

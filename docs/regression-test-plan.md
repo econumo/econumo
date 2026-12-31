@@ -5717,6 +5717,10 @@ and an MCP client — Claude Code (`claude mcp add --transport http econumo
       `"names": {"ru": "Списки"}` and Econumo in Russian, the app's own entry and the "for <app>"
       line under its assistants say "Списки"; in a language without a translation they say
       "Checklists".
+- [ ] 📱 Changing the language in Settings > Profile renames that app at once, without a reload or
+      a focus change: with `"names": {"de": "Checklisten"}`, English to German turns "Checklists"
+      into "Checklisten" in the menu (on a phone, in the account list's Apps tiles), and opening
+      the app shows "Checklisten" in its header.
 - [ ] 📱 Connected apps always starts with the MCP address the server reports
       (`<ECONUMO_URL>/mcp`, the same address the client is told to use), a Copy
       button (the button shows "Copied") and the hint on adding it to Claude or

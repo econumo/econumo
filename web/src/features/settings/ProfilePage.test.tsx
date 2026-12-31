@@ -12,6 +12,10 @@ import { recordPathname, resetNavTracking } from '@/lib/navigation'
 import i18n from '@/app/i18n'
 import { ProfilePage } from './ProfilePage'
 import { ThemeProvider } from '@/app/ThemeProvider'
+import { useSidebarStore } from '@/app/uiStore'
+import { SidebarApps } from '@/features/apps/SidebarApps'
+import { locale } from '@/lib/config'
+import { removeToken, setToken } from '@/lib/storage'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { writeConfig } from '@/features/appLock/config'
 import { signIn, testConfig } from '@/features/appLock/testUtils'
@@ -234,6 +238,82 @@ it('Language row opens a dialog to switch locale and closes on pick', async () =
   // restore for later tests in this file
   await i18n.changeLanguage('en')
   document.documentElement.lang = 'en'
+})
+
+describe('an installed app with a translated name', () => {
+  const app = {
+    id: 'a1', description: '', logo: '', icon: 'note', origin: 'https://app.test', page: '/', website: '',
+    permissions: [], granted: [], launcherText: '', isGlobal: true, isInstalled: true, isApproved: true, approvedByOperator: false,
+    notForServer: false, notificationSettings: { send: true, dot: true, status: true }, hasNotifications: false, offline: false,
+    deletesData: false, approval: 'appr-1',
+  }
+  // The language each list request asked in; one asked while `hold` is set is answered on its release.
+  let asked: (string | null)[]
+  let hold: Promise<void> | null
+
+  beforeEach(() => {
+    asked = []
+    hold = null
+    window.econumoConfig = { APPS: true, MCP_URL: window.location.origin + '/mcp' }
+    setToken('eco_ses_test', 'u1')
+    useSidebarStore.setState({ appsOpen: true })
+    server.use(
+      http.get('*/api/v1/apps/get-app-list', async ({ request }) => {
+        const language = request.headers.get('Accept-Language')
+        asked.push(language)
+        await hold
+        return HttpResponse.json({ success: true, message: '', data: [{ ...app, name: language === 'de' ? 'Checklisten' : 'Checklists' }] })
+      }),
+      // The account's copy of the language is best effort: the names do not depend on it.
+      http.post('*/api/v1/user/update-language', () => HttpResponse.json({}, { status: 500 })),
+    )
+  })
+
+  afterEach(async () => {
+    removeToken()
+    locale('en')
+    await act(() => i18n.changeLanguage('en'))
+    document.documentElement.lang = 'en'
+  })
+
+  function renderWithMenu() {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    const router = createMemoryRouter(
+      [{ path: '/settings/profile', element: <><SidebarApps collapsed={false} /><ProfilePage /></> }],
+      { initialEntries: ['/settings/profile'] },
+    )
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ThemeProvider><RouterProvider router={router} /></ThemeProvider>
+      </QueryClientProvider>,
+    )
+  }
+
+  async function pickGerman() {
+    const user = userEvent.setup()
+    await user.click(await screen.findByText('Language'))
+    await user.click(within(await screen.findByRole('dialog')).getByText('Deutsch'))
+  }
+
+  it('follows a language change in the menu at once', async () => {
+    renderWithMenu()
+    expect(await screen.findByText('Checklists')).toBeInTheDocument()
+    await pickGerman()
+    expect(await screen.findByText('Checklisten')).toBeInTheDocument()
+    expect(screen.queryByText('Checklists')).not.toBeInTheDocument()
+    expect(asked).toEqual(['en', 'de'])
+  })
+
+  it('asks again after a request that left in the old language', async () => {
+    let release = () => {}
+    hold = new Promise((resolve) => { release = resolve })
+    renderWithMenu()
+    await waitFor(() => expect(asked).toEqual(['en']))
+    await pickGerman()
+    release()
+    expect(await screen.findByText('Checklisten')).toBeInTheDocument()
+    expect(asked).toEqual(['en', 'de'])
+  })
 })
 
 it('defaults Theme to System and keeps the modal open while storing choices on this device', async () => {

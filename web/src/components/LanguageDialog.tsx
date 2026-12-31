@@ -22,7 +22,7 @@ export function applyLocale(value: string): void {
 
 // Two languages, pick-one: a short list of buttons with a check on the
 // active one, same idiom as SortDialog.
-export function LanguageDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function LanguageDialog({ open, onClose, onChanged }: { open: boolean; onClose: () => void; onChanged?: () => void }) {
   const { t } = useTranslation()
   return (
     <ResponsiveDialog open={open} onOpenChange={(o) => !o && onClose()} title={t('settings.language.menu_item')}>
@@ -35,6 +35,7 @@ export function LanguageDialog({ open, onClose }: { open: boolean; onClose: () =
             className="justify-between"
             onClick={() => {
               applyLocale(option.value)
+              onChanged?.()
               onClose()
             }}
           >
