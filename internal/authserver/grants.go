@@ -42,18 +42,45 @@ func (s *Service) ListConnectedApps(ctx context.Context, userID vo.Id) ([]model.
 	}
 	now := s.clock.Now()
 	out := []model.ConnectedAppResult{}
-	deletes := map[string]bool{}
+	lang := reqctx.Language(ctx)
+	manifests := map[string]*model.AppManifest{}
+	manifest := func(clientID vo.Id) (*model.AppManifest, error) {
+		id := clientID.String()
+		if m, seen := manifests[id]; seen {
+			return m, nil
+		}
+		m, err := s.storedManifest(ctx, clientID)
+		if err != nil {
+			return nil, err
+		}
+		manifests[id] = m
+		return m, nil
+	}
 	for _, r := range rows {
 		if !r.Grant.IsLive(now) {
 			continue
 		}
-		clientID := r.Grant.ClientID.String()
 		// An assistant's connection to an app is removed on its own, also when
 		// the assistant has become an app itself.
 		embeddable := r.ClientIsEmbeddable && r.Grant.ResourceClientID == nil
-		if _, seen := deletes[clientID]; !seen && embeddable {
-			if deletes[clientID], err = s.appDeletesData(ctx, r.Grant.ClientID); err != nil {
+		clientName, resourceName, deletesData := r.ClientName, r.ResourceName, false
+		if r.ClientIsEmbeddable {
+			m, err := manifest(r.Grant.ClientID)
+			if err != nil {
 				return nil, err
+			}
+			if m != nil {
+				clientName = m.LocalizedName(lang)
+				deletesData = embeddable && m.DataDeletion != ""
+			}
+		}
+		if r.Grant.ResourceClientID != nil {
+			m, err := manifest(*r.Grant.ResourceClientID)
+			if err != nil {
+				return nil, err
+			}
+			if m != nil {
+				resourceName = m.LocalizedName(lang)
 			}
 		}
 		host, loopback := "", false
@@ -61,26 +88,29 @@ func (s *Service) ListConnectedApps(ctx context.Context, userID vo.Id) ([]model.
 			host, loopback = RedirectHost(r.RedirectURIs[0])
 		}
 		out = append(out, model.ConnectedAppResult{
-			ID: r.Grant.ID.String(), ClientName: r.ClientName, RedirectHost: host, IsLoopback: loopback, IsGlobal: r.ClientIsGlobal,
+			ID: r.Grant.ID.String(), ClientName: clientName, RedirectHost: host, IsLoopback: loopback, IsGlobal: r.ClientIsGlobal,
 			CreatedAt: r.Grant.CreatedAt.UTC().Format(datetime.Layout), LastUsedAt: r.Grant.LastUsedAt.UTC().Format(datetime.Layout),
-			ClientID: clientID, IsEmbeddable: embeddable, DeletesData: embeddable && deletes[clientID], ResourceName: r.ResourceName,
+			ClientID: r.Grant.ClientID.String(), IsEmbeddable: embeddable, DeletesData: deletesData, ResourceName: resourceName,
 		})
 	}
 	return out, nil
 }
 
-// appDeletesData reports whether the app's manifest asks for data deletion.
-// A client deleted or unreadable since the listing answers false rather than
+// storedManifest is the client's app manifest, nil when it is not an app. A
+// client deleted or unreadable since the listing answers nil rather than
 // failing the whole list.
-func (s *Service) appDeletesData(ctx context.Context, clientID vo.Id) (bool, error) {
+func (s *Service) storedManifest(ctx context.Context, clientID vo.Id) (*model.AppManifest, error) {
 	c, err := s.repo.GetClient(ctx, clientID)
 	if err != nil {
 		if _, ok := errs.AsNotFound(err); ok || errors.Is(err, model.ErrStoredClientUnreadable) {
-			return false, nil
+			return nil, nil
 		}
-		return false, err
+		return nil, err
 	}
-	return c.App != nil && c.App.Manifest.DataDeletion != "", nil
+	if c.App == nil {
+		return nil, nil
+	}
+	return &c.App.Manifest, nil
 }
 
 func (s *Service) RevokeConnectedApp(ctx context.Context, userID, grantID vo.Id) (model.AppRemovalResult, error) {
