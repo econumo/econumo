@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { MoreVertical, UserPlus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
+import { useIsCompact } from '@/hooks/useIsCompact'
 import { useOnline } from '@/hooks/useOnline'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
@@ -24,6 +25,7 @@ import { useAcceptInvite, useConnections, useDeleteConnection, useGenerateInvite
 export function ConnectionsPage() {
   const { t, i18n } = useTranslation()
   const online = useOnline()
+  const isCompact = useIsCompact()
   const { data: connections = [] } = useConnections({ poll: true })
   const generateInvite = useGenerateInvite()
   const acceptInvite = useAcceptInvite()
@@ -45,29 +47,25 @@ export function ConnectionsPage() {
     setAcceptOpen(true)
   }
 
+  const inviteButtons = (
+    <>
+      <Button type="button" size="sm" disabled={!online} onClick={() => generateInvite.mutate(undefined, { onSuccess: setInvite })}>
+        <UserPlus className="size-4" />
+        {t('connections.pages.settings.generate_invite')}
+      </Button>
+      <Button type="button" size="sm" variant="secondary" disabled={!online} onClick={openAccept}>
+        {t('connections.pages.settings.accept_invite')}
+      </Button>
+    </>
+  )
+
   return (
     <SettingsShell
       title={t('connections.pages.settings.header')}
       backTo={RouterPage.SETTINGS}
-      actions={
-        <div className="flex gap-2">
-          <Button
-            type="button"
-            size="sm"
-            aria-label={t('connections.pages.settings.generate_invite')}
-            title={t('connections.pages.settings.generate_invite')}
-            disabled={!online}
-            onClick={() => generateInvite.mutate(undefined, { onSuccess: setInvite })}
-          >
-            <UserPlus className="size-4" />
-            <span className="hidden sm:inline">{t('connections.pages.settings.generate_invite')}</span>
-          </Button>
-          <Button type="button" size="sm" variant="secondary" disabled={!online} onClick={openAccept}>
-            {t('connections.pages.settings.accept_invite')}
-          </Button>
-        </div>
-      }
+      actions={isCompact ? undefined : inviteButtons}
     >
+      {isCompact ? <div className="mb-3 flex max-w-md flex-wrap gap-2 *:flex-1">{inviteButtons}</div> : null}
       <InfoBox>{t('connections.pages.settings.info')}</InfoBox>
       {connections.length === 0 ? (
         <p className="px-1 py-2 text-sm text-muted-foreground">{t('common.list.list_empty')}</p>
