@@ -5705,8 +5705,12 @@ and an MCP client — Claude Code (`claude mcp add --transport http econumo
       asks "<assistant> will lose access to Checklists."; confirming removes that row only, and
       the assistant still works with Econumo (and the other way round).
 - [ ] After an app changes its name in the manifest (Checklists to Lists, `app:update <id> --refresh`),
-      Connected apps shows "Lists" for the app and "for Lists" under its assistants (the manifest's
-      `name`, not its translations).
+      Connected apps shows "Lists" for the app and "for Lists" under its assistants.
+- [ ] 📱 Connected apps shows an app's name in the interface language when its manifest has a
+      translation in `names`, as the menu and Settings > Apps do: with `"name": "Checklists"`,
+      `"names": {"ru": "Списки"}` and Econumo in Russian, the app's own entry and the "for <app>"
+      line under its assistants say "Списки"; in a language without a translation they say
+      "Checklists".
 - [ ] 📱 Connected apps always starts with the MCP address the server reports
       (`<ECONUMO_URL>/mcp`, the same address the client is told to use), a Copy
       button (the button shows "Copied") and the hint on adding it to Claude or

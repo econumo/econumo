@@ -6,6 +6,7 @@ import (
 
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/errs"
+	"github.com/econumo/econumo/internal/shared/reqctx"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
@@ -172,6 +173,33 @@ func TestListConnectedApps_ForApp(t *testing.T) {
 	// Removing the row still ends that connection only, so it promises no more.
 	f.makeAssistantAnApp(t)
 	check("Notes", "Lists")
+}
+
+func TestListConnectedApps_LocalizedNames(t *testing.T) {
+	f := newMCPFixture(t)
+	l := f.link(t)
+	f.setManifest(t, ctx, func(m *model.AppManifest) { m.Names = map[string]string{"ru": "Списки"} })
+	check := func(lang, app string) {
+		t.Helper()
+		list, err := f.s.ListConnectedApps(reqctx.WithLanguage(ctx, lang), f.user)
+		if err != nil || len(list) != 3 {
+			t.Fatalf("%+v %v", list, err)
+		}
+		want := map[string][2]string{
+			l.forApp.String():     {"Claude", app},
+			l.forEconumo.String(): {"Claude", ""},
+			l.own.String():        {app, ""},
+		}
+		for _, r := range list {
+			if got := [2]string{r.ClientName, r.ResourceName}; got != want[r.ID] {
+				t.Errorf("%s: names = %q, want %q", lang, got, want[r.ID])
+			}
+		}
+	}
+	check("ru", "Списки")
+	check("de", "Checklists")
+	f.db.Exec(t, f.db.Rebind(`UPDATE oauth_apps SET manifest = '{not json' WHERE client_id = ?`), f.app.String())
+	check("ru", "Checklists")
 }
 
 func (f mcpFixture) makeAssistantAnApp(t *testing.T) {
