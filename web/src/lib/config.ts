@@ -1,4 +1,4 @@
-import { getItem, removeItem, setItem } from './storage'
+import { getItem, hasToken, removeItem, setItem } from './storage'
 import { desktopShellInfo, inDesktopShell } from './desktopShell'
 
 export interface LocaleOption {
@@ -97,17 +97,46 @@ export function isHttps(): boolean {
   return window.location.protocol === 'https:'
 }
 
+// The language of the link that led here, kept apart from the picked one so a
+// link can never pass for a choice made in the app.
+const LINK_LOCALE_KEY = 'econumo.linkLocale'
+// The pages a signed-out visitor can be sent to; '/' leads on to sign-in.
+// Elsewhere (an OAuth client's authorize request) the parameter is not ours.
+const LINK_LOCALE_PATHS = new Set(['/', '/login', '/register'])
+
+export function captureLinkLocale(): void {
+  if (!LINK_LOCALE_PATHS.has(location.pathname.replace(/(.)\/+$/, '$1'))) {
+    return
+  }
+  const params = new URLSearchParams(location.search)
+  const lang = params.get('lang')
+  if (lang === null) {
+    return
+  }
+  if (!hasToken() && isSupportedLocale(lang)) {
+    setItem(LINK_LOCALE_KEY, lang)
+  }
+  params.delete('lang')
+  const rest = params.toString()
+  history.replaceState(history.state, '', `${location.pathname}${rest ? `?${rest}` : ''}${location.hash}`)
+}
+
+function isSupportedLocale(value: unknown): value is string {
+  return getLocaleOptions().some((o) => o.value === value)
+}
+
 export function locale(value?: string): string {
-  const supported = new Set(getLocaleOptions().map((o) => o.value))
   if (value === undefined) {
-    const stored = getItem('locale')
-    if (typeof stored === 'string' && supported.has(stored)) {
-      return stored
+    for (const key of ['locale', LINK_LOCALE_KEY]) {
+      const stored = getItem(key)
+      if (isSupportedLocale(stored)) {
+        return stored
+      }
     }
     const candidates = navigator.languages?.length ? navigator.languages : [navigator.language]
     for (const tag of candidates) {
       const primary = (tag || '').toLowerCase().split('-')[0]
-      if (supported.has(primary)) {
+      if (isSupportedLocale(primary)) {
         return primary
       }
     }
@@ -132,6 +161,11 @@ export function getLocaleOptions(): LocaleOption[] {
     { value: 'uk', label: 'Українська', short: 'УК' },
     { value: 'zh', label: '简体中文', short: '中文' },
   ]
+}
+
+// The website translates its home page only, one page per app language.
+export function websiteHomePath(lang: string): string {
+  return lang === 'en' ? '/' : `/${lang}/`
 }
 
 export function getWebsiteUrl(): string {

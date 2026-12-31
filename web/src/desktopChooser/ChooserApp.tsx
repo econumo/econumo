@@ -2,10 +2,11 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } f
 import { ChevronRight, Cloud, Loader2, Monitor } from 'lucide-react'
 import { postToShell } from '@/lib/desktopBridge'
 import { Button } from '@/components/ui/button'
-import { getLocaleOptions } from '@/lib/config'
+import { getLocaleOptions, websiteHomePath } from '@/lib/config'
 
 // Opened in the system browser with no referrer: the tags are how the site tells these visits apart.
-const WEBSITE_URL = 'https://econumo.com/?utm_source=econumo-desktop&utm_medium=app&utm_campaign=location-chooser'
+const websiteUrl = (lang: string) =>
+  `https://econumo.com${websiteHomePath(lang)}?utm_source=econumo-desktop&utm_medium=app&utm_campaign=location-chooser`
 
 type Location = 'local' | 'cloud'
 type View = 'choose' | 'offline' | 'localFailed'
@@ -249,7 +250,7 @@ export function ChooserApp() {
       </div>
       <footer className="pb-5 text-sm text-entity-icon">
         {/* A new window is never opened in place: both shells hand it to the system browser. */}
-        <a href={WEBSITE_URL} target="_blank" rel="noopener noreferrer" className="hover:underline">
+        <a href={websiteUrl(lang)} target="_blank" rel="noopener noreferrer" className="hover:underline">
           econumo.com
         </a>
       </footer>
