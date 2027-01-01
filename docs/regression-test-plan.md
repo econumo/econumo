@@ -2703,7 +2703,7 @@ code `004217`. The protocol is described in `docs/econumo-bridges.md`.
       sync. A row opens that connection's own page, back returns. With nothing connected, one
       sentence says what the page is for instead.
 - [ ] Available connectors 📱: below, a search field and one list: the services of every added
-      bridge, the bridges of §5d by name, then SimpleFIN (named "SimpleFIN (legacy)" here, on its own
+      bridge by name, the bridges of §5d by name, then SimpleFIN (named "SimpleFIN (legacy)" here, on its own
       page and in the Inbox, to tell it from a bridge that offers SimpleFIN too). What is connected
       already is only found by its name, and choosing it offers to open it or to "Connect another login"; with nothing left it reads "There is nothing more to
       connect right now." Then the banks an

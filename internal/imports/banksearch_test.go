@@ -64,7 +64,7 @@ func TestSearchBankList(t *testing.T) {
 		" LAKESIDE BANK": "Lakeside Bank, Lakeside Bank via Fake Hub",
 		"union lake":     "Lakeside Credit Union via Fake Hub",
 		"речной":         "River Bank",
-		"hub":            "Fake Hub, Lakeside Credit Union via Fake Hub, Lakeside Bank via Fake Hub, Northern Bank via Fake Hub",
+		"hub":            "Fake Hub, Lakeside Bank via Fake Hub, Lakeside Credit Union via Fake Hub, Northern Bank via Fake Hub",
 		"side cr":        "Lakeside Credit Union via Fake Hub",
 		"nrthrn":         "Northern Bank via Fake Hub",
 		"zzz":            "",
@@ -136,14 +136,14 @@ func TestSearchBankList_WithoutAQuery(t *testing.T) {
 	}, searchServices...)...)
 	const hub = "Lakeside Bank via Fake Hub, Lakeside Credit Union via Fake Hub, Northern Bank via Fake Hub"
 	res := search(t, h, "")
-	if got := shown(res); got != "Fake Hub, Lakeside Bank, River Bank, Newer Hub, abbey bank via Irish Hub, "+hub+", Zenith Bank via Irish Hub" {
+	if got := shown(res); got != "Fake Hub, Lakeside Bank, Newer Hub, River Bank, abbey bank via Irish Hub, "+hub+", Zenith Bank via Irish Hub" {
 		t.Errorf("rows = %q", got)
 	}
 	if res.MoreBanks {
 		t.Error("every bank is listed")
 	}
 	irish := func(r *model.SearchBankListRequest) { r.Countries = []string{"IE"} }
-	if got := shown(search(t, h, "", irish)); got != "Lakeside Bank, Fake Hub, River Bank, Newer Hub, abbey bank via Irish Hub, Zenith Bank via Irish Hub, "+hub {
+	if got := shown(search(t, h, "", irish)); got != "Lakeside Bank, Fake Hub, Newer Hub, River Bank, abbey bank via Irish Hub, Zenith Bank via Irish Hub, "+hub {
 		t.Errorf("for IE: %q", got)
 	}
 }

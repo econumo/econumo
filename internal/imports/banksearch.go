@@ -131,7 +131,7 @@ func (s *Service) searchRemote(ctx context.Context, userID vo.Id, all []EBridgeT
 }
 
 // listBanks is what there is to choose from before a search: the services, then
-// the banks that others list, by name. more says that only a search finds the rest.
+// the banks that others list, each by name. more says that only a search finds the rest.
 func listBanks(targets []EBridgeTarget, connected map[string]bool, countries []string) (rows []BankMatch, more bool) {
 	type listed struct {
 		BankMatch
@@ -146,7 +146,7 @@ func listBanks(targets []EBridgeTarget, connected map[string]bool, countries []s
 		// Its banks stand for the service, unless its users have an account there and
 		// may look for it by name; a connected one is still needed for its logo.
 		if !named || t.Service.SignupURL != "" || connected[t.Provider()] {
-			services = append(services, listed{BankMatch{t, t.Service.Name, "", t.Service.Logo}, "", far})
+			services = append(services, listed{BankMatch{t, t.Service.Name, "", t.Service.Logo}, strings.ToLower(t.Service.Name), far})
 		}
 		if named {
 			for _, name := range t.Service.Banks {
@@ -221,7 +221,11 @@ func bestBanks(rows []rankedBank) []BankMatch {
 		return 1
 	}
 	slices.SortStableFunc(rows, func(a, b rankedBank) int {
-		return cmp.Or(cmp.Compare(a.rank, b.rank), cmp.Compare(first(a.Via == ""), first(b.Via == "")), cmp.Compare(first(a.near), first(b.near)))
+		order := cmp.Or(cmp.Compare(a.rank, b.rank), cmp.Compare(first(a.Via == ""), first(b.Via == "")), cmp.Compare(first(a.near), first(b.near)))
+		if order == 0 && a.rank == rankSource {
+			return cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
+		}
+		return order
 	})
 	named := slices.IndexFunc(rows, func(r rankedBank) bool { return r.rank == rankSource })
 	if named < 0 {
