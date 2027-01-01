@@ -662,7 +662,7 @@ describe('automatic import', () => {
     expect(screen.queryByRole('link', ROW)).toBeNull()
   })
 
-  it.each(['*/api/v1/import/get-bridge-list', '*/api/v1/import/search-bank-list'])('a failed %s does not pass for nothing to connect', async (path) => {
+  it.each(['*/api/v1/import/get-bridge-list', '*/api/v1/import/get-source-list', '*/api/v1/import/search-bank-list'])('a failed %s does not pass for nothing to connect', async (path) => {
     fail(path)
     renderPage(false, { retryDelay: 0 })
     expect(await screen.findByRole('link', ROW)).toBeInTheDocument()

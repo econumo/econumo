@@ -10,11 +10,12 @@ export function useAutomaticImport(): boolean {
   const online = useOnline()
   const { bridges, query } = useBridges()
   const services = useBridgeServices()
-  const { data: sources = [] } = useImportSources()
+  const sources = useImportSources()
   const bridgesFailed = useBridgeListFailed(query)
   const servicesFailed = useBridgeListFailed(services)
+  const sourcesFailed = useBridgeListFailed(sources)
   return bridges.length > 0
     || (services.data?.items.length ?? 0) > 0
-    || sources.some((s) => isBankProvider(s.provider))
-    || (online && (bridgesFailed || servicesFailed))
+    || (sources.data ?? []).some((s) => isBankProvider(s.provider))
+    || (online && (bridgesFailed || servicesFailed || sourcesFailed))
 }

@@ -2211,14 +2211,14 @@ Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fr
       URL appears in no request other than `list-external-accounts`/`sync-source`
       bodies.
 - [ ] A used/invalid setup token shows the server's error inline; nothing is
-      created (Settings → Automatic import → SimpleFIN (legacy) still shows the connect form after reload).
+      created (`/settings/simplefin` still shows the connect form after reload).
 - [ ] Sign out and back in on an unlocked browser (same user): Settings → Automatic import → SimpleFIN (legacy) asks for
       the passphrase again; the login form still has the remembered email when "Remember
       me" was on. 📱
 - [ ] Second device (or the same browser after its site data is cleared): the page shows
       the unlock prompt; a wrong passphrase reads "Wrong passphrase."; the right
       one lists the accounts. 📱
-- [ ] Two devices, no passphrase yet: open Settings → Automatic import → SimpleFIN (legacy) on device B (it shows the
+- [ ] Two devices, no passphrase yet: open `/settings/simplefin` on device B (it shows the
       "create a passphrase" form), then set a passphrase and connect on device A. More than
       10 minutes later (or after a tap of the sidebar sync button), open Settings → Automatic import → SimpleFIN (legacy)
       on device B: the page settles on the unlock prompt ("Enter your passphrase to use
