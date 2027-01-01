@@ -349,8 +349,7 @@ export function AccountsSettingsPage() {
   const showFolder = useShowFolder()
   const moveFolder = useMoveFolder()
   const { move: moveRow, pending } = useMoveRow()
-  const { canLift, appsLive } = useCanLift(pending)
-  const { canLift: isMovable } = useCanLift(null)
+  const { canLift, isMovable, appsLive } = useCanLift(pending)
 
   const [createOpen, setCreateOpen] = useState(false)
   const [renameTarget, setRenameTarget] = useState<FolderDto | null>(null)
