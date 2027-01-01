@@ -104,13 +104,17 @@ export function AvailableConnectors({ hasConnected }: { hasConnected: boolean })
       </button>
     </li>
   )
+  // the name of a bridge brings in hundreds of rows, and what has the name itself stays above them
+  const unlike = query === '' ? -1 : found.findIndex((i) => matchRank(i.name, query) === null)
+  const own = unlike < 0 ? found.length : unlike
   const rows: ReactElement[] = [
-    ...found.map(serviceRow),
+    ...found.slice(0, own).map(serviceRow),
     ...byName.map((d) => (
       <li key={d.provider}>
         <Link to={d.page} className={connectorRowClass}><ConnectorRowBody name={providerTitle(t, d)} /></Link>
       </li>
     )),
+    ...found.slice(own).map(serviceRow),
     ...banks.map(serviceRow), // last: found ones arrive late and must not move a row under the finger
   ]
   // each of these goes above the next, so none is shown before the first try of all has ended

@@ -64,7 +64,8 @@ func TestSearchBankList(t *testing.T) {
 		" LAKESIDE BANK": "Lakeside Bank, Lakeside Bank via Fake Hub",
 		"union lake":     "Lakeside Credit Union via Fake Hub",
 		"речной":         "River Bank",
-		"hub":            "Fake Hub, Lakeside Bank via Fake Hub, Lakeside Credit Union via Fake Hub, Northern Bank via Fake Hub",
+		"hub":            "Fake Hub",
+		"fake":           "Fake Hub, Lakeside Bank via Fake Hub, Lakeside Credit Union via Fake Hub, Northern Bank via Fake Hub",
 		"side cr":        "Lakeside Credit Union via Fake Hub",
 		"nrthrn":         "Northern Bank via Fake Hub",
 		"zzz":            "",
@@ -109,6 +110,22 @@ func TestSearchBankList_ByTheBridge(t *testing.T) {
 	for _, query := range []string{"ex", "ample"} {
 		if got := shown(search(t, h, query)); strings.Contains(got, "Lake") {
 			t.Errorf("%q: %q", query, got)
+		}
+	}
+}
+
+func TestSearchBankList_ByAnIntermediaryWithManyNamesLikeIt(t *testing.T) {
+	var banks []string
+	for i := range 80 {
+		banks = append(banks, fmt.Sprintf("Lake Bank %02d", i), fmt.Sprintf("Lake Union %02d", i))
+	}
+	h, _ := searchHarness(t, model.EBridgeService{ID: "hub", Name: "Bank Hub", Banks: banks})
+	if n := len(search(t, h, "bank").Items); n != 161 {
+		t.Errorf("the start of its name finds %d", n)
+	}
+	for _, query := range []string{"hub", "b h"} {
+		if got := search(t, h, query).Items; len(got) != 1 {
+			t.Errorf("%q finds %d", query, len(got))
 		}
 	}
 }

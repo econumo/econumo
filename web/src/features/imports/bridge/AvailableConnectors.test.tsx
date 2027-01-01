@@ -91,6 +91,14 @@ it('names the bridge of every row, once', async () => {
   ])
 })
 
+it('a search puts a connector found by its own name above what only its bridge brought in', async () => {
+  const sf = { provider: 'ebridge:hub:simplefin', bridge: 'SimpleFIN' }
+  const { user } = renderPage({ local: [item({ ...sf, name: 'SimpleFIN' }), item({ ...sf, name: 'River Bank', via: 'SimpleFIN' })] })
+  await user.type(await field(), 'simplefin')
+  const list = screen.getByRole('region', { name: 'Available connectors' })
+  await waitFor(() => expect(within(list).getAllByRole('listitem').map((r) => r.textContent)).toEqual(['SSimpleFIN', 'SSimpleFIN (legacy)', 'RRiver Bankvia SimpleFIN']))
+})
+
 it('is one list with the built-in SimpleFIN last', async () => {
   renderPage({ services: [item({ provider: 'ebridge:hub:simplefin', name: 'SimpleFIN' }), item()], importBridges: [{ provider: 'bridge:monobank', name: 'Monobank' }] })
   const list = await screen.findByRole('region', { name: 'Available connectors' })

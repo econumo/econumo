@@ -124,7 +124,7 @@ func (s *Service) searchRemote(ctx context.Context, userID vo.Id, all []EBridgeT
 			if !ok {
 				rank = rankUnlike
 			}
-			rows = append(rows, rankedBank{BankMatch{targets[i], b.Name, targets[i].Service.Name, b.Logo}, rank, false})
+			rows = append(rows, rankedBank{BankMatch{targets[i], b.Name, targets[i].Service.Name, b.Logo}, rank, false, false})
 		}
 	}
 	return bestBanks(rows), nil
@@ -187,20 +187,20 @@ func MatchBanks(targets []EBridgeTarget, query string, countries []string) []Ban
 	var rows []rankedBank
 	for _, t := range targets {
 		near := isNear(t.Service, countries)
-		byBridge := q.startsWord(t.Bridge.Name)
-		byService := byBridge || q.startsWord(t.Service.Name)
+		byBridge := q.starts(t.Bridge.Name)
+		byService := byBridge || q.starts(t.Service.Name)
 		if rank, ok := q.rank(append([]string{t.Service.Name}, t.Service.Aliases...)...); ok || byBridge {
 			if !ok {
 				rank = rankSource
 			}
-			rows = append(rows, rankedBank{BankMatch{t, t.Service.Name, "", t.Service.Logo}, rank, near})
+			rows = append(rows, rankedBank{BankMatch{t, t.Service.Name, "", t.Service.Logo}, rank, near, byBridge})
 		}
 		for _, name := range t.Service.Banks {
 			if rank, ok := q.rank(name); ok || byService {
 				if !ok {
 					rank = rankSource
 				}
-				rows = append(rows, rankedBank{BankMatch{t, name, t.Service.Name, ""}, rank, near})
+				rows = append(rows, rankedBank{BankMatch{t, name, t.Service.Name, ""}, rank, near, byService})
 			}
 		}
 	}
@@ -211,6 +211,8 @@ type rankedBank struct {
 	BankMatch
 	rank int
 	near bool
+	// bySource: the query is the start of its bridge's or intermediary's name.
+	bySource bool
 }
 
 func bestBanks(rows []rankedBank) []BankMatch {
@@ -220,18 +222,22 @@ func bestBanks(rows []rankedBank) []BankMatch {
 		}
 		return 1
 	}
-	slices.SortStableFunc(rows, func(a, b rankedBank) int {
-		order := cmp.Or(cmp.Compare(a.rank, b.rank), cmp.Compare(first(a.Via == ""), first(b.Via == "")), cmp.Compare(first(a.near), first(b.near)))
-		if order == 0 && a.rank == rankSource {
+	order := func(a, b rankedBank) int {
+		c := cmp.Or(cmp.Compare(a.rank, b.rank), cmp.Compare(first(a.Via == ""), first(b.Via == "")), cmp.Compare(first(a.near), first(b.near)))
+		if c == 0 && a.rank == rankSource {
 			return cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
 		}
-		return order
-	})
-	named := slices.IndexFunc(rows, func(r rankedBank) bool { return r.rank == rankSource })
-	if named < 0 {
-		named = len(rows)
+		return c
 	}
-	rows = slices.Delete(rows, min(named, maxBankResults), named)
+	slices.SortStableFunc(rows, order)
+	// Past the best ones only what the source brought in stays, listed with the rest of it.
+	best := min(len(rows), maxBankResults)
+	rest := slices.DeleteFunc(rows[best:], func(r rankedBank) bool { return !r.bySource })
+	for i := range rest {
+		rest[i].rank = rankSource
+	}
+	rows = rows[:best+len(rest)]
+	slices.SortStableFunc(rows, order)
 	rows = rows[:min(len(rows), maxListedBanks)]
 	out := make([]BankMatch, len(rows))
 	for i, r := range rows {
@@ -299,10 +305,9 @@ func (q bankQuery) rankName(name string) (int, bool) {
 	return worst, true
 }
 
-// startsWord is stricter than rank, because one name brings in a whole list.
-func (q bankQuery) startsWord(name string) bool {
-	rank, ok := q.rankName(strings.ToLower(name))
-	return ok && rank <= rankWord && utf8.RuneCountInString(q.full) >= minFuzzyTerm
+// starts is stricter than rank, because one name brings in a whole list.
+func (q bankQuery) starts(name string) bool {
+	return utf8.RuneCountInString(q.full) >= minFuzzyTerm && strings.HasPrefix(strings.ToLower(name), q.full)
 }
 
 // hasLetters: the term's letters are in the word in this order.
