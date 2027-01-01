@@ -7223,7 +7223,8 @@ switch (Settings > Profile) is on unless an item says otherwise.
 - [ ] 📱 Reopening with waiting changes: with changes waiting, close the app or reload while
       still offline. It opens with every change in place: rows, balance, the plan and its icon, the
       "Not saved" preview and the badge. Open it again with the network back and each change is
-      sent once by itself.
+      sent once by itself; also with a slow server, no row shows twice and the balance counts
+      each change once at every moment, over https and over plain http alike.
 - [ ] 📱 Back online: each waiting change goes out once, oldest first, the badge and the
       icons and "Not saved" labels clear, the list shows one row per change (no flash of a
       duplicate) and the balance stays right. With the network log open, every request of one
