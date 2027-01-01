@@ -58,7 +58,9 @@ ALTER TABLE folders ADD COLUMN is_apps  -- BOOLEAN NOT NULL, default off
   writes do not, and do not gain one (they run inside larger transactions with their own lock
   orders). Two writes at once can leave a repeated key (id breaks the tie, the next move repairs
   it), two folders named "General", or a move undone by another tab's repair. Each costs at most a
-  second drag and can happen today; no row is lost.
+  second drag and can happen today; no row is lost. On PostgreSQL `replace-folder` and a repair
+  inside `move-account` write several placement rows without the user lock, so two tabs at the same
+  moment can deadlock: one request fails and rolls back, and nothing is lost.
 - **Folder-first order.** The order a user sees is folder position, then key, then id; rows
   without a folder come last. One comparator on the server (`get-app-list`, rule 2 below,
   `set-app-order`) and one on the client (sidebar, rail, phone app menu, Settings > Apps) use
@@ -124,6 +126,10 @@ group holds apps opened only from a saved offline record.
   folder, with one new exception: the user has no account and a folder holds an app. Then the
   account goes to the first visible folder that holds no app and is not `is_apps`, or to a new
   "General" (numbered when the name is taken). An UNKNOWN `folderId` is handled as before.
+- Where the server itself picks the folder (onboarding's `save-accounts` for new and unhidden
+  accounts, an account `import-transaction-list` creates), it follows the same rule for a user with
+  accounts too: the first visible folder that is not apps-only, or a new "General"
+  (`account.Service.DefaultFolder`). A folder for apps that holds an account is not apps-only.
 
 ### Why the key goes on the wire
 
