@@ -64,8 +64,10 @@ it('period presets and a custom month range', async () => {
   expect(params().period).toBe('custom')
   expect(trackEvent).toHaveBeenCalledWith(METRICS.REPORTS_CHANGE_PERIOD, { period: 'custom' })
   const from = screen.getByLabelText('From')
-  fireEvent.change(from, { target: { value: '2025-02' } })
-  expect(params().from).toBe('2025-02-01')
+  // relative to today: the picker refuses a range longer than 240 months
+  const year = new Date().getFullYear() - 2
+  fireEvent.change(from, { target: { value: `${year}-02` } })
+  expect(params().from).toBe(`${year}-02-01`)
 })
 
 it('step is a segmented control', async () => {

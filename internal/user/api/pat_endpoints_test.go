@@ -61,8 +61,8 @@ func TestCreatePersonalToken_NeverAndExpiring(t *testing.T) {
 		t.Errorf("created pat mismatch: %+v", never)
 	}
 
-	expiring := h.createPat(t, ses, "Short lived", "2030-01-01 00:00:00")
-	if expiring.ExpiresAt == nil || *expiring.ExpiresAt != "2030-01-01 00:00:00" {
+	expiring := h.createPat(t, ses, "Short lived", "2099-01-01 00:00:00")
+	if expiring.ExpiresAt == nil || *expiring.ExpiresAt != "2099-01-01 00:00:00" {
 		t.Errorf("expiresAt = %v, want echoed date", expiring.ExpiresAt)
 	}
 

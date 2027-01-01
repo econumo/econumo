@@ -47,6 +47,9 @@ beforeEach(() => {
     ),
   )
 })
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 it('lists tokens with name and expiry', async () => {
   renderPage()
@@ -107,6 +110,9 @@ it('cancels the create dialog without creating anything', async () => {
 })
 
 it('picks a custom expiry from the calendar and shows it on the chip', async () => {
+  // mid-month: on the last day of a month the grid may not show tomorrow
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(2026, 6, 15, 12, 0, 0))
   let body: unknown
   server.use(
     http.post('*/api/v1/user/create-personal-token', async ({ request }) => {
