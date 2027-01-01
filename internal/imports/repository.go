@@ -47,6 +47,7 @@ type Repository interface {
 	// time that have nothing left to be told.
 	ForgetRemovedEBridges(ctx context.Context, before time.Time) error
 	SetSourcePendingEnabled(ctx context.Context, id vo.Id, enabled bool, at time.Time) error
+	SetSourceSyncInterval(ctx context.Context, id vo.Id, hours int, at time.Time) error
 	DeleteSource(ctx context.Context, id vo.Id) error
 
 	// UpsertCredentialKey/GetCredentialKey/DeleteCredentialKey manage the

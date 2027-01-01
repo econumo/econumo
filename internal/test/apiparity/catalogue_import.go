@@ -337,6 +337,20 @@ func init() {
 		}
 	}})
 
+	register(Scenario{Name: "import_sync_interval", Calls: func() []Call {
+		set := func(label, auth string, body map[string]any, status int) Call {
+			return Call{Label: label, Method: "POST", Path: "/api/v1/import/update-source-sync-interval", Auth: auth, Body: body, ExpectStatus: status}
+		}
+		return []Call{
+			set("update-source-sync-interval", "owner", map[string]any{"id": ImportSourceBank, "hours": 168}, 0),
+			{Label: "get-source-list", Method: "GET", Path: "/api/v1/import/get-source-list", Auth: "owner"},
+			set("err:update-source-sync-interval-range", "owner", map[string]any{"id": ImportSourceBank, "hours": 721}, 400),
+			set("err:update-source-sync-interval-no-hours", "owner", map[string]any{"id": ImportSourceBank}, 400),
+			set("err:update-source-sync-interval-foreign", "guest", map[string]any{"id": ImportSourceBank, "hours": 1}, 400),
+			set("err:update-source-sync-interval-no-token", "", map[string]any{"id": ImportSourceBank, "hours": 1}, 401),
+		}
+	}})
+
 	// A bank sign-in over the Econumo bridge protocol: question, wrong code,
 	// accounts, a sync, an error of the bridge, and signing out everywhere,
 	// after which the old connection id is refused.

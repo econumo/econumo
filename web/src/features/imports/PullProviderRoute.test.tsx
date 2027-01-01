@@ -9,6 +9,7 @@ import { server } from '@/test/msw'
 import { coreHandlers, fixtureUser } from '@/test/fixtures'
 import { queryKeys } from '@/app/queryKeys'
 import { appRoutes } from '@/app/routes'
+import { formatDateTime, parseUtcDateTime } from '@/lib/datetime'
 import { backendHost } from '@/lib/config'
 import { resetDbForTests } from '@/lib/db'
 import { QUERY_CACHE_KEY, createPersistOptions, refreshRestoredQueries } from '@/lib/queryPersist'
@@ -18,6 +19,9 @@ import { bridgeListFailed } from './bridgeGate'
 
 // the bridge-list error row says what failed, whatever the server's message
 const LIST_FAILED = 'The list of bank connections could not be refreshed.'
+
+// the server's times are UTC, the page shows the reader's
+const lastSynced = (utc: string) => `Last synced ${formatDateTime(parseUtcDateTime(utc))}`
 
 vi.mock('@/features/imports/sidebarSync', () => ({ syncPullSourcesIfDue: vi.fn(async () => null) }))
 
@@ -182,7 +186,7 @@ it('offline with a cached list and source the page renders with its write contro
       qc.setQueryData(queryKeys.importCredentialKey, { ...wrapped, updatedAt: '2026-09-07 10:00:00' })
     },
   })
-  expect(await screen.findByText('Last synced 2026-09-05 08:00:00')).toBeInTheDocument()
+  expect(await screen.findByText(lastSynced('2026-09-05 08:00:00'))).toBeInTheDocument()
   // the shell's first-load overlay stays up offline and hides the page from the accessibility tree
   expect(screen.getByRole('button', { name: 'Sync now', hidden: true })).toBeDisabled()
   expect(screen.getByRole('button', { name: 'Reconnect', hidden: true })).toBeDisabled()

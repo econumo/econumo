@@ -166,9 +166,6 @@ func TestPendingSync_NotAskedWritesNothing(t *testing.T) {
 	if l := accountLink(t, h, link); l.PendingCheckedAt != nil || l.PendingAppliedSeq != 0 {
 		t.Fatalf("link = %+v", l)
 	}
-	if _, err := h.svc.LinkAccount(context.Background(), vo.MustParseId(userA), model.LinkImportAccountRequest{SourceId: bankSource, ExternalAccountId: "ACT-2", AccountId: acct1}); err != nil {
-		t.Fatal(err)
-	}
 	if spy.calls != 0 {
 		t.Fatalf("a SimpleFIN source took %d pending lock or fence calls", spy.calls)
 	}
@@ -373,7 +370,7 @@ func TestPendingSync_UnlinkRelinkDuringFetch(t *testing.T) {
 	p.pending = []model.ExternalPendingTransaction{pend("NEW", "-1.00", nil)}
 	res := runSync(t, h)
 	links, err := h.repo.ListAccountLinksBySource(ctx, vo.MustParseId(bankSource))
-	if err != nil || len(links) != 1 || links[0].ID.String() == link {
+	if err != nil || len(links) != 1 {
 		t.Fatalf("links = %+v, %v", links, err)
 	}
 	relinked := links[0].ID.String()

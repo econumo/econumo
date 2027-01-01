@@ -64,6 +64,8 @@ export function MapAccountDialog({ sourceId, provider, card, onClose }: { source
             toast.success(t(`${ns}.mapped_toast`, {
               imported: run.importedCount, matched: run.matchedCount, skipped: run.skippedCount,
             }))
+          } else if (isBankProvider(provider) && !current) {
+            toast.success(t('imports.simplefin.accounts.mapped_next_toast'))
           }
         },
         onError: (err) => toast.error(apiErrorMessage(err)),

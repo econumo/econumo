@@ -1,8 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { ChevronRight } from 'lucide-react'
-import { Link, Navigate, useNavigate, useParams } from 'react-router'
+import { Navigate, useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
 import { signOutBridge } from '@/api/imports'
 import type { CallBridgeResultDto, EBridgeProvider, ExternalAccountDto, ImportSourceDto } from '@/api/dto/imports'
@@ -21,13 +20,13 @@ import { useBankAccountName } from '../useBankAccountName'
 import { ErrorRow } from '../BridgeListStatus'
 import { ImportCards } from '../ImportCards'
 import { ImportRunPage } from '../ImportRunPage'
-import { ImportRunSummary } from '../ImportRunSummary'
+import { ImportHistoryLink } from '../ImportRunSummary'
 import { bankDescriptor, institutionCrumbs, isEBridgeProvider, type SourceDescriptor } from '../providers'
 import { PullSourceHistoryPage } from '../PullSourceHistoryPage'
 import { useDeleteImportSource, useImportRuns, useImportSources } from '../queries'
 import { afterFailedPullSync, afterPullSync, notePullSync } from '../sidebarSync'
 import { mergeCards } from '../sourceCards'
-import { PendingSwitch, SourceSyncCard, useSyncDate } from '../SourceSyncCard'
+import { PendingSwitch, SourceSyncCard, SyncIntervalSelect, useSyncDate } from '../SourceSyncCard'
 import { pageSyncToast } from '../syncMessage'
 import { useImportKey } from '../useImportKey'
 import { BridgeDialog } from './BridgeDialog'
@@ -153,14 +152,9 @@ function InstitutionPage({ source, provider, descriptor }: { source: ImportSourc
             onSync={() => start({ startDate: date.startDate, endDate: formatDate(new Date()) })}
           />
         )}
-        {lastRun ? <ImportRunSummary run={lastRun} sourceName={name} accountName={accountName} to={descriptor.run(lastRun.id)} /> : null}
-        {lastRun ? (
-          <Link to={descriptor.history} className="flex items-center justify-between gap-2 rounded-lg bg-econumo-card px-4 py-3 text-sm hover:bg-econumo-hover">
-            <span>{t('imports.runs.history_link')}</span>
-            <ChevronRight className="size-4 text-muted-foreground" />
-          </Link>
-        ) : null}
+        {lastRun ? <ImportHistoryLink run={lastRun} sourceName={name} accountName={accountName} to={descriptor.history} /> : null}
         <ImportCards source={source} cards={cards} variant="account" providerName={name} />
+        {source.background ? <SyncIntervalSelect source={source} /> : null}
         <PendingSwitch source={source} />
         <div className="flex flex-wrap justify-center gap-2 pt-4">
           <Button type="button" variant="ghost" disabled={!online || busy} onClick={() => setConfirming('sign-out')}>{t('imports.institutions.sign_out.button')}</Button>

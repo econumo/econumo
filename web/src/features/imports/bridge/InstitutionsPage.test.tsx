@@ -75,7 +75,8 @@ it.each([
   ['the passphrase before what it hides', { lastRunStatus: 'failed' }, false, 'Enter your passphrase'],
   ['a sync problem', { lastRunStatus: 'failed', cards: [] }, true, 'The last sync had a problem'],
   ['accounts nobody has chosen a place for', { cards: [card('unmapped')] }, true, 'Choose where its accounts go'],
-  ['nothing to do when every account is left out', { cards: [card('ignored')], lastSyncedAt: '' }, true, 'Never synced'],
+  ['only ignored accounts', { cards: [card('ignored')], lastSyncedAt: '' }, true, 'Choose where its accounts go'],
+  ['nothing to do', { cards: [card('mapped'), card('ignored')], lastSyncedAt: '' }, true, 'Never synced'],
 ])('a row says %s', async (_name, over, unlocked, text) => {
   renderPage({ importSources: [source(over)], importCredentialKey: await importKey(unlocked) })
   expect(await screen.findByText(text)).toBeInTheDocument()

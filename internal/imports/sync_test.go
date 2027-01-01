@@ -162,15 +162,6 @@ func assertNoAccessURLLeak(t *testing.T, ctx context.Context, h *harness, res *m
 	}
 }
 
-func TestSync_UnmappedAccountQueues(t *testing.T) {
-	h, p := bankHarness(t)
-	p.txs = []model.ExternalTransaction{extTx("ACT-1", "T1", "-1", 1755900000, "X")}
-	res, err := h.svc.Sync(context.Background(), vo.MustParseId(userA), syncReq())
-	if err != nil || res.Run.QueuedCount != 1 || res.Run.ImportedCount != 0 || res.Accounts[0].State != model.ImportCardStateUnmapped {
-		t.Fatalf("res = %+v err %v", res, err)
-	}
-}
-
 func TestSync_ProviderWarningsMakeRunPartial(t *testing.T) {
 	h, p := bankHarness(t)
 	p.warnings = []string{"Connection to Big Bank may need attention"}

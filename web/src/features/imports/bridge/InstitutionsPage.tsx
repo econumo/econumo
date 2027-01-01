@@ -6,7 +6,7 @@ import { OfflineUnavailable } from '@/components/OfflineUnavailable'
 import { SettingsShell } from '@/features/settings/SettingsShell'
 import { isSyncProblem } from '@/features/inbox/useInbox'
 import { apiErrorMessage } from '@/lib/apiError'
-import { formatDateTime, parseDateTime } from '@/lib/datetime'
+import { formatDateTime, parseUtcDateTime } from '@/lib/datetime'
 import { useUnavailableOffline } from '@/lib/offlineQuery'
 import { useBridgeListFailed } from '../bridgeGate'
 import { ErrorRow } from '../BridgeListStatus'
@@ -48,10 +48,10 @@ export function InstitutionsPage() {
     if (isSyncProblem(source)) {
       return { sub: t('imports.institutions.sync_problem'), tone: 'text-destructive' }
     }
-    if (source.cards.every((c) => c.state === 'unmapped')) {
+    if (source.cards.every((c) => c.state !== 'mapped')) {
       return { sub: t('imports.institutions.choose_accounts'), tone: 'text-econumo-link' }
     }
-    return { sub: source.lastSyncedAt ? t('imports.simplefin.sync.last_synced', { date: formatDateTime(parseDateTime(source.lastSyncedAt)) }) : t('imports.simplefin.sync.never') }
+    return { sub: source.lastSyncedAt ? t('imports.simplefin.sync.last_synced', { date: formatDateTime(parseUtcDateTime(source.lastSyncedAt)) }) : t('imports.simplefin.sync.never') }
   }
 
   return (

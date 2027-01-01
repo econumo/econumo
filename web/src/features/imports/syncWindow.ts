@@ -1,6 +1,8 @@
 import type { ImportSourceDto } from '@/api/dto/imports'
 import { formatDate, parseDateTime } from '@/lib/datetime'
 
+export const DEFAULT_SYNC_INTERVAL_HOURS = 24
+
 // Default sync window: always at least the last month, because banks post and
 // revise rows days or weeks late; when the previous sync is older than that,
 // reach back to a few days before it so nothing between the two is skipped.

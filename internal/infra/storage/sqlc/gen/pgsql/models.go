@@ -398,6 +398,7 @@ type ImportSource struct {
 	PendingEnabled       bool
 	ConnectionNumber     int64
 	LoginID              *string
+	SyncIntervalHours    int64
 }
 
 type ImportSuggestion struct {

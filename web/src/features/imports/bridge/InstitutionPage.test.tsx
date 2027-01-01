@@ -65,6 +65,42 @@ it('shows accounts, the last run, history and the pending switch', async () => {
   expect(screen.getByRole('switch', { name: 'Show pending transactions' })).toBeChecked()
 })
 
+it('the last import is told inside the link to the history, not in a block of its own', async () => {
+  await renderPage()
+  const history = await screen.findByRole('link', { name: 'Import history' })
+  expect(history).toHaveTextContent('Completed')
+  expect(history).toHaveTextContent('6 imported')
+  expect(screen.getAllByText('Completed')).toHaveLength(1)
+})
+
+it('the user chooses how often the connection syncs', async () => {
+  let body: unknown
+  server.use(http.post('*/api/v1/import/update-source-sync-interval', async ({ request }) => {
+    body = await request.json()
+    return HttpResponse.json({ success: true, message: '', data: { item: { ...source, syncIntervalHours: 168 } } })
+  }))
+  const { user } = await renderPage()
+  const select = await screen.findByRole('combobox', { name: 'How often to sync' })
+  expect(select).toHaveTextContent('Once a day')
+  await user.click(select)
+  expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Every hour', 'Every 3 hours', 'Every 6 hours', 'Every 12 hours', 'Once a day', 'Once a week', 'Once a month'])
+  await user.click(screen.getByRole('option', { name: 'Once a week' }))
+  await waitFor(() => expect(body).toEqual({ id: 's1', hours: 168 }))
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.IMPORT_SYNC_INTERVAL, { provider: expect.any(String), hours: 168 })
+})
+
+it('a bank that needs the user for every sync has no interval', async () => {
+  await renderPage({ sources: [{ ...source, background: false }] })
+  expect(await screen.findByRole('button', SYNC)).toBeEnabled()
+  expect(screen.queryByRole('combobox', { name: 'How often to sync' })).toBeNull()
+})
+
+it('an ignored account says what to do with it', async () => {
+  await renderPage()
+  expect(await screen.findByText(/^Nothing is imported from an ignored account\./)).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Map to account Everyday 1234' })).toBeEnabled()
+})
+
 it('the history lists the runs of this connection only', async () => {
   await renderPage({ path: '/settings/institutions/s1/history' })
   expect(await screen.findByRole('link', { name: /Completed/ })).toHaveAttribute('href', '/settings/institutions/s1/history/r1')

@@ -40,6 +40,7 @@ type (
 	touchSourceParams         = sqlitegen.TouchImportSourceParams
 	reconnectSourceParams     = sqlitegen.ReconnectImportSourceParams
 	setSourcePendingParams    = sqlitegen.SetImportSourcePendingEnabledParams
+	setSyncIntervalParams     = sqlitegen.SetImportSourceSyncIntervalParams
 	bridgeConnectionsRow      = sqlitegen.ListImportBridgeConnectionsRow
 	renameSourcesProviderPs   = sqlitegen.RenameImportSourcesProviderParams
 	renameRunsProviderPs      = sqlitegen.RenameImportRunsProviderParams
@@ -127,6 +128,7 @@ type querier interface {
 	TouchImportSource(ctx context.Context, db backend.DBTX, p touchSourceParams) error
 	ReconnectImportSource(ctx context.Context, db backend.DBTX, p reconnectSourceParams) error
 	SetImportSourcePendingEnabled(ctx context.Context, db backend.DBTX, p setSourcePendingParams) error
+	SetImportSourceSyncInterval(ctx context.Context, db backend.DBTX, p setSyncIntervalParams) error
 	ListImportBridgeConnections(ctx context.Context, db backend.DBTX) ([]bridgeConnectionsRow, error)
 	ListImportSourceIDsByProvider(ctx context.Context, db backend.DBTX, provider string) ([]string, error)
 	ListImportBridges(ctx context.Context, db backend.DBTX) ([]ebridgeRow, error)
@@ -261,7 +263,7 @@ func sourceFromRow(row sourceRow) (*model.ImportSource, error) {
 		ID: id, UserID: userID, Provider: row.Provider, Name: row.Name,
 		CredentialCiphertext: row.CredentialCiphertext, Status: row.Status, LastSyncedAt: row.LastSyncedAt,
 		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, PendingEnabled: row.PendingEnabled,
-		ConnectionNumber: row.ConnectionNumber,
+		ConnectionNumber: row.ConnectionNumber, SyncIntervalHours: int(row.SyncIntervalHours),
 	}
 	if row.LoginID != nil {
 		s.LoginID, s.Connected = *row.LoginID, true
@@ -766,6 +768,10 @@ func (r *Repo) ReconnectSource(ctx context.Context, id vo.Id, name, credentialCi
 	return r.q.ReconnectImportSource(ctx, r.db(ctx), reconnectSourceParams{
 		Name: name, CredentialCiphertext: &credentialCiphertext, UpdatedAt: at, ID: id.String(),
 	})
+}
+
+func (r *Repo) SetSourceSyncInterval(ctx context.Context, id vo.Id, hours int, at time.Time) error {
+	return r.q.SetImportSourceSyncInterval(ctx, r.db(ctx), setSyncIntervalParams{SyncIntervalHours: int64(hours), UpdatedAt: at, ID: id.String()})
 }
 
 func (r *Repo) SetSourcePendingEnabled(ctx context.Context, id vo.Id, enabled bool, at time.Time) error {

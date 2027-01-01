@@ -1292,7 +1292,7 @@
         "unlink": "Ontkoppelen",
         "unlink_modal": {
           "title": "{card} ontkoppelen?",
-          "question": "Nieuwe transacties van deze rekening wachten op controle tot u deze opnieuw koppelt."
+          "question": "De rekening wordt genegeerd: nieuwe transacties worden pas geïmporteerd als u deze opnieuw koppelt. Al geïmporteerde transacties blijven staan."
         },
         "map_modal": {
           "header": "{card} koppelen",
@@ -1300,7 +1300,9 @@
           "submit": "Koppelen",
           "currency_warning": "Deze bankrekening is in {from}. De bedragen worden omgerekend naar {to}, de valuta van deze rekening."
         },
-        "mapped_toast": "{imported} geïmporteerd, {matched} gematcht, {skipped} overgeslagen"
+        "mapped_toast": "{imported} geïmporteerd, {matched} gematcht, {skipped} overgeslagen",
+        "ignored_note": "Van een genegeerde rekening wordt niets geïmporteerd. Koppel deze aan een van uw rekeningen om te beginnen.",
+        "mapped_next_toast": "Gekoppeld. Synchroniseer nu om de transacties op te halen."
       },
       "sync": {
         "button": "Nu synchroniseren",
@@ -1314,6 +1316,15 @@
         "done_pending_toast": "{imported} geïmporteerd, {matched} gematcht, {pending} in afwachting bij de bank",
         "pending_only_toast": "Niets nieuws geïmporteerd, {pending} in afwachting bij de bank",
         "partial_pending_toast": "Gesynchroniseerd met problemen: {imported} geïmporteerd, {matched} gematcht, {pending} in afwachting bij de bank"
+      },
+      "interval": {
+        "label": "Hoe vaak synchroniseren",
+        "note": "De synchronisatieknop van de app synchroniseert deze verbinding pas als deze tijd voorbij is. ‘Nu synchroniseren’ werkt altijd.",
+        "hour": "Elk uur",
+        "hours": "Elke {count} uur",
+        "day": "Eén keer per dag",
+        "week": "Eén keer per week",
+        "month": "Eén keer per maand"
       }
     },
     "runs": {

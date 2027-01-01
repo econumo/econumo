@@ -7,18 +7,18 @@ import { queryKeys, TEN_MINUTES } from '@/app/queryKeys'
 import { decryptCredential, loadStoredKey } from '@/lib/importCrypto'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { invalidateLedgerViews, scheduleSuggestionRefresh } from './suggestionRefresh'
-import { formatDate } from '@/lib/datetime'
+import { formatDate, parseUtcDateTime } from '@/lib/datetime'
 import { runSession } from './bridge/runSession'
-import { syncStartDate } from './syncWindow'
+import { DEFAULT_SYNC_INTERVAL_HOURS, syncStartDate } from './syncWindow'
 import { descriptorFor, isEBridgeProvider, isPullProvider } from './providers'
 import { credentialBinding } from './usePullCredential'
 import { bridgesQueryOptions } from './useBridges'
 import { refreshPendingBank } from './queries'
 
-// The sidebar's sync button also pulls every pull source, but each at most once per interval:
-// every sync is a real round trip to the bank bridge. Any attempt the server answered counts,
-// from any surface (a source's page has no limit), so a tap right after a manual sync does not
-// sync that source again.
+// The sidebar's sync button also syncs every bank source that is due: the interval its user
+// chose has passed since its last sync, on any device. A source's own page has no limit.
+// A failed sync does not move that time, so attempts are spaced by this much as well. Any
+// attempt the server answered counts, from any surface.
 export const SIDEBAR_SYNC_INTERVAL_MS = 10 * 60 * 1000
 const LAST_SYNC_PREFIX = 'econumo.pullSyncAt.'
 
@@ -143,6 +143,21 @@ async function syncBank(queryClient: QueryClient, source: ImportSourceDto, key: 
   return 'failed'
 }
 
+const HOUR_MS = 3_600_000
+
+function isDue(source: ImportSourceDto, now: number): boolean {
+  // with no account mapped there is nothing a sync could import
+  if (!source.cards.some((c) => c.state === 'mapped') || now - lastPullSync(source.id, now) < SIDEBAR_SYNC_INTERVAL_MS) {
+    return false
+  }
+  if (!source.lastSyncedAt) {
+    return true
+  }
+  // the server's clock may be a little ahead; a time far ahead says nothing
+  const since = Math.abs(now - parseUtcDateTime(source.lastSyncedAt).getTime())
+  return since >= (source.syncIntervalHours ?? DEFAULT_SYNC_INTERVAL_HOURS) * HOUR_MS
+}
+
 // Syncs each connected source that is due and whose access this device holds, least recently
 // attempted first; resolves null when nothing was attempted. Silent on failure: a failing sync
 // shows up in the Inbox.
@@ -162,8 +177,8 @@ export async function syncPullSourcesIfDue(queryClient: QueryClient, now = Date.
     const bridges = hasPull ? await queryClient.fetchQuery(bridgesQueryOptions()).catch(() => []) : []
     const due = sources
       .filter((s) => (isEBridgeProvider(s.provider) ? s.background && s.connected : s.credentialCiphertext && descriptorFor(s.provider, bridges) !== null))
+      .filter((s) => isDue(s, now))
       .map((source) => ({ source, last: lastPullSync(source.id, now) }))
-      .filter(({ last }) => now - last >= SIDEBAR_SYNC_INTERVAL_MS)
       .sort((a, b) => a.last - b.last)
       .map(({ source }) => source)
     if (due.length === 0) {

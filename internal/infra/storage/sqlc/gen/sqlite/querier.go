@@ -1049,6 +1049,7 @@ type Querier interface {
 	// The number is compared again: a sign-out in between keeps the login out.
 	SetImportSourceLogin(ctx context.Context, arg SetImportSourceLoginParams) (int64, error)
 	SetImportSourcePendingEnabled(ctx context.Context, arg SetImportSourcePendingEnabledParams) error
+	SetImportSourceSyncInterval(ctx context.Context, arg SetImportSourceSyncIntervalParams) error
 	// Changes what an approval grants without a new approval. A since is given
 	// only when notifications are added: every switch goes on, Send bounded by it.
 	SetOAuthAppGrantedPermissions(ctx context.Context, arg SetOAuthAppGrantedPermissionsParams) (int64, error)

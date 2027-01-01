@@ -29,6 +29,9 @@ const (
 
 	ImportRunTriggerManual = "manual"
 
+	ImportSyncIntervalDefaultHours = 24
+	ImportSyncIntervalMaxHours     = 30 * 24
+
 	ImportAccountLinkModeImport = "import"
 	ImportAccountLinkModeIgnore = "ignore"
 )
@@ -65,6 +68,9 @@ type ImportSource struct {
 	// PendingEnabled is the owner's "Show pending transactions" switch: it
 	// hides a bridge's holds, never stops a sync from storing them.
 	PendingEnabled bool
+	// SyncIntervalHours is how long the app's sync button leaves the source
+	// alone after a sync; a sync from the source's own page ignores it.
+	SyncIntervalHours int
 	// ConnectionNumber and LoginID belong to "ebridge:" sources. The number is
 	// raised to end every copy of the connection; the login id names the bank
 	// sign-in the accounts came from, "" after "Sign out all devices".

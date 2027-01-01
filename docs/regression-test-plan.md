@@ -2146,8 +2146,9 @@ Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fr
       risk. 📱
 - [ ] Under the setup token field, "SimpleFIN Bridge" in the help line is a link that opens
       https://bridge.simplefin.org/ in a new tab (in every UI language). 📱
-- [ ] Connect: after "Connect" the page lists the bridge's accounts under "Needs mapping",
-      the source row reads "Never synced", and the network log shows
+- [ ] Connect: after "Connect" the page lists the bridge's accounts under "Ignored", with
+      "Nothing is imported from an ignored account. Map it to one of your accounts to start."
+      under the list and a "Map" button on each; the source row reads "Never synced", and the network log shows
       `create-source` carrying `credentialCiphertext` starting `v1:` — the access
       URL appears in no request other than `list-external-accounts`/`sync-source`
       bodies.
@@ -2191,11 +2192,11 @@ Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fr
       not the "create a passphrase" form.
 - [ ] Connected page layout 📱: the sync card has the source name and last-synced time
       over a divider, then "Sync now" and, before the first sync, "From" with a calendar
-      date picker (a sheet on a phone); after it, "Syncs transactions since <date>" (30 days
+      date picker (a sheet on a phone), and "How often to sync" (see below); after it, "Syncs transactions since <date>" (30 days
       back, or 3 days before the last sync when that is earlier) with a "Change" link that opens the picker, back to the text
       after the next sync; "Import history" is a card row with a chevron (shown once a run
-      exists); a bridge account with nothing queued shows its currency, not "0 to
-      review"; only Reconnect and the red "Disconnect SimpleFIN" sit centered at the
+      exists) that also holds the last run: its status, local time, counts and errors. There is
+      no separate "Completed" card; an account row shows its currency; only Reconnect and the red "Disconnect SimpleFIN" sit centered at the
       bottom (there is no "Forget this device"). "Reconnect" there opens the reconnect form with a Cancel
       that returns to the page.
 - [ ] "Disconnect SimpleFIN" asks "Disconnect SimpleFIN?" and says "Account links, import
@@ -2207,10 +2208,18 @@ Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fr
       passphrase opens Settings → Automatic import → SimpleFIN (legacy) to the unlock prompt reading "Your
       passphrase was changed on another device…" (not the reconnect form); the
       new passphrase unlocks it and Sync now works. 📱
-- [ ] Map a bridge account to an owned account: the queue replays immediately and
-      toasts "{n} imported, {m} matched, {s} skipped"; the imported transactions
-      carry the Imported badge and their provenance sheet names the SimpleFIN
-      source.
+- [ ] Map a bridge account to an owned account: it moves to the mapped accounts and toasts
+      "Mapped. Sync now to bring in its transactions."; no run appears in Import history. After
+      "Sync now" the imported transactions carry the Imported badge and their provenance sheet
+      names the SimpleFIN source.
+- [ ] Unmap 📱: the question says the account becomes ignored and what was imported stays;
+      confirming moves it under "Ignored", and a sync brings nothing of it. Mapping it again and
+      syncing brings the transactions made meanwhile, and none twice.
+- [ ] How often to sync 📱: SimpleFIN's, a bridge's and a bank connection's page have the
+      select "How often to sync": every hour, 3, 6 or 12 hours, once a day (the default), a week
+      or a month. The choice is saved at once and is the same on another device; offline the
+      select is disabled. It is absent for a service that cannot sync without its user, and on
+      Apple Wallet's page.
 - [ ] Mapping a never-synced SimpleFIN account onto an account in another currency
       (USD bank → EUR account): picking the EUR account shows "This bank account is in
       USD. Its amounts will be converted to EUR, the currency of this account." under
@@ -2241,10 +2250,13 @@ Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fr
 - [ ] A hand-entered transaction with the exact same amount as an incoming
       bridge row, dated within a few days of it, is adopted (matched count)
       rather than duplicated.
-- [ ] Unmapped bridge account with transactions: sync queues them (the Inbox's
-      To review section shows them with the "Account not mapped" reason, never "Card
-      not mapped", under a group headed "<account> · SimpleFIN", and the group's link
-      reads "Map to account"); mapping the account replays the queue. Tapping a queued row
+- [ ] Ignored bridge account with transactions: a sync stores nothing of it, in the Inbox, in
+      Import history or in the counts.
+- [ ] Rows an older version queued for an unmapped bank account: the account stays under "Needs
+      mapping" with Map and Ignore, and no sync adds to them. The Inbox's To review section
+      shows them with the "Account not mapped" reason under a group headed "<account> ·
+      SimpleFIN" with a "Map to account" link; mapping replays them ("{n} imported, {m} matched,
+      {s} skipped"), Ignore removes them. Tapping a queued row
       opens the add-transaction dialog with a "SimpleFIN · <account> · Bank amount: USD …"
       line under the amount (Apple Wallet rows keep their card heading and "Card
       amount"). 📱
@@ -2254,7 +2266,7 @@ Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fr
       the run shows "Completed with errors", the failing account's error is
       listed under the run summary, other accounts' rows still import.
 - [ ] Bridge unreachable: "Sync now" toasts the server's "try again in a few
-      minutes" message; the last-run card on the page and the Inbox's Sync problems row
+      minutes" message; the last run in the page's Import history row and the Inbox's Sync problems row
       read "SimpleFIN could not be reached. Try again in a few minutes." (in the app's
       language), and the failed state stays on the page until the next successful sync.
       In Import history and on the run's page the Failed run reads "SimpleFIN could not be
@@ -2262,8 +2274,8 @@ Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fr
       transactions." under it.
 - [ ] Access URL revoked in the bridge (or the connection deleted there): "Sync
       now" toasts the "access URL is no longer valid, reconnect" message rather
-      than the unreachable one, so the user reconnects instead of retrying. The last-run
-      card and the Inbox's Sync problems row keep that reconnect message; in Import history
+      than the unreachable one, so the user reconnects instead of retrying. The last run
+      on the page and the Inbox's Sync problems row keep that reconnect message; in Import history
       and on the run's page the Failed run reads "SimpleFIN rejected the saved connection
       during this sync." (no "Reconnect").
 - [ ] A run where some bridge rows cannot be parsed reports "Completed with
@@ -2272,13 +2284,14 @@ Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fr
 - [ ] Run detail names each row's bank account the way the run summary does
       (the bank's own account name, falling back to the bridge id) — never a
       bare `ACT-…` id when the source's accounts are known. 📱
-- [ ] Sidebar sync button 📱: with SimpleFIN connected and unlocked on this device, a tap
-      also syncs SimpleFIN and, when anything came in, toasts "N imported, M matched, F
-      failed"; a second tap within 10 minutes (or a tap within 10 minutes of a sync from the
-      SimpleFIN page) only refreshes, no new run in Import history. After 10 minutes a tap
-      syncs again. The 10 minutes count per source (bridges, §5d, have their own). A sync that
-      got no answer from the server (offline, a timeout) does not start the 10 minutes: the
-      next tap tries that source again. Locked on
+- [ ] Sidebar sync button 📱: with SimpleFIN connected, an account mapped and the device
+      unlocked, a tap also syncs SimpleFIN if the time set in "How often to sync" has passed since
+      its last sync, on any device (never synced counts as passed), and, when anything came in,
+      toasts "N imported, M matched, F failed". Before that time a tap only refreshes, no new run
+      in Import history; with the interval at "Every hour" a tap 61 minutes later syncs. With no
+      account mapped it never syncs. Nothing syncs without a tap. A failed sync is tried again by
+      a tap after 10 minutes; one that got no answer from the server (offline, a timeout) by the
+      next tap. Each source has its own times. Locked on
       this device or on plain http a tap never syncs and never asks for the passphrase; with
       SimpleFIN off it never syncs SimpleFIN. The SimpleFIN page's Sync now has no limit.
 - [ ] Settings → Data → Import & export holds exactly two rows, "Import file" and
@@ -2460,7 +2473,7 @@ Run the section once with SimpleFIN on; run the items marked **(SimpleFIN off)**
       the token set for Example. If someone else runs it, ask them for the token." under it
       (no link), and Passphrase + Repeat
       passphrase. Pasting token A (the bare token, no Base64) and a passphrase connects: the
-      bridge's "Checking" and "Savings" accounts list under "Needs mapping" and the source
+      bridge's "Checking" and "Savings" accounts list under "Ignored" and the source
       reads "Never synced". While Connect runs, the token and passphrase fields are disabled.
 - [ ] Connect with a key already set 📱: on Second Bank's page (same user, same device, key
       unlocked) only the token is asked; token B connects. On a device where the key is
@@ -2497,8 +2510,8 @@ Run the section once with SimpleFIN on; run the items marked **(SimpleFIN off)**
       changes, it toasts "The saved Example connection is not valid. Reconnect Example with
       a new setup token." Settings → Data → Import & export has no sync rows.
 - [ ] Sidebar sync 📱: with SimpleFIN and both bridges connected and unlocked, a tap of the
-      sidebar sync button syncs every source that has not been synced in the last 10
-      minutes (one new run in each source's Import history) and toasts the totals when
+      sidebar sync button syncs every source with a mapped account whose "How often to sync" time
+      has passed (one new run in each source's Import history) and toasts the totals when
       anything came in; a second tap at once syncs none. Syncing Example from its page
       and then tapping the sidebar syncs only the other two. A source whose credential
       this device cannot decrypt (connected under an older passphrase) is skipped and the
@@ -2513,7 +2526,7 @@ Run the section once with SimpleFIN on; run the items marked **(SimpleFIN off)**
       saved connection during this sync."; under a later successful run the history never
       asks to reconnect. A successful sync clears the Inbox row. A failed run that kept no reason (one from an
       older version) reads "The sync did not finish."
-- [ ] Queue wording 📱: with "Savings" left unmapped, a sync queues its rows under the
+- [ ] Queue wording 📱 (rows an older version queued for "Savings" before it was mapped): they are in the
       Inbox's To review section under a group headed "<account> · Example", each reading
       "… · Account not mapped" (never "Card not mapped"); the group offers "Map to account"
       and "Ignore". With Second Bank also holding an unmapped account of the same id, its
@@ -2673,7 +2686,7 @@ code `004217`. The protocol is described in `docs/econumo-bridges.md`.
 
 - [ ] One page 📱: Settings → Automatic import lists what is connected first ("Connected"), each with
       one line, the first that applies: "Sign in", "Enter your passphrase" (this device is locked), "The last sync had a problem" (red),
-      "Choose where its accounts go" (until one is mapped or ignored), "Never synced" or the last
+      "Choose where its accounts go" (until one is mapped), "Never synced" or the last
       sync. A row opens that connection's own page, back returns. With nothing connected, one
       sentence says what the page is for instead.
 - [ ] Available connectors 📱: below, a search field and one list: the services of every added
@@ -2698,7 +2711,8 @@ code `004217`. The protocol is described in `docs/econumo-bridges.md`.
       was typed is still there to correct, the password too (hidden, the eye shows it); "Send the code again" gets a new code and the question stays.
       "Econumo passes this on and never saves it. It keeps only the connection, locked with your
       passphrase." is under the fields. After
-      the last answer the page of the connection opens with its accounts to map.
+      the last answer the page of the connection opens with its accounts under "Ignored", each with
+      "Map".
 - [ ] Approval 📱: "Waiting for an answer. This goes on by itself." shows and the dialog goes on
       without a tap once the approval is there.
 - [ ] Captcha and choice 📱: the picture shows (it can be read aloud as "Picture with the
@@ -2720,8 +2734,9 @@ code `004217`. The protocol is described in `docs/econumo-bridges.md`.
       without a message or a jump to its page.
 - [ ] Sync from the page 📱: "Sync now" imports the mapped accounts and toasts the counts; a bank
       that wants a code asks for it there. The run is in that connection's own "Import
-      history" only.
-- [ ] Sidebar sync 📱: a tap syncs all connections, if this device is unlocked; one that needs an
+      history" only, and the "Import history" row shows it as the last run, in local time.
+- [ ] Sidebar sync 📱: a tap syncs the connections that have a mapped account and are due ("How
+      often to sync", §5b), if this device is unlocked; one that needs an
       answer asks nothing and shows in the Inbox as a sync problem that opens its page.
 - [ ] First passphrase 📱: with no passphrase yet, connecting asks for one first ("Choose a passphrase for your
       bank connections…", Passphrase and Repeat passphrase, at least 12 characters), then goes on to
@@ -2742,8 +2757,7 @@ code `004217`. The protocol is described in `docs/econumo-bridges.md`.
 - [ ] "Sign out all devices" 📱 asks first; afterwards every device offers "Sign in" on that connection's page,
       and accounts, transactions, mappings and history stay. After "Fake Bank: SMS code" was signed out, the fake bank's log
       reads "connection ended" within two minutes.
-      A bank account that was never mapped keeps its name on this device; on one that never synced it
-      reads "Unnamed account" and the end of its id until the next sign-in.
+      An account that was never mapped keeps its name, on every device.
 - [ ] Disconnect 📱 removes the connection, its mappings and its history, keeps the imported
       transactions and returns to Automatic import, where it is offered again.
 - [ ] After signing out of Econumo, or when another user signs in, the browser is locked: the passphrase is asked

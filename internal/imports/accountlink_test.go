@@ -199,12 +199,14 @@ func TestLinkAccount_AppleWalletForeignTapsConvert(t *testing.T) {
 // wrong mapping, not a conversion job.
 func TestLinkAccount_SimpleFINCurrencyMismatchRefused(t *testing.T) {
 	h, p := bankHarness(t)
+	h.accounts.shared = true // acctB is writable for userA
+	h.f.ImportAccountLink(fixture.ImportAccountLink{SourceID: bankSource, ExternalAccountID: "ACT-EUR", AccountID: acct1})
 	p.accounts = []model.ExternalAccount{{ID: "ACT-EUR", Name: "Euro Checking", Currency: "EUR"}}
 	p.txs = []model.ExternalTransaction{extTx("ACT-EUR", "T1", "-5", 1755900000, "Cafe")}
 	if _, err := h.svc.Sync(context.Background(), vo.MustParseId(userA), syncReq()); err != nil {
 		t.Fatal(err)
 	}
-	_, err := h.svc.LinkAccount(context.Background(), vo.MustParseId(userA), model.LinkImportAccountRequest{SourceId: bankSource, ExternalAccountId: "ACT-EUR", AccountId: acct1})
+	_, err := h.svc.LinkAccount(context.Background(), vo.MustParseId(userA), model.LinkImportAccountRequest{SourceId: bankSource, ExternalAccountId: "ACT-EUR", AccountId: acctB})
 	if v, ok := errs.AsValidation(err); !ok || v.MsgCode != errs.CodeImportCurrencyMismatch {
 		t.Errorf("currency mismatch = %v", err)
 	}

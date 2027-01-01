@@ -119,7 +119,7 @@ async function choose(page, name) {
 }
 async function connected(page, service) {
   await page.waitForURL(/\/settings\/institutions\/[0-9a-f-]{36}$/)
-  await page.getByText('Needs mapping').waitFor()
+  await page.getByText('Nothing is imported from an ignored account.').waitFor()
   await page.getByRole('button', { name: 'Map to account Checking' }).waitFor()
   await page.getByRole('button', { name: 'Map to account Savings' }).waitFor()
   step(`${service}: connected`)

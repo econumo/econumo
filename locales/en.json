@@ -1292,7 +1292,7 @@
         "unlink": "Unmap",
         "unlink_modal": {
           "title": "Unmap {card}?",
-          "question": "New transactions from this account will wait for review until you map it again."
+          "question": "The account becomes ignored: its new transactions are not imported until you map it again. Transactions already imported stay."
         },
         "map_modal": {
           "header": "Map {card}",
@@ -1300,7 +1300,9 @@
           "submit": "Map",
           "currency_warning": "This bank account is in {from}. Its amounts will be converted to {to}, the currency of this account."
         },
-        "mapped_toast": "{imported} imported, {matched} matched, {skipped} skipped"
+        "mapped_toast": "{imported} imported, {matched} matched, {skipped} skipped",
+        "ignored_note": "Nothing is imported from an ignored account. Map it to one of your accounts to start.",
+        "mapped_next_toast": "Mapped. Sync now to bring in its transactions."
       },
       "sync": {
         "button": "Sync now",
@@ -1314,6 +1316,15 @@
         "done_pending_toast": "{imported} imported, {matched} matched, {pending} pending at bank",
         "pending_only_toast": "Nothing new imported, {pending} pending at bank",
         "partial_pending_toast": "Synced with problems: {imported} imported, {matched} matched, {pending} pending at bank"
+      },
+      "interval": {
+        "label": "How often to sync",
+        "note": "The app's main sync button syncs this connection only when this time has passed. Sync now works at any time.",
+        "hour": "Every hour",
+        "hours": "Every {count} hours",
+        "day": "Once a day",
+        "week": "Once a week",
+        "month": "Once a month"
       }
     },
     "runs": {

@@ -1,8 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { ChevronRight } from 'lucide-react'
-import { Link } from 'react-router'
 import { toast } from 'sonner'
 import type { ImportSourceDto } from '@/api/dto/imports'
 import { RouterPage } from '@/app/router-pages'
@@ -16,11 +14,11 @@ import { apiErrorMessage } from '@/lib/apiError'
 import { useBankAccountName } from './useBankAccountName'
 import { ErrorRow } from './BridgeListStatus'
 import { ImportCards } from './ImportCards'
-import { ImportRunSummary } from './ImportRunSummary'
+import { ImportHistoryLink } from './ImportRunSummary'
 import { institutionCrumbs, isBridgeProvider, providerTitle, type PullProviderDescriptor } from './providers'
 import { PullSourceConnect } from './PullSourceConnect'
 import { PullSourceUnlock } from './PullSourceUnlock'
-import { PendingSwitch, SourceSyncCard, useSyncDate } from './SourceSyncCard'
+import { PendingSwitch, SourceSyncCard, SyncIntervalSelect, useSyncDate } from './SourceSyncCard'
 import { mergeCards } from './sourceCards'
 import { pageSyncToast } from './syncMessage'
 import { useImportKey } from './useImportKey'
@@ -142,18 +140,10 @@ function PullSourceSettings({ descriptor, notice }: { descriptor: PullProviderDe
           name={isBridgeProvider(descriptor.provider) ? name : source.name} source={source} date={date}
           syncing={sync.isPending} disabled={disconnect.isPending || !accessUrl || !online} onSync={runSync}
         />
-        {lastRun ? <ImportRunSummary run={lastRun} sourceName={name} accountName={accountName} to={descriptor.run(lastRun.id)} /> : null}
-        {lastRun ? (
-          <Link
-            to={descriptor.history}
-            className="flex items-center justify-between gap-2 rounded-lg bg-econumo-card px-4 py-3 text-sm hover:bg-econumo-hover"
-          >
-            <span>{t('imports.runs.history_link')}</span>
-            <ChevronRight className="size-4 text-muted-foreground" />
-          </Link>
-        ) : null}
+        {lastRun ? <ImportHistoryLink run={lastRun} sourceName={name} accountName={accountName} to={descriptor.history} /> : null}
         {external.isError ? <p role="alert" className="px-1 text-sm text-destructive">{apiErrorMessage(external.error)}</p> : null}
         <ImportCards source={source} cards={cards} variant="account" providerName={name} />
+        <SyncIntervalSelect source={source} />
         {isBridgeProvider(descriptor.provider) ? <PendingSwitch source={source} /> : null}
         <div className="flex flex-wrap justify-center gap-2 pt-4">
           <Button type="button" variant="ghost" disabled={!online || disconnect.isPending} onClick={() => setReconnecting(true)}>{t('imports.simplefin.unlock.reconnect')}</Button>

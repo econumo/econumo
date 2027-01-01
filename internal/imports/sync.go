@@ -97,6 +97,13 @@ func (s *Service) importFetched(ctx context.Context, src *model.ImportSource, ru
 	if isBridgeSource(src) && fetched.PendingAsked && fetched.ErrorsReported && len(fetched.Warnings) == 0 {
 		run.Errors = append(run.Errors, model.ImportRunError{Message: bridgeErrorsMessage})
 	}
+	if err := s.rememberAccounts(fin, src, fetched.Accounts); err != nil {
+		if errors.Is(err, errConnectionEnded) {
+			run.Errors = append(run.Errors, model.ImportRunError{Message: errConnectionEnded.Error(), Code: errs.CodeImportBridgeConnectionEnded})
+		}
+		s.failRun(ctx, fin, run, src.ID)
+		return nil, err
+	}
 	byAccount := map[string][]model.ExternalTransaction{}
 	for _, t := range fetched.Transactions {
 		byAccount[t.ExternalAccountID] = append(byAccount[t.ExternalAccountID], t)
@@ -198,6 +205,15 @@ func (s *Service) syncAccount(ctx context.Context, src *model.ImportSource, run 
 				return err
 			}
 			gate = g
+		}
+		mapped, err := s.accountMapped(ctx, src, account.ID)
+		if err != nil {
+			return err
+		}
+		if !mapped {
+			// Not even the events: they are the dedupe memory, and a later
+			// mapping must still find these rows new.
+			rows = nil
 		}
 		if err := s.lockTipTargets(ctx, src, account.ID, rows); err != nil {
 			return err

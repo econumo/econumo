@@ -1292,7 +1292,7 @@
         "unlink": "取消映射",
         "unlink_modal": {
           "title": "取消映射 {card}？",
-          "question": "在您重新映射之前，这个账户的新交易将等待审核。"
+          "question": "该账户将被忽略：在您重新映射之前，不会导入它的新交易。已导入的交易会保留。"
         },
         "map_modal": {
           "header": "映射 {card}",
@@ -1300,7 +1300,9 @@
           "submit": "映射",
           "currency_warning": "此银行账户的货币为 {from}。金额将换算为该账户的货币 {to}。"
         },
-        "mapped_toast": "已导入 {imported}，已匹配 {matched}，已跳过 {skipped}"
+        "mapped_toast": "已导入 {imported}，已匹配 {matched}，已跳过 {skipped}",
+        "ignored_note": "已忽略的账户不会导入任何内容。将它映射到您的一个账户即可开始。",
+        "mapped_next_toast": "已映射。立即同步以导入其交易。"
       },
       "sync": {
         "button": "立即同步",
@@ -1314,6 +1316,15 @@
         "done_pending_toast": "已导入 {imported}，已匹配 {matched}，银行待入账 {pending}",
         "pending_only_toast": "没有导入新内容，银行待入账 {pending}",
         "partial_pending_toast": "同步时出现问题：已导入 {imported}，已匹配 {matched}，银行待入账 {pending}"
+      },
+      "interval": {
+        "label": "同步频率",
+        "note": "只有过了这段时间，应用的同步按钮才会同步此连接。“立即同步”随时可用。",
+        "hour": "每小时",
+        "hours": "每 {count} 小时",
+        "day": "每天一次",
+        "week": "每周一次",
+        "month": "每月一次"
       }
     },
     "runs": {

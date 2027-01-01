@@ -5,12 +5,25 @@ import into shared accounts: `internal/imports`. Fuller sources: the specs named
 `docs/import-bridges.md` and `docs/econumo-bridges.md`. The CSV import wizard (SPA) is in `frontend.md`; what the AI may see is
 in `ai.md`; `ECONUMO_IMPORT_*` settings are in `configuration.md`.
 
-Spec `2026-08-15-transaction-import-design.md`. 42 routes under `/api/v1/import/`; no MCP
+Spec `2026-08-15-transaction-import-design.md`. 44 routes under `/api/v1/import/`; no MCP
 surface.
 
 - One `import_sources` row per user per provider. Apple Wallet is a push provider (scope
   `ingest` PATs): a card starts `unmapped` and its events queue until mapped to an OWNED
   account or ignored. Ingest never fails the request on a bad transaction.
+- **Bank accounts are ignored by default** (`ignored.go`; every provider but Apple Wallet): an
+  account a bank reports for the first time, at connect or at a sync, is saved as an `ignore`
+  link with its name and currency, so every device lists it. A sync stores nothing of an account
+  that is not mapped (no event, no ledger row), so the first sync after the mapping finds its
+  rows new; mapping itself starts no run unless rows wait. Unmap and Ignore are the same here:
+  back to ignored, waiting rows and their events deleted, seen rows kept as the dedupe memory.
+  Only an account with rows still waiting from before is `unmapped`. Link, unlink and ignore
+  take the source lock first.
+- `import_sources.sync_interval_hours` (`update-source-sync-interval`, 1 to 720, default 24)
+  limits only the app's own sync button: `sidebarSync.ts` syncs a source with a mapped account once
+  that time has passed since `last_synced_at` (any device), and at least 10 minutes after the last
+  attempt. There is no timer, and the source's own "Sync now" has no limit: the server cannot
+  sync alone, because only the user's passphrase opens the access.
 - SimpleFIN is a pull provider: the browser encrypts the access URL with a
   passphrase-wrapped key; the server stores only ciphertext. The plaintext URL travels in
   request bodies and is never persisted, logged or put in an error.

@@ -155,6 +155,11 @@ export async function updateSourcePending(id: Id, enabled: boolean): Promise<Imp
   return response.data.data.item
 }
 
+export async function updateSourceSyncInterval(id: Id, hours: number): Promise<ImportSourceDto> {
+  const response = await api.post<Envelope<{ item: ImportSourceDto }>>(apiUrl('/api/v1/import/update-source-sync-interval'), { id, hours })
+  return response.data.data.item
+}
+
 export async function linkImportAccount(sourceId: Id, externalAccountId: string, accountId: Id, externalName?: string): Promise<UpdateImportAccountDto> {
   const body: Record<string, string> = { sourceId, externalAccountId, accountId }
   if (externalName) {

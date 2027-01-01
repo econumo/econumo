@@ -4,6 +4,7 @@ import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react
 import { queryKeys } from '@/app/queryKeys'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { IDBFactory } from 'fake-indexeddb'
+import { formatDateTime, parseUtcDateTime } from '@/lib/datetime'
 import { resetDbForTests } from '@/lib/db'
 import { http, HttpResponse, type RequestHandler } from 'msw'
 import { server } from '@/test/msw'
@@ -12,6 +13,9 @@ import { createKey, encryptCredential, forgetKey, loadStoredKey, prepareKey } fr
 import { bridgeDescriptor, simplefinDescriptor, type PullProviderDescriptor } from './providers'
 import { credentialBinding } from './usePullCredential'
 import { PullSourcePage } from './PullSourcePage'
+
+// the server's times are UTC, the page shows the reader's
+const lastSynced = (utc: string) => `Last synced ${formatDateTime(parseUtcDateTime(utc))}`
 
 vi.mock('@/hooks/useIsCompact', () => ({ useIsCompact: () => false }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() } }))
@@ -214,7 +218,7 @@ it('unlocked device: Sync now posts the decrypted access URL and shows the run s
     run({ status: 'partial', failedCount: 1, errors: [{ externalAccountId: 'ACT-SAV', message: 'unsupported currency' }] }),
   ] } })))
   const user = userEvent.setup()
-  expect(await screen.findByText('Last synced 2026-09-05 08:00:00')).toBeInTheDocument()
+  expect(await screen.findByText(lastSynced('2026-09-05 08:00:00'))).toBeInTheDocument()
   // after a first sync the window is the default one, shown as text; Change opens the picker
   expect(screen.getByText(/Syncs transactions since 2026-09-02/)).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'From' })).not.toBeInTheDocument()
@@ -514,9 +518,9 @@ it('a bridge named SimpleFIN keeps its own page and source', async () => {
     importRuns: [],
   }
   const user = userEvent.setup()
-  for (const [descriptor, lastSynced, id] of [[simplefinDescriptor, '2026-09-05', 's2'], [lookalike, '2026-09-06', 's3']] as const) {
+  for (const [descriptor, day, id] of [[simplefinDescriptor, '2026-09-05', 's2'], [lookalike, '2026-09-06', 's3']] as const) {
     renderPage(data, descriptor)
-    expect(await screen.findByText(`Last synced ${lastSynced} 08:00:00`)).toBeInTheDocument()
+    expect(await screen.findByText(lastSynced(`${day} 08:00:00`))).toBeInTheDocument()
     const syncButton = screen.getByRole('button', { name: 'Sync now' })
     await waitFor(() => expect(syncButton).toBeEnabled())
     await user.click(syncButton)
@@ -545,7 +549,7 @@ describe('offline', () => {
     })
     expect(screen.queryByTestId('offline-unavailable')).toBeNull()
     expect(screen.getByText('Loading your data')).toBeInTheDocument()
-    expect(await screen.findByText('Last synced 2026-09-05 08:00:00')).toBeInTheDocument()
+    expect(await screen.findByText(lastSynced('2026-09-05 08:00:00'))).toBeInTheDocument()
     expect(screen.queryByTestId('offline-unavailable')).toBeNull()
   })
 
@@ -1165,7 +1169,7 @@ describe('Show pending transactions', () => {
       importCredentialKey: { ...wrapped, updatedAt: '2026-09-07 10:00:00' },
       importRuns: [],
     }, simplefinDescriptor, [listByAccessUrl({})])
-    expect(await screen.findByText('Last synced 2026-09-05 08:00:00')).toBeInTheDocument()
+    expect(await screen.findByText(lastSynced('2026-09-05 08:00:00'))).toBeInTheDocument()
     expect(screen.queryByRole('switch', { name: label })).toBeNull()
   })
 

@@ -1292,7 +1292,7 @@
         "unlink": "Odłącz",
         "unlink_modal": {
           "title": "Odłączyć {card}?",
-          "question": "Nowe transakcje z tego konta będą czekać na sprawdzenie, dopóki nie przypiszesz go ponownie."
+          "question": "Konto będzie ignorowane: nowe transakcje nie będą importowane, dopóki nie przypiszesz go ponownie. Już zaimportowane transakcje pozostaną."
         },
         "map_modal": {
           "header": "Przypisz {card}",
@@ -1300,7 +1300,9 @@
           "submit": "Przypisz",
           "currency_warning": "To konto bankowe jest w {from}. Kwoty zostaną przeliczone na {to}, walutę tego konta."
         },
-        "mapped_toast": "zaimportowano: {imported}, dopasowano: {matched}, pominięto: {skipped}"
+        "mapped_toast": "zaimportowano: {imported}, dopasowano: {matched}, pominięto: {skipped}",
+        "ignored_note": "Z ignorowanego konta nic nie jest importowane. Przypisz je do jednego ze swoich kont, aby zacząć.",
+        "mapped_next_toast": "Przypisano. Zsynchronizuj teraz, aby pobrać transakcje."
       },
       "sync": {
         "button": "Synchronizuj teraz",
@@ -1314,6 +1316,15 @@
         "done_pending_toast": "zaimportowano: {imported}, dopasowano: {matched}, oczekujące w banku: {pending}",
         "pending_only_toast": "Nie zaimportowano nic nowego, oczekujące w banku: {pending}",
         "partial_pending_toast": "Synchronizacja z problemami — zaimportowano: {imported}, dopasowano: {matched}, oczekujące w banku: {pending}"
+      },
+      "interval": {
+        "label": "Jak często synchronizować",
+        "note": "Przycisk synchronizacji w aplikacji synchronizuje to połączenie dopiero po upływie tego czasu. „Synchronizuj teraz” działa zawsze.",
+        "hour": "Co godzinę",
+        "hours": "Co {count} godzinę | Co {count} godziny | Co {count} godzin",
+        "day": "Raz dziennie",
+        "week": "Raz w tygodniu",
+        "month": "Raz w miesiącu"
       }
     },
     "runs": {

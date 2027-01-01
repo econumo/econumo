@@ -160,11 +160,19 @@ func (s *Service) externalAccountResults(ctx context.Context, src *model.ImportS
 	if err != nil {
 		return nil, err
 	}
+	ledger, err := s.repo.ListLinksBySource(ctx, src.ID)
+	if err != nil {
+		return nil, err
+	}
+	waiting := waitingAccounts(ledger)
 	out := make([]model.ExternalAccountResult, 0, len(accounts))
 	for _, a := range accounts {
 		item := model.ExternalAccountResult{
 			ExternalAccountId: a.ID, ExternalName: a.Name, ExternalCurrency: a.Currency, Balance: a.Balance, OrgName: a.OrgName,
-			State: model.ImportCardStateUnmapped,
+			State: model.ImportCardStateIgnored,
+		}
+		if waiting[strings.ToLower(NormalizeExternalAccountID(a.ID))] {
+			item.State = model.ImportCardStateUnmapped
 		}
 		if al := findAccountLink(links, a.ID); al != nil {
 			item.State = model.ImportCardStateMapped

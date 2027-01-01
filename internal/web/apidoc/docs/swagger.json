@@ -11034,6 +11034,81 @@
                 }
             }
         },
+        "/api/v1/import/update-source-sync-interval": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Sets how many hours the app's sync button leaves the caller's source alone after its last sync: 1 to 720, 24 by default. sync-source and call-bridge are never refused for it. Only the source's owner; a push source (Apple Wallet) is refused with import.provider_unsupported.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Import"
+                ],
+                "summary": "Set how often a bank source syncs",
+                "parameters": [
+                    {
+                        "description": "Update sync interval request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.UpdateImportSourceSyncIntervalRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.UpdateImportSourceSyncIntervalResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "402": {
+                        "description": "Payment Required",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/label/archive-label": {
             "post": {
                 "security": [
@@ -23440,6 +23515,10 @@
                 "status": {
                     "type": "string"
                 },
+                "syncIntervalHours": {
+                    "description": "SyncIntervalHours: the app's sync button skips the source until this long\nafter its last sync. Absent for a provider that is never synced.",
+                    "type": "integer"
+                },
                 "via": {
                     "description": "Via is the service's name when the source has the name of its bank.",
                     "type": "string"
@@ -27034,6 +27113,25 @@
             }
         },
         "model.UpdateImportSourcePendingResult": {
+            "type": "object",
+            "properties": {
+                "item": {
+                    "$ref": "#/definitions/model.ImportSourceResult"
+                }
+            }
+        },
+        "model.UpdateImportSourceSyncIntervalRequest": {
+            "type": "object",
+            "properties": {
+                "hours": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.UpdateImportSourceSyncIntervalResult": {
             "type": "object",
             "properties": {
                 "item": {

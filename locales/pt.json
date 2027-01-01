@@ -1292,7 +1292,7 @@
         "unlink": "Desassociar",
         "unlink_modal": {
           "title": "Desassociar {card}?",
-          "question": "Novas transações desta conta vão aguardar revisão até você associá-la novamente."
+          "question": "A conta passará a ser ignorada: as novas transações não serão importadas até você associá-la novamente. As transações já importadas permanecem."
         },
         "map_modal": {
           "header": "Associar {card}",
@@ -1300,7 +1300,9 @@
           "submit": "Associar",
           "currency_warning": "Esta conta bancária está em {from}. Os valores serão convertidos para {to}, a moeda desta conta."
         },
-        "mapped_toast": "{imported} importadas, {matched} com correspondência, {skipped} ignoradas"
+        "mapped_toast": "{imported} importadas, {matched} com correspondência, {skipped} ignoradas",
+        "ignored_note": "Nada é importado de uma conta ignorada. Associe-a a uma das suas contas para começar.",
+        "mapped_next_toast": "Conta associada. Sincronize agora para trazer as transações."
       },
       "sync": {
         "button": "Sincronizar agora",
@@ -1314,6 +1316,15 @@
         "done_pending_toast": "{imported} importadas, {matched} com correspondência, {pending} pendentes no banco",
         "pending_only_toast": "Nada de novo importado, {pending} pendentes no banco",
         "partial_pending_toast": "Sincronizado com problemas: {imported} importadas, {matched} com correspondência, {pending} pendentes no banco"
+      },
+      "interval": {
+        "label": "Frequência de sincronização",
+        "note": "O botão de sincronização do aplicativo só sincroniza esta conexão depois que esse tempo passa. “Sincronizar agora” funciona a qualquer momento.",
+        "hour": "A cada hora",
+        "hours": "A cada {count} horas",
+        "day": "Uma vez por dia",
+        "week": "Uma vez por semana",
+        "month": "Uma vez por mês"
       }
     },
     "runs": {

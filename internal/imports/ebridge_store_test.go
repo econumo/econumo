@@ -15,6 +15,7 @@ import (
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/vo"
+	"github.com/econumo/econumo/internal/test/fixture"
 )
 
 const (
@@ -256,9 +257,7 @@ func TestLastRunAtCountsOnlySyncs(t *testing.T) {
 		return must(h.svc.GetBridgeConnection(ctx, user, ebSource)).LastRunAt
 	}
 	mapped(h)
-	if _, err := h.svc.LinkAccount(ctx, user, model.LinkImportAccountRequest{SourceId: ebSource, ExternalAccountId: "ACT-2", AccountId: acct1}); err != nil {
-		t.Fatal(err)
-	}
+	h.f.ImportRun(fixture.ImportRun{UserID: userA, SourceID: ebSource, Provider: cityBank, Params: `{"externalAccountId":"ACT-2"}`, StartedAt: now})
 	if len(ebRuns(t, h)) != 1 || last() != "" {
 		t.Fatalf("runs = %d, last sync = %q", len(ebRuns(t, h)), last())
 	}

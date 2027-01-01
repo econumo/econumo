@@ -590,6 +590,19 @@ export function useUpdateSourcePending() {
   })
 }
 
+export function useUpdateSourceSyncInterval() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    meta: { handlesOwnErrors: true },
+    mutationFn: ({ id, hours }: { id: Id; hours: number }) => importsApi.updateSourceSyncInterval(id, hours),
+    onSuccess: (item, { hours }) => {
+      queryClient.setQueryData<ImportSourceDto[]>(queryKeys.importSources, (prev) => prev?.map((s) => (s.id === item.id ? item : s)))
+      void queryClient.invalidateQueries({ queryKey: queryKeys.importSources })
+      trackEvent(METRICS.IMPORT_SYNC_INTERVAL, { provider: analyticsProvider(item.provider), hours })
+    },
+  })
+}
+
 export function useSyncImportSource() {
   const queryClient = useQueryClient()
   return useMutation({

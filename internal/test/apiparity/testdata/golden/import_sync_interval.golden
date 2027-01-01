@@ -1,0 +1,18 @@
+== update-source-sync-interval POST /api/v1/import/update-source-sync-interval [owner] -> 200
+{"success":true,"message":"","data":{"item":{"id":"0c000000-0000-0000-0000-000000000002","provider":"simplefin","name":"Example Bank","status":"active","createdAt":"<datetime>","lastSyncedAt":"","lastRunStatus":"completed","lastRunAt":"<datetime>","lastRunError":"","lastRunErrorAccountId":"","lastRunErrorCode":"","credentialCiphertext":"v1:c2VlZA==:c2VlZA==","cards":[{"externalAccountId":"ACT-CHK","externalName":"Checking","externalCurrency":"USD","state":"mapped","accountId":"a0000000-0000-0000-0000-000000000001","queuedCount":0,"tapCount":2,"lastSeenAt":"<datetime>"}],"pendingEnabled":true,"syncIntervalHours":168}}}
+
+== get-source-list GET /api/v1/import/get-source-list [owner] -> 200
+{"success":true,"message":"","data":{"items":[{"id":"0c000000-0000-0000-0000-000000000001","provider":"apple-wallet","name":"iPhone","status":"active","createdAt":"<datetime>","lastSyncedAt":"","lastRunStatus":"","lastRunAt":"","lastRunError":"","lastRunErrorAccountId":"","lastRunErrorCode":"","credentialCiphertext":"","cards":[{"externalAccountId":"wallet","externalName":"wallet","externalCurrency":"","state":"unmapped","accountId":"","queuedCount":1,"tapCount":2,"lastSeenAt":"<datetime>"},{"externalAccountId":"eurocard","externalName":"eurocard","externalCurrency":"","state":"unmapped","accountId":"","queuedCount":1,"tapCount":1,"lastSeenAt":"<datetime>"}],"pendingEnabled":true},{"id":"0c000000-0000-0000-0000-000000000002","provider":"simplefin","name":"Example Bank","status":"active","createdAt":"<datetime>","lastSyncedAt":"","lastRunStatus":"completed","lastRunAt":"<datetime>","lastRunError":"","lastRunErrorAccountId":"","lastRunErrorCode":"","credentialCiphertext":"v1:c2VlZA==:c2VlZA==","cards":[{"externalAccountId":"ACT-CHK","externalName":"Checking","externalCurrency":"USD","state":"mapped","accountId":"a0000000-0000-0000-0000-000000000001","queuedCount":0,"tapCount":2,"lastSeenAt":"<datetime>"}],"pendingEnabled":true,"syncIntervalHours":168}]}}
+
+== err:update-source-sync-interval-range POST /api/v1/import/update-source-sync-interval [owner] -> 400
+{"success":false,"message":"Form validation error","code":400,"errors":{"hours":["This value is out of range."]}}
+
+== err:update-source-sync-interval-no-hours POST /api/v1/import/update-source-sync-interval [owner] -> 400
+{"success":false,"message":"Form validation error","code":400,"errors":{"hours":["This value is out of range."]}}
+
+== err:update-source-sync-interval-foreign POST /api/v1/import/update-source-sync-interval [guest] -> 400
+{"success":false,"message":"Import source not found","code":0,"errors":{}}
+
+== err:update-source-sync-interval-no-token POST /api/v1/import/update-source-sync-interval [] -> 401
+{"success":false,"message":"Access token not found","code":0,"errors":{}}
+

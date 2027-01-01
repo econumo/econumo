@@ -120,7 +120,7 @@ func TestListExternalAccounts_MergesMappingState(t *testing.T) {
 	if err != nil || len(res.Items) != 2 {
 		t.Fatalf("res = %+v err %v", res, err)
 	}
-	if res.Items[0].ExternalAccountId != "ACT-1" || res.Items[0].State != model.ImportCardStateUnmapped || res.Items[0].Balance != "10" {
+	if res.Items[0].ExternalAccountId != "ACT-1" || res.Items[0].State != model.ImportCardStateIgnored || res.Items[0].Balance != "10" {
 		t.Fatalf("item0 = %+v", res.Items[0])
 	}
 	if res.Items[1].State != model.ImportCardStateMapped || res.Items[1].AccountId != acct1 {

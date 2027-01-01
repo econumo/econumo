@@ -153,6 +153,7 @@ export function ImportCards({ source, cards = source.cards, variant = 'card', fo
         </section>
       ) : null}
 
+      {variant === 'account' && settled.some((c) => c.state === 'ignored') ? <p className="px-1 text-xs text-muted-foreground">{t('imports.simplefin.accounts.ignored_note')}</p> : null}
       {footnote ? <p className="px-1 text-xs text-muted-foreground">{footnote}</p> : null}
 
       <MapAccountDialog sourceId={source.id} provider={source.provider} card={mapCard} onClose={() => setMapTarget(null)} />

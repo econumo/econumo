@@ -1292,7 +1292,7 @@
         "unlink": "Dissocier",
         "unlink_modal": {
           "title": "Dissocier {card} ?",
-          "question": "Les nouvelles transactions de ce compte attendront une vérification jusqu’à ce que vous l’associiez à nouveau."
+          "question": "Le compte sera ignoré : ses nouvelles transactions ne seront pas importées tant que vous ne l’aurez pas associé à nouveau. Les transactions déjà importées sont conservées."
         },
         "map_modal": {
           "header": "Associer {card}",
@@ -1300,7 +1300,9 @@
           "submit": "Associer",
           "currency_warning": "Ce compte bancaire est en {from}. Ses montants seront convertis en {to}, la devise de ce compte."
         },
-        "mapped_toast": "{imported} importées, {matched} rapprochées, {skipped} ignorées"
+        "mapped_toast": "{imported} importées, {matched} rapprochées, {skipped} ignorées",
+        "ignored_note": "Rien n’est importé d’un compte ignoré. Associez-le à l’un de vos comptes pour commencer.",
+        "mapped_next_toast": "Compte associé. Synchronisez maintenant pour récupérer ses transactions."
       },
       "sync": {
         "button": "Synchroniser maintenant",
@@ -1314,6 +1316,15 @@
         "done_pending_toast": "{imported} importées, {matched} rapprochées, {pending} en attente à la banque",
         "pending_only_toast": "Rien de nouveau importé, {pending} en attente à la banque",
         "partial_pending_toast": "Synchronisé avec des problèmes : {imported} importées, {matched} rapprochées, {pending} en attente à la banque"
+      },
+      "interval": {
+        "label": "Fréquence de synchronisation",
+        "note": "Le bouton de synchronisation de l’application ne synchronise cette connexion qu’une fois ce délai écoulé. « Synchroniser maintenant » fonctionne à tout moment.",
+        "hour": "Toutes les heures",
+        "hours": "Toutes les {count} heures",
+        "day": "Une fois par jour",
+        "week": "Une fois par semaine",
+        "month": "Une fois par mois"
       }
     },
     "runs": {

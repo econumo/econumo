@@ -455,8 +455,9 @@ A `connection` that comes with `sign_in_again` is not used.
 **One sync at a time.** The server, which is one process, gives a source to one session and handles that session's requests one after another. The first request of another
 session gets `busy` while the first works, for at most 60 seconds after its last request. A sidebar sync then leaves the source alone; a user who pressed Sync waits.
 A session that only waits for its user to type gives way to another device's user, and its next answer gets `try_later`. The first request names the revision it read;
-if a newer one exists, the browser reads again. After a restart of the server only the revision protects, which can cost a new sign-in. The sidebar's ten minutes count from the
-server's last sync, whichever device made it (mapping an account is not a sync).
+if a newer one exists, the browser reads again. After a restart of the server only the revision protects, which can cost a new sign-in. The sidebar syncs a source only
+once the interval its user chose (1 hour to 1 month, a day by default) has passed since the server's last sync,
+whichever device made it (mapping an account is not a sync).
 
 **Tickets** are in a table of their own, `import_bridge_tickets`, without foreign keys. A ticket is current while its connection id is stored. A worker sends every other
 one to its bridge until the bridge confirms, waiting longer after each failure, up to a day.
@@ -521,7 +522,9 @@ service. Somebody who picks a bank or a service that has a connection with that 
 - **Connect**: the dialog walks the questions, then account mapping as today.
 - **A connection's page**: Sync, history, Disconnect, pending holds as today, plus "Sign
   out", which ends the connection on every device and keeps mappings and history. A device without the key asks for the passphrase.
-- **Sidebar sync**: only services with `background: true`. `needs_user` marks the row and the Inbox.
+- **Accounts** a bank reports are saved as ignored: nothing of them is stored until the user maps them, and
+  the next sync brings their transactions.
+- **Sidebar sync**: only services with `background: true` and a mapped account, once the chosen interval has passed. `needs_user` marks the row and the Inbox.
 - **Callback page** `/import/bridge-callback`: static, never from the service worker's cache, sent with
   `Referrer-Policy: no-referrer` and `no-store`. It hands the address to the open dialog over a
   same-origin `BroadcastChannel`; the bank's page is opened with `noopener`. It loads no analytics. If no open dialog takes the

@@ -1292,7 +1292,7 @@
         "unlink": "Zuordnung aufheben",
         "unlink_modal": {
           "title": "Zuordnung von {card} aufheben?",
-          "question": "Neue Transaktionen dieses Kontos warten auf Prüfung, bis Sie es erneut zuordnen."
+          "question": "Das Konto wird ignoriert: Neue Transaktionen werden erst importiert, wenn Sie es erneut zuordnen. Bereits importierte Transaktionen bleiben."
         },
         "map_modal": {
           "header": "{card} zuordnen",
@@ -1300,7 +1300,9 @@
           "submit": "Zuordnen",
           "currency_warning": "Dieses Bankkonto wird in {from} geführt. Die Beträge werden in {to} umgerechnet, die Währung dieses Kontos."
         },
-        "mapped_toast": "{imported} importiert, {matched} abgeglichen, {skipped} übersprungen"
+        "mapped_toast": "{imported} importiert, {matched} abgeglichen, {skipped} übersprungen",
+        "ignored_note": "Aus einem ignorierten Konto wird nichts importiert. Ordnen Sie es einem Ihrer Konten zu, um zu beginnen.",
+        "mapped_next_toast": "Zugeordnet. Synchronisieren Sie jetzt, um die Transaktionen zu laden."
       },
       "sync": {
         "button": "Jetzt synchronisieren",
@@ -1314,6 +1316,15 @@
         "done_pending_toast": "{imported} importiert, {matched} abgeglichen, {pending} bei der Bank ausstehend",
         "pending_only_toast": "Nichts Neues importiert, {pending} bei der Bank ausstehend",
         "partial_pending_toast": "Mit Problemen synchronisiert: {imported} importiert, {matched} abgeglichen, {pending} bei der Bank ausstehend"
+      },
+      "interval": {
+        "label": "Wie oft synchronisieren",
+        "note": "Die Synchronisierungstaste der App synchronisiert diese Verbindung erst, wenn diese Zeit vergangen ist. „Jetzt synchronisieren“ geht jederzeit.",
+        "hour": "Jede Stunde",
+        "hours": "Alle {count} Stunden",
+        "day": "Einmal am Tag",
+        "week": "Einmal pro Woche",
+        "month": "Einmal im Monat"
       }
     },
     "runs": {

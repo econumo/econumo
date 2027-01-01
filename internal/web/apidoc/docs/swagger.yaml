@@ -2997,6 +2997,11 @@ definitions:
         type: string
       status:
         type: string
+      syncIntervalHours:
+        description: |-
+          SyncIntervalHours: the app's sync button skips the source until this long
+          after its last sync. Absent for a provider that is never synced.
+        type: integer
       via:
         description: Via is the service's name when the source has the name of its
           bank.
@@ -5398,6 +5403,18 @@ definitions:
         type: string
     type: object
   model.UpdateImportSourcePendingResult:
+    properties:
+      item:
+        $ref: '#/definitions/model.ImportSourceResult'
+    type: object
+  model.UpdateImportSourceSyncIntervalRequest:
+    properties:
+      hours:
+        type: integer
+      id:
+        type: string
+    type: object
+  model.UpdateImportSourceSyncIntervalResult:
     properties:
       item:
         $ref: '#/definitions/model.ImportSourceResult'
@@ -12578,6 +12595,54 @@ paths:
       security:
       - Bearer: []
       summary: Show or hide a bridge's pending transactions
+      tags:
+      - Import
+  /api/v1/import/update-source-sync-interval:
+    post:
+      consumes:
+      - application/json
+      description: 'Sets how many hours the app''s sync button leaves the caller''s
+        source alone after its last sync: 1 to 720, 24 by default. sync-source and
+        call-bridge are never refused for it. Only the source''s owner; a push source
+        (Apple Wallet) is refused with import.provider_unsupported.'
+      parameters:
+      - description: Update sync interval request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.UpdateImportSourceSyncIntervalRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.UpdateImportSourceSyncIntervalResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "402":
+          description: Payment Required
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Set how often a bank source syncs
       tags:
       - Import
   /api/v1/label/archive-label:

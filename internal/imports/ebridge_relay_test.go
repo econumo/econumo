@@ -710,7 +710,7 @@ func TestCallBridge_TwoLoginsAtOneBankAreApart(t *testing.T) {
 	relay(t, h)
 	a.Connection = "v1.second"
 	f.answers(a)
-	if res := relay(t, h, on); res.Revision != 1 || res.Accounts[0].State != model.ImportCardStateUnmapped {
+	if res := relay(t, h, on); res.Revision != 1 || res.Accounts[0].State != model.ImportCardStateIgnored {
 		t.Fatalf("the second login = %+v", res)
 	}
 	items := must(h.svc.GetSourceList(ctx, user)).Items

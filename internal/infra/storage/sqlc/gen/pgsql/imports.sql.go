@@ -389,7 +389,7 @@ func (q *Queries) GetImportRunByID(ctx context.Context, id string) (GetImportRun
 }
 
 const getImportSourceByID = `-- name: GetImportSourceByID :one
-SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, pending_fetch_seq, pending_enabled, connection_number, login_id
+SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, pending_fetch_seq, pending_enabled, connection_number, login_id, sync_interval_hours
 FROM import_sources
 WHERE id = $1
 `
@@ -411,12 +411,13 @@ func (q *Queries) GetImportSourceByID(ctx context.Context, id string) (ImportSou
 		&i.PendingEnabled,
 		&i.ConnectionNumber,
 		&i.LoginID,
+		&i.SyncIntervalHours,
 	)
 	return i, err
 }
 
 const getImportSourceByUserProvider = `-- name: GetImportSourceByUserProvider :one
-SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, pending_fetch_seq, pending_enabled, connection_number, login_id
+SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, pending_fetch_seq, pending_enabled, connection_number, login_id, sync_interval_hours
 FROM import_sources
 WHERE user_id = $1 AND provider = $2
 ORDER BY created_at, id
@@ -445,6 +446,7 @@ func (q *Queries) GetImportSourceByUserProvider(ctx context.Context, arg GetImpo
 		&i.PendingEnabled,
 		&i.ConnectionNumber,
 		&i.LoginID,
+		&i.SyncIntervalHours,
 	)
 	return i, err
 }
@@ -1428,7 +1430,7 @@ func (q *Queries) ListImportSourceIDsByProvider(ctx context.Context, provider st
 }
 
 const listImportSourcesByUser = `-- name: ListImportSourcesByUser :many
-SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, pending_fetch_seq, pending_enabled, connection_number, login_id
+SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, pending_fetch_seq, pending_enabled, connection_number, login_id, sync_interval_hours
 FROM import_sources
 WHERE user_id = $1
 ORDER BY created_at, id
@@ -1457,6 +1459,7 @@ func (q *Queries) ListImportSourcesByUser(ctx context.Context, userID string) ([
 			&i.PendingEnabled,
 			&i.ConnectionNumber,
 			&i.LoginID,
+			&i.SyncIntervalHours,
 		); err != nil {
 			return nil, err
 		}
@@ -2084,6 +2087,21 @@ type SetImportSourcePendingEnabledParams struct {
 
 func (q *Queries) SetImportSourcePendingEnabled(ctx context.Context, arg SetImportSourcePendingEnabledParams) error {
 	_, err := q.db.ExecContext(ctx, setImportSourcePendingEnabled, arg.PendingEnabled, arg.UpdatedAt, arg.ID)
+	return err
+}
+
+const setImportSourceSyncInterval = `-- name: SetImportSourceSyncInterval :exec
+UPDATE import_sources SET sync_interval_hours = $1, updated_at = $2 WHERE id = $3
+`
+
+type SetImportSourceSyncIntervalParams struct {
+	SyncIntervalHours int64
+	UpdatedAt         time.Time
+	ID                string
+}
+
+func (q *Queries) SetImportSourceSyncInterval(ctx context.Context, arg SetImportSourceSyncIntervalParams) error {
+	_, err := q.db.ExecContext(ctx, setImportSourceSyncInterval, arg.SyncIntervalHours, arg.UpdatedAt, arg.ID)
 	return err
 }
 

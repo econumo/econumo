@@ -7,7 +7,7 @@ import { sourceDescriptor, isBankProvider, sourceDisplayName } from '@/features/
 import { runErrorMessage } from '@/features/imports/runErrors'
 import { useBankAccountName } from '@/features/imports/useBankAccountName'
 import { useBridges } from '@/features/imports/useBridges'
-import { formatDateTime, parseDateTime } from '@/lib/datetime'
+import { formatDateTime, parseUtcDateTime } from '@/lib/datetime'
 
 function runErrorText(t: TFunction, s: ImportSourceDto, providerName: string, bankName: ReturnType<typeof useBankAccountName>): string {
   if (!s.lastRunError) return s.lastRunStatus === 'failed' ? t('imports.runs.failed_no_reason') : ''
@@ -33,7 +33,7 @@ export function SyncProblemsSection({ sources }: { sources: ImportSourceDto[] })
             className="flex flex-col gap-1 rounded-lg bg-econumo-card px-4 py-3 text-sm hover:bg-econumo-hover"
           >
             <span className="font-medium">{t(s.lastRunStatus === 'partial' ? 'inbox.sync.partial' : 'inbox.sync.failed', { source: sourceDisplayName(t, s, descriptor) })}</span>
-            {s.lastRunAt ? <span className="text-xs text-muted-foreground">{t('inbox.sync.when', { date: formatDateTime(parseDateTime(s.lastRunAt)) })}</span> : null}
+            {s.lastRunAt ? <span className="text-xs text-muted-foreground">{t('inbox.sync.when', { date: formatDateTime(parseUtcDateTime(s.lastRunAt)) })}</span> : null}
             {s.lastRunError || s.lastRunStatus === 'failed' ? <span className="text-xs text-destructive">{runErrorText(t, s, descriptor?.name ?? s.name, bankName)}</span> : null}
           </Link>
         )

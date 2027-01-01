@@ -261,6 +261,9 @@ type ImportSourceResult struct {
 	// PendingEnabled is a bridge's "Show pending transactions" switch; true
 	// for every provider that has none.
 	PendingEnabled bool `json:"pendingEnabled"`
+	// SyncIntervalHours: the app's sync button skips the source until this long
+	// after its last sync. Absent for a provider that is never synced.
+	SyncIntervalHours int `json:"syncIntervalHours,omitempty"`
 	// Only for a service of a bridge that speaks the Econumo protocol.
 	// Connected: accounts came through the current connection, on any device.
 	// Background: the service syncs without the user.
@@ -331,6 +334,25 @@ func (r UpdateImportSourcePendingRequest) Validate() error {
 		return errs.NewValidation("Validation failed", blankField("enabled"))
 	}
 	return nil
+}
+
+type UpdateImportSourceSyncIntervalRequest struct {
+	Id    string `json:"id"`
+	Hours int    `json:"hours"`
+}
+
+func (r UpdateImportSourceSyncIntervalRequest) Validate() error {
+	if err := requireNonBlank("id", r.Id); err != nil {
+		return err
+	}
+	if r.Hours < 1 || r.Hours > ImportSyncIntervalMaxHours {
+		return errs.NewValidation("Validation failed", errs.FieldError{Key: "hours", Message: "This value is out of range.", Code: errs.CodeOutOfRange})
+	}
+	return nil
+}
+
+type UpdateImportSourceSyncIntervalResult struct {
+	Item ImportSourceResult `json:"item"`
 }
 
 type UpdateImportSourcePendingResult struct {

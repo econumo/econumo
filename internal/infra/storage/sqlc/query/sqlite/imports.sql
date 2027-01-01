@@ -6,7 +6,7 @@ INSERT INTO import_sources (id, user_id, provider, name, credential_ciphertext, 
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: GetImportSourceByID :one
-SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, pending_fetch_seq, pending_enabled, connection_number, login_id
+SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, pending_fetch_seq, pending_enabled, connection_number, login_id, sync_interval_hours
 FROM import_sources
 WHERE id = ?;
 
@@ -71,14 +71,14 @@ WHERE transaction_id = ?
 ORDER BY imported_at, id;
 
 -- name: GetImportSourceByUserProvider :one
-SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, pending_fetch_seq, pending_enabled, connection_number, login_id
+SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, pending_fetch_seq, pending_enabled, connection_number, login_id, sync_interval_hours
 FROM import_sources
 WHERE user_id = ? AND provider = ?
 ORDER BY created_at, id
 LIMIT 1;
 
 -- name: ListImportSourcesByUser :many
-SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, pending_fetch_seq, pending_enabled, connection_number, login_id
+SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, pending_fetch_seq, pending_enabled, connection_number, login_id, sync_interval_hours
 FROM import_sources
 WHERE user_id = ?
 ORDER BY created_at, id;
@@ -401,3 +401,6 @@ ORDER BY p.id;
 
 -- name: SetImportSourcePendingEnabled :exec
 UPDATE import_sources SET pending_enabled = ?, updated_at = ? WHERE id = ?;
+
+-- name: SetImportSourceSyncInterval :exec
+UPDATE import_sources SET sync_interval_hours = ?, updated_at = ? WHERE id = ?;

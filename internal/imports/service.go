@@ -345,6 +345,13 @@ func (s *Service) sourceResult(ctx context.Context, src *model.ImportSource) (*m
 			cards[i].LastSeenAt = l.ExternalPostedAt.Format(datetime.Layout)
 		}
 	}
+	if isPullSource(src) {
+		for i := range cards {
+			if cards[i].State == model.ImportCardStateUnmapped && cards[i].QueuedCount == 0 {
+				cards[i].State = model.ImportCardStateIgnored
+			}
+		}
+	}
 	runs, err := s.repo.ListRunsByUser(ctx, src.UserID, &src.ID, 1)
 	if err != nil {
 		return nil, err
@@ -368,6 +375,9 @@ func (s *Service) sourceResult(ctx context.Context, src *model.ImportSource) (*m
 		LastRunStatus: lastStatus, LastRunAt: lastAt, LastRunError: lastErr, LastRunErrorAccountId: lastErrAccountId, LastRunErrorCode: lastErrCode,
 		CredentialCiphertext: derefString(src.CredentialCiphertext), Cards: cards,
 		PendingEnabled: src.PendingEnabled || !isBridgeSource(src),
+	}
+	if isPullSource(src) {
+		item.SyncIntervalHours = src.SyncIntervalHours
 	}
 	if t, ok := s.findEBridge(ctx, src.Provider); ok {
 		item.ConnectionId, item.Background = src.EBridgeConnectionID(), t.Service.Background

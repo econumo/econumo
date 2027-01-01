@@ -7,7 +7,7 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 ;
 
 -- name: GetImportSourceByID :one
-SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, pending_fetch_seq, pending_enabled, connection_number, login_id
+SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, pending_fetch_seq, pending_enabled, connection_number, login_id, sync_interval_hours
 FROM import_sources
 WHERE id = $1
 ;
@@ -82,7 +82,7 @@ ORDER BY imported_at, id
 ;
 
 -- name: GetImportSourceByUserProvider :one
-SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, pending_fetch_seq, pending_enabled, connection_number, login_id
+SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, pending_fetch_seq, pending_enabled, connection_number, login_id, sync_interval_hours
 FROM import_sources
 WHERE user_id = $1 AND provider = $2
 ORDER BY created_at, id
@@ -90,7 +90,7 @@ LIMIT 1
 ;
 
 -- name: ListImportSourcesByUser :many
-SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, pending_fetch_seq, pending_enabled, connection_number, login_id
+SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, pending_fetch_seq, pending_enabled, connection_number, login_id, sync_interval_hours
 FROM import_sources
 WHERE user_id = $1
 ORDER BY created_at, id
@@ -437,3 +437,6 @@ ORDER BY p.id;
 
 -- name: SetImportSourcePendingEnabled :exec
 UPDATE import_sources SET pending_enabled = $1, updated_at = $2 WHERE id = $3;
+
+-- name: SetImportSourceSyncInterval :exec
+UPDATE import_sources SET sync_interval_hours = $1, updated_at = $2 WHERE id = $3;

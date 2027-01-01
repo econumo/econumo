@@ -266,6 +266,7 @@ export const METRICS = {
   BRIDGE_SIGN_OUT: 'appBridgeSignedOut',
   BRIDGE_PASSPHRASE: 'appBridgePassphrase',
   IMPORT_PENDING_TOGGLE: 'appImportPendingToggle',
+  IMPORT_SYNC_INTERVAL: 'appImportSyncInterval',
   IMPORT_RULE_CREATE: 'appImportRuleCreate',
   IMPORT_RULE_APPLY: 'appImportRuleApply',
   IMPORT_RULE_AI_MATCH_USED: 'appImportRuleAiMatchUsed',

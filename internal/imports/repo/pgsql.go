@@ -196,6 +196,10 @@ func (pgsqlQuerier) TouchImportSource(ctx context.Context, db backend.DBTX, p to
 	return pgsqlgen.New(db).TouchImportSource(ctx, pgsqlgen.TouchImportSourceParams(p))
 }
 
+func (pgsqlQuerier) SetImportSourceSyncInterval(ctx context.Context, db backend.DBTX, p setSyncIntervalParams) error {
+	return pgsqlgen.New(db).SetImportSourceSyncInterval(ctx, pgsqlgen.SetImportSourceSyncIntervalParams(p))
+}
+
 func (pgsqlQuerier) SetImportSourcePendingEnabled(ctx context.Context, db backend.DBTX, p setSourcePendingParams) error {
 	return pgsqlgen.New(db).SetImportSourcePendingEnabled(ctx, pgsqlgen.SetImportSourcePendingEnabledParams(p))
 }

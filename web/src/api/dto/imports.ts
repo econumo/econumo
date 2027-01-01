@@ -53,6 +53,8 @@ export interface ImportSourceDto {
   cards: ImportCardDto[]
   /** a bridge's "Show pending transactions" switch; true for every other provider, absent from an older server */
   pendingEnabled?: boolean
+  /** the sidebar button leaves the source alone this long after a sync; absent for Apple Wallet and from an older server */
+  syncIntervalHours?: number
   /** ebridge sources only: what call-bridge must name; it changes when every device is signed out */
   connectionId?: string
   /** ebridge sources only: accounts came through the current connection, on any device */

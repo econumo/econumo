@@ -26,7 +26,7 @@ vi.mock('@/api/imports', () => ({
   syncImportSource: vi.fn(),
 }))
 
-const source = (id: string, provider = 'simplefin', name = 'Bank') => ({ id, provider, name, credentialCiphertext: `ct-${id}`, lastSyncedAt: '', cards: [] })
+const source = (id: string, provider = 'simplefin', name = 'Bank') => ({ id, provider, name, credentialCiphertext: `ct-${id}`, lastSyncedAt: '', cards: [{ externalAccountId: 'ACT-1', state: 'mapped', accountId: 'a1' }] })
 const bank = source('s1')
 const wallet = { id: 's2', provider: 'apple-wallet', name: 'iPhone', credentialCiphertext: '', lastSyncedAt: '', cards: [] }
 const run = { trigger: 'manual', status: 'completed', importedCount: 2, matchedCount: 1, amountsUpdatedCount: 0 }
@@ -445,4 +445,29 @@ it('a connection that ended meanwhile is no failed sync, and the list is read ag
   const qc = client()
   expect(await syncPullSourcesIfDue(qc)).toBeNull()
   expect(qc.getQueryState(queryKeys.importSources)?.isInvalidated).toBe(true)
+})
+
+const ago = (ms: number) => new Date(Date.now() - ms).toISOString().slice(0, 19).replace('T', ' ')
+const HOUR = 60 * MIN
+
+it.each([
+  ['the default day has not passed', 23 * HOUR, undefined, false],
+  ['the default day has passed', 24 * HOUR + MIN, undefined, true],
+  ['an hour, 50 minutes ago', 50 * MIN, 1, false],
+  ['an hour, 61 minutes ago', 61 * MIN, 1, true],
+  ['a month, 29 days ago', 29 * 24 * HOUR, 720, false],
+  ['a month, 30 days ago', 30 * 24 * HOUR + MIN, 720, true],
+  ['the server clock is a minute ahead', -MIN, 1, false],
+])('the sync button keeps to the interval of each source: %s', async (_name, since, syncIntervalHours, synced) => {
+  sources([{ ...bank, lastSyncedAt: ago(since), syncIntervalHours }, { ...cityBank(), lastSyncedAt: ago(since), syncIntervalHours }])
+  await syncPullSourcesIfDue(client())
+  expect(requested()).toEqual(synced ? ['s1'] : [])
+  expect(runSession).toHaveBeenCalledTimes(synced ? 1 : 0)
+})
+
+it('a source with no mapped account has nothing to sync', async () => {
+  sources([{ ...bank, cards: [] }, cityBank({ cards: [{ externalAccountId: 'ACT-1', state: 'ignored', accountId: '' }] })])
+  expect(await syncPullSourcesIfDue(client())).toBeNull()
+  expect(requested()).toEqual([])
+  expect(runSession).not.toHaveBeenCalled()
 })

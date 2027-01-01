@@ -105,7 +105,7 @@ func (s *Service) StartBridgeConnection(ctx context.Context, userID vo.Id, req m
 		}
 		src = &model.ImportSource{
 			ID: vo.NewId(), UserID: userID, Provider: req.Provider, Name: t.Service.Name,
-			Status: model.ImportSourceStatusActive, CreatedAt: now, UpdatedAt: now, PendingEnabled: true,
+			Status: model.ImportSourceStatusActive, CreatedAt: now, UpdatedAt: now, PendingEnabled: true, SyncIntervalHours: model.ImportSyncIntervalDefaultHours,
 		}
 		return s.repo.InsertSource(ctx, src)
 	})
@@ -392,6 +392,9 @@ func (s *Service) CallBridge(ctx context.Context, userID vo.Id, req model.CallBr
 		}
 	}
 	if req.BalancesOnly {
+		if err := s.rememberAccounts(fin, src, answer.Accounts.Accounts); err != nil {
+			return nil, s.endedOr(err)
+		}
 		out.Accounts, err = s.externalAccountResults(fin, src, answer.Accounts.Accounts)
 		return out, err
 	}
