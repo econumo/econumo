@@ -417,6 +417,12 @@ LEFT JOIN oauth_app_installs i ON i.user_id = u.id AND i.client_id = ?
 WHERE i.user_id IS NULL AND u.is_active = true AND u.deletion_marked_at IS NULL
 ORDER BY u.created_at, u.id;
 
+-- name: ListUserIDsWithOAuthApps :many
+SELECT id FROM users
+WHERE id IN (SELECT user_id FROM oauth_app_installs)
+   OR id IN (SELECT owner_user_id FROM oauth_clients WHERE owner_user_id IS NOT NULL AND app_origin IS NOT NULL)
+ORDER BY id;
+
 -- name: ListApprovedOAuthAppInstallUsers :many
 SELECT user_id FROM oauth_app_installs WHERE client_id = ? AND state = 'approved' ORDER BY user_id;
 

@@ -3,6 +3,7 @@ package authserver
 import (
 	"context"
 	"slices"
+	"strings"
 
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/reqctx"
@@ -11,12 +12,13 @@ import (
 
 // installedApps lists the user's installed apps by id, origin and standing
 // only, the inert ones included: they keep their places while a switch is off.
+// An install row whose permissions no longer decode counts like any other.
 func (s *Service) installedApps(ctx context.Context, userID vo.Id) ([]model.OAuthClient, error) {
 	apps, err := s.repo.ListVisibleAppRefs(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.repo.ListUserInstalls(ctx, userID)
+	rows, err := s.repo.ListUserInstallOrigins(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -102,19 +104,42 @@ func (s *Service) SetAppOrder(ctx context.Context, userID, tokenID vo.Id, req mo
 	if s.appsDisabled || s.placer == nil {
 		return model.AppEmptyResult{}, nil
 	}
-	apps, err := s.installedApps(ctx, userID)
-	if err != nil {
-		return model.AppEmptyResult{}, err
-	}
-	ids := []vo.Id{}
-	for _, raw := range req.IDs {
-		id, err := vo.ParseId(raw)
+	return model.AppEmptyResult{}, s.tx.WithTx(ctx, func(ctx context.Context) error {
+		if _, err := s.lockLiveSession(ctx, userID, tokenID); err != nil {
+			return err
+		}
+		apps, err := s.installedApps(ctx, userID)
 		if err != nil {
-			continue
+			return err
 		}
-		if slices.ContainsFunc(apps, func(a model.OAuthClient) bool { return a.ID.Equal(id) && !s.inert(&a) }) {
-			ids = append(ids, id)
+		ids := []vo.Id{}
+		for _, raw := range req.IDs {
+			id, err := vo.ParseId(raw)
+			if err != nil {
+				continue
+			}
+			if slices.ContainsFunc(apps, func(a model.OAuthClient) bool { return a.ID.Equal(id) && !s.inert(&a) }) {
+				ids = append(ids, id)
+			}
+		}
+		if ids, err = s.shareLockApps(ctx, ids); err != nil {
+			return err
+		}
+		return s.placer.ReorderApps(ctx, userID, ids)
+	})
+}
+
+// shareLockApps locks the apps against deletion and returns, in the given
+// order, those still there. The user lock alone does not keep them: an
+// operator's delete locks only the users with an approval or a grant.
+func (s *Service) shareLockApps(ctx context.Context, ids []vo.Id) ([]vo.Id, error) {
+	gone := map[vo.Id]bool{}
+	for _, id := range slices.SortedFunc(slices.Values(ids), func(a, b vo.Id) int { return strings.Compare(a.String(), b.String()) }) {
+		if err := s.repo.ShareLockClient(ctx, id); isNotFound(err) {
+			gone[id] = true
+		} else if err != nil {
+			return nil, err
 		}
 	}
-	return model.AppEmptyResult{}, s.placer.ReorderApps(ctx, userID, ids)
+	return slices.DeleteFunc(slices.Clone(ids), func(id vo.Id) bool { return gone[id] }), nil
 }

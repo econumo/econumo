@@ -33,9 +33,12 @@ type moveCall struct {
 }
 
 // fakePlacer records the calls; placements is what AppPlacements answers, in
-// the user's order.
+// the user's order. With remember, PlaceApp adds to them; failAt fails that one
+// call, counted from 1.
 type fakePlacer struct {
 	err        error
+	failAt     int
+	remember   bool
 	placed     []placeCall
 	moved      []moveCall
 	reordered  [][]vo.Id
@@ -44,6 +47,12 @@ type fakePlacer struct {
 
 func (f *fakePlacer) PlaceApp(_ context.Context, userID, appID vo.Id, installed []vo.Id) error {
 	f.placed = append(f.placed, placeCall{user: userID, app: appID, installed: installed})
+	if len(f.placed) == f.failAt {
+		return errPlacing
+	}
+	if f.err == nil && f.remember {
+		f.stand(userID, appID, &fakeAppsFolder, "a1")
+	}
 	return f.err
 }
 
@@ -71,6 +80,8 @@ func (f *fakePlacer) stand(user, app vo.Id, folder *vo.Id, key sortkey.Key) {
 	}
 	f.placements[user] = append(f.placements[user], model.AppPlacement{AppID: app, FolderID: folder, SortKey: key})
 }
+
+var fakeAppsFolder = vo.NewId()
 
 type countingLimiter struct {
 	err   error
@@ -278,6 +289,17 @@ func TestListUserApps_LocalizedOrderedAndUninstalledListed(t *testing.T) {
 	}
 	if o := views[1]; o.IsInstalled || o.IsApproved {
 		t.Fatalf("uninstalled global %+v", o)
+	}
+}
+
+func TestListUserApps_UnplacedAppsByCreation(t *testing.T) {
+	a := newAppsFixture(t)
+	later, earlier := a.globalNotes(t), a.globalNotesAt(t, "https://other.example.test")
+	a.createdOn(t, later, 2)
+	a.createdOn(t, earlier, 1)
+	views, err := a.s.ListUserApps(ctx, a.user, session)
+	if err != nil || len(views) != 2 || views[0].ID != earlier.String() || views[1].ID != later.String() {
+		t.Fatalf("listed %+v %v, want %s before %s", views, err, earlier, later)
 	}
 }
 
@@ -703,6 +725,10 @@ func TestAppWrites_RecheckSessionUnderTheLock(t *testing.T) {
 			_, err := a.s.MoveApp(ctx, a.user, session, model.MoveAppRequest{ID: calendar.String(), FolderID: vo.NewId().String()})
 			return err
 		},
+		"order": func() error {
+			_, err := a.s.SetAppOrder(ctx, a.user, session, model.SetAppOrderRequest{IDs: []string{calendar.String()}})
+			return err
+		},
 	} {
 		a.creds.liveSessions[session] = true
 		err := call()
@@ -716,8 +742,8 @@ func TestAppWrites_RecheckSessionUnderTheLock(t *testing.T) {
 	if in, err := a.s.repo.GetInstall(ctx, a.user, notes); err != nil || in.State != model.AppInstallUninstalled {
 		t.Fatalf("uninstalled mark dropped: %+v %v", in, err)
 	}
-	if len(a.place.moved) != 0 {
-		t.Fatalf("moved %+v", a.place.moved)
+	if len(a.place.moved)+len(a.place.reordered) != 0 {
+		t.Fatalf("moved %+v, reordered %v", a.place.moved, a.place.reordered)
 	}
 	if clientCount(t, a.db) != clients || !isApproved(t, a.s, a.user, calendar) {
 		t.Fatal("a client was stored or deleted, or the approval dropped")

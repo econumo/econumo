@@ -124,6 +124,7 @@ type querier interface {
 	ClearOAuthAppPreinstall(ctx context.Context, db backend.DBTX, clientID string) (int64, error)
 	ListApprovedOAuthAppInstallUsers(ctx context.Context, db backend.DBTX, clientID string) ([]string, error)
 	ListUsersWithoutOAuthAppInstall(ctx context.Context, db backend.DBTX, clientID string) ([]string, error)
+	ListUserIDsWithOAuthApps(ctx context.Context, db backend.DBTX) ([]string, error)
 	ListPreinstalledOAuthAppClientIDs(ctx context.Context, db backend.DBTX) ([]string, error)
 	SetOAuthAppLauncherText(ctx context.Context, db backend.DBTX, p launcherTextParams) (int64, error)
 	SetOAuthAppNotifySwitches(ctx context.Context, db backend.DBTX, p notifySwitchesParams) (int64, error)
@@ -1079,6 +1080,14 @@ func (r *Repo) ListPreinstalledClientIDs(ctx context.Context) ([]vo.Id, error) {
 
 func (r *Repo) ListUsersWithoutInstall(ctx context.Context, clientID vo.Id) ([]vo.Id, error) {
 	rows, err := r.q.ListUsersWithoutOAuthAppInstall(ctx, r.db(ctx), clientID.String())
+	if err != nil {
+		return nil, err
+	}
+	return parseIDs(rows)
+}
+
+func (r *Repo) ListUsersWithApps(ctx context.Context) ([]vo.Id, error) {
+	rows, err := r.q.ListUserIDsWithOAuthApps(ctx, r.db(ctx))
 	if err != nil {
 		return nil, err
 	}

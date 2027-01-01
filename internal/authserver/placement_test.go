@@ -143,6 +143,21 @@ func TestInstallForUsers_PlacesForEachNewUser(t *testing.T) {
 	}
 }
 
+// An app behind a switch that is off now is still an installed neighbour.
+func TestInstallApp_InertAppCountsAsInstalled(t *testing.T) {
+	a := newAppsFixture(t)
+	notes := a.globalNotes(t)
+	calendar := a.installCalendar(t, a.user)
+	a.s.SetUserInstall(false)
+	a.place.placed = nil
+	if _, err := a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{ID: notes.String()}); err != nil {
+		t.Fatal(err)
+	}
+	if c := a.place.placed; len(c) != 1 || !sameIDs(c[0].installed, notes, calendar) {
+		t.Fatalf("placed %+v, want %s among itself and %s", c, notes, calendar)
+	}
+}
+
 // The step runs before the table of placements exists.
 func TestMaterializePreinstalls_PlacesNothing(t *testing.T) {
 	a := newAppsFixture(t)

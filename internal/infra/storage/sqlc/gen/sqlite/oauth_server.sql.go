@@ -1487,6 +1487,36 @@ func (q *Queries) ListUnrevokedOAuthGrants(ctx context.Context, userID string) (
 	return items, nil
 }
 
+const listUserIDsWithOAuthApps = `-- name: ListUserIDsWithOAuthApps :many
+SELECT id FROM users
+WHERE id IN (SELECT user_id FROM oauth_app_installs)
+   OR id IN (SELECT owner_user_id FROM oauth_clients WHERE owner_user_id IS NOT NULL AND app_origin IS NOT NULL)
+ORDER BY id
+`
+
+func (q *Queries) ListUserIDsWithOAuthApps(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listUserIDsWithOAuthApps)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUserOAuthAppInstalls = `-- name: ListUserOAuthAppInstalls :many
 SELECT user_id, client_id, state, approved_origin, approval_id, approved_at, launcher_text, created_at, updated_at, notify_send, notify_dot, notify_send_since,
        approved_by_operator, requested_permissions, granted_permissions, notify_status, connected_origin

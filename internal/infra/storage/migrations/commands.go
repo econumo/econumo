@@ -65,4 +65,15 @@ func init() {
 	// changes either, and those columns must not be dropped while it exists.
 	// 20261227000001.sql then keeps the other official apps for every user.
 	RegisterCommand("20261227000000", "migration:materialize-app-preinstalls")
+	// 20270102000000.sql adds the places of apps among the accounts; this step
+	// gives every installed app one, in the launcher order its user saw before:
+	// the apps_order option, then the clients' creation. It also places what
+	// 20261227000000, which runs before the table exists, installed. A command
+	// because the keys come from the Go sortkey package and a folder's name from
+	// the catalogue in the user's language. It reads users, users_options,
+	// oauth_clients, oauth_app_installs and accounts through the current
+	// repository queries and writes app_placements, folders and accounts_options,
+	// so it must stay numbered above every migration that changes any of them:
+	// move it to a new version then, with a no-op at this one.
+	RegisterCommand("20270102000001", "migration:place-apps")
 }

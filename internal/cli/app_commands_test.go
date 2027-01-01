@@ -25,6 +25,8 @@ import (
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/server"
 	"github.com/econumo/econumo/internal/shared/vo"
+	"github.com/econumo/econumo/internal/test/dbtest"
+	"github.com/econumo/econumo/internal/test/fixture"
 	appuser "github.com/econumo/econumo/internal/user"
 )
 
@@ -1094,4 +1096,75 @@ func TestMigrationMaterializeAppPreinstalls(t *testing.T) {
 	if err := db.QueryRow(`SELECT preinstalled_at FROM oauth_apps WHERE client_id = ?`, id).Scan(&at); err != nil || at.Valid {
 		t.Fatalf("the snapshot must be cleared: %v %v", at, err)
 	}
+}
+
+func TestMigrationPlaceApps(t *testing.T) {
+	db := appDB(t, cliEnvDB(t))
+	t.Setenv("ECONUMO_APPS", "false")
+	user, other := createCLIUser(t, db, "user@example.test"), createCLIUser(t, db, "other@example.test")
+	folders := func(user string) []string {
+		t.Helper()
+		return queryStrings(t, db, `SELECT name FROM folders WHERE user_id = ? ORDER BY sort_key`, user)
+	}
+	before := folders(other)
+
+	f := fixture.New(t, &dbtest.DB{Raw: db, Engine: sqlite.Name})
+	app := func(name string, day int) string {
+		id := f.At(time.Date(2026, 12, day, 0, 0, 0, 0, time.UTC)).OAuthClient(fixture.OAuthClient{
+			Name: name, RedirectURIs: []string{}, IsGlobal: true, AppOrigin: "https://" + name + ".example.test"})
+		f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: user, ClientID: id, State: model.AppInstallConsentRequired})
+		return id
+	}
+	a, b, c := app("a", 1), app("b", 2), app("c", 3)
+	order := c + "," + a
+	f.Option(user, model.OptionAppsOrder, &order)
+	apps := func() []string {
+		t.Helper()
+		return queryStrings(t, db, `SELECT p.app_id FROM app_placements p JOIN folders f ON f.id = p.folder_id
+			WHERE f.user_id = ? AND f.name = 'Apps' ORDER BY p.sort_key`, user)
+	}
+
+	place := func(want string) {
+		t.Helper()
+		if code, stdout, stderr := runApp(t, "migration:place-apps"); code != 0 || stdout != want {
+			t.Fatalf("migration:place-apps = %d %q %q, want %q", code, stdout, stderr, want)
+		}
+	}
+	place("placed 3 app(s) for users\n")
+	if got, want := apps(), []string{c, a, b}; !slices.Equal(got, want) {
+		t.Fatalf("apps %v, want %v", got, want)
+	}
+	if got := folders(other); !slices.Equal(got, before) {
+		t.Fatalf("a user without apps has folders %v, had %v", got, before)
+	}
+
+	// The user moved b to the front since.
+	if _, err := db.Exec(`UPDATE app_placements SET sort_key = '0' WHERE app_id = ?`, b); err != nil {
+		t.Fatal(err)
+	}
+	place("placed 0 app(s) for users\n")
+	if got, want := apps(), []string{b, c, a}; !slices.Equal(got, want) {
+		t.Fatalf("apps after a second run %v, want %v", got, want)
+	}
+}
+
+func queryStrings(t *testing.T, db *sql.DB, q string, args ...any) []string {
+	t.Helper()
+	rows, err := db.Query(q, args...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []string
+	for rows.Next() {
+		var s string
+		if err := rows.Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, s)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return out
 }

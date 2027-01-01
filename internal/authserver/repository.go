@@ -86,6 +86,9 @@ type Repository interface {
 	// ListUsersWithoutInstall lists the active users, not marked for
 	// deletion, who have no install row for the client.
 	ListUsersWithoutInstall(ctx context.Context, clientID vo.Id) ([]vo.Id, error)
+	// ListUsersWithApps lists every user, inactive ones too, who has an install
+	// row, an uninstalled mark included, or owns an app.
+	ListUsersWithApps(ctx context.Context) ([]vo.Id, error)
 	// ListPreinstalledClientIDs lists the clients holding a legacy
 	// app:preinstall snapshot, reading nothing else of them.
 	ListPreinstalledClientIDs(ctx context.Context) ([]vo.Id, error)
