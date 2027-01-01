@@ -468,9 +468,10 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
     let accountList = accountsQuery.data ?? []
     if (current.account?.kind === 'column') {
       // a per-row name is matched against the accounts as they are now: one made or renamed
-      // elsewhere since the list was read must not be made again
+      // elsewhere since the list was read must not be made again. Not through the query: a write
+      // cancels its request (beginAccountsWrite), and the wait then ends with the cached list
       try {
-        accountList = await queryClient.fetchQuery({ queryKey: queryKeys.accounts, queryFn: getAccountList, staleTime: 0 })
+        accountList = await getAccountList()
       } catch {
         setImportError(t('transactions.import_wizard.preview.accounts_unavailable'))
         setImporting(false)

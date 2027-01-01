@@ -866,6 +866,24 @@ describe('an accounts request that read the server before a write', () => {
     expect(accounts.requests).toBe(2)
   })
 
+  it('does not undo a rename while the transaction sync waits for it', async () => {
+    const { queryClient, result } = await booted()
+    const before = withRevisions({})
+    const renamed = { ...before.find((a) => a.id === 'a1')!, name: 'Renamed' }
+    const accounts = gateAccounts(before, before.map((a) => (a.id === 'a1' ? renamed : a)))
+    await queryClient.invalidateQueries({ queryKey: queryKeys.accounts, refetchType: 'none' })
+    void queryClient.invalidateQueries({ queryKey: queryKeys.transactions })
+    await waitFor(() => expect(accounts.requests).toBe(1))
+    act(() => result.current.accountEffects({ item: renamed, transaction: null }))
+    accounts.release()
+    await waitFor(() => expect(result.current.list.isFetching).toBe(false))
+    await settle()
+    expect(cachedA1(queryClient).name).toBe('Renamed')
+    expect(queryClient.getQueryState(queryKeys.transactions)?.status).toBe('success')
+    expect(result.current.list.data!.map((t) => t.id)).toEqual(['t1', 't2'])
+    expect(calls).toEqual(COLD)
+  })
+
   it('does not bring a deleted account back', async () => {
     const { queryClient } = await booted()
     const page = showAccounts(queryClient)
