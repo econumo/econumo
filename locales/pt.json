@@ -337,7 +337,7 @@
     "accounts": {
       "menu_item": "Contas",
       "header": "Contas",
-      "info": "As contas são organizadas em pastas. Oculte uma pasta para guardar as contas que você usa pouco.",
+      "info": "As contas são organizadas em pastas. Oculte uma pasta para guardar as contas que você usa pouco. Mantenha pressionada uma linha do menu para movê-la.",
       "folder_toggle": "Recolher pasta",
       "list_empty_create": "Adicionar",
       "list_empty_new_account": "nova conta",
@@ -3652,12 +3652,11 @@
     "settings": {
       "menuItem": "Aplicativos",
       "title": "Aplicativos",
-      "description": "Os aplicativos abrem dentro do Econumo com o acesso que você permitir. Arraste-os para mudar a ordem no menu.",
+      "description": "Os aplicativos abrem dentro do Econumo com o acesso que você permitir. Mantenha pressionada uma linha do menu para movê-la.",
       "empty": "Nenhum aplicativo instalado.",
       "available": "Aplicativos disponíveis",
       "install": "Instalar",
       "official": "Oficial",
-      "drag": "Arraste para reordenar",
       "address": {
         "installCustom": "Instalar um aplicativo personalizado",
         "label": "Endereço do aplicativo",

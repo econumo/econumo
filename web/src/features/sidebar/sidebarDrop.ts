@@ -12,7 +12,7 @@ export interface RowMove {
   localAfterId: Id | null
 }
 
-function slotAfter(rows: SidebarRow[], afterId: Id | null): number {
+export function slotAfter(rows: SidebarRow[], afterId: Id | null): number {
   if (afterId === null) {
     return 0
   }

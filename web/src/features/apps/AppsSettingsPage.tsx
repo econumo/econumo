@@ -9,12 +9,13 @@ import { RouterPage } from '@/app/router-pages'
 import { CoinLoader } from '@/components/CoinLoader'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { InfoBox } from '@/components/InfoBox'
-import { DragGrip, listRowClass } from '@/components/ListRow'
+import { listRowClass } from '@/components/ListRow'
 import { RowActionsMenu, RowActionsSheet, type RowAction } from '@/components/RowActions'
 import { rowSheetTrigger } from '@/components/rowSheetTrigger'
-import { orderByPreview, SortableList, type SortableHandleProps } from '@/components/SortableList'
 import { Button } from '@/components/ui/button'
+import { useFolders } from '@/features/accounts/queries'
 import { SettingsShell } from '@/features/settings/SettingsShell'
+import { orderedApps } from '@/features/sidebar/sidebarTree'
 import { useAccessState } from '@/features/user/queries'
 import { useIsCompact } from '@/hooks/useIsCompact'
 import { useOnline } from '@/hooks/useOnline'
@@ -24,7 +25,7 @@ import { AppLogo } from './AppLogo'
 import { AppSettingsDialog } from './AppSettingsDialog'
 import { APP_SETTINGS_PUSHED, useCloseAppSettings } from './settingsHistory'
 import { InstallByAddressDialog } from './InstallByAddress'
-import { appPermissions, useAppInstall, useAppList, useAppOrder, useAppUninstall, useAppUpdate } from './queries'
+import { appPermissions, useAppInstall, useAppList, useAppUninstall, useAppUpdate } from './queries'
 import { uninstallQuestion } from './appFields'
 
 // Serves /settings/apps and /settings/apps/:appId, the list with that app's
@@ -86,12 +87,11 @@ function AppsSettings({ byAddress }: { byAddress: boolean }) {
   const online = useOnline()
   const readonly = useAccessState().state === 'readonly'
   const query = useAppList()
+  const { data: folders } = useFolders()
   const restoring = useIsRestoring()
-  const order = useAppOrder()
   const install = useAppInstall()
   const update = useAppUpdate()
   const uninstall = useAppUninstall()
-  const [preview, setPreview] = useState<string[] | null>(null)
   const [openMenuId, setOpenMenuId] = useState<string | null>(null)
   // compact rows open a bottom-sheet action menu instead of the tiny kebab
   const [sheetApp, setSheetApp] = useState<AppDto | null>(null)
@@ -114,19 +114,11 @@ function AppsSettings({ byAddress }: { byAddress: boolean }) {
     return query.fetchStatus === 'fetching' ? <ListLoader /> : null
   }
 
-  const installed = orderByPreview(data.filter((app) => app.isInstalled), preview)
+  const listed = data.filter((app) => app.isInstalled)
+  // the server lists them in the same order: good enough until the folders are here
+  const installed = folders ? orderedApps(listed, folders) : listed
   // one that may not open on this server cannot be installed here either
   const available = data.filter((app) => app.isGlobal && !app.isInstalled && app.notForServer !== true)
-
-  const onReorder = (ids: string[]) => {
-    if (!online) {
-      return
-    }
-    setPreview(ids)
-    // Settles after the list refetch on success; on failure the rows return to
-    // the server's order.
-    order.mutate(ids, { onSettled: () => setPreview(null) })
-  }
 
   const openSettings = (app: AppDto) => void navigate(RouterPage.SETTINGS_APP(app.id), { state: APP_SETTINGS_PUSHED })
 
@@ -144,13 +136,12 @@ function AppsSettings({ byAddress }: { byAddress: boolean }) {
     return actions
   }
 
-  const renderRow = (app: AppDto, handle?: SortableHandleProps) => (
+  const renderRow = (app: AppDto) => (
     <div
       className={listRowClass(isCompact, true)}
       onClick={() => (isCompact ? setSheetApp(app) : setOpenMenuId(app.id))}
       {...(isCompact ? rowSheetTrigger(`actions ${app.name}`, () => setSheetApp(app)) : {})}
     >
-      <DragGrip label={t('apps.settings.drag')} handle={handle} />
       <AppLogo app={app} className="size-6 rounded" iconClassName="text-xl text-muted-foreground" />
       <AppText app={app} />
       {!isCompact && (
@@ -164,9 +155,6 @@ function AppsSettings({ byAddress }: { byAddress: boolean }) {
     </div>
   )
 
-  // A reorder is built only from a list this view fetched itself, never from a
-  // restored snapshot.
-  const dragDisabled = !online || order.isPending || !query.isFetchedAfterMount
   return (
     <div className="flex flex-col gap-3">
       <InfoBox>{t('apps.settings.description')}</InfoBox>
@@ -175,20 +163,19 @@ function AppsSettings({ byAddress }: { byAddress: boolean }) {
       {installed.length === 0 ? (
         <p className="px-1 py-2 text-sm text-muted-foreground">{t('apps.settings.empty')}</p>
       ) : (
-        <SortableList
-          items={installed}
-          disabled={dragDisabled}
-          onReorder={onReorder}
-          renderItem={(app, handle) => renderRow(app, dragDisabled ? undefined : handle)}
-        />
+        <ul>
+          {installed.map((app) => (
+            <li key={app.id} data-testid="installed-row">
+              {renderRow(app)}
+            </li>
+          ))}
+        </ul>
       )}
       {available.length > 0 && (
         <section className="flex flex-col">
           <h2 className="px-1 pt-2 pb-1 text-xs uppercase text-muted-foreground">{t('apps.settings.available')}</h2>
           {available.map((app) => (
             <div key={app.id} className={listRowClass(isCompact, false)}>
-              {/* keeps the logos in line with the rows above, which start with a grip */}
-              <span className="size-4 shrink-0" aria-hidden="true" />
               <AppLogo app={app} className="size-6 rounded" iconClassName="text-xl text-muted-foreground" />
               <AppText app={app} />
               <Button

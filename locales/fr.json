@@ -337,7 +337,7 @@
     "accounts": {
       "menu_item": "Comptes",
       "header": "Comptes",
-      "info": "Les comptes sont organisés en dossiers. Masquez un dossier pour écarter les comptes que vous utilisez rarement.",
+      "info": "Les comptes sont organisés en dossiers. Masquez un dossier pour écarter les comptes que vous utilisez rarement. Appuyez de manière prolongée sur une ligne du menu pour la déplacer.",
       "folder_toggle": "Réduire le dossier",
       "list_empty_create": "Ajouter",
       "list_empty_new_account": "un nouveau compte",
@@ -3652,12 +3652,11 @@
     "settings": {
       "menuItem": "Applications",
       "title": "Applications",
-      "description": "Les applications s'ouvrent dans Econumo avec l'accès que vous autorisez. Faites-les glisser pour changer leur ordre dans le menu.",
+      "description": "Les applications s'ouvrent dans Econumo avec l'accès que vous autorisez. Appuyez de manière prolongée sur une ligne du menu pour la déplacer.",
       "empty": "Aucune application n'est installée.",
       "available": "Applications disponibles",
       "install": "Installer",
       "official": "Officielle",
-      "drag": "Faites glisser pour réorganiser",
       "address": {
         "installCustom": "Installer une application personnalisée",
         "label": "Adresse de l'application",

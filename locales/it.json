@@ -337,7 +337,7 @@
     "accounts": {
       "menu_item": "Conti",
       "header": "Conti",
-      "info": "I conti sono organizzati in cartelle. Nascondi una cartella per tenere da parte i conti che usi raramente.",
+      "info": "I conti sono organizzati in cartelle. Nascondi una cartella per tenere da parte i conti che usi raramente. Tieni premuta una riga del menu per spostarla.",
       "folder_toggle": "Comprimi la cartella",
       "list_empty_create": "Aggiungi",
       "list_empty_new_account": "un nuovo conto",
@@ -3652,12 +3652,11 @@
     "settings": {
       "menuItem": "App",
       "title": "App",
-      "description": "Le app si aprono in Econumo con l'accesso che consenti. Trascinale per cambiarne l'ordine nel menu.",
+      "description": "Le app si aprono in Econumo con l'accesso che consenti. Tieni premuta una riga del menu per spostarla.",
       "empty": "Nessuna app installata.",
       "available": "App disponibili",
       "install": "Installa",
       "official": "Ufficiale",
-      "drag": "Trascina per riordinare",
       "address": {
         "installCustom": "Installa un'app personalizzata",
         "label": "Indirizzo dell'app",

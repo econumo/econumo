@@ -23,7 +23,6 @@ import {
   useAppInstall,
   useAppList,
   useAppNotificationList,
-  useAppOrder,
   useMoveApp,
   useAppUninstall,
   useAppUpdate,
@@ -265,24 +264,16 @@ test('uninstall invalidates apps and connected apps, clears the launcher overrid
   expect(vi.mocked(trackEvent).mock.calls[0]).toEqual([METRICS.APP_UNINSTALL, { global: false }])
 })
 
-test('update fires appAppUpdate; reorder fires appAppReorder with no properties', async () => {
+test('update fires appAppUpdate', async () => {
   server.use(
     http.post('*/api/v1/apps/update-app', () => ok({ ...app, isGlobal: false, permissions: ['read'] })),
-    http.post('*/api/v1/apps/set-app-order', () => ok({})),
   )
-  const { queryClient, wrapper } = makeWrapper()
-  const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+  const { wrapper } = makeWrapper()
   const update = renderHook(() => useAppUpdate(), { wrapper }).result
   update.current.mutate(app.id)
   await waitFor(() => expect(update.current.isSuccess).toBe(true))
   expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_UPDATE, { app: 'custom', permissions: 'read', global: false })
 
-  invalidate.mockClear()
-  const order = renderHook(() => useAppOrder(), { wrapper }).result
-  order.current.mutate([app.id])
-  await waitFor(() => expect(order.current.isSuccess).toBe(true))
-  expect(trackEvent).toHaveBeenLastCalledWith(METRICS.APP_REORDER, {})
-  expect(invalidate).toHaveBeenCalledWith({ queryKey: ['apps'] })
 })
 
 test('a move puts the answered app into the list, fires appAppReorder and refetches apps and accounts', async () => {
@@ -385,18 +376,17 @@ test('uninstall drops a user app and marks an official one not installed even wh
   await waitFor(() => expect(list.current.data).toEqual([{ ...app, isInstalled: false, isApproved: false, granted: [] }]))
 })
 
-type AppWrite = 'install' | 'update' | 'uninstall' | 'approve' | 'order'
+type AppWrite = 'install' | 'update' | 'uninstall' | 'approve'
 
 function useAppWrite(name: AppWrite, perCall: { onSuccess: () => void; onError: () => void; onSettled: () => void }) {
   const writes = {
-    install: useAppInstall(), update: useAppUpdate(), uninstall: useAppUninstall(), approve: useAppApprove(), order: useAppOrder(),
+    install: useAppInstall(), update: useAppUpdate(), uninstall: useAppUninstall(), approve: useAppApprove(),
   }
   const run = {
     install: () => writes.install.mutate({ id: app.id }, perCall),
     update: () => writes.update.mutate(app.id, perCall),
     uninstall: () => writes.uninstall.mutate(app, perCall),
     approve: () => writes.approve.mutate({ id: app.id, origin: app.origin, permissions: ['read'], grant: [] }, perCall),
-    order: () => writes.order.mutate([app.id], perCall),
   }
   return { run: run[name], isIdle: writes[name].isIdle, isPending: writes[name].isPending }
 }
@@ -406,7 +396,6 @@ const WRITES: [AppWrite, string, unknown][] = [
   ['update', '*/api/v1/apps/update-app', { ...app, permissions: ['read'] }],
   ['uninstall', '*/api/v1/apps/uninstall-app', { appId: 'a1', approval: 'appr-1' }],
   ['approve', '*/api/v1/apps/approve-app', { ...app, permissions: ['read'] }],
-  ['order', '*/api/v1/apps/set-app-order', {}],
 ]
 
 function startHeldWrite(name: AppWrite, url: string, respond: () => Response) {

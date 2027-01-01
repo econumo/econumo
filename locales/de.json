@@ -337,7 +337,7 @@
     "accounts": {
       "menu_item": "Konten",
       "header": "Konten",
-      "info": "Konten werden in Ordnern organisiert. Blenden Sie einen Ordner aus, damit selten genutzte Konten nicht im Weg sind.",
+      "info": "Konten werden in Ordnern organisiert. Blenden Sie einen Ordner aus, damit selten genutzte Konten nicht im Weg sind. Halten Sie eine Zeile im Menü gedrückt, um sie zu verschieben.",
       "folder_toggle": "Ordner einklappen",
       "list_empty_create": "Fügen Sie ein",
       "list_empty_new_account": "neues Konto hinzu",
@@ -3652,12 +3652,11 @@
     "settings": {
       "menuItem": "Apps",
       "title": "Apps",
-      "description": "Apps öffnen sich in Econumo mit dem Zugriff, den Sie erlauben. Ziehen Sie sie, um ihre Reihenfolge im Menü zu ändern.",
+      "description": "Apps öffnen sich in Econumo mit dem Zugriff, den Sie erlauben. Halten Sie eine Zeile im Menü gedrückt, um sie zu verschieben.",
       "empty": "Es sind keine Apps installiert.",
       "available": "Verfügbare Apps",
       "install": "Installieren",
       "official": "Offiziell",
-      "drag": "Zum Neuordnen ziehen",
       "address": {
         "installCustom": "Eigene App installieren",
         "label": "App-Adresse",

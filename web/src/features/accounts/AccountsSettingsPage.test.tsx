@@ -102,7 +102,7 @@ it('move down posts the relative move', async () => {
   )
 })
 
-it('deleting a folder posts replace with the last other folder as fallback', async () => {
+it('deleting a folder posts replace with the first other visible folder', async () => {
   let body: unknown
   server.use(
     http.post('*/api/v1/account/replace-folder', async ({ request }) => {
@@ -117,10 +117,10 @@ it('deleting a folder posts replace with the last other folder as fallback', asy
   await user.click(await screen.findByRole('menuitem', { name: 'Delete' }))
   expect(await screen.findByText('Are you sure you want to delete the folder “Savings”?')).toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Delete' }))
-  await waitFor(() => expect(body).toEqual({ id: 'f2', replaceId: 'f-hidden' }))
+  await waitFor(() => expect(body).toEqual({ id: 'f2', replaceId: 'f1' }))
 })
 
-it('first folder has no move-up and no delete', async () => {
+it('first folder has no move-up, and no delete while it holds an account', async () => {
   const user = userEvent.setup()
   renderPage()
   await screen.findByTestId('folder-General')
@@ -296,7 +296,7 @@ it('hiding a folder marks it immediately, before the server responds', async () 
 it('shows the folders info box', async () => {
   renderPage()
   await screen.findByTestId('folder-General')
-  expect(screen.getByText(/Accounts are organized into folders/)).toBeInTheDocument()
+  expect(screen.getByText(/Accounts are organized into folders.*Press and hold a row in the menu to move it\./)).toBeInTheDocument()
 })
 
 it('collapses and expands a folder, persisting the choice', async () => {

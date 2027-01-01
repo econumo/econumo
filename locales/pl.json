@@ -337,7 +337,7 @@
     "accounts": {
       "menu_item": "Konta",
       "header": "Konta",
-      "info": "Konta są pogrupowane w foldery. Ukryj folder, aby schować rzadko używane konta.",
+      "info": "Konta są pogrupowane w foldery. Ukryj folder, aby schować rzadko używane konta. Przytrzymaj wiersz w menu, aby go przenieść.",
       "folder_toggle": "Zwiń folder",
       "list_empty_create": "Dodaj",
       "list_empty_new_account": "nowe konto",
@@ -3652,12 +3652,11 @@
     "settings": {
       "menuItem": "Aplikacje",
       "title": "Aplikacje",
-      "description": "Aplikacje otwierają się w Econumo z dostępem, na który zezwolisz. Przeciągnij je, aby zmienić ich kolejność w menu.",
+      "description": "Aplikacje otwierają się w Econumo z dostępem, na który zezwolisz. Przytrzymaj wiersz w menu, aby go przenieść.",
       "empty": "Brak zainstalowanych aplikacji.",
       "available": "Dostępne aplikacje",
       "install": "Zainstaluj",
       "official": "Oficjalna",
-      "drag": "Przeciągnij, aby zmienić kolejność",
       "address": {
         "installCustom": "Zainstaluj własną aplikację",
         "label": "Adres aplikacji",

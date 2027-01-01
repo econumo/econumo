@@ -580,20 +580,6 @@ export function useMoveApp(): AppMutationResult<AppDto, { id: Id; afterId: Id | 
   })
 }
 
-export function useAppOrder(): AppMutationResult<void, Id[]> {
-  const queryClient = useQueryClient()
-  return useAppMutation({
-    meta: { skipInvalidate: true },
-    authority: 'none',
-    mutationFn: (ids: Id[]) => appsApi.setAppOrder(ids),
-    onSuccess: () => {
-      trackEvent(METRICS.APP_REORDER, {})
-      return requestAppsRefetch(queryClient)
-    },
-    onError: toastWriteError,
-  })
-}
-
 // The switches under Allow notifications: the permission is granted while
 // any is on. Each change is one set-app-permissions call: on carries the
 // switches, all off withdraws.

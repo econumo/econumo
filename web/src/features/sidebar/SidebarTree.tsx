@@ -15,7 +15,7 @@ import { PendingMark } from '@/features/accounts/PendingMark'
 import { useAccounts, useFolders } from '@/features/accounts/queries'
 import { AppLauncher } from '@/features/apps/AppLauncher'
 import { AppsLiveContext } from '@/features/apps/appsLive'
-import { isUsableNow, useAppList } from '@/features/apps/queries'
+import { useAppList } from '@/features/apps/queries'
 import { useLauncherApps } from '@/features/apps/useOfflineRecord'
 import { useCurrencies } from '@/features/currencies/queries'
 import { useExchange } from '@/features/currencies/useExchange'
@@ -23,9 +23,9 @@ import { usePendingBankTransactions } from '@/features/imports/queries'
 import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
 import { useUserData, userCurrencyId } from '@/features/user/queries'
 import { useIsCompact } from '@/hooks/useIsCompact'
-import { useOnline } from '@/hooks/useOnline'
 import { SidebarDragProvider } from './SidebarDrag'
 import { buildSidebarTree, defaultAccountFolderId, LOOSE_APPS_ID, type SidebarGroup, type SidebarRow } from './sidebarTree'
+import { useCanLift } from './useCanLift'
 import { useMoveRow } from './useMoveRow'
 import { useShownTree } from './useShownTree'
 import { useSidebarFolder, useSidebarRow } from './useSidebarDrag'
@@ -162,7 +162,6 @@ export function SidebarTree({ collapsed = false }: { collapsed?: boolean }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const isCompact = useIsCompact()
-  const online = useOnline()
   const { id: selectedAccountId } = useParams()
   const openAppId = useMatch(RouterPage.APP(':appId'))?.params.appId
   const { data: accounts } = useAccounts()
@@ -176,6 +175,7 @@ export function SidebarTree({ collapsed = false }: { collapsed?: boolean }) {
   const { data: pendingRows } = usePendingBankTransactions()
   const withPending = accountIdsWithPending(pendingRows)
   const { move, pending } = useMoveRow()
+  const { canLift, appsLive } = useCanLift(pending)
 
   const userCurrency = currencies?.find((c) => c.id === userCurrencyId(user)) ?? null
   const live = buildSidebarTree({
@@ -188,12 +188,6 @@ export function SidebarTree({ collapsed = false }: { collapsed?: boolean }) {
   if (!accounts || !folders) {
     return null
   }
-
-  const appsLive = isUsableNow(appList, online)
-  // An app known only from a saved record is in no list the server sent.
-  const isListed = (id: string) => appList.data?.some((app) => app.id === id && app.isInstalled) ?? false
-  const canLift = (row: SidebarRow) =>
-    online && !pending && (row.kind === 'app' ? appsLive && isListed(row.id) : user?.accessLevel !== 'readonly')
 
   // also for a user whose accounts are all in hidden folders
   const showsAccount = tree.some((group) => group.rows.some((row) => row.kind === 'account'))

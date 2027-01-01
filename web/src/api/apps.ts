@@ -63,10 +63,6 @@ export async function moveApp(id: Id, afterId: Id | null, folderId: Id): Promise
   return response.data.data
 }
 
-export async function setAppOrder(ids: Id[]): Promise<void> {
-  await api.post(apiUrl('/api/v1/apps/set-app-order'), { ids })
-}
-
 export async function issueAppCode(req: IssueAppCodeDto): Promise<IssueAppCodeResultDto> {
   const response = await api.post<Envelope<IssueAppCodeResultDto>>(apiUrl('/api/v1/apps/issue-app-code'), req)
   return response.data.data
