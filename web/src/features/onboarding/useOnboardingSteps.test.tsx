@@ -51,11 +51,12 @@ function setDevice(ua: string, standalone = false) {
   }))
 }
 
-function setup(user: unknown, extra: Record<string, unknown> = {}, cachedApps?: AppDto[]) {
+function setup(user: unknown, extra: Record<string, unknown> = {}, cachedApps?: AppDto[], stale: [readonly unknown[], unknown][] = []) {
   server.use(...coreHandlers({ user, ...extra }))
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   // as restored from the persisted cache: data with no answer from this visit
   if (cachedApps !== undefined) queryClient.setQueryData(queryKeys.apps, cachedApps)
+  for (const [key, data] of stale) queryClient.setQueryData(key, data, { updatedAt: 1 })
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   return { queryClient, ...renderHook(() => useOnboardingSteps(), { wrapper }) }
 }
@@ -391,6 +392,21 @@ describe('the banks of the Connect step', () => {
     expect(await keys({ bankSearch: { items: [{ ...service, needsNewerVersion: true }], links: [] } })).not.toContain('connect')
     secure(false)
     expect(await keys({ bankSearch: { items: [service], links: [] } })).not.toContain('connect')
+  })
+
+  it.each([
+    ['added', [], [service], true],
+    ['removed', [service], [], false],
+  ])('follow this visit\'s list, not a stale restored one: a bridge %s since', async (_, was, now, listed) => {
+    const { result, queryClient } = setup(userWith('categories,accounts,plan'), {}, undefined, [[queryKeys.bridgeServices, { items: was, links: [] }]])
+    // the last answer to arrive
+    server.use(http.get('*/api/v1/import/search-bank-list', async () => {
+      await delay(300)
+      return HttpResponse.json({ success: true, message: '', data: { items: now, links: [] } })
+    }))
+    await waitFor(() => expect(result.current.ready).toBe(true))
+    await waitFor(() => expect(queryClient.getQueryData(queryKeys.bridgeServices)).toEqual({ items: now, links: [] }))
+    expect(result.current.steps.some((s) => s.key === 'connect')).toBe(listed)
   })
 })
 

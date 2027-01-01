@@ -87,7 +87,7 @@ export function useOnboardingSteps(): OnboardingSteps {
   // first answer is waited for, and a failed one only leaves the step out. A later request, which
   // may wait long for its answer or its turn, must not blank the page again.
   const ready = user !== undefined && (!sources.isPending || sources.failureCount > 0) && (notificationsSettled || notifications !== 'pending')
-    && (appsSettled !== null || (appsAnswered && (connectNow || !banks.pending)))
+    && (appsSettled !== null || (appsAnswered && (connectOptions(false).length > 0 || !banks.pending)))
   // Settled for the visit once the page is ready: installing the last offered app must not take the
   // step away under the user's tap, and a list that loads late must not push it in ahead of the
   // step the user is on.

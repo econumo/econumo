@@ -5,7 +5,10 @@ import { useBridgeServices } from './useBankSearch'
 interface FirstRead { isPending: boolean; fetchStatus: string; failureCount: number; errorUpdateCount: number }
 
 /** The first try of a list is still running: what it holds is not known yet. */
-export const firstTry = (q: FirstRead) => q.isPending && q.fetchStatus === 'fetching' && q.failureCount === 0 && q.errorUpdateCount === 0
+export const firstTry = (q: FirstRead) => q.isPending && stillAsking(q)
+
+// also true over a stale list restored from the last visit: the bridges may have changed since
+const stillAsking = (q: FirstRead) => q.fetchStatus === 'fetching' && q.failureCount === 0 && q.errorUpdateCount === 0
 
 /** What a new user could connect through the bridges of this server; `pending` until that is known. */
 export function useOfferedBanks(): { names: string[]; pending: boolean } {
@@ -15,6 +18,6 @@ export function useOfferedBanks(): { names: string[]; pending: boolean } {
   const usable = (services.data?.items ?? []).filter((i) => !i.needsNewerVersion)
   return {
     names: [...new Set([...usable, ...bridges].map((i) => i.name))],
-    pending: restoring || firstTry(query) || firstTry(services),
+    pending: restoring || stillAsking(query) || stillAsking(services),
   }
 }
