@@ -914,7 +914,7 @@ type Querier interface {
 	// SQLite has no row lock modes: the same no-op UPDATE as LockUserRow.
 	LockUserRowForWipe(ctx context.Context, id string) error
 	MakeOAuthClientGlobal(ctx context.Context, id string) (int64, error)
-	MarkAppsFolder(ctx context.Context, arg MarkAppsFolderParams) error
+	MarkAppsFolder(ctx context.Context, arg MarkAppsFolderParams) (int64, error)
 	MarkImportSourceSynced(ctx context.Context, arg MarkImportSourceSyncedParams) error
 	MarkOAuthAppChecked(ctx context.Context, arg MarkOAuthAppCheckedParams) error
 	MarkOAuthClientUsed(ctx context.Context, arg MarkOAuthClientUsedParams) error

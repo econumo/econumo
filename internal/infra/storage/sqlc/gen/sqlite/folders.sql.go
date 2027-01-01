@@ -222,7 +222,7 @@ func (q *Queries) ListFoldersByUser(ctx context.Context, userID string) ([]Folde
 	return items, nil
 }
 
-const markAppsFolder = `-- name: MarkAppsFolder :exec
+const markAppsFolder = `-- name: MarkAppsFolder :execrows
 UPDATE folders SET is_apps = 1 WHERE user_id = ? AND id = ?
 `
 
@@ -231,9 +231,12 @@ type MarkAppsFolderParams struct {
 	ID     string
 }
 
-func (q *Queries) MarkAppsFolder(ctx context.Context, arg MarkAppsFolderParams) error {
-	_, err := q.db.ExecContext(ctx, markAppsFolder, arg.UserID, arg.ID)
-	return err
+func (q *Queries) MarkAppsFolder(ctx context.Context, arg MarkAppsFolderParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, markAppsFolder, arg.UserID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const moveAppPlacements = `-- name: MoveAppPlacements :exec

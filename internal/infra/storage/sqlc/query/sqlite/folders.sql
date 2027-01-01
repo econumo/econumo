@@ -56,7 +56,7 @@ DELETE FROM accounts_folders WHERE account_id = ?;
 -- name: ClearOtherAppsFolders :exec
 UPDATE folders SET is_apps = 0 WHERE user_id = ? AND id <> ? AND is_apps = 1;
 
--- name: MarkAppsFolder :exec
+-- name: MarkAppsFolder :execrows
 UPDATE folders SET is_apps = 1 WHERE user_id = ? AND id = ?;
 
 -- name: ListAppPlacementsByUser :many

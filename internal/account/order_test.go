@@ -64,9 +64,15 @@ func (e *orderEnv) account(id string, key sortkey.Key) {
 	}
 }
 
-func (e *orderEnv) app(id, folder string, key sortkey.Key) {
+// client seeds an app without a place.
+func (e *orderEnv) client(id string) {
 	e.t.Helper()
 	e.OAuthClient(fixture.OAuthClient{ID: id, Name: "Checklists", IsGlobal: true, AppOrigin: "https://" + id + ".test"})
+}
+
+func (e *orderEnv) app(id, folder string, key sortkey.Key) {
+	e.t.Helper()
+	e.client(id)
 	p := model.AppPlacement{AppID: vo.MustParseId(id), SortKey: key}
 	if folder != "" {
 		fid := vo.MustParseId(folder)

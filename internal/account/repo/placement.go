@@ -8,6 +8,7 @@ import (
 	pgsqlgen "github.com/econumo/econumo/internal/infra/storage/sqlc/gen/pgsql"
 	sqlitegen "github.com/econumo/econumo/internal/infra/storage/sqlc/gen/sqlite"
 	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/sortkey"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
@@ -27,7 +28,7 @@ type placementQuerier interface {
 	UpdatePlacementKey(ctx context.Context, db backend.DBTX, p placementKeyP) error
 	MovePlacements(ctx context.Context, db backend.DBTX, p movePlacementsP) error
 	ClearOtherAppsFolders(ctx context.Context, db backend.DBTX, p clearOtherAppsP) error
-	MarkAppsFolder(ctx context.Context, db backend.DBTX, p markAppsP) error
+	MarkAppsFolder(ctx context.Context, db backend.DBTX, p markAppsP) (int64, error)
 }
 
 func (r *FolderRepo) PlacementsByUser(ctx context.Context, userID vo.Id) ([]model.AppPlacement, error) {
@@ -78,7 +79,14 @@ func (r *FolderRepo) SetAppsFolder(ctx context.Context, userID, folderID vo.Id) 
 	if err := r.q.ClearOtherAppsFolders(ctx, db, clearOtherAppsP{UserID: userID.String(), ID: folderID.String()}); err != nil {
 		return err
 	}
-	return r.q.MarkAppsFolder(ctx, db, markAppsP{UserID: userID.String(), ID: folderID.String()})
+	marked, err := r.q.MarkAppsFolder(ctx, db, markAppsP{UserID: userID.String(), ID: folderID.String()})
+	if err != nil {
+		return err
+	}
+	if marked == 0 {
+		return errs.NewNotFound("Folder not found")
+	}
+	return nil
 }
 
 func hydratePlacement(row placementRow) (model.AppPlacement, error) {
@@ -112,7 +120,7 @@ func (sqliteFolderQuerier) MovePlacements(ctx context.Context, db backend.DBTX, 
 func (sqliteFolderQuerier) ClearOtherAppsFolders(ctx context.Context, db backend.DBTX, p clearOtherAppsP) error {
 	return sqlitegen.New(db).ClearOtherAppsFolders(ctx, p)
 }
-func (sqliteFolderQuerier) MarkAppsFolder(ctx context.Context, db backend.DBTX, p markAppsP) error {
+func (sqliteFolderQuerier) MarkAppsFolder(ctx context.Context, db backend.DBTX, p markAppsP) (int64, error) {
 	return sqlitegen.New(db).MarkAppsFolder(ctx, p)
 }
 
@@ -139,6 +147,6 @@ func (pgsqlFolderQuerier) MovePlacements(ctx context.Context, db backend.DBTX, p
 func (pgsqlFolderQuerier) ClearOtherAppsFolders(ctx context.Context, db backend.DBTX, p clearOtherAppsP) error {
 	return pgsqlgen.New(db).ClearOtherAppsFolders(ctx, pgsqlgen.ClearOtherAppsFoldersParams(p))
 }
-func (pgsqlFolderQuerier) MarkAppsFolder(ctx context.Context, db backend.DBTX, p markAppsP) error {
+func (pgsqlFolderQuerier) MarkAppsFolder(ctx context.Context, db backend.DBTX, p markAppsP) (int64, error) {
 	return pgsqlgen.New(db).MarkAppsFolder(ctx, pgsqlgen.MarkAppsFolderParams(p))
 }

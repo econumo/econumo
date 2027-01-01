@@ -797,7 +797,7 @@ type Querier interface {
 	// success, as LockUserRow does.
 	LockUserRowForWipe(ctx context.Context, id string) (string, error)
 	MakeOAuthClientGlobal(ctx context.Context, id string) (int64, error)
-	MarkAppsFolder(ctx context.Context, arg MarkAppsFolderParams) error
+	MarkAppsFolder(ctx context.Context, arg MarkAppsFolderParams) (int64, error)
 	MarkImportSourceSynced(ctx context.Context, arg MarkImportSourceSyncedParams) error
 	MarkOAuthAppChecked(ctx context.Context, arg MarkOAuthAppCheckedParams) error
 	MarkOAuthClientUsed(ctx context.Context, arg MarkOAuthClientUsedParams) error

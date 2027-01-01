@@ -180,7 +180,8 @@ type PlacementStore interface {
 
 	// SetAppsFolder moves the mark to folderID. Two statements, in this order
 	// because the unique index refuses a second marked folder: call it inside a
-	// transaction.
+	// transaction. An *errs.NotFoundError when the user has no such folder; the old
+	// mark is gone by then, so the transaction must roll back.
 	SetAppsFolder(ctx context.Context, userID, folderID vo.Id) error
 }
 

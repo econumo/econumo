@@ -8,6 +8,7 @@ import (
 
 	accountrepo "github.com/econumo/econumo/internal/account/repo"
 	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/sortkey"
 	"github.com/econumo/econumo/internal/shared/vo"
 	"github.com/econumo/econumo/internal/test/dbtest"
@@ -232,7 +233,12 @@ func TestFolderRepo_SetAppsFolder(t *testing.T) {
 	wantAppsFolders(t, repo, userA, folder2)
 	wantAppsFolders(t, repo, userB, folderB)
 
-	setAppsFolder(t, repo, userA, otherB)
+	for name, id := range map[string]string{"another user's folder": otherB, "a missing folder": vo.NewId().String()} {
+		err := repo.SetAppsFolder(context.Background(), vo.MustParseId(userA), vo.MustParseId(id))
+		if _, ok := errs.AsNotFound(err); !ok {
+			t.Errorf("%s: err = %v, want NotFound", name, err)
+		}
+	}
 	wantAppsFolders(t, repo, userB, folderB)
 }
 
