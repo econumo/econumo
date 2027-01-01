@@ -573,12 +573,15 @@ them. Checked on 2026-12-22: `rbc` gives 11 banks in 0.3 seconds.
 
 **ZenMoney bridge**: ZenPlugins connectors in goja (pure-Go JavaScript).
 
-- The bundles are built from the pinned commit with ZenPlugins' own build and committed with their hashes. CI builds them
+- The bundles are built from the pinned commit with ZenPlugins' own build and committed with their hashes. Only the
+  obfuscation is off, and big-number powers and argon2 come from the host: in goja they took up to minutes. CI builds them
   again and compares, so a reader can prove where they come from. They stay under ZenPlugins' GPL-3.
 - Each session runs its connector in a separate process that has no network and no environment: the bridge makes every
   request for it, only to the hosts listed for that connector. A connector that hangs or eats memory is ended alone.
-- First connectors: `ukrsibbank`, `postal-savings-rs`, `trading212`, and `yandex-money` when the admin has registered an
-  app. Tests run the real bundles against made-up banks; no real account has been tried yet.
+- 67 of the 104 connectors are offered; the bridge's README lists them and why the others are not. Four (`ukrsibbank`,
+  `postal-savings-rs`, `trading212` and `yandex-money`, which needs the operator's app) are tested with made-up banks that
+  answer like the real ones. For the others a test proves that the form works and the connector reaches its bank. No
+  real account has been tried yet.
 - `readLine`, `alert` and an OAuth `openWebView` become questions; the script stays paused in
   its session meanwhile. `getData`/`setData`/`saveData` and cookies live in `connection`; after a `saveData` the next
   answer carries the new copy. The sign-in fields come from `preferences.xml`.
@@ -602,14 +605,16 @@ them. Checked on 2026-12-22: `rbc` gives 11 banks in 0.3 seconds.
   address. The bridge always sets its own `state` in the address and checks it, and gives the connector back the one it
   sent, or none (`yandex-money`).
 - **No unattended codes.** 27 of the 52 connector codebases that use a code, a captcha or an approval never
-  check whether they run unattended. A connector gets `background: true` only after a review of its code and a test
-  that runs it with `interactive: false` from the start of a sign-in and sees no code requested.
+  check whether they run unattended. A connector gets `background: true` only after a review of its code found
+  no way to a question or a code without the user.
 - **Silent approvals.** `postal-savings-rs` and `raiffeisen-business-rs` wait for an approval without telling the
   user; the bridge's own list supplies the text and the request that starts the wait.
 - Each session is its own process, which also gives it the user's time zone (goja has one for the whole process, and some
   connectors date rows by local midnight): no files, clean environment, limits on memory and time, network only to the connector's
   hosts. `trustCertificates` applies only to those hosts.
-- A connector that does not work unchanged, or has no stable ids on the user's own account, is not offered.
+- Many connectors leave the id of a movement empty. The bridge makes one from the time, the amount and the payee, with
+  a number for equal rows, so the next sync gives the same id unless the bank changes the row.
+- A connector that does not work unchanged, or gives wrong amounts for ordinary payments, is not offered.
 - Updates of the pinned commit arrive as a pull request with the diff of enabled connectors, and are reviewed.
 
 ### What the connector test showed
