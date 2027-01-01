@@ -86,6 +86,9 @@ navigation (single-pane vs sidebar).
       newsletter's, and its "e" lines up with the heading) → enter code + new password → old password rejected, new one
       works; all other sessions of the user are revoked.
 - [ ] Recovery with a wrong/expired code → clear error, password unchanged.
+- [ ] 📱 Forgot password, the step with the code, in Spanish, German and French (phone, 320px
+      included, tablet and desktop): a long label («Restablecer la contraseña») wraps inside its
+      button, and Cancel has the same height. The same holds for the two buttons of every dialog.
 - [ ] Registering `JÖRG@…` stores and shows `jörg@…`. Signing in and Forgot password work from any
       case, the code goes to the stored `jörg@…` and the reset succeeds, and registering `JÖRG@…`
       again is refused as already existing. Changing an email to `NEW@…` stores `new@…`.
