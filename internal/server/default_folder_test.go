@@ -48,7 +48,7 @@ func TestDefaultFolder_SkipsAppsOnly(t *testing.T) {
 		{"Apps and a hidden folder", func(e *onbEnv) {
 			e.f.Folder(fixture.Folder{UserID: e.user, Name: "General", Position: 0, Hidden: true})
 			e.appsOnlyFolder(1)
-		}, "General 2"},
+		}, "General"},
 	}
 	ways := map[string]func(e *onbEnv) []string{
 		"save-accounts": func(e *onbEnv) []string {
@@ -84,6 +84,9 @@ func TestDefaultFolder_SkipsAppsOnly(t *testing.T) {
 					if got := e.folderOf(id); got != w.want {
 						t.Errorf("landed in %q, want %q", got, w.want)
 					}
+				}
+				if n := e.count(`SELECT COUNT(*) FROM folders WHERE user_id = ? AND name = ? AND is_visible = ?`, e.user, w.want, true); n != 1 {
+					t.Errorf("%d visible folders named %q, want 1", n, w.want)
 				}
 			})
 		}

@@ -51,10 +51,10 @@ Engines, queries (sqlc), migrations and the storage invariants. Related specs:
   new apps go to, at most one per user (partial unique index), never sent to a client. Only
   `SetAppsFolder` moves it, not a folder's upsert: a stale save must not bring an old mark back.
 - **Default account folder** (`account.Service.DefaultFolder`): the first visible folder that is not
-  apps-only (marked or holding an app, and no live account), else a new "General", numbered when the
-  name is taken; never a hidden folder. Used by onboarding's `save-accounts`, the legacy
-  `import-transaction-list` and a blank `folderId` where that is accepted; never pick a folder by
-  another rule.
+  apps-only (marked or holding an app, and no live account); else a hidden "General" that is not
+  apps-only, shown again; else a new "General", numbered when the name is taken. Used by
+  onboarding's `save-accounts`, the legacy `import-transaction-list` and a blank `folderId` where
+  that is accepted; never pick a folder by another rule.
 - **`idempotency_keys`**: one row per `(user_id, idempotency_key)`, owned by
   `internal/infra/idempotency`, purged after 90 days.
 - **Currency deletion is always soft** (`currencies.is_deleted`): accounts and transactions

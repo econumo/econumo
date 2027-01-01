@@ -231,8 +231,9 @@ func (s *Service) folderBesideApps(ctx context.Context, userID vo.Id) (*model.Fo
 }
 
 // DefaultFolder returns the folder for an account nobody chose a folder for: the
-// user's first visible one that is not apps-only, or a new one. An apps-only
-// folder holds no account and either holds an app or is the one new apps go to.
+// user's first visible one that is not apps-only; else a hidden "General" that is
+// not, shown again rather than doubled; else a new one. An apps-only folder holds
+// no account and either holds an app or is the one new apps go to.
 func (s *Service) DefaultFolder(ctx context.Context, userID vo.Id) (vo.Id, error) {
 	var id vo.Id
 	err := s.tx.WithTx(ctx, func(ctx context.Context) error {
@@ -275,13 +276,23 @@ func (s *Service) defaultFolder(ctx context.Context, userID vo.Id) (*model.Folde
 	if err != nil {
 		return nil, err
 	}
+	var hidden *model.Folder
 	for _, f := range folders {
 		id := f.ID.String()
 		holdsAccount := slices.ContainsFunc(memberships[id], func(accountID string) bool { return live[accountID] })
-		appsOnly := (f.IsApps || holdsApp[id]) && !holdsAccount
-		if f.IsVisible && !appsOnly {
+		if (f.IsApps || holdsApp[id]) && !holdsAccount {
+			continue
+		}
+		if f.IsVisible {
 			return f, nil
 		}
+		if f.Name == defaultFolderName {
+			hidden = f
+		}
+	}
+	if hidden != nil {
+		hidden.MakeVisible(s.clock.Now())
+		return hidden, s.folders.Save(ctx, hidden)
 	}
 	return s.createNumberedFolder(ctx, userID, defaultFolderName, false)
 }

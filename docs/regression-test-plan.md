@@ -417,8 +417,9 @@ navigation (single-pane vs sidebar).
       history in an earlier month, then it stays a member); a shown one moves
       back to a visible folder and into the budget. New and shown accounts go to the first
       visible folder that does not hold only apps, e.g. with "Apps" moved above "Bank" to "Bank";
-      with no such folder (only "Apps" left, or every other folder hidden) to a new visible
-      "General" ("General 2" when a hidden folder has that name). Save and continue is disabled while
+      with no such folder (only "Apps" left, or every other folder hidden) a hidden "General" is
+      shown again and takes them, and without one a new "General" is made ("General 2" when the
+      folder of that name holds only apps). Save and continue is disabled while
       every account is archived and no new row has a name. A user with no accounts starts with one row named "Cash" (cash
       icon, blank balance saved as 0, the default currency) that
       can be renamed or removed like any row; a user who already has accounts,
@@ -6225,7 +6226,7 @@ the `/oauth/token` exchange. The app UI is checked in 12d.
 - [ ] An import-only app (`"permissions": ["read", "import"]`): its token imports a CSV
       file with `transaction/import-transaction-list` (200, the rows appear; an account the
       file names and the user does not have is made in their first visible folder that does
-      not hold only apps, or in a new "General" when there is none) and imports a
+      not hold only apps, or in "General", shown again or made, when there is none) and imports a
       queued bank transaction with `import/import-queued-event` (200; queue one first as in
       5a: ingest a tap for an unmapped card with `import/ingest-apple-wallet-event`, and take
       its `linkId` from `import/get-queued-event-list`), and answers 401

@@ -124,12 +124,14 @@ group holds apps opened only from a saved offline record.
   and the phone's app menu; they stay installed and listed in Settings > Apps.
 - `create-account` and `accept-access` with a BLANK `folderId`: an error once the user has a
   folder, with one new exception: the user has no account and a folder holds an app. Then the
-  account goes to the first visible folder that holds no app and is not `is_apps`, or to a new
-  "General" (numbered when the name is taken). An UNKNOWN `folderId` is handled as before.
+  account goes to the first visible folder that holds no app and is not `is_apps`, else to a hidden
+  "General" of that kind, which is shown again, else to a new "General" (numbered when the name is
+  taken). An UNKNOWN `folderId` is handled as before.
 - Where the server itself picks the folder (onboarding's `save-accounts` for new and unhidden
   accounts, an account `import-transaction-list` creates), it follows the same rule for a user with
-  accounts too: the first visible folder that is not apps-only, or a new "General"
-  (`account.Service.DefaultFolder`). A folder for apps that holds an account is not apps-only.
+  accounts too: the first visible folder that is not apps-only, else a hidden "General" that is
+  not, shown again, else a new one (`account.Service.DefaultFolder`). A folder for apps
+  that holds an account is not apps-only.
 
 ### Why the key goes on the wire
 
