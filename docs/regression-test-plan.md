@@ -1096,6 +1096,11 @@ navigation (single-pane vs sidebar).
 - [ ] Edit a transaction (amount, category, date, account) → balances and
       budget figures update everywhere (sidebar, account header, budget table).
 - [ ] Delete from row menu and from preview dialog → confirm → balance updates.
+- [ ] A slow refresh does not undo a save 📱: hold the answer of `get-account-list` (a proxy or a
+      local override; the "Slow 3G" throttle slows the save too), start a refresh from the sidebar sync
+      button, add an expense of 5 to an account with a balance of 100, then let the held answer
+      through. The account reads 95 and stays at 95, and `get-account-list` is requested once more.
+      Renaming or deleting an account during such a refresh stays as well.
 - [ ] Preview dialog: read-only cards; when the caller lacks write access
       (a view-only share, see sharing suite) Edit, Delete and Make recurring
       are shown disabled (greyed, not hidden) and do nothing; with write access
