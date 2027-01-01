@@ -578,8 +578,8 @@ them. Checked on 2026-12-22: `rbc` gives 11 banks in 0.3 seconds.
   again and compares, so a reader can prove where they come from. They stay under ZenPlugins' GPL-3.
 - Each session runs its connector in a separate process that has no network and no environment: the bridge makes every
   request for it, only to the hosts listed for that connector. A connector that hangs or eats memory is ended alone.
-- 66 of the 104 connectors are offered; the bridge's README lists them and why the others are not. Four (`ukrsibbank`,
-  `postal-savings-rs`, `trading212` and `yandex-money`, which needs the operator's app) are tested with made-up banks that
+- 66 of the 104 connectors are offered; the bridge's README lists them and why the others are not. Five (`ukrsibbank`,
+  `postal-savings-rs`, `trading212`, `etherscan` and `yandex-money`, which needs the operator's app) are tested with made-up banks that
   answer like the real ones. For the others a test proves that the form works and the connector reaches its bank. Of
   the real services only TON has been tried, with a public wallet address.
 - `readLine`, `alert` and an OAuth `openWebView` become questions; the script stays paused in
