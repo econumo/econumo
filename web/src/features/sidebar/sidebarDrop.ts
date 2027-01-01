@@ -10,7 +10,7 @@ export interface RowMove {
   row: SidebarRow
   /** LOOSE_APPS_ID = out of every folder, back to the apps group */
   folderId: Id
-  /** the row it lands after, as the server is told; null = the folder's first */
+  /** the row it lands after; null = the folder's first. The server is told the same, but none for the apps group */
   afterId: Id | null
   /** the nearest account above it in the folder: an app's id means nothing in the cached account list */
   localAfterId: Id | null
