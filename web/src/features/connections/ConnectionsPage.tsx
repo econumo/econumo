@@ -79,19 +79,22 @@ export function ConnectionsPage() {
             const connDays = connState === 'trial' ? accessDaysLeft(connection.accessUntil) : null
             const needsAttention = connState === 'readonly' || (connDays !== null && connDays <= 3)
             return (
-              <li key={connection.user.id} className="flex items-center gap-3 rounded-lg bg-econumo-card px-3 py-2 hover:bg-econumo-hover">
+              <li key={connection.user.id} className="flex items-start gap-3 rounded-lg bg-econumo-card px-3 py-2 hover:bg-econumo-hover">
+                {/* the pay button goes under the person once the two do not fit side by side; the
+                    padding lines its text up with the name there, and the person takes it back */}
+                <div className="flex min-h-10 min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2 pl-10.5">
                 <button
                   type="button"
-                  className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                  className="-ml-10.5 flex min-w-0 grow items-center gap-3 text-left"
                   onClick={() => setPreview(connection)}
                 >
                   <UserAvatar avatar={connection.user.avatar} size="md" />
                   <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate text-sm" title={connection.user.name}>
+                    <span className="text-sm wrap-anywhere">
                       {connection.user.name}
                     </span>
                     {connState === 'readonly' || (connState === 'trial' && subscriptionTermShown) ? (
-                      <span className={`truncate text-xs ${connState === 'readonly' ? 'text-destructive' : 'text-muted-foreground'}`}>
+                      <span className={`text-xs ${connState === 'readonly' ? 'text-destructive' : 'text-muted-foreground'}`}>
                         {connState === 'readonly'
                           ? t('subscription.connections.status.readonly')
                           : pluralPick(t('subscription.connections.status.ends'), Math.max(connDays ?? 0, 0), i18n.language)}
@@ -100,13 +103,14 @@ export function ConnectionsPage() {
                   </span>
                 </button>
                 {billingEnabled && needsAttention ? (
-                  <Button type="button" size="sm" variant="secondary" disabled={portal.disabled} onClick={() => portal.open(connection.user.id)}>
+                  <Button type="button" size="sm" variant="secondary" className="h-auto min-h-7 max-w-full shrink py-0.5 text-left whitespace-normal wrap-anywhere" disabled={portal.disabled} onClick={() => portal.open(connection.user.id)}>
                     {t('subscription.connections.pay_for', { name: connection.user.name })}
                   </Button>
                 ) : null}
+                </div>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button type="button" variant="ghost" size="icon" aria-label={`connection actions ${connection.user.name}`}>
+                    <Button type="button" variant="ghost" size="icon" className="mt-1" aria-label={`connection actions ${connection.user.name}`}>
                       <MoreVertical className="size-4" />
                     </Button>
                   </DropdownMenuTrigger>

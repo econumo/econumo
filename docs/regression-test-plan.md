@@ -3439,7 +3439,8 @@ and on tablet/phone only with a hardware keyboard.
       hovered cell gets a light outline; the ⋮ menu and a drag grip appear
       only on hover (the ⋮ takes no room otherwise and overlays the end of
       the name only while it shows). The menus offer the same actions as in
-      the Budget view, with the same "(no access)" / "(not empty)" reasons:
+      the Budget view, with the same "(no access)" / "(not empty)" reasons
+      (shown in full in every language, the menu grows with them):
       section, folder, "No folder", row, envelope category and savings (Edit
       only); dragging rows, folders and an envelope's categories works as in
       the Budget view, including a category into and out of an envelope; a
@@ -4710,6 +4711,9 @@ and no budget in any report.
       date" under the legend chips (Income, Spending, Net saved). The tooltip names
       the bucket's months ("Dec 2026 so far" for the running one) with its
       exact Income, Spent and signed Saved.
+- [ ] 📱 Cash flow (Bars) and Spending (Trend, Compare): the value axis shows whole labels in
+      every language, negative and large ones too: in Russian "−15 тыс." and "−450 тыс.",
+      never a clipped "5 тыс.". Short labels ("15K") leave the chart where it was.
 - [ ] Cash flow table: one row per bucket, newest first: Period, Income,
       Spent, Saved (green "+", red "−" for a month that spent more than it
       earned). "Transferred in / out" columns appear only when money moved
@@ -4837,6 +4841,12 @@ User C sees none of it.
       (e.g. "Acesso compartilhado" in Portuguese): "Create invitation" and "Accept
       invitation" sit under the header, both with their full label. On a desktop they
       are under the large title.
+- [ ] 📱 Settings → Shared access with billing on and a read-only connection, in every
+      language at 360 and 390px and on a desktop: the name, "Read-only" and the whole
+      "Pay for {name}" show. When the button does not fit next to the person (Russian
+      "Оплатить подписку: {name}", or a 20-character name in English) it moves to its
+      own line under the name; the ⋮ stays on the first line. A long name or button
+      text wraps, never ends in "…".
 - [ ] Delete the connection (confirm) → shared grants are revoked on both
       sides.
 - [ ] 📱 A read-only account (trial ended, or `user:set-access <email> readonly`) removes a

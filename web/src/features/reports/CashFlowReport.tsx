@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { OfflineUnavailable } from '@/components/OfflineUnavailable'
 import { useUnavailableOffline } from '@/lib/offlineQuery'
-import { Bar, CartesianGrid, ComposedChart, Line, Rectangle, ReferenceLine, XAxis, YAxis } from 'recharts'
+import { Bar, CartesianGrid, ComposedChart, Line, Rectangle, ReferenceLine, XAxis } from 'recharts'
 import { ChartColumn, Waypoints } from 'lucide-react'
 import { ChartContainer, ChartTooltip } from '@/components/ui/chart'
 import type { ChartConfig } from '@/components/ui/chart'
@@ -12,6 +12,7 @@ import { METRICS, trackEvent } from '@/lib/metrics'
 import { cashFlow, rollUp } from './reportMath'
 import type { Bucket } from './reportMath'
 import { ReportFilters, StepPicker } from './ReportFilters'
+import { AmountAxis } from './AmountAxis'
 import { AXIS_TICK, GRID } from './chartTheme'
 import { DetailsHeading, ReportCard, ReportHeadline, ViewTabs } from './ReportLayout'
 import { calendarMonth, flowQueryArgs, lastMonthOf } from './reportPeriod'
@@ -202,7 +203,7 @@ export function CashFlowReport({ tab }: { tab: ReportTab }) {
             <ComposedChart data={chartData} margin={{ top: 8, right: 4, left: 0, bottom: 0 }} stackOffset="sign" barCategoryGap="28%">
               <CartesianGrid {...GRID} />
               <XAxis dataKey="label" tick={AXIS_TICK} tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={isPhone ? 24 : 12} />
-              <YAxis width={44} tick={AXIS_TICK} tickLine={false} axisLine={false} tickFormatter={fit.axis} />
+              <AmountAxis minWidth={44} format={fit.axis} />
               <ReferenceLine y={0} stroke="var(--muted-foreground)" strokeOpacity={0.6} />
               <ChartTooltip
                 cursor={{ fillOpacity: 0.4 }}
