@@ -1,15 +1,16 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
-import { http, HttpResponse } from 'msw'
+import { delay, http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
 import { coreHandlers, fixtureOwner, fixtureUsd } from '@/test/fixtures'
 import { queryKeys } from '@/app/queryKeys'
-import { useUiStore } from '@/app/uiStore'
-import { setToken } from '@/lib/storage'
+import { useSidebarStore, useUiStore } from '@/app/uiStore'
+import { removeToken, setToken } from '@/lib/storage'
+import type { AppDto } from '@/api/dto/apps'
 import { appRow } from '@/test/sidebarRows'
 import userEvent from '@testing-library/user-event'
-import { SidebarAccountTree } from './SidebarAccountTree'
+import { SidebarTree } from './SidebarTree'
 
 function mockViewport(compact: boolean) {
   window.matchMedia = vi.fn().mockImplementation((query: string) => ({
@@ -49,8 +50,8 @@ function renderTree(route = '/', collapsed = false) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const router = createMemoryRouter(
     [
-      { path: '/', element: <SidebarAccountTree collapsed={collapsed} /> },
-      { path: '/account/:id', element: <SidebarAccountTree collapsed={collapsed} /> },
+      { path: '/', element: <SidebarTree collapsed={collapsed} /> },
+      { path: '/account/:id', element: <SidebarTree collapsed={collapsed} /> },
     ],
     { initialEntries: [route] },
   )
@@ -274,4 +275,99 @@ it('the prompt for a first account names no apps-only folder and leaves the choi
   await userEvent.setup().click(screen.getByRole('button', { name: /^Add account/ }))
   expect(useUiStore.getState().accountModal).toEqual({})
   useUiStore.setState({ accountModal: null })
+})
+
+describe('apps among the accounts', () => {
+  const wallet = account('a-1', 'Wallet', { position: 0, sortKey: 'a0', balance: '12' })
+  const bank = account('a-2', 'Bank', { position: 1, sortKey: 'a2', balance: '30' })
+  const folders = [{ id: 'f1', name: 'Everyday', position: 0, isVisible: 1 }, { id: 'f2', name: 'Tools', position: 1, isVisible: 1 }]
+  const notes = (over: Partial<AppDto> = {}) => appRow({ id: 'p-1', name: 'Notes', sortKey: 'a1', ...over })
+
+  function serve(apps: AppDto[] | 'never' | 'fails', rows: unknown[] = [wallet, bank]) {
+    window.econumoConfig = { APPS: true, MCP_URL: `${window.location.origin}/mcp` }
+    setToken('tok', 'u1')
+    server.use(
+      ...coreHandlers({ accounts: rows, folders }),
+      http.get('*/api/v1/apps/get-app-list', async () => {
+        if (apps === 'never') await delay('infinite')
+        return apps === 'fails'
+          ? new HttpResponse(null, { status: 500 })
+          : HttpResponse.json({ success: true, message: '', data: apps })
+      }),
+    )
+  }
+
+  const rowNames = () => screen.getAllByRole('button')
+    .filter((b) => b.getAttribute('aria-expanded') === null)
+    .map((b) => /Wallet|Bank|Notes|Meals|Add account/.exec(b.getAttribute('aria-label') ?? b.textContent ?? '')?.[0])
+
+  beforeEach(() => useSidebarStore.setState({ folderOpen: {}, appsOpen: true }))
+  afterEach(removeToken)
+
+  it.each(['row', 'tile', 'rail'] as const)('an app keyed between two accounts stands between them (%s)', async (layout) => {
+    mockViewport(layout === 'tile')
+    serve([notes()])
+    renderTree('/', layout === 'rail')
+    await screen.findByRole('button', { name: /^Notes/ })
+    expect(rowNames()).toEqual(['Wallet', 'Notes', 'Bank'])
+  })
+
+  it('the rail is one flat list across the folders, without a separator', async () => {
+    mockViewport(false)
+    serve([notes({ id: 'p-2', name: 'Meals', folderId: 'f2' }), notes()])
+    renderTree('/', true)
+    await screen.findByRole('button', { name: 'Notes' })
+    expect(rowNames()).toEqual(['Wallet', 'Notes', 'Bank', 'Meals'])
+    const rail = screen.getByRole('navigation')
+    expect([...rail.children].map((el) => el.tagName)).toEqual(['BUTTON', 'BUTTON', 'BUTTON', 'BUTTON'])
+  })
+
+  it('an account tile and an app tile are as tall', async () => {
+    serve([notes()])
+    renderTree()
+    expect(await screen.findByRole('button', { name: /^Notes/ })).toHaveClass('h-[108px]')
+    expect(await tile('Wallet')).toHaveClass('h-[108px]')
+  })
+
+  it.each([['row', false], ['tile', true]] as const)('a folder of apps only shows no amount, one with accounts counts them only (%s)', async (_layout, compact) => {
+    mockViewport(compact)
+    serve([notes(), notes({ id: 'p-2', name: 'Meals', folderId: 'f2' })])
+    renderTree()
+    const tools = await screen.findByRole('button', { name: /^Tools/ })
+    expect(tools).toHaveTextContent(/^Tools$/)
+    expect(screen.getByRole('button', { name: /^Everyday/ })).toHaveTextContent(/42/)
+  })
+
+  it.each(['never', 'fails'] as const)('accounts show while the app list is missing (%s)', async (apps) => {
+    mockViewport(false)
+    serve(apps)
+    renderTree()
+    expect(await screen.findByRole('button', { name: /^Wallet/ })).toBeInTheDocument()
+    expect(rowNames()).toEqual(['Wallet', 'Bank'])
+    expect(screen.queryByText('Apps')).toBeNull()
+  })
+
+  it.each([['row', false], ['rail', true]] as const)('without an account both the prompt for the first one and the app show (%s)', async (_layout, collapsed) => {
+    mockViewport(false)
+    serve([notes({ folderId: 'f2' })], [])
+    renderTree('/', collapsed)
+    expect(await screen.findByRole('button', { name: 'Notes' })).toBeInTheDocument()
+    expect(rowNames()).toEqual(['Add account', 'Notes'])
+    expect(screen.getByText('Everyday')).toBeInTheDocument()
+  })
+
+  it('apps without a place stand last in an Apps group with its own open state', async () => {
+    mockViewport(false)
+    serve([notes({ folderId: null, sortKey: '' })], [wallet, { ...bank, folderId: null }])
+    renderTree()
+    await screen.findByRole('button', { name: 'Notes' })
+    expect(rowNames()).toEqual(['Wallet', 'Bank', 'Notes'])
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Apps' }))
+    expect(rowNames()).toEqual(['Wallet', 'Bank'])
+    expect(useSidebarStore.getState()).toMatchObject({ appsOpen: false, folderOpen: {} })
+    await user.click(screen.getByRole('button', { name: /^Everyday/ }))
+    expect(rowNames()).toEqual(['Bank'])
+    expect(useSidebarStore.getState()).toMatchObject({ appsOpen: false, folderOpen: { f1: false } })
+  })
 })

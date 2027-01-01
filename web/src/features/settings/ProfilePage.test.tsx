@@ -13,7 +13,7 @@ import i18n from '@/app/i18n'
 import { ProfilePage } from './ProfilePage'
 import { ThemeProvider } from '@/app/ThemeProvider'
 import { useSidebarStore } from '@/app/uiStore'
-import { SidebarApps } from '@/features/apps/SidebarApps'
+import { SidebarTree } from '@/features/sidebar/SidebarTree'
 import { locale } from '@/lib/config'
 import { removeToken, setToken } from '@/lib/storage'
 import { METRICS, trackEvent } from '@/lib/metrics'
@@ -286,7 +286,7 @@ describe('an installed app with a translated name', () => {
     return queryClient
   }
 
-  const renderWithMenu = () => renderProfile(<><SidebarApps collapsed={false} /><ProfilePage /></>)
+  const renderWithMenu = () => renderProfile(<><SidebarTree /><ProfilePage /></>)
 
   async function pickGerman() {
     const user = userEvent.setup()
