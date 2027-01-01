@@ -1816,8 +1816,9 @@ items marked so, once with `ECONUMO_IMPORT_SIMPLEFIN=false`.
       `account is required` check-in removed from the Failed imports section.
       "Done" completes the step by hand and matches the size and filled style
       of step 1’s Done button. The setup guide’s "Setup instructions" link
-      opens `https://econumo.com/docs/user-guide/apple-wallet` (with the
-      `utm_campaign=wallet-guide` tags) in a new tab
+      opens `https://econumo.com/docs/user-guide/apple-wallet/` (with the app in
+      German `https://econumo.com/de/docs/user-guide/apple-wallet/`, and so on; with
+      the `utm_campaign=wallet-guide` tags) in a new tab
       throughout setup and after setup is complete.
 - [ ] Step 2 once done, iOS 📱: the step still offers "Connect the Shortcut"
       (outline style) with the note "Connecting again replaces the token the
@@ -7419,8 +7420,10 @@ switch (Settings > Profile) is on unless an item says otherwise.
       `https://econumo.com/fr/` for French and `https://econumo.com/` for English, and
       follow a switch without a reload. So do the release links (What's new, the update
       notice, the Settings new-version row): `https://econumo.com/fr/releases/vX.Y.Z/` for
-      French, which opens the English notes, tags kept, while there is no translation. Docs
-      and legal links stay the same in every language. The account-deleted email's
+      French, which opens the English notes, tags kept, while there is no translation,
+      and the docs links (the Apple Wallet guide): `https://econumo.com/fr/docs/…`, which
+      opens the English page, tags and anchor kept, while there is no translation. Legal
+      links (`/docs/legal/…`) stay the same in every language. The account-deleted email's
       econumo.com button opens the page in the email's language and carries `utm_source=econumo-email&utm_medium=email&utm_campaign=account-deleted`.
 - [ ] Version label: with `ECONUMO_VERSION=demo-42` set at RUNTIME, the
       sidebar header reads `demo-42`, while the update notice above still
