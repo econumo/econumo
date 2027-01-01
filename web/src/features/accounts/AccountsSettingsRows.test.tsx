@@ -193,6 +193,67 @@ it('the pointer moves an app before the row it is dropped on', async () => {
   await waitFor(() => expect(sent).toEqual([{ path: 'apps/move-app', body: { id: 'meals', afterId: 'wallet', folderId: 'f1' } }]))
 })
 
+it('the first ArrowUp on the first row of a folder goes to the end of the folder above', async () => {
+  const { sent } = await open({ accounts: [wallet, bank, accountRow({ id: 'cash', name: 'Cash', folderId: 'f2', position: 2, sortKey: 'a4' })] })
+  const shown = await carry('Meals', 'ArrowUp')
+  expect(shown).toEqual({ everyday: ['Wallet', 'Notes', 'Bank', 'Meals'], tools: ['Cash'] })
+  await waitFor(() => expect(sent).toEqual([{ path: 'apps/move-app', body: { id: 'meals', afterId: 'bank', folderId: 'f1' } }]))
+})
+
+it('each press is one place, also across a folder', async () => {
+  const { sent } = await open()
+  const shown = await carry('Bank', 'ArrowDown', 'ArrowDown')
+  expect(shown).toEqual({ everyday: ['Wallet', 'Notes'], tools: ['Meals', 'Bank'] })
+  await waitFor(() => expect(sent).toEqual([{ path: 'account/move-account', body: { id: 'bank', afterId: 'meals', folderId: 'f2' } }]))
+})
+
+it('the very first and the very last row have no place further on', async () => {
+  const { sent } = await open()
+  expect((await carry('Wallet', 'ArrowUp')).everyday).toEqual(['Wallet', 'Notes', 'Bank'])
+  expect((await carry('Meals', 'ArrowDown')).tools).toEqual(['Meals'])
+  expect(sent).toEqual([])
+})
+
+it('the whole row of an app opens its settings, as the row of an account does', async () => {
+  const { router } = await open()
+  const row = screen.getByRole('button', { name: 'Notes' }).parentElement!
+  expect(row.className).toBe(grip('Wallet').parentElement!.className)
+  await userEvent.click(row)
+  expect(router.state.location.pathname).toBe('/settings/apps/notes')
+  await act(() => router.navigate(-1))
+  expect(router.state.location.pathname).toBe('/settings/accounts')
+})
+
+describe('without the folders', () => {
+  const rows = () => screen.queryAllByRole('button', { name: /^drag / })
+
+  it.each([
+    ['unanswered', () => new Promise<never>(() => {})],
+    ['failed', () => new HttpResponse(null, { status: 500 })],
+  ] as const)('no row shows while the folder request is %s', async (state, respond) => {
+    server.use(
+      http.get('*/api/v1/account/get-folder-list', respond),
+      ...coreHandlers({ accounts: [wallet, bank], folders: [everyday], user: fixtureUser }),
+      http.get('*/api/v1/apps/get-app-list', () => ok([notes])),
+      http.get('*/api/v1/oauth/get-identity-list', () => ok([])),
+    )
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={createMemoryRouter([{ path: '*', element: <AccountsSettingsPage /> }])} />
+      </QueryClientProvider>,
+    )
+    await waitFor(() => {
+      expect(queryClient.getQueryData(['accounts'])).toBeDefined()
+      expect(queryClient.getQueryData(['apps'])).toBeDefined()
+      expect(queryClient.getQueryState(['folders'])?.status).toBe(state === 'failed' ? 'error' : 'pending')
+    })
+    await act(() => new Promise((r) => setTimeout(r, 20)))
+    expect(rows()).toEqual([])
+    expect(screen.queryByTestId('loose-rows')).toBeNull()
+  })
+})
+
 it('a row put down where it was sends nothing', async () => {
   const { sent } = await open()
   await carry('Notes')

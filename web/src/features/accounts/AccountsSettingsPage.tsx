@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { DndContext, DragOverlay, KeyboardSensor, MeasuringStrategy, PointerSensor, closestCenter, useSensor, useSensors, useDroppable } from '@dnd-kit/core'
-import type { DragEndEvent, DragOverEvent, DragStartEvent } from '@dnd-kit/core'
+import type { DragEndEvent, DragOverEvent, DragStartEvent, KeyboardCoordinateGetter } from '@dnd-kit/core'
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { ChevronDown, EyeOff, FolderPlus, GripVertical, MoreVertical, PlusCircle } from 'lucide-react'
@@ -51,28 +51,32 @@ import { accountSummary } from './accountCredit'
 import { AccountActionsMenu } from './AccountActions'
 import { useAccountActions } from './useAccountActions'
 import type { FolderBucket } from './accountOrdering'
-import { accountCollisions, bucketsFromTree, moveAccount, rowMoveFrom } from './accountOrdering'
+import { bucketsFromTree, moveRowInBuckets, rowCollisions, rowMoveFrom, stepRowInBuckets } from './accountOrdering'
 import { snapRowToPointer } from '@/lib/dnd'
 import { appsAvailable } from '@/lib/config'
 
 const COLLAPSED_FOLDERS_KEY = 'settings.accounts.collapsedFolders'
 
 // One place in a folder. A row that cannot be lifted still takes another one beside it.
-function SortableRow({ id, name, liftable, className, onClick, children }: {
+function SortableRow({ id, name, liftable, onClick, children }: {
   id: string
   name: string
   liftable: boolean
-  className: string
-  onClick?: () => void
+  onClick: () => void
   children: ReactNode
 }) {
+  const isCompact = useIsCompact()
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id,
     disabled: { draggable: !liftable },
   })
   return (
     <li ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition }} className={isDragging ? 'opacity-60' : undefined}>
-      <div className={`flex items-center gap-2 rounded-md px-1 py-1.5 ${className}`} onClick={onClick}>
+      {/* the whole row is the click target */}
+      <div
+        className={`flex items-center gap-2 rounded-md px-1 py-1.5 ${isCompact ? 'active:bg-econumo-hover' : 'cursor-pointer hover:bg-econumo-hover'}`}
+        onClick={onClick}
+      >
         <button
           type="button"
           aria-label={`drag ${name}`}
@@ -91,15 +95,16 @@ function SortableRow({ id, name, liftable, className, onClick, children }: {
 }
 
 function AppRow({ app, liftable }: { app: AppDto; liftable: boolean }) {
-  const isCompact = useIsCompact()
   const navigate = useNavigate()
   return (
-    <SortableRow id={app.id} name={app.name} liftable={liftable} className={isCompact ? 'active:bg-econumo-hover' : 'hover:bg-econumo-hover'}>
-      <button
-        type="button"
-        className="flex min-w-0 flex-1 items-center gap-2 text-left"
-        onClick={() => void navigate(RouterPage.SETTINGS_APP(app.id), { state: APP_SETTINGS_PUSHED })}
-      >
+    <SortableRow
+      id={app.id}
+      name={app.name}
+      liftable={liftable}
+      onClick={() => void navigate(RouterPage.SETTINGS_APP(app.id), { state: APP_SETTINGS_PUSHED })}
+    >
+      {/* for the keyboard; its click is the row's */}
+      <button type="button" className="flex min-w-0 flex-1 cursor-[inherit] items-center gap-2 text-left">
         <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-econumo-card">
           <AppLogo app={app} className="size-6 rounded" iconClassName="text-lg text-entity-icon" />
         </span>
@@ -118,12 +123,11 @@ function AccountRow({ account, liftable, onPreview }: { account: AccountDto; lif
   const [menuOpen, setMenuOpen] = useState(false)
   const summary = accountSummary(money, account, t)
   return (
-    // the whole row is the click target: compact opens the preview sheet, desktop the context menu
+    // compact opens the preview sheet, desktop the context menu
     <SortableRow
       id={account.id}
       name={account.name}
       liftable={liftable}
-      className={isCompact ? 'active:bg-econumo-hover' : 'cursor-pointer hover:bg-econumo-hover'}
       onClick={() => (isCompact ? onPreview() : setMenuOpen(true))}
     >
       <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-econumo-card">
@@ -323,7 +327,8 @@ export function AccountsSettingsPage() {
   const money = useMoneyFormat()
   const online = useOnline()
   const { data: accounts = NO_ACCOUNTS, isSuccess: accountsLoaded } = useAccounts()
-  const { data: folders = NO_FOLDERS } = useFolders()
+  const { data: loadedFolders } = useFolders()
+  const folders = loadedFolders ?? NO_FOLDERS
   const { data: apps } = useAppList()
   const { data: user } = useUserData()
   const { data: connections = [] } = useConnections()
@@ -348,11 +353,6 @@ export function AccountsSettingsPage() {
   const previewLive = previewAccount ? accounts.find((a) => a.id === previewAccount.id) ?? previewAccount : null
 
   const previewEntries = user && previewLive ? buildShareEntries(connections, previewLive.sharedAccess, user.id, previewLive.owner.id) : []
-
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
-  )
 
   const folderIds = useMemo(() => folders.map((f) => f.id), [folders])
   const live = useMemo(
@@ -381,6 +381,26 @@ export function AccountsSettingsPage() {
   const [collapsedIds, setCollapsedIds] = useState<Set<string>>(
     () => new Set((getItem(COLLAPSED_FOLDERS_KEY) as string[] | null) ?? []),
   )
+  // The arrows step a row through the preview itself. A folder is carried by its position on the
+  // screen: its preview is made of transforms. A folded folder would hide the row, unless empty.
+  const keyboardCoordinates: KeyboardCoordinateGetter = (event, args) => {
+    if (folderIds.includes(String(args.active))) {
+      return sortableKeyboardCoordinates(event, args)
+    }
+    if (event.code === 'ArrowUp' || event.code === 'ArrowDown') {
+      event.preventDefault()
+      const takes = (b: FolderBucket) => folderIds.includes(b.folderId) && (b.rowIds.length === 0 || !collapsedIds.has(b.folderId))
+      setDragBuckets((prev) => stepRowInBuckets(prev ?? serverBuckets, String(args.active), event.code === 'ArrowUp' ? -1 : 1, takes))
+      const { draggableNodes } = args.context
+      requestAnimationFrame(() => draggableNodes.get(args.active)?.node.current?.scrollIntoView({ block: 'nearest' }))
+    }
+    return undefined
+  }
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: keyboardCoordinates }),
+  )
+
   const toggleCollapsed = (id: string) => {
     setCollapsedIds((prev) => {
       const next = new Set(prev)
@@ -451,7 +471,7 @@ export function AccountsSettingsPage() {
     if (draggingFolderId || !over || active.id === over.id) {
       return
     }
-    setDragBuckets((prev) => moveAccount(prev ?? serverBuckets, String(active.id), String(over.id)))
+    setDragBuckets((prev) => moveRowInBuckets(prev ?? serverBuckets, String(active.id), String(over.id)))
   }
 
   const handleDragEnd = (event: DragEndEvent) => {
@@ -468,7 +488,7 @@ export function AccountsSettingsPage() {
       moveFolder.mutate({ id: draggingFolderId, afterId: afterIdFromDrop(reordered, draggingFolderId) })
       return
     }
-    // what is shown is what is sent: every new target already went through handleDragOver
+    // what is shown is what is sent: every new target already went into the preview
     const move = rowMoveFrom(tree, dragBuckets ?? serverBuckets, String(active.id), appsLive)
     setDragBuckets(null)
     // the connection may have gone since the lift
@@ -498,7 +518,7 @@ export function AccountsSettingsPage() {
 
       <DndContext
         sensors={sensors}
-        collisionDetection={draggingFolderId ? closestCenter : accountCollisions(buckets.filter((b) => folderIds.includes(b.folderId)))}
+        collisionDetection={draggingFolderId ? closestCenter : rowCollisions(buckets.filter((b) => folderIds.includes(b.folderId)))}
         // collapsing the folders on drag start reshuffles the layout, so the
         // droppable rects must be re-measured mid-drag, not cached from before
         measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
@@ -529,7 +549,8 @@ export function AccountsSettingsPage() {
                 {bucketRows(folder.id).map(renderRow)}
               </FolderSection>
             ))}
-            {tree
+            {/* without the folders every row would stand here, with nowhere to go */}
+            {(loadedFolders ? tree : [])
               .filter((group) => group.synthetic)
               .map((group) => (
                 <LooseSection key={group.folder.id} group={group} rows={bucketRows(group.folder.id)} folderDragging={draggingFolderId !== null}>

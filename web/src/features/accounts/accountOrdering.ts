@@ -1,4 +1,4 @@
-import { closestCenter, pointerWithin } from '@dnd-kit/core'
+import { pointerWithin } from '@dnd-kit/core'
 import type { CollisionDetection } from '@dnd-kit/core'
 import type { Id } from '@/api/types'
 import { type RowMove, slotAfter } from '@/features/sidebar/sidebarDrop'
@@ -17,7 +17,7 @@ export function bucketsFromTree(groups: SidebarGroup[]): FolderBucket[] {
 // Move a row within/between folder buckets. `overId` is another row's id,
 // a folder container id of the form `folder:<id>` (empty-folder drop), or a bare
 // folder id (the folder's own sortable registers a droppable too).
-export function moveAccount(buckets: FolderBucket[], activeId: string, overId: string): FolderBucket[] {
+export function moveRowInBuckets(buckets: FolderBucket[], activeId: string, overId: string): FolderBucket[] {
   const next = buckets.map((b) => ({ ...b, rowIds: [...b.rowIds] }))
   const source = next.find((b) => b.rowIds.includes(activeId))
   if (!source) {
@@ -45,6 +45,34 @@ export function moveAccount(buckets: FolderBucket[], activeId: string, overId: s
   }
   target.rowIds.splice(insertAt, 0, activeId)
   return next
+}
+
+/**
+ * Moves a row one place up or down, the end and the start of two folders being two places. By the
+ * order, not by distance on the screen: a key press that picks the nearest row or section can land
+ * on the row's own folder and move nothing. `takes` tells which buckets may receive it.
+ */
+export function stepRowInBuckets(buckets: FolderBucket[], id: Id, by: -1 | 1, takes: (bucket: FolderBucket) => boolean): FolderBucket[] {
+  const from = buckets.findIndex((b) => b.rowIds.includes(id))
+  if (from === -1) {
+    return buckets
+  }
+  const rest = buckets[from].rowIds.filter((r) => r !== id)
+  let into = from
+  let at = buckets[from].rowIds.indexOf(id) + by
+  if (!takes(buckets[from]) || at < 0 || at > rest.length) {
+    do {
+      into += by
+    } while (buckets[into] && !takes(buckets[into]))
+    if (!buckets[into]) {
+      return buckets
+    }
+    at = by === 1 ? 0 : buckets[into].rowIds.length
+  }
+  return buckets.map((b, i) => {
+    const rowIds = i === from ? rest : b.rowIds
+    return i === into ? { ...b, rowIds: [...rowIds.slice(0, at), id, ...rowIds.slice(at)] } : { ...b, rowIds }
+  })
 }
 
 /**
@@ -81,7 +109,7 @@ export function rowMoveFrom(groups: SidebarGroup[], buckets: FolderBucket[], id:
 // pointer or a folder with no other row is a target; anything else
 // (a folder header, the dragged row's own slot) is no target, so the preview
 // holds still. `buckets` are those that take drops.
-export function accountCollisions(buckets: FolderBucket[]): CollisionDetection {
+export function rowCollisions(buckets: FolderBucket[]): CollisionDetection {
   const rowIds = new Set(buckets.flatMap((b) => b.rowIds))
   return (args) => {
     const activeId = String(args.active.id)
@@ -93,11 +121,9 @@ export function accountCollisions(buckets: FolderBucket[]): CollisionDetection {
       const bucket = buckets.find((b) => b.folderId === id.slice('folder:'.length))
       return !bucket || bucket.rowIds.every((a) => a === activeId)
     }
+    // keyboard drags carry no pointer: stepRowInBuckets moves the row
     if (!args.pointerCoordinates) {
-      // keyboard drags carry no pointer: nearest valid target by distance, none while that is the
-      // row's own slot, or lifting a row would already move it
-      const nearest = closestCenter(args).find((c) => c.id === activeId || isOtherRow(String(c.id)) || isEmptyFolder(String(c.id)))
-      return nearest && nearest.id !== activeId ? [nearest] : []
+      return []
     }
     const hits = pointerWithin(args)
     const target = hits.find((c) => isOtherRow(String(c.id))) ?? hits.find((c) => isEmptyFolder(String(c.id)))

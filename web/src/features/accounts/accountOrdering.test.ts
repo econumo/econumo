@@ -1,7 +1,7 @@
 import type { Active, ClientRect, DroppableContainer } from '@dnd-kit/core'
 import { LOOSE_APPS_ID, type SidebarGroup, type SidebarRow } from '@/features/sidebar/sidebarTree'
 import { accountRow, appRow, folderRow } from '@/test/sidebarRows'
-import { accountCollisions, bucketsFromTree, moveAccount, rowMoveFrom } from './accountOrdering'
+import { bucketsFromTree, moveRowInBuckets, rowCollisions, rowMoveFrom, stepRowInBuckets } from './accountOrdering'
 import type { FolderBucket } from './accountOrdering'
 
 const account = (id: string): SidebarRow => ({ kind: 'account', id, account: accountRow({ id }) })
@@ -27,13 +27,13 @@ it('buckets hold the rows of both kinds, as the tree has them', () => {
 })
 
 it('moves within a folder; an app is the anchor of an account', () => {
-  const moved = moveAccount(buckets, 'a1', 'p1')
+  const moved = moveRowInBuckets(buckets, 'a1', 'p1')
   expect(rowIds(moved)[0]).toEqual(['p1', 'a1', 'a2'])
   expect(rowMoveFrom(groups, moved, 'a1', true)).toEqual({ row: a1, folderId: 'f1', afterId: 'p1', localAfterId: null })
 })
 
 it('moves across folders onto another row', () => {
-  const moved = moveAccount(buckets, 'p1', 'a3')
+  const moved = moveRowInBuckets(buckets, 'p1', 'a3')
   expect(rowIds(moved).slice(0, 2)).toEqual([['a1', 'a2'], ['p1', 'a3']])
   expect(rowMoveFrom(groups, moved, 'p1', true)).toEqual({ row: p1, folderId: 'f2', afterId: null, localAfterId: null })
 })
@@ -45,17 +45,17 @@ it('the local anchor is the nearest account above, past any app', () => {
 })
 
 it('drops into an empty folder via the container id, also out of a trailing group', () => {
-  const moved = moveAccount(buckets, 'loose', 'folder:f3')
+  const moved = moveRowInBuckets(buckets, 'loose', 'folder:f3')
   expect(rowIds(moved).slice(2)).toEqual([['loose'], []])
   expect(rowMoveFrom(groups, moved, 'loose', true)).toEqual({ row: loose, folderId: 'f3', afterId: null, localAfterId: null })
 })
 
 it('drops onto a bare folder id (the folder sortable is a droppable too)', () => {
-  expect(rowIds(moveAccount(buckets, 'a1', 'f2')).slice(0, 2)).toEqual([['p1', 'a2'], ['a3', 'a1']])
+  expect(rowIds(moveRowInBuckets(buckets, 'a1', 'f2')).slice(0, 2)).toEqual([['p1', 'a2'], ['a3', 'a1']])
 })
 
 it('a group that is no folder takes no move', () => {
-  expect(rowMoveFrom(groups, moveAccount(buckets, 'a1', 'loose'), 'a1', true)).toBeNull()
+  expect(rowMoveFrom(groups, moveRowInBuckets(buckets, 'a1', 'loose'), 'a1', true)).toBeNull()
 })
 
 it('a row that lands where it was makes no move, app anchors or not', () => {
@@ -74,7 +74,45 @@ it('rows and folders gone from the lists during the drag are no row, anchor or t
   expect(rowMoveFrom(groups, [{ folderId: 'gone', rowIds: ['a1'] }], 'a1', true)).toBeNull()
 })
 
-describe('accountCollisions', () => {
+describe('stepRowInBuckets', () => {
+  const folders = new Set(['f1', 'f2', 'f3'])
+  const step = (from: FolderBucket[], id: string, by: -1 | 1, closed: string[] = []) =>
+    stepRowInBuckets(from, id, by, (b) => folders.has(b.folderId) && (b.rowIds.length === 0 || !closed.includes(b.folderId)))
+
+  it('takes every place once on the way down, and the same ones back up', () => {
+    const places = [
+      [['a1', 'p1', 'a2'], ['a3'], [], ['loose']],
+      [['p1', 'a1', 'a2'], ['a3'], [], ['loose']],
+      [['p1', 'a2', 'a1'], ['a3'], [], ['loose']],
+      [['p1', 'a2'], ['a1', 'a3'], [], ['loose']],
+      [['p1', 'a2'], ['a3', 'a1'], [], ['loose']],
+      [['p1', 'a2'], ['a3'], ['a1'], ['loose']],
+      // no place below the last folder
+      [['p1', 'a2'], ['a3'], ['a1'], ['loose']],
+    ]
+    let at = buckets
+    for (const place of places.slice(1)) {
+      at = step(at, 'a1', 1)
+      expect(rowIds(at)).toEqual(place)
+    }
+    for (const place of places.slice(0, 5).reverse()) {
+      at = step(at, 'a1', -1)
+      expect(rowIds(at)).toEqual(place)
+    }
+    expect(rowIds(step(at, 'a1', -1))).toEqual(places[0])
+  })
+
+  it('goes past a folder that shows no rows', () => {
+    expect(rowIds(step(buckets, 'a2', 1, ['f2']))).toEqual([['a1', 'p1'], ['a3'], ['a2'], ['loose']])
+  })
+
+  it('leaves a trailing group for the last folder', () => {
+    expect(rowIds(step(buckets, 'loose', -1))).toEqual([['a1', 'p1', 'a2'], ['a3'], ['loose'], []])
+    expect(rowIds(step(buckets, 'loose', 1))).toEqual(rowIds(buckets))
+  })
+})
+
+describe('rowCollisions', () => {
   // Layout of a phone list: folder f1 holds a1, a2; folder f2 holds a3; f3 is
   // empty. Every folder section registers two droppables covering the whole
   // section (its sortable, bare id, and its `folder:` container).
@@ -89,10 +127,10 @@ describe('accountCollisions', () => {
     { folderId: 'f2', rowIds: ['a3'] },
     { folderId: 'f3', rowIds: [] },
   ]
-  const collide = (activeId: string, pointer: { x: number; y: number } | null, current = buckets, at = pointer?.y ?? layout[activeId].top + 15) =>
-    accountCollisions(current)({
+  const collide = (activeId: string, pointer: { x: number; y: number } | null, current = buckets) =>
+    rowCollisions(current)({
       active: { id: activeId } as Active,
-      collisionRect: rect(at - 15, 30),
+      collisionRect: rect((pointer?.y ?? layout[activeId].top) - 15, 30),
       droppableRects: new Map(Object.entries(layout)),
       droppableContainers: Object.keys(layout).map((id) => ({ id }) as DroppableContainer),
       pointerCoordinates: pointer,
@@ -117,12 +155,7 @@ describe('accountCollisions', () => {
     expect(collide('a3', { x: 10, y: 120 })).toEqual(['folder:f2'])
   })
 
-  it('falls back to the nearest row or empty folder without a pointer (keyboard)', () => {
-    expect(collide('a1', null, buckets, 75)).toEqual(['a2'])
-    expect(collide('a1', null, buckets, 210)).toEqual(['folder:f3'])
-  })
-
-  it('without a pointer, a row on its own slot has no target: lifting it moves nothing', () => {
+  it('has no target without a pointer: keys step the row themselves', () => {
     expect(collide('a1', null)).toEqual([])
   })
 
