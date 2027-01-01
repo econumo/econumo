@@ -3,8 +3,6 @@ package api_test
 import (
 	"net/http"
 	"testing"
-
-	"github.com/econumo/econumo/internal/test/fixture"
 )
 
 // tokenFor returns a bearer token for an arbitrary seeded user (authstub:
@@ -54,32 +52,8 @@ func TestCreateAccount_FirstAccount_AutoCreatesDefaultFolder(t *testing.T) {
 	}
 }
 
-// An installed app brings a folder of its own. It must not turn the first
-// account's omitted folderId into an error.
-func TestCreateAccount_FirstAccount_BesideTheAppsFolder(t *testing.T) {
-	h := newHarness(t)
-	tok := h.tokenFor(t, otherUserID, "other@example.test")
-	apps := h.f.Folder(fixture.Folder{UserID: otherUserID, Name: "Apps"})
-	app := h.f.OAuthClient(fixture.OAuthClient{Name: "Checklists", IsGlobal: true, AppOrigin: "https://app.test"})
-	if _, err := h.db.Exec(`INSERT INTO app_placements (user_id, app_id, folder_id, sort_key, created_at, updated_at)
-		VALUES (?, ?, ?, 'a0', '2026-01-02 03:04:05', '2026-01-02 03:04:05')`, otherUserID, app, apps); err != nil {
-		t.Fatal(err)
-	}
-
-	status, env := h.do(t, http.MethodPost, "/api/v1/account/create-account", tok, map[string]any{
-		"name": "Cash", "currencyId": usdID, "balance": "0", "icon": "wallet",
-	})
-	if status != http.StatusOK {
-		t.Fatalf("create-account = %d, want 200; body: %s", status, env.raw)
-	}
-	it := mustUnmarshal[accountItemWrapper](t, env.Data).Item
-	if it.FolderID == nil || *it.FolderID == apps {
-		t.Fatalf("folderId = %v, want a folder other than the apps' %s", it.FolderID, apps)
-	}
-}
-
-// Once a user owns a folder no app has put there, a blank folderId stays a hard
-// error (the frozen tier-1 contract).
+// Once a user already owns a folder, a blank folderId stays a hard error (the
+// frozen tier-1 contract) — auto-creation is strictly the zero-folder case.
 func TestCreateAccount_BlankFolderId_RejectedWhenUserHasFolders(t *testing.T) {
 	h := newHarness(t) // seedUser already owns "Main"
 	tok := h.token(t)

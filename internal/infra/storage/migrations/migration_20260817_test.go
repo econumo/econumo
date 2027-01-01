@@ -63,10 +63,9 @@ func TestMigration20260817_SeedsMembershipAndDropsBlacklist(t *testing.T) {
 	// (20261024000001), the access_tokens copy (20261031000011), the email
 	// normalization (20261103000001), zero-deleted-accounts (20261208000001,
 	// after every schema change its reads and writes depend on), the lifetime
-	// inactivity seed (20261209000001), the app preinstalls turned into
-	// installs (20261227000000), then the places of the installed apps
-	// (20270102000001).
-	wantCalls := []string{"migration:seed-analytics-option", "migration:normalize-sqlite-datetimes", "migration:seed-transaction-sort-keys", "migration:copy-access-tokens", "migration:normalize-emails", "migration:zero-deleted-accounts", "migration:seed-lifetime-inactivity", "migration:materialize-app-preinstalls", "migration:place-apps"}
+	// inactivity seed (20261209000001), then the app preinstalls turned into
+	// installs (20261227000000).
+	wantCalls := []string{"migration:seed-analytics-option", "migration:normalize-sqlite-datetimes", "migration:seed-transaction-sort-keys", "migration:copy-access-tokens", "migration:normalize-emails", "migration:zero-deleted-accounts", "migration:seed-lifetime-inactivity", "migration:materialize-app-preinstalls"}
 	if !slices.Equal(calls, wantCalls) {
 		t.Fatalf("command steps = %v, want %v", calls, wantCalls)
 	}

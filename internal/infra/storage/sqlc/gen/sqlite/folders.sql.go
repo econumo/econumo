@@ -26,20 +26,6 @@ func (q *Queries) AddAccountToFolder(ctx context.Context, arg AddAccountToFolder
 	return err
 }
 
-const clearOtherAppsFolders = `-- name: ClearOtherAppsFolders :exec
-UPDATE folders SET is_apps = 0 WHERE user_id = ? AND id <> ? AND is_apps = 1
-`
-
-type ClearOtherAppsFoldersParams struct {
-	UserID string
-	ID     string
-}
-
-func (q *Queries) ClearOtherAppsFolders(ctx context.Context, arg ClearOtherAppsFoldersParams) error {
-	_, err := q.db.ExecContext(ctx, clearOtherAppsFolders, arg.UserID, arg.ID)
-	return err
-}
-
 const countFoldersByUser = `-- name: CountFoldersByUser :one
 SELECT COUNT(*) FROM folders WHERE user_id = ?
 `
@@ -49,6 +35,20 @@ func (q *Queries) CountFoldersByUser(ctx context.Context, userID string) (int64,
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const deleteAppPlacement = `-- name: DeleteAppPlacement :exec
+DELETE FROM app_placements WHERE user_id = ? AND app_id = ?
+`
+
+type DeleteAppPlacementParams struct {
+	UserID string
+	AppID  string
+}
+
+func (q *Queries) DeleteAppPlacement(ctx context.Context, arg DeleteAppPlacementParams) error {
+	_, err := q.db.ExecContext(ctx, deleteAppPlacement, arg.UserID, arg.AppID)
+	return err
 }
 
 const deleteFolder = `-- name: DeleteFolder :exec
@@ -62,7 +62,7 @@ func (q *Queries) DeleteFolder(ctx context.Context, id string) error {
 
 const getFolderByID = `-- name: GetFolderByID :one
 
-SELECT id, user_id, name, is_visible, created_at, updated_at, sort_key, is_apps
+SELECT id, user_id, name, is_visible, created_at, updated_at, sort_key
 FROM folders
 WHERE id = ?
 `
@@ -81,7 +81,6 @@ func (q *Queries) GetFolderByID(ctx context.Context, id string) (Folder, error) 
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.SortKey,
-		&i.IsApps,
 	)
 	return i, err
 }
@@ -184,7 +183,7 @@ func (q *Queries) ListFolderMembershipsByUser(ctx context.Context, userID string
 }
 
 const listFoldersByUser = `-- name: ListFoldersByUser :many
-SELECT id, user_id, name, is_visible, created_at, updated_at, sort_key, is_apps
+SELECT id, user_id, name, is_visible, created_at, updated_at, sort_key
 FROM folders
 WHERE user_id = ?
 `
@@ -207,7 +206,6 @@ func (q *Queries) ListFoldersByUser(ctx context.Context, userID string) ([]Folde
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.SortKey,
-			&i.IsApps,
 		); err != nil {
 			return nil, err
 		}
@@ -222,31 +220,14 @@ func (q *Queries) ListFoldersByUser(ctx context.Context, userID string) ([]Folde
 	return items, nil
 }
 
-const markAppsFolder = `-- name: MarkAppsFolder :execrows
-UPDATE folders SET is_apps = 1 WHERE user_id = ? AND id = ?
-`
-
-type MarkAppsFolderParams struct {
-	UserID string
-	ID     string
-}
-
-func (q *Queries) MarkAppsFolder(ctx context.Context, arg MarkAppsFolderParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, markAppsFolder, arg.UserID, arg.ID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
-}
-
 const moveAppPlacements = `-- name: MoveAppPlacements :exec
 UPDATE app_placements SET folder_id = ?1, updated_at = ?2 WHERE folder_id = ?3
 `
 
 type MoveAppPlacementsParams struct {
-	ToFolderID   *string
+	ToFolderID   string
 	UpdatedAt    time.Time
-	FromFolderID *string
+	FromFolderID string
 }
 
 func (q *Queries) MoveAppPlacements(ctx context.Context, arg MoveAppPlacementsParams) error {
@@ -310,7 +291,7 @@ ON CONFLICT (user_id, app_id) DO UPDATE SET
 type UpsertAppPlacementParams struct {
 	UserID    string
 	AppID     string
-	FolderID  *string
+	FolderID  string
 	SortKey   string
 	CreatedAt time.Time
 	UpdatedAt time.Time
@@ -329,8 +310,8 @@ func (q *Queries) UpsertAppPlacement(ctx context.Context, arg UpsertAppPlacement
 }
 
 const upsertFolder = `-- name: UpsertFolder :exec
-INSERT INTO folders (id, user_id, name, is_visible, created_at, updated_at, sort_key, is_apps)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO folders (id, user_id, name, is_visible, created_at, updated_at, sort_key)
+VALUES (?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (id) DO UPDATE SET
     name       = excluded.name,
     sort_key   = excluded.sort_key,
@@ -346,11 +327,8 @@ type UpsertFolderParams struct {
 	CreatedAt time.Time
 	UpdatedAt time.Time
 	SortKey   string
-	IsApps    bool
 }
 
-// is_apps is written here only for a new row, and changed by SetAppsFolder: a
-// save of a folder loaded before the mark moved cannot bring the old mark back.
 func (q *Queries) UpsertFolder(ctx context.Context, arg UpsertFolderParams) error {
 	_, err := q.db.ExecContext(ctx, upsertFolder,
 		arg.ID,
@@ -360,7 +338,6 @@ func (q *Queries) UpsertFolder(ctx context.Context, arg UpsertFolderParams) erro
 		arg.CreatedAt,
 		arg.UpdatedAt,
 		arg.SortKey,
-		arg.IsApps,
 	)
 	return err
 }

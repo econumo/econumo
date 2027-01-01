@@ -44,8 +44,8 @@ type AccountStore interface {
 	// UPDATE on PostgreSQL, nothing on SQLite).
 	LockByOwner(ctx context.Context, userID vo.Id) error
 
-	// CountAvailable returns how many non-deleted accounts the user has, accepted
-	// shared ones included.
+	// CountAvailable returns how many non-deleted accounts the user has (seeds a
+	// new account's position when no options rows exist).
 	CountAvailable(ctx context.Context, userID vo.Id) (int, error)
 
 	// Save upserts the account; kind and limit are written only on insert.
@@ -163,10 +163,9 @@ type FolderMembership interface {
 	RemoveAccount(ctx context.Context, folderID, accountID vo.Id) error
 }
 
-// PlacementStore is the per-user order of the embedded apps (app_placements) and
-// the mark of the folder new apps go to. Apps are opaque ids here: whether one
-// is installed is not this store's concern, so rows of uninstalled apps are
-// listed too.
+// PlacementStore is where the embedded apps stand that a user put into a folder
+// (app_placements). Apps are opaque ids here: whether one is installed is not
+// this store's concern, so rows of uninstalled apps are listed too.
 type PlacementStore interface {
 	PlacementsByUser(ctx context.Context, userID vo.Id) ([]model.AppPlacement, error)
 
@@ -178,11 +177,9 @@ type PlacementStore interface {
 
 	MovePlacements(ctx context.Context, fromFolderID, toFolderID vo.Id, now time.Time) error
 
-	// SetAppsFolder moves the mark to folderID. Two statements, in this order
-	// because the unique index refuses a second marked folder: call it inside a
-	// transaction. An *errs.NotFoundError when the user has no such folder; the old
-	// mark is gone by then, so the transaction must roll back.
-	SetAppsFolder(ctx context.Context, userID, folderID vo.Id) error
+	// DeletePlacement takes the app out of its folder; one without a placement is
+	// no error.
+	DeletePlacement(ctx context.Context, userID, appID vo.Id) error
 }
 
 // FolderRepository is the folder aggregate's full persistence port — the

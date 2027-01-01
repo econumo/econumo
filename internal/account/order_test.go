@@ -73,23 +73,16 @@ func (e *orderEnv) client(id string) {
 func (e *orderEnv) app(id, folder string, key sortkey.Key) {
 	e.t.Helper()
 	e.client(id)
-	p := model.AppPlacement{AppID: vo.MustParseId(id), SortKey: key}
-	if folder != "" {
-		fid := vo.MustParseId(folder)
-		p.FolderID = &fid
-	}
+	p := model.AppPlacement{AppID: vo.MustParseId(id), FolderID: vo.MustParseId(folder), SortKey: key}
 	if err := e.folders.SavePlacement(context.Background(), e.user, p, time.Now()); err != nil {
 		e.t.Fatalf("SavePlacement: %v", err)
 	}
 }
 
-// appsFolder seeds the marked folder holding one app.
+// appsFolder seeds a folder holding one app.
 func (e *orderEnv) appsFolder(name string, position int) string {
 	e.t.Helper()
 	id := e.Folder(fixture.Folder{UserID: orderUser, Name: name, Position: position})
-	if err := e.folders.SetAppsFolder(context.Background(), e.user, vo.MustParseId(id)); err != nil {
-		e.t.Fatalf("SetAppsFolder: %v", err)
-	}
 	e.app(rowApp, id, "a5")
 	return id
 }
@@ -137,7 +130,7 @@ func (e *orderEnv) wantAppIn(folder string) {
 		if p.AppID.String() != rowApp {
 			continue
 		}
-		if p.FolderID == nil || p.FolderID.String() != folder {
+		if p.FolderID.String() != folder {
 			e.t.Fatalf("the app's folder = %v, want %s", p.FolderID, folder)
 		}
 		return
@@ -371,9 +364,9 @@ func TestReplaceFolder_SameFolder(t *testing.T) {
 	}
 }
 
-// A blank folderId is allowed while the user has no account and a folder holds
-// an app, for a new account and an accepted one alike.
-func TestCreateAccount_BlankFolder_AppsOnly(t *testing.T) {
+// A folder of apps is a folder like any other for an explicit choice: a blank or
+// unknown folderId is refused, for a new account and an accepted one alike.
+func TestBlankOrUnknownFolder_RefusedBesideApps(t *testing.T) {
 	ways := map[string]func(e *orderEnv, folderID string) error{
 		"create": func(e *orderEnv, folderID string) error {
 			_, err := e.create(folderID)
@@ -383,76 +376,11 @@ func TestCreateAccount_BlankFolder_AppsOnly(t *testing.T) {
 			return e.accept(e.invite(), folderID)
 		},
 	}
-	cases := []struct {
-		name string
-		seed func(e *orderEnv)
-		want string // the name of the folder the account lands in
-	}{
-		{"only Apps", func(e *orderEnv) { e.appsFolder("Apps", 0) }, "General"},
-		{"an empty folder before Apps", func(e *orderEnv) {
-			e.Folder(fixture.Folder{UserID: orderUser, Name: "General", Position: 0})
-			e.appsFolder("Apps", 1)
-		}, "General"},
-		{"the first empty folder by position", func(e *orderEnv) {
-			e.appsFolder("Apps", 0)
-			e.Folder(fixture.Folder{UserID: orderUser, Name: "Later", Position: 2})
-			e.Folder(fixture.Folder{UserID: orderUser, Name: "Sooner", Position: 1})
-		}, "Sooner"},
-		{"a hidden empty folder", func(e *orderEnv) {
-			e.Folder(fixture.Folder{UserID: orderUser, Name: "Old", Position: 0, Hidden: true})
-			e.appsFolder("Apps", 1)
-		}, "General"},
-		{"a hidden General", func(e *orderEnv) {
-			e.Folder(fixture.Folder{UserID: orderUser, Name: "General", Position: 0, Hidden: true})
-			e.appsFolder("Apps", 1)
-		}, "General"},
-		{"an empty Apps folder, its app moved", func(e *orderEnv) {
-			apps := e.appsFolder("Apps", 0)
-			tools := e.Folder(fixture.Folder{UserID: orderUser, Name: "Tools", Position: 1})
-			if err := e.folders.MovePlacements(context.Background(), vo.MustParseId(apps), vo.MustParseId(tools), time.Now()); err != nil {
-				e.t.Fatal(err)
-			}
-		}, "General"},
-		{"an Apps folder whose app is gone for good", func(e *orderEnv) {
-			e.Folder(fixture.Folder{UserID: orderUser, Name: "General", Position: 0})
-			apps := e.Folder(fixture.Folder{UserID: orderUser, Name: "Apps", Position: 1})
-			if err := e.folders.SetAppsFolder(context.Background(), e.user, vo.MustParseId(apps)); err != nil {
-				e.t.Fatal(err)
-			}
-		}, "General"},
-		{"Apps renamed General", func(e *orderEnv) { e.appsFolder("General", 0) }, "General 2"},
-	}
 	for way, add := range ways {
-		for _, tc := range cases {
-			t.Run(way+"/"+tc.name, func(t *testing.T) {
-				e := newOrderEnv(t)
-				tc.seed(e)
-				if err := add(e, ""); err != nil {
-					t.Fatalf("blank folderId: %v", err)
-				}
-				items := e.list()
-				if len(items) != 1 || items[0].FolderId == nil {
-					t.Fatalf("list = %+v, want one account in a folder", items)
-				}
-				if got := e.folderNames()[*items[0].FolderId]; got != tc.want {
-					t.Errorf("landed in %q, want %q", got, tc.want)
-				}
-			})
-		}
-		t.Run(way+"/with an account already", func(t *testing.T) {
+		t.Run(way, func(t *testing.T) {
 			e := newOrderEnv(t)
 			e.appsFolder("Apps", 0)
-			e.account(rowA, "a1")
 			wantFieldCode(t, add(e, ""), "folderId", errs.CodeIsBlank)
-		})
-		t.Run(way+"/folders without an app", func(t *testing.T) {
-			e := newOrderEnv(t)
-			e.Folder(fixture.Folder{UserID: orderUser})
-			wantFieldCode(t, add(e, ""), "folderId", errs.CodeIsBlank)
-		})
-		t.Run(way+"/an unknown folder", func(t *testing.T) {
-			e := newOrderEnv(t)
-			e.appsFolder("Apps", 0)
 			if _, ok := errs.AsNotFound(add(e, vo.NewId().String())); !ok {
 				t.Fatal("want a NotFoundError")
 			}
@@ -463,8 +391,7 @@ func TestCreateAccount_BlankFolder_AppsOnly(t *testing.T) {
 	}
 }
 
-// The folder for an account nobody chose a folder for. Unlike a blank folderId
-// it is also picked for a user who has accounts.
+// The folder for an account nobody chose a folder for.
 func TestDefaultFolder(t *testing.T) {
 	cases := []struct {
 		name string
@@ -477,10 +404,11 @@ func TestDefaultFolder(t *testing.T) {
 			e.appsFolder("Apps", 0)
 			e.Folder(fixture.Folder{UserID: orderUser, Name: "Bank", Position: 1})
 		}, "Bank", 0},
-		{"an unmarked apps-only folder first", func(e *orderEnv) {
-			e.app(rowApp, e.Folder(fixture.Folder{UserID: orderUser, Name: "Tools", Position: 0}), "a5")
+		{"only an apps-only folder", func(e *orderEnv) { e.appsFolder("Apps", 0) }, "General", 1},
+		{"an empty folder first", func(e *orderEnv) {
+			e.Folder(fixture.Folder{UserID: orderUser, Name: "Empty", Position: 0})
 			e.Folder(fixture.Folder{UserID: orderUser, Name: "Bank", Position: 1})
-		}, "Bank", 0},
+		}, "Empty", 0},
 		{"Apps holding an account too", func(e *orderEnv) {
 			apps := e.appsFolder("Apps", 0)
 			e.Folder(fixture.Folder{UserID: orderUser, Name: "Bank", Position: 1})

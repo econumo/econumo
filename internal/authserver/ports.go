@@ -45,20 +45,19 @@ type Limiter interface {
 	Reserve(scope, key string) error
 }
 
-// AppOrderStore reads the launcher order users saved before apps stood in the
-// account folders; internal/server wires *user.Service in.
+// AppOrderStore keeps the order of a user's app launcher; internal/server
+// wires *user.Service in.
 type AppOrderStore interface {
 	GetAppOrder(ctx context.Context, userID vo.Id) ([]string, error)
+	SetAppOrder(ctx context.Context, userID vo.Id, ids []string) error
 }
 
-// AppPlacer keeps where a user's apps stand among their accounts;
-// internal/server wires the account feature in. It does not know which apps are
-// installed: installed names them, and the other methods trust the caller.
-// The writes join the caller's transaction.
+// AppPlacer keeps where the apps stand that a user put among their accounts;
+// internal/server wires *account.Service in. It does not know which apps are
+// installed. MoveApp joins the caller's transaction; a nil folderID takes the app
+// out of its folder.
 type AppPlacer interface {
-	PlaceApp(ctx context.Context, userID, appID vo.Id, installed []vo.Id) error
-	MoveApp(ctx context.Context, userID, appID vo.Id, afterID string, folderID vo.Id) error
-	ReorderApps(ctx context.Context, userID vo.Id, ids []vo.Id) error
+	MoveApp(ctx context.Context, userID, appID vo.Id, afterID string, folderID *vo.Id) error
 	AppPlacements(ctx context.Context, userID vo.Id) ([]model.AppPlacement, error)
 }
 

@@ -2,13 +2,11 @@ package repo_test
 
 import (
 	"context"
-	"slices"
 	"testing"
 	"time"
 
 	accountrepo "github.com/econumo/econumo/internal/account/repo"
 	"github.com/econumo/econumo/internal/model"
-	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/sortkey"
 	"github.com/econumo/econumo/internal/shared/vo"
 	"github.com/econumo/econumo/internal/test/dbtest"
@@ -18,9 +16,11 @@ import (
 const (
 	app1 = "cccc1111-0000-0000-0000-0000000000c1"
 	app2 = "cccc1111-0000-0000-0000-0000000000c2"
+
+	folderB = "cccc1111-0000-0000-0000-0000000000f1"
 )
 
-// newPlacementRepo seeds users A and B, two apps, and A's two folders.
+// newPlacementRepo seeds users A and B, two apps, A's two folders and one of B's.
 func newPlacementRepo(t *testing.T) (*accountrepo.FolderRepo, *dbtest.DB, *fixture.Builder) {
 	t.Helper()
 	repo, db, fx := newFolderRepo(t)
@@ -30,16 +30,13 @@ func newPlacementRepo(t *testing.T) (*accountrepo.FolderRepo, *dbtest.DB, *fixtu
 	fx.OAuthClient(fixture.OAuthClient{ID: app2, Name: "Notes", IsGlobal: true, AppOrigin: "https://two.test"})
 	fx.Folder(fixture.Folder{ID: folder1, UserID: userA, Name: "Main"})
 	fx.Folder(fixture.Folder{ID: folder2, UserID: userA, Name: "Apps", Position: 1})
+	fx.Folder(fixture.Folder{ID: folderB, UserID: userB, Name: "Main"})
 	return repo, db, fx
 }
 
 func savePlacement(t *testing.T, repo *accountrepo.FolderRepo, user, app, folder string, key sortkey.Key) {
 	t.Helper()
-	p := model.AppPlacement{AppID: vo.MustParseId(app), SortKey: key}
-	if folder != "" {
-		id := vo.MustParseId(folder)
-		p.FolderID = &id
-	}
+	p := model.AppPlacement{AppID: vo.MustParseId(app), FolderID: vo.MustParseId(folder), SortKey: key}
 	if err := repo.SavePlacement(context.Background(), vo.MustParseId(user), p, fixedTime); err != nil {
 		t.Fatalf("SavePlacement: %v", err)
 	}
@@ -56,11 +53,7 @@ func wantPlacements(t *testing.T, repo *accountrepo.FolderRepo, user string, wan
 		t.Fatalf("got %d placements, want %d: %+v", len(list), len(want), list)
 	}
 	for _, p := range list {
-		folder := ""
-		if p.FolderID != nil {
-			folder = p.FolderID.String()
-		}
-		if got := folder + "|" + string(p.SortKey); got != want[p.AppID.String()] {
+		if got := p.FolderID.String() + "|" + string(p.SortKey); got != want[p.AppID.String()] {
 			t.Errorf("app %s: got %q, want %q", p.AppID, got, want[p.AppID.String()])
 		}
 	}
@@ -71,11 +64,11 @@ func TestPlacement_SaveThenRead(t *testing.T) {
 	wantPlacements(t, repo, userA, map[string]string{})
 
 	savePlacement(t, repo, userA, app1, folder1, "a1")
-	savePlacement(t, repo, userA, app2, "", "a2")
-	savePlacement(t, repo, userB, app1, "", "a3")
+	savePlacement(t, repo, userA, app2, folder2, "a2")
+	savePlacement(t, repo, userB, app1, folderB, "a3")
 
-	wantPlacements(t, repo, userA, map[string]string{app1: folder1 + "|a1", app2: "|a2"})
-	wantPlacements(t, repo, userB, map[string]string{app1: "|a3"})
+	wantPlacements(t, repo, userA, map[string]string{app1: folder1 + "|a1", app2: folder2 + "|a2"})
+	wantPlacements(t, repo, userB, map[string]string{app1: folderB + "|a3"})
 }
 
 func TestPlacement_SavingAgainMovesTheRow(t *testing.T) {
@@ -83,8 +76,7 @@ func TestPlacement_SavingAgainMovesTheRow(t *testing.T) {
 	savePlacement(t, repo, userA, app1, folder1, "a1")
 
 	later := fixedTime.Add(time.Hour)
-	to := vo.MustParseId(folder2)
-	p := model.AppPlacement{AppID: vo.MustParseId(app1), FolderID: &to, SortKey: "a5"}
+	p := model.AppPlacement{AppID: vo.MustParseId(app1), FolderID: vo.MustParseId(folder2), SortKey: "a5"}
 	if err := repo.SavePlacement(context.Background(), vo.MustParseId(userA), p, later); err != nil {
 		t.Fatalf("SavePlacement: %v", err)
 	}
@@ -103,13 +95,13 @@ func TestPlacement_SaveKeyLeavesTheFolderAndOtherRows(t *testing.T) {
 	repo, _, _ := newPlacementRepo(t)
 	savePlacement(t, repo, userA, app1, folder1, "a1")
 	savePlacement(t, repo, userA, app2, folder1, "a2")
-	savePlacement(t, repo, userB, app1, "", "a1")
+	savePlacement(t, repo, userB, app1, folderB, "a1")
 
 	if err := repo.SavePlacementKey(context.Background(), vo.MustParseId(userA), vo.MustParseId(app1), "a7", fixedTime); err != nil {
 		t.Fatalf("SavePlacementKey: %v", err)
 	}
 	wantPlacements(t, repo, userA, map[string]string{app1: folder1 + "|a7", app2: folder1 + "|a2"})
-	wantPlacements(t, repo, userB, map[string]string{app1: "|a1"})
+	wantPlacements(t, repo, userB, map[string]string{app1: folderB + "|a1"})
 }
 
 func TestPlacement_SaveKeyLeavesAnUnplacedAppUnplaced(t *testing.T) {
@@ -121,13 +113,28 @@ func TestPlacement_SaveKeyLeavesAnUnplacedAppUnplaced(t *testing.T) {
 	wantPlacements(t, repo, userA, map[string]string{app2: folder1 + "|a2"})
 }
 
-func TestPlacement_DeletingTheFolderKeepsTheRow(t *testing.T) {
+func TestPlacement_Delete(t *testing.T) {
 	repo, _, _ := newPlacementRepo(t)
 	savePlacement(t, repo, userA, app1, folder1, "a1")
+	savePlacement(t, repo, userA, app2, folder1, "a2")
+	savePlacement(t, repo, userB, app1, folderB, "a1")
+	for range 2 {
+		if err := repo.DeletePlacement(context.Background(), vo.MustParseId(userA), vo.MustParseId(app1)); err != nil {
+			t.Fatalf("DeletePlacement: %v", err)
+		}
+	}
+	wantPlacements(t, repo, userA, map[string]string{app2: folder1 + "|a2"})
+	wantPlacements(t, repo, userB, map[string]string{app1: folderB + "|a1"})
+}
+
+func TestPlacement_DeletingTheFolderDeletesTheRow(t *testing.T) {
+	repo, _, _ := newPlacementRepo(t)
+	savePlacement(t, repo, userA, app1, folder1, "a1")
+	savePlacement(t, repo, userA, app2, folder2, "a2")
 	if err := repo.Delete(context.Background(), vo.MustParseId(folder1)); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
-	wantPlacements(t, repo, userA, map[string]string{app1: "|a1"})
+	wantPlacements(t, repo, userA, map[string]string{app2: folder2 + "|a2"})
 }
 
 func TestPlacement_DeletingTheClientDeletesTheRow(t *testing.T) {
@@ -150,104 +157,4 @@ func TestPlacement_MovePlacements(t *testing.T) {
 		t.Fatalf("MovePlacements: %v", err)
 	}
 	wantPlacements(t, repo, userA, map[string]string{app1: folder2 + "|a1", app2: other + "|a2"})
-}
-
-// wantAppsFolders checks which of the user's folders carry the mark, through
-// both the list and the single read.
-func wantAppsFolders(t *testing.T, repo *accountrepo.FolderRepo, user string, want ...string) {
-	t.Helper()
-	ctx := context.Background()
-	list, err := repo.ListByUser(ctx, vo.MustParseId(user))
-	if err != nil {
-		t.Fatalf("ListByUser: %v", err)
-	}
-	for _, f := range list {
-		if marked := slices.Contains(want, f.ID.String()); f.IsApps != marked {
-			t.Errorf("folder %s: IsApps = %v, want %v", f.ID, f.IsApps, marked)
-		}
-		got, err := repo.GetByID(ctx, f.ID)
-		if err != nil {
-			t.Fatalf("GetByID: %v", err)
-		}
-		if got.IsApps != f.IsApps {
-			t.Errorf("folder %s: GetByID IsApps = %v, ListByUser %v", f.ID, got.IsApps, f.IsApps)
-		}
-	}
-}
-
-func setAppsFolder(t *testing.T, repo *accountrepo.FolderRepo, user, folder string) {
-	t.Helper()
-	if err := repo.SetAppsFolder(context.Background(), vo.MustParseId(user), vo.MustParseId(folder)); err != nil {
-		t.Fatalf("SetAppsFolder: %v", err)
-	}
-}
-
-func TestFolderRepo_InsertKeepsTheAppsMark(t *testing.T) {
-	repo, _, _ := newPlacementRepo(t)
-	f := newTestFolder(vo.NewId(), "Tools", 2)
-	f.IsApps = true
-	if err := repo.Save(context.Background(), f); err != nil {
-		t.Fatalf("Save: %v", err)
-	}
-	wantAppsFolders(t, repo, userA, f.ID.String())
-}
-
-func TestFolderRepo_StaleSaveLeavesTheAppsMark(t *testing.T) {
-	repo, _, _ := newPlacementRepo(t)
-	ctx := context.Background()
-	setAppsFolder(t, repo, userA, folder1)
-	wasMarked, err := repo.GetByID(ctx, vo.MustParseId(folder1))
-	if err != nil {
-		t.Fatal(err)
-	}
-	wasUnmarked, err := repo.GetByID(ctx, vo.MustParseId(folder2))
-	if err != nil {
-		t.Fatal(err)
-	}
-	setAppsFolder(t, repo, userA, folder2)
-
-	wasMarked.UpdateName("Renamed", fixedTime)
-	wasUnmarked.MakeInvisible(fixedTime)
-	for _, f := range []*model.Folder{wasMarked, wasUnmarked} {
-		if err := repo.Save(ctx, f); err != nil {
-			t.Fatalf("Save stale %s: %v", f.ID, err)
-		}
-	}
-	wantAppsFolders(t, repo, userA, folder2)
-	if f, err := repo.GetByID(ctx, vo.MustParseId(folder1)); err != nil || f.Name != "Renamed" {
-		t.Errorf("the rename was not written: %+v, %v", f, err)
-	}
-}
-
-func TestFolderRepo_SetAppsFolder(t *testing.T) {
-	repo, _, fx := newPlacementRepo(t)
-	folderB := fx.Folder(fixture.Folder{UserID: userB, Name: "Apps"})
-	otherB := fx.Folder(fixture.Folder{UserID: userB, Name: "Main", Position: 1})
-	setAppsFolder(t, repo, userB, folderB)
-
-	setAppsFolder(t, repo, userA, folder1)
-	wantAppsFolders(t, repo, userA, folder1)
-	setAppsFolder(t, repo, userA, folder2)
-	wantAppsFolders(t, repo, userA, folder2)
-	setAppsFolder(t, repo, userA, folder2)
-	wantAppsFolders(t, repo, userA, folder2)
-	wantAppsFolders(t, repo, userB, folderB)
-
-	for name, id := range map[string]string{"another user's folder": otherB, "a missing folder": vo.NewId().String()} {
-		err := repo.SetAppsFolder(context.Background(), vo.MustParseId(userA), vo.MustParseId(id))
-		if _, ok := errs.AsNotFound(err); !ok {
-			t.Errorf("%s: err = %v, want NotFound", name, err)
-		}
-	}
-	wantAppsFolders(t, repo, userB, folderB)
-}
-
-func TestFolderRepo_OneAppsFolderPerUser(t *testing.T) {
-	repo, _, _ := newPlacementRepo(t)
-	setAppsFolder(t, repo, userA, folder1)
-	f := newTestFolder(vo.NewId(), "Apps", 2)
-	f.IsApps = true
-	if err := repo.Save(context.Background(), f); err == nil {
-		t.Fatal("a second marked folder for one user was accepted")
-	}
 }

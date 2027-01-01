@@ -432,7 +432,7 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 	accountSvc := appaccount.NewService(
 		accountRepo, folderRepo, accountAccessRepo, accountCurrencyLookup, userOwnerLookup, accountAccessResolver, txm, clk,
 	)
-	authSrv.SetAppPlacer(NewAppPlacer(accountSvc, userRepo))
+	authSrv.SetAppPlacer(accountSvc)
 	// One AI client shared by every feature that declares a Completer or a
 	// Decider port. It is handed out as a Completer only when the DSN names a
 	// chat model (cfg.AIEnabled) and as a Decider only when it names a decision

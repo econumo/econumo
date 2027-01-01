@@ -122,8 +122,8 @@ func TestUserInstallOff_UserAppIsInert(t *testing.T) {
 	if _, err := r.s.SetAppOrder(ctx, r.user, session, model.SetAppOrderRequest{IDs: []string{r.calendar.String(), r.notes.String()}}); err != nil {
 		t.Fatal(err)
 	}
-	if got := r.place.reordered; len(got) != 1 || !slices.Equal(got[0], []vo.Id{r.notes}) {
-		t.Errorf("reordered %v, want only the global app", got)
+	if got := r.order.order[r.user]; !slices.Equal(got, []string{r.notes.String()}) {
+		t.Errorf("stored order %v, want only the global app", got)
 	}
 
 	r.s.SetUserInstall(true)

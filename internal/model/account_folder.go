@@ -20,20 +20,15 @@ type Folder struct {
 	// list. It never leaves the server: responses carry a dense 0-based index.
 	SortKey   sortkey.Key
 	IsVisible bool
-	// IsApps marks the folder newly installed apps go to, at most one per user.
-	// It survives a rename and never leaves the server. Saving writes it only for
-	// a new folder; PlacementStore.SetAppsFolder moves it.
-	IsApps    bool
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
 
-// AppPlacement is where one embedded app stands in a user's folder list. Its
-// key shares one key space with the user's account keys; a nil FolderID means
-// the app's folder was deleted.
+// AppPlacement is where an embedded app stands that its user put into a folder.
+// Its key shares one key space with the user's account keys.
 type AppPlacement struct {
 	AppID    vo.Id
-	FolderID *vo.Id
+	FolderID vo.Id
 	SortKey  sortkey.Key
 }
 

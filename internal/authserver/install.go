@@ -148,10 +148,8 @@ func (s *Service) appView(c model.OAuthClient, logo *model.AppLogo, in *model.OA
 	}
 	if at != nil {
 		v.SortKey = string(at.SortKey)
-		if at.FolderID != nil {
-			folder := at.FolderID.String()
-			v.FolderID = &folder
-		}
+		folder := at.FolderID.String()
+		v.FolderID = &folder
 	}
 	if in != nil {
 		// The launcher text shows only under Allow notifications with Status
@@ -258,6 +256,12 @@ func (s *Service) ListUserApps(ctx context.Context, userID, tokenID vo.Id) ([]mo
 	if err != nil {
 		return nil, err
 	}
+	var order []string
+	if s.order != nil {
+		if order, err = s.order.GetAppOrder(ctx, userID); err != nil {
+			return nil, err
+		}
+	}
 	apps = slices.DeleteFunc(apps, func(a model.VisibleApp) bool { return s.inert(&a.Client) })
 	dots, err := s.appDots(ctx, userID, apps, s.clock.Now().UTC())
 	if err != nil {
@@ -274,6 +278,13 @@ func (s *Service) ListUserApps(ctx context.Context, userID, tokenID vo.Id) ([]mo
 	for _, p := range placements {
 		if i := slices.IndexFunc(apps, func(a model.VisibleApp) bool { return a.Client.ID.Equal(p.AppID) }); i >= 0 {
 			add(i, &p)
+		}
+	}
+	for _, raw := range order {
+		for i, a := range apps {
+			if !placed[i] && a.Client.ID.String() == raw {
+				add(i, nil)
+			}
 		}
 	}
 	for i := range apps {
@@ -460,9 +471,6 @@ func (s *Service) insertUserApp(ctx context.Context, userID vo.Id, origin string
 	if err := s.repo.UpsertApprovedInstall(ctx, newApproval(userID, c.ID, perms, granted, now)); err != nil {
 		return vo.Id{}, err
 	}
-	if err := s.placeApp(ctx, userID, c.ID); err != nil {
-		return vo.Id{}, err
-	}
 	return c.ID, s.applyNotifyChoice(ctx, userID, c.ID, notify, granted)
 }
 
@@ -519,10 +527,8 @@ func (s *Service) putBackGlobal(ctx context.Context, userID, tokenID, id vo.Id) 
 		}
 		// For the user's own approval: the operator's never applies to an app
 		// the user installed or put back themselves.
-		if _, err := s.repo.Reinstall(ctx, userID, id, s.clock.Now().UTC()); err != nil {
-			return err
-		}
-		return s.placeApp(ctx, userID, id)
+		_, err = s.repo.Reinstall(ctx, userID, id, s.clock.Now().UTC())
+		return err
 	})
 }
 
@@ -705,9 +711,6 @@ func (s *Service) approveApp(ctx context.Context, userID, tokenID vo.Id, req mod
 			if in, err = s.repo.GetInstall(ctx, userID, id); err != nil {
 				return err
 			}
-			if err := s.placeApp(ctx, userID, id); err != nil {
-				return err
-			}
 		}
 		if !installed(c, in) {
 			return appNotInstalled()
@@ -767,4 +770,36 @@ func (s *Service) revokeUserAppGrants(ctx context.Context, userID, clientID vo.I
 	}
 	_, err = s.revokeGrants(ctx, app, s.clock.Now())
 	return err
+}
+
+// SetAppOrder drops the ids of apps the user does not see.
+func (s *Service) SetAppOrder(ctx context.Context, userID, tokenID vo.Id, req model.SetAppOrderRequest) (model.AppEmptyResult, error) {
+	if err := s.appRoute(ctx, userID, tokenID); err != nil {
+		return model.AppEmptyResult{}, err
+	}
+	// Every app is inert while apps are off: writing would empty the order
+	// the user gets back when they are turned on.
+	if s.appsDisabled {
+		return model.AppEmptyResult{}, nil
+	}
+	apps, err := s.repo.ListVisibleAppRefs(ctx, userID)
+	if err != nil {
+		return model.AppEmptyResult{}, err
+	}
+	ids := []string{}
+	for _, raw := range req.IDs {
+		id, err := vo.ParseId(raw)
+		if err != nil {
+			continue
+		}
+		for _, a := range apps {
+			if a.ID.Equal(id) && !s.inert(&a) {
+				ids = append(ids, id.String())
+			}
+		}
+	}
+	if s.order == nil {
+		return model.AppEmptyResult{}, nil
+	}
+	return model.AppEmptyResult{}, s.order.SetAppOrder(ctx, userID, ids)
 }

@@ -35,7 +35,7 @@ func tokenID(ctx context.Context) vo.Id {
 // GetAppList handles GET /api/v1/apps/get-app-list.
 //
 // @Summary     List apps
-// @Description Returns the embedded apps the caller sees (official ones and the ones they installed by address), in the order of the account folders they stand in, those without a folder last. A session token only.
+// @Description Returns the embedded apps the caller sees (official ones and the ones they installed by address), those in an account folder first, in the order of the folders, then the rest in the launcher order with a null folderId. A session token only.
 // @Tags        Apps
 // @Produce     json
 // @Success     200 {object} apidoc.JsonResponseOk{data=[]model.AppView}
@@ -167,7 +167,7 @@ func (h *Handlers) ApproveApp(w http.ResponseWriter, r *http.Request) {
 // SetAppOrder handles POST /api/v1/apps/set-app-order.
 //
 // @Summary     Order the app launcher
-// @Description For clients of the version before move-app: hands the places of the named apps out again in the given order. Only installed apps in visible folders take part; every other id is ignored. A session token only.
+// @Description Stores the launcher order, which apps in no account folder follow; ids of apps the user does not see are dropped. A session token only.
 // @Tags        Apps
 // @Accept      json
 // @Produce     json
@@ -187,11 +187,11 @@ func (h *Handlers) SetAppOrder(w http.ResponseWriter, r *http.Request) {
 // MoveApp handles POST /api/v1/apps/move-app.
 //
 // @Summary     Move an app
-// @Description Puts an installed app into one of the caller's account folders, right after the account or app named by afterId (null: to the front; an unknown id: to the end), and answers the app view. Allowed while the account is read-only. A session token only.
+// @Description Puts an installed app into one of the caller's account folders, right after the account or app named by afterId (null: to the front; an unknown id: to the end), or takes it out of its folder when folderId is null (afterId is then ignored), and answers the app view. Allowed while the account is read-only. A session token only.
 // @Tags        Apps
 // @Accept      json
 // @Produce     json
-// @Param       request body     model.MoveAppRequest true "App id, the row before it and the folder"
+// @Param       request body     model.MoveAppRequest true "App id, the row before it and the folder, or null for none"
 // @Success     200     {object} apidoc.JsonResponseOk{data=model.AppView}
 // @Failure     400     {object} apidoc.JsonResponseError
 // @Failure     401     {object} apidoc.JsonResponseUnauthorized

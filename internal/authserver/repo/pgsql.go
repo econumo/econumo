@@ -385,10 +385,6 @@ func (pgsqlQuerier) ListUsersWithoutOAuthAppInstall(ctx context.Context, db back
 	return pgsqlgen.New(db).ListUsersWithoutOAuthAppInstall(ctx, clientID)
 }
 
-func (pgsqlQuerier) ListUserIDsWithOAuthApps(ctx context.Context, db backend.DBTX) ([]string, error) {
-	return pgsqlgen.New(db).ListUserIDsWithOAuthApps(ctx)
-}
-
 func (pgsqlQuerier) ListPreinstalledOAuthAppClientIDs(ctx context.Context, db backend.DBTX) ([]string, error) {
 	return pgsqlgen.New(db).ListPreinstalledOAuthAppClientIDs(ctx)
 }

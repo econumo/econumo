@@ -3,13 +3,12 @@ package user
 import (
 	"context"
 	"strings"
+	"time"
 
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
-// GetAppOrder reads the launcher order saved before apps stood in the account
-// folders; nothing writes it any more.
 func (s *Service) GetAppOrder(ctx context.Context, userID vo.Id) ([]string, error) {
 	u, err := s.repo.GetByID(ctx, userID)
 	if err != nil {
@@ -20,4 +19,12 @@ func (s *Service) GetAppOrder(ctx context.Context, userID vo.Id) ([]string, erro
 		return nil, nil
 	}
 	return strings.Split(*o.Value, ","), nil
+}
+
+func (s *Service) SetAppOrder(ctx context.Context, userID vo.Id, ids []string) error {
+	_, err := s.mutate(ctx, userID, func(u *model.User, now time.Time) error {
+		u.SetAppsOrder(strings.Join(ids, ","), s.repo.NextIdentity(), now)
+		return nil
+	})
+	return err
 }

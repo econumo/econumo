@@ -76,9 +76,8 @@ type CreateAccountRequest struct {
 }
 
 // Validate enforces tier-1 NotBlank on name, currencyId, icon. folderId is
-// resolved tier-2 in the service: a blank folderId is accepted for a user's
-// first account while they have no folder, or only need one because their apps
-// have theirs, and rejected otherwise.
+// resolved tier-2 in the service: a blank folderId is accepted for a user's very
+// first account (a default folder is created), but rejected once folders exist.
 // The 3-64 name and decimal balance invariants are re-checked tier-2.
 func (r CreateAccountRequest) Validate() error {
 	var fields []errs.FieldError
@@ -392,7 +391,8 @@ func (r GrantAccountAccessRequest) Validate() error {
 type GrantAccountAccessResult struct{}
 
 // AcceptAccountAccessRequest accepts a pending grant. folderId picks where the
-// account lands; a blank one is accepted or rejected as in create-account.
+// account lands; blank is tolerated only when the user has no folders (a
+// "General" folder is then created), same as create-account.
 type AcceptAccountAccessRequest struct {
 	AccountId string `json:"accountId"`
 	FolderId  string `json:"folderId"`

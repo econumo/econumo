@@ -11,17 +11,14 @@ import (
 	"github.com/econumo/econumo/internal/test/fixture"
 )
 
-// appsOnlyFolder seeds the folder new apps go to, holding one app.
+// appsOnlyFolder seeds a folder holding one app and no account.
 func (e *onbEnv) appsOnlyFolder(position int) {
 	e.t.Helper()
 	ctx, user := context.Background(), vo.MustParseId(e.user)
 	folder := vo.MustParseId(e.f.Folder(fixture.Folder{UserID: e.user, Name: "Apps", Position: position}))
 	app := vo.MustParseId(e.f.OAuthClient(fixture.OAuthClient{Name: "Checklists", IsGlobal: true, AppOrigin: "https://checklists.example.test"}))
 	folders := accountrepo.NewFolderRepo(e.db.Engine, e.db.TX)
-	if err := folders.SetAppsFolder(ctx, user, folder); err != nil {
-		e.t.Fatal(err)
-	}
-	if err := folders.SavePlacement(ctx, user, model.AppPlacement{AppID: app, FolderID: &folder, SortKey: "a5"}, time.Now()); err != nil {
+	if err := folders.SavePlacement(ctx, user, model.AppPlacement{AppID: app, FolderID: folder, SortKey: "a5"}, time.Now()); err != nil {
 		e.t.Fatal(err)
 	}
 }

@@ -17,12 +17,12 @@ import (
 
 // CreateAccount creates an account for the current user and returns {item}.
 //
-// Steps inside one tx: resolve the folder (the requested one, which must be
-// owned by the user, or a default one for the user's first account); compute the
-// key past every account and app; create the account + its accounts_options row
-// and put it in the folder; if the requested balance is non-zero, write a
-// balance-correction transaction dated at the account's creation time; record
-// the account id on the Idempotency-Key. Returns {item} only (no accounts list).
+// Steps inside one tx: compute the key past every account and app of the user;
+// create the account + its accounts_options row; place it in a folder (the
+// requested one, which must be owned by the user, or a freshly-created default
+// folder when this is the user's first account); if the requested balance is
+// non-zero, write a balance-correction transaction dated at the account's
+// creation time; record the account id on the Idempotency-Key. Returns {item} only (no accounts list).
 func (s *Service) CreateAccount(ctx context.Context, userID vo.Id, req model.CreateAccountRequest) (*model.CreateAccountResult, error) {
 	id := vo.NewId()
 	name, err := newAccountName(req.Name)
@@ -51,11 +51,6 @@ func (s *Service) CreateAccount(ctx context.Context, userID vo.Id, req model.Cre
 		correction *model.CorrectionResult
 	)
 	if err := s.tx.WithTx(ctx, func(ctx context.Context) error {
-		// Before the account exists: a blank folderId may depend on the user having none.
-		folderID, ferr := s.resolveAccountFolder(ctx, userID, req.FolderId)
-		if ferr != nil {
-			return ferr
-		}
 		key, perr := s.nextKey(ctx, userID)
 		if perr != nil {
 			return perr
@@ -74,6 +69,11 @@ func (s *Service) CreateAccount(ctx context.Context, userID vo.Id, req model.Cre
 			s.icons.AccountCreated(ctx, userID, id)
 		}
 
+		// place in a folder (auto-creating the user's first one when needed).
+		folderID, ferr := s.resolveAccountFolder(ctx, userID, req.FolderId)
+		if ferr != nil {
+			return ferr
+		}
 		if aerr := s.memberships.AddAccount(ctx, folderID, id); aerr != nil {
 			return aerr
 		}
@@ -178,19 +178,12 @@ func (s *Service) CreateAccount(ctx context.Context, userID vo.Id, req model.Cre
 const defaultFolderName = "General"
 
 // resolveAccountFolder picks the folder to place a new account in, running in the
-// caller's tx, before the account is the user's. With no folders at all a blank or
-// unknown folderId creates the default one. Once the user owns a folder both are
-// errors, except that a blank one is accepted while only apps have put folders
-// there (folderBesideApps).
+// caller's tx. A blank or unknown folderId is tolerated ONLY when the user has no
+// folders at all — the first-account/onboarding case — in which a default folder
+// is created. Once the user owns any folder, a blank/unknown folderId is the same
+// error it always was, preserving the frozen contract.
 func (s *Service) resolveAccountFolder(ctx context.Context, userID vo.Id, rawFolderID string) (vo.Id, error) {
 	if strings.TrimSpace(rawFolderID) == "" {
-		beside, err := s.folderBesideApps(ctx, userID)
-		if err != nil {
-			return vo.Id{}, err
-		}
-		if beside != nil {
-			return beside.ID, nil
-		}
 		return s.defaultFolderOr(ctx, userID, errs.NewValidation("Validation failed",
 			errs.FieldError{Key: "folderId", Message: "This value should not be blank.", Code: errs.CodeIsBlank}))
 	}
@@ -211,35 +204,10 @@ func (s *Service) resolveAccountFolder(ctx context.Context, userID vo.Id, rawFol
 	return folderID, nil
 }
 
-// folderBesideApps returns the default folder for the first account of a user
-// whose apps have, or had, a folder: installing an app creates one, which must not
-// cost the user the folder their first account gets, also after the app is gone.
-// Like DefaultFolder it may show a hidden folder again or create one. Nil when the
-// user has an account, or no folder holds an app or is marked for apps.
-func (s *Service) folderBesideApps(ctx context.Context, userID vo.Id) (*model.Folder, error) {
-	placements, err := s.placements.PlacementsByUser(ctx, userID)
-	if err != nil {
-		return nil, err
-	}
-	folders, err := s.folders.ListByUser(ctx, userID)
-	if err != nil {
-		return nil, err
-	}
-	if !slices.ContainsFunc(placements, func(p model.AppPlacement) bool { return p.FolderID != nil }) &&
-		!slices.ContainsFunc(folders, func(f *model.Folder) bool { return f.IsApps }) {
-		return nil, nil
-	}
-	accounts, err := s.accounts.CountAvailable(ctx, userID)
-	if err != nil || accounts > 0 {
-		return nil, err
-	}
-	return s.defaultFolder(ctx, userID)
-}
-
 // DefaultFolder returns the folder for an account nobody chose a folder for: the
-// user's first visible one that is not apps-only; else a hidden "General" that is
-// not, shown again rather than doubled; else a new one. An apps-only folder holds
-// no account and either holds an app or is the one new apps go to.
+// user's first visible one that is not apps-only (it holds an app and no account);
+// else a hidden "General" that is not, shown again rather than doubled; else a
+// new one.
 func (s *Service) DefaultFolder(ctx context.Context, userID vo.Id) (vo.Id, error) {
 	var id vo.Id
 	err := s.tx.WithTx(ctx, func(ctx context.Context) error {
@@ -285,9 +253,7 @@ func (s *Service) defaultFolder(ctx context.Context, userID vo.Id) (*model.Folde
 	}
 	holdsApp := map[string]bool{}
 	for _, p := range placements {
-		if p.FolderID != nil {
-			holdsApp[p.FolderID.String()] = true
-		}
+		holdsApp[p.FolderID.String()] = true
 	}
 	// A deleted account keeps its membership row, so only the live ones count.
 	accounts, err := s.accounts.ListAvailable(ctx, userID)
@@ -306,7 +272,7 @@ func (s *Service) defaultFolder(ctx context.Context, userID vo.Id) (*model.Folde
 	for _, f := range folders {
 		id := f.ID.String()
 		holdsAccount := slices.ContainsFunc(memberships[id], func(accountID string) bool { return live[accountID] })
-		if (f.IsApps || holdsApp[id]) && !holdsAccount {
+		if holdsApp[id] && !holdsAccount {
 			continue
 		}
 		if f.IsVisible {
@@ -320,7 +286,7 @@ func (s *Service) defaultFolder(ctx context.Context, userID vo.Id) (*model.Folde
 		hidden.MakeVisible(s.clock.Now())
 		return hidden, s.folders.Save(ctx, hidden)
 	}
-	return s.createNumberedFolder(ctx, userID, defaultFolderName, false)
+	return s.createNumberedFolder(ctx, userID, defaultFolderName)
 }
 
 // defaultFolderOr returns the id of a freshly-created default folder when the user
@@ -334,7 +300,7 @@ func (s *Service) defaultFolderOr(ctx context.Context, userID vo.Id, whenHasFold
 	if count > 0 {
 		return vo.Id{}, whenHasFolders
 	}
-	f, ferr := s.createNumberedFolder(ctx, userID, defaultFolderName, false)
+	f, ferr := s.createFolderTx(ctx, userID, defaultFolderName)
 	if ferr != nil {
 		return vo.Id{}, ferr
 	}

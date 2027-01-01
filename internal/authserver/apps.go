@@ -226,13 +226,10 @@ func (s *Service) MakeAppGlobal(ctx context.Context, id vo.Id) error {
 		// A user app is installed for its owner with no row; an official app
 		// is not, so an owner with none keeps it, to approve again.
 		_, err = s.repo.GetInstall(ctx, *c.OwnerUserID, id)
-		if !isNotFound(err) {
-			return err
+		if isNotFound(err) {
+			_, err = s.repo.Reinstall(ctx, *c.OwnerUserID, id, s.clock.Now().UTC())
 		}
-		if _, err := s.repo.Reinstall(ctx, *c.OwnerUserID, id, s.clock.Now().UTC()); err != nil {
-			return err
-		}
-		return s.placeApp(ctx, *c.OwnerUserID, id)
+		return err
 	})
 }
 

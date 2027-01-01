@@ -132,7 +132,6 @@ func newContainerFor(cfg config.Config, db *sql.DB) *container {
 	apps.SetUserInstall(!cfg.AppsUserInstallDisabled)
 	apps.SetAppsAllowHTTP(cfg.AppsAllowHTTP)
 	apps.SetAppsEnabled(!cfg.AppsDisabled)
-	apps.SetAppOrderStore(userSvc)
 	apps.SetManifestFetcher(appauthserver.NewHTTPManifestFetcher(nil))
 
 	// user:change-password and user:deactivate revoke the Telegram link too,
@@ -164,7 +163,6 @@ func newContainerFor(cfg config.Config, db *sql.DB) *container {
 		accountRepo, folderRepo, accountAccessRepo, server.NewAccountCurrencyLookup(currencyLookup), server.NewUserOwnerLookup(userRepo),
 		accountAccessResolver, txm, clk,
 	)
-	apps.SetAppPlacer(server.NewAppPlacer(accountSvc, userRepo))
 
 	userSvc.SetDeletion(
 		userrepo.NewDeletionRepo(cfg.DatabaseDriver, txm), userrepo.NewAuditRepo(cfg.DatabaseDriver, txm),

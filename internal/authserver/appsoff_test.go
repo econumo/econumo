@@ -51,14 +51,22 @@ func TestAppsOff_EveryAppIsInert(t *testing.T) {
 	if origins, err := r.s.AppOrigins(ctx); err != nil || len(origins) != 0 {
 		t.Errorf("origins %v %v", origins, err)
 	}
+	orderBefore := []string{r.notes.String()}
+	r.order.order = map[vo.Id][]string{r.user: orderBefore}
 	if _, err := r.s.SetAppOrder(ctx, r.user, session, model.SetAppOrderRequest{IDs: []string{r.calendar.String(), r.notes.String()}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.s.MoveApp(ctx, r.user, session, model.MoveAppRequest{ID: r.notes.String(), FolderID: vo.NewId().String()}); !hasCode(err, errs.CodeAuthServerAppNotFound) {
-		t.Errorf("move-app: %v", err)
+	if got := r.order.order[r.user]; !slices.Equal(got, orderBefore) {
+		t.Errorf("stored order %v, want it left as %v", got, orderBefore)
 	}
-	if len(r.place.reordered)+len(r.place.moved) != 0 {
-		t.Errorf("written with apps off: reordered %v, moved %v", r.place.reordered, r.place.moved)
+	folder := vo.NewId().String()
+	for _, to := range []*string{&folder, nil} {
+		if _, err := r.s.MoveApp(ctx, r.user, session, model.MoveAppRequest{ID: r.notes.String(), FolderID: to}); !hasCode(err, errs.CodeAuthServerAppNotFound) {
+			t.Errorf("move-app: %v", err)
+		}
+	}
+	if len(r.place.moved) != 0 {
+		t.Errorf("moved with apps off: %v", r.place.moved)
 	}
 	for name, g := range map[string]vo.Id{"global": r.notesGrant, "by address": r.calGrant} {
 		if _, err := r.s.GrantApp(ctx, g); !isNotFound(err) {

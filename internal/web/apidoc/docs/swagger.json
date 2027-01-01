@@ -1388,7 +1388,7 @@
                         "Bearer": []
                     }
                 ],
-                "description": "Returns the embedded apps the caller sees (official ones and the ones they installed by address), in the order of the account folders they stand in, those without a folder last. A session token only.",
+                "description": "Returns the embedded apps the caller sees (official ones and the ones they installed by address), those in an account folder first, in the order of the folders, then the rest in the launcher order with a null folderId. A session token only.",
                 "produces": [
                     "application/json"
                 ],
@@ -1732,7 +1732,7 @@
                         "Bearer": []
                     }
                 ],
-                "description": "Puts an installed app into one of the caller's account folders, right after the account or app named by afterId (null: to the front; an unknown id: to the end), and answers the app view. Allowed while the account is read-only. A session token only.",
+                "description": "Puts an installed app into one of the caller's account folders, right after the account or app named by afterId (null: to the front; an unknown id: to the end), or takes it out of its folder when folderId is null (afterId is then ignored), and answers the app view. Allowed while the account is read-only. A session token only.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1745,7 +1745,7 @@
                 "summary": "Move an app",
                 "parameters": [
                     {
-                        "description": "App id, the row before it and the folder",
+                        "description": "App id, the row before it and the folder, or null for none",
                         "name": "request",
                         "in": "body",
                         "required": true,
@@ -2107,7 +2107,7 @@
                         "Bearer": []
                     }
                 ],
-                "description": "For clients of the version before move-app: hands the places of the named apps out again in the given order. Only installed apps in visible folders take part; every other id is ignored. A session token only.",
+                "description": "Stores the launcher order, which apps in no account folder follow; ids of apps the user does not see are dropped. A session token only.",
                 "consumes": [
                     "application/json"
                 ],
@@ -19228,7 +19228,7 @@
                     "type": "string"
                 },
                 "folderId": {
-                    "description": "FolderID and SortKey are the app's place among the user's accounts and\napps, null and \"\" for an app without one. The key is opaque: clients\ncompare it bytewise with the accounts' keys.",
+                    "description": "FolderID and SortKey are the app's place among the user's accounts and\napps, null and \"\" for an app that stands in no folder. The key is opaque: clients\ncompare it bytewise with the accounts' keys.",
                     "type": "string"
                 },
                 "granted": {

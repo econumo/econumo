@@ -42,7 +42,7 @@ type Service struct {
 	issuerKey string
 	fetcher   ManifestFetcher
 	order     AppOrderStore
-	// placer is nil in bare test services, where no app is placed.
+	// placer is nil in bare test services, where no app stands in a folder.
 	placer AppPlacer
 	// userInstall lets users install apps by their address (ECONUMO_APPS_USER_INSTALL).
 	userInstall bool
@@ -158,7 +158,6 @@ func (s *Service) userURLFieldError(key, raw string, checkGrant bool, permission
 	}
 	return nil
 }
-
 func (s *Service) SetAppOrderStore(st AppOrderStore) { s.order = st }
 
 func (s *Service) SetAppPlacer(p AppPlacer) { s.placer = p }

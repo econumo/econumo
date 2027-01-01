@@ -3,13 +3,13 @@
 -- and contains accounts via accounts_folders.
 
 -- name: GetFolderByID :one
-SELECT id, user_id, name, is_visible, created_at, updated_at, sort_key, is_apps
+SELECT id, user_id, name, is_visible, created_at, updated_at, sort_key
 FROM folders
 WHERE id = ?;
 
 -- name: ListFoldersByUser :many
 -- The user's folders. Ordering is applied by the caller/assembler (by sort key).
-SELECT id, user_id, name, is_visible, created_at, updated_at, sort_key, is_apps
+SELECT id, user_id, name, is_visible, created_at, updated_at, sort_key
 FROM folders
 WHERE user_id = ?;
 
@@ -17,10 +17,8 @@ WHERE user_id = ?;
 SELECT COUNT(*) FROM folders WHERE user_id = ?;
 
 -- name: UpsertFolder :exec
--- is_apps is written here only for a new row, and changed by SetAppsFolder: a
--- save of a folder loaded before the mark moved cannot bring the old mark back.
-INSERT INTO folders (id, user_id, name, is_visible, created_at, updated_at, sort_key, is_apps)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO folders (id, user_id, name, is_visible, created_at, updated_at, sort_key)
+VALUES (?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (id) DO UPDATE SET
     name       = excluded.name,
     sort_key   = excluded.sort_key,
@@ -53,12 +51,6 @@ DELETE FROM accounts_folders WHERE folder_id = ? AND account_id = ?;
 -- name: RemoveAccountFromAllFolders :exec
 DELETE FROM accounts_folders WHERE account_id = ?;
 
--- name: ClearOtherAppsFolders :exec
-UPDATE folders SET is_apps = 0 WHERE user_id = ? AND id <> ? AND is_apps = 1;
-
--- name: MarkAppsFolder :execrows
-UPDATE folders SET is_apps = 1 WHERE user_id = ? AND id = ?;
-
 -- name: ListAppPlacementsByUser :many
 SELECT user_id, app_id, folder_id, sort_key, created_at, updated_at
 FROM app_placements
@@ -75,6 +67,9 @@ ON CONFLICT (user_id, app_id) DO UPDATE SET
 
 -- name: UpdateAppPlacementKey :exec
 UPDATE app_placements SET sort_key = ?, updated_at = ? WHERE user_id = ? AND app_id = ?;
+
+-- name: DeleteAppPlacement :exec
+DELETE FROM app_placements WHERE user_id = ? AND app_id = ?;
 
 -- name: MoveAppPlacements :exec
 UPDATE app_placements SET folder_id = sqlc.arg(to_folder_id), updated_at = sqlc.arg(updated_at) WHERE folder_id = sqlc.arg(from_folder_id);

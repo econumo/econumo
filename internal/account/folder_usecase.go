@@ -56,10 +56,8 @@ func (s *Service) createFolderTx(ctx context.Context, userID vo.Id, name string)
 }
 
 // createNumberedFolder creates a folder the server names itself, within the
-// caller's tx. A name another folder has gets the first free number ("Apps 2").
-// The 3-64 rule is for names a user types and is not checked here. With apps the
-// folder becomes the one new apps go to.
-func (s *Service) createNumberedFolder(ctx context.Context, userID vo.Id, name string, apps bool) (*model.Folder, error) {
+// caller's tx. A name another folder has gets the first free number ("General 2").
+func (s *Service) createNumberedFolder(ctx context.Context, userID vo.Id, name string) (*model.Folder, error) {
 	folders, err := s.sortedFolders(ctx, userID)
 	if err != nil {
 		return nil, err
@@ -72,17 +70,7 @@ func (s *Service) createNumberedFolder(ctx context.Context, userID vo.Id, name s
 	for n := 2; taken[free]; n++ {
 		free = name + " " + strconv.Itoa(n)
 	}
-	f, err := s.appendFolder(ctx, userID, free, folders)
-	if err != nil || !apps {
-		return f, err
-	}
-	// After the insert, unmarked: another folder may still hold the mark, and
-	// only one per user can.
-	if err := s.placements.SetAppsFolder(ctx, userID, f.ID); err != nil {
-		return nil, err
-	}
-	f.IsApps = true
-	return f, nil
+	return s.appendFolder(ctx, userID, free, folders)
 }
 
 // appendFolder saves a new folder after the user's others, given sorted.

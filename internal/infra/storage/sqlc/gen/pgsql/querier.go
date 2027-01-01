@@ -49,7 +49,6 @@ type Querier interface {
 	// Only migration:materialize-app-preinstalls reads and clears the snapshot.
 	ClearOAuthAppPreinstall(ctx context.Context, clientID string) (int64, error)
 	ClearOAuthClientAppOrigin(ctx context.Context, id string) (int64, error)
-	ClearOtherAppsFolders(ctx context.Context, arg ClearOtherAppsFoldersParams) error
 	ClearUserOptionIfValue(ctx context.Context, arg ClearUserOptionIfValueParams) (int64, error)
 	ConfirmOAuthAppDataDeletion(ctx context.Context, arg ConfirmOAuthAppDataDeletionParams) (OauthAppDataDeletion, error)
 	// The first confirmation stands: a repeated confirm never extends the window.
@@ -91,6 +90,7 @@ type Querier interface {
 	DeleteAppNotificationsByClient(ctx context.Context, clientID *string) (int64, error)
 	DeleteAppNotificationsByClientUser(ctx context.Context, arg DeleteAppNotificationsByClientUserParams) (int64, error)
 	DeleteAppNotificationsByUser(ctx context.Context, userID string) (int64, error)
+	DeleteAppPlacement(ctx context.Context, arg DeleteAppPlacementParams) error
 	DeleteBudget(ctx context.Context, id string) error
 	DeleteBudgetAccess(ctx context.Context, arg DeleteBudgetAccessParams) error
 	DeleteBudgetComment(ctx context.Context, id string) error
@@ -703,7 +703,6 @@ type Querier interface {
 	// Same LEFT JOIN + IS NULL shape as the sqlite variant (kept identical across
 	// engines even though postgresql's parser handles NOT EXISTS params fine).
 	ListUserIDsMissingOption(ctx context.Context, name string) ([]string, error)
-	ListUserIDsWithOAuthApps(ctx context.Context) ([]string, error)
 	ListUserIDsWithOpenDailyReminders(ctx context.Context) ([]string, error)
 	ListUserIDsWithOpenNotifications(ctx context.Context) ([]string, error)
 	ListUserOAuthAppInstalls(ctx context.Context, userID string) ([]OauthAppInstall, error)
@@ -798,7 +797,6 @@ type Querier interface {
 	// success, as LockUserRow does.
 	LockUserRowForWipe(ctx context.Context, id string) (string, error)
 	MakeOAuthClientGlobal(ctx context.Context, id string) (int64, error)
-	MarkAppsFolder(ctx context.Context, arg MarkAppsFolderParams) (int64, error)
 	MarkImportSourceSynced(ctx context.Context, arg MarkImportSourceSyncedParams) error
 	MarkOAuthAppChecked(ctx context.Context, arg MarkOAuthAppCheckedParams) error
 	MarkOAuthClientUsed(ctx context.Context, arg MarkOAuthClientUsedParams) error
@@ -991,8 +989,6 @@ type Querier interface {
 	UpsertDebtRateChange(ctx context.Context, arg UpsertDebtRateChangeParams) error
 	// A repeat of the fold key adds its count and keeps the first row's id and time.
 	UpsertFoldedAuditEvent(ctx context.Context, arg UpsertFoldedAuditEventParams) error
-	// is_apps is written here only for a new row, and changed by SetAppsFolder: a
-	// save of a folder loaded before the mark moved cannot bring the old mark back.
 	UpsertFolder(ctx context.Context, arg UpsertFolderParams) error
 	UpsertImportCredentialKey(ctx context.Context, arg UpsertImportCredentialKeyParams) error
 	UpsertImportPendingTransaction(ctx context.Context, arg UpsertImportPendingTransactionParams) error

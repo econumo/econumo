@@ -301,10 +301,6 @@ func (sqliteQuerier) ListUsersWithoutOAuthAppInstall(ctx context.Context, db bac
 	return sqlitegen.New(db).ListUsersWithoutOAuthAppInstall(ctx, clientID)
 }
 
-func (sqliteQuerier) ListUserIDsWithOAuthApps(ctx context.Context, db backend.DBTX) ([]string, error) {
-	return sqlitegen.New(db).ListUserIDsWithOAuthApps(ctx)
-}
-
 func (sqliteQuerier) ListPreinstalledOAuthAppClientIDs(ctx context.Context, db backend.DBTX) ([]string, error) {
 	return sqlitegen.New(db).ListPreinstalledOAuthAppClientIDs(ctx)
 }

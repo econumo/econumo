@@ -65,7 +65,7 @@ type AccountsOption struct {
 type AppPlacement struct {
 	UserID    string
 	AppID     string
-	FolderID  *string
+	FolderID  string
 	SortKey   string
 	CreatedAt time.Time
 	UpdatedAt time.Time
@@ -260,7 +260,6 @@ type Folder struct {
 	CreatedAt time.Time
 	UpdatedAt time.Time
 	SortKey   string
-	IsApps    bool
 }
 
 type IdempotencyKey struct {

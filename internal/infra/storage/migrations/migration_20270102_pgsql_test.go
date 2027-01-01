@@ -14,19 +14,12 @@ import (
 	"github.com/econumo/econumo/internal/infra/storage/pgsql"
 )
 
-// The PostgreSQL twin of TestMigration20270102_PlacesInstalledApps.
-func TestMigration20270102Pgsql_PlacesInstalledApps(t *testing.T) {
+// The PostgreSQL twin of TestMigration20270102_LeavesTheFolders.
+func TestMigration20270102Pgsql_LeavesTheFolders(t *testing.T) {
 	url := os.Getenv("DATABASE_TEST_PGSQL_URL")
 	if url == "" {
 		t.Skip("DATABASE_TEST_PGSQL_URL not set")
 	}
-	for name, up := range placeAppsUpgrades {
-		t.Run(name, func(t *testing.T) { upgradePgsqlPlacingApps(t, url, up.before, up.seed) })
-	}
-}
-
-func upgradePgsqlPlacingApps(t *testing.T, url, before string, seed func(exec func(q string, args ...any))) {
-	t.Helper()
 	db, err := pgsql.OpenDB(url)
 	if err != nil {
 		t.Fatal(err)
@@ -58,5 +51,5 @@ func upgradePgsqlPlacingApps(t *testing.T, url, before string, seed func(exec fu
 		}
 		return b.String()
 	}
-	checkPlaceApps(t, db, "postgresql", rebind, all, before, seed)
+	checkAppPlacementsUpgrade(t, db, rebind, all)
 }
