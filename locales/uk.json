@@ -1346,6 +1346,7 @@
         "partial": "Завершено з помилками",
         "failed": "Помилка"
       },
+      "nothing_new": "Нових транзакцій немає",
       "counts": "імпортовано: {imported} · зіставлено: {matched} · оновлено сум: {updated} · у черзі: {queued} · пропущено: {skipped} · помилок: {failed}",
       "row_status": {
         "imported": "Імпортована",

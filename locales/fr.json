@@ -1346,6 +1346,7 @@
         "partial": "Terminé avec des erreurs",
         "failed": "Échoué"
       },
+      "nothing_new": "Aucune nouvelle transaction",
       "counts": "{imported} importées · {matched} rapprochées · {updated} montants mis à jour · {queued} en attente · {skipped} ignorées · {failed} échouées",
       "row_status": {
         "imported": "Importée",

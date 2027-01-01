@@ -32,8 +32,8 @@ const run = {
 const answer = { kind: 'accounts' as const, ask: null, error: '' as const, retryAfter: 0, noAnswer: false, revision: 2, connection: 'c2', answerKey: '', accounts: [], run: null, pendingCount: 0 }
 const SYNC = { name: 'Sync now' }
 
-async function renderPage({ unlocked = true, path = '/settings/institutions/s1', sources = [source] as unknown[] } = {}) {
-  server.use(...coreHandlers({ importSources: sources, importRuns: [run], importCredentialKey: await importKey(unlocked) }))
+async function renderPage({ unlocked = true, path = '/settings/institutions/s1', sources = [source] as unknown[], runs = [run] as unknown[] } = {}) {
+  server.use(...coreHandlers({ importSources: sources, importRuns: runs, importCredentialKey: await importKey(unlocked) }))
   const router = createMemoryRouter(
     [
       { path: '/settings/institutions/:source', element: <InstitutionRoute screen="page" /> },
@@ -65,12 +65,34 @@ it('shows accounts, the last run, history and the pending switch', async () => {
   expect(screen.getByRole('switch', { name: 'Show pending transactions' })).toBeChecked()
 })
 
-it('the last import is told inside the link to the history, not in a block of its own', async () => {
+it('tells what the last sync did, without the counts that are zero', async () => {
+  await renderPage({ runs: [{ ...run, queuedCount: 2 }] })
+  expect(await screen.findByText('6 imported · 2 queued')).toBeInTheDocument()
+  expect(screen.queryByText('Completed')).not.toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Import history' })).toHaveTextContent(/^Import history$/)
+})
+
+it.each([
+  ['nothing new', { importedCount: 0 }, ['No new transactions']],
+  ['a failure', { importedCount: 0, status: 'failed', errors: [{ externalAccountId: '', message: 'x', code: 'import.provider_unavailable' }] }, [/^Northwind Bank could not be reached\./]],
+  ['problems', { status: 'partial', errors: [{ externalAccountId: 'a1', message: 'unsupported currency', code: '' }] }, ['Completed with errors', '6 imported', 'Everyday 1234: unsupported currency']],
+])('the last sync: %s', async (_, change, texts) => {
+  await renderPage({ runs: [{ ...run, ...change }] })
+  for (const text of texts) expect(await screen.findByText(text)).toBeInTheDocument()
+})
+
+it('a locked device still has one way to the history', async () => {
+  await renderPage({ unlocked: false })
+  expect(await screen.findAllByRole('link', { name: 'Import history' })).toHaveLength(1)
+  expect(screen.queryByRole('button', SYNC)).not.toBeInTheDocument()
+})
+
+it('the settings come before the accounts, which may be many', async () => {
   await renderPage()
-  const history = await screen.findByRole('link', { name: 'Import history' })
-  expect(history).toHaveTextContent('Completed')
-  expect(history).toHaveTextContent('6 imported')
-  expect(screen.getAllByText('Completed')).toHaveLength(1)
+  const accounts = await screen.findByRole('heading', { name: 'Accounts' })
+  for (const control of [screen.getByRole('combobox', { name: 'How often to sync' }), screen.getByRole('switch', { name: 'Show pending transactions' })]) {
+    expect(control.compareDocumentPosition(accounts) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  }
 })
 
 it('the user chooses how often the connection syncs', async () => {

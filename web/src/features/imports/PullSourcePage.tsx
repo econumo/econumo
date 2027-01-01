@@ -14,11 +14,11 @@ import { apiErrorMessage } from '@/lib/apiError'
 import { useBankAccountName } from './useBankAccountName'
 import { ErrorRow } from './BridgeListStatus'
 import { ImportCards } from './ImportCards'
-import { ImportHistoryLink } from './ImportRunSummary'
+import { ImportHistoryLink, LastRunOutcome } from './ImportRunSummary'
 import { institutionCrumbs, isBridgeProvider, providerTitle, type PullProviderDescriptor } from './providers'
 import { PullSourceConnect } from './PullSourceConnect'
 import { PullSourceUnlock } from './PullSourceUnlock'
-import { PendingSwitch, SourceSyncCard, SyncIntervalSelect, useSyncDate } from './SourceSyncCard'
+import { SourceSettings, SourceSyncCard, useSyncDate } from './SourceSyncCard'
 import { mergeCards } from './sourceCards'
 import { pageSyncToast } from './syncMessage'
 import { useImportKey } from './useImportKey'
@@ -135,16 +135,15 @@ function PullSourceSettings({ descriptor, notice }: { descriptor: PullProviderDe
     }
     return (
       <>
-        {/* a bridge goes by the name its operator gives it now; a SimpleFIN source keeps its own */}
         <SourceSyncCard
-          name={isBridgeProvider(descriptor.provider) ? name : source.name} source={source} date={date}
+          source={source} date={date}
           syncing={sync.isPending} disabled={disconnect.isPending || !accessUrl || !online} onSync={runSync}
+          outcome={lastRun ? <LastRunOutcome run={lastRun} sourceName={name} accountName={accountName} /> : null}
+          history={lastRun ? <ImportHistoryLink to={descriptor.history} footer /> : null}
         />
-        {lastRun ? <ImportHistoryLink run={lastRun} sourceName={name} accountName={accountName} to={descriptor.history} /> : null}
+        <SourceSettings source={source} interval pending={isBridgeProvider(descriptor.provider)} />
         {external.isError ? <p role="alert" className="px-1 text-sm text-destructive">{apiErrorMessage(external.error)}</p> : null}
         <ImportCards source={source} cards={cards} variant="account" providerName={name} />
-        <SyncIntervalSelect source={source} />
-        {isBridgeProvider(descriptor.provider) ? <PendingSwitch source={source} /> : null}
         <div className="flex flex-wrap justify-center gap-2 pt-4">
           <Button type="button" variant="ghost" disabled={!online || disconnect.isPending} onClick={() => setReconnecting(true)}>{t('imports.simplefin.unlock.reconnect')}</Button>
           <Button type="button" variant="ghost" className="text-destructive hover:text-destructive" disabled={!online || sync.isPending || disconnect.isPending} onClick={() => setDisconnectOpen(true)}>

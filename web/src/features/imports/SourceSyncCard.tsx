@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import type { ImportRunDto, ImportSourceDto } from '@/api/dto/imports'
@@ -38,26 +38,29 @@ export function useSyncDate(source: ImportSourceDto | null) {
   }
 }
 
-export function SourceSyncCard({ name, source, date, syncing, disabled, onSync }: {
-  name: string
+export function SourceSyncCard({ source, date, syncing, disabled, onSync, outcome, history }: {
   source: ImportSourceDto
   date: ReturnType<typeof useSyncDate>
   syncing: boolean
   disabled: boolean
   onSync: () => void
+  /** what the last sync did */
+  outcome?: ReactNode
+  /** the way to the earlier ones */
+  history?: ReactNode
 }) {
   const { t } = useTranslation()
   // an account mapped later than the others may have a longer past than the default window
   const untouched = source.cards.some((c) => c.state === 'mapped' && c.tapCount === 0)
   return (
-    <div className="rounded-lg bg-econumo-card px-4 py-3 text-sm">
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border pb-3">
-        <h2 className="font-medium">{name}</h2>
-        <span className="text-xs text-muted-foreground">
+    <div className="rounded-lg bg-econumo-card text-sm">
+      <div className="flex flex-col gap-1 px-4 pt-3.5">
+        <p className="text-xs text-muted-foreground">
           {source.lastSyncedAt ? t('imports.simplefin.sync.last_synced', { date: formatDateTime(parseUtcDateTime(source.lastSyncedAt)) }) : t('imports.simplefin.sync.never')}
-        </span>
+        </p>
+        {syncing ? null : outcome}
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-3 pt-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-3 pb-3.5">
         {/* after the first sync the default window is right for almost every sync,
             so the date hides behind Change, kept for re-pulling an older range */}
         {source.lastSyncedAt && !date.editing && !untouched ? (
@@ -80,6 +83,7 @@ export function SourceSyncCard({ name, source, date, syncing, disabled, onSync }
           {syncing ? t('imports.simplefin.sync.running') : t('imports.simplefin.sync.button')}
         </Button>
       </div>
+      {history}
     </div>
   )
 }
@@ -89,7 +93,16 @@ const WEEK = 7 * DAY
 const MONTH = 30 * DAY
 const INTERVALS = [1, 3, 6, 12, DAY, WEEK, MONTH]
 
-export function SyncIntervalSelect({ source }: { source: ImportSourceDto }) {
+export function SourceSettings({ source, interval, pending }: { source: ImportSourceDto; interval: boolean; pending: boolean }) {
+  return interval || pending ? (
+    <div className="divide-y divide-border rounded-lg bg-econumo-card">
+      {interval ? <SyncIntervalSelect source={source} /> : null}
+      {pending ? <PendingSwitch source={source} /> : null}
+    </div>
+  ) : null
+}
+
+function SyncIntervalSelect({ source }: { source: ImportSourceDto }) {
   const { t, i18n } = useTranslation()
   const online = useOnline()
   const update = useUpdateSourceSyncInterval()
@@ -106,7 +119,7 @@ export function SyncIntervalSelect({ source }: { source: ImportSourceDto }) {
   // the server takes any number of hours
   const options = INTERVALS.includes(hours) ? INTERVALS : [...INTERVALS, hours].sort((a, b) => a - b)
   return (
-    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg bg-econumo-card px-4 py-3.5">
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3.5">
       <div className="flex min-w-0 flex-1 basis-56 flex-col gap-0.5">
         <label htmlFor="import-sync-interval" className="text-sm">{t('imports.simplefin.interval.label')}</label>
         <p id="import-sync-interval-note" className="text-xs text-muted-foreground">{t('imports.simplefin.interval.note')}</p>
@@ -122,12 +135,12 @@ export function SyncIntervalSelect({ source }: { source: ImportSourceDto }) {
   )
 }
 
-export function PendingSwitch({ source }: { source: ImportSourceDto }) {
+function PendingSwitch({ source }: { source: ImportSourceDto }) {
   const { t } = useTranslation()
   const online = useOnline()
   const updatePending = useUpdateSourcePending()
   return (
-    <div className="flex items-center justify-between gap-4 rounded-lg bg-econumo-card px-4 py-3.5">
+    <div className="flex items-center justify-between gap-4 px-4 py-3.5">
       <div className="flex min-w-0 flex-col gap-0.5">
         <label htmlFor="import-pending-enabled" className="text-sm">{t('imports.simplefin.pending.label')}</label>
         <p id="import-pending-enabled-note" className="text-xs text-muted-foreground">{t('imports.simplefin.pending.note')}</p>

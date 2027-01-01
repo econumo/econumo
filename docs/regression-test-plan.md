@@ -2190,13 +2190,15 @@ Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fr
       last saw "no passphrase yet" (a second device, before the first one set it): with the
       key request blocked, more than 10 minutes later, the page shows the error and "Retry",
       not the "create a passphrase" form.
-- [ ] Connected page layout 📱: the sync card has the source name and last-synced time
-      over a divider, then "Sync now" and, before the first sync, "From" with a calendar
-      date picker (a sheet on a phone), and "How often to sync" (see below); after it, "Syncs transactions since <date>" (30 days
+- [ ] Connected page layout 📱: the sync card has the last-synced time, then "Sync now" and, before the first sync, "From" with a calendar
+      date picker (a sheet on a phone); in a card of their own
+      between the sync card and the accounts "How often to sync" (see below) and, for a bridge, "Show pending
+      transactions"; after the first sync, "Syncs transactions since <date>" (30 days
       back, or 3 days before the last sync when that is earlier) with a "Change" link that opens the picker, back to the text
-      after the next sync; "Import history" is a card row with a chevron (shown once a run
-      exists) that also holds the last run: its status, local time, counts and errors. There is
-      no separate "Completed" card; an account row shows its currency; only Reconnect and the red "Disconnect SimpleFIN" sit centered at the
+      after the next sync; under the last-synced time the same card says
+      what the last sync did: only the counts above zero ("12 imported · 2 queued"), "No new
+      transactions", "Completed with errors" or why it failed; its last row is the plain link
+      "Import history" (shown once a run exists). The name is only in the page title; an account row shows its currency; only Reconnect and the red "Disconnect SimpleFIN" sit centered at the
       bottom (there is no "Forget this device"). "Reconnect" there opens the reconnect form with a Cancel
       that returns to the page.
 - [ ] "Disconnect SimpleFIN" asks "Disconnect SimpleFIN?" and says "Account links, import
@@ -2269,7 +2271,7 @@ Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fr
       the run shows "Completed with errors", the failing account's error is
       listed under the run summary, other accounts' rows still import.
 - [ ] Bridge unreachable: "Sync now" toasts the server's "try again in a few
-      minutes" message; the last run in the page's Import history row and the Inbox's Sync problems row
+      minutes" message; the last result on the page's sync card and the Inbox's Sync problems row
       read "SimpleFIN could not be reached. Try again in a few minutes." (in the app's
       language), and the failed state stays on the page until the next successful sync.
       In Import history and on the run's page the Failed run reads "SimpleFIN could not be
@@ -2737,7 +2739,8 @@ code `004217`. The protocol is described in `docs/econumo-bridges.md`.
       without a message or a jump to its page.
 - [ ] Sync from the page 📱: "Sync now" imports the mapped accounts and toasts the counts; a bank
       that wants a code asks for it there. The run is in that connection's own "Import
-      history" only, and the "Import history" row shows it as the last run, in local time.
+      history" only, and the sync card says what it did. On a locked or signed-out connection
+      "Import history" is a row of its own.
 - [ ] Sidebar sync 📱: a tap syncs the connections that have a mapped account and are due ("How
       often to sync", §5b), if this device is unlocked; one that needs an
       answer asks nothing and shows in the Inbox as a sync problem that opens its page.

@@ -1346,6 +1346,7 @@
         "partial": "Concluída com erros",
         "failed": "Falhou"
       },
+      "nothing_new": "Nenhuma transação nova",
       "counts": "{imported} importadas · {matched} com correspondência · {updated} valores atualizados · {queued} na fila · {skipped} ignoradas · {failed} com falha",
       "row_status": {
         "imported": "Importada",

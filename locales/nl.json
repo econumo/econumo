@@ -1346,6 +1346,7 @@
         "partial": "Voltooid met fouten",
         "failed": "Mislukt"
       },
+      "nothing_new": "Geen nieuwe transacties",
       "counts": "{imported} geïmporteerd · {matched} gematcht · {updated} bedragen bijgewerkt · {queued} in wachtrij · {skipped} overgeslagen · {failed} mislukt",
       "row_status": {
         "imported": "Geïmporteerd",

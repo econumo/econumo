@@ -20,13 +20,13 @@ import { useBankAccountName } from '../useBankAccountName'
 import { ErrorRow } from '../BridgeListStatus'
 import { ImportCards } from '../ImportCards'
 import { ImportRunPage } from '../ImportRunPage'
-import { ImportHistoryLink } from '../ImportRunSummary'
+import { ImportHistoryLink, LastRunOutcome } from '../ImportRunSummary'
 import { bankDescriptor, institutionCrumbs, isEBridgeProvider, type SourceDescriptor } from '../providers'
 import { PullSourceHistoryPage } from '../PullSourceHistoryPage'
 import { useDeleteImportSource, useImportRuns, useImportSources } from '../queries'
 import { afterFailedPullSync, afterPullSync, notePullSync } from '../sidebarSync'
 import { mergeCards } from '../sourceCards'
-import { PendingSwitch, SourceSyncCard, SyncIntervalSelect, useSyncDate } from '../SourceSyncCard'
+import { SourceSettings, SourceSyncCard, useSyncDate } from '../SourceSyncCard'
 import { pageSyncToast } from '../syncMessage'
 import { useImportKey } from '../useImportKey'
 import { BridgeDialog } from './BridgeDialog'
@@ -148,14 +148,15 @@ function InstitutionPage({ source, provider, descriptor }: { source: ImportSourc
           </div>
         ) : key.status === 'loading' ? null : (
           <SourceSyncCard
-            name={name} source={source} date={date} syncing={session.running} disabled={!online || busy || !secure}
+            source={source} date={date} syncing={session.running} disabled={!online || busy || !secure}
             onSync={() => start({ startDate: date.startDate, endDate: formatDate(new Date()) })}
+            outcome={lastRun ? <LastRunOutcome run={lastRun} sourceName={name} accountName={accountName} /> : null}
+            history={lastRun ? <ImportHistoryLink to={descriptor.history} footer /> : null}
           />
         )}
-        {lastRun ? <ImportHistoryLink run={lastRun} sourceName={name} accountName={accountName} to={descriptor.history} /> : null}
+        {lastRun && (!source.connected || key.status === 'error' || (key.status === 'locked' && secure)) ? <ImportHistoryLink to={descriptor.history} /> : null}
+        <SourceSettings source={source} interval={source.background === true} pending />
         <ImportCards source={source} cards={cards} variant="account" providerName={name} />
-        {source.background ? <SyncIntervalSelect source={source} /> : null}
-        <PendingSwitch source={source} />
         <div className="flex flex-wrap justify-center gap-2 pt-4">
           <Button type="button" variant="ghost" disabled={!online || busy} onClick={() => setConfirming('sign-out')}>{t('imports.institutions.sign_out.button')}</Button>
           <Button type="button" variant="ghost" className="text-destructive hover:text-destructive" disabled={!online || busy} onClick={() => setConfirming('disconnect')}>

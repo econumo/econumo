@@ -1346,6 +1346,7 @@
         "partial": "Completed with errors",
         "failed": "Failed"
       },
+      "nothing_new": "No new transactions",
       "counts": "{imported} imported · {matched} matched · {updated} amounts updated · {queued} queued · {skipped} skipped · {failed} failed",
       "row_status": {
         "imported": "Imported",

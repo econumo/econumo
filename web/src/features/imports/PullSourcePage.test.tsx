@@ -326,15 +326,6 @@ it('on a plain-http page it explains that SimpleFIN needs https instead of showi
   expect(screen.queryByLabelText('Setup token')).not.toBeInTheDocument()
 })
 
-it('a SimpleFIN source keeps its stored name in the heading', async () => {
-  const wrapped = await createKey('pw')
-  const ciphertext = await encryptCredential(ACCESS_URL)
-  server.use(listByAccessUrl({}))
-  renderPage({ importSources: [source({ name: 'Bank 2', credentialCiphertext: ciphertext })], importCredentialKey: { ...wrapped, updatedAt: '2026-09-07 10:00:00' } })
-  expect(await screen.findByRole('heading', { level: 2, name: 'Bank 2' })).toBeInTheDocument()
-  expect(screen.getByRole('heading', { level: 1, name: 'SimpleFIN (legacy)' })).toBeInTheDocument()
-})
-
 it('a bridge source is headed by the bridge name it has now', async () => {
   const wrapped = await createKey('pw')
   const ciphertext = await encryptCredential(ACCESS_URL)
@@ -343,7 +334,8 @@ it('a bridge source is headed by the bridge name it has now', async () => {
     importSources: [source({ id: 'sm', provider: 'bridge:monobank', name: 'Mono old', credentialCiphertext: ciphertext })],
     importCredentialKey: { ...wrapped, updatedAt: '2026-09-07 10:00:00' },
   }, monobank)
-  expect(await screen.findByRole('heading', { level: 2, name: 'Monobank' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { level: 1, name: 'Monobank' })).toBeInTheDocument()
+  await screen.findByRole('button', { name: 'Sync now' })
   expect(screen.queryByText('Mono old')).toBeNull()
 })
 

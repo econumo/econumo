@@ -1346,6 +1346,7 @@
         "partial": "Abgeschlossen mit Fehlern",
         "failed": "Fehlgeschlagen"
       },
+      "nothing_new": "Keine neuen Transaktionen",
       "counts": "{imported} importiert · {matched} abgeglichen · {updated} Beträge aktualisiert · {queued} wartend · {skipped} übersprungen · {failed} fehlgeschlagen",
       "row_status": {
         "imported": "Importiert",

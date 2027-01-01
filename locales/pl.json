@@ -1346,6 +1346,7 @@
         "partial": "Zakończono z błędami",
         "failed": "Niepowodzenie"
       },
+      "nothing_new": "Brak nowych transakcji",
       "counts": "zaimportowano: {imported} · dopasowano: {matched} · zaktualizowano kwoty: {updated} · w kolejce: {queued} · pominięto: {skipped} · niepowodzeń: {failed}",
       "row_status": {
         "imported": "Zaimportowano",
