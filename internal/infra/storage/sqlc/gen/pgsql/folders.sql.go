@@ -26,12 +26,17 @@ func (q *Queries) AddAccountToFolder(ctx context.Context, arg AddAccountToFolder
 	return err
 }
 
-const clearAppsFolder = `-- name: ClearAppsFolder :exec
-UPDATE folders SET is_apps = false WHERE user_id = $1 AND is_apps = true
+const clearOtherAppsFolders = `-- name: ClearOtherAppsFolders :exec
+UPDATE folders SET is_apps = false WHERE user_id = $1 AND id <> $2 AND is_apps = true
 `
 
-func (q *Queries) ClearAppsFolder(ctx context.Context, userID string) error {
-	_, err := q.db.ExecContext(ctx, clearAppsFolder, userID)
+type ClearOtherAppsFoldersParams struct {
+	UserID string
+	ID     string
+}
+
+func (q *Queries) ClearOtherAppsFolders(ctx context.Context, arg ClearOtherAppsFoldersParams) error {
+	_, err := q.db.ExecContext(ctx, clearOtherAppsFolders, arg.UserID, arg.ID)
 	return err
 }
 
@@ -212,6 +217,20 @@ func (q *Queries) ListFoldersByUser(ctx context.Context, userID string) ([]Folde
 	return items, nil
 }
 
+const markAppsFolder = `-- name: MarkAppsFolder :exec
+UPDATE folders SET is_apps = true WHERE user_id = $1 AND id = $2
+`
+
+type MarkAppsFolderParams struct {
+	UserID string
+	ID     string
+}
+
+func (q *Queries) MarkAppsFolder(ctx context.Context, arg MarkAppsFolderParams) error {
+	_, err := q.db.ExecContext(ctx, markAppsFolder, arg.UserID, arg.ID)
+	return err
+}
+
 const moveAppPlacements = `-- name: MoveAppPlacements :exec
 UPDATE app_placements SET folder_id = $1, updated_at = $2 WHERE folder_id = $3
 `
@@ -308,8 +327,7 @@ ON CONFLICT (id) DO UPDATE SET
     name       = excluded.name,
     sort_key   = excluded.sort_key,
     is_visible = excluded.is_visible,
-    updated_at = excluded.updated_at,
-    is_apps    = excluded.is_apps
+    updated_at = excluded.updated_at
 `
 
 type UpsertFolderParams struct {
@@ -323,6 +341,8 @@ type UpsertFolderParams struct {
 	IsApps    bool
 }
 
+// is_apps is written here only for a new row, and changed by SetAppsFolder: a
+// save of a folder loaded before the mark moved cannot bring the old mark back.
 func (q *Queries) UpsertFolder(ctx context.Context, arg UpsertFolderParams) error {
 	_, err := q.db.ExecContext(ctx, upsertFolder,
 		arg.ID,

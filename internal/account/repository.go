@@ -170,18 +170,18 @@ type FolderMembership interface {
 type PlacementStore interface {
 	PlacementsByUser(ctx context.Context, userID vo.Id) ([]model.AppPlacement, error)
 
-	// SavePlacement upserts the app's folder and key.
 	SavePlacement(ctx context.Context, userID vo.Id, p model.AppPlacement, now time.Time) error
 
 	// SavePlacementKey writes the key alone, so a repair never touches the folder.
 	// An app without a placement is left without one.
 	SavePlacementKey(ctx context.Context, userID, appID vo.Id, key sortkey.Key, now time.Time) error
 
-	// MovePlacements moves every app of one folder to another, keys unchanged.
 	MovePlacements(ctx context.Context, fromFolderID, toFolderID vo.Id, now time.Time) error
 
-	// ClearAppsFolder takes the mark off every folder of the user.
-	ClearAppsFolder(ctx context.Context, userID vo.Id) error
+	// SetAppsFolder moves the mark to folderID. Two statements, in this order
+	// because the unique index refuses a second marked folder: call it inside a
+	// transaction.
+	SetAppsFolder(ctx context.Context, userID, folderID vo.Id) error
 }
 
 // FolderRepository is the folder aggregate's full persistence port — the

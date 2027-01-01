@@ -21,7 +21,8 @@ type Folder struct {
 	SortKey   sortkey.Key
 	IsVisible bool
 	// IsApps marks the folder newly installed apps go to, at most one per user.
-	// It survives a rename and never leaves the server.
+	// It survives a rename and never leaves the server. Saving writes it only for
+	// a new folder; PlacementStore.SetAppsFolder moves it.
 	IsApps    bool
 	CreatedAt time.Time
 	UpdatedAt time.Time
@@ -64,12 +65,6 @@ func (f *Folder) MakeInvisible(now time.Time) {
 		f.UpdatedAt = now
 	}
 }
-
-// MarkApps makes this the folder new apps go to. A mark on another folder of the
-// user must be cleared first: the unique index refuses a second one.
-func (f *Folder) MarkApps() { f.IsApps = true }
-
-func (f *Folder) UnmarkApps() { f.IsApps = false }
 
 // SetSortKey sets the initial sort key at creation. It does not bump UpdatedAt,
 // because it is part of construction.

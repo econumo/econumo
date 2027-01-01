@@ -17,14 +17,15 @@ WHERE user_id = ?;
 SELECT COUNT(*) FROM folders WHERE user_id = ?;
 
 -- name: UpsertFolder :exec
+-- is_apps is written here only for a new row, and changed by SetAppsFolder: a
+-- save of a folder loaded before the mark moved cannot bring the old mark back.
 INSERT INTO folders (id, user_id, name, is_visible, created_at, updated_at, sort_key, is_apps)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (id) DO UPDATE SET
     name       = excluded.name,
     sort_key   = excluded.sort_key,
     is_visible = excluded.is_visible,
-    updated_at = excluded.updated_at,
-    is_apps    = excluded.is_apps;
+    updated_at = excluded.updated_at;
 
 -- name: DeleteFolder :exec
 DELETE FROM folders WHERE id = ?;
@@ -52,8 +53,11 @@ DELETE FROM accounts_folders WHERE folder_id = ? AND account_id = ?;
 -- name: RemoveAccountFromAllFolders :exec
 DELETE FROM accounts_folders WHERE account_id = ?;
 
--- name: ClearAppsFolder :exec
-UPDATE folders SET is_apps = 0 WHERE user_id = ? AND is_apps = 1;
+-- name: ClearOtherAppsFolders :exec
+UPDATE folders SET is_apps = 0 WHERE user_id = ? AND id <> ? AND is_apps = 1;
+
+-- name: MarkAppsFolder :exec
+UPDATE folders SET is_apps = 1 WHERE user_id = ? AND id = ?;
 
 -- name: ListAppPlacementsByUser :many
 SELECT user_id, app_id, folder_id, sort_key, created_at, updated_at

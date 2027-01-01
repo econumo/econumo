@@ -2,6 +2,7 @@ package repo_test
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -110,6 +111,15 @@ func TestPlacement_SaveKeyLeavesTheFolderAndOtherRows(t *testing.T) {
 	wantPlacements(t, repo, userB, map[string]string{app1: "|a1"})
 }
 
+func TestPlacement_SaveKeyLeavesAnUnplacedAppUnplaced(t *testing.T) {
+	repo, _, _ := newPlacementRepo(t)
+	savePlacement(t, repo, userA, app2, folder1, "a2")
+	if err := repo.SavePlacementKey(context.Background(), vo.MustParseId(userA), vo.MustParseId(app1), "a7", fixedTime); err != nil {
+		t.Fatalf("SavePlacementKey: %v", err)
+	}
+	wantPlacements(t, repo, userA, map[string]string{app2: folder1 + "|a2"})
+}
+
 func TestPlacement_DeletingTheFolderKeepsTheRow(t *testing.T) {
 	repo, _, _ := newPlacementRepo(t)
 	savePlacement(t, repo, userA, app1, folder1, "a1")
@@ -141,83 +151,97 @@ func TestPlacement_MovePlacements(t *testing.T) {
 	wantPlacements(t, repo, userA, map[string]string{app1: folder2 + "|a1", app2: other + "|a2"})
 }
 
-func TestFolderRepo_IsAppsRoundTrip(t *testing.T) {
-	repo, _, _ := newPlacementRepo(t)
+// wantAppsFolders checks which of the user's folders carry the mark, through
+// both the list and the single read.
+func wantAppsFolders(t *testing.T, repo *accountrepo.FolderRepo, user string, want ...string) {
+	t.Helper()
 	ctx := context.Background()
-	id := vo.MustParseId(folder2)
-
-	check := func(want bool) *model.Folder {
-		t.Helper()
-		list, err := repo.ListByUser(ctx, vo.MustParseId(userA))
-		if err != nil {
-			t.Fatalf("ListByUser: %v", err)
+	list, err := repo.ListByUser(ctx, vo.MustParseId(user))
+	if err != nil {
+		t.Fatalf("ListByUser: %v", err)
+	}
+	for _, f := range list {
+		if marked := slices.Contains(want, f.ID.String()); f.IsApps != marked {
+			t.Errorf("folder %s: IsApps = %v, want %v", f.ID, f.IsApps, marked)
 		}
-		for _, f := range list {
-			if f.IsApps != (want && f.ID == id) {
-				t.Errorf("folder %s: IsApps = %v", f.ID, f.IsApps)
-			}
-		}
-		f, err := repo.GetByID(ctx, id)
+		got, err := repo.GetByID(ctx, f.ID)
 		if err != nil {
 			t.Fatalf("GetByID: %v", err)
 		}
-		if f.IsApps != want {
-			t.Errorf("GetByID: IsApps = %v, want %v", f.IsApps, want)
+		if got.IsApps != f.IsApps {
+			t.Errorf("folder %s: GetByID IsApps = %v, ListByUser %v", f.ID, got.IsApps, f.IsApps)
 		}
-		return f
 	}
+}
 
-	f := check(false)
-	f.MarkApps()
-	if err := repo.Save(ctx, f); err != nil {
-		t.Fatalf("Save marked: %v", err)
+func setAppsFolder(t *testing.T, repo *accountrepo.FolderRepo, user, folder string) {
+	t.Helper()
+	if err := repo.SetAppsFolder(context.Background(), vo.MustParseId(user), vo.MustParseId(folder)); err != nil {
+		t.Fatalf("SetAppsFolder: %v", err)
 	}
-	f = check(true)
-	f.UpdateName("Tools", fixedTime)
-	if err := repo.Save(ctx, f); err != nil {
-		t.Fatalf("Save renamed: %v", err)
+}
+
+func TestFolderRepo_InsertKeepsTheAppsMark(t *testing.T) {
+	repo, _, _ := newPlacementRepo(t)
+	f := newTestFolder(vo.NewId(), "Tools", 2)
+	f.IsApps = true
+	if err := repo.Save(context.Background(), f); err != nil {
+		t.Fatalf("Save: %v", err)
 	}
-	f = check(true)
-	f.UnmarkApps()
-	if err := repo.Save(ctx, f); err != nil {
-		t.Fatalf("Save unmarked: %v", err)
+	wantAppsFolders(t, repo, userA, f.ID.String())
+}
+
+func TestFolderRepo_StaleSaveLeavesTheAppsMark(t *testing.T) {
+	repo, _, _ := newPlacementRepo(t)
+	ctx := context.Background()
+	setAppsFolder(t, repo, userA, folder1)
+	wasMarked, err := repo.GetByID(ctx, vo.MustParseId(folder1))
+	if err != nil {
+		t.Fatal(err)
 	}
-	check(false)
+	wasUnmarked, err := repo.GetByID(ctx, vo.MustParseId(folder2))
+	if err != nil {
+		t.Fatal(err)
+	}
+	setAppsFolder(t, repo, userA, folder2)
+
+	wasMarked.UpdateName("Renamed", fixedTime)
+	wasUnmarked.MakeInvisible(fixedTime)
+	for _, f := range []*model.Folder{wasMarked, wasUnmarked} {
+		if err := repo.Save(ctx, f); err != nil {
+			t.Fatalf("Save stale %s: %v", f.ID, err)
+		}
+	}
+	wantAppsFolders(t, repo, userA, folder2)
+	if f, err := repo.GetByID(ctx, vo.MustParseId(folder1)); err != nil || f.Name != "Renamed" {
+		t.Errorf("the rename was not written: %+v, %v", f, err)
+	}
+}
+
+func TestFolderRepo_SetAppsFolder(t *testing.T) {
+	repo, _, fx := newPlacementRepo(t)
+	folderB := fx.Folder(fixture.Folder{UserID: userB, Name: "Apps"})
+	otherB := fx.Folder(fixture.Folder{UserID: userB, Name: "Main", Position: 1})
+	setAppsFolder(t, repo, userB, folderB)
+
+	setAppsFolder(t, repo, userA, folder1)
+	wantAppsFolders(t, repo, userA, folder1)
+	setAppsFolder(t, repo, userA, folder2)
+	wantAppsFolders(t, repo, userA, folder2)
+	setAppsFolder(t, repo, userA, folder2)
+	wantAppsFolders(t, repo, userA, folder2)
+	wantAppsFolders(t, repo, userB, folderB)
+
+	setAppsFolder(t, repo, userA, otherB)
+	wantAppsFolders(t, repo, userB, folderB)
 }
 
 func TestFolderRepo_OneAppsFolderPerUser(t *testing.T) {
 	repo, _, _ := newPlacementRepo(t)
-	ctx := context.Background()
-	marked := func(id, user string) *model.Folder {
-		f := newTestFolder(vo.MustParseId(id), "Apps", 0)
-		f.UserID = vo.MustParseId(user)
-		f.MarkApps()
-		return f
-	}
-	if err := repo.Save(ctx, marked(folder1, userA)); err != nil {
-		t.Fatalf("Save first: %v", err)
-	}
-	folderB := vo.NewId()
-	if err := repo.Save(ctx, marked(folderB.String(), userB)); err != nil {
-		t.Fatalf("Save another user's: %v", err)
-	}
-	if err := repo.Save(ctx, marked(folder2, userA)); err == nil {
+	setAppsFolder(t, repo, userA, folder1)
+	f := newTestFolder(vo.NewId(), "Apps", 2)
+	f.IsApps = true
+	if err := repo.Save(context.Background(), f); err == nil {
 		t.Fatal("a second marked folder for one user was accepted")
-	}
-
-	if err := repo.ClearAppsFolder(ctx, vo.MustParseId(userA)); err != nil {
-		t.Fatalf("ClearAppsFolder: %v", err)
-	}
-	if err := repo.Save(ctx, marked(folder2, userA)); err != nil {
-		t.Fatalf("Save after clear: %v", err)
-	}
-	for id, want := range map[string]bool{folder1: false, folder2: true, folderB.String(): true} {
-		f, err := repo.GetByID(ctx, vo.MustParseId(id))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if f.IsApps != want {
-			t.Errorf("folder %s: IsApps = %v, want %v", id, f.IsApps, want)
-		}
 	}
 }

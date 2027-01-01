@@ -17,18 +17,19 @@ type (
 	upsertPlacementP = sqlitegen.UpsertAppPlacementParams
 	placementKeyP    = sqlitegen.UpdateAppPlacementKeyParams
 	movePlacementsP  = sqlitegen.MoveAppPlacementsParams
+	clearOtherAppsP  = sqlitegen.ClearOtherAppsFoldersParams
+	markAppsP        = sqlitegen.MarkAppsFolderParams
 )
 
-// placementQuerier is the app_placements part of folderQuerier.
 type placementQuerier interface {
 	ListPlacements(ctx context.Context, db backend.DBTX, userID string) ([]placementRow, error)
 	UpsertPlacement(ctx context.Context, db backend.DBTX, p upsertPlacementP) error
 	UpdatePlacementKey(ctx context.Context, db backend.DBTX, p placementKeyP) error
 	MovePlacements(ctx context.Context, db backend.DBTX, p movePlacementsP) error
-	ClearAppsFolder(ctx context.Context, db backend.DBTX, userID string) error
+	ClearOtherAppsFolders(ctx context.Context, db backend.DBTX, p clearOtherAppsP) error
+	MarkAppsFolder(ctx context.Context, db backend.DBTX, p markAppsP) error
 }
 
-// PlacementsByUser returns the user's app placements, in app id order.
 func (r *FolderRepo) PlacementsByUser(ctx context.Context, userID vo.Id) ([]model.AppPlacement, error) {
 	rows, err := r.q.ListPlacements(ctx, r.db(ctx), userID.String())
 	if err != nil {
@@ -45,7 +46,6 @@ func (r *FolderRepo) PlacementsByUser(ctx context.Context, userID vo.Id) ([]mode
 	return out, nil
 }
 
-// SavePlacement upserts the app's folder and key.
 func (r *FolderRepo) SavePlacement(ctx context.Context, userID vo.Id, p model.AppPlacement, now time.Time) error {
 	var folderID *string
 	if p.FolderID != nil {
@@ -62,22 +62,23 @@ func (r *FolderRepo) SavePlacement(ctx context.Context, userID vo.Id, p model.Ap
 	})
 }
 
-// SavePlacementKey writes the key of an existing placement, and nothing else.
 func (r *FolderRepo) SavePlacementKey(ctx context.Context, userID, appID vo.Id, key sortkey.Key, now time.Time) error {
 	return r.q.UpdatePlacementKey(ctx, r.db(ctx), placementKeyP{
 		SortKey: string(key), UpdatedAt: now, UserID: userID.String(), AppID: appID.String(),
 	})
 }
 
-// MovePlacements moves every app of one folder to another, keys unchanged.
 func (r *FolderRepo) MovePlacements(ctx context.Context, fromFolderID, toFolderID vo.Id, now time.Time) error {
 	from, to := fromFolderID.String(), toFolderID.String()
 	return r.q.MovePlacements(ctx, r.db(ctx), movePlacementsP{ToFolderID: &to, UpdatedAt: now, FromFolderID: &from})
 }
 
-// ClearAppsFolder takes the mark off every folder of the user.
-func (r *FolderRepo) ClearAppsFolder(ctx context.Context, userID vo.Id) error {
-	return r.q.ClearAppsFolder(ctx, r.db(ctx), userID.String())
+func (r *FolderRepo) SetAppsFolder(ctx context.Context, userID, folderID vo.Id) error {
+	db := r.db(ctx)
+	if err := r.q.ClearOtherAppsFolders(ctx, db, clearOtherAppsP{UserID: userID.String(), ID: folderID.String()}); err != nil {
+		return err
+	}
+	return r.q.MarkAppsFolder(ctx, db, markAppsP{UserID: userID.String(), ID: folderID.String()})
 }
 
 func hydratePlacement(row placementRow) (model.AppPlacement, error) {
@@ -108,8 +109,11 @@ func (sqliteFolderQuerier) UpdatePlacementKey(ctx context.Context, db backend.DB
 func (sqliteFolderQuerier) MovePlacements(ctx context.Context, db backend.DBTX, p movePlacementsP) error {
 	return sqlitegen.New(db).MoveAppPlacements(ctx, p)
 }
-func (sqliteFolderQuerier) ClearAppsFolder(ctx context.Context, db backend.DBTX, userID string) error {
-	return sqlitegen.New(db).ClearAppsFolder(ctx, userID)
+func (sqliteFolderQuerier) ClearOtherAppsFolders(ctx context.Context, db backend.DBTX, p clearOtherAppsP) error {
+	return sqlitegen.New(db).ClearOtherAppsFolders(ctx, p)
+}
+func (sqliteFolderQuerier) MarkAppsFolder(ctx context.Context, db backend.DBTX, p markAppsP) error {
+	return sqlitegen.New(db).MarkAppsFolder(ctx, p)
 }
 
 func (pgsqlFolderQuerier) ListPlacements(ctx context.Context, db backend.DBTX, userID string) ([]placementRow, error) {
@@ -132,6 +136,9 @@ func (pgsqlFolderQuerier) UpdatePlacementKey(ctx context.Context, db backend.DBT
 func (pgsqlFolderQuerier) MovePlacements(ctx context.Context, db backend.DBTX, p movePlacementsP) error {
 	return pgsqlgen.New(db).MoveAppPlacements(ctx, pgsqlgen.MoveAppPlacementsParams(p))
 }
-func (pgsqlFolderQuerier) ClearAppsFolder(ctx context.Context, db backend.DBTX, userID string) error {
-	return pgsqlgen.New(db).ClearAppsFolder(ctx, userID)
+func (pgsqlFolderQuerier) ClearOtherAppsFolders(ctx context.Context, db backend.DBTX, p clearOtherAppsP) error {
+	return pgsqlgen.New(db).ClearOtherAppsFolders(ctx, pgsqlgen.ClearOtherAppsFoldersParams(p))
+}
+func (pgsqlFolderQuerier) MarkAppsFolder(ctx context.Context, db backend.DBTX, p markAppsP) error {
+	return pgsqlgen.New(db).MarkAppsFolder(ctx, pgsqlgen.MarkAppsFolderParams(p))
 }
