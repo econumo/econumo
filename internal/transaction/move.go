@@ -53,7 +53,7 @@ func (s *Service) MoveTransaction(ctx context.Context, userID vo.Id, req model.M
 		return nil, errDayChanged
 	}
 
-	var touched []vo.Id
+	var items []model.TransactionResult
 	if err := s.tx.WithTx(ctx, func(ctx context.Context) error {
 		if aerr := s.checkWriteAccess(ctx, userID, accountID, "account.account.not_available"); aerr != nil {
 			return aerr
@@ -121,29 +121,31 @@ func (s *Service) MoveTransaction(ctx context.Context, userID vo.Id, req model.M
 		if werr := s.repo.SetSideKey(ctx, accountID, t.ID, key); werr != nil {
 			return werr
 		}
-		touched = append([]vo.Id{t.ID}, split...)
+		// Before the commit, as an edit does: afterwards the rows or their
+		// authors can be gone.
+		touched := append([]vo.Id{t.ID}, split...)
+		labels, lerr := s.repo.LabelsByTransactionIDs(ctx, touched)
+		if lerr != nil {
+			return lerr
+		}
+		items = make([]model.TransactionResult, 0, len(touched))
+		for _, tid := range touched {
+			row, gerr := s.repo.GetByID(ctx, tid)
+			if gerr != nil {
+				return gerr
+			}
+			item, rerr := s.toResult(ctx, row, labels[tid.String()])
+			if rerr != nil {
+				return rerr
+			}
+			items = append(items, item)
+		}
 		return nil
 	}); err != nil {
 		return nil, err
 	}
 	activity.ReportCommitted(ctx, s.tx, activity.SubjectTransaction, id)
 
-	labels, err := s.repo.LabelsByTransactionIDs(ctx, touched)
-	if err != nil {
-		return nil, err
-	}
-	items := make([]model.TransactionResult, 0, len(touched))
-	for _, tid := range touched {
-		t, gerr := s.repo.GetByID(ctx, tid)
-		if gerr != nil {
-			return nil, gerr
-		}
-		item, rerr := s.toResult(ctx, t, labels[tid.String()])
-		if rerr != nil {
-			return nil, rerr
-		}
-		items = append(items, item)
-	}
 	accounts, err := s.accountListEmbed(ctx, userID)
 	if err != nil {
 		return nil, err

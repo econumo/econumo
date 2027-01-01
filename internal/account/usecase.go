@@ -42,7 +42,7 @@ type Service struct {
 	users       UserLookup
 	access      AccessStore
 	connections Connections
-	tx          port.TxRunner
+	tx          TxRunner
 	clock       port.Clock
 	icons       CreatedIcons
 }
@@ -59,7 +59,7 @@ func NewService(
 	currency CurrencyLookup,
 	users UserLookup,
 	connections Connections,
-	tx port.TxRunner,
+	tx TxRunner,
 	clock port.Clock,
 ) *Service {
 	return &Service{
@@ -257,7 +257,21 @@ func (s *Service) sharedAccessFor(ctx context.Context, accountID vo.Id, cache *a
 // buildAccountList builds the AccountResult list for all the user's available
 // accounts (bulk balances + memberships loaded once). When reversed is true the
 // list is reversed (get-account-list reverses; order-account-list does not).
+//
+// Every read sees one snapshot: the list resolves the owners of the accounts
+// it has read, and a user deleted between the two reads would fail the whole
+// list, and with it the answer of a transaction write already committed.
 func (s *Service) buildAccountList(ctx context.Context, userID vo.Id, reversed bool) ([]model.AccountResult, error) {
+	var items []model.AccountResult
+	err := s.tx.WithReadSnapshot(ctx, func(ctx context.Context) error {
+		var rerr error
+		items, rerr = s.readAccountList(ctx, userID, reversed)
+		return rerr
+	})
+	return items, err
+}
+
+func (s *Service) readAccountList(ctx context.Context, userID vo.Id, reversed bool) ([]model.AccountResult, error) {
 	accts, err := s.accounts.ListAvailable(ctx, userID)
 	if err != nil {
 		return nil, err

@@ -82,7 +82,7 @@ func (s *Service) updateTransaction(ctx context.Context, userID vo.Id, req model
 		description = *req.Description
 	}
 
-	var updated *model.Transaction
+	var item model.TransactionResult
 	if err := s.tx.WithTx(ctx, func(ctx context.Context) error {
 		if aerr := s.checkWriteAccess(ctx, userID, accountID, "account.account.not_available"); aerr != nil {
 			return aerr
@@ -185,18 +185,20 @@ func (s *Service) updateTransaction(ctx context.Context, userID vo.Id, req model
 				return zerr
 			}
 		}
+		// Before the commit, while the row is locked: once it is released the
+		// author's account can be deleted, and the saved write would answer an
+		// error.
+		var ierr error
+		if item, ierr = s.toResult(ctx, t, labelIDStrings(t.LabelIDs)); ierr != nil {
+			return ierr
+		}
 		reqctx.PinIdempotency(ctx)
-		updated = t
 		return nil
 	}); err != nil {
 		return nil, err
 	}
 	activity.ReportCommitted(ctx, s.tx, activity.SubjectTransaction, id)
 
-	item, err := s.toResult(ctx, updated, labelIDStrings(updated.LabelIDs))
-	if err != nil {
-		return nil, err
-	}
 	accounts, err := s.accountListEmbed(ctx, userID)
 	if err != nil {
 		return nil, err

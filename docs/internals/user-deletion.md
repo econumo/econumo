@@ -43,6 +43,10 @@ Mark, then wipe: `internal/user/deletion_*.go`. Fuller source: spec
   The requests outlive the user (no foreign key) and go out on the dispatcher's next pass. The
   mark queues nothing: it can be cancelled. Nothing is queued while the OAuth server is off, so
   a desktop wipe asks no app. Detail: `embedded-apps.md`.
+- A wipe can commit between two reads of a partner's request. The account list is therefore read in
+  one snapshot (`account.buildAccountList`, `WithReadSnapshot`), and a transaction edit, delete or
+  move resolves the author before its commit, so a saved change never answers "User not found"
+  because its author or a shared account's owner has just been deleted.
 - After a top-level wipe commits (`TxManager.InTx` read first; nested never sends), the row's
   address gets `emails.data_deleted` only if it was verified; best effort, never in desktop mode.
 - `users_audit` (mark, cancel, deleted, lifetime re-grant) outlives the user row; billing reads
