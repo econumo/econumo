@@ -169,6 +169,7 @@ function RowLauncher({ app, selected, dot, action, onOpen }: LauncherProps) {
 
 const VARIANTS = { rail: RailLauncher, tile: TileLauncher, row: RowLauncher }
 
+/** One app of the sidebar. Its dot and call to action need the AppsLiveContext that SidebarTree gives; without it neither shows. */
 export function AppLauncher({ app, variant, selected, onOpen }: { app: AppDto; variant: keyof typeof VARIANTS; selected: boolean; onOpen: () => void }) {
   const live = useContext(AppsLiveContext)
   const Launcher = VARIANTS[variant]

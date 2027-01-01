@@ -62,9 +62,11 @@ export function useAppList(enabled = true): AnsweredQueryResult<AppDto[]> {
  * the list answered or failed for the first time, or the wait for it ran out. Nothing is waited
  * for offline or where no list is asked for.
  */
-export function useAppListReady(query: Pick<AnsweredQueryResult<AppDto[]>, 'data' | 'failureCount'>, wanted = true): boolean {
+export function useAppListReady(query: Pick<AnsweredQueryResult<AppDto[]>, 'data' | 'failureCount' | 'errorUpdateCount'>, wanted = true): boolean {
   const online = useOnline()
-  const waiting = wanted && online && appsAvailable() && hasToken() && query.data === undefined && query.failureCount === 0
+  // failureCount starts again with each poll; errorUpdateCount keeps that a whole request failed before
+  const failed = query.failureCount > 0 || query.errorUpdateCount > 0
+  const waiting = wanted && online && appsAvailable() && hasToken() && query.data === undefined && !failed
   const [gaveUp, setGaveUp] = useState(false)
   useEffect(() => {
     if (!waiting) {

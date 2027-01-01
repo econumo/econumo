@@ -70,7 +70,10 @@ it('sends the app it lands after, and puts it after the nearest account in the c
   expect(cached.map((a) => [a.id, a.folderId, a.sortKey])).toEqual([['A', null, 'a0'], ['C', 'f1', undefined], ['B', null, 'a1']])
 })
 
-it('an answer that lands after another user signed in leaves the cached accounts alone', async () => {
+it.each([
+  ['an answer', 'isSuccess', () => HttpResponse.json({ success: true, message: '', data: { items: [account('A', 0)] } })],
+  ['a refusal', 'isError', () => HttpResponse.json({ success: false, message: 'Nope', code: 0, errors: {} }, { status: 400 })],
+] as const)('%s that lands after another user signed in leaves the cached accounts alone', async (_case, outcome, response) => {
   let answer = () => {}
   const held = new Promise<void>((resolve) => { answer = resolve })
   let asked = false
@@ -78,7 +81,7 @@ it('an answer that lands after another user signed in leaves the cached accounts
     http.post('*/api/v1/account/move-account', async () => {
       asked = true
       await held
-      return HttpResponse.json({ success: true, message: '', data: { items: [account('A', 0)] } })
+      return response()
     }),
   )
   setToken('tok-1', 'u1')
@@ -93,6 +96,6 @@ it('an answer that lands after another user signed in leaves the cached accounts
   const theirs = [account('theirs', 0)]
   queryClient.setQueryData(queryKeys.accounts, theirs)
   answer()
-  await waitFor(() => expect(result.current.isSuccess).toBe(true))
+  await waitFor(() => expect(result.current[outcome]).toBe(true))
   expect(queryClient.getQueryData(queryKeys.accounts)).toEqual(theirs)
 })

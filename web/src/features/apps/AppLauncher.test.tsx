@@ -37,7 +37,7 @@ function makeApp(over: Partial<AppDto>): AppDto {
 
 let compact = false
 
-// The one account stands in a hidden folder, so the tree shows nothing but the apps.
+// The one account stands in a hidden folder, so beside the apps only the prompt for a first account shows.
 const hiddenAccount = accountRow({ folderId: 'f-hidden' })
 const folders = [folderRow({ id: 'f-hidden', position: 0, isVisible: 0 }), folderRow({ id: 'f-tools', name: 'Tools', position: 1 })]
 
@@ -58,6 +58,15 @@ function renderSidebar(opts: { url?: string; collapsed?: boolean; client?: Query
 
 function makeClient() {
   return new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 0 } } })
+}
+
+const launcherButtons = () => screen.queryAllByRole('button').filter((b) => b.getAttribute('aria-expanded') === null && !/Add account/.test(b.textContent ?? ''))
+
+function expectNoApps() {
+  // the tree itself is there
+  expect(screen.getByRole('button', { name: /^Add account/ })).toBeInTheDocument()
+  expect(launcherButtons()).toEqual([])
+  expect(screen.queryByText('Apps')).toBeNull()
 }
 
 beforeEach(() => {
@@ -88,39 +97,39 @@ test('renders nothing without installed apps or when apps are unavailable', asyn
   const none = renderSidebar()
   await vi.waitFor(() => expect(getAppList).toHaveBeenCalled())
   await act(async () => {})
-  expect(none.container).toBeEmptyDOMElement()
+  expectNoApps()
   none.unmount()
 
   vi.mocked(getAppList).mockReset().mockResolvedValue([])
   const empty = renderSidebar()
   await vi.waitFor(() => expect(getAppList).toHaveBeenCalled())
   await act(async () => {})
-  expect(empty.container).toBeEmptyDOMElement()
+  expectNoApps()
   empty.unmount()
 
   window.econumoConfig = {}
   vi.mocked(getAppList).mockReset().mockResolvedValue([makeApp({})])
-  const unavailable = renderSidebar()
+  renderSidebar()
   await act(async () => {})
-  expect(unavailable.container).toBeEmptyDOMElement()
+  expectNoApps()
   expect(getAppList).not.toHaveBeenCalled()
 })
 
 test('renders nothing and asks for nothing while ECONUMO_APPS is off', async () => {
   window.econumoConfig = { APPS: false, MCP_URL: window.location.origin + '/mcp' }
   vi.mocked(getAppList).mockResolvedValue([makeApp({})])
-  const view = renderSidebar()
+  renderSidebar()
   await act(async () => {})
-  expect(view.container).toBeEmptyDOMElement()
+  expectNoApps()
   expect(getAppList).not.toHaveBeenCalled()
 })
 
 test('renders nothing when the page is opened at an address other than the issuer', async () => {
   window.econumoConfig = { APPS: true, MCP_URL: 'https://econumo.example.test/mcp' }
   vi.mocked(getAppList).mockResolvedValue([makeApp({})])
-  const view = renderSidebar()
+  renderSidebar()
   await act(async () => {})
-  expect(view.container).toBeEmptyDOMElement()
+  expectNoApps()
   expect(getAppList).not.toHaveBeenCalled()
 })
 
@@ -131,7 +140,7 @@ test('desktop: a row per installed app in list order with logo, name and launche
   ])
   const { router } = renderSidebar()
   expect(await screen.findByText('Apps')).toBeInTheDocument()
-  const rows = screen.getAllByRole('button').filter((b) => b.getAttribute('aria-expanded') === null)
+  const rows = launcherButtons()
   expect(rows.map((r) => within(r).getByTitle(/./).textContent)).toEqual(['Meals', 'Splitter'])
   expect(rows[0]).toHaveTextContent('Soup tonight')
   expect(rows[1]).toHaveTextContent('2 bills open')
@@ -537,7 +546,7 @@ describe('the notification dot', () => {
     ])
     renderKind('row')
     await waitFor(() => expect(screen.getByTestId('app-dot')).toBeInTheDocument())
-    const launchers = screen.getAllByRole('button').filter((b) => b.getAttribute('aria-expanded') === null)
+    const launchers = launcherButtons()
     expect(launchers.map((b) => b.textContent)).toEqual(['Splitter', 'Notes', 'Meals'])
     expect(within(launchers[1]).getByTestId('app-dot')).toBeInTheDocument()
   })

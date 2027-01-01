@@ -133,6 +133,9 @@ export function SidebarTree({ collapsed = false }: { collapsed?: boolean }) {
     names: { accounts: t('accounts.folders.default_folder'), apps: t('apps.sidebar.group') },
   })
 
+  // also for a user whose accounts are all in hidden folders
+  const showsAccount = tree.some((group) => group.rows.some((row) => row.kind === 'account'))
+
   const renderRow = (row: SidebarRow, layout: 'rail' | 'tile' | 'row') => {
     if (row.kind === 'app') {
       return <AppLauncher key={row.id} app={row.app} variant={layout} selected={row.id === openAppId} onOpen={() => navigate(RouterPage.APP(row.id))} />
@@ -164,7 +167,7 @@ export function SidebarTree({ collapsed = false }: { collapsed?: boolean }) {
 
   return (
     <AppsLiveContext value={isUsableNow(appList, online)}>
-      {accounts.length === 0 ? (
+      {!showsAccount ? (
         <FirstAccountPrompt
           folderName={folders.find((f) => f.id === defaultAccountFolderId(folders, accounts, appList.data))?.name}
           currency={userCurrency}

@@ -7,7 +7,7 @@ import { getAppList, installApp, setAppPermissions, uninstallApp } from '@/api/a
 import type { AppDto } from '@/api/dto/apps'
 import { setToken } from '@/lib/storage'
 import { authorityOf, authorityTick, bumpAuthorityEpoch, resetAppKeysForTests } from './appKeys'
-import { appListOptions, probeAppList } from './appListQuery'
+import { appListOptions, APPS_REFETCH_MS, probeAppList } from './appListQuery'
 import {
   beginListAttempt,
   dropSerial,
@@ -824,6 +824,21 @@ describe('useAppListReady', () => {
     await flush()
     expect(result.current).toBe(true)
     expect(calls).toHaveLength(1)
+  })
+
+  it('after a failed cycle the next poll does not hold it again', async () => {
+    const { result } = renderReady()
+    await flush()
+    for (let i = 0; i < 3; i++) {
+      calls[i].reject(networkError())
+      await flush()
+      await advance(2_000)
+    }
+    expect(calls).toHaveLength(3)
+    await advance(APPS_REFETCH_MS)
+    // the poll's request is on the wire, with no failure of its own yet
+    expect(calls).toHaveLength(4)
+    expect(result.current).toBe(true)
   })
 
   it('a list that never answers holds it for the limit only, and each new wait anew', async () => {

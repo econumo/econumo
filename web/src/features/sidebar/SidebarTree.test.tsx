@@ -283,11 +283,11 @@ describe('apps among the accounts', () => {
   const folders = [{ id: 'f1', name: 'Everyday', position: 0, isVisible: 1 }, { id: 'f2', name: 'Tools', position: 1, isVisible: 1 }]
   const notes = (over: Partial<AppDto> = {}) => appRow({ id: 'p-1', name: 'Notes', sortKey: 'a1', ...over })
 
-  function serve(apps: AppDto[] | 'never' | 'fails', rows: unknown[] = [wallet, bank]) {
+  function serve(apps: AppDto[] | 'never' | 'fails', rows: unknown[] = [wallet, bank], inFolders: unknown[] = folders) {
     window.econumoConfig = { APPS: true, MCP_URL: `${window.location.origin}/mcp` }
     setToken('tok', 'u1')
     server.use(
-      ...coreHandlers({ accounts: rows, folders }),
+      ...coreHandlers({ accounts: rows, folders: inFolders }),
       http.get('*/api/v1/apps/get-app-list', async () => {
         if (apps === 'never') await delay('infinite')
         return apps === 'fails'
@@ -354,6 +354,23 @@ describe('apps among the accounts', () => {
     expect(await screen.findByRole('button', { name: 'Notes' })).toBeInTheDocument()
     expect(rowNames()).toEqual(['Add account', 'Notes'])
     expect(screen.getByText('Everyday')).toBeInTheDocument()
+  })
+
+  it.each([['no app', [], ['Add account']], ['a visible app', [notes({ folderId: 'f2' })], ['Add account', 'Notes']]] as const)(
+    'with every account in a hidden folder the prompt shows beside %s', async (_case, apps, expected) => {
+      mockViewport(false)
+      serve([...apps], [{ ...wallet, folderId: 'f-hidden' }], [...folders, { id: 'f-hidden', name: 'Old', position: 2, isVisible: 0 }])
+      renderTree()
+      await waitFor(() => expect(rowNames()).toEqual(expected))
+    },
+  )
+
+  it('an account without a folder counts as shown: no prompt', async () => {
+    mockViewport(false)
+    serve([], [{ ...wallet, folderId: null }])
+    renderTree()
+    await screen.findByRole('button', { name: /^Wallet/ })
+    expect(rowNames()).toEqual(['Wallet'])
   })
 
   it('apps without a place stand last in an Apps group with its own open state', async () => {
