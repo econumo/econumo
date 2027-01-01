@@ -50,6 +50,7 @@ let rerun = false
 let wakeTimer: ReturnType<typeof setTimeout> | null = null
 let networkFailures = 0
 let blockedUntil = 0
+let reconnectHold = 0
 
 const backoff = (failures: number) => Math.min(BACKOFF_MIN_MS * 2 ** failures, BACKOFF_MAX_MS)
 
@@ -396,7 +397,9 @@ export function kickPendingWrites(): Promise<void> {
   return run()
 }
 
-const awaitsItsOutcome = (op: PendingOp) => op.attempted && op.status === 'waiting'
+const isWaiting = (op: PendingOp) => op.status === 'waiting'
+// A limit is overlaid as an absolute value: read back early, it changes nothing.
+const couldCountTwice = (op: PendingOp) => isWaiting(op) && op.kind !== 'limit'
 const HELD_READS = [queryKeys.accounts, queryKeys.transactions]
 
 function stampHeldReadsFresh(queryClient: QueryClient): void {
@@ -407,32 +410,47 @@ function stampHeldReadsFresh(queryClient: QueryClient): void {
 }
 
 /**
- * The boot refresh goes after this: a change the previous run sent may be on the
- * server with its answer lost, and a read that brings its row and balance before
- * the sender has found that out shows the row twice and counts the money twice.
- * With nothing attempted there is nothing to wait for; never longer than one write.
+ * The boot refresh goes after this: a waiting transaction change may reach the server before its
+ * answer reaches this page, and a read that brings its row and balance in between
+ * shows the row twice and counts the money twice. That holds for a change sent for
+ * the first time as much as for one whose answer a previous run lost, since the
+ * sender starts along with the refresh. Never longer than one write without progress:
+ * changes go out one at a time, so the limit starts again with each one that leaves.
  */
-export async function attemptedWritesResolved(): Promise<void> {
+export async function waitingWritesResolved(): Promise<void> {
   const user = sessionUser()
   if (!user || !onlineManager.isOnline()) {
     return
   }
   let timer: ReturnType<typeof setTimeout> | undefined
   let unsubscribeOps = () => {}
+  let giveUp = () => {}
+  const limitOneWrite = () => {
+    clearTimeout(timer)
+    timer = setTimeout(() => giveUp(), WRITE_TIMEOUT_MS)
+  }
   await Promise.race([
-    new Promise<void>((resolve) => { timer = setTimeout(resolve, WRITE_TIMEOUT_MS) }),
+    new Promise<void>((resolve) => {
+      giveUp = resolve
+      limitOneWrite()
+    }),
     (async () => {
       if (!isQueueLoaded(user)) {
         await loadPendingWrites(user)
       }
-      if (!getOps().some(awaitsItsOutcome)) {
+      if (!getOps().some(couldCountTwice)) {
         return
       }
+      let left = getOps().filter(isWaiting).length
       await new Promise<void>((resolve) => {
         unsubscribeOps = subscribe(() => {
-          if (!getOps().some(awaitsItsOutcome)) {
+          const now = getOps().filter(isWaiting).length
+          if (!getOps().some(couldCountTwice)) {
             resolve()
+          } else if (now < left) {
+            limitOneWrite()
           }
+          left = now
         })
         void kickPendingWrites()
       })
@@ -446,7 +464,7 @@ export async function attemptedWritesResolved(): Promise<void> {
  * Holding the refresh does not stop what a mount fetches on its own, and a restored
  * query past its staleTime would: its balances would count a change the overlay
  * still applies. So they read as fresh until the held refresh, which is bounded by
- * attemptedWritesResolved. Await this before the observers mount.
+ * waitingWritesResolved. Await this before the observers mount.
  */
 export async function holdRestoredReads(queryClient: QueryClient): Promise<void> {
   const user = sessionUser()
@@ -454,7 +472,7 @@ export async function holdRestoredReads(queryClient: QueryClient): Promise<void>
     return
   }
   await loadPendingWrites(user)
-  if (!getOps().some(awaitsItsOutcome)) {
+  if (!getOps().some(couldCountTwice)) {
     return
   }
   stampHeldReadsFresh(queryClient)
@@ -464,7 +482,7 @@ export async function holdRestoredReads(queryClient: QueryClient): Promise<void>
 // same double count as at boot. Synchronous on purpose: QueryClient awaits the paused
 // mutations before its onOnline, so this is ahead of it whichever subscribed first.
 function holdReadsOverReconnect(queryClient: QueryClient): void {
-  if (!getOps().some(awaitsItsOutcome)) {
+  if (!getOps().some(couldCountTwice)) {
     return
   }
   for (const queryKey of HELD_READS) {
@@ -474,7 +492,12 @@ function holdReadsOverReconnect(queryClient: QueryClient): void {
     }
   }
   stampHeldReadsFresh(queryClient)
-  void attemptedWritesResolved().then(() => {
+  const hold = ++reconnectHold
+  void waitingWritesResolved().then(() => {
+    // a later reconnect holds the reads for its own attempt
+    if (hold !== reconnectHold) {
+      return
+    }
     for (const queryKey of HELD_READS) {
       void queryClient.invalidateQueries({ queryKey, exact: true })
     }

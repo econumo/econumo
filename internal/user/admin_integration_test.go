@@ -290,7 +290,7 @@ func TestAdminSetAccessAndShow(t *testing.T) {
 	if _, err := svc.AdminCreateUser(ctx, "Access User", "access@econumo.test", "secretpass"); err != nil {
 		t.Fatalf("AdminCreateUser: %v", err)
 	}
-	until := time.Date(2127, 1, 1, 0, 0, 0, 0, time.UTC)
+	until := time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC)
 	if _, err := svc.AdminSetAccess(ctx, "access@econumo.test", model.AccessLevelFull, &until); err != nil {
 		t.Fatalf("AdminSetAccess: %v", err)
 	}

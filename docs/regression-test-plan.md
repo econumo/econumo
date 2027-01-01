@@ -7178,6 +7178,11 @@ switch (Settings > Profile) is on unless an item says otherwise.
       every shell file again.
 - [ ] `curl -sI <ECONUMO_URL>/health` shows `Cache-Control: no-store`, and through Cloudflare
       `cf-cache-status` is never `HIT`.
+- [ ] Database down: on PostgreSQL, `curl -i <ECONUMO_URL>/health` answers `200` with
+      `"database":true` and `econumo healthcheck; echo $?` prints `0`. Stop PostgreSQL: within 5
+      seconds the same calls answer `503` with `"success":false` and `"database":false`, and `1`;
+      `docker compose ps` shows the container as `unhealthy` after the configured retries. Start
+      PostgreSQL again: `200` and `0` come back without restarting Econumo.
 - [ ] After a deploy, a dev one from `main` included (its version label stays
       `dev`), the next online launch runs the new build with no reinstall:
       Cache storage holds `econumo-config` and a single `econumo-shell-…` cache
@@ -7343,7 +7348,8 @@ switch (Settings > Profile) is on unless an item says otherwise.
 - [ ] 📱 Reopening with waiting changes: with changes waiting, close the app or reload while
       still offline. It opens with every change in place: rows, balance, the plan and its icon, the
       "Not saved" preview and the badge. Open it again with the network back and each change is
-      sent once by itself.
+      sent once by itself; also with a slow server, no row shows twice and the balance counts
+      each change once at every moment, over https and over plain http alike.
 - [ ] 📱 Back online: each waiting change goes out once, oldest first, the badge and the
       icons and "Not saved" labels clear, the list shows one row per change (no flash of a
       duplicate) and the balance stays right. With the network log open, every request of one

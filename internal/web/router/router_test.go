@@ -4,6 +4,7 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/econumo/econumo/internal/config"
 	"github.com/econumo/econumo/internal/web/router"
@@ -172,24 +174,61 @@ type stubPinger struct{ err error }
 
 func (s stubPinger) Ping(ctx context.Context) error { return s.err }
 
-func TestHealthCheck_DBDown_ReportsFalse(t *testing.T) {
+func healthServer(t *testing.T, db router.Pinger) *httptest.Server {
+	t.Helper()
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "index.html"), []byte("x"), 0o644)
-	h := router.New(router.Deps{
-		Cfg: config.Config{},
-		SPA: os.DirFS(dir),
-		DB:  stubPinger{err: context.DeadlineExceeded},
-	})
-	srv := httptest.NewServer(h)
-	defer srv.Close()
-	resp := get(t, srv, http.MethodGet, "/health")
-	defer resp.Body.Close()
-	var env struct {
-		Data map[string]bool `json:"data"`
+	srv := httptest.NewServer(router.New(router.Deps{Cfg: config.Config{}, SPA: os.DirFS(dir), DB: db}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func TestHealthCheck_ReportsDatabase(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		err    error
+		status int
+		body   string
+	}{
+		{"up", nil, http.StatusOK, `{"success":true,"message":"","data":{"database":true}}`},
+		{"down", errors.New("connection refused"), http.StatusServiceUnavailable, `{"success":false,"message":"","data":{"database":false}}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			resp := get(t, healthServer(t, stubPinger{err: tc.err}), http.MethodGet, "/health")
+			defer resp.Body.Close()
+			if resp.StatusCode != tc.status {
+				t.Errorf("status=%d want %d", resp.StatusCode, tc.status)
+			}
+			if got := strings.TrimSpace(readBody(t, resp)); got != tc.body {
+				t.Errorf("body=%s want %s", got, tc.body)
+			}
+			if cc := resp.Header.Get("Cache-Control"); cc != "no-store" {
+				t.Errorf("Cache-Control=%q want no-store", cc)
+			}
+		})
 	}
-	json.NewDecoder(resp.Body).Decode(&env)
-	if env.Data["database"] {
-		t.Fatalf("database=true want false when Ping errors")
+}
+
+type deadlinePinger struct{ limit chan time.Duration }
+
+func (p deadlinePinger) Ping(ctx context.Context) error {
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		p.limit <- 0
+		return nil
+	}
+	p.limit <- time.Until(deadline)
+	return nil
+}
+
+// The healthcheck command gives up after 5 s, so a database that hangs must be
+// reported before that.
+func TestHealthCheck_PingIsBounded(t *testing.T) {
+	limit := make(chan time.Duration, 1)
+	resp := get(t, healthServer(t, deadlinePinger{limit}), http.MethodGet, "/health")
+	resp.Body.Close()
+	if d := <-limit; d <= 0 || d >= 5*time.Second {
+		t.Fatalf("ping limit=%s want between 0 and 5s", d)
 	}
 }
 

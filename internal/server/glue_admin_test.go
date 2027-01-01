@@ -94,7 +94,7 @@ func TestAdminSetAccessRoundTrip(t *testing.T) {
 
 func TestAdminSetAccessWritesExpiry(t *testing.T) {
 	h := newAdminHandler(t)
-	until := "2127-01-01 00:00:00"
+	until := "2099-01-01 00:00:00"
 
 	rec := adminDo(t, h, http.MethodPost, "/admin/set-access", adminToken,
 		`{"userId":"`+adminUserA+`","level":"full","until":"`+until+`"}`)

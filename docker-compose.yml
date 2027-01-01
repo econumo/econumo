@@ -28,7 +28,7 @@ services:
       test: ["CMD", "/app/econumo", "healthcheck"]
       interval: 1m30s
       timeout: 10s
-      retries: 12
+      retries: 3
       start_period: 30s
 
   # Optional PostgreSQL. Off by default — the app runs on SQLite (the `db` volume
