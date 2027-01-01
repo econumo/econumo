@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
@@ -6,6 +6,7 @@ import { delay, http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
 import { coreHandlers, fixtureAccounts as fixtureAccountsForAccess, fixtureFolders, fixtureUsd } from '@/test/fixtures'
 import { useUiStore } from '@/app/uiStore'
+import { useMoveRowStore } from '@/features/sidebar/useMoveRow'
 import { AccountsSettingsPage } from './AccountsSettingsPage'
 
 function mockViewport(compact = false) {
@@ -385,6 +386,65 @@ it('compact: the preview sheet shows a read-only access list to a non-admin memb
   expect(screen.queryByRole('button', { name: /Partner/ })).toBeNull()
   expect(screen.getByRole('button', { name: 'Decline' })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull()
+})
+
+describe('moving a row with the keyboard', () => {
+  const inFolder = (folder: string) =>
+    within(screen.getByTestId(`folder-${folder}`)).queryAllByRole('button', { name: /^drag (?!folder)/ }).map((b) => b.getAttribute('aria-label')!.slice(5))
+
+  async function press(code: string) {
+    await act(async () => {
+      fireEvent.keyDown(document.activeElement!, { code })
+      // the sensor listens from the next task on
+      await delay(0)
+    })
+  }
+
+  async function grab(name: string) {
+    screen.getByRole('button', { name: `drag ${name}` }).focus()
+    await press('Space')
+  }
+
+  let moves: unknown[]
+  beforeEach(() => {
+    moves = []
+    useMoveRowStore.setState({ current: null })
+    server.use(
+      http.post('*/api/v1/account/move-account', async ({ request }) => {
+        moves.push(await request.json())
+        return HttpResponse.json({ success: true, message: '', data: { items: fixtureAccountsForAccess } })
+      }),
+    )
+  })
+
+  it('Escape after several steps puts the row back and sends nothing', async () => {
+    renderPage()
+    await screen.findByTestId('folder-General')
+    await grab('Cash')
+    await press('ArrowDown')
+    expect(inFolder('Savings')).toEqual(['Cash', 'Bank', 'Euro Stash'])
+    await press('ArrowDown')
+    expect(inFolder('Savings')).toEqual(['Bank', 'Cash', 'Euro Stash'])
+    await press('Escape')
+    expect(inFolder('General')).toEqual(['Cash'])
+    expect(inFolder('Savings')).toEqual(['Bank', 'Euro Stash'])
+    expect(moves).toEqual([])
+  })
+
+  it.each([
+    ['with rows', fixtureAccountsForAccess],
+    ['empty', fixtureAccountsForAccess.filter((a) => a.folderId !== 'f2')],
+  ])('passes over a folded folder %s', async (_name, accounts) => {
+    server.use(...coreHandlers({ accounts }))
+    localStorage.setItem('settings.accounts.collapsedFolders', JSON.stringify(['f2']))
+    renderPage()
+    await screen.findByTestId('folder-General')
+    await grab('Cash')
+    await press('ArrowDown')
+    expect(inFolder('Hidden')).toEqual(['Cash', 'Under the mattress'])
+    await press('Space')
+    await waitFor(() => expect(moves).toEqual([{ id: 'a1', afterId: null, folderId: 'f-hidden' }]))
+  })
 })
 
 it('offline: creating a folder and dragging are disabled', async () => {

@@ -382,14 +382,14 @@ export function AccountsSettingsPage() {
     () => new Set((getItem(COLLAPSED_FOLDERS_KEY) as string[] | null) ?? []),
   )
   // The arrows step a row through the preview itself. A folder is carried by its position on the
-  // screen: its preview is made of transforms. A folded folder would hide the row, unless empty.
+  // screen: its preview is made of transforms. A folded folder is passed over: it would hide the row.
   const keyboardCoordinates: KeyboardCoordinateGetter = (event, args) => {
     if (folderIds.includes(String(args.active))) {
       return sortableKeyboardCoordinates(event, args)
     }
     if (event.code === 'ArrowUp' || event.code === 'ArrowDown') {
       event.preventDefault()
-      const takes = (b: FolderBucket) => folderIds.includes(b.folderId) && (b.rowIds.length === 0 || !collapsedIds.has(b.folderId))
+      const takes = (b: FolderBucket) => folderIds.includes(b.folderId) && !collapsedIds.has(b.folderId)
       setDragBuckets((prev) => stepRowInBuckets(prev ?? serverBuckets, String(args.active), event.code === 'ArrowUp' ? -1 : 1, takes))
       const { draggableNodes } = args.context
       requestAnimationFrame(() => draggableNodes.get(args.active)?.node.current?.scrollIntoView({ block: 'nearest' }))
