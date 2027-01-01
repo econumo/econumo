@@ -4,6 +4,7 @@ package account
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/econumo/econumo/internal/model"
@@ -210,12 +211,47 @@ func (s *Service) resolveAccountFolder(ctx context.Context, userID vo.Id, rawFol
 	return folderID, nil
 }
 
-// folderBesideApps returns the folder for the first account of a user whose apps
-// already have one: installing an app creates a folder, which must not cost the
-// user the default folder their first account gets. It is the first visible
-// folder that is not for apps, or a new one. Nil when the user has an account or
-// no folder holds an app.
+// folderBesideApps returns the default folder for the first account of a user
+// whose apps already have a folder: installing an app creates one, which must not
+// cost the user the folder their first account gets. Nil when the user has an
+// account or no folder holds an app.
 func (s *Service) folderBesideApps(ctx context.Context, userID vo.Id) (*model.Folder, error) {
+	placements, err := s.placements.PlacementsByUser(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	if !slices.ContainsFunc(placements, func(p model.AppPlacement) bool { return p.FolderID != nil }) {
+		return nil, nil
+	}
+	accounts, err := s.accounts.CountAvailable(ctx, userID)
+	if err != nil || accounts > 0 {
+		return nil, err
+	}
+	return s.defaultFolder(ctx, userID)
+}
+
+// DefaultFolder returns the folder for an account nobody chose a folder for: the
+// user's first visible one that is not apps-only, or a new one. An apps-only
+// folder holds no account and either holds an app or is the one new apps go to.
+func (s *Service) DefaultFolder(ctx context.Context, userID vo.Id) (vo.Id, error) {
+	var id vo.Id
+	err := s.tx.WithTx(ctx, func(ctx context.Context) error {
+		f, err := s.defaultFolder(ctx, userID)
+		if err != nil {
+			return err
+		}
+		id = f.ID
+		return nil
+	})
+	return id, err
+}
+
+// defaultFolder is DefaultFolder within the caller's tx.
+func (s *Service) defaultFolder(ctx context.Context, userID vo.Id) (*model.Folder, error) {
+	folders, err := s.sortedFolders(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
 	placements, err := s.placements.PlacementsByUser(ctx, userID)
 	if err != nil {
 		return nil, err
@@ -226,19 +262,24 @@ func (s *Service) folderBesideApps(ctx context.Context, userID vo.Id) (*model.Fo
 			holdsApp[p.FolderID.String()] = true
 		}
 	}
-	if len(holdsApp) == 0 {
-		return nil, nil
-	}
-	accounts, err := s.accounts.CountAvailable(ctx, userID)
-	if err != nil || accounts > 0 {
+	// A deleted account keeps its membership row, so only the live ones count.
+	accounts, err := s.accounts.ListAvailable(ctx, userID)
+	if err != nil {
 		return nil, err
 	}
-	folders, err := s.sortedFolders(ctx, userID)
+	live := make(map[string]bool, len(accounts))
+	for _, a := range accounts {
+		live[a.ID.String()] = true
+	}
+	memberships, err := s.memberships.MembershipsByUser(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
 	for _, f := range folders {
-		if f.IsVisible && !f.IsApps && !holdsApp[f.ID.String()] {
+		id := f.ID.String()
+		holdsAccount := slices.ContainsFunc(memberships[id], func(accountID string) bool { return live[accountID] })
+		appsOnly := (f.IsApps || holdsApp[id]) && !holdsAccount
+		if f.IsVisible && !appsOnly {
 			return f, nil
 		}
 	}

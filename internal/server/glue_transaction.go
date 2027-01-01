@@ -92,17 +92,13 @@ func (l *TransactionPayeeNameLookup) PayeeName(ctx context.Context, id vo.Id) (s
 // uses.
 type transactionImportAccountService interface {
 	CreateAccount(ctx context.Context, userID vo.Id, req model.CreateAccountRequest) (*model.CreateAccountResult, error)
-	CreateFolder(ctx context.Context, userID vo.Id, req model.CreateFolderRequest) (*model.CreateFolderResult, error)
+	DefaultFolder(ctx context.Context, userID vo.Id) (vo.Id, error)
 }
 
-// transactionImportAccountRepo / transactionImportFolderRepo are the read
-// surfaces over the account + folder repos.
+// transactionImportAccountRepo is the read surface over the account repo.
 type transactionImportAccountRepo interface {
 	ListAvailable(ctx context.Context, userID vo.Id) ([]*model.Account, error)
 	GetByID(ctx context.Context, id vo.Id) (*model.Account, error)
-}
-type transactionImportFolderRepo interface {
-	ListByUser(ctx context.Context, userID vo.Id) ([]*model.Folder, error)
 }
 
 // transactionImportCurrencyByCode resolves the base-currency id from its code
@@ -117,7 +113,6 @@ type transactionImportCurrencyByCode interface {
 type TransactionImportAccounts struct {
 	svc         transactionImportAccountService
 	accountRepo transactionImportAccountRepo
-	folderRepo  transactionImportFolderRepo
 	currency    transactionImportCurrencyByCode
 	baseCode    string
 }
@@ -127,11 +122,10 @@ type TransactionImportAccounts struct {
 func NewTransactionImportAccounts(
 	svc transactionImportAccountService,
 	accountRepo transactionImportAccountRepo,
-	folderRepo transactionImportFolderRepo,
 	currency transactionImportCurrencyByCode,
 	baseCode string,
 ) *TransactionImportAccounts {
-	return &TransactionImportAccounts{svc: svc, accountRepo: accountRepo, folderRepo: folderRepo, currency: currency, baseCode: baseCode}
+	return &TransactionImportAccounts{svc: svc, accountRepo: accountRepo, currency: currency, baseCode: baseCode}
 }
 
 func (a *TransactionImportAccounts) AvailableAccounts(ctx context.Context, userID vo.Id) ([]model.ImportAccount, error) {
@@ -158,22 +152,9 @@ func (a *TransactionImportAccounts) AccountByID(ctx context.Context, _ vo.Id, id
 }
 
 func (a *TransactionImportAccounts) CreateAccount(ctx context.Context, userID vo.Id, name string) (model.ImportAccount, error) {
-	// folder: first existing, else create "Imported Accounts".
-	folders, err := a.folderRepo.ListByUser(ctx, userID)
+	folderID, err := a.svc.DefaultFolder(ctx, userID)
 	if err != nil {
 		return model.ImportAccount{}, err
-	}
-	var folderID string
-	if len(folders) > 0 {
-		folderID = folders[0].ID.String()
-	} else {
-		fres, ferr := a.svc.CreateFolder(ctx, userID, model.CreateFolderRequest{
-			Name: "Imported Accounts",
-		})
-		if ferr != nil {
-			return model.ImportAccount{}, ferr
-		}
-		folderID = fres.Item.Id
 	}
 
 	currencyID, err := a.currency.GetIDByCodeForUser(ctx, userID.String(), a.baseCode)
@@ -183,7 +164,7 @@ func (a *TransactionImportAccounts) CreateAccount(ctx context.Context, userID vo
 	res, err := a.svc.CreateAccount(ctx, userID, model.CreateAccountRequest{
 		Name:       name,
 		CurrencyId: currencyID,
-		FolderId:   folderID,
+		FolderId:   folderID.String(),
 		Balance:    vo.NewFlexString("0"),
 		Icon:       model.ImportAccountIcon,
 	})

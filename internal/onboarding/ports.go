@@ -108,7 +108,9 @@ type AccountSteps interface {
 	GetFolderList(ctx context.Context, userID vo.Id) (*model.GetFolderListResult, error)
 	CreateFolder(ctx context.Context, userID vo.Id, req model.CreateFolderRequest) (*model.CreateFolderResult, error)
 	HideFolder(ctx context.Context, userID vo.Id, req model.HideFolderRequest) (*model.HideFolderResult, error)
-	ShowFolder(ctx context.Context, userID vo.Id, req model.ShowFolderRequest) (*model.ShowFolderResult, error)
+	// DefaultFolder is the folder for an account the user chose no folder for,
+	// created when they have no suitable one.
+	DefaultFolder(ctx context.Context, userID vo.Id) (vo.Id, error)
 	MoveAccount(ctx context.Context, userID vo.Id, req model.MoveAccountRequest) (*model.MoveAccountResult, error)
 	// ReplaceIcon changes the icon only while the account still shows from.
 	ReplaceIcon(ctx context.Context, userID, id vo.Id, from, to string) (bool, error)

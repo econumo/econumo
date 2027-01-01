@@ -451,3 +451,59 @@ func TestCreateAccount_BlankFolder_AppsOnly(t *testing.T) {
 		})
 	}
 }
+
+// The folder for an account nobody chose a folder for. Unlike a blank folderId
+// it is also picked for a user who has accounts.
+func TestDefaultFolder(t *testing.T) {
+	cases := []struct {
+		name string
+		seed func(e *orderEnv)
+		want string
+	}{
+		{"no folder", func(*orderEnv) {}, "General"},
+		{"an apps-only folder first", func(e *orderEnv) {
+			e.appsFolder("Apps", 0)
+			e.Folder(fixture.Folder{UserID: orderUser, Name: "Bank", Position: 1})
+		}, "Bank"},
+		{"an unmarked apps-only folder first", func(e *orderEnv) {
+			e.app(rowApp, e.Folder(fixture.Folder{UserID: orderUser, Name: "Tools", Position: 0}), "a5")
+			e.Folder(fixture.Folder{UserID: orderUser, Name: "Bank", Position: 1})
+		}, "Bank"},
+		{"Apps holding an account too", func(e *orderEnv) {
+			apps := e.appsFolder("Apps", 0)
+			e.Folder(fixture.Folder{UserID: orderUser, Name: "Bank", Position: 1})
+			e.account(rowA, "a1")
+			e.AccountInFolder(apps, rowA)
+		}, "Apps"},
+		{"Apps holding a deleted account", func(e *orderEnv) {
+			apps := e.appsFolder("Apps", 0)
+			e.Folder(fixture.Folder{UserID: orderUser, Name: "Bank", Position: 1})
+			e.account(rowA, "a1")
+			e.AccountInFolder(apps, rowA)
+			if _, err := e.svc.DeleteAccount(context.Background(), e.user, model.DeleteAccountRequest{Id: rowA}); err != nil {
+				e.t.Fatal(err)
+			}
+		}, "Bank"},
+		{"only Apps, with an account elsewhere", func(e *orderEnv) {
+			hidden := e.Folder(fixture.Folder{UserID: orderUser, Name: "General", Position: 0, Hidden: true})
+			e.account(rowA, "a1")
+			e.AccountInFolder(hidden, rowA)
+			e.appsFolder("Apps", 1)
+		}, "General 2"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newOrderEnv(t)
+			tc.seed(e)
+			for range 2 {
+				id, err := e.svc.DefaultFolder(context.Background(), e.user)
+				if err != nil {
+					t.Fatalf("DefaultFolder: %v", err)
+				}
+				if got := e.folderNames()[id.String()]; got != tc.want {
+					t.Errorf("default folder %q, want %q", got, tc.want)
+				}
+			}
+		})
+	}
+}
