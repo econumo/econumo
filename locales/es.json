@@ -2488,7 +2488,7 @@
       "group_by": "Agrupar por",
       "group_category": "Categoría",
       "group_payee": "Beneficiario",
-      "group_tag": "Etiqueta"
+      "group_tag": "Tag"
     },
     "spending": {
       "headline": "Resumen",
@@ -2506,7 +2506,7 @@
       "new_activity": "Nuevo",
       "other": "Todo lo demás",
       "no_payee": "Sin beneficiario",
-      "no_tag": "Sin etiqueta",
+      "no_tag": "Sin tag",
       "total": "Total",
       "projected": "Estimación",
       "legend": "Leyenda",
