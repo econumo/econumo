@@ -952,11 +952,12 @@ navigation (single-pane vs sidebar).
       it there and the grip keeps the focus, Escape puts it back. The order persists after a reload.
 - [ ] 📱 Offline, the row grips in Settings → Accounts are greyed out and a press and hold in the
       sidebar lifts nothing (a tap still opens the row). While the previous move is being saved
-      nothing lifts either, but the grips are not greyed out. A read-only account can move apps but not accounts, in both places.
+      nothing lifts either, but the grips are not greyed out. A read-only account can move apps
+      but not accounts, in both places.
 - [ ] 📱 Sidebar, press and hold: hold an account or an app about half a second, by touch on a phone
       (tiles) and with the mouse on a desktop (rows). The row dims, a copy follows the pointer and a
-      line, drawn above the copy, marks where it lands (between rows; left or right of a tile). A quick tap or click still
-      opens it, a swipe still scrolls, holding near the top or bottom edge scrolls the list, and the
+      line, drawn above the copy, marks where it lands (between rows; left or right of a tile). A
+      quick tap or click still opens it, a swipe still scrolls, holding near the top or bottom edge scrolls the list, and the
       click that ends the drag opens nothing. Dropped where it was, it sends no request.
 - [ ] 📱 Sidebar, between folders: drop an app between two accounts of another folder, and an account
       into the "Apps" folder: both stay there after a reload and on another device. Dropped on a
