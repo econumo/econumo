@@ -20,7 +20,7 @@ import { STEPS, forgetSetupTicks, type StepId, type WalletSetup } from './wallet
 export const WALLET_SHORTCUT_NAME = 'econumo'
 export const WALLET_SHORTCUT_URL = `/shortcuts/${WALLET_SHORTCUT_NAME}.shortcut`
 function walletGuideUrl(anchor = ''): string {
-  return websiteLink(`${getWebsiteUrl()}/docs/user-guide/apple-wallet${anchor}`, 'wallet-guide')
+  return websiteLink(`${getWebsiteUrl()}/docs/user-guide/apple-wallet/${anchor}`, 'wallet-guide')
 }
 const SHORTCUTS_APP_URL = 'shortcuts://'
 const INGEST_TOKEN_NAME = 'Apple Wallet'
