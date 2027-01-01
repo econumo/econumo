@@ -280,13 +280,19 @@ installed app always goes there. Nothing creates a folder, on install or in the 
 
 ### Web
 
-- `resolveDrop`, `targetAt` and the settings page's buckets accept the apps group as a target for an
-  APP that stands in a folder; never for an account, never for an app already in the group. The
-  target is the whole group: its header lights up, no line shows. `RowMove.folderId` is null for it
-  and `afterId`/`localAfterId` are null.
-- Until the lists are fetched again the app is shown last in the group.
-- Settings > Accounts: the group takes an app by pointer and by the arrow keys, as the last section.
-  The group for accounts without a folder still takes nothing.
+- An APP that stands in a folder may be dropped on the apps group; an account never, an app already in
+  the group never. The target is the whole group, its header, rows and empty space alike: in the
+  sidebar its header lights up and no line shows.
+- Inside the client the group keeps its id (`LOOSE_APPS_ID`) as `RowMove.folderId`, and `useMoveRow`
+  sends null for it. Its `afterId` is the group's last other row, so the pending arrangement shows the
+  app last until the lists are fetched again.
+- Settings > Accounts: the group takes such an app by pointer and by the arrow keys, as the last
+  section. In the preview it always stands last in the group: hovering a row of the group, or stepping
+  inside it, gives no other place, and one key press up leaves the group again. `rowCollisions` counts
+  the group's section as a target though it is not empty, and never the group for accounts without a
+  folder.
+- An empty group does not show, so an app cannot be dragged back once every app stands in a folder.
+  Accepted: nothing depends on the group, and the next installed app shows it again.
 - An install no longer refetches the folders.
 - `blankFolderAccepted` is true only for a user without folders. `folderForNewAccount` (first visible
   folder that is not apps-only, else the first visible, else the first) stays. The CSV import takes the
@@ -295,8 +301,9 @@ installed app always goes there. Nothing creates a folder, on install or in the 
 
 ### Tests
 
-Those of the removed behaviour go. New: an installed app has no placement and changes no folder, on
-every install path; the list's order with placed and unplaced apps and a saved order; `move-app` to
+Those of the removed behaviour go. New: an app installed for the first time has no placement and
+no install path changes a folder; a reinstalled official app is back in its folder, or in the group
+when that folder is gone; the list's order with placed and unplaced apps and a saved order; `move-app` to
 null and back; deleting a folder's row leaves its apps in the group; the migration leaves folders
 untouched; dropping an app onto the group in the sidebar and in Settings by pointer and keys; an
 account over the group is refused. Regression plan, internals, `docs/apps.md`, help lines and the
