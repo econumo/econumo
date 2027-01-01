@@ -1,5 +1,6 @@
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import i18n from '@/app/i18n'
 import type { AvailableUpdate } from '@/hooks/useAvailableUpdate'
 import { UpdateNotice } from './UpdateNotice'
 
@@ -18,6 +19,19 @@ it('renders the release link when an update is available', () => {
   const link = screen.getByRole('link', { name: /v9\.9\.9/ })
   expect(link).toHaveAttribute('href', 'https://econumo.com/releases/v9.9.9/?utm_source=econumo-selfhosted&utm_medium=app&utm_campaign=update-notice')
   expect(link).toHaveAttribute('target', '_blank')
+})
+
+it('follows a language switch to the translated release notes', async () => {
+  render(<UpdateNotice />)
+  const tags = '?utm_source=econumo-selfhosted&utm_medium=app&utm_campaign=update-notice'
+  const link = () => screen.getByRole('link', { name: /v9\.9\.9/ })
+  expect(link()).toHaveAttribute('href', `https://econumo.com/releases/v9.9.9/${tags}`)
+  try {
+    await act(() => i18n.changeLanguage('de'))
+    expect(link()).toHaveAttribute('href', `https://econumo.com/de/releases/v9.9.9/${tags}`)
+  } finally {
+    await act(() => i18n.changeLanguage('en'))
+  }
 })
 
 it('renders nothing when no update is available', () => {

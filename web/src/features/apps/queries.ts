@@ -21,7 +21,7 @@ import { analyticsAppId, appGranted, appOffline, appPermissions } from './appFie
 import { appListOptions, appsRetry, APPS_REFETCH_MS } from './appListQuery'
 import { bounded, boundedInvalidate, recordCacheEdit, requestAppsRefetch, requestFreshAnswer } from './connectivity'
 import { applyMutationAnswer, applyRemoval, mutationContext, rememberAppContext, takeAppContext } from './authority'
-import { moveAllRepairKeys, moveRepair } from './appKeys'
+import { authorityTick, moveAllRepairKeys, moveRepair } from './appKeys'
 import { deleteAppRows } from './savedStore'
 import { carryStamp } from './listAnswer'
 import { oweReset, runOwedReset, type ResetResult } from './codeReset'
@@ -53,6 +53,20 @@ async function fetchForSession<T>(fetch: () => Promise<T>): Promise<T> {
 export function useAppList(): AnsweredQueryResult<AppDto[]> {
   const client = useQueryClient()
   return useAnsweredQuery(useQuery(appListOptions(client)), queryKeys.apps)
+}
+
+// The server translates app names by the request's Accept-Language, which follows the device's
+// language at once, so this need not wait for the language to reach the account. A request
+// already on the wire asked in the old language: requestFreshAnswer sends one more after it.
+export function useRefreshAppLanguage(): () => void {
+  const client = useQueryClient()
+  return () => {
+    if (appsAvailable() && hasToken()) {
+      // Binds the list's probe: on a phone no list is mounted next to Settings.
+      appListOptions(client)
+      requestFreshAnswer(client, authorityTick())
+    }
+  }
 }
 
 // `freshAfter`: the mount tick of a view that needs a list requested after it; joining a

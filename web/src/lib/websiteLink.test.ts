@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import i18n from '@/app/i18n'
 import { websiteLink } from './websiteLink'
 
 function setHost(hostname: string, appMode?: string) {
@@ -11,6 +12,26 @@ describe('websiteLink', () => {
   afterEach(() => {
     Object.defineProperty(window, 'location', { value: original, writable: true })
     window.econumoConfig = { ...(window.econumoConfig ?? {}), APP_MODE: undefined } as typeof window.econumoConfig
+  })
+
+  it('opens the home page and release notes in the language of the app, and only those', async () => {
+    const tags = '?utm_source=econumo-selfhosted&utm_medium=app&utm_campaign=settings'
+    await i18n.changeLanguage('de')
+    try {
+      expect(websiteLink('https://econumo.com/', 'settings')).toBe(`https://econumo.com/de/${tags}`)
+      expect(websiteLink('https://econumo.com', 'settings')).toBe(`https://econumo.com/de/${tags}`)
+      expect(websiteLink('https://econumo.com/releases/v1.8.0/', 'settings')).toBe(`https://econumo.com/de/releases/v1.8.0/${tags}`)
+      expect(websiteLink('https://econumo.com/releases/v1.8.0/#fixes', 'settings')).toBe(`https://econumo.com/de/releases/v1.8.0/${tags}#fixes`)
+      for (const path of ['docs/user-guide/apple-wallet', 'docs/legal/privacy-policy/', 'releases/', 'releases/latest.json', 'fr/releases/v1.8.0/']) {
+        expect(websiteLink(`https://econumo.com/${path}`, 'settings')).toBe(`https://econumo.com/${path}${tags}`)
+      }
+      expect(websiteLink('https://github.com/', 'settings')).toBe('https://github.com/')
+      expect(websiteLink('https://example.com/releases/v1.8.0/', 'settings')).toBe('https://example.com/releases/v1.8.0/')
+    } finally {
+      await i18n.changeLanguage('en')
+    }
+    expect(websiteLink('https://econumo.com/', 'settings')).toBe(`https://econumo.com/${tags}`)
+    expect(websiteLink('https://econumo.com/releases/v1.8.0/', 'settings')).toBe(`https://econumo.com/releases/v1.8.0/${tags}`)
   })
 
   it('tags a website link with where the app runs and the placement', () => {

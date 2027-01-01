@@ -143,6 +143,12 @@ navigation (single-pane vs sidebar).
 - [ ] Language badge/selector on the login page switches the auth UI language
       and persists; signing in then stores that language (the browser's when
       none was picked) as the account's language, replacing the stored one.
+- [ ] 📱 A link's language: in a browser set to English with nothing picked, `/register?lang=de&utm_source=x`
+      shows the German form with no flash of English, and the address becomes `/register?utm_source=x`;
+      `/login?lang=de` and `/?lang=de` (signed out) do the same. German stays on the way to sign-in and
+      back, after a reload, through a provider sign-in, in the app after signing in and after logging out.
+      An unknown code (`?lang=xx`) changes nothing but is dropped from the address too. After picking
+      English in the app, or while signed in, a `?lang=de` link does not change the language.
 - [ ] The language list shows "Português (Brasil)"; picking it gives Brazilian texts in the app, the
       calendars and the emails ("Senha", "Salvar", "Configurações"). A pt-PT browser gets the same.
 - [ ] 📱 With Google/Apple/SSO configured: "Continue with…" buttons appear on
@@ -4820,6 +4826,10 @@ User C sees none of it.
       connection with avatars; wrong/expired code → clear error; rate limiting
       after repeated bad codes: the 429's "Too many attempts. Try again
       later." shows inline under the code field (not a toast).
+- [ ] 📱 At 390px Settings → Shared access shows its whole title in every language
+      (e.g. "Acesso compartilhado" in Portuguese): "Create invitation" and "Accept
+      invitation" sit under the header, both with their full label. On a desktop they
+      are under the large title.
 - [ ] Delete the connection (confirm) → shared grants are revoked on both
       sides.
 - [ ] 📱 A read-only account (trial ended, or `user:set-access <email> readonly`) removes a
@@ -5706,8 +5716,16 @@ and an MCP client — Claude Code (`claude mcp add --transport http econumo
       asks "<assistant> will lose access to Checklists."; confirming removes that row only, and
       the assistant still works with Econumo (and the other way round).
 - [ ] After an app changes its name in the manifest (Checklists to Lists, `app:update <id> --refresh`),
-      Connected apps shows "Lists" for the app and "for Lists" under its assistants (the manifest's
-      `name`, not its translations).
+      Connected apps shows "Lists" for the app and "for Lists" under its assistants.
+- [ ] 📱 Connected apps shows an app's name in the interface language when its manifest has a
+      translation in `names`, as the menu and Settings > Apps do: with `"name": "Checklists"`,
+      `"names": {"ru": "Списки"}` and Econumo in Russian, the app's own entry and the "for <app>"
+      line under its assistants say "Списки"; in a language without a translation they say
+      "Checklists".
+- [ ] 📱 Changing the language in Settings > Profile renames that app at once, without a reload or
+      a focus change: with `"names": {"de": "Checklisten"}`, English to German turns "Checklists"
+      into "Checklisten" in the menu (on a phone, in the account list's Apps tiles), and opening
+      the app shows "Checklisten" in its header.
 - [ ] 📱 Connected apps always starts with the MCP address the server reports
       (`<ECONUMO_URL>/mcp`, the same address the client is told to use), a Copy
       button (the button shows "Copied") and the hint on adding it to Claude or
@@ -7311,7 +7329,8 @@ switch (Settings > Profile) is on unless an item says otherwise.
       line, an existing user sees "What's new in vX.Y", with no patch number,
       in the sidebar (expanded sidebar and the phone drawer; not the
       collapsed rail). The link opens `https://econumo.com/releases/vX.Y.0`
-      (with `utm_campaign=whats-new` tags)
+      (`https://econumo.com/de/releases/vX.Y.0` with the app in German, and so on;
+      with `utm_campaign=whats-new` tags)
       in a new window, whatever patch is running (v1.6.x -> v1.7.2 shows
       v1.7 and links v1.7.0); a patch upgrade within
       the line (v1.7.0 -> v1.7.2) shows no card. Hidden while onboarding is
@@ -7326,8 +7345,14 @@ switch (Settings > Profile) is on unless an item says otherwise.
       Wallet guide) opens with `utm_source` (`econumo-cloud` on app.econumo.com,
       `econumo-desktop` in the desktop app, `econumo-selfhosted` elsewhere, never
       the server's address), `utm_medium=app` and a `utm_campaign` naming the
-      spot; an anchor stays after the tags. The account-deleted email's
-      econumo.com button carries `utm_source=econumo-email&utm_medium=email&utm_campaign=account-deleted`.
+      spot; an anchor stays after the tags. Home page links (the sign-in and Settings
+      footers, the desktop location chooser) open the page in the language shown,
+      `https://econumo.com/fr/` for French and `https://econumo.com/` for English, and
+      follow a switch without a reload. So do the release links (What's new, the update
+      notice, the Settings new-version row): `https://econumo.com/fr/releases/vX.Y.Z/` for
+      French, which opens the English notes, tags kept, while there is no translation. Docs
+      and legal links stay the same in every language. The account-deleted email's
+      econumo.com button opens the page in the email's language and carries `utm_source=econumo-email&utm_medium=email&utm_campaign=account-deleted`.
 - [ ] Version label: with `ECONUMO_VERSION=demo-42` set at RUNTIME, the
       sidebar header reads `demo-42`, while the update notice above still
       compares the real binary version (so a current build shows no update

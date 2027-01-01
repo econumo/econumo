@@ -1,6 +1,7 @@
 import { formatAccessDate } from '@/lib/access'
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import i18n from '@/app/i18n'
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client'
 import { http, HttpResponse } from 'msw'
@@ -218,6 +219,21 @@ it('shows the new-version menu row above the Finances group when an update is av
   expect(link).toHaveAttribute('target', '_blank')
   const finances = screen.getByText('Finances')
   expect(link.compareDocumentPosition(finances) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+})
+
+it('the new-version row follows a language switch to the translated release notes', async () => {
+  mockUpdate.value = { version: 'v9.9.9', url: 'https://econumo.com/releases/v9.9.9/' }
+  renderPage()
+  await screen.findByRole('link', { name: /v9\.9\.9/ })
+  const tags = '?utm_source=econumo-selfhosted&utm_medium=app&utm_campaign=settings-update'
+  const link = () => screen.getByRole('link', { name: /v9\.9\.9/ })
+  expect(link()).toHaveAttribute('href', `https://econumo.com/releases/v9.9.9/${tags}`)
+  try {
+    await act(() => i18n.changeLanguage('de'))
+    expect(link()).toHaveAttribute('href', `https://econumo.com/de/releases/v9.9.9/${tags}`)
+  } finally {
+    await act(() => i18n.changeLanguage('en'))
+  }
 })
 
 it('shows no new-version link when no update is available', async () => {

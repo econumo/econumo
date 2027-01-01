@@ -103,8 +103,9 @@ unless `ECONUMO_APPS=true` (see Configuration switches below).
   `appReady: false` state, both with "From {host}" (`appHost`) for an app installed by address,
   which chose its own name; an approval refused with a 400 fetches the request again, so the page
   shows the app as it is now. `resourceName` in the connected apps list names the app an assistant
-  is connected to (both it and an app's own `clientName` are the stored manifest's name, not the
-  one the client was registered with); such a row is never merged into the app's card. Sign-in, tokens and how a
+  is connected to (both it and an app's own `clientName` are the stored manifest's name in the
+  request's language, not the one the client was registered with; an unreadable manifest falls back
+  to the stored default name); such a row is never merged into the app's card. Sign-in, tokens and how a
   connection ends: `mcp-oauth-server.md`.
 - Data deletion requests (`internal/authserver/datadeletion*.go`, spec
   `2026-12-21-app-data-deletion-design.md`): an app whose stored manifest has `dataDeletion` is
@@ -761,6 +762,9 @@ a fresh answer establishes.
   is on the wire; any other dispatch (a TanStack retry, focus, polling, a mount, a refetch)
   waits for a permit without sending, and the query's `retry` is off. Global invalidations
   pass `notAppsDuringRecovery(client)`, and `requestAppsRefetch` only marks the list stale.
+- App names come translated by the request's `Accept-Language`, so a language change in Settings
+  asks for one more answer (`useRefreshAppLanguage`, a `requestFreshAnswer`): a request already on
+  the wire asked in the old language. It does not wait for `update-language`, which is best effort.
 - Outside recovery the list behaves as before: invalidations cancel an in-flight fetch with
   data, polling every 60 s, `appsRetry`. Cache edits made while a request is on the wire
   (`recordCacheEdit`) are replayed onto its answer. `listSettledSince(client, tick)` is what

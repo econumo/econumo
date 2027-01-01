@@ -32,6 +32,7 @@ import { SignOutDialog } from './SignOutDialog'
 import { SetPasswordDialog } from './SetPasswordDialog'
 import { RemovePasswordDialog } from './RemovePasswordDialog'
 import { NumberFormatDialog } from './NumberFormatDialog'
+import { useRefreshAppLanguage } from '@/features/apps/queries'
 import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
 
 
@@ -57,6 +58,7 @@ export function ProfilePage() {
   const [nameError, setNameError] = useState<string | null>(null)
   const [logoutOpen, setLogoutOpen] = useState(false)
   const [languageOpen, setLanguageOpen] = useState(false)
+  const refreshAppLanguage = useRefreshAppLanguage()
   const [numberFormatOpen, setNumberFormatOpen] = useState(false)
   const [themeOpen, setThemeOpen] = useState(false)
   const [analyticsOpen, setAnalyticsOpen] = useState(false)
@@ -390,7 +392,7 @@ export function ProfilePage() {
       </div>
 
 
-      <LanguageDialog open={languageOpen} onClose={() => setLanguageOpen(false)} />
+      <LanguageDialog open={languageOpen} onClose={() => setLanguageOpen(false)} onChanged={refreshAppLanguage} />
       <NumberFormatDialog open={numberFormatOpen} onClose={() => setNumberFormatOpen(false)} currency={defaultCurrency} />
       <ThemeDialog open={themeOpen} onClose={() => setThemeOpen(false)} />
 
