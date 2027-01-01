@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { useNavigate } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import { DndContext, DragOverlay, KeyboardSensor, MeasuringStrategy, PointerSensor, closestCenter, useSensor, useSensors, useDroppable } from '@dnd-kit/core'
 import type { DragEndEvent, DragOverEvent, DragStartEvent, KeyboardCoordinateGetter } from '@dnd-kit/core'
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
@@ -26,8 +26,9 @@ import type { AccountDto } from '@/api/dto/account'
 import type { AppDto } from '@/api/dto/apps'
 import type { FolderDto } from '@/api/dto/folder'
 import { AppLogo } from '@/features/apps/AppLogo'
+import { AppSettingsDialog } from '@/features/apps/AppSettingsDialog'
 import { useAppList } from '@/features/apps/queries'
-import { APP_SETTINGS_PUSHED } from '@/features/apps/settingsHistory'
+import { APP_SETTINGS_PUSHED, useCloseAppSettings } from '@/features/apps/settingsHistory'
 import { SettingsShell } from '@/features/settings/SettingsShell'
 import { ShareEntryList } from '@/features/connections/ShareEntryList'
 import { buildShareEntries, hasAccountAdminAccess } from '@/features/connections/shared'
@@ -108,7 +109,7 @@ function AppRow({ app, grip }: { app: AppDto; grip: Grip }) {
       id={app.id}
       name={app.name}
       grip={grip}
-      onClick={() => void navigate(RouterPage.SETTINGS_APP(app.id), { state: APP_SETTINGS_PUSHED })}
+      onClick={() => void navigate(RouterPage.SETTINGS_ACCOUNTS_APP(app.id), { state: APP_SETTINGS_PUSHED })}
     >
       {/* for the keyboard; its click is the row's */}
       <button type="button" className="flex min-w-0 flex-1 cursor-[inherit] items-center gap-2 text-left">
@@ -121,6 +122,14 @@ function AppRow({ app, grip }: { app: AppDto; grip: Grip }) {
       </button>
     </SortableRow>
   )
+}
+
+/** The settings of the app the address names, over this page. */
+function OpenAppSettings() {
+  const navigate = useNavigate()
+  const appId = useSearchParams()[0].get('app')
+  const close = useCloseAppSettings(() => void navigate(RouterPage.SETTINGS_ACCOUNTS, { replace: true }))
+  return appId && appsAvailable() ? <AppSettingsDialog key={appId} appId={appId} onClose={close} /> : null
 }
 
 function AccountRow({ account, grip, onPreview }: { account: AccountDto; grip: Grip; onPreview: () => void }) {
@@ -729,6 +738,7 @@ export function AccountsSettingsPage() {
           </div>
         </ResponsiveDialog>
       ) : null}
+      <OpenAppSettings />
     </SettingsShell>
   )
 }

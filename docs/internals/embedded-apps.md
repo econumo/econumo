@@ -256,8 +256,8 @@ unless `ECONUMO_APPS=true` (see Configuration switches below).
   the header's app name is a menu (`AppSwitcher`): Econumo (the home list) and the launcher's
   apps in sidebar order, without those in hidden folders but the open one; the current app leads to its start page. The shell draws no Back: an app shows its own on inner pages, and the
   browser's Back steps through them. Econumo's own
-  settings for an app are one popup (`AppSettingsDialog`) over the app (`?settings=1`) and over
-  Settings > Apps (`/settings/apps/:appId`), URL-driven so Back closes it. The popup
+  settings for an app are one popup (`AppSettingsDialog`) over the app (`?settings=1`), over
+  Settings > Apps (`/settings/apps/:appId`) and over Settings > Accounts (`?app=<id>`), URL-driven so Back closes it. The popup
   does not show the consent: the consent shows only when the user opens the app, and an
   installed app waiting for consent shows a dot and "Action required" in the sidebar. Guide
   `docs/apps.md`; every session app route but `get-app-notification-list`, the two app

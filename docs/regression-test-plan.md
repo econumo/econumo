@@ -951,7 +951,9 @@ navigation (single-pane vs sidebar).
 - [ ] 📱 Settings → Accounts lists accounts and installed apps mixed, in the sidebar's order. Move an
       account and an app by the grip, within a folder and into another one, with the mouse and by
       touch (the grip lifts at once, no long press): the row moves live, and the sidebar shows the
-      new order at once and after a reload. A click on an app row opens that app's settings.
+      new order at once and after a reload. A click on an app row opens that app's settings popup
+      over this page (the address gets `?app=<id>`); the X, Escape and Back close it and leave
+      you on Settings → Accounts, and Back once more leaves that page.
 - [ ] Settings → Accounts by keyboard: Tab to a grip, Space lifts the row without moving it, each
       Up/Down moves it one place, across folder borders and past a folded folder, Space drops
       it there and the grip keeps the focus, Escape puts it back. The order persists after a reload.

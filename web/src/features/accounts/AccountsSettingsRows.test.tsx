@@ -70,7 +70,6 @@ async function open({ accounts = [wallet, bank], apps = [notes, meals], folders 
   const router = createMemoryRouter(
     [
       { path: '/settings/accounts', element: <AccountsSettingsPage /> },
-      { path: '/settings/apps/:appId', element: <div>APP SETTINGS</div> },
     ],
     { initialEntries: ['/settings/accounts'] },
   )
@@ -129,9 +128,16 @@ it('an app stands in its folder with a grip, and opens its settings', async () =
   await userEvent.click(grip('Notes'))
   expect(router.state.location.pathname).toBe('/settings/accounts')
   await userEvent.click(screen.getByRole('button', { name: 'Notes' }))
-  expect(router.state.location.pathname).toBe('/settings/apps/notes')
-  // closing them steps back to this page
-  expect(router.state.location.state).toEqual({ appSettingsPushed: true })
+  const popup = await screen.findByRole('dialog')
+  expect(within(popup).getByText('Notes')).toBeInTheDocument()
+  // over this page, which stays as it is
+  expect(router.state.location.pathname).toBe('/settings/accounts')
+  expect(screen.getByTestId('folder-Everyday')).toBeInTheDocument()
+  expect(router.state.location.search).toBe('?app=notes')
+  await userEvent.keyboard('{Escape}')
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(router.state.location.search).toBe('')
+  expect(router.state.historyAction).toBe('POP')
 })
 
 it('the keyboard moves an app, and the preview stays until the move is done', async () => {
@@ -221,8 +227,9 @@ it('the whole row of an app opens its settings, as the row of an account does', 
   const row = screen.getByRole('button', { name: 'Notes' }).parentElement!
   expect(row.className).toBe(grip('Wallet').parentElement!.className)
   await userEvent.click(row)
-  expect(router.state.location.pathname).toBe('/settings/apps/notes')
+  expect(await screen.findByRole('dialog')).toBeInTheDocument()
   await act(() => router.navigate(-1))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   expect(router.state.location.pathname).toBe('/settings/accounts')
 })
 
