@@ -179,9 +179,12 @@ describe('defaultAccountFolderId', () => {
     expect(defaultAccountFolderId([appsFolder, general], [accountRow({ folderId: 'fa' })], [app])).toBe('fa')
   })
 
-  it('keeps an empty folder, and one whose only app is not installed', () => {
+  it('keeps an empty folder', () => {
     expect(defaultAccountFolderId([appsFolder, general], [], [appRow({ folderId: 'f1' })])).toBe('fa')
-    expect(defaultAccountFolderId([appsFolder, general], [], [{ ...app, isInstalled: false }])).toBe('fa')
+  })
+
+  it('skips the kept place of an uninstalled app too, as the server does', () => {
+    expect(defaultAccountFolderId([appsFolder, general], [], [{ ...app, isInstalled: false }])).toBe('f1')
   })
 
   it('does not judge a folder by a list that is not there yet', () => {
@@ -202,6 +205,7 @@ it('blankFolderAccepted: no folder at all, or no account while an app has a fold
   expect(blankFolderAccepted([], [], [])).toBe(true)
   expect(blankFolderAccepted(undefined, undefined, undefined)).toBe(true)
   expect(blankFolderAccepted([folderRow({})], [], [app])).toBe(true)
+  expect(blankFolderAccepted([folderRow({})], [], [{ ...app, isInstalled: false }])).toBe(true)
   expect(blankFolderAccepted([folderRow({})], [], [])).toBe(false)
   expect(blankFolderAccepted([folderRow({})], [accountRow({})], [app])).toBe(false)
 })

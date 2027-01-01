@@ -125,9 +125,9 @@ export function useAccountItemEffects() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.debts })
       void queryClient.invalidateQueries({ queryKey: queryKeys.budgetPlan })
     }
-    // the server may have made the folder for this account
+    // the server may have made the folder for this account, or shown a hidden one again
     const { folderId } = result.item
-    if (folderId && !queryClient.getQueryData<FolderDto[]>(queryKeys.folders)?.some((f) => f.id === folderId)) {
+    if (folderId && !queryClient.getQueryData<FolderDto[]>(queryKeys.folders)?.some((f) => f.id === folderId && f.isVisible === 1)) {
       void queryClient.invalidateQueries({ queryKey: queryKeys.folders })
     }
   }

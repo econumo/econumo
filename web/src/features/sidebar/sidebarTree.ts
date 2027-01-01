@@ -139,8 +139,8 @@ export function orderedApps(apps: AppDto[], folders: FolderDto[], opts: { hidden
 
 /**
  * The folder for a new or accepted account when the user named none: the first visible one that
- * is not apps-only, so an Apps folder moved to the top does not become the default. Null when
- * none is left.
+ * is not apps-only, so an Apps folder moved to the top does not become the default. The kept
+ * place of an uninstalled app counts, as on the server. Null when none is left.
  */
 export function defaultAccountFolderId(
   folders: FolderDto[] | undefined,
@@ -149,7 +149,7 @@ export function defaultAccountFolderId(
 ): Id | null {
   const appsOnly = (folder: FolderDto) =>
     accounts !== undefined &&
-    (apps ?? []).some((a) => a.isInstalled && a.folderId === folder.id) &&
+    (apps ?? []).some((a) => a.folderId === folder.id) &&
     !accounts.some((a) => a.folderId === folder.id)
   return byPosition(folders ?? []).find((f) => f.isVisible === 1 && !appsOnly(f))?.id ?? null
 }
@@ -163,7 +163,7 @@ export function blankFolderAccepted(
   if (!folders || folders.length === 0) {
     return true
   }
-  return accounts !== undefined && accounts.length === 0 && (apps ?? []).some((a) => a.isInstalled && Boolean(a.folderId))
+  return accounts !== undefined && accounts.length === 0 && (apps ?? []).some((a) => Boolean(a.folderId))
 }
 
 /**

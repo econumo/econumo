@@ -94,9 +94,9 @@ components with `pnpm dlx shadcn add`. Lint is oxlint, tests are vitest.
   keys. `useCanLift` says what may be lifted: nothing offline, no account of a read-only user, an
   app only from a list the server sent now; while it did not, apps are no anchors either. A form
   that picks a folder for a new account itself waits for the app list (`useAppListReady`) and uses
-  `folderForNewAccount`, which skips a folder holding only apps unless no other visible one is left
-  and the server would refuse a blank id (the CSV wizard: `defaultAccountFolderId`, else it makes a
-  folder).
+  `folderForNewAccount`, which skips a folder holding only apps (kept places of uninstalled ones
+  included) unless no other visible one is left and the server would refuse a blank id (the CSV
+  wizard: `defaultAccountFolderId`, else it makes a folder).
 - **Embedded apps** (`web/src/features/apps`): see `embedded-apps.md`, sections SPA, Code
   reset (the apps' own code caches, owed resets in `localStorage`, Reset app) and Saved data
   and opening offline (the `econumo-apps` database, the stop and repair keys, the list's

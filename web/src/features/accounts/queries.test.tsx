@@ -308,6 +308,18 @@ it('sharing changes refetch the low-balance warnings (they decide who is warned)
   await run(() => revoke.current.mutate({ accountId: 'a-real', userId: 'u2' }))
 })
 
+it('an account in a folder the list has as hidden refetches the folders: the server may have shown it again', async () => {
+  server.use(
+    http.post('*/api/v1/account/create-account', () =>
+      HttpResponse.json({ success: true, message: '', data: { item: wireAccount, transaction: null } })),
+  )
+  const { queryClient, wrapper } = makeWrapper()
+  queryClient.setQueryData(queryKeys.folders, [{ id: 'f1', name: 'General', position: 0, isVisible: 0 }])
+  const { result } = renderHook(() => useCreateAccount(), { wrapper })
+  await act(async () => void (await result.current.mutateAsync({ name: 'Cash', currencyId: 'c1', balance: '0', icon: 'wallet', folderId: null })))
+  expect(queryClient.getQueryState(queryKeys.folders)!.isInvalidated).toBe(true)
+})
+
 it('an account whose folder the list does not know refetches the folders; a known one does not', async () => {
   const item = { ...wireAccount }
   server.use(
