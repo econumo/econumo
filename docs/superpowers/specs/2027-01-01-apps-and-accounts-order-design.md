@@ -42,7 +42,7 @@ ALTER TABLE folders ADD COLUMN is_apps  -- BOOLEAN NOT NULL, default off
 
 - `app_placements.sort_key` and `accounts_options.sort_key` are ONE per-user key space. Every
   place that computes a key counts both kinds as siblings: `MoveAccount`, `CreateAccount`,
-  `AcceptAccess` (`nextAccountKey`) and the app moves below. Ties sort by id, as today.
+  `AcceptAccess` (`nextKey`) and the app moves below. Ties sort by id, as today.
 - Placement rows outlive an uninstall of an official app, so reinstalling puts it back where it
   was. An app installed by address loses its client on uninstall, and the row with it. Rows of
   uninstalled apps are harmless siblings: nothing anchors on them.

@@ -828,7 +828,7 @@ navigation (single-pane vs sidebar).
 
 ## 4. Accounts & folders
 
-- [ ] 📱 Create account from Settings → Accounts (and, on the desktop, from the
+- [ ] 📱 Create account from Settings → Accounts (and from the
       sidebar's "Add account", offered while no account shows there): name,
       starting balance (calculator input accepts a formula, e.g. `100+23.5`),
       currency, icon. Balance shows correctly in the sidebar and account page.
@@ -1461,8 +1461,9 @@ navigation (single-pane vs sidebar).
       Settings." under it
       Import creates the new accounts
       (in the user's first visible folder that does not hold only apps, never
-      a hidden one: with every folder hidden Import first makes a visible "All accounts" folder; or
-      "General" for a user with none) and
+      a hidden one: with every folder hidden or holding only apps Import first
+      makes a visible "All accounts" folder; or "General" for a user with no
+      folder, or with no account and an app in a folder) and
       puts each row in its account; a name found only on rows that will be
       left out (no readable date or amount, or skipped) gets no account.
       Names are matched against the accounts read again when Import is
@@ -6940,8 +6941,8 @@ its own token (guide `docs/apps.md`, section Notifications). External channels a
 - [ ] 📱 The launcher shows a dot while the app has a notice waiting: on the sidebar row,
       in the collapsed rail and on the phone tile. On the selected (open) launcher the dot
       is white. It goes after Dismiss or a clear (at the next list refresh), is absent
-      offline and after sign-out. While the app's folder is folded no dot shows
-      anywhere (known limit).
+      offline and after sign-out. While the app's folder is folded no dot
+      shows in the expanded sidebar or on the phone (known limit); the collapsed rail still shows it.
 - [ ] A screen reader announces "<app name>: notifications waiting" on the row, the rail
       button (together with the launcher text, when the app set one) and the tile.
 - [ ] 📱 Offline, right after the connection comes back (until the lists have been
