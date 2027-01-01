@@ -45,17 +45,15 @@ Engines, queries (sqlc), migrations and the storage invariants. Related specs:
   Account rows and `AppView` carry the key as `sortKey` (MCP answers do not): the client merges
   two lists fetched at different moments, whose dense positions would disagree. It is opaque,
   compared bytewise, never computed by a client; `position` stays the index among accounts.
-- **`app_placements`**: one row per `(user_id, app_id)`, kept when an official app is uninstalled
-  (a reinstall puts it back), gone with the user or the client; `folder_id` is set to NULL when
-  its folder goes, but `replace-folder` moves the rows first. `folders.is_apps` marks the folder
-  new apps go to, at most one per user (partial unique index), never sent to a client. Only
-  `SetAppsFolder` moves it, not a folder's upsert: a stale save must not bring an old mark back.
+- **`app_placements`**: one row per `(user_id, app_id)` for an app that stands in a folder; an app
+  without a row is in the group "Apps" after the folders. Kept when an official app is uninstalled (a
+  reinstall puts it back), gone with the user, the client or the folder (`replace-folder` moves the
+  rows first).
 - **Default account folder** (`account.Service.DefaultFolder`): the first visible folder that is not
-  apps-only (marked or holding an app, and no live account); else a hidden "General" that is not
+  apps-only (holding an app, and no live account); else a hidden "General" that is not
   apps-only, shown again; else a new "General", numbered when the name is taken. Used by
   onboarding's `save-accounts`, the legacy `import-transaction-list` and a blank `folderId` where
-  that is accepted (no folder at all, or no account while a folder holds an app or is marked); never
-  pick a folder by another rule. To create the account too, use `CreateAccountInDefaultFolder`: a
+  that is accepted (no folder at all); never pick a folder by another rule. To create the account too, use `CreateAccountInDefaultFolder`: a
   refused account then leaves no folder behind.
 - **`idempotency_keys`**: one row per `(user_id, idempotency_key)`, owned by
   `internal/infra/idempotency`, purged after 90 days.

@@ -77,39 +77,25 @@ unless `ECONUMO_APPS=true` (see Configuration switches below).
   run turns them all into `consent_required`, so the app stays installed), grants and
   tokens in one transaction, users locked in id order, then the client. Attaching an app URL
   to a client that had none revokes nothing.
-- `app:install <id> [--notifications] [--ai]` (`InstallForUsers`): under the exclusive client lock,
-  ONE approved row (`approved_by_operator`, a fresh `approval_id`, every required name granted,
-  `notifications` and `ai` each only with its flag and only when requested) for each active user not
-  marked for deletion who has no install row (`ListUsersWithoutInstall`); the insert skips a row
-  written meanwhile. The same transaction places the app for each of these users, so it holds their
-  rows and the client longer than the inserts alone would. Each placing has its own savepoint: a user
-  with a malformed stored id or key gets the app without a place and a warning in the log, any other
-  error stops the run for everybody. Nothing standing is stored: later users
-  install the app themselves, and a re-run reaches only users still without a row. The legacy
-  `oauth_apps.preinstall_*` columns are read only by the upgrade step above; they stay until that
-  step is removed.
+- `app:install <id> [--notifications] [--ai]` (`InstallForUsers`): under the exclusive client
+  lock, ONE approved row (`approved_by_operator`, a fresh `approval_id`, every required name
+  granted, `notifications` and `ai` each only with its flag and only when requested) for each
+  active user not marked for deletion who has no install row (`ListUsersWithoutInstall`); the
+  insert skips a row written meanwhile. Nothing standing is stored: later users install the
+  app themselves, and a re-run reaches only users still without a row. The legacy
+  `oauth_apps.preinstall_*` columns are read only by the upgrade step above; they stay until
+  that step is removed.
 - Order among the accounts (`internal/account/placement.go`, called through
-  `authserver.AppPlacer`; storage and keys in `database.md`): every path that makes an app
-  installed places it in its own transaction, under the user row lock, so two installs cannot
-  both make the folder. An app that stands in a folder, a hidden one too, keeps its place.
-  Otherwise it goes: to the end of the `is_apps` folder when that is visible; right after the
-  user's last installed app in a visible folder; to the end of a visible folder named like the
-  default, which takes the mark; to a new marked folder at the end ("Apps" in the user's STORED
-  language, numbered when the name is taken), with "General" made before it for a user with no
-  folder. An installed app without a place (`folderId: null`, `sortKey: ""`) is listed last.
+  `authserver.AppPlacer`; storage and keys in `database.md`): an app stands in a folder only after
+  the user moved it there. Installing places nothing: an app without a placement (`folderId: null`,
+  `sortKey: ""`) is listed after the placed ones and shown in the trailing group "Apps", which is no
+  folder. Inside the group the order is the saved `apps_order`, then the clients' creation.
   `get-app-list` also carries the kept place of an uninstalled official app: look at `isInstalled`.
-- `move-app` (`{id, afterId, folderId}`, `afterId` an account or an app, null = front) and
-  `set-app-order` lock the user row (live session), then share-lock the clients they write; the
-  user lock alone does not stop an operator's delete. `set-app-order` serves tabs of an older
-  build: it hands the places of the named apps that stand in visible folders out again in the
-  given order, and ignores every other id. With apps off `move-app` answers `app_not_found` and
-  `set-app-order` succeeds; neither writes.
-- `migration:place-apps` (step `20270102000001`, `PlaceInstalledApps`) places the apps installed
-  before the table existed: each user's in the saved `apps_order` (read by nothing else), then by
-  creation, whatever the switches say, one transaction per user.
-  `migration:materialize-app-preinstalls` runs before the table exists and so installs without
-  placing. A user with a malformed stored id or key is skipped with a warning (their apps are listed
-  last); any other error stops the boot and the step runs again.
+- `move-app` (`{id, afterId, folderId}`, `afterId` an account or an app, null = front; `folderId`
+  null = back to the group, the placement is deleted) locks the user row (live session), then
+  share-locks the client; the user lock alone does not stop an operator's delete. `set-app-order`
+  stores `apps_order` for tabs of an older build and moves no placed app. With apps off `move-app`
+  answers `app_not_found` and `set-app-order` succeeds; neither writes.
 - User deletion: the mark drops the user's app notifications (`DeleteForUser`), approvals,
   codes and grants (`RevokeAllForUser`); the wipe deletes the apps the user owns (installed by
   address) through `invalidateApp` (`DeleteAppsOwnedBy`, skipping one made global or deleted

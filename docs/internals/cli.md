@@ -42,8 +42,5 @@ approval) keeps it, and users created later install the app themselves. It grant
 optional permission only with its flag and only when the manifest asks for it (else refused);
 `--ai` gives those users the app's AI without their own consent (they can switch it off). It
 replaced `app:preinstall`, whose standing approval
-`migration:materialize-app-preinstalls` turns into install rows. `migration:place-apps` gives
-every installed app without a place one among the user's accounts (`embedded-apps.md`, Order
-among the accounts); a user whose stored ids or keys are malformed is skipped with a warning.
-`user:change-password` is the account reclaim (see `authentication.md`). `app:register` creates a
+`migration:materialize-app-preinstalls` turns into install rows. `user:change-password` is the account reclaim (see `authentication.md`). `app:register` creates a
 global app and prints its secret once. CLI-created users never get a trial.

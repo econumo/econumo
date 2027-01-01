@@ -2,7 +2,7 @@
 
 An embedded app is a web app on its own origin that Econumo shows inside its own window: an
 entry in the sidebar opens the app's page in a frame. The entry stands among the user's
-accounts: a new app goes to an "Apps" folder, and the user can move it to any folder and any
+accounts: a new app goes to the group "Apps" at the end, and the user can move it to any folder and any
 place, so do not describe a fixed place in your app's texts. Econumo's own settings
 for the app (what it may do, its optional permissions, notification switches) open in a popup from the gear in the
 app's header and from Settings > Apps, whose row menu also has Check for updates and
@@ -1227,7 +1227,7 @@ register the app as an official app instead:
    An address the operator registers skips the private-address check, and plain http is
    allowed on loopback.
 3. Install it from Settings > Apps > "Available apps", then open it from the sidebar (the
-   "Apps" folder) and approve it.
+   group "Apps") and approve it.
 
 ## Headers on the app's side
 

@@ -416,8 +416,8 @@ navigation (single-pane vs sidebar).
       "Archive" folder (translated) and is gone from the budget (unless it has
       history in an earlier month, then it stays a member); a shown one moves
       back to a visible folder and into the budget. New and shown accounts go to the first
-      visible folder that does not hold only apps, e.g. with "Apps" moved above "Bank" to "Bank";
-      with no such folder (only "Apps" left, or every other folder hidden) a hidden "General" is
+      visible folder that does not hold only apps, e.g. with a folder "Tools" that holds
+      one app above "Bank" to "Bank"; with no such folder (only "Tools" left, or every other folder hidden) a hidden "General" is
       shown again and takes them, and without one a new "General" is made ("General 2" when the
       folder of that name holds only apps). Save and continue is disabled while
       every account is archived and no new row has a name. A user with no accounts starts with one row named "Cash" (cash
@@ -707,7 +707,7 @@ navigation (single-pane vs sidebar).
       --app-url` that the new user does not have yet): it comes right after Budget & plan, titled "Add apps", and lists
       each official app the user has not installed (logo, name, description) with Install. Install
       (one `apps/install-app` with the app's `id`) turns the row's button into "✓ Installed" in place,
-      the app's launcher appears in the sidebar in an "Apps" folder after the account folders, and
+      the app's launcher appears in the sidebar in the group "Apps" after the account folders, and
       the step stays even when no app is left to install. Continue marks the step done, Skip skips it, both move on to the next step. Offline,
       Install, Skip and Continue are disabled; a read-only account installs the same way. The step is absent with apps
       off (also after it was answered), with no official app, when every official app is already
@@ -839,13 +839,10 @@ navigation (single-pane vs sidebar).
 - [ ] 📱 First-account prompt: with no account, "Add account" shows at the top of the sidebar, also
       above an installed app. Hide every folder that holds an account: the prompt shows too (with
       the apps of visible folders under it); show one of them again and it goes.
-- [ ] 📱 A new user with one installed app and no account (folders "General" and "Apps", the app in
-      "Apps"), even after moving "Apps" to the top: an account added from the prompt or from the
-      empty Budget page lands in "General", not in "Apps". The same after uninstalling the official
-      app, with its "Apps" folder still first. With "General" hidden, the account shows in the
-      sidebar at once, in "General", without a reload.
-- [ ] A user with no account who installed one app by address and uninstalled it: MCP
-      `create_account` without `folder_id` still works, and the account lands in "General".
+- [ ] 📱 A new user with one installed app, no account and no folder: an account added from the prompt
+      or from the empty Budget page lands in a new folder "General", above the group "Apps".
+- [ ] 📱 A user with an own folder "Tools" first, holding only an app, and a folder "Bank" after it: an
+      account added from the empty Budget page lands in "Bank"; with "Tools" the only folder, there.
 - [ ] 📱 New account dialog: the balance field is empty with a grey `0`
       placeholder; typing `123` gives `123` (no leading `0`); leaving it empty
       creates the account with a 0 balance and no correction transaction.
@@ -969,11 +966,17 @@ navigation (single-pane vs sidebar).
       scrolls the list, and the click that ends the drag opens nothing. Dropped where it was, it
       sends no request.
 - [ ] 📱 Sidebar, between folders: drop an app between two accounts of another folder, and an account
-      into the "Apps" folder: both stay there after a reload and on another device. Dropped on a
-      folder's header, folded or not, the header lights up and the row goes to the folder's end. Over
-      the empty space after a folder's last tile a line after that tile shows as well as the lit
+      into a folder that holds only apps: both stay there after a reload and on another device. Dropped
+      on a folder's header, folded or not, the header lights up and the row goes to the folder's end.
+      Over the empty space after a folder's last tile a line after that tile shows as well as the lit
       header; holding the last tile itself there shows neither. A folder's total counts accounts
       only, and one holding only apps shows no total.
+- [ ] 📱 The group "Apps", in the sidebar and in Settings → Accounts: drag an app out of it into a
+      folder, and back onto it (anywhere on the group; in the sidebar also while folded): the sidebar
+      lights the group's header and shows no line, and after the drop the app stands at its old place in
+      the group. An account held over the group, or an app moved within it, changes nothing and
+      sends no request. Once its last app is in a folder the group is gone. In Settings → Accounts the
+      arrow keys reach it as the last section, and one Up leaves it again.
 - [ ] 📱 Settings → Accounts with small folders (1–3 accounts each and one
       empty folder): drag an account a row within its folder, then on into the
       neighbouring folder and hold it on the boundary — the row settles
@@ -1473,9 +1476,9 @@ navigation (single-pane vs sidebar).
       Settings." under it
       Import creates the new accounts
       (in the user's first visible folder that does not hold only apps, never
-      a hidden one: with every folder hidden or holding only apps Import first
-      makes a visible "All accounts" folder; or "General" for a user with no
-      folder, or with no account and an app in a folder) and
+      a hidden one: with every visible folder holding only apps it takes the
+      first of them, and with every folder hidden Import first makes a visible
+      "All accounts" folder; or "General" for a user with no folder) and
       puts each row in its account; a name found only on rows that will be
       left out (no readable date or amount, or skipped) gets no account.
       Names are matched against the accounts read again when Import is
@@ -6274,9 +6277,7 @@ the `/oauth/token` exchange. The app UI is checked in 12d.
       sidebar with no approval screen, and its settings popup lists the permissions and says
       nothing about who installed it. A user created afterwards finds it under "Available apps"
       (and in Getting started's Apps step) and approves it after Install; running the command
-      again prints "Installed for 1 user(s)" and gives it to that user. A user with a damaged
-      stored order does not stop the others: they get the app last in the sidebar, and the log
-      has a warning with their id. `app:list` has no FOR
+      again prints "Installed for 1 user(s)" and gives it to that user. `app:list` has no FOR
       EVERYONE column and `app:show` no "Installed for everyone" line; `app:preinstall` and
       `--off` no longer exist.
 - [ ] `app:install <id> --notifications` on an app whose manifest does not list
@@ -6374,20 +6375,19 @@ there is no app in the sidebar and no Apps row in Settings, and
 - [ ] Upgrading an instance from a release before official apps became opt-in: every existing
       user keeps every official app they had in the sidebar (they approve it on the next open as
       before); a user created after the upgrade sees it under "Available apps" only.
-- [ ] 📱 First install: a user with accounts and no app installs Checklists: a folder "Apps" (in the
-      user's language) with the app appears after the last folder, without a reload. A second app
-      goes to its end, also after the folder was renamed or moved. It is an ordinary folder: it can
-      be renamed, hidden (its apps leave the sidebar and the phone's app menu but stay in
-      Settings > Apps) and given accounts.
-- [ ] Delete the "Apps" folder that holds Checklists: Checklists moves to the first other visible folder.
-      Installing Share then puts it right after Checklists there, with no new "Apps" folder. With
-      no app installed at that moment, an app the user never had gets a new "Apps" folder instead.
-- [ ] Uninstall an official app and install it again: it is back at its old place, unless its
-      folder was deleted meanwhile (then in the folder that took its rows).
-- [ ] Upgrading an installation that already has apps: each user's apps stand in an "Apps" folder after
-      the account folders, in the order they had before (also one set by dragging), and accounts
-      keep their folders and order. The same with `ECONUMO_APPS` off during the upgrade and
-      turned on later. A second start changes nothing.
+- [ ] 📱 First install: a user with accounts and no app installs Checklists: a group "Apps" (in the
+      user's language) with the app appears after the last folder, without a reload, and no folder is
+      added in Settings > Accounts. Every later app goes to that group too, also when Checklists stands
+      in a folder. The group can be folded but not renamed, hidden or deleted.
+- [ ] Move Checklists into a folder "Tools" and delete "Tools": Checklists moves to the first other
+      visible folder. Hide a folder that holds an app: the app leaves the sidebar and the phone's app
+      menu but stays in Settings > Apps.
+- [ ] Uninstall an official app that stands in a folder and install it again: it is back at its old
+      place (after that folder was deleted, in the one that took its rows). One that stood in the group
+      "Apps" comes back there.
+- [ ] Upgrading an installation that already has apps: each user's apps stand in the group "Apps" after
+      the account folders, in the order they had before (also one set by dragging); no folder is added,
+      and accounts keep their folders and order.
 - [ ] 📱 The first tap shows the approval screen in place of the app (never over
       it): "Open an app in Econumo", the logo, the name, "Official", the
       description and an "Access" list with one grey row per permission the manifest
