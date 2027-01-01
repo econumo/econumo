@@ -29,11 +29,6 @@ func (e *orderEnv) folder(name string, position int) string {
 	return e.Folder(fixture.Folder{UserID: orderUser, Name: name, Position: position})
 }
 
-func (e *orderEnv) hiddenFolder(name string, position int) string {
-	e.t.Helper()
-	return e.Folder(fixture.Folder{UserID: orderUser, Name: name, Position: position, Hidden: true})
-}
-
 func (e *orderEnv) accountIn(folder, id string, key sortkey.Key) {
 	e.t.Helper()
 	e.account(id, key)
