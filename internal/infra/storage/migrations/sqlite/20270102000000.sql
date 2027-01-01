@@ -16,6 +16,8 @@ CREATE TABLE app_placements
     , FOREIGN KEY (folder_id) REFERENCES folders (id) ON DELETE SET NULL
 );
 CREATE INDEX IDX_app_placements_folder ON app_placements (folder_id);
+-- Serves the cascade from oauth_clients: the primary key leads with the user.
+CREATE INDEX IDX_app_placements_app ON app_placements (app_id);
 
 -- The folder newly installed apps go to, at most one per user.
 ALTER TABLE folders ADD COLUMN is_apps BOOLEAN DEFAULT '0' NOT NULL;
