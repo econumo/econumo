@@ -47,6 +47,8 @@ export function SourceSyncCard({ name, source, date, syncing, disabled, onSync }
   onSync: () => void
 }) {
   const { t } = useTranslation()
+  // an account mapped later than the others may have a longer past than the default window
+  const untouched = source.cards.some((c) => c.state === 'mapped' && c.tapCount === 0)
   return (
     <div className="rounded-lg bg-econumo-card px-4 py-3 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border pb-3">
@@ -58,7 +60,7 @@ export function SourceSyncCard({ name, source, date, syncing, disabled, onSync }
       <div className="flex flex-wrap items-center justify-between gap-3 pt-3">
         {/* after the first sync the default window is right for almost every sync,
             so the date hides behind Change, kept for re-pulling an older range */}
-        {source.lastSyncedAt && !date.editing ? (
+        {source.lastSyncedAt && !date.editing && !untouched ? (
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
             {t('imports.simplefin.sync.since', { date: date.startDate })}
             <button type="button" className="text-econumo-link underline-offset-2 hover:underline disabled:opacity-50" disabled={syncing} onClick={date.edit}>

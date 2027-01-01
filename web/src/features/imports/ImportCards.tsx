@@ -59,7 +59,9 @@ export function ImportCards({ source, cards = source.cards, variant = 'card', fo
   const settled = cards.filter((c) => c.state !== 'unmapped').sort((a, b) => Number(a.state === 'ignored') - Number(b.state === 'ignored'))
   const when = (card: ImportCardDto) => (card.lastSeenAt ? relativeTime(card.lastSeenAt, i18n.language) : '')
   const details = (...parts: string[]) => parts.filter(Boolean).join(' · ')
-  const taps = (card: ImportCardDto) => pluralPick(t(`${ns}.taps`), card.tapCount, i18n.language)
+  // a bank account nothing came from yet shows its currency, which helps to choose where it goes
+  const taps = (card: ImportCardDto) =>
+    variant === 'account' && card.tapCount === 0 ? card.externalCurrency : pluralPick(t(`${ns}.taps`), card.tapCount, i18n.language)
   const nameOf = (card: ImportCardDto) => (variant === 'account' ? bankName({ id: source.id, cards }, card.externalAccountId) : card.externalName)
   const action = (label: string, card: ImportCardDto) => `${label} ${nameOf(card)}`
 

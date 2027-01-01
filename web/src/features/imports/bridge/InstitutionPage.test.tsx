@@ -218,3 +218,10 @@ it('an address of nothing connected goes to the list', async () => {
   const { router } = await renderPage({ sources: [] })
   await waitFor(() => expect(router.state.location.pathname).toBe('/settings/institutions'))
 })
+
+it('offers the start date while a mapped account has brought nothing yet', async () => {
+  const fresh = { ...source.cards[0], externalAccountId: 'a2', state: 'mapped', accountId: 'x', tapCount: 0 }
+  await renderPage({ sources: [{ ...source, cards: [...source.cards, fresh] }] })
+  expect(await screen.findByText('From')).toBeInTheDocument()
+  expect(screen.queryByText(/^Syncs transactions since/)).not.toBeInTheDocument()
+})

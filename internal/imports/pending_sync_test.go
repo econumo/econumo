@@ -122,7 +122,8 @@ func TestPendingSync_StoresRowsForActiveMapping(t *testing.T) {
 
 type lockSpyRepo struct {
 	imports.Repository
-	calls int
+	calls       int
+	sourceLocks int
 }
 
 func (r *lockSpyRepo) NextPendingFetchSeq(ctx context.Context, id vo.Id) (int64, error) {
@@ -131,13 +132,8 @@ func (r *lockSpyRepo) NextPendingFetchSeq(ctx context.Context, id vo.Id) (int64,
 }
 
 func (r *lockSpyRepo) LockSourceForPending(ctx context.Context, id vo.Id) (*string, int64, error) {
-	r.calls++
+	r.sourceLocks++
 	return r.Repository.LockSourceForPending(ctx, id)
-}
-
-func (r *lockSpyRepo) KeyShareUser(ctx context.Context, id vo.Id) error {
-	r.calls++
-	return r.Repository.KeyShareUser(ctx, id)
 }
 
 func (r *lockSpyRepo) KeyShareAccount(ctx context.Context, id vo.Id) error {
@@ -169,6 +165,9 @@ func TestPendingSync_NotAskedWritesNothing(t *testing.T) {
 	if spy.calls != 0 {
 		t.Fatalf("a SimpleFIN source took %d pending lock or fence calls", spy.calls)
 	}
+	if spy.sourceLocks == 0 {
+		t.Fatal("the sync did not lock its source: an unmap could run in the middle of it")
+	}
 }
 
 // The bridge guard, not the client, keeps SimpleFIN out: even an answer that
@@ -190,6 +189,9 @@ func TestPendingSync_SimpleFINAskedStillWritesNothing(t *testing.T) {
 	}
 	if spy.calls != 0 {
 		t.Fatalf("a SimpleFIN source took %d pending lock or fence calls", spy.calls)
+	}
+	if spy.sourceLocks == 0 {
+		t.Fatal("the sync did not lock its source: an unmap could run in the middle of it")
 	}
 }
 

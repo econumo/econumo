@@ -195,6 +195,9 @@ func (s *Service) syncAccount(ctx context.Context, src *model.ImportSource, run 
 			if _, err := s.lockEBridgeConnection(ctx, src); err != nil {
 				return err
 			}
+		} else if _, err := s.lockSourceForPending(ctx, src); err != nil {
+			// an unmap in the middle would save the remaining rows as seen
+			return err
 		}
 		var gate pendingGate
 		if ps != nil {

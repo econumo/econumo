@@ -2146,7 +2146,7 @@ Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fr
       risk. 📱
 - [ ] Under the setup token field, "SimpleFIN Bridge" in the help line is a link that opens
       https://bridge.simplefin.org/ in a new tab (in every UI language). 📱
-- [ ] Connect: after "Connect" the page lists the bridge's accounts under "Ignored", with
+- [ ] Connect: after "Connect" the page lists the bridge's accounts, each "Ignored · <currency>", with
       "Nothing is imported from an ignored account. Map it to one of your accounts to start."
       under the list and a "Map" button on each; the source row reads "Never synced", and the network log shows
       `create-source` carrying `credentialCiphertext` starting `v1:` — the access
@@ -2213,8 +2213,11 @@ Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fr
       "Sync now" the imported transactions carry the Imported badge and their provenance sheet
       names the SimpleFIN source.
 - [ ] Unmap 📱: the question says the account becomes ignored and what was imported stays;
-      confirming moves it under "Ignored", and a sync brings nothing of it. Mapping it again and
-      syncing brings the transactions made meanwhile, and none twice.
+      confirming makes it "Ignored", and a sync brings nothing of it. Mapping it again and
+      syncing brings the transactions made since the date the page shows, and none twice.
+- [ ] A second account mapped after the first syncs 📱: until something came from it, the page
+      shows the "From" date picker instead of "Syncs transactions since …", so that an earlier
+      start can be chosen; the next sync uses that date.
 - [ ] How often to sync 📱: SimpleFIN's, a bridge's and a bank connection's page have the
       select "How often to sync": every hour, 3, 6 or 12 hours, once a day (the default), a week
       or a month. The choice is saved at once and is the same on another device; offline the
@@ -2473,7 +2476,7 @@ Run the section once with SimpleFIN on; run the items marked **(SimpleFIN off)**
       the token set for Example. If someone else runs it, ask them for the token." under it
       (no link), and Passphrase + Repeat
       passphrase. Pasting token A (the bare token, no Base64) and a passphrase connects: the
-      bridge's "Checking" and "Savings" accounts list under "Ignored" and the source
+      bridge's "Checking" and "Savings" accounts are listed as "Ignored" and the source
       reads "Never synced". While Connect runs, the token and passphrase fields are disabled.
 - [ ] Connect with a key already set 📱: on Second Bank's page (same user, same device, key
       unlocked) only the token is asked; token B connects. On a device where the key is
@@ -2711,8 +2714,8 @@ code `004217`. The protocol is described in `docs/econumo-bridges.md`.
       was typed is still there to correct, the password too (hidden, the eye shows it); "Send the code again" gets a new code and the question stays.
       "Econumo passes this on and never saves it. It keeps only the connection, locked with your
       passphrase." is under the fields. After
-      the last answer the page of the connection opens with its accounts under "Ignored", each with
-      "Map".
+      the last answer the page of the connection opens with its accounts, each "Ignored" with a
+      "Map" button.
 - [ ] Approval 📱: "Waiting for an answer. This goes on by itself." shows and the dialog goes on
       without a tap once the approval is there.
 - [ ] Captcha and choice 📱: the picture shows (it can be read aloud as "Picture with the

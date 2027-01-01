@@ -259,17 +259,15 @@ func TestImportBridges_RemovedBridge(t *testing.T) {
 	s.linkAccount(s.token, srcID, "ACT-1", account)
 	s.syncSource(s.token, srcID)
 
-	var imported, queued []storedLink
+	var imported []storedLink
 	for _, l := range s.links(srcID) {
-		switch {
-		case l.status == model.ImportLinkStatusLinked && l.transactionID != "":
-			imported = append(imported, l)
-		case l.status == model.ImportLinkStatusQueued:
-			queued = append(queued, l)
+		if l.status != model.ImportLinkStatusLinked || l.transactionID == "" {
+			t.Fatalf("after sync: %+v, want imported rows of the mapped account only", l)
 		}
+		imported = append(imported, l)
 	}
-	if len(imported) != 2 || len(queued) != 2 {
-		t.Fatalf("after sync: %d imported, %d queued links; want 2 and 2", len(imported), len(queued))
+	if len(imported) != 2 {
+		t.Fatalf("after sync: %d imported links, want 2", len(imported))
 	}
 	s.data(s.token, http.MethodPost, "/api/v1/transaction/delete-transaction", fmt.Sprintf(`{"id":%q}`, imported[0].transactionID), nil)
 	tomb := imported[0].id
@@ -279,7 +277,11 @@ func TestImportBridges_RemovedBridge(t *testing.T) {
 		}
 	}
 	event := s.f.ImportEvent(fixture.ImportEvent{SourceID: srcID, Payload: `{}`, Status: model.ImportEventStatusFailed, ParseError: "boom"})
-	queuedLink := queued[0].id
+	queuedLink := s.f.ImportTransactionLink(fixture.ImportTransactionLink{
+		SourceID: srcID, EventID: s.f.ImportEvent(fixture.ImportEvent{SourceID: srcID, Payload: `{"id":"Q-1"}`, PayloadHash: "q-1"}),
+		ExternalAccountID: "ACT-2", ExternalTransactionID: "Q-1", Status: model.ImportLinkStatusQueued,
+		ExternalPayee: "Shop", ExternalAmount: "10.50000000", ExternalCurrency: "USD", ExternalPostedAt: time.Now().UTC(),
+	})
 	before := [3]int{mono.claims, mono.lists, mono.syncs}
 
 	removed := s.reopenBridges(false, []string{citybankEntry}, stubs)
