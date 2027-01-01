@@ -841,6 +841,19 @@ it('a transaction saved while Import reads the accounts does not hide an account
   expect(made).toHaveLength(0)
 })
 
+it('Import tries a failed accounts read again, as the client is set up to', async () => {
+  const made = recordCreates()
+  const client = new QueryClient({ defaultOptions: { queries: { retry: 1, retryDelay: 1 }, mutations: { retry: false } } })
+  renderWizard({ client, initialFile: PER_ROW('a1,Cash,USD,Food,,,,,-4.5,2026-11-08 14:05:09\n') })
+  const user = userEvent.setup()
+  const importButton = await screen.findByRole('button', { name: 'Import 1 transaction' })
+  server.use(http.get('*/api/v1/account/get-account-list', () =>
+    HttpResponse.json({ success: false, message: 'down', code: 0 }, { status: 500 }), { once: true }))
+  await user.click(importButton)
+  await waitFor(() => expect(trackEvent).toHaveBeenCalledWith(METRICS.TRANSACTION_IMPORT, expect.anything()))
+  expect(made).toHaveLength(0)
+})
+
 it('a failed accounts read never starts the steps from no accounts; picking the file again tries again', async () => {
   let fail = true
   server.use(http.get('*/api/v1/account/get-account-list', () =>
