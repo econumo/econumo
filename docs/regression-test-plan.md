@@ -1713,10 +1713,12 @@ needs two bridges in `ECONUMO_IMPORT_BRIDGES` and is run once with SimpleFIN on 
 items marked so, once with `ECONUMO_IMPORT_SIMPLEFIN=false`.
 
 - [ ] Econumo opened over plain http from another machine (e.g. `http://192.168.1.10:8181`):
-      Settings → Automatic import → SimpleFIN (legacy) shows only "SimpleFIN needs Econumo opened over https (or on
+      `/settings/simplefin` shows only "SimpleFIN needs Econumo opened over https (or on
       localhost)…", no connect form. Over https or on localhost the form shows as usual. 📱
-- [ ] With `ECONUMO_IMPORT_SIMPLEFIN` unset, Settings → Automatic import offers SimpleFIN (legacy) (on
-      by default); with `ECONUMO_IMPORT_SIMPLEFIN=false` and no bridge, Settings has no
+- [ ] The built-in SimpleFIN is offered to nobody: without a connection Settings → Automatic import has no
+      "SimpleFIN (legacy)" row, a search for it included, and with no bridge either Settings has no Automatic import row.
+      With a SimpleFIN connection it is under "Connected" and works as before. To connect one for these items open
+      `/settings/simplefin`; with `ECONUMO_IMPORT_SIMPLEFIN=false` and no bridge, Settings has no
       Automatic import row, Apple Wallet and Import rules are
       available, `/settings/simplefin` shows the
       not-found page (configured bridges still show, see §5d). Apple Wallet
@@ -1724,7 +1726,7 @@ items marked so, once with `ECONUMO_IMPORT_SIMPLEFIN=false`.
       environment changes nothing, and `econumo-config.js` carries
       `"IMPORT_APPLE_WALLET": true` (false only in desktop mode).
 
-- [ ] Settings → Data group 📱 lists, in order: "Automatic import" (SimpleFIN and every bridge are
+- [ ] Settings → Data group 📱 lists, in order: "Automatic import" (every bridge and a connected SimpleFIN are
       on its page, see §5e; no row while there is neither), "Import & export files" (only the CSV
       import/export rows; "Import file" opens the import wizard, with AI on or off), "Apple Wallet"
       (its own page; back returns to Settings) and "Import rules", followed by "Clear cache and reload"
@@ -2144,7 +2146,7 @@ items marked so, once with `ECONUMO_IMPORT_SIMPLEFIN=false`.
 
 Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fresh setup token.
 
-- [ ] Settings → Automatic import → SimpleFIN (legacy) on a device with no key: one card holds the intro, the setup
+- [ ] `/settings/simplefin` (not connected yet, so no page links to it) on a device with no key: one card holds the intro, the setup
       token and passphrase (+ repeat) fields, each a card-style field with its label
       inside (as in the transaction and account dialogs); a passphrase under 12
       characters or a mismatch is rejected inline before any request. 📱
@@ -2472,7 +2474,7 @@ Run the section once with SimpleFIN on; run the items marked **(SimpleFIN off)**
 `ECONUMO_IMPORT_SIMPLEFIN=false`. The guide is `docs/import-bridges.md`.
 
 - [ ] Where they are 📱: Settings → Automatic import lists "Example" and "Second Bank"
-      (in the setting's order) before "SimpleFIN (legacy)"; Settings itself has no
+      (in the setting's order); Settings itself has no
       row per bridge. They open
       `/settings/bridges/example` and `/settings/bridges/second-bank`, titled with the
       bridge's name, back returns to Automatic import. Once connected, a bridge is on
@@ -2703,8 +2705,8 @@ code `004217`. The protocol is described in `docs/econumo-bridges.md`.
       sync. A row opens that connection's own page, back returns. With nothing connected, one
       sentence says what the page is for instead.
 - [ ] Available connectors 📱: below, a search field and one list: the services of every added
-      bridge by name, the bridges of §5d by name, then SimpleFIN (named "SimpleFIN (legacy)" here, on its own
-      page and in the Inbox, to tell it from a bridge that offers SimpleFIN too). What is connected
+      bridge by name, then the bridges of §5d by name. The built-in SimpleFIN is never among them; one that is connected is named "SimpleFIN (legacy)" here, on its own
+      page and in the Inbox, to tell it from a bridge that offers SimpleFIN too. What is connected
       already is only found by its name, and choosing it offers to open it or to "Connect another login"; with nothing left it reads "There is nothing more to
       connect right now." Then the banks an
       intermediary lists, by name, each "via <name>". Every row of an added bridge also names the

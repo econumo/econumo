@@ -71,7 +71,6 @@ it('without a search it offers what can be connected, whichever kind of bridge i
   await userEvent.click(await screen.findByRole('button', { name: 'Show' }))
   const connect = await screen.findByRole('region', { name: 'Available connectors' })
   expect(await within(connect).findByRole('button', { name: 'Lakeside Bank' })).toBeInTheDocument()
-  expect(within(connect).getByRole('link', { name: 'SimpleFIN (legacy)' })).toHaveAttribute('href', '/settings/simplefin')
   expect(await within(connect).findByRole('link', { name: 'Monobank' })).toHaveAttribute('href', '/settings/bridges/monobank')
   expect(within(connect).queryByText('Northwind Bank')).toBeNull()
 })
@@ -85,35 +84,35 @@ it('names the bridge of every row, once', async () => {
     ],
   })
   const list = await screen.findByRole('region', { name: 'Available connectors' })
-  await userEvent.click(await within(list).findByRole('button', { name: /^Show all/ }))
+  await within(list).findAllByRole('listitem')
   expect(within(list).getAllByRole('listitem').map((r) => r.textContent)).toEqual([
-    'LLakeside Bankvia ZenHub', 'GGather', expect.stringMatching(/^OOld Bankvia ZenHub/), 'SSimpleFIN (legacy)', 'LLakeside Credit Unionvia Gather', 'RRiver Bankvia Gather, My bridge',
+    'LLakeside Bankvia ZenHub', 'GGather', expect.stringMatching(/^OOld Bankvia ZenHub/), 'LLakeside Credit Unionvia Gather', 'RRiver Bankvia Gather, My bridge',
   ])
 })
 
 it('a search puts a connector found by its own name above what only its bridge brought in', async () => {
   const sf = { provider: 'ebridge:hub:simplefin', bridge: 'SimpleFIN' }
-  const { user } = renderPage({ local: [item({ ...sf, name: 'SimpleFIN' }), item({ ...sf, name: 'River Bank', via: 'SimpleFIN' })] })
+  const { user } = renderPage({ local: [item({ ...sf, name: 'SimpleFIN' }), item({ ...sf, name: 'River Bank', via: 'SimpleFIN' })], importBridges: [{ provider: 'bridge:own', name: 'SimpleFIN at home' }] })
   await user.type(await field(), 'simplefin')
   const list = screen.getByRole('region', { name: 'Available connectors' })
-  await waitFor(() => expect(within(list).getAllByRole('listitem').map((r) => r.textContent)).toEqual(['SSimpleFIN', 'SSimpleFIN (legacy)', 'RRiver Bankvia SimpleFIN']))
+  await waitFor(() => expect(within(list).getAllByRole('listitem').map((r) => r.textContent)).toEqual(['SSimpleFIN', 'SSimpleFIN at home', 'RRiver Bankvia SimpleFIN']))
 })
 
-it('is one list with the built-in SimpleFIN last', async () => {
+it('is one list, without the built-in SimpleFIN', async () => {
   renderPage({ services: [item({ provider: 'ebridge:hub:simplefin', name: 'SimpleFIN' }), item()], importBridges: [{ provider: 'bridge:monobank', name: 'Monobank' }] })
   const list = await screen.findByRole('region', { name: 'Available connectors' })
-  await waitFor(() => expect(within(list).getAllByRole('listitem').map((r) => r.textContent)).toEqual(['SSimpleFIN', 'LLakeside Bank', 'MMonobank', 'SSimpleFIN (legacy)']))
+  await waitFor(() => expect(within(list).getAllByRole('listitem').map((r) => r.textContent)).toEqual(['SSimpleFIN', 'LLakeside Bank', 'MMonobank']))
   expect(screen.queryByRole('button', { name: /^Show all/ })).toBeNull()
 })
 
 it('says so when there is nothing left to connect, and a search still finds it', async () => {
-  const { user } = renderPage({ importSources: [source({ provider: 'simplefin', name: 'SimpleFIN' })] })
+  const { user } = renderPage({ importSources: [source({ provider: 'bridge:monobank', name: 'Monobank' })], importBridges: [{ provider: 'bridge:monobank', name: 'Monobank' }] })
   await user.click(await screen.findByRole('button', { name: 'Show' }))
   expect(await screen.findByText('There is nothing more to connect right now.')).toBeInTheDocument()
   const available = within(screen.getByRole('region', { name: 'Available connectors' }))
   expect(available.queryByRole('listitem')).toBeNull()
-  await user.type(await field(), 'simplefin')
-  expect(await available.findByRole('link', { name: 'SimpleFIN (legacy)' })).toHaveAttribute('href', '/settings/simplefin')
+  await user.type(await field(), 'mono')
+  expect(await available.findByRole('link', { name: 'Monobank' })).toHaveAttribute('href', '/settings/bridges/monobank')
   expect(screen.queryByText('There is nothing more to connect right now.')).toBeNull()
 })
 
@@ -123,7 +122,7 @@ it('names the banks of an intermediary below the connectors, connected or not', 
   await userEvent.click(await screen.findByRole('button', { name: 'Show' }))
   const list = await screen.findByRole('region', { name: 'Available connectors' })
   await waitFor(() => expect(within(list).getAllByRole('listitem').map((r) => r.textContent)).toEqual([
-    'LLakeside Bank', 'SSimpleFIN (legacy)', 'RRiver Bankvia Gather', 'LLakeside Credit Unionvia Gather',
+    'LLakeside Bank', 'RRiver Bankvia Gather', 'LLakeside Credit Unionvia Gather',
   ]))
   expect(screen.queryByText(MORE)).toBeNull()
 })
@@ -151,7 +150,7 @@ it('shows no row that a slower list would push down', async () => {
   await act(() => new Promise((r) => { setTimeout(r, 100) }))
   expect(screen.queryByRole('listitem')).toBeNull()
   release()
-  await waitFor(() => expect(screen.getAllByRole('listitem').map((r) => r.textContent)).toEqual(['LLakeside Bank', 'SSimpleFIN (legacy)']))
+  await waitFor(() => expect(screen.getAllByRole('listitem').map((r) => r.textContent)).toEqual(['LLakeside Bank']))
 })
 
 it('Retry on one failed list keeps the rows of the others', async () => {
@@ -209,21 +208,24 @@ it('with nothing connected there is nothing to fold', async () => {
 it('a long list is cut until asked for, and a search is not', async () => {
   const many = Array.from({ length: 70 }, (_, n) => item({ provider: `ebridge:hub:b${n}`, name: `Lakeside ${n}` }))
   const { user } = renderPage({ services: many, local: many })
-  const all = await screen.findByRole('button', { name: 'Show all 71' })
+  const all = await screen.findByRole('button', { name: 'Show all 70' })
   expect(screen.getAllByRole('listitem')).toHaveLength(5)
   await user.type(await field(), 'lake')
   await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(70))
   expect(all).not.toBeInTheDocument()
   await user.clear(await field())
-  await user.click(await screen.findByRole('button', { name: 'Show all 71' }))
-  expect(screen.getAllByRole('listitem')).toHaveLength(71)
+  await user.click(await screen.findByRole('button', { name: 'Show all 70' }))
+  expect(screen.getAllByRole('listitem')).toHaveLength(70)
 })
 
-it('tells the built-in SimpleFIN from a bridge that offers it too', async () => {
-  const { user } = renderPage({ local: [item({ provider: 'ebridge:simplefin:simplefin', name: 'SimpleFIN' })] })
+it('offers the built-in SimpleFIN to nobody, but keeps it for who has it', async () => {
+  const { user } = renderPage({ local: [item({ provider: 'ebridge:simplefin:simplefin', name: 'SimpleFIN' })], importSources: [source({ provider: 'simplefin', name: 'SimpleFIN' })] })
+  const connected = await screen.findByRole('region', { name: 'Connected' })
+  expect(await within(connected).findByRole('link', { name: /^SimpleFIN \(legacy\)/ })).toHaveAttribute('href', '/settings/simplefin')
+  await user.click(await screen.findByRole('button', { name: 'Show' }))
   await user.type(await field(), 'simplefin')
   expect(await screen.findByRole('button', { name: 'SimpleFIN' })).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: 'SimpleFIN (legacy)' })).toHaveAttribute('href', '/settings/simplefin')
+  expect(within(screen.getByRole('region', { name: 'Available connectors' })).queryByText('SimpleFIN (legacy)')).toBeNull()
 })
 
 it('one search goes through all bridges, and what they find elsewhere is added below', async () => {

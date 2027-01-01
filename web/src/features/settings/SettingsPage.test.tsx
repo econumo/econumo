@@ -172,7 +172,7 @@ it('the Data group links to the page for files', async () => {
 })
 
 it('the Data group starts with the automatic import', async () => {
-  window.econumoConfig = { IMPORT_SIMPLEFIN: true }
+  server.use(...coreHandlers({ importBridges: [{ provider: 'bridge:monobank', name: 'Monobank' }] }))
   renderPage()
   const rows = ['Automatic import', 'Import & export files', 'Apple Wallet', 'Import rules', 'Clear cache and reload']
   await screen.findByText(rows[0])
@@ -631,7 +631,8 @@ describe('automatic import', () => {
     expect(links.slice(first, first + 4)).toEqual(['/settings/institutions', '/settings/data', '/settings/apple-wallet', '/settings/import-rules'])
   })
 
-  it('is absent while this server has nothing to connect', async () => {
+  it('is absent while this server has nothing to connect, the built-in SimpleFIN included', async () => {
+    window.econumoConfig = { IMPORT_SIMPLEFIN: true }
     const queryClient = renderPage()
     expect(await screen.findByText('Import rules')).toBeInTheDocument()
     await waitFor(() => {
@@ -645,8 +646,9 @@ describe('automatic import', () => {
   it.each([
     ['a bridge', { importBridges: [monobank] }],
     ['a service of a bridge', { bankSearch: { items: [service], links: [] } }],
+    ['a SimpleFIN connection', { importSources: [{ ...source, provider: 'simplefin' }] }],
     ['a source from before its bridge was removed', { importSources: [source] }],
-  ])('shows with SimpleFIN off and only %s', async (_, data) => {
+  ])('shows with only %s', async (_, data) => {
     server.use(...coreHandlers(data))
     renderPage()
     expect(await screen.findByRole('link', ROW)).toBeInTheDocument()

@@ -10,12 +10,11 @@ import { ResponsiveDialog, dialogActionsClass } from '@/components/ResponsiveDia
 import { SearchInput } from '@/components/SearchInput'
 import { Button } from '@/components/ui/button'
 import { useOnline } from '@/hooks/useOnline'
-import { isSimpleFINImportEnabled } from '@/lib/config'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { matchRank } from '@/lib/search'
 import { useBridgeListFailed } from '../bridgeGate'
 import { BridgeListError } from '../BridgeListStatus'
-import { bankDescriptor, bridgeDescriptor, providerTitle, simplefinDescriptor, viaNames } from '../providers'
+import { bankDescriptor, bridgeDescriptor, providerTitle, viaNames } from '../providers'
 import { useImportSources } from '../queries'
 import { useBridges } from '../useBridges'
 import { BridgeDialog } from './BridgeDialog'
@@ -55,8 +54,9 @@ export function AvailableConnectors({ hasConnected }: { hasConnected: boolean })
 
   const query = text.trim()
   const offered = services.data?.items ?? []
-  // SimpleFIN and the bridges with a page of their own have no list of banks: they go by name
-  const byName = [...bridges.map(bridgeDescriptor), ...(isSimpleFINImportEnabled() ? [simplefinDescriptor] : [])]
+  // The bridges with a page of their own have no list of banks: they go by name. The built-in
+  // SimpleFIN is for those who have it already, among the connected.
+  const byName = bridges.map(bridgeDescriptor)
     .filter((d) => (query !== '' || !isConnected(d.provider)) && matchRank(d.name, query) !== null)
   const found = query === '' ? offered.filter((i) => i.via === '' && !isConnected(i.provider)) : search.local
   const banks = query === '' ? offered.filter((i) => i.via !== '') : search.remote
