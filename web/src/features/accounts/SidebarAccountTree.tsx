@@ -12,6 +12,8 @@ import { useCurrencies } from '@/features/currencies/queries'
 import { useExchange } from '@/features/currencies/useExchange'
 import { useUserData, userCurrencyId } from '@/features/user/queries'
 import { usePendingBankTransactions } from '@/features/imports/queries'
+import { useAppList } from '@/features/apps/queries'
+import { defaultAccountFolderId } from '@/features/sidebar/sidebarTree'
 import { buildAccountsTree } from './accountsTree'
 import { AccountTile } from './AccountTile'
 import { accountCredit, creditLimitText, hasLeftLine, kindLabel } from './accountCredit'
@@ -36,6 +38,7 @@ export function SidebarAccountTree({ collapsed = false }: { collapsed?: boolean 
   const { id: selectedAccountId } = useParams()
   const { data: accounts } = useAccounts()
   const { data: folders } = useFolders()
+  const { data: apps } = useAppList()
   const { data: currencies } = useCurrencies()
   const { data: user } = useUserData()
   const exchangeFn = useExchange()
@@ -52,16 +55,17 @@ export function SidebarAccountTree({ collapsed = false }: { collapsed?: boolean 
   const tree = buildAccountsTree(accounts, folders, userCurrency, exchangeFn, t('accounts.folders.default_folder'))
 
   if (tree.length === 0) {
+    const defaultFolderId = defaultAccountFolderId(folders, accounts, apps)
     return (
       <div className="px-3 py-2">
         <div className="flex items-center justify-between py-1 text-sm font-medium">
-          <span>{folders[0]?.name ?? t('accounts.folders.default_folder')}</span>
+          <span>{folders.find((f) => f.id === defaultFolderId)?.name ?? t('accounts.folders.default_folder')}</span>
           <span className="text-muted-foreground">{userCurrency ? money.exact('0', userCurrency) : '0'}</span>
         </div>
         <button
           type="button"
           className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent"
-          onClick={() => openAccountModal({ folderId: folders[0]?.id ?? null })}
+          onClick={() => openAccountModal({})}
         >
           <EntityIcon name="add_card" className="text-base" />
           <span className="flex-1 truncate text-left">{t('common.nav.create_account')}</span>

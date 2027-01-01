@@ -11,6 +11,7 @@ import { queryKeys } from '@/app/queryKeys'
 import { useAccounts, useFolders } from '@/features/accounts/queries'
 import { useCurrencies } from '@/features/currencies/queries'
 import { mintIdempotencyKey } from '@/api/client'
+import type { FolderDto } from '@/api/dto/folder'
 import type { CurrentUserDto } from '@/api/dto/user'
 import { scheduleAiRefresh } from '@/features/onboarding/finishImport'
 import { finalizeImport, useImportFinalize } from '@/features/onboarding/importFinalize'
@@ -50,7 +51,6 @@ import {
   makesAccount,
   missingAnswer,
   nameKey,
-  newAccountFolderId,
   releaseTakenExtras,
   visibleSteps,
   writableAccounts,
@@ -66,6 +66,8 @@ import { ExtrasStep } from './steps/ExtrasStep'
 import { FileStep, type FileError } from './steps/FileStep'
 import { PreviewStep } from './steps/PreviewStep'
 import { notAppsDuringRecovery } from '@/features/apps/connectivity'
+import { useAppList } from '@/features/apps/queries'
+import { blankFolderAccepted, defaultAccountFolderId } from '@/features/sidebar/sidebarTree'
 
 /** sends the chunks that failed again and answers the whole import's result so far */
 export type RetryFailedChunks = () => Promise<ImportResult>
@@ -117,6 +119,7 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
   const userQuery = useUserData()
   const accountsQuery = useAccounts()
   const foldersQuery = useFolders()
+  const { data: apps } = useAppList(open)
   const currenciesQuery = useCurrencies()
   const user = userQuery.data
   const currencyList = useMemo(() => currenciesQuery.data ?? [], [currenciesQuery.data])
@@ -488,18 +491,19 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
     let accountId: string | undefined
     let createdAccountIds: string[] = []
     try {
-      let folderId = newAccountFolderId(foldersQuery.data)
-      // every folder is hidden: an account put in one would be hidden too
-      if (folderId === null && (foldersQuery.data?.length ?? 0) > 0 && makesAccount(current, rows, existing)) {
+      const folderOf = (folders: FolderDto[] | undefined) => defaultAccountFolderId(folders, accountsQuery.data, apps)
+      let folderId = folderOf(foldersQuery.data)
+      // every folder is hidden or holds only apps, and the server would refuse a blank one
+      if (folderId === null && !blankFolderAccepted(foldersQuery.data, accountsQuery.data, apps) && makesAccount(current, rows, existing)) {
         // read again first: a folder made by an attempt whose answer was lost is visible by now
-        madeFolder.current ??= newAccountFolderId(await getFolderList()) ?? (sameSession() ? (await createFolder(t('accounts.folders.default_folder'))).id : null)
+        madeFolder.current ??= folderOf(await getFolderList()) ?? (sameSession() ? (await createFolder(t('accounts.folders.default_folder'))).id : null)
         if (madeFolder.current === null) throw new Error(t('common.earlier_save.other_user'))
         folderId = madeFolder.current
       }
       const iconFor = newAccountIconSuggester(queryClient, (id) => currencyList.find((c) => c.id === id)?.code ?? null)
       // every row moved to an existing account: the new account would stay empty
       if (current.account?.kind !== 'new' || rows.some(goesToImportAccount)) {
-        const made = await ensureAccounts(current, created.current, existing, names, folderId, iconFor, () => sameSession() || t('common.earlier_save.other_user'))
+        const made = await ensureAccounts(current, created.current, existing, names, folderId, iconFor, () => sameSession() || t('common.earlier_save.other_user'), folderOf)
         accountId = made.accountId
         createdAccountIds = made.createdAccountIds
       }

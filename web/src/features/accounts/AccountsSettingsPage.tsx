@@ -406,7 +406,7 @@ export function AccountsSettingsPage() {
       <InfoBox>{t('settings.accounts.info')}</InfoBox>
 
       {accounts.length === 0 ? (
-        <button type="button" disabled={!online} className="px-1 py-2 text-sm text-econumo-link underline disabled:no-underline disabled:opacity-50" onClick={() => openAccountModal({ folderId: folders[0]?.id ?? null })}>
+        <button type="button" disabled={!online} className="px-1 py-2 text-sm text-econumo-link underline disabled:no-underline disabled:opacity-50" onClick={() => openAccountModal({})}>
           {t('settings.accounts.list_empty_create')} {t('settings.accounts.list_empty_new_account')}
         </button>
       ) : null}

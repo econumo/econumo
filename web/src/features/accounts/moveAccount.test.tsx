@@ -46,3 +46,25 @@ it('optimistic account move keeps visual order on the reversed cache', async () 
     expect(visual).toEqual(['A', 'C', 'B'])
   })
 })
+
+it('sends the app it lands after, and puts it after the nearest account in the cache', async () => {
+  let body: unknown
+  server.use(
+    http.post('*/api/v1/account/move-account', async ({ request }) => {
+      body = await request.json()
+      await delay('infinite')
+      return HttpResponse.json({})
+    }),
+  )
+  const { queryClient, wrapper } = makeWrapper()
+  const keyed = (id: string, position: number) => ({ ...account(id, position), sortKey: `a${position}` })
+  queryClient.setQueryData(queryKeys.accounts, [keyed('C', 2), keyed('B', 1), keyed('A', 0)])
+
+  const { result } = renderHook(() => useMoveAccount(), { wrapper })
+  result.current.mutate({ id: 'C', afterId: 'some-app', folderId: 'f1', localAfterId: 'A' })
+
+  await waitFor(() => expect(body).toEqual({ id: 'C', afterId: 'some-app', folderId: 'f1' }))
+  const cached = [...queryClient.getQueryData<AccountDto[]>(queryKeys.accounts)!].sort((a, b) => a.position - b.position)
+  // the old key of the moved account no longer says where it stands
+  expect(cached.map((a) => [a.id, a.folderId, a.sortKey])).toEqual([['A', null, 'a0'], ['C', 'f1', undefined], ['B', null, 'a1']])
+})

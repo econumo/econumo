@@ -36,6 +36,8 @@ import { useConnections } from '@/features/connections/queries'
 import { UserAvatar } from '@/components/UserAvatar'
 import { evaluatedAmount } from '../transactions/useTransactionForm'
 import { useAccounts, useCreateAccount, useFolders, useGrantAccountAccess, useRevokeAccountAccess, useStoredBalance, useUpdateAccount } from './queries'
+import { useAppList } from '@/features/apps/queries'
+import { folderForNewAccount } from '@/features/sidebar/sidebarTree'
 import { useFormErrors } from '@/hooks/useFormErrors'
 import { useOnline } from '@/hooks/useOnline'
 import { OfflineNotice } from '@/components/OfflineNotice'
@@ -105,6 +107,8 @@ export function AccountDialog() {
   // the list's balance includes waiting changes; a correction is judged against what the server stores
   const storedBalance = useStoredBalance(account?.id)
   const isNew = !account
+  // the dialog is always mounted: the list is asked for only while a new account's form is open
+  const { data: apps } = useAppList(Boolean(params) && isNew)
   const [name, setName] = useState('')
   const [balance, setBalance] = useState('')
   const balanceTouched = useRef(false)
@@ -277,9 +281,8 @@ export function AccountDialog() {
           currencyId,
           balance: balanceAmount,
           icon,
-          // the server only invents a folder for a user who has none, so a caller with no
-          // folder in mind (the budget page) lands the account in the first one
-          folderId: params.folderId ?? folders?.[0]?.id ?? null,
+          // for a caller with no folder in mind (the budget page)
+          folderId: params.folderId ?? folderForNewAccount(folders, accounts, apps),
           ...kindFields,
         })
         params.onCreated?.(created.item)

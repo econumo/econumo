@@ -5,6 +5,10 @@ import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
 import { coreHandlers, fixtureOwner, fixtureUsd } from '@/test/fixtures'
 import { queryKeys } from '@/app/queryKeys'
+import { useUiStore } from '@/app/uiStore'
+import { setToken } from '@/lib/storage'
+import { appRow } from '@/test/sidebarRows'
+import userEvent from '@testing-library/user-event'
 import { SidebarAccountTree } from './SidebarAccountTree'
 
 function mockViewport(compact: boolean) {
@@ -256,4 +260,18 @@ describe('pending bank mark', () => {
     await waitFor(() => expect(queryClient.getQueryState(queryKeys.importPending)?.status).toBe('success'))
     expect(screen.queryByRole('img', { name: mark })).toBeNull()
   })
+})
+
+it('the prompt for a first account names no apps-only folder and leaves the choice to the dialog', async () => {
+  window.econumoConfig = { APPS: true, MCP_URL: `${window.location.origin}/mcp` }
+  setToken('tok', 'u1')
+  server.use(
+    ...coreHandlers({ accounts: [], folders: [{ id: 'f-apps', name: 'Tools', position: 0, isVisible: 1 }, { id: 'f1', name: 'Everyday', position: 1, isVisible: 1 }] }),
+    http.get('*/api/v1/apps/get-app-list', () => HttpResponse.json({ success: true, message: '', data: [appRow({ folderId: 'f-apps' })] })),
+  )
+  renderTree()
+  expect(await screen.findByText('Everyday')).toBeInTheDocument()
+  await userEvent.setup().click(screen.getByRole('button', { name: /^Add account/ }))
+  expect(useUiStore.getState().accountModal).toEqual({})
+  useUiStore.setState({ accountModal: null })
 })

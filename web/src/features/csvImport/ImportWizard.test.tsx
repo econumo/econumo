@@ -10,6 +10,7 @@ import { beginAccountsWrite } from '@/features/transactions/revisionTracking'
 import { finalizeImport, resetImportFinalizeMemory } from '@/features/onboarding/importFinalize'
 import { ImportWizard } from './ImportWizard'
 import { setToken } from '@/lib/storage'
+import { appRow } from '@/test/sidebarRows'
 import { xlsxFile } from '@/test/xlsx'
 import { STATEMENT_ACCEPT, TABLE_ACCEPT } from './statement'
 import type { ClassifyRowResultDto, ClassifyRowsRequestDto, ClassifyRowsResultDto } from '@/api/dto/imports'
@@ -725,6 +726,40 @@ it('a new account never goes into a hidden folder', async () => {
   await toCheckWithNewAccount(user)
   await clickImport(user, 'Import 2 transactions')
   await waitFor(() => expect(created).toMatchObject({ folderId: 'f2' }))
+})
+
+describe('beside a folder that holds only apps', () => {
+  const appsFolder = { id: 'f-apps', name: 'Apps', position: 0, isVisible: 1 }
+  const serve = (folders: unknown[], accounts?: unknown[]) => {
+    window.econumoConfig = { ...window.econumoConfig, APPS: true, MCP_URL: `${window.location.origin}/mcp` }
+    setToken('tok', 'u1')
+    const ok = (data: unknown) => HttpResponse.json({ success: true, message: '', data })
+    server.use(
+      http.get('*/api/v1/account/get-folder-list', () => ok({ items: folders })),
+      http.get('*/api/v1/apps/get-app-list', () => ok([appRow({ folderId: 'f-apps' })])),
+      ...(accounts ? [http.get('*/api/v1/account/get-account-list', () => ok({ items: accounts }))] : []),
+    )
+  }
+  const importTravel = async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    renderWizard({ client, initialFile: PER_ROW('a1,Travel,USD,Food,,,,,-4.5,2026-11-08 14:05:09\n') })
+    await waitFor(() => expect(client.getQueryData(['apps'])).toBeDefined())
+    await clickImport(userEvent.setup(), 'Import 1 transaction')
+  }
+
+  it('a new account goes into the next folder', async () => {
+    const made = recordCreates()
+    serve([appsFolder, { id: 'f2', name: 'Savings', position: 1, isVisible: 1 }])
+    await importTravel()
+    await waitFor(() => expect(made[0]).toMatchObject({ name: 'Travel', folderId: 'f2' }))
+  })
+
+  it('the first account of all leaves the folder to the server', async () => {
+    const made = recordCreates()
+    serve([appsFolder], [])
+    await importTravel()
+    await waitFor(() => expect(made[0]).toMatchObject({ name: 'Travel', folderId: null }))
+  })
 })
 
 it('Import waits until the user’s folders are known', async () => {

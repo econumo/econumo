@@ -303,6 +303,14 @@ describe('ensureAccounts', () => {
     expect(vi.mocked(createAccount).mock.calls.map((call) => call[0].folderId)).toEqual([null, 'general', 'made-by-server'])
   })
 
+  it('reads back a folder by the rule it is given', async () => {
+    vi.mocked(createAccount).mockRejectedValueOnce(replay('first-id'))
+    vi.mocked(getFolderList).mockResolvedValueOnce([{ id: 'apps', name: 'Apps', position: 0, isVisible: 1 }, { id: 'general', name: 'General', position: 1, isVisible: 1 }])
+    const a = answers({ kind: 'column', column: 0, currencyColumn: null, currencyId: '', overrides: {}, currencies: { a: 'c1', b: 'c1' } })
+    await ensureAccounts(a, new Map(), new Set(), undefined, null, undefined, undefined, (folders) => folders.find((f) => f.id !== 'apps')?.id ?? null)
+    expect(vi.mocked(createAccount).mock.calls.map((call) => call[0].folderId)).toEqual([null, 'general'])
+  })
+
   it('makes no account for a name that only left-out rows carry', async () => {
     const a = answers({ kind: 'column', column: 0, currencyColumn: null, currencyId: '', overrides: {}, currencies: { kept: 'c1', 'left out': 'c1' } })
     await ensureAccounts(a, new Map(), new Set(), new Map([['kept', 'Kept']]))

@@ -24,6 +24,7 @@ import {
   useAppList,
   useAppNotificationList,
   useAppOrder,
+  useMoveApp,
   useAppUninstall,
   useAppUpdate,
   useDismissAppNotification,
@@ -282,6 +283,41 @@ test('update fires appAppUpdate; reorder fires appAppReorder with no properties'
   await waitFor(() => expect(order.current.isSuccess).toBe(true))
   expect(trackEvent).toHaveBeenLastCalledWith(METRICS.APP_REORDER, {})
   expect(invalidate).toHaveBeenCalledWith({ queryKey: ['apps'] })
+})
+
+test('a move puts the answered app into the list, fires appAppReorder and refetches apps and accounts', async () => {
+  let body: unknown
+  server.use(http.post('*/api/v1/apps/move-app', async ({ request }) => {
+    body = await request.json()
+    return ok({ ...app, folderId: 'f2', sortKey: 'a1V' })
+  }))
+  const { queryClient, wrapper } = makeWrapper()
+  queryClient.setQueryData(['apps'], [{ ...app, folderId: 'f1', sortKey: 'a0' }])
+  queryClient.setQueryData(['accounts'], [])
+  const { result } = renderHook(() => useMoveApp(), { wrapper })
+  result.current.mutate({ id: app.id, afterId: null, folderId: 'f2' })
+  await waitFor(() => expect(result.current.isSuccess).toBe(true))
+  expect(body).toEqual({ id: app.id, afterId: null, folderId: 'f2' })
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_REORDER, {})
+  expect(queryClient.getQueryData(['apps'])).toMatchObject([{ id: app.id, folderId: 'f2', sortKey: 'a1V' }])
+  expect(queryClient.getQueryState(['apps'])!.isInvalidated).toBe(true)
+  expect(queryClient.getQueryState(['accounts'])!.isInvalidated).toBe(true)
+})
+
+test('installing or approving an app refetches the folders: one may have been made for it', async () => {
+  server.use(
+    http.post('*/api/v1/apps/install-app', () => ok(app)),
+    http.post('*/api/v1/apps/approve-app', () => ok(app)),
+  )
+  const { queryClient, wrapper } = makeWrapper()
+  const { result } = renderHook(() => ({ install: useAppInstall(), approve: useAppApprove() }), { wrapper })
+  queryClient.setQueryData(['folders'], [])
+  await act(async () => void (await result.current.install.mutateAsync({ id: app.id })))
+  expect(queryClient.getQueryState(['folders'])!.isInvalidated).toBe(true)
+  queryClient.setQueryData(['folders'], [])
+  expect(queryClient.getQueryState(['folders'])!.isInvalidated).toBe(false)
+  await act(async () => void (await result.current.approve.mutateAsync({ id: app.id, origin: app.origin, permissions: app.permissions, grant: [] })))
+  expect(queryClient.getQueryState(['folders'])!.isInvalidated).toBe(true)
 })
 
 test('endAppsSession cancels and removes the apps queries and clears launcher overrides', async () => {

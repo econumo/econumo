@@ -9,7 +9,8 @@ import { defaultAccountIcon } from '@/lib/icons'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import type { AccountIconFor } from '@/features/iconSuggestion/newAccount'
 import type { PreparedRow, WizardAnswers, buildUpload } from './prepare'
-import { newAccountFolderId } from './wizard'
+import type { FolderDto } from '@/api/dto/folder'
+import { defaultAccountFolderId } from '@/features/sidebar/sidebarTree'
 
 export const CHUNK_SIZE = 500
 
@@ -180,10 +181,11 @@ function attemptsOf(created: Map<string, string>) {
 // edited name or currency is a different account and gets a request of its own.
 // `names` gives a per-row account its name as the file writes it (the answers key it lowercased)
 // and holds only names on rows that will be imported: a name on left-out rows only gets no account.
-// `folderId` is the user's first folder: the server invents one only for a user who has none
-// and refuses a blank folder otherwise, so later accounts follow the first into its folder. With
-// no folder known once an account exists (its create was replayed, or a stale folder list from
-// an earlier attempt), the folder the server made is read back before the next create.
+// `folderId` is the user's default folder: the server picks one only for a user who has none or
+// whose folders hold only apps, and refuses a blank one otherwise, so later accounts follow the
+// first into its folder. With no folder known once an account exists (its create was replayed, or
+// a stale folder list from an earlier attempt), the folders are read back before the next create
+// and `folderOf` picks the one the server made.
 // `iconFor` suggests each new account's icon, asked before the first create, a few at a time; the account is
 // created on the placeholder when there is none.
 export async function ensureAccounts(
@@ -195,6 +197,7 @@ export async function ensureAccounts(
   iconFor?: AccountIconFor,
   // checked right before each write: true, or the message to fail with
   mayWrite: () => true | string = () => true,
+  folderOf: (folders: FolderDto[]) => string | null = (folders) => defaultAccountFolderId(folders, undefined, undefined),
 ): Promise<{ accountId?: string; createdAccountIds: string[] }> {
   let folder = folderId
   const attempts = attemptsOf(created)
@@ -229,7 +232,7 @@ export async function ensureAccounts(
     }
     const idempotencyKey = attempts.get(key) ?? uuidv7()
     attempts.set(key, idempotencyKey)
-    if (folder === null && created.size > 0) folder = newAccountFolderId(await getFolderList())
+    if (folder === null && created.size > 0) folder = folderOf(await getFolderList())
     const allowed = mayWrite()
     if (allowed !== true) throw new Error(allowed)
     let id: string

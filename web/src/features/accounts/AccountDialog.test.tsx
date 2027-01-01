@@ -4,6 +4,8 @@ import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
 import { clipboardData, coreHandlers, fixtureAccounts, fixtureConnections, fixtureDeRecipe, fixtureOwner, userWithRecipe } from '@/test/fixtures'
+import { appRow } from '@/test/sidebarRows'
+import { setToken } from '@/lib/storage'
 import { AMOUNT_MIME } from '@/lib/numberFormat/parseAmountInput'
 import { queryKeys } from '@/app/queryKeys'
 import { useUiStore } from '@/app/uiStore'
@@ -127,6 +129,47 @@ it('a caller with no folder in mind (the budget page) puts the account in the fi
 
   await waitFor(() => expect(body).toBeDefined())
   expect(body!.folderId).toBe('f1')
+})
+
+describe('the folder of an account whose caller has none in mind', () => {
+  const appsFolder = { id: 'f-apps', name: 'Apps', position: 0, isVisible: 1 }
+  const app = appRow({ folderId: 'f-apps' })
+
+  async function createdIn(folders: unknown[], accounts: unknown[], apps: unknown[]) {
+    let body: Record<string, unknown> | undefined
+    window.econumoConfig = { APPS: true, MCP_URL: `${window.location.origin}/mcp` }
+    setToken('tok', 'u1')
+    server.use(
+      ...coreHandlers({ accounts: accounts as never, folders: folders as never }),
+      http.get('*/api/v1/apps/get-app-list', () => HttpResponse.json({ success: true, message: '', data: apps })),
+      http.post('*/api/v1/account/create-account', async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ success: true, message: '', data: { item: { ...fixtureAccounts[0], id: 'a-created' }, transaction: null } })
+      }),
+    )
+    const user = userEvent.setup()
+    const queryClient = renderDialog(accounts)
+    queryClient.setQueryData(queryKeys.folders, folders)
+    expect(queryClient.getQueryState(queryKeys.apps)?.data).toBeUndefined()
+    act(() => useUiStore.getState().openAccountModal({}))
+    await waitFor(() => expect(queryClient.getQueryData(queryKeys.apps)).toBeDefined())
+    await user.type(await screen.findByLabelText('Name'), 'New Wallet')
+    await user.click(screen.getByRole('button', { name: 'Add' }))
+    await waitFor(() => expect(body).toBeDefined())
+    return body!.folderId
+  }
+
+  it('is not the one that holds only apps', async () => {
+    expect(await createdIn([appsFolder, { id: 'f1', name: 'General', position: 1, isVisible: 1 }], [{ ...fixtureAccounts[0], folderId: 'f1' }], [app])).toBe('f1')
+  })
+
+  it('is left to the server for the first account beside an apps folder', async () => {
+    expect(await createdIn([appsFolder], [], [app])).toBeNull()
+  })
+
+  it('is the first folder where the server would refuse a blank one', async () => {
+    expect(await createdIn([{ id: 'f-hidden', name: 'Hidden', position: 0, isVisible: 0 }], [{ ...fixtureAccounts[0], folderId: 'f-hidden' }], [])).toBe('f-hidden')
+  })
 })
 
 it('a caller that asked to hear about the new account gets it once it is created', async () => {

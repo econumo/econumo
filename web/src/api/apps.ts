@@ -58,6 +58,11 @@ export async function setAppPermissions(body: SetAppPermissionsDto): Promise<App
   return response.data.data
 }
 
+export async function moveApp(id: Id, afterId: Id | null, folderId: Id): Promise<AppDto> {
+  const response = await api.post<Envelope<AppDto>>(apiUrl('/api/v1/apps/move-app'), { id, afterId, folderId })
+  return response.data.data
+}
+
 export async function setAppOrder(ids: Id[]): Promise<void> {
   await api.post(apiUrl('/api/v1/apps/set-app-order'), { ids })
 }

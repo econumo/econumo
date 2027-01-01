@@ -50,9 +50,10 @@ async function fetchForSession<T>(fetch: () => Promise<T>): Promise<T> {
   }
 }
 
-export function useAppList(): AnsweredQueryResult<AppDto[]> {
+export function useAppList(enabled = true): AnsweredQueryResult<AppDto[]> {
   const client = useQueryClient()
-  return useAnsweredQuery(useQuery(appListOptions(client)), queryKeys.apps)
+  const options = appListOptions(client)
+  return useAnsweredQuery(useQuery({ ...options, enabled: options.enabled && enabled }), queryKeys.apps)
 }
 
 // The server translates app names by the request's Accept-Language, which follows the device's
@@ -414,6 +415,14 @@ function invalidateAppsAndNotices(queryClient: QueryClient): Promise<unknown> {
   ])
 }
 
+// A newly installed app may have got a folder made for it.
+function invalidateAfterInstall(queryClient: QueryClient): Promise<unknown> {
+  return Promise.all([
+    invalidateAppsAndNotices(queryClient),
+    boundedInvalidate(queryClient, { queryKey: queryKeys.folders }),
+  ])
+}
+
 // The app a notice belongs to, for its events: a notice carries only the app's id, so an app
 // missing from the cached list is left out rather than guessed.
 export function noticeAppProps(queryClient: QueryClient, appId: Id): { app?: string } {
@@ -444,7 +453,7 @@ export function useAppInstall(): AppMutationResult<AppDto, InstallAppDto> {
       trackEvent(METRICS.APP_INSTALL, appProps(app))
       trackAiAllowed(app, 'grant' in req && req.grant.includes('ai'))
       updateCachedApps(queryClient, (apps) => withApp(apps, app))
-      return invalidateAppsAndNotices(queryClient)
+      return invalidateAfterInstall(queryClient)
     },
   })
 }
@@ -459,7 +468,7 @@ export function useAppApprove(): AppMutationResult<AppDto, ApproveAppDto> {
       trackEvent(METRICS.APP_APPROVE, appProps(app))
       trackAiAllowed(app, req.grant.includes('ai'))
       updateCachedApps(queryClient, (apps) => withApp(apps, app))
-      return invalidateAppsAndNotices(queryClient)
+      return invalidateAfterInstall(queryClient)
     },
   })
 }
@@ -525,6 +534,26 @@ export function useAppUpdate(): AppMutationResult<AppDto, Id> {
       trackEvent(METRICS.APP_UPDATE, appProps(app))
       updateCachedApps(queryClient, (apps) => withApp(apps, app))
       return invalidateAppsAndNotices(queryClient)
+    },
+    onError: toastWriteError,
+  })
+}
+
+// A move may rewrite the keys of other rows of either kind.
+export function useMoveApp(): AppMutationResult<AppDto, { id: Id; afterId: Id | null; folderId: Id }> {
+  const queryClient = useQueryClient()
+  return useAppMutation({
+    meta: { skipInvalidate: true },
+    authority: 'entry',
+    mutationFn: ({ id, afterId, folderId }: { id: Id; afterId: Id | null; folderId: Id }) =>
+      withEntryContext([id], () => appsApi.moveApp(id, afterId, folderId)),
+    onSuccess: (app) => {
+      trackEvent(METRICS.APP_REORDER, {})
+      updateCachedApps(queryClient, (apps) => withApp(apps, app))
+      return Promise.all([
+        bounded(requestAppsRefetch(queryClient)),
+        boundedInvalidate(queryClient, { queryKey: queryKeys.accounts }),
+      ])
     },
     onError: toastWriteError,
   })

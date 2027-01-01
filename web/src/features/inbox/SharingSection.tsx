@@ -10,8 +10,10 @@ import { dialogActionsClass } from '@/components/ResponsiveDialog'
 import { UserAvatar } from '@/components/UserAvatar'
 import type { Id } from '@/api/types'
 import { RouterPage } from '@/app/router-pages'
-import { useAcceptAccountAccess, useDeclineAccountAccess, useFolders } from '@/features/accounts/queries'
+import { useAcceptAccountAccess, useAccounts, useDeclineAccountAccess, useFolders } from '@/features/accounts/queries'
+import { useAppList } from '@/features/apps/queries'
 import { useAcceptBudgetAccess, useDeclineBudgetAccess } from '@/features/budgets/queries'
+import { folderForNewAccount } from '@/features/sidebar/sidebarTree'
 import { useUpdateDefaultBudget } from '@/features/user/queries'
 import type { PendingInvite } from '@/features/connections/pendingInvites'
 
@@ -22,6 +24,8 @@ export function SharingSection({ invites }: { invites: PendingInvite[] }) {
   const online = useOnline()
   const navigate = useNavigate()
   const { data: folders } = useFolders()
+  const { data: accounts } = useAccounts()
+  const { data: apps } = useAppList()
   const acceptAccount = useAcceptAccountAccess()
   const declineAccount = useDeclineAccountAccess()
   const acceptBudget = useAcceptBudgetAccess()
@@ -31,7 +35,7 @@ export function SharingSection({ invites }: { invites: PendingInvite[] }) {
   const [folderChoices, setFolderChoices] = useState<Record<Id, string>>({})
   const [declineTarget, setDeclineTarget] = useState<PendingInvite | null>(null)
 
-  const defaultFolderId = folders && folders.length > 0 ? folders[0].id : ''
+  const defaultFolderId = folderForNewAccount(folders, accounts, apps) ?? ''
   const chosenFolder = (invite: PendingInvite) => folderChoices[invite.id] ?? defaultFolderId
 
   const accept = (invite: PendingInvite) => {
