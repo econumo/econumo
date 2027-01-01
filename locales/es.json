@@ -339,6 +339,13 @@
       "header": "Cuentas",
       "info": "Las cuentas se organizan en carpetas. Oculta una carpeta para quitar de en medio las cuentas que usas poco. Mantén pulsada una fila del menú para moverla.",
       "folder_toggle": "Contraer la carpeta",
+      "row_drag": {
+        "folder": "carpeta {folder}",
+        "lifted": "Elemento levantado: {name}, {place}, posición {position} de {total}",
+        "moved": "{name}, {place}, posición {position} de {total}",
+        "dropped": "Elemento soltado: {name}, {place}, posición {position} de {total}",
+        "cancelled": "Movimiento cancelado: {name}, {place}, posición {position} de {total}"
+      },
       "list_empty_create": "Añadir",
       "list_empty_new_account": "una cuenta nueva",
       "list_actions": {

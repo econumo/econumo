@@ -339,6 +339,13 @@
       "header": "账户",
       "info": "账户按文件夹分组。隐藏文件夹可以让不常用的账户不再显示。长按菜单中的某一行即可移动它。",
       "folder_toggle": "收起文件夹",
+      "row_drag": {
+        "folder": "文件夹“{folder}”",
+        "lifted": "已拿起：{name}，{place}，第 {position} 位，共 {total} 位",
+        "moved": "{name}，{place}，第 {position} 位，共 {total} 位",
+        "dropped": "已放下：{name}，{place}，第 {position} 位，共 {total} 位",
+        "cancelled": "已取消移动：{name}，{place}，第 {position} 位，共 {total} 位"
+      },
       "list_empty_create": "添加",
       "list_empty_new_account": "新账户",
       "list_actions": {

@@ -339,6 +339,13 @@
       "header": "Conti",
       "info": "I conti sono organizzati in cartelle. Nascondi una cartella per tenere da parte i conti che usi raramente. Tieni premuta una riga del menu per spostarla.",
       "folder_toggle": "Comprimi la cartella",
+      "row_drag": {
+        "folder": "cartella {folder}",
+        "lifted": "Elemento sollevato: {name}, {place}, posizione {position} di {total}",
+        "moved": "{name}, {place}, posizione {position} di {total}",
+        "dropped": "Elemento rilasciato: {name}, {place}, posizione {position} di {total}",
+        "cancelled": "Spostamento annullato: {name}, {place}, posizione {position} di {total}"
+      },
       "list_empty_create": "Aggiungi",
       "list_empty_new_account": "un nuovo conto",
       "list_actions": {

@@ -339,6 +339,13 @@
       "header": "Accounts",
       "info": "Accounts are organized into folders. Hide a folder to keep accounts you rarely use out of the way. Press and hold a row in the menu to move it.",
       "folder_toggle": "Collapse folder",
+      "row_drag": {
+        "folder": "folder {folder}",
+        "lifted": "Lifted: {name}, {place}, position {position} of {total}",
+        "moved": "{name}, {place}, position {position} of {total}",
+        "dropped": "Dropped: {name}, {place}, position {position} of {total}",
+        "cancelled": "Move cancelled: {name}, {place}, position {position} of {total}"
+      },
       "list_empty_create": "Add",
       "list_empty_new_account": "new account",
       "list_actions": {

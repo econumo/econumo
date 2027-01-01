@@ -339,6 +339,13 @@
       "header": "Comptes",
       "info": "Les comptes sont organisés en dossiers. Masquez un dossier pour écarter les comptes que vous utilisez rarement. Appuyez de manière prolongée sur une ligne du menu pour la déplacer.",
       "folder_toggle": "Réduire le dossier",
+      "row_drag": {
+        "folder": "dossier {folder}",
+        "lifted": "Élément saisi : {name}, {place}, position {position} sur {total}",
+        "moved": "{name}, {place}, position {position} sur {total}",
+        "dropped": "Élément déposé : {name}, {place}, position {position} sur {total}",
+        "cancelled": "Déplacement annulé : {name}, {place}, position {position} sur {total}"
+      },
       "list_empty_create": "Ajouter",
       "list_empty_new_account": "un nouveau compte",
       "list_actions": {

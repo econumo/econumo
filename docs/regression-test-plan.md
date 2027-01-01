@@ -957,6 +957,11 @@ navigation (single-pane vs sidebar).
 - [ ] Settings → Accounts by keyboard: Tab to a grip, Space lifts the row without moving it, each
       Up/Down moves it one place, across folder borders and past a folded folder, Space drops
       it there and the grip keeps the focus, Escape puts it back. The order persists after a reload.
+- [ ] Settings → Accounts by keyboard with a screen reader: Space says "Lifted: Checklists, folder
+      Everyday, position 2 of 5", each Up/Down the same without "Lifted:" and with the new folder and
+      position, Space "Dropped: …" with the place the row landed at, Escape "Move cancelled: …" with
+      the place it is back at. A row in the "Apps" group says "Apps" without the word "folder". No
+      raw id is read out for an account or an app, and the texts are in the app's language.
 - [ ] 📱 Offline, the row grips in Settings → Accounts are greyed out and a press and hold in the
       sidebar lifts nothing (a tap still opens the row). While the previous move is being saved
       nothing lifts either, but the grips are not greyed out. A read-only account can move apps
