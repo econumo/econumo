@@ -50,6 +50,10 @@ export interface AppDto {
   // The address of the app's own MCP server, "" when it has none; absent in a list saved
   // by an earlier build.
   mcpUrl?: string
+  // Where the app stands among the user's accounts: null and "" while it has no place; absent
+  // in a list saved by an earlier build. An app not installed may keep the folder it had.
+  folderId?: Id | null
+  sortKey?: string
   // The id of the stored approval this access was issued under; "" while there is none
   // (an operator's approval before its first code).
   approval: string

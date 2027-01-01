@@ -38,6 +38,7 @@ type Service struct {
 	balances    BalanceReader
 	folders     FolderStore
 	memberships FolderMembership
+	placements  PlacementStore
 	currency    CurrencyLookup
 	users       UserLookup
 	access      AccessStore
@@ -64,7 +65,7 @@ func NewService(
 ) *Service {
 	return &Service{
 		accounts: repo, positions: repo, balances: repo,
-		folders: folders, memberships: folders,
+		folders: folders, memberships: folders, placements: folders,
 		currency: currency, users: users, access: access, connections: connections, tx: tx, clock: clock,
 	}
 }
@@ -124,8 +125,8 @@ func wallClockIn(now time.Time, loc *time.Location) time.Time {
 // userID: owner, currency (with Intl-resolved name), folderId (the first folder
 // containing the account among the user's folders), the supplied balance, and an
 // empty sharedAccess (until the connection module lands). memberships maps
-// folderID -> account ids (pass nil to load lazily). Position is left zero and
-// stamped by buildAccountList, which is where the ordering is known.
+// folderID -> account ids (pass nil to load lazily). Position and SortKey are left empty
+// for the caller, which knows the ordering.
 func (s *Service) buildAccountResult(ctx context.Context, userID vo.Id, acct *model.Account, balance string, foldersSorted []*model.Folder, memberships map[string][]string, cache *accountEmbedCache) (model.AccountResult, error) {
 	ownerRes, err := s.resolveOwner(ctx, cache, acct.UserID.String())
 	if err != nil {
@@ -319,9 +320,10 @@ func (s *Service) readAccountList(ctx context.Context, userID vo.Id, reversed bo
 			return nil, berr
 		}
 		item.TransactionsCount = counts[a.ID.String()]
-		// "position" on the wire is the dense 0-based index; the sort key that
-		// produced this order never leaves the server.
+		// "position" is the dense index among accounts only; the key also orders
+		// them against the apps, which clients fetch apart.
 		item.Position = len(items)
+		item.SortKey = string(keys[a.ID.String()])
 		items = append(items, item)
 	}
 	if reversed {
@@ -331,9 +333,10 @@ func (s *Service) readAccountList(ctx context.Context, userID vo.Id, reversed bo
 	}
 
 	// Pending (not yet accepted) grants received by the user ride the list as
-	// inert placeholder entries — folderId null, position 0, balance "0", no
-	// limit — so the recipient can see and act on the invite. ListAvailable
-	// (above) already excludes pending grants, so this cannot duplicate an entry.
+	// inert placeholder entries — folderId null, position 0, no sort key,
+	// balance "0", no limit — so the recipient can see and act on the invite.
+	// ListAvailable (above) already excludes pending grants, so this cannot
+	// duplicate an entry.
 	pending, err := s.access.ListPendingReceived(ctx, userID)
 	if err != nil {
 		return nil, err
@@ -420,18 +423,19 @@ func toFolderResult(f *model.Folder) model.AccountFolderResult {
 	}
 }
 
-// accountIndex returns the dense 0-based index the account occupies in the
-// user's ordered list, which is what the wire contract calls "position".
-// Single-item write responses must derive it the same way buildAccountList does,
-// because the ordering lives in accounts_options rather than on the account.
-func (s *Service) accountIndex(ctx context.Context, userID, accountID vo.Id) (int, error) {
+// accountSlot returns the dense 0-based index the account occupies in the
+// user's ordered list, which is what the wire contract calls "position", and its
+// sort key. Single-item write responses must derive them the same way
+// buildAccountList does, because the ordering lives in accounts_options rather
+// than on the account.
+func (s *Service) accountSlot(ctx context.Context, userID, accountID vo.Id) (int, string, error) {
 	accts, err := s.accounts.ListAvailable(ctx, userID)
 	if err != nil {
-		return 0, err
+		return 0, "", err
 	}
 	keys, err := s.positions.SortKeysByUser(ctx, userID)
 	if err != nil {
-		return 0, err
+		return 0, "", err
 	}
 	sort.SliceStable(accts, func(i, j int) bool {
 		ki, kj := keys[accts[i].ID.String()], keys[accts[j].ID.String()]
@@ -442,13 +446,13 @@ func (s *Service) accountIndex(ctx context.Context, userID, accountID vo.Id) (in
 	})
 	for i, a := range accts {
 		if a.ID.Equal(accountID) {
-			return i, nil
+			return i, string(keys[accountID.String()]), nil
 		}
 	}
-	return 0, nil
+	return 0, "", nil
 }
 
-// folderIndex is accountIndex's counterpart for folders.
+// folderIndex is accountSlot's counterpart for folders.
 func (s *Service) folderIndex(ctx context.Context, userID, folderID vo.Id) (int, error) {
 	folders, err := s.sortedFolders(ctx, userID)
 	if err != nil {

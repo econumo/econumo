@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
+import { useNavigate, useSearchParams } from 'react-router'
 import { DndContext, DragOverlay, KeyboardSensor, MeasuringStrategy, PointerSensor, closestCenter, useSensor, useSensors, useDroppable } from '@dnd-kit/core'
-import type { DragEndEvent, DragOverEvent, DragStartEvent } from '@dnd-kit/core'
+import type { DragEndEvent, DragOverEvent, DragStartEvent, KeyboardCoordinateGetter } from '@dnd-kit/core'
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { ChevronDown, EyeOff, FolderPlus, GripVertical, MoreVertical, PlusCircle } from 'lucide-react'
@@ -22,11 +23,20 @@ import { useOnline } from '@/hooks/useOnline'
 import { useUiStore } from '@/app/uiStore'
 import { RouterPage } from '@/app/router-pages'
 import type { AccountDto } from '@/api/dto/account'
+import type { AppDto } from '@/api/dto/apps'
 import type { FolderDto } from '@/api/dto/folder'
+import { AppLogo } from '@/features/apps/AppLogo'
+import { AppSettingsDialog } from '@/features/apps/AppSettingsDialog'
+import { useAppList } from '@/features/apps/queries'
+import { APP_SETTINGS_PUSHED, useCloseAppSettings } from '@/features/apps/settingsHistory'
 import { SettingsShell } from '@/features/settings/SettingsShell'
 import { ShareEntryList } from '@/features/connections/ShareEntryList'
 import { buildShareEntries, hasAccountAdminAccess } from '@/features/connections/shared'
 import { useConnections } from '@/features/connections/queries'
+import { buildSidebarTree, LOOSE_APPS_ID, type SidebarGroup, type SidebarRow, takesRow } from '@/features/sidebar/sidebarTree'
+import { useCanLift } from '@/features/sidebar/useCanLift'
+import { useMoveRow } from '@/features/sidebar/useMoveRow'
+import { useShownTree } from '@/features/sidebar/useShownTree'
 import { useUserData } from '@/features/user/queries'
 import {
   useAccounts,
@@ -37,37 +47,48 @@ import {
   useHideFolder,
   useShowFolder,
   useMoveFolder,
-  useMoveAccount,
 } from './queries'
 import { accountSummary } from './accountCredit'
 import { AccountActionsMenu } from './AccountActions'
 import { useAccountActions } from './useAccountActions'
 import type { FolderBucket } from './accountOrdering'
-import { accountCollisions, bucketsFromAccounts, moveAccount, accountMoveFrom } from './accountOrdering'
+import { bucketsFromTree, moveRowInBuckets, rowCollisions, rowMoveFrom, stepRowInBuckets } from './accountOrdering'
 import { snapRowToPointer } from '@/lib/dnd'
+import { appsAvailable } from '@/lib/config'
 
 const COLLAPSED_FOLDERS_KEY = 'settings.accounts.collapsedFolders'
 
+interface Grip {
+  /** the row may be moved at all */
+  enabled: boolean
+  /** not now, another move is under way: its grip stays enabled, or a key's drop would lose the focus */
+  paused: boolean
+}
 
-function AccountRow({ account, onPreview }: { account: AccountDto; onPreview: () => void }) {
-  const { t } = useTranslation()
-  const money = useMoneyFormat()
+// One place in a folder. A row that cannot be lifted still takes another one beside it.
+function SortableRow({ id, name, grip, onClick, children }: {
+  id: string
+  name: string
+  grip: Grip
+  onClick: () => void
+  children: ReactNode
+}) {
   const isCompact = useIsCompact()
-  const online = useOnline()
-  const [menuOpen, setMenuOpen] = useState(false)
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: account.id, disabled: !online })
-  const summary = accountSummary(money, account, t)
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id,
+    disabled: { draggable: !grip.enabled || grip.paused },
+  })
   return (
     <li ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition }} className={isDragging ? 'opacity-60' : undefined}>
-      {/* the whole row is the click target: compact opens the preview sheet, desktop the context menu */}
+      {/* the whole row is the click target */}
       <div
         className={`flex items-center gap-2 rounded-md px-1 py-1.5 ${isCompact ? 'active:bg-econumo-hover' : 'cursor-pointer hover:bg-econumo-hover'}`}
-        onClick={() => (isCompact ? onPreview() : setMenuOpen(true))}
+        onClick={onClick}
       >
         <button
           type="button"
-          aria-label={`drag ${account.name}`}
-          disabled={!online}
+          aria-label={`drag ${name}`}
+          disabled={!grip.enabled}
           className="cursor-grab touch-none text-muted-foreground disabled:cursor-not-allowed disabled:opacity-40"
           onClick={(e) => e.stopPropagation()}
           {...attributes}
@@ -75,48 +96,98 @@ function AccountRow({ account, onPreview }: { account: AccountDto; onPreview: ()
         >
           <GripVertical className="size-4" />
         </button>
-        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-econumo-card">
-          <EntityIcon name={account.icon} className="text-lg text-entity-icon" />
-        </span>
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-sm leading-tight" title={account.name}>
-            {account.name}
-          </span>
-          <span className="flex min-w-0 items-baseline gap-x-1 text-[13px] leading-tight text-muted-foreground">
-            <span className="whitespace-nowrap">{money.exact(account.balance, account.currency)}</span>
-            {summary ? (
-              <>
-                <span aria-hidden="true">·</span>
-                <span className="min-w-0 truncate tabular-nums">{summary}</span>
-              </>
-            ) : null}
-          </span>
-        </span>
-        {account.sharedAccess.length > 0 ? (
-          <span className="flex items-center -space-x-2" data-testid={`shared-avatars-${account.name}`}>
-            <span title={account.owner.name}>
-              <UserAvatar avatar={account.owner.avatar} size="sm" className="size-7 ring-2 ring-background" />
-            </span>
-            {account.sharedAccess.map((entry) => (
-              <span key={entry.user.id} title={entry.user.name}>
-                <UserAvatar avatar={entry.user.avatar} size="sm" className="size-7 ring-2 ring-background" />
-              </span>
-            ))}
-          </span>
-        ) : null}
-        {!isCompact ? (
-          <AccountActionsMenu account={account} open={menuOpen} onOpenChange={setMenuOpen} />
-        ) : null}
+        {children}
       </div>
     </li>
   )
 }
 
+function AppRow({ app, grip }: { app: AppDto; grip: Grip }) {
+  const navigate = useNavigate()
+  return (
+    <SortableRow
+      id={app.id}
+      name={app.name}
+      grip={grip}
+      onClick={() => void navigate(RouterPage.SETTINGS_ACCOUNTS_APP(app.id), { state: APP_SETTINGS_PUSHED })}
+    >
+      {/* for the keyboard; its click is the row's */}
+      <button type="button" className="flex min-w-0 flex-1 cursor-[inherit] items-center gap-2 text-left">
+        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-econumo-card">
+          <AppLogo app={app} className="size-6 rounded" iconClassName="text-lg text-entity-icon" />
+        </span>
+        <span className="truncate text-sm leading-tight" title={app.name}>
+          {app.name}
+        </span>
+      </button>
+    </SortableRow>
+  )
+}
+
+/** The settings of the app the address names, over this page. */
+function OpenAppSettings() {
+  const navigate = useNavigate()
+  const appId = useSearchParams()[0].get('app')
+  const close = useCloseAppSettings(() => void navigate(RouterPage.SETTINGS_ACCOUNTS, { replace: true }))
+  return appId && appsAvailable() ? <AppSettingsDialog key={appId} appId={appId} onClose={close} /> : null
+}
+
+function AccountRow({ account, grip, onPreview }: { account: AccountDto; grip: Grip; onPreview: () => void }) {
+  const { t } = useTranslation()
+  const money = useMoneyFormat()
+  const isCompact = useIsCompact()
+  const [menuOpen, setMenuOpen] = useState(false)
+  const summary = accountSummary(money, account, t)
+  return (
+    // compact opens the preview sheet, desktop the context menu
+    <SortableRow
+      id={account.id}
+      name={account.name}
+      grip={grip}
+      onClick={() => (isCompact ? onPreview() : setMenuOpen(true))}
+    >
+      <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-econumo-card">
+        <EntityIcon name={account.icon} className="text-lg text-entity-icon" />
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-sm leading-tight" title={account.name}>
+          {account.name}
+        </span>
+        <span className="flex min-w-0 items-baseline gap-x-1 text-[13px] leading-tight text-muted-foreground">
+          <span className="whitespace-nowrap">{money.exact(account.balance, account.currency)}</span>
+          {summary ? (
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="min-w-0 truncate tabular-nums">{summary}</span>
+            </>
+          ) : null}
+        </span>
+      </span>
+      {account.sharedAccess.length > 0 ? (
+        <span className="flex items-center -space-x-2" data-testid={`shared-avatars-${account.name}`}>
+          <span title={account.owner.name}>
+            <UserAvatar avatar={account.owner.avatar} size="sm" className="size-7 ring-2 ring-background" />
+          </span>
+          {account.sharedAccess.map((entry) => (
+            <span key={entry.user.id} title={entry.user.name}>
+              <UserAvatar avatar={entry.user.avatar} size="sm" className="size-7 ring-2 ring-background" />
+            </span>
+          ))}
+        </span>
+      ) : null}
+      {!isCompact ? (
+        <AccountActionsMenu account={account} open={menuOpen} onOpenChange={setMenuOpen} />
+      ) : null}
+    </SortableRow>
+  )
+}
+
 function FolderSection({
   folder,
-  accounts,
+  rows,
   index,
   total,
+  canDelete,
   collapsed,
   folderDragging,
   onToggleCollapse,
@@ -124,30 +195,31 @@ function FolderSection({
   children,
 }: {
   folder: FolderDto
-  accounts: AccountDto[]
+  rows: SidebarRow[]
   index: number
   total: number
+  canDelete: boolean
   /** user-toggled collapse (persisted) */
   collapsed: boolean
   /** a folder drag is in progress: every folder renders collapsed */
   folderDragging: boolean
   onToggleCollapse: () => void
   onAction: (action: 'add' | 'up' | 'down' | 'rename' | 'hide' | 'show' | 'delete') => void
-  children: React.ReactNode
+  children: ReactNode
 }) {
   const { t } = useTranslation()
   const isCompact = useIsCompact()
   const online = useOnline()
   const [menuOpen, setMenuOpen] = useState(false)
   // the section is both a sortable item (folder reorder, desktop) and a drop
-  // container for accounts; the account droppable pauses during a folder drag
+  // container for rows; the droppable pauses during a folder drag
   const { attributes, listeners, setNodeRef: setSortableRef, transform, transition, isDragging } = useSortable({
     id: folder.id,
     disabled: isCompact || !online,
   })
   const { setNodeRef: setDroppableRef } = useDroppable({ id: `folder:${folder.id}`, disabled: folderDragging })
   const isHidden = folder.isVisible === 0
-  const showAccounts = !collapsed && !folderDragging
+  const showRows = !collapsed && !folderDragging
   return (
     <section
       ref={(el) => {
@@ -159,7 +231,7 @@ function FolderSection({
       data-testid={`folder-${folder.name}`}
     >
       <header
-        className={`flex items-center gap-2 rounded-md px-1 ${isCompact ? '' : 'cursor-pointer hover:bg-econumo-hover'} ${showAccounts ? 'mb-1' : ''}`}
+        className={`flex items-center gap-2 rounded-md px-1 ${isCompact ? '' : 'cursor-pointer hover:bg-econumo-hover'} ${showRows ? 'mb-1' : ''}`}
         onClick={() => (isCompact ? undefined : setMenuOpen(true))}
       >
         {!isCompact ? (
@@ -178,9 +250,9 @@ function FolderSection({
         <span className={`flex-1 truncate text-sm font-medium ${isHidden ? 'text-muted-foreground' : ''}`} title={folder.name}>
           {folder.name}
         </span>
-        {!showAccounts && accounts.length > 0 ? (
+        {!showRows && rows.length > 0 ? (
           <span className="text-xs text-muted-foreground" data-testid={`folder-count-${folder.name}`}>
-            {accounts.length}
+            {rows.length}
           </span>
         ) : null}
         {isHidden ? <EyeOff className="size-4 text-muted-foreground" aria-label="hidden" /> : null}
@@ -232,7 +304,7 @@ function FolderSection({
             <DropdownMenuItem disabled={!online} onSelect={() => onAction(folder.isVisible === 1 ? 'hide' : 'show')}>
               {folder.isVisible === 1 ? t('common.button.hide.label') : t('common.button.show.label')}
             </DropdownMenuItem>
-            {index > 0 ? (
+            {canDelete ? (
               <DropdownMenuItem variant="destructive" disabled={!online} onSelect={() => onAction('delete')}>
                 {t('common.button.delete.label')}
               </DropdownMenuItem>
@@ -240,8 +312,8 @@ function FolderSection({
           </DropdownMenuContent>
         </DropdownMenu>
       </header>
-      {showAccounts ? (
-        <SortableContext items={accounts.map((a) => a.id)} strategy={verticalListSortingStrategy}>
+      {showRows ? (
+        <SortableContext items={rows.map((r) => r.id)} strategy={verticalListSortingStrategy}>
           <ul>{children}</ul>
         </SortableContext>
       ) : null}
@@ -249,12 +321,33 @@ function FolderSection({
   )
 }
 
+/** Accounts or apps without a folder. An app may be dragged back here, an account may not. */
+function LooseSection({ group, rows, folderDragging, children }: { group: SidebarGroup; rows: SidebarRow[]; folderDragging: boolean; children: ReactNode }) {
+  const { id, name } = group.folder
+  const { setNodeRef } = useDroppable({ id: `folder:${id}`, disabled: folderDragging || id !== LOOSE_APPS_ID })
+  return (
+    <section ref={setNodeRef} className="rounded-md border border-dashed p-2" data-testid="loose-rows">
+      <header className="px-1 text-sm font-medium text-muted-foreground">{name}</header>
+      {folderDragging ? null : (
+        <SortableContext items={rows.map((r) => r.id)} strategy={verticalListSortingStrategy}>
+          <ul>{children}</ul>
+        </SortableContext>
+      )}
+    </section>
+  )
+}
+
+const NO_ACCOUNTS: AccountDto[] = []
+const NO_FOLDERS: FolderDto[] = []
+
 export function AccountsSettingsPage() {
   const { t } = useTranslation()
   const money = useMoneyFormat()
   const online = useOnline()
-  const { data: accounts = [] } = useAccounts()
-  const { data: folders = [] } = useFolders()
+  const { data: accounts = NO_ACCOUNTS, isSuccess: accountsLoaded } = useAccounts()
+  const { data: loadedFolders } = useFolders()
+  const folders = loadedFolders ?? NO_FOLDERS
+  const { data: apps } = useAppList()
   const { data: user } = useUserData()
   const { data: connections = [] } = useConnections()
   const openAccountModal = useUiStore((s) => s.openAccountModal)
@@ -266,7 +359,8 @@ export function AccountsSettingsPage() {
   const hideFolder = useHideFolder()
   const showFolder = useShowFolder()
   const moveFolder = useMoveFolder()
-  const moveAccountMutation = useMoveAccount()
+  const { move: moveRow, pending } = useMoveRow()
+  const { canLift, isMovable, appsLive } = useCanLift(pending)
 
   const [createOpen, setCreateOpen] = useState(false)
   const [renameTarget, setRenameTarget] = useState<FolderDto | null>(null)
@@ -278,16 +372,23 @@ export function AccountsSettingsPage() {
 
   const previewEntries = user && previewLive ? buildShareEntries(connections, previewLive.sharedAccess, user.id, previewLive.owner.id) : []
 
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
-  )
-
   const folderIds = useMemo(() => folders.map((f) => f.id), [folders])
-  const serverBuckets = useMemo(() => bucketsFromAccounts(accounts, folderIds), [accounts, folderIds])
+  const live = useMemo(
+    () =>
+      buildSidebarTree({
+        accounts, folders, apps: appsAvailable() ? (apps ?? []) : [],
+        // this page shows no totals
+        userCurrency: null, exchange: (_from, _to, amount) => amount,
+        names: { accounts: t('accounts.folders.default_folder'), apps: t('apps.sidebar.group') },
+        includeEmpty: true, includeHidden: true,
+      }),
+    [accounts, folders, apps, t],
+  )
+  const tree = useShownTree(live, pending)
+  const rowsById = new Map(tree.flatMap((g) => g.rows).map((r) => [r.id, r]))
+  const serverBuckets = useMemo(() => bucketsFromTree(tree), [tree])
 
-  // Live drag preview: while dragging (and until the reorder round-trip lands)
-  // the list renders from this local arrangement so the drop never snaps back.
+  // Live drag preview; from the drop until the move is done `tree` keeps the arrangement.
   const [dragBuckets, setDragBuckets] = useState<FolderBucket[] | null>(null)
   const buckets = dragBuckets ?? serverBuckets
 
@@ -299,6 +400,41 @@ export function AccountsSettingsPage() {
   const [collapsedIds, setCollapsedIds] = useState<Set<string>>(
     () => new Set((getItem(COLLAPSED_FOLDERS_KEY) as string[] | null) ?? []),
   )
+  const takes = (bucket: FolderBucket, id: string): boolean => {
+    const group = tree.find((g) => g.folder.id === bucket.folderId)
+    const row = rowsById.get(id)
+    return group !== undefined && row !== undefined && takesRow(group, row)
+  }
+  // An app of the apps group that comes back to it stands where it was: the group keeps its order.
+  const preview = (id: string, next: (prev: FolderBucket[]) => FolderBucket[]) => {
+    const inGroup = (all: FolderBucket[]) => all.some((b) => b.folderId === LOOSE_APPS_ID && b.rowIds.includes(id))
+    setDragBuckets((prev) => {
+      const moved = next(prev ?? serverBuckets)
+      return inGroup(moved) && inGroup(serverBuckets) ? serverBuckets : moved
+    })
+  }
+
+  // The arrows step a row through the preview itself. A folder is carried by its position on the
+  // screen: its preview is made of transforms. A folded folder is passed over: it would hide the row.
+  const keyboardCoordinates: KeyboardCoordinateGetter = (event, args) => {
+    if (folderIds.includes(String(args.active))) {
+      return sortableKeyboardCoordinates(event, args)
+    }
+    if (event.code === 'ArrowUp' || event.code === 'ArrowDown') {
+      event.preventDefault()
+      const id = String(args.active)
+      const open = (b: FolderBucket) => takes(b, id) && !collapsedIds.has(b.folderId)
+      preview(id, (prev) => stepRowInBuckets(prev, id, event.code === 'ArrowUp' ? -1 : 1, open))
+      const { draggableNodes } = args.context
+      requestAnimationFrame(() => draggableNodes.get(args.active)?.node.current?.scrollIntoView({ block: 'nearest' }))
+    }
+    return undefined
+  }
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: keyboardCoordinates }),
+  )
+
   const toggleCollapsed = (id: string) => {
     setCollapsedIds((prev) => {
       const next = new Set(prev)
@@ -312,11 +448,19 @@ export function AccountsSettingsPage() {
     })
   }
 
-  const accountsById = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts])
-  const bucketAccounts = (folderId: string): AccountDto[] =>
-    (buckets.find((b) => b.folderId === folderId)?.accountIds ?? [])
-      .map((id) => accountsById.get(id))
-      .filter((a): a is AccountDto => a !== undefined)
+  const bucketRows = (folderId: string): SidebarRow[] =>
+    (buckets.find((b) => b.folderId === folderId)?.rowIds ?? []).flatMap((id) => rowsById.get(id) ?? [])
+  const gripOf = (row: SidebarRow): Grip => ({ enabled: isMovable(row), paused: pending !== null })
+  const renderRow = (row: SidebarRow) =>
+    row.kind === 'app' ? (
+      <AppRow key={row.id} app={row.app} grip={gripOf(row)} />
+    ) : (
+      <AccountRow key={row.id} account={row.account} grip={gripOf(row)} onPreview={() => setPreviewAccount(row.account)} />
+    )
+
+  // The first folder is where accounts go by default, so it stays while it holds one.
+  const canDeleteFolder = (folder: FolderDto, index: number) =>
+    folders.length > 1 && (index > 0 || (accountsLoaded && !accounts.some((a) => a.folderId === folder.id)))
 
   const folderNameValidator = (value: string): string | null => {
     if (!isNotEmpty(value)) {
@@ -361,7 +505,7 @@ export function AccountsSettingsPage() {
     if (draggingFolderId || !over || active.id === over.id) {
       return
     }
-    setDragBuckets((prev) => moveAccount(prev ?? serverBuckets, String(active.id), String(over.id)))
+    preview(String(active.id), (prev) => moveRowInBuckets(prev, String(active.id), String(over.id)))
   }
 
   const handleDragEnd = (event: DragEndEvent) => {
@@ -378,18 +522,13 @@ export function AccountsSettingsPage() {
       moveFolder.mutate({ id: draggingFolderId, afterId: afterIdFromDrop(reordered, draggingFolderId) })
       return
     }
-    const final =
-      over && active.id !== over.id
-        ? moveAccount(dragBuckets ?? serverBuckets, String(active.id), String(over.id))
-        : dragBuckets ?? serverBuckets
-    const move = accountMoveFrom(final, String(active.id))
-    if (!move) {
-      setDragBuckets(null)
-      return
+    // what is shown is what is sent: every new target already went into the preview
+    const move = rowMoveFrom(tree, dragBuckets ?? serverBuckets, String(active.id), appsLive)
+    setDragBuckets(null)
+    // the connection may have gone since the lift
+    if (move && canLift(move.row)) {
+      moveRow(move)
     }
-    // keep the preview until the server echoes the new order (or roll back on error)
-    setDragBuckets(final)
-    moveAccountMutation.mutate(move, { onSettled: () => setDragBuckets(null) })
   }
 
   return (
@@ -406,14 +545,14 @@ export function AccountsSettingsPage() {
       <InfoBox>{t('settings.accounts.info')}</InfoBox>
 
       {accounts.length === 0 ? (
-        <button type="button" disabled={!online} className="px-1 py-2 text-sm text-econumo-link underline disabled:no-underline disabled:opacity-50" onClick={() => openAccountModal({ folderId: folders[0]?.id ?? null })}>
+        <button type="button" disabled={!online} className="px-1 py-2 text-sm text-econumo-link underline disabled:no-underline disabled:opacity-50" onClick={() => openAccountModal({})}>
           {t('settings.accounts.list_empty_create')} {t('settings.accounts.list_empty_new_account')}
         </button>
       ) : null}
 
       <DndContext
         sensors={sensors}
-        collisionDetection={draggingFolderId ? closestCenter : accountCollisions(buckets)}
+        collisionDetection={draggingFolderId ? closestCenter : (args) => rowCollisions(buckets.filter((b) => takes(b, String(args.active.id))))(args)}
         // collapsing the folders on drag start reshuffles the layout, so the
         // droppable rects must be re-measured mid-drag, not cached from before
         measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
@@ -434,18 +573,24 @@ export function AccountsSettingsPage() {
                 folder={folder}
                 index={index}
                 total={folders.length}
-                accounts={bucketAccounts(folder.id)}
+                rows={bucketRows(folder.id)}
+                canDelete={canDeleteFolder(folder, index)}
                 collapsed={collapsedIds.has(folder.id)}
                 folderDragging={draggingFolderId !== null}
                 onToggleCollapse={() => toggleCollapsed(folder.id)}
                 onAction={(action) => handleFolderAction(folder, index, action)}
               >
-                {bucketAccounts(folder.id)
-                  .map((account) => (
-                    <AccountRow key={account.id} account={account} onPreview={() => setPreviewAccount(account)} />
-                  ))}
+                {bucketRows(folder.id).map(renderRow)}
               </FolderSection>
             ))}
+            {/* without the folders every row would stand here, with nowhere to go */}
+            {(loadedFolders ? tree : [])
+              .filter((group) => group.synthetic)
+              .map((group) => (
+                <LooseSection key={group.folder.id} group={group} rows={bucketRows(group.folder.id)} folderDragging={draggingFolderId !== null}>
+                  {bucketRows(group.folder.id).map(renderRow)}
+                </LooseSection>
+              ))}
           </div>
         </SortableContext>
         {/* the pointer-following copy: the in-list section only marks the drop slot,
@@ -466,8 +611,8 @@ export function AccountsSettingsPage() {
                 >
                   {draggingFolder.name}
                 </span>
-                {bucketAccounts(draggingFolder.id).length > 0 ? (
-                  <span className="text-xs text-muted-foreground">{bucketAccounts(draggingFolder.id).length}</span>
+                {bucketRows(draggingFolder.id).length > 0 ? (
+                  <span className="text-xs text-muted-foreground">{bucketRows(draggingFolder.id).length}</span>
                 ) : null}
               </header>
             </section>
@@ -511,7 +656,8 @@ export function AccountsSettingsPage() {
         onClose={() => setDeleteFolderTarget(null)}
         onConfirm={() => {
           if (deleteFolderTarget) {
-            const fallback = [...folders].reverse().find((f) => f.id !== deleteFolderTarget.id)
+            const others = folders.filter((f) => f.id !== deleteFolderTarget.id)
+            const fallback = others.find((f) => f.isVisible === 1) ?? others.at(0)
             if (fallback) {
               replaceFolder.mutate({ id: deleteFolderTarget.id, replaceId: fallback.id }, { onSettled: () => setDeleteFolderTarget(null) })
             }
@@ -592,6 +738,7 @@ export function AccountsSettingsPage() {
           </div>
         </ResponsiveDialog>
       ) : null}
+      <OpenAppSettings />
     </SettingsShell>
   )
 }

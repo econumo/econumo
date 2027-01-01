@@ -337,7 +337,7 @@
     "accounts": {
       "menu_item": "账户",
       "header": "账户",
-      "info": "账户按文件夹分组。隐藏文件夹可以让不常用的账户不再显示。",
+      "info": "账户按文件夹分组。隐藏文件夹可以让不常用的账户不再显示。长按菜单中的某一行即可移动它。",
       "folder_toggle": "收起文件夹",
       "list_empty_create": "添加",
       "list_empty_new_account": "新账户",
@@ -3652,12 +3652,11 @@
     "settings": {
       "menuItem": "应用",
       "title": "应用",
-      "description": "应用在 Econumo 内打开，只拥有您允许的访问权限。拖动可更改它们在菜单中的顺序。",
+      "description": "应用在 Econumo 内打开，只拥有您允许的访问权限。长按菜单中的某一行即可移动它。",
       "empty": "尚未安装任何应用。",
       "available": "可用应用",
       "install": "安装",
       "official": "官方",
-      "drag": "拖动以重新排序",
       "address": {
         "installCustom": "安装自定义应用",
         "label": "应用地址",

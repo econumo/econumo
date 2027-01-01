@@ -1,5 +1,4 @@
 import type { AccountDto } from '@/api/dto/account'
-import type { FolderDto } from '@/api/dto/folder'
 import { candidates } from './candidates'
 import { columnRoles } from './columnLabels'
 import type { ColumnProfile } from './columns'
@@ -197,13 +196,6 @@ export function releaseTakenExtras(answers: WizardAnswers): WizardAnswers {
     }
   }
   return changed ? { ...answers, extras } : answers
-}
-
-// the folder the accounts list shows first; never a hidden one (null when every folder is hidden)
-export function newAccountFolderId(folders: FolderDto[] | undefined): string | null {
-  if (!folders || folders.length === 0) return null
-  const ordered = [...folders].sort((a, b) => a.position - b.position)
-  return ordered.find((f) => f.isVisible === 1)?.id ?? null
 }
 
 /** a row that lands where the import's account answer sends it: imported, and not moved to another account by the user */

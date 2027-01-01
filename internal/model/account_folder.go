@@ -24,6 +24,14 @@ type Folder struct {
 	UpdatedAt time.Time
 }
 
+// AppPlacement is where an embedded app stands that its user put into a folder.
+// Its key shares one key space with the user's account keys.
+type AppPlacement struct {
+	AppID    vo.Id
+	FolderID vo.Id
+	SortKey  sortkey.Key
+}
+
 // NewFolder constructs a freshly-created folder. The sort key is assigned by the
 // service via SetSortKey before the first save.
 func NewFolder(id, userID vo.Id, name string, now time.Time) *Folder {

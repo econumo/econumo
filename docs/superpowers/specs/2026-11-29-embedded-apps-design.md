@@ -684,6 +684,9 @@ goes there too. The OAuth server's consent and connections stay under
 
 ### Shell
 
+Amended 2027-01-01: launchers now stand among the accounts in the user's folders, in one order;
+see `2027-01-01-apps-and-accounts-order-design.md`.
+
 - **Launchers.** An "Apps" group in the sidebar below all account folders, drawn like an
   account folder: a heading with the same chevron, collapsible with the state remembered,
   no total. Absent when the user has no installed apps.

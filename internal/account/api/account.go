@@ -79,7 +79,7 @@ func (h *Handlers) DeleteAccount(w http.ResponseWriter, r *http.Request) {
 // GetAccountList handles GET /api/v1/account/get-account-list (auth).
 //
 // @Summary     Get the account list
-// @Description Returns all the user's available accounts (each with owner, currency, folder, position, balance) in reverse order.
+// @Description Returns all the user's available accounts (each with owner, currency, folder, position, sort key, balance) in reverse order.
 // @Tags        Account
 // @Produce     json
 // @Success     200 {object} apidoc.JsonResponseOk{data=model.GetAccountListResult}
@@ -94,7 +94,7 @@ func (h *Handlers) GetAccountList(w http.ResponseWriter, r *http.Request) {
 // MoveAccount handles POST /api/v1/account/move-account (auth).
 //
 // @Summary     Move an account
-// @Description Places one account immediately after another (afterId null = first) and sets its folder; returns the full list.
+// @Description Places one account immediately after another account or an app (afterId null = first) and sets its folder; returns the full list.
 // @Tags        Account
 // @Accept      json
 // @Produce     json

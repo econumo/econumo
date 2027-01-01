@@ -38,6 +38,7 @@ type folderQuerier interface {
 	ListFolderMembershipsByUser(ctx context.Context, db backend.DBTX, userID string) ([]membershipRow, error)
 	AddAccountToFolder(ctx context.Context, db backend.DBTX, p addMemberP) error
 	RemoveAccountFromFolder(ctx context.Context, db backend.DBTX, p removeMemberP) error
+	placementQuerier
 }
 
 // FolderRepo is the concrete folder repository.

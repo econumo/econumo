@@ -37,6 +37,20 @@ func (q *Queries) CountFoldersByUser(ctx context.Context, userID string) (int64,
 	return count, err
 }
 
+const deleteAppPlacement = `-- name: DeleteAppPlacement :exec
+DELETE FROM app_placements WHERE user_id = ? AND app_id = ?
+`
+
+type DeleteAppPlacementParams struct {
+	UserID string
+	AppID  string
+}
+
+func (q *Queries) DeleteAppPlacement(ctx context.Context, arg DeleteAppPlacementParams) error {
+	_, err := q.db.ExecContext(ctx, deleteAppPlacement, arg.UserID, arg.AppID)
+	return err
+}
+
 const deleteFolder = `-- name: DeleteFolder :exec
 DELETE FROM folders WHERE id = ?
 `
@@ -69,6 +83,43 @@ func (q *Queries) GetFolderByID(ctx context.Context, id string) (Folder, error) 
 		&i.SortKey,
 	)
 	return i, err
+}
+
+const listAppPlacementsByUser = `-- name: ListAppPlacementsByUser :many
+SELECT user_id, app_id, folder_id, sort_key, created_at, updated_at
+FROM app_placements
+WHERE user_id = ?
+ORDER BY app_id
+`
+
+func (q *Queries) ListAppPlacementsByUser(ctx context.Context, userID string) ([]AppPlacement, error) {
+	rows, err := q.db.QueryContext(ctx, listAppPlacementsByUser, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AppPlacement{}
+	for rows.Next() {
+		var i AppPlacement
+		if err := rows.Scan(
+			&i.UserID,
+			&i.AppID,
+			&i.FolderID,
+			&i.SortKey,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listFolderAccountIDs = `-- name: ListFolderAccountIDs :many
@@ -169,6 +220,21 @@ func (q *Queries) ListFoldersByUser(ctx context.Context, userID string) ([]Folde
 	return items, nil
 }
 
+const moveAppPlacements = `-- name: MoveAppPlacements :exec
+UPDATE app_placements SET folder_id = ?1, updated_at = ?2 WHERE folder_id = ?3
+`
+
+type MoveAppPlacementsParams struct {
+	ToFolderID   string
+	UpdatedAt    time.Time
+	FromFolderID string
+}
+
+func (q *Queries) MoveAppPlacements(ctx context.Context, arg MoveAppPlacementsParams) error {
+	_, err := q.db.ExecContext(ctx, moveAppPlacements, arg.ToFolderID, arg.UpdatedAt, arg.FromFolderID)
+	return err
+}
+
 const removeAccountFromAllFolders = `-- name: RemoveAccountFromAllFolders :exec
 DELETE FROM accounts_folders WHERE account_id = ?
 `
@@ -189,6 +255,57 @@ type RemoveAccountFromFolderParams struct {
 
 func (q *Queries) RemoveAccountFromFolder(ctx context.Context, arg RemoveAccountFromFolderParams) error {
 	_, err := q.db.ExecContext(ctx, removeAccountFromFolder, arg.FolderID, arg.AccountID)
+	return err
+}
+
+const updateAppPlacementKey = `-- name: UpdateAppPlacementKey :exec
+UPDATE app_placements SET sort_key = ?, updated_at = ? WHERE user_id = ? AND app_id = ?
+`
+
+type UpdateAppPlacementKeyParams struct {
+	SortKey   string
+	UpdatedAt time.Time
+	UserID    string
+	AppID     string
+}
+
+func (q *Queries) UpdateAppPlacementKey(ctx context.Context, arg UpdateAppPlacementKeyParams) error {
+	_, err := q.db.ExecContext(ctx, updateAppPlacementKey,
+		arg.SortKey,
+		arg.UpdatedAt,
+		arg.UserID,
+		arg.AppID,
+	)
+	return err
+}
+
+const upsertAppPlacement = `-- name: UpsertAppPlacement :exec
+INSERT INTO app_placements (user_id, app_id, folder_id, sort_key, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?)
+ON CONFLICT (user_id, app_id) DO UPDATE SET
+    folder_id  = excluded.folder_id,
+    sort_key   = excluded.sort_key,
+    updated_at = excluded.updated_at
+`
+
+type UpsertAppPlacementParams struct {
+	UserID    string
+	AppID     string
+	FolderID  string
+	SortKey   string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+func (q *Queries) UpsertAppPlacement(ctx context.Context, arg UpsertAppPlacementParams) error {
+	_, err := q.db.ExecContext(ctx, upsertAppPlacement,
+		arg.UserID,
+		arg.AppID,
+		arg.FolderID,
+		arg.SortKey,
+		arg.CreatedAt,
+		arg.UpdatedAt,
+	)
 	return err
 }
 

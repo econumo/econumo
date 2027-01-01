@@ -36,6 +36,8 @@ import { useConnections } from '@/features/connections/queries'
 import { UserAvatar } from '@/components/UserAvatar'
 import { evaluatedAmount } from '../transactions/useTransactionForm'
 import { useAccounts, useCreateAccount, useFolders, useGrantAccountAccess, useRevokeAccountAccess, useStoredBalance, useUpdateAccount } from './queries'
+import { useAppList, useAppListReady } from '@/features/apps/queries'
+import { folderForNewAccount } from '@/features/sidebar/sidebarTree'
 import { useFormErrors } from '@/hooks/useFormErrors'
 import { useOnline } from '@/hooks/useOnline'
 import { OfflineNotice } from '@/components/OfflineNotice'
@@ -105,6 +107,11 @@ export function AccountDialog() {
   // the list's balance includes waiting changes; a correction is judged against what the server stores
   const storedBalance = useStoredBalance(account?.id)
   const isNew = !account
+  // the dialog is always mounted: the list is asked for only while a new account's form is open
+  const appList = useAppList(Boolean(params) && isNew)
+  const apps = appList.data
+  // a caller with no folder in mind (the budget page) gets the default, which skips an apps-only folder
+  const folderKnown = useAppListReady(appList, Boolean(params) && isNew && !params?.folderId)
   const [name, setName] = useState('')
   const [balance, setBalance] = useState('')
   const balanceTouched = useRef(false)
@@ -256,7 +263,7 @@ export function AccountDialog() {
   }
 
   const submit = async () => {
-    if (!online || !validate() || !currencyId) {
+    if (!online || !folderKnown || !validate() || !currencyId) {
       return
     }
     const balanceAmount = isNotEmpty(balance) ? evaluatedAmount(balance) : '0'
@@ -277,9 +284,7 @@ export function AccountDialog() {
           currencyId,
           balance: balanceAmount,
           icon,
-          // the server only invents a folder for a user who has none, so a caller with no
-          // folder in mind (the budget page) lands the account in the first one
-          folderId: params.folderId ?? folders?.[0]?.id ?? null,
+          folderId: params.folderId ?? folderForNewAccount(folders, accounts, apps),
           ...kindFields,
         })
         params.onCreated?.(created.item)
@@ -329,7 +334,7 @@ export function AccountDialog() {
           <Button type="button" variant="secondary" onClick={close}>
             {t('common.button.cancel.label')}
           </Button>
-          <Button type="submit" form="account-dialog-form" disabled={pending || !online}>
+          <Button type="submit" form="account-dialog-form" disabled={pending || !online || !folderKnown}>
             {isNew ? t('common.button.add.label') : t('common.button.update.label')}
           </Button>
         </div>

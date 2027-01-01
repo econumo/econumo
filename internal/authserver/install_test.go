@@ -12,6 +12,7 @@ import (
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/reqctx"
+	"github.com/econumo/econumo/internal/shared/sortkey"
 	"github.com/econumo/econumo/internal/shared/vo"
 	"github.com/econumo/econumo/internal/test/dbtest"
 	"github.com/econumo/econumo/internal/test/fixture"
@@ -37,6 +38,36 @@ func (f *fakeOrderStore) SetAppOrder(_ context.Context, userID vo.Id, ids []stri
 	f.order[userID] = ids
 	f.set = append(f.set, ids)
 	return nil
+}
+
+type moveCall struct {
+	user, app vo.Id
+	after     string
+	folder    *vo.Id
+}
+
+// fakePlacer records the moves; placements is what AppPlacements answers, in
+// the user's order.
+type fakePlacer struct {
+	moved      []moveCall
+	placements map[vo.Id][]model.AppPlacement
+}
+
+func (f *fakePlacer) MoveApp(_ context.Context, userID, appID vo.Id, afterID string, folderID *vo.Id) error {
+	f.moved = append(f.moved, moveCall{user: userID, app: appID, after: afterID, folder: folderID})
+	f.placements[userID] = slices.DeleteFunc(f.placements[userID], func(p model.AppPlacement) bool { return p.AppID.Equal(appID) })
+	if folderID != nil {
+		f.stand(userID, appID, *folderID, "a1")
+	}
+	return nil
+}
+
+func (f *fakePlacer) AppPlacements(_ context.Context, userID vo.Id) ([]model.AppPlacement, error) {
+	return f.placements[userID], nil
+}
+
+func (f *fakePlacer) stand(user, app, folder vo.Id, key sortkey.Key) {
+	f.placements[user] = append(f.placements[user], model.AppPlacement{AppID: app, FolderID: folder, SortKey: key})
 }
 
 type countingLimiter struct {
@@ -69,6 +100,7 @@ type appsFixture struct {
 	creds *fakeCreds
 	f     *fakeFetcher
 	order *fakeOrderStore
+	place *fakePlacer
 	db    *dbtest.DB
 	user  vo.Id
 }
@@ -81,9 +113,11 @@ func newAppsFixture(t *testing.T) appsFixture {
 	s.SetUserInstall(true)
 	order := &fakeOrderStore{}
 	s.SetAppOrderStore(order)
+	place := &fakePlacer{placements: map[vo.Id][]model.AppPlacement{}}
+	s.SetAppPlacer(place)
 	creds.liveSessions = map[vo.Id]bool{session: true}
 	f.serve(calendarOrigin, notesManifest("Calendar", false, false), appLogo)
-	return appsFixture{s: s, creds: creds, f: f, order: order, db: db, user: newUser(t, db, fixture.User{})}
+	return appsFixture{s: s, creds: creds, f: f, order: order, place: place, db: db, user: newUser(t, db, fixture.User{})}
 }
 
 // globalNotes registers the operator's Notes app (access write).
@@ -168,6 +202,10 @@ func TestAppRoutes_RefuseNonSession(t *testing.T) {
 			_, err := a.s.SetAppOrder(ctx, a.user, pat, model.SetAppOrderRequest{IDs: []string{notes.String()}})
 			return err
 		},
+		"move": func() error {
+			_, err := a.s.MoveApp(ctx, a.user, pat, model.MoveAppRequest{ID: notes.String()})
+			return err
+		},
 	}
 	fetches := a.f.callCount()
 	for name, call := range calls {
@@ -177,7 +215,7 @@ func TestAppRoutes_RefuseNonSession(t *testing.T) {
 			t.Errorf("%s: %v, want the frozen 401", name, err)
 		}
 	}
-	if clientCount(t, a.db) != before || a.f.callCount() != fetches || len(a.order.set) != 0 {
+	if clientCount(t, a.db) != before || a.f.callCount() != fetches || len(a.order.set)+len(a.place.moved) != 0 {
 		t.Fatal("a refused call stored or fetched something")
 	}
 	if _, err := a.s.repo.GetInstall(ctx, a.user, notes); !isNotFound(err) {
@@ -229,6 +267,43 @@ func TestListUserApps_LocalizedOrderedAndUninstalledListed(t *testing.T) {
 	}
 	if o := views[2]; o.IsInstalled || o.IsApproved {
 		t.Fatalf("uninstalled global %+v", o)
+	}
+}
+
+func TestListUserApps_PlacedThenSavedOrderThenCreation(t *testing.T) {
+	a := newAppsFixture(t)
+	app := func(name string, day int) vo.Id {
+		id := a.globalNotesAt(t, "https://"+name+".example.test")
+		a.db.Exec(t, a.db.Rebind("UPDATE oauth_clients SET created_at = ? WHERE id = ?"), time.Date(2026, 12, day, 0, 0, 0, 0, time.UTC), id.String())
+		return id
+	}
+	last, first, savedLate, savedEarly, placedLate, placedEarly := app("a", 6), app("b", 5), app("c", 4), app("d", 3), app("e", 2), app("f", 1)
+	folder := vo.NewId()
+	a.place.stand(a.user, placedLate, folder, "a5")
+	a.place.stand(a.user, vo.NewId(), folder, "a6") // an app the user no longer sees
+	a.place.stand(a.user, placedEarly, folder, "a7")
+	// The saved order names a placed app too, which is listed once.
+	a.order.order = map[vo.Id][]string{a.user: {savedLate.String(), placedEarly.String(), savedEarly.String()}}
+
+	views, err := a.s.ListUserApps(ctx, a.user, session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, v := range views {
+		ids = append(ids, v.ID)
+	}
+	want := []string{placedLate.String(), placedEarly.String(), savedLate.String(), savedEarly.String(), first.String(), last.String()}
+	if !slices.Equal(ids, want) {
+		t.Fatalf("order %v, want %v", ids, want)
+	}
+	for i, v := range views {
+		if i < 2 && (v.FolderID == nil || *v.FolderID != folder.String() || v.SortKey != []string{"a5", "a7"}[i]) {
+			t.Errorf("placed app %d stands at %v %q", i, v.FolderID, v.SortKey)
+		}
+		if i >= 2 && (v.FolderID != nil || v.SortKey != "") {
+			t.Errorf("unplaced app %d stands at %v %q", i, v.FolderID, v.SortKey)
+		}
 	}
 }
 
@@ -644,6 +719,10 @@ func TestAppWrites_RecheckSessionUnderTheLock(t *testing.T) {
 			_, err := a.s.UninstallApp(ctx, a.user, session, model.AppIDRequest{ID: calendar.String()})
 			return err
 		},
+		"move": func() error {
+			_, err := a.s.MoveApp(ctx, a.user, session, model.MoveAppRequest{ID: calendar.String()})
+			return err
+		},
 	} {
 		a.creds.liveSessions[session] = true
 		err := call()
@@ -656,6 +735,9 @@ func TestAppWrites_RecheckSessionUnderTheLock(t *testing.T) {
 	}
 	if in, err := a.s.repo.GetInstall(ctx, a.user, notes); err != nil || in.State != model.AppInstallUninstalled {
 		t.Fatalf("uninstalled mark dropped: %+v %v", in, err)
+	}
+	if len(a.place.moved) != 0 {
+		t.Fatalf("moved %+v", a.place.moved)
 	}
 	if clientCount(t, a.db) != clients || !isApproved(t, a.s, a.user, calendar) {
 		t.Fatal("a client was stored or deleted, or the approval dropped")

@@ -11,6 +11,8 @@ import { cmp } from '@/lib/decimal'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { applyMove } from '@/lib/ordering'
 import { fetchAccounts } from './accountsQuery'
+import { requestAppsRefetch } from '@/features/apps/connectivity'
+import { currentSession, isSameSession } from '@/features/apps/session'
 import { isPendingForMe } from '@/features/connections/shared'
 import { useUserData } from '@/features/user/queries'
 import { scheduleIconRefresh } from '@/features/iconSuggestion/refresh'
@@ -104,7 +106,7 @@ function upsert<T extends { id: string }>(list: T[] | undefined, item: T): T[] {
 
 export function useAccountItemEffects() {
   const queryClient = useQueryClient()
-  return (result: AccountItemDto, opts: { checkFirstFolder?: boolean } = {}) => {
+  return (result: AccountItemDto) => {
     beginAccountsWrite(queryClient)
     // only a correction proves the revision moved because of this write
     const patch = result.transaction !== null && beginLocalWrite(queryClient)
@@ -123,11 +125,10 @@ export function useAccountItemEffects() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.debts })
       void queryClient.invalidateQueries({ queryKey: queryKeys.budgetPlan })
     }
-    if (opts.checkFirstFolder) {
-      const folders = queryClient.getQueryData<FolderDto[]>(queryKeys.folders)
-      if (!folders || folders.length === 0) {
-        void queryClient.invalidateQueries({ queryKey: queryKeys.folders })
-      }
+    // the server may have made the folder for this account, or shown a hidden one again
+    const { folderId } = result.item
+    if (folderId && !queryClient.getQueryData<FolderDto[]>(queryKeys.folders)?.some((f) => f.id === folderId && f.isVisible === 1)) {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.folders })
     }
   }
 }
@@ -161,7 +162,7 @@ export function useCreateAccount() {
   return useMutation({
     mutationFn: (form: accountApi.CreateAccountForm) => accountApi.createAccount(form),
     onSuccess: (result, form) => {
-      applyItem(result, { checkFirstFolder: true })
+      applyItem(result)
       scheduleIconRefresh(queryClient, 'account', result.item.icon)
       trackEvent(METRICS.ACCOUNT_CREATE)
       trackKindSet(form, result.item)
@@ -236,13 +237,23 @@ export function useLeaveSharedAccount() {
   })
 }
 
+export interface MoveAccountVariables {
+  id: Id
+  /** an account or an app */
+  afterId: Id | null
+  folderId: Id | null
+  /** the account to put it after in the cached list, when afterId may be an app; absent = afterId */
+  localAfterId?: Id | null
+}
+
 export function useMoveAccount() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, afterId, folderId }: { id: Id; afterId: Id | null; folderId: Id | null }) =>
+    mutationFn: ({ id, afterId, folderId }: MoveAccountVariables) =>
       accountApi.moveAccount(id, afterId, folderId),
     // optimistic: the new arrangement lands instantly, the echo just confirms it
-    onMutate: async ({ id, afterId, folderId }) => {
+    onMutate: async ({ id, afterId, folderId, localAfterId = afterId }) => {
+      const started = currentSession()
       await queryClient.cancelQueries({ queryKey: queryKeys.accounts })
       const previous = queryClient.getQueryData<AccountDto[]>(queryKeys.accounts)
       // The RAW cache holds get-account-list's response, which is REVERSED
@@ -253,17 +264,22 @@ export function useMoveAccount() {
         applyMove(
           [...(prev ?? [])].sort((a, b) => a.position - b.position),
           id,
-          afterId,
-        ).map((a) => (a.id === id ? { ...a, folderId } : a)),
+          localAfterId,
+          // its old key would misplace the apps around it until the server sends the new one
+        ).map((a) => (a.id === id ? { ...a, folderId, sortKey: undefined } : a)),
       )
-      return { previous }
+      return { previous, started }
     },
+    // Another user may have signed in meanwhile: neither list is theirs.
     onError: (_err, _vars, context) => {
-      if (context?.previous) {
+      if (context?.previous && isSameSession(context.started)) {
         queryClient.setQueryData(queryKeys.accounts, context.previous)
       }
     },
-    onSuccess: (items) => {
+    onSuccess: (items, _vars, context) => {
+      if (!isSameSession(context.started)) {
+        return
+      }
       queryClient.setQueryData(queryKeys.accounts, items)
       // an account in a hidden folder is not watched
       void queryClient.invalidateQueries({ queryKey: queryKeys.notifications })
@@ -323,6 +339,7 @@ export function useReplaceFolder() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.folders })
       void queryClient.invalidateQueries({ queryKey: queryKeys.accounts })
+      void requestAppsRefetch(queryClient)
       void queryClient.invalidateQueries({ queryKey: queryKeys.notifications })
       trackEvent(METRICS.ACCOUNT_FOLDER_REPLACE)
     },

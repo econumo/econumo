@@ -1,7 +1,7 @@
 import { INITIAL_AI, type PreparedRow, type WizardAnswers } from './prepare'
 import type { AccountDto } from '@/api/dto/account'
 import type { ColumnProfile } from './columns'
-import { claimPicked, firstDistinct, hasGuess, makesAccount, missingAnswer, newAccountFolderId, releaseTakenExtras, unusedColumns, visibleSteps, writableAccounts } from './wizard'
+import { claimPicked, firstDistinct, hasGuess, makesAccount, missingAnswer, releaseTakenExtras, unusedColumns, visibleSteps, writableAccounts } from './wizard'
 
 const answers = (patch: Partial<WizardAnswers>): WizardAnswers => ({
   account: { kind: 'existing', accountId: 'a1' },
@@ -26,13 +26,6 @@ it('answers with nothing to release come back as they were', () => {
 it('a per-row account column is released from extras too', () => {
   const before = answers({ account: { kind: 'column', column: 4, currencyColumn: null, currencyId: '', overrides: {}, currencies: {} }, extras: { payee: null, category: null, tag: null, labels: 4, labelsSeparator: ';' } })
   expect(releaseTakenExtras(before).extras.labels).toBeNull()
-})
-
-it('a new account goes to the first visible folder, never a hidden one', () => {
-  expect(newAccountFolderId([{ id: 'h', name: 'H', position: 0, isVisible: 0 }, { id: 'v', name: 'V', position: 1, isVisible: 1 }])).toBe('v')
-  expect(newAccountFolderId([{ id: 'b', name: 'B', position: 1, isVisible: 1 }, { id: 'a', name: 'A', position: 0, isVisible: 1 }])).toBe('a')
-  expect(newAccountFolderId([{ id: 'h', name: 'H', position: 0, isVisible: 0 }])).toBeNull()
-  expect(newAccountFolderId([])).toBeNull()
 })
 
 it('Tags stays listed while it is open, even with no free column left', () => {

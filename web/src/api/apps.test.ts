@@ -1,7 +1,7 @@
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
 import { setToken } from '@/lib/storage'
-import { approveApp, getAppList, installApp, issueAppCode, previewApp, setAppOrder, setAppPermissions, uninstallApp, updateApp } from './apps'
+import { approveApp, getAppList, installApp, issueAppCode, previewApp, setAppPermissions, uninstallApp, updateApp } from './apps'
 import type { AppDto } from './dto/apps'
 
 const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
@@ -47,19 +47,17 @@ test('issueAppCode posts {id, codeChallenge, origin} with no Idempotency-Key', a
   expect(seen).toEqual([{ method: 'POST', path: '/api/v1/apps/issue-app-code', body: req, key: null }])
 })
 
-test('approveApp, installApp, uninstallApp, setAppOrder send an Idempotency-Key', async () => {
+test('approveApp, installApp, uninstallApp send an Idempotency-Key', async () => {
   const seen: Seen[] = []
   server.use(
     http.post('*/api/v1/apps/approve-app', record(seen, app)),
     http.post('*/api/v1/apps/install-app', record(seen, app)),
     http.post('*/api/v1/apps/uninstall-app', record(seen, { appId: app.id, approval: 'appr-1' })),
-    http.post('*/api/v1/apps/set-app-order', record(seen, {})),
   )
   await approveApp({ id: app.id, origin: app.origin, permissions: ['read'], grant: [] })
   await installApp({ id: app.id })
   await uninstallApp(app.id)
-  await setAppOrder([app.id])
-  expect(seen).toHaveLength(4)
+  expect(seen).toHaveLength(3)
   for (const s of seen) {
     expect(s.key).toMatch(UUID_V7)
   }
@@ -77,7 +75,6 @@ test('each function calls its exact method and path and unwraps data', async () 
     http.post('*/api/v1/apps/update-app', record(seen, app)),
     http.post('*/api/v1/apps/uninstall-app', record(seen, { appId: app.id, approval: 'appr-1' })),
     http.post('*/api/v1/apps/approve-app', record(seen, app)),
-    http.post('*/api/v1/apps/set-app-order', record(seen, {})),
     http.post('*/api/v1/apps/set-app-permissions', record(seen, app)),
   )
   expect(await getAppList({ timeout: 15_000, signal: new AbortController().signal })).toEqual([app])
@@ -86,7 +83,6 @@ test('each function calls its exact method and path and unwraps data', async () 
   expect(await updateApp(app.id)).toEqual(app)
   expect(await uninstallApp(app.id)).toEqual({ appId: app.id, approval: 'appr-1' })
   expect(await approveApp({ id: app.id, origin: app.origin, permissions: ['read', 'write'], grant: [] })).toEqual(app)
-  expect(await setAppOrder([app.id, 'other'])).toBeUndefined()
   expect(await setAppPermissions({ id: app.id, permissions: ['read', 'notifications'], permission: 'notifications', on: true })).toEqual(app)
   expect(seen.map(({ method, path, body }) => ({ method, path, body }))).toEqual([
     { method: 'GET', path: '/api/v1/apps/get-app-list', body: undefined },
@@ -95,7 +91,6 @@ test('each function calls its exact method and path and unwraps data', async () 
     { method: 'POST', path: '/api/v1/apps/update-app', body: { id: app.id } },
     { method: 'POST', path: '/api/v1/apps/uninstall-app', body: { id: app.id } },
     { method: 'POST', path: '/api/v1/apps/approve-app', body: { id: app.id, origin: app.origin, permissions: ['read', 'write'], grant: [] } },
-    { method: 'POST', path: '/api/v1/apps/set-app-order', body: { ids: [app.id, 'other'] } },
     { method: 'POST', path: '/api/v1/apps/set-app-permissions', body: { id: app.id, permissions: ['read', 'notifications'], permission: 'notifications', on: true } },
   ])
 })

@@ -309,6 +309,7 @@ func TestAppSessionRoutes_RealTokens(t *testing.T) {
 		{"POST", "approve-app", r.notesApproval(), 200},
 		{"POST", "set-app-permissions", r.notesPermissions(), 200},
 		{"POST", "set-app-order", map[string]any{"ids": []string{r.notes.String()}}, 200},
+		{"POST", "move-app", map[string]any{"id": r.notes.String(), "folderId": vo.NewId().String()}, 400},
 		{"POST", "issue-app-code", r.codeRequest(), 200},
 		{"POST", "uninstall-app", id, 200},
 	}

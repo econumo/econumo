@@ -4,7 +4,7 @@ package account
 
 import (
 	"context"
-	"sort"
+	"strconv"
 
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/errs"
@@ -41,10 +41,9 @@ func (s *Service) CreateFolder(ctx context.Context, userID vo.Id, req model.Crea
 }
 
 // createFolderTx creates a folder for the user within the caller's tx: the name
-// must be unique among the user's folders and the position is last+1. Shared by
-// CreateFolder and the first-account default-folder path in CreateAccount.
+// must be unique among the user's folders.
 func (s *Service) createFolderTx(ctx context.Context, userID vo.Id, name string) (*model.Folder, error) {
-	folders, lerr := s.folders.ListByUser(ctx, userID)
+	folders, lerr := s.sortedFolders(ctx, userID)
 	if lerr != nil {
 		return nil, lerr
 	}
@@ -53,7 +52,29 @@ func (s *Service) createFolderTx(ctx context.Context, userID vo.Id, name string)
 			return nil, &errs.ValidationError{Msg: "Folder already exists.", MsgCode: errs.CodeAccountFolderAlreadyExists}
 		}
 	}
-	sort.SliceStable(folders, func(i, j int) bool { return folders[i].SortKey < folders[j].SortKey })
+	return s.appendFolder(ctx, userID, name, folders)
+}
+
+// createNumberedFolder creates a folder the server names itself, within the
+// caller's tx. A name another folder has gets the first free number ("General 2").
+func (s *Service) createNumberedFolder(ctx context.Context, userID vo.Id, name string) (*model.Folder, error) {
+	folders, err := s.sortedFolders(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	taken := make(map[string]bool, len(folders))
+	for _, f := range folders {
+		taken[f.Name] = true
+	}
+	free := name
+	for n := 2; taken[free]; n++ {
+		free = name + " " + strconv.Itoa(n)
+	}
+	return s.appendFolder(ctx, userID, free, folders)
+}
+
+// appendFolder saves a new folder after the user's others, given sorted.
+func (s *Service) appendFolder(ctx context.Context, userID vo.Id, name string, folders []*model.Folder) (*model.Folder, error) {
 	key, kerr := sortkey.Append(folders, accountFolderItem, sortkey.GrowsUp)
 	if kerr != nil {
 		return nil, kerr
@@ -154,9 +175,8 @@ func (s *Service) toggleVisibility(ctx context.Context, userID vo.Id, rawID stri
 	})
 }
 
-// ReplaceFolder moves all of a folder's accounts into replaceId, deletes the
-// folder, and re-numbers the remaining folders' positions (0..n by position).
-// Both folders must belong to the user. Returns {}.
+// ReplaceFolder moves all of a folder's accounts and apps into replaceId and
+// deletes the folder. Both folders must belong to the user. Returns {}.
 func (s *Service) ReplaceFolder(ctx context.Context, userID vo.Id, req model.ReplaceFolderRequest) (*model.ReplaceFolderResult, error) {
 	id, err := vo.ParseId(req.Id)
 	if err != nil {
@@ -165,6 +185,12 @@ func (s *Service) ReplaceFolder(ctx context.Context, userID vo.Id, req model.Rep
 	replaceID, err := vo.ParseId(req.ReplaceId)
 	if err != nil {
 		return nil, err
+	}
+
+	if id.Equal(replaceID) {
+		return nil, errs.NewValidation("Validation failed", errs.FieldError{
+			Key: "replaceId", Message: "The value you selected is not a valid choice.", Code: errs.CodeInvalidChoice,
+		})
 	}
 
 	if err := s.tx.WithTx(ctx, func(ctx context.Context) error {
@@ -196,6 +222,10 @@ func (s *Service) ReplaceFolder(ctx context.Context, userID vo.Id, req model.Rep
 			if addErr := s.memberships.AddAccount(ctx, replaceID, accountID); addErr != nil {
 				return addErr
 			}
+		}
+
+		if merr := s.placements.MovePlacements(ctx, id, replaceID, s.clock.Now()); merr != nil {
+			return merr
 		}
 
 		// Delete the folder (its accounts_folders rows cascade). Removing a row

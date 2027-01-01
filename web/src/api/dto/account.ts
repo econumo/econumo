@@ -17,6 +17,8 @@ export interface AccountDto {
   folderId: Id | null
   name: string
   position: number
+  /** the place among the user's accounts and apps, opaque; "" for a pending invite, absent in a list saved by an earlier build */
+  sortKey?: string
   currency: CurrencyDto
   /** decimal string (wire format, kept verbatim) */
   balance: string

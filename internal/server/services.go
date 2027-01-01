@@ -432,6 +432,7 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 	accountSvc := appaccount.NewService(
 		accountRepo, folderRepo, accountAccessRepo, accountCurrencyLookup, userOwnerLookup, accountAccessResolver, txm, clk,
 	)
+	authSrv.SetAppPlacer(accountSvc)
 	// One AI client shared by every feature that declares a Completer or a
 	// Decider port. It is handed out as a Completer only when the DSN names a
 	// chat model (cfg.AIEnabled) and as a Decider only when it names a decision
@@ -553,7 +554,7 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 	budgetSvc.SetTransactionLabels(transactionRepo)
 
 	txExportLookup := transactionrepo.NewExportLookup(transactionRepo, NewTransactionCategoryNameLookup(categoryRepo), NewTransactionTagNameLookup(tagRepo), NewTransactionPayeeNameLookup(payeeRepo), NewTransactionLabelNameLookup(labelRepo))
-	txImportAccounts := NewTransactionImportAccounts(accountSvc, accountRepo, folderRepo, currencyLookup, cfg.CurrencyBase)
+	txImportAccounts := NewTransactionImportAccounts(accountSvc, accountRepo, currencyLookup, cfg.CurrencyBase)
 	txImportCategories := NewTransactionImportCategories(categorySvc, categoryRepo)
 	txImportTags := NewTransactionImportTags(tagSvc, tagRepo)
 	txImportPayees := NewTransactionImportPayees(payeeSvc, payeeRepo)

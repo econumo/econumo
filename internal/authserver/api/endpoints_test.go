@@ -328,6 +328,7 @@ var appRoutes = []struct{ method, path string }{
 	{"POST", "/api/v1/apps/uninstall-app"},
 	{"POST", "/api/v1/apps/approve-app"},
 	{"POST", "/api/v1/apps/set-app-order"},
+	{"POST", "/api/v1/apps/move-app"},
 	{"POST", "/api/v1/apps/set-app-launcher"},
 }
 

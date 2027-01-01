@@ -1,7 +1,9 @@
 # Building an embedded app
 
 An embedded app is a web app on its own origin that Econumo shows inside its own window: an
-entry in the sidebar's Apps group opens the app's page in a frame. Econumo's own settings
+entry in the sidebar opens the app's page in a frame. The entry stands among the user's
+accounts: a new app goes to the group "Apps" at the end, and the user can move it to any folder and any
+place, so do not describe a fixed place in your app's texts. Econumo's own settings
 for the app (what it may do, its optional permissions, notification switches) open in a popup from the gear in the
 app's header and from Settings > Apps, whose row menu also has Check for updates and
 Uninstall; an app has no settings page of its own in Econumo,
@@ -19,7 +21,7 @@ with a starter app and the reference client. It lives in
 (`/plugin marketplace add econumo/skills`, then `/plugin install econumo@econumo`).
 
 Apps are off by default: the operator turns them on with `ECONUMO_APPS=true`. While it is
-off, apps do not exist for users (no sidebar group, no Settings > Apps, no app
+off, apps do not exist for users (no sidebar entries, no Settings > Apps, no app
 notifications) and the server treats every app, official ones included, as inert: none is
 listed, opened, refreshed or admitted, and its origin gets no CORS answer. Nothing is
 deleted, so turning it on restores every app, approval and token. MCP clients connected by
@@ -1224,7 +1226,8 @@ register the app as an official app instead:
 2. Register your dev server: `econumo app:register "My app" --app-url http://localhost:5173`.
    An address the operator registers skips the private-address check, and plain http is
    allowed on loopback.
-3. Open the app from the sidebar's Apps group and approve it.
+3. Install it from Settings > Apps > "Available apps", then open it from the sidebar (the
+   group "Apps") and approve it.
 
 ## Headers on the app's side
 

@@ -2,9 +2,11 @@ import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
-import { http, HttpResponse } from 'msw'
+import { delay, http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
 import { coreHandlers } from '@/test/fixtures'
+import { appRow } from '@/test/sidebarRows'
+import { setToken } from '@/lib/storage'
 import { usePendingInvites } from '@/features/connections/pendingInvites'
 import { SharingSection } from './SharingSection'
 
@@ -64,7 +66,8 @@ beforeEach(() => {
 it('lists pending account and budget invites with owner, kind and role', async () => {
   server.use(...coreHandlers({ accounts: [pendingAccount], budgets: [pendingBudget], folders: testFolders }))
   renderSection()
-  expect(await screen.findAllByText('Partner invited you')).toHaveLength(2)
+  // the accounts and the budgets arrive by separate requests
+  await waitFor(() => expect(screen.getAllByText('Partner invited you')).toHaveLength(2))
   expect(screen.getByText('Shared cash')).toBeInTheDocument()
   expect(screen.getByText('Shared budget')).toBeInTheDocument()
   expect(screen.getByText('Manage transactions')).toBeInTheDocument()
@@ -88,6 +91,77 @@ it('account row shows the folder select immediately, preselected to the first fo
   await user.click(screen.getByRole('button', { name: 'Accept' }))
   await waitFor(() => expect(body).toEqual({ accountId: 'a-pending', folderId: 'f1' }))
   expect(await screen.findByText('ACCOUNT PAGE')).toBeInTheDocument()
+})
+
+describe('beside a folder that holds only apps', () => {
+  const appsFolder = { id: 'f-apps', name: 'Apps', position: 0, isVisible: 1 }
+
+  // The app list answers last, as it can on a first load.
+  async function acceptWith(folders: unknown[], preselected: string, answer: () => Response = () => HttpResponse.json({ success: true, message: '', data: [appRow({ folderId: 'f-apps' })] })) {
+    window.econumoConfig = { APPS: true, MCP_URL: `${window.location.origin}/mcp` }
+    setToken('tok', 'u1')
+    let body: unknown
+    let release = () => {}
+    const listed = new Promise<void>((resolve) => { release = resolve })
+    server.use(
+      ...coreHandlers({ accounts: [pendingAccount], folders: folders as typeof testFolders }),
+      http.get('*/api/v1/apps/get-app-list', async () => {
+        await listed
+        return answer() as HttpResponse<null>
+      }),
+      http.post('*/api/v1/account/accept-access', async ({ request }) => {
+        body = await request.json()
+        return HttpResponse.json({ success: true, message: '', data: {} })
+      }),
+    )
+    const user = userEvent.setup()
+    renderSection()
+    await screen.findByText('Shared cash')
+    await user.click(screen.getByRole('combobox'))
+    expect(await screen.findByRole('option', { name: 'Apps' })).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    // no folder is offered, and none is sent, before it is known which one holds only apps
+    expect(screen.getByRole('combobox')).toHaveValue('')
+    expect(screen.getByRole('button', { name: 'Accept' })).toBeDisabled()
+    release()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Accept' })).toBeEnabled())
+    expect(screen.getByRole('combobox')).toHaveValue(preselected)
+    await user.click(screen.getByRole('button', { name: 'Accept' }))
+    await waitFor(() => expect(body).toBeDefined())
+    return body
+  }
+
+  it('the next folder is preselected', async () => {
+    expect(await acceptWith([appsFolder, { id: 'f1', name: 'General', position: 1, isVisible: 1 }], 'General')).toEqual({ accountId: 'a-pending', folderId: 'f1' })
+  })
+
+  it('with no other folder it is preselected itself', async () => {
+    expect(await acceptWith([appsFolder], 'Apps')).toEqual({ accountId: 'a-pending', folderId: 'f-apps' })
+  })
+
+  it('an app list that fails does not hold the invite', async () => {
+    expect(await acceptWith([appsFolder], 'Apps', () => new HttpResponse(null, { status: 500 }))).toEqual({ accountId: 'a-pending', folderId: 'f-apps' })
+  })
+
+  it('a folder the user picked is sent without waiting for the app list', async () => {
+    window.econumoConfig = { APPS: true, MCP_URL: `${window.location.origin}/mcp` }
+    setToken('tok', 'u1')
+    let body: unknown
+    server.use(
+      ...coreHandlers({ accounts: [pendingAccount], folders: testFolders }),
+      http.get('*/api/v1/apps/get-app-list', () => delay('infinite')),
+      http.post('*/api/v1/account/accept-access', async ({ request }) => {
+        body = await request.json()
+        return HttpResponse.json({ success: true, message: '', data: {} })
+      }),
+    )
+    const user = userEvent.setup()
+    renderSection()
+    await user.click(await screen.findByRole('combobox'))
+    await user.click(await screen.findByRole('option', { name: 'Savings' }))
+    await user.click(screen.getByRole('button', { name: 'Accept' }))
+    await waitFor(() => expect(body).toEqual({ accountId: 'a-pending', folderId: 'f2' }))
+  })
 })
 
 it('accept posts the folder chosen in the select', async () => {

@@ -32,8 +32,7 @@ import { InboxButton } from '@/features/inbox/InboxButton'
 import { formatInboxCount } from '@/features/inbox/useInbox'
 import { useWaitingCount } from '@/features/pendingWrites/hooks'
 import { pluralPick } from '@/lib/plural'
-import { SidebarAccountTree } from '@/features/accounts/SidebarAccountTree'
-import { SidebarApps } from '@/features/apps/SidebarApps'
+import { SidebarTree } from '@/features/sidebar/SidebarTree'
 import { AccountDialog } from '@/features/accounts/AccountDialog'
 import { SwitchAccountPrompt } from '@/features/accounts/SwitchAccountPrompt'
 import { TransactionDialog } from '@/features/transactions/TransactionDialog'
@@ -299,8 +298,7 @@ export function ApplicationLayout() {
                     </Link>
                   </div>
                 )}
-                <SidebarAccountTree collapsed={rail} />
-                <SidebarApps collapsed={rail} />
+                <SidebarTree collapsed={rail} />
               </div>
             ) : (
               <div className="flex-1" />

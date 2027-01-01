@@ -307,3 +307,42 @@ it('sharing changes refetch the low-balance warnings (they decide who is warned)
   const revoke = renderHook(() => useRevokeAccountAccess(), { wrapper }).result
   await run(() => revoke.current.mutate({ accountId: 'a-real', userId: 'u2' }))
 })
+
+it('an account in a folder the list has as hidden refetches the folders: the server may have shown it again', async () => {
+  server.use(
+    http.post('*/api/v1/account/create-account', () =>
+      HttpResponse.json({ success: true, message: '', data: { item: wireAccount, transaction: null } })),
+  )
+  const { queryClient, wrapper } = makeWrapper()
+  queryClient.setQueryData(queryKeys.folders, [{ id: 'f1', name: 'General', position: 0, isVisible: 0 }])
+  const { result } = renderHook(() => useCreateAccount(), { wrapper })
+  await act(async () => void (await result.current.mutateAsync({ name: 'Cash', currencyId: 'c1', balance: '0', icon: 'wallet', folderId: null })))
+  expect(queryClient.getQueryState(queryKeys.folders)!.isInvalidated).toBe(true)
+})
+
+it('an account whose folder the list does not know refetches the folders; a known one does not', async () => {
+  const item = { ...wireAccount }
+  server.use(
+    http.post('*/api/v1/account/create-account', () => HttpResponse.json({ success: true, message: '', data: { item, transaction: null } })),
+  )
+  const { queryClient, wrapper } = makeWrapper()
+  queryClient.setQueryData(queryKeys.folders, [{ id: 'f1', name: 'General', position: 0, isVisible: 1 }])
+  const { result } = renderHook(() => useCreateAccount(), { wrapper })
+  const form = { name: 'Cash', currencyId: 'c1', balance: '0', icon: 'wallet', folderId: null }
+  await act(async () => void (await result.current.mutateAsync(form)))
+  expect(queryClient.getQueryState(queryKeys.folders)!.isInvalidated).toBe(false)
+
+  item.folderId = 'f-made'
+  await act(async () => void (await result.current.mutateAsync(form)))
+  expect(queryClient.getQueryState(queryKeys.folders)!.isInvalidated).toBe(true)
+})
+
+it('deleting a folder refetches the folders, the accounts and the apps it moved', async () => {
+  server.use(http.post('*/api/v1/account/replace-folder', () => HttpResponse.json({ success: true, message: '', data: {} })))
+  const { queryClient, wrapper } = makeWrapper()
+  const keys = [queryKeys.folders, queryKeys.accounts, queryKeys.apps]
+  for (const key of keys) queryClient.setQueryData(key, [])
+  const { result } = renderHook(() => useReplaceFolder(), { wrapper })
+  await act(async () => void (await result.current.mutateAsync({ id: 'f1', replaceId: 'f2' })))
+  for (const key of keys) expect(queryClient.getQueryState(key)!.isInvalidated).toBe(true)
+})
