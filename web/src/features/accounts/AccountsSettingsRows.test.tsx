@@ -140,8 +140,10 @@ it('the keyboard moves an app, and the preview stays until the move is done', as
   expect(shown.everyday).toEqual(['Notes', 'Wallet', 'Bank'])
   await waitFor(() => expect(sent).toEqual([{ path: 'apps/move-app', body: { id: 'notes', afterId: null, folderId: 'f1' } }]))
   expect(rowsOf('Everyday')).toEqual(['Notes', 'Wallet', 'Bank'])
+  // no row lifts meanwhile; the grips stay enabled, so the focus is not lost
   for (const name of ['Notes', 'Wallet', 'Bank', 'Meals']) {
-    expect(grip(name)).toBeDisabled()
+    expect(grip(name)).toHaveAttribute('aria-disabled', 'true')
+    expect(grip(name)).toBeEnabled()
   }
 
   // the new keys arrive with the app list; the accounts are still on their way
@@ -153,10 +155,10 @@ it('the keyboard moves an app, and the preview stays until the move is done', as
   )
   answer(ok(moved))
   await act(() => new Promise((r) => setTimeout(r, 50)))
-  expect(grip('Notes')).toBeDisabled()
+  expect(grip('Notes')).toHaveAttribute('aria-disabled', 'true')
   expect(rowsOf('Everyday')).toEqual(['Notes', 'Wallet', 'Bank'])
   accounts(ok({ items: [wallet, bank] }))
-  await waitFor(() => expect(grip('Notes')).toBeEnabled())
+  await waitFor(() => expect(grip('Notes')).toHaveAttribute('aria-disabled', 'false'))
   expect(rowsOf('Everyday')).toEqual(['Notes', 'Wallet', 'Bank'])
 })
 
