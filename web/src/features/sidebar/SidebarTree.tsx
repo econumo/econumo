@@ -76,6 +76,10 @@ function RailAccount({ account, selected, pending, onOpen }: { account: AccountD
   )
 }
 
+// The copy is as large as a row and lies under the pointer, so it covers the place it points at:
+// the marks are drawn above it (dnd-kit gives the copy z-index 999).
+const LIT = 'relative z-[1000] bg-accent ring-2 ring-primary'
+
 function GroupHeader({ group, open, compact, lit }: { group: SidebarGroup; open: boolean; compact: boolean; lit: boolean }) {
   const money = useMoneyFormat()
   const total = group.total === null ? null : money.exact(group.total, group.currency)
@@ -85,7 +89,7 @@ function GroupHeader({ group, open, compact, lit }: { group: SidebarGroup; open:
     // Vue mobile home: big folder header (name over the converted
     // total) with a square chevron button on the right.
     return (
-      <CollapsibleTrigger className={`flex w-full items-center gap-2 rounded-2xl py-1.5 pl-2 ${lit ? 'bg-accent' : ''}`}>
+      <CollapsibleTrigger className={`flex w-full items-center gap-2 rounded-2xl py-1.5 pl-2 ${lit ? LIT : ''}`}>
         <span className="flex min-w-0 flex-1 flex-col text-left">
           <span className="truncate text-lg" title={name}>
             {name}
@@ -100,7 +104,7 @@ function GroupHeader({ group, open, compact, lit }: { group: SidebarGroup; open:
   }
   return (
     <CollapsibleTrigger
-      className={`flex w-full items-center gap-2 rounded-md px-2 py-2.5 text-[15px] hover:bg-accent ${lit ? 'bg-accent' : ''}`}
+      className={`flex w-full items-center gap-2 rounded-md px-2 py-2.5 text-[15px] hover:bg-accent ${lit ? LIT : ''}`}
     >
       <span className="flex-1 truncate text-left" title={name}>
         {name}
@@ -150,7 +154,7 @@ function TreeRow({ id, layout, children }: { id: string; layout: 'tile' | 'row';
           aria-hidden="true"
           data-testid="drop-line"
           data-side={line}
-          className={`pointer-events-none absolute z-10 rounded-full bg-primary ${DROP_LINE[layout][line]}`}
+          className={`pointer-events-none absolute z-[1000] rounded-full bg-primary ${DROP_LINE[layout][line]}`}
         />
       ) : null}
     </li>
@@ -192,16 +196,16 @@ export function SidebarTree({ collapsed = false }: { collapsed?: boolean }) {
   // also for a user whose accounts are all in hidden folders
   const showsAccount = tree.some((group) => group.rows.some((row) => row.kind === 'account'))
 
-  const renderRow = (row: SidebarRow, layout: 'rail' | 'tile' | 'row') => {
+  const renderRow = (row: SidebarRow, layout: 'rail' | 'tile' | 'row', selectedId = openAppId ?? selectedAccountId) => {
     if (row.kind === 'app') {
-      return <AppLauncher key={row.id} app={row.app} variant={layout} selected={row.id === openAppId} onOpen={() => navigate(RouterPage.APP(row.id))} />
+      return <AppLauncher key={row.id} app={row.app} variant={layout} selected={row.id === selectedId} onOpen={() => navigate(RouterPage.APP(row.id))} />
     }
     const props = { account: row.account, pending: withPending.has(row.id), onOpen: () => navigate(RouterPage.ACCOUNT(row.id)) }
     if (layout === 'tile') {
       return <AccountTile key={row.id} {...props} />
     }
     const Account = layout === 'rail' ? RailAccount : AccountRow
-    return <Account key={row.id} {...props} selected={row.id === selectedAccountId} />
+    return <Account key={row.id} {...props} selected={row.id === selectedId} />
   }
 
   const layout = isCompact ? 'tile' : 'row'
@@ -236,7 +240,8 @@ export function SidebarTree({ collapsed = false }: { collapsed?: boolean }) {
           layout={isCompact ? 'grid' : 'list'}
           canLift={canLift}
           onMove={move}
-          renderOverlay={(row) => renderRow(row, layout)}
+          // never as the open row, whose colour is that of the drop line
+          renderOverlay={(row) => renderRow(row, layout, '')}
         >
           <nav className={isCompact ? 'flex flex-col gap-3 px-4 py-3' : 'flex flex-col gap-1 px-3 py-2'}>{tree.map(renderGroup)}</nav>
         </SidebarDragProvider>

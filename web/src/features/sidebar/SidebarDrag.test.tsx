@@ -319,6 +319,36 @@ it('the copy of an app carries its dot', async () => {
   finger.release()
 })
 
+// jsdom paints nothing, so the layers are compared by their numbers
+const layerOf = (element: Element) => Number(/z-\[(\d+)\]/.exec(element.className)?.[1])
+
+it('the line and the lit header are drawn above the copy, which covers them', async () => {
+  useSidebarStore.setState({ folderOpen: { f2: false } })
+  await open()
+  const mouse = pointer('mouse', 'Notes')
+  mouse.press()
+  await advance(HOLD_MS)
+  mouse.move(bottom('Bank'))
+  const copy = Number((document.querySelector('[inert]')!.parentElement as HTMLElement).style.zIndex)
+  expect(copy).toBeGreaterThan(0)
+  expect(layerOf(screen.getByTestId('drop-line'))).toBeGreaterThan(copy)
+  mouse.move(center(button('Tools').closest('[data-slot="collapsible"]')!))
+  expect(layerOf(button('Tools'))).toBeGreaterThan(copy)
+  mouse.release()
+})
+
+it('the copy of the open app is not drawn as open: that colour hides the line', async () => {
+  const { router } = await open()
+  await act(() => router.navigate('/apps/notes'))
+  expect(item('Notes').querySelector('[aria-current]')).not.toBeNull()
+  const mouse = pointer('mouse', 'Notes')
+  mouse.press()
+  await advance(HOLD_MS)
+  expect(document.querySelector('[inert]')).toHaveTextContent('Notes')
+  expect(document.querySelector('[inert] [aria-current]')).toBeNull()
+  mouse.release()
+})
+
 it('a folded folder lights up and takes the row at its end', async () => {
   useSidebarStore.setState({ folderOpen: { f2: false } })
   const { sent } = await open()
