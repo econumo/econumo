@@ -44,8 +44,8 @@ type AccountStore interface {
 	// UPDATE on PostgreSQL, nothing on SQLite).
 	LockByOwner(ctx context.Context, userID vo.Id) error
 
-	// CountAvailable returns how many non-deleted accounts the user has (seeds a
-	// new account's position when no options rows exist).
+	// CountAvailable returns how many non-deleted accounts the user has, accepted
+	// shared ones included.
 	CountAvailable(ctx context.Context, userID vo.Id) (int, error)
 
 	// Save upserts the account; kind and limit are written only on insert.

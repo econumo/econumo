@@ -200,6 +200,13 @@ definitions:
         items:
           $ref: '#/definitions/model.SharedAccess'
         type: array
+      sortKey:
+        description: |-
+          SortKey is the account's place among the caller's accounts and apps
+          together, which share one order: compare it bytewise with an app's sortKey,
+          then by id, and never compute one. It is empty for a pending invite and for
+          an account never placed.
+        type: string
       transactionsCount:
         description: |-
           TransactionsCount is how many rows get-account-transaction-list returns
@@ -5656,7 +5663,7 @@ paths:
   /api/v1/account/get-account-list:
     get:
       description: Returns all the user's available accounts (each with owner, currency,
-        folder, position, balance) in reverse order.
+        folder, position, sort key, balance) in reverse order.
       produces:
       - application/json
       responses:
@@ -5805,8 +5812,8 @@ paths:
     post:
       consumes:
       - application/json
-      description: Places one account immediately after another (afterId null = first)
-        and sets its folder; returns the full list.
+      description: Places one account immediately after another account or an app
+        (afterId null = first) and sets its folder; returns the full list.
       parameters:
       - description: Move account request
         in: body
@@ -5897,8 +5904,8 @@ paths:
     post:
       consumes:
       - application/json
-      description: Moves a folder's accounts into another folder and deletes it. Requires
-        ownership of both.
+      description: Moves a folder's accounts and apps into another folder and deletes
+        it. Requires ownership of both, which must differ.
       parameters:
       - description: Replace folder request
         in: body

@@ -3,18 +3,16 @@ package account
 
 import (
 	"context"
-	"sort"
 
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/activity"
-	"github.com/econumo/econumo/internal/shared/sortkey"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
-// MoveAccount places the account immediately after req.AfterId (nil = first) and
-// moves it into req.FolderId (nil = no folder), removing it from any other of
-// the user's folders. An account the user cannot see is ignored rather than
-// rejected, matching the endpoint this replaces.
+// MoveAccount places the account immediately after req.AfterId, an account or an
+// app (nil = first), and moves it into req.FolderId (nil = no folder), removing
+// it from any other of the user's folders. An account the user cannot see is
+// ignored rather than rejected, matching the endpoint this replaces.
 //
 // Both the ordering key and the folder membership are per-user, so a shared
 // account can sit in a different slot and folder for each participant. The
@@ -111,60 +109,15 @@ func (s *Service) setAccountFolder(ctx context.Context, userID, accountID vo.Id,
 	return nil
 }
 
-// reorderAccount writes the moved account's new per-user key, and nothing else.
+// reorderAccount gives the account its new per-user key. No other row is
+// written, unless the order needed a repair first.
 func (s *Service) reorderAccount(ctx context.Context, userID, accountID vo.Id, afterID string, accts []*model.Account) error {
-	keys, err := s.positions.SortKeysByUser(ctx, userID)
+	items, err := s.orderItems(ctx, userID, accts)
 	if err != nil {
 		return err
 	}
-	items := make([]sortkey.Item, 0, len(accts))
-	for _, a := range accts {
-		items = append(items, sortkey.Item{ID: a.ID.String(), Key: keys[a.ID.String()]})
-	}
-	sort.SliceStable(items, func(i, j int) bool {
-		if items[i].Key != items[j].Key {
-			return items[i].Key < items[j].Key
-		}
-		return items[i].ID < items[j].ID
-	})
-
-	// Legacy data can hold accounts with NO accounts_options row (the old read
-	// path tolerated it as "position 0", so the migration had nothing to
-	// backfill). Their empty keys all compare equal and sort first, so no real
-	// key can land BETWEEN two of them -- anchoring on one would drop the moved
-	// account after every keyless sibling. Give them keys in their current
-	// order first; Resequence rewrites exactly the rows whose key breaks the
-	// sequence, which here is exactly the keyless ones.
-	if len(items) > 0 && items[0].Key == "" {
-		order := make([]string, 0, len(items))
-		for _, it := range items {
-			order = append(order, it.ID)
-		}
-		changed, rerr := sortkey.Resequence(items, order, func(i sortkey.Item) sortkey.Item { return i }, sortkey.GrowsUp)
-		if rerr != nil {
-			return rerr
-		}
-		now := s.clock.Now()
-		for i := range items {
-			k, ok := changed[items[i].ID]
-			if !ok {
-				continue
-			}
-			id, perr := vo.ParseId(items[i].ID)
-			if perr != nil {
-				return perr
-			}
-			if serr := s.positions.SaveSortKey(ctx, id, userID, k, now); serr != nil {
-				return serr
-			}
-			items[i].Key = k
-		}
-	}
-
-	// The moved item is discarded: an account's key lives in accounts_options,
-	// keyed by id, so there is no entity here to apply it to.
-	_, key, ok, err := sortkey.MoveWithin(items, accountID.String(), afterID, func(i sortkey.Item) sortkey.Item { return i }, sortkey.GrowsUp)
-	if err != nil || !ok {
+	key, err := s.placeAfter(ctx, userID, accountID.String(), afterID, items)
+	if err != nil {
 		return err
 	}
 	return s.positions.SaveSortKey(ctx, accountID, userID, key, s.clock.Now())

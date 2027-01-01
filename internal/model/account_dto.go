@@ -22,11 +22,16 @@ type UserResult struct {
 // until the connection module lands. folderId is the first folder containing
 // the account (or null). These wire shapes are frozen; see CLAUDE.md.
 type AccountResult struct {
-	Id       string         `json:"id"`
-	Owner    UserResult     `json:"owner"`
-	FolderId *string        `json:"folderId"`
-	Name     string         `json:"name"`
-	Position int            `json:"position"`
+	Id       string     `json:"id"`
+	Owner    UserResult `json:"owner"`
+	FolderId *string    `json:"folderId"`
+	Name     string     `json:"name"`
+	Position int        `json:"position"`
+	// SortKey is the account's place among the caller's accounts and apps
+	// together, which share one order: compare it bytewise with an app's sortKey,
+	// then by id, and never compute one. It is empty for a pending invite and for
+	// an account never placed.
+	SortKey  string         `json:"sortKey"`
 	Currency CurrencyResult `json:"currency"`
 	Balance  string         `json:"balance"`
 	Type     int            `json:"type"`
@@ -71,8 +76,9 @@ type CreateAccountRequest struct {
 }
 
 // Validate enforces tier-1 NotBlank on name, currencyId, icon. folderId is
-// resolved tier-2 in the service: a blank folderId is accepted for a user's very
-// first account (a default folder is created), but rejected once folders exist.
+// resolved tier-2 in the service: a blank folderId is accepted for a user's
+// first account while they have no folder, or only need one because their apps
+// have theirs, and rejected otherwise.
 // The 3-64 name and decimal balance invariants are re-checked tier-2.
 func (r CreateAccountRequest) Validate() error {
 	var fields []errs.FieldError
@@ -184,9 +190,9 @@ type GetAccountListResult struct {
 }
 
 // MoveAccountRequest is the move-account request body. AfterId is the id of the
-// account this one should land immediately after; null means "move to the
+// account or app this one should land immediately after; null means "move to the
 // front". FolderId is the account's target folder; null removes it from every
-// folder. An AfterId outside the caller's available accounts appends to the end
+// folder. An AfterId outside the caller's accounts and apps appends to the end
 // rather than erroring, matching the silent-skip behaviour of the
 // absolute-position endpoint this replaces.
 type MoveAccountRequest struct {
@@ -302,8 +308,8 @@ func (r ShowFolderRequest) Validate() error {
 // ShowFolderResult is the show-folder response: an empty object ({}).
 type ShowFolderResult struct{}
 
-// ReplaceFolderRequest moves a folder's accounts into replaceId and deletes the
-// folder.
+// ReplaceFolderRequest moves a folder's accounts and apps into replaceId and
+// deletes the folder.
 type ReplaceFolderRequest struct {
 	Id        string `json:"id"`
 	ReplaceId string `json:"replaceId"`

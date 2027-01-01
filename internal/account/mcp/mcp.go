@@ -17,6 +17,10 @@ import (
 
 type emptyInput struct{}
 
+type listAccountsResult struct {
+	Items []model.ToolAccountResult `json:"items"`
+}
+
 type createAccountInput struct {
 	Name          string  `json:"name" jsonschema:"account name"`
 	CurrencyID    string  `json:"currency_id" jsonschema:"currency id (UUID), from list_currencies"`
@@ -65,17 +69,17 @@ func Register(svc *appaccount.Service) webmcp.Register {
 		webmcp.AddTool(s, webmcp.ReadOnlyTool("list_accounts", "List accounts",
 			"The user's accounts with current balances."),
 			webmcp.ToolAction{Subject: activity.SubjectAccount, Verb: activity.VerbRead},
-			func(ctx context.Context, req *sdk.CallToolRequest, in emptyInput) (*sdk.CallToolResult, model.GetAccountListResult, error) {
+			func(ctx context.Context, req *sdk.CallToolRequest, in emptyInput) (*sdk.CallToolResult, listAccountsResult, error) {
 				reqctx.AddLogAttr(ctx, "tool", "list_accounts")
 				userID, err := webmcp.UserID(ctx)
 				if err != nil {
-					return nil, model.GetAccountListResult{}, err
+					return nil, listAccountsResult{}, err
 				}
 				items, err := svc.AccountListForUser(ctx, userID)
 				if err != nil {
-					return nil, model.GetAccountListResult{}, webmcp.MapErr(ctx, err)
+					return nil, listAccountsResult{}, webmcp.MapErr(ctx, err)
 				}
-				return nil, model.GetAccountListResult{Items: items}, nil
+				return nil, listAccountsResult{Items: model.NewToolAccountResults(items)}, nil
 			})
 
 		webmcp.AddTool(s, webmcp.WriteTool("create_account", "Create account",
@@ -103,7 +107,7 @@ func Register(svc *appaccount.Service) webmcp.Register {
 					FolderId:      in.FolderID,
 					Kind:          requestKind(req, in),
 					NegativeLimit: requestLimit(in),
-					// Blank is accepted only when the user has no folders at all (internal/account/create.go).
+					// A blank folder is refused once the user has folders (resolveAccountFolder).
 				})
 				if err != nil {
 					return nil, createAccountResult{}, webmcp.MapErr(ctx, err)

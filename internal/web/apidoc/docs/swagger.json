@@ -390,7 +390,7 @@
                         "Bearer": []
                     }
                 ],
-                "description": "Returns all the user's available accounts (each with owner, currency, folder, position, balance) in reverse order.",
+                "description": "Returns all the user's available accounts (each with owner, currency, folder, position, sort key, balance) in reverse order.",
                 "produces": [
                     "application/json"
                 ],
@@ -638,7 +638,7 @@
                         "Bearer": []
                     }
                 ],
-                "description": "Places one account immediately after another (afterId null = first) and sets its folder; returns the full list.",
+                "description": "Places one account immediately after another account or an app (afterId null = first) and sets its folder; returns the full list.",
                 "consumes": [
                     "application/json"
                 ],
@@ -788,7 +788,7 @@
                         "Bearer": []
                     }
                 ],
-                "description": "Moves a folder's accounts into another folder and deletes it. Requires ownership of both.",
+                "description": "Moves a folder's accounts and apps into another folder and deletes it. Requires ownership of both, which must differ.",
                 "consumes": [
                     "application/json"
                 ],
@@ -18859,6 +18859,10 @@
                     "items": {
                         "$ref": "#/definitions/model.SharedAccess"
                     }
+                },
+                "sortKey": {
+                    "description": "SortKey is the account's place among the caller's accounts and apps\ntogether, which share one order: compare it bytewise with an app's sortKey,\nthen by id, and never compute one. It is empty for a pending invite and for\nan account never placed.",
+                    "type": "string"
                 },
                 "transactionsCount": {
                     "description": "TransactionsCount is how many rows get-account-transaction-list returns\nfor the account; clients group small accounts into one download by it.",

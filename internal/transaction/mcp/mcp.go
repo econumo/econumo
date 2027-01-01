@@ -105,6 +105,17 @@ func (f txFields) toRequestFields() (typ string, amount vo.FlexString, accountID
 		strPtr(f.Description), strPtr(f.PayeeID), strPtr(f.TagID)
 }
 
+// transactionWriteResult is what the REST writes answer, {item, accounts}, with
+// the accounts as tools show them.
+type transactionWriteResult struct {
+	Item     model.TransactionResult   `json:"item"`
+	Accounts []model.ToolAccountResult `json:"accounts"`
+}
+
+func newTransactionWriteResult(item model.TransactionResult, accounts []model.AccountResult) transactionWriteResult {
+	return transactionWriteResult{Item: item, Accounts: model.NewToolAccountResults(accounts)}
+}
+
 func Register(svc *apptransaction.Service) webmcp.Register {
 	return func(s *sdk.Server) {
 		webmcp.AddTool(s, webmcp.ReadOnlyTool("list_transactions", "List transactions",
@@ -139,11 +150,11 @@ func Register(svc *apptransaction.Service) webmcp.Register {
 				"money, and a transfer is an entry between two of the user's own accounts. Look up account/category/payee/tag "+
 				"ids with list_accounts/list_categories/list_payees/list_tags first."),
 			webmcp.ToolAction{Subject: activity.SubjectTransaction, Verb: activity.VerbAdded},
-			func(ctx context.Context, req *sdk.CallToolRequest, in createInput) (*sdk.CallToolResult, model.CreateTransactionResult, error) {
+			func(ctx context.Context, req *sdk.CallToolRequest, in createInput) (*sdk.CallToolResult, transactionWriteResult, error) {
 				reqctx.AddLogAttr(ctx, "tool", "create_transaction")
 				userID, err := webmcp.UserID(ctx)
 				if err != nil {
-					return nil, model.CreateTransactionResult{}, err
+					return nil, transactionWriteResult{}, err
 				}
 				typ, amount, accountID, date, categoryID, accountRecipientID, amountRecipient, description, payeeID, tagID := in.toRequestFields()
 				var labelIDs []string
@@ -164,19 +175,19 @@ func Register(svc *apptransaction.Service) webmcp.Register {
 					LabelIds:           labelIDs,
 				})
 				if err != nil {
-					return nil, model.CreateTransactionResult{}, webmcp.MapErr(ctx, err)
+					return nil, transactionWriteResult{}, webmcp.MapErr(ctx, err)
 				}
-				return nil, *res, nil
+				return nil, newTransactionWriteResult(res.Item, res.Accounts), nil
 			})
 
 		webmcp.AddTool(s, webmcp.DestructiveTool("update_transaction", "Update transaction",
 			"Update an existing transaction; send the full new field set (type, amount, account_id, date, ...). Omitting label_ids leaves the transaction's existing labels untouched; sending a list (including an empty one) replaces the full label set. Switching type to transfer always clears labels, since a transfer cannot carry them."),
 			webmcp.ToolAction{Subject: activity.SubjectTransaction, Verb: activity.VerbChanged},
-			func(ctx context.Context, req *sdk.CallToolRequest, in updateInput) (*sdk.CallToolResult, model.UpdateTransactionResult, error) {
+			func(ctx context.Context, req *sdk.CallToolRequest, in updateInput) (*sdk.CallToolResult, transactionWriteResult, error) {
 				reqctx.AddLogAttr(ctx, "tool", "update_transaction")
 				userID, err := webmcp.UserID(ctx)
 				if err != nil {
-					return nil, model.UpdateTransactionResult{}, err
+					return nil, transactionWriteResult{}, err
 				}
 				typ, amount, accountID, date, categoryID, accountRecipientID, amountRecipient, description, payeeID, tagID := in.toRequestFields()
 				updateReq := model.UpdateTransactionRequest{
@@ -203,25 +214,25 @@ func Register(svc *apptransaction.Service) webmcp.Register {
 					res, err = svc.UpdateTransaction(ctx, userID, updateReq)
 				}
 				if err != nil {
-					return nil, model.UpdateTransactionResult{}, webmcp.MapErr(ctx, err)
+					return nil, transactionWriteResult{}, webmcp.MapErr(ctx, err)
 				}
-				return nil, *res, nil
+				return nil, newTransactionWriteResult(res.Item, res.Accounts), nil
 			})
 
 		webmcp.AddTool(s, webmcp.DestructiveTool("delete_transaction", "Delete transaction",
 			"Delete a transaction by id."),
 			webmcp.ToolAction{Subject: activity.SubjectTransaction, Verb: activity.VerbDeleted},
-			func(ctx context.Context, req *sdk.CallToolRequest, in deleteInput) (*sdk.CallToolResult, model.DeleteTransactionResult, error) {
+			func(ctx context.Context, req *sdk.CallToolRequest, in deleteInput) (*sdk.CallToolResult, transactionWriteResult, error) {
 				reqctx.AddLogAttr(ctx, "tool", "delete_transaction")
 				userID, err := webmcp.UserID(ctx)
 				if err != nil {
-					return nil, model.DeleteTransactionResult{}, err
+					return nil, transactionWriteResult{}, err
 				}
 				res, err := svc.DeleteTransaction(ctx, userID, model.DeleteTransactionRequest{Id: in.ID})
 				if err != nil {
-					return nil, model.DeleteTransactionResult{}, webmcp.MapErr(ctx, err)
+					return nil, transactionWriteResult{}, webmcp.MapErr(ctx, err)
 				}
-				return nil, *res, nil
+				return nil, newTransactionWriteResult(res.Item, res.Accounts), nil
 			})
 
 		webmcp.AddTool(s, webmcp.DestructiveTool("bulk_update_transactions", "Re-classify many transactions",

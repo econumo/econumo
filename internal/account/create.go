@@ -11,17 +11,15 @@ import (
 	"github.com/econumo/econumo/internal/shared/datetime"
 	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/reqctx"
-	"github.com/econumo/econumo/internal/shared/sortkey"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
 // CreateAccount creates an account for the current user and returns {item}.
 //
-// Steps inside one tx: compute the position (max accounts_options.position for
-// the user, else count of available accounts); create the account + its
-// accounts_options row; place it in a folder (the requested one, which must be
-// owned by the user, or a freshly-created default folder when this is the user's
-// first account); if the requested balance is non-zero, write a
+// Steps inside one tx: resolve the folder (the requested one, which must be
+// owned by the user, or a default one for the user's first account); compute the
+// key past every account and app; create the account + its accounts_options row
+// and put it in the folder; if the requested balance is non-zero, write a
 // balance-correction transaction dated at the account's creation time; record
 // the account id on the Idempotency-Key. Returns {item} only (no accounts list).
 func (s *Service) CreateAccount(ctx context.Context, userID vo.Id, req model.CreateAccountRequest) (*model.CreateAccountResult, error) {
@@ -52,7 +50,12 @@ func (s *Service) CreateAccount(ctx context.Context, userID vo.Id, req model.Cre
 		correction *model.CorrectionResult
 	)
 	if err := s.tx.WithTx(ctx, func(ctx context.Context) error {
-		key, perr := s.nextAccountKey(ctx, userID)
+		// Before the account exists: a blank folderId may depend on the user having none.
+		folderID, ferr := s.resolveAccountFolder(ctx, userID, req.FolderId)
+		if ferr != nil {
+			return ferr
+		}
+		key, perr := s.nextKey(ctx, userID)
 		if perr != nil {
 			return perr
 		}
@@ -70,11 +73,6 @@ func (s *Service) CreateAccount(ctx context.Context, userID vo.Id, req model.Cre
 			s.icons.AccountCreated(ctx, userID, id)
 		}
 
-		// place in a folder (auto-creating the user's first one when needed).
-		folderID, ferr := s.resolveAccountFolder(ctx, userID, req.FolderId)
-		if ferr != nil {
-			return ferr
-		}
 		if aerr := s.memberships.AddAccount(ctx, folderID, id); aerr != nil {
 			return aerr
 		}
@@ -158,11 +156,10 @@ func (s *Service) CreateAccount(ctx context.Context, userID vo.Id, req model.Cre
 	if err != nil {
 		return nil, err
 	}
-	idx, err := s.accountIndex(ctx, userID, created.ID)
+	item.Position, item.SortKey, err = s.accountSlot(ctx, userID, created.ID)
 	if err != nil {
 		return nil, err
 	}
-	item.Position = idx
 	// Fill the correction's author (the account owner = the requesting user).
 	if correction != nil {
 		owner, oerr := s.users.GetOwner(ctx, userID.String())
@@ -180,12 +177,19 @@ func (s *Service) CreateAccount(ctx context.Context, userID vo.Id, req model.Cre
 const defaultFolderName = "General"
 
 // resolveAccountFolder picks the folder to place a new account in, running in the
-// caller's tx. A blank or unknown folderId is tolerated ONLY when the user has no
-// folders at all — the first-account/onboarding case — in which a default folder
-// is created. Once the user owns any folder, a blank/unknown folderId is the same
-// error it always was, preserving the frozen contract.
+// caller's tx, before the account is the user's. With no folders at all a blank or
+// unknown folderId creates the default one. Once the user owns a folder both are
+// errors, except that a blank one is accepted while only apps have put folders
+// there (folderBesideApps).
 func (s *Service) resolveAccountFolder(ctx context.Context, userID vo.Id, rawFolderID string) (vo.Id, error) {
 	if strings.TrimSpace(rawFolderID) == "" {
+		beside, err := s.folderBesideApps(ctx, userID)
+		if err != nil {
+			return vo.Id{}, err
+		}
+		if beside != nil {
+			return beside.ID, nil
+		}
 		return s.defaultFolderOr(ctx, userID, errs.NewValidation("Validation failed",
 			errs.FieldError{Key: "folderId", Message: "This value should not be blank.", Code: errs.CodeIsBlank}))
 	}
@@ -206,6 +210,41 @@ func (s *Service) resolveAccountFolder(ctx context.Context, userID vo.Id, rawFol
 	return folderID, nil
 }
 
+// folderBesideApps returns the folder for the first account of a user whose apps
+// already have one: installing an app creates a folder, which must not cost the
+// user the default folder their first account gets. It is the first visible
+// folder that is not for apps, or a new one. Nil when the user has an account or
+// no folder holds an app.
+func (s *Service) folderBesideApps(ctx context.Context, userID vo.Id) (*model.Folder, error) {
+	placements, err := s.placements.PlacementsByUser(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	holdsApp := map[string]bool{}
+	for _, p := range placements {
+		if p.FolderID != nil {
+			holdsApp[p.FolderID.String()] = true
+		}
+	}
+	if len(holdsApp) == 0 {
+		return nil, nil
+	}
+	accounts, err := s.accounts.CountAvailable(ctx, userID)
+	if err != nil || accounts > 0 {
+		return nil, err
+	}
+	folders, err := s.sortedFolders(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range folders {
+		if f.IsVisible && !f.IsApps && !holdsApp[f.ID.String()] {
+			return f, nil
+		}
+	}
+	return s.createNumberedFolder(ctx, userID, defaultFolderName, false)
+}
+
 // defaultFolderOr returns the id of a freshly-created default folder when the user
 // has none yet, otherwise returns whenHasFolders — the error that applies when the
 // user already owns folders (blank/unknown folderId is then a real error).
@@ -217,7 +256,7 @@ func (s *Service) defaultFolderOr(ctx context.Context, userID vo.Id, whenHasFold
 	if count > 0 {
 		return vo.Id{}, whenHasFolders
 	}
-	f, ferr := s.createFolderTx(ctx, userID, defaultFolderName)
+	f, ferr := s.createNumberedFolder(ctx, userID, defaultFolderName, false)
 	if ferr != nil {
 		return vo.Id{}, ferr
 	}
@@ -231,24 +270,4 @@ func correctionType(balance vo.DecimalNumber) int16 {
 		return 0 // expense
 	}
 	return 1 // income
-}
-
-// nextAccountKey returns the key that appends an account to the end of the
-// user's list. Accounts with no accounts_options row sort first (empty key), so
-// the max over the stored keys is the true tail.
-func (s *Service) nextAccountKey(ctx context.Context, userID vo.Id) (sortkey.Key, error) {
-	keys, err := s.positions.SortKeysByUser(ctx, userID)
-	if err != nil {
-		return "", err
-	}
-	last := sortkey.Key("")
-	for _, k := range keys {
-		if k > last {
-			last = k
-		}
-	}
-	if last == "" {
-		return sortkey.Seed(sortkey.GrowsUp), nil
-	}
-	return sortkey.Between(last, "")
 }

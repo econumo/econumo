@@ -90,7 +90,7 @@ func (h *Handlers) ShowFolder(w http.ResponseWriter, r *http.Request) {
 // ReplaceFolder handles POST /api/v1/account/replace-folder (auth).
 //
 // @Summary     Replace a folder
-// @Description Moves a folder's accounts into another folder and deletes it. Requires ownership of both.
+// @Description Moves a folder's accounts and apps into another folder and deletes it. Requires ownership of both, which must differ.
 // @Tags        Account
 // @Accept      json
 // @Produce     json
