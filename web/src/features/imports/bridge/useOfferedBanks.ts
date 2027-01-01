@@ -1,0 +1,20 @@
+import { useIsRestoring } from '@tanstack/react-query'
+import { useBridges } from '../useBridges'
+import { useBridgeServices } from './useBankSearch'
+
+interface FirstRead { isPending: boolean; fetchStatus: string; failureCount: number; errorUpdateCount: number }
+
+/** The first try of a list is still running: what it holds is not known yet. */
+export const firstTry = (q: FirstRead) => q.isPending && q.fetchStatus === 'fetching' && q.failureCount === 0 && q.errorUpdateCount === 0
+
+/** What a new user could connect through the bridges of this server; `pending` until that is known. */
+export function useOfferedBanks(): { names: string[]; pending: boolean } {
+  const { bridges, query } = useBridges()
+  const services = useBridgeServices()
+  const restoring = useIsRestoring()
+  const usable = (services.data?.items ?? []).filter((i) => !i.needsNewerVersion)
+  return {
+    names: [...new Set([...usable, ...bridges].map((i) => i.name))],
+    pending: restoring || firstTry(query) || firstTry(services),
+  }
+}
