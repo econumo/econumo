@@ -122,8 +122,9 @@ it('an app move sends move-app and waits for both lists, also when one of them f
 it.each([
   ['account', accountMove, '/api/v1/account/move-account'],
   ['app', appMove, '/api/v1/apps/move-app'],
-] as const)('a refused %s move clears at once, toasts once and restores the lists', async (_kind, move, path) => {
-  const { result } = await setup()
+] as const)('a refused %s move clears at once, toasts once, restores the lists and fetches them again', async (_kind, move, path) => {
+  const { queryClient, result } = await setup()
+  queryClient.setQueryData(queryKeys.folders, [])
   server.use(http.post(`*${path}`, () => refused('No such folder')))
   const accounts = hold('get', '/api/v1/account/get-account-list')
 
@@ -131,7 +132,8 @@ it.each([
   await waitFor(() => expect(result.current.row.pending).toBeNull())
   expect(toast.error).toHaveBeenCalledTimes(1)
   expect(toast.error).toHaveBeenCalledWith('No such folder')
-  expect(accounts.count).toBe(0)
+  await waitFor(() => expect(accounts.count).toBe(1))
+  expect(queryClient.getQueryState(queryKeys.folders)?.isInvalidated).toBe(true)
   expect(result.current.accounts.data).toMatchObject([{ id: 'acc-1', folderId: 'f1', sortKey: 'a0' }])
   expect(result.current.apps.data).toMatchObject([{ id: 'app-1', folderId: 'f1', sortKey: 'a1' }])
 })
@@ -147,6 +149,24 @@ it('an app moved to the apps group is sent without a folder and an anchor', asyn
   expect(result.current.row.pending).toBe(toGroup)
   write.answer(ok({ ...app, folderId: null, sortKey: '' }))
   await waitFor(() => expect(result.current.row.pending).toBeNull())
+})
+
+it('an account that lands without the folder it was moved to fetches the folders again', async () => {
+  const { queryClient, result } = await setup()
+  queryClient.setQueryData(queryKeys.folders, [])
+  const stale = () => queryClient.getQueryState(queryKeys.folders)?.isInvalidated
+  const answerWith = (folderId: string | null) => server.use(
+    http.post('*/api/v1/account/move-account', () => ok({ items: [{ ...account, folderId }] })),
+  )
+  answerWith('f2')
+  act(() => result.current.row.move(accountMove))
+  await waitFor(() => expect(result.current.row.pending).toBeNull())
+  expect(stale()).toBe(false)
+
+  answerWith(null)
+  act(() => result.current.row.move(accountMove))
+  await waitFor(() => expect(result.current.row.pending).toBeNull())
+  expect(stale()).toBe(true)
 })
 
 it('a second move while one is pending is ignored, and the next one after it goes', async () => {

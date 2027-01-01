@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
 import { create } from 'zustand'
+import { queryKeys } from '@/app/queryKeys'
 import { useMoveAccount } from '@/features/accounts/queries'
 import { refetchAppsAndAccounts } from '@/features/apps/connectivity'
 import { type AppSession, currentSession, isSameSession, useMoveApp } from '@/features/apps/queries'
@@ -45,7 +46,13 @@ export function useMoveRow(): { move: (m: RowMove) => void; pending: RowMove | n
         ? // it refetches both lists and toasts its own failure
           moveApp.mutateAsync(folderId === LOOSE_APPS_ID ? { id, afterId: null, folderId: null } : { id, afterId, folderId })
         : moveAccount.mutateAsync({ id, afterId, folderId, localAfterId }).then(
-            () => refetchAppsAndAccounts(queryClient),
+            (accounts) => {
+              // the folder is gone on the server
+              if (isSameSession(started) && accounts.find((account) => account.id === id)?.folderId !== folderId) {
+                void queryClient.invalidateQueries({ queryKey: queryKeys.folders })
+              }
+              return refetchAppsAndAccounts(queryClient)
+            },
             (err: unknown) => {
               if (isSameSession(started)) {
                 toastWriteError(err)
@@ -55,9 +62,11 @@ export function useMoveRow(): { move: (m: RowMove) => void; pending: RowMove | n
           )
     void sent
       .catch((err: unknown) => {
-        // without an answer the server may have moved the row all the same
-        if (isAxiosError(err) && !err.response && isSameSession(started)) {
+        // without an answer the server may have moved the row all the same; a refusal means that
+        // the lists here are old, such as a folder that another device deleted
+        if (isAxiosError(err) && isSameSession(started)) {
           void refetchAppsAndAccounts(queryClient)
+          void queryClient.invalidateQueries({ queryKey: queryKeys.folders })
         }
       })
       .finally(() => {
