@@ -26,7 +26,7 @@ type createAccountInput struct {
 	CurrencyID    string  `json:"currency_id" jsonschema:"currency id (UUID), from list_currencies"`
 	Balance       string  `json:"balance,omitempty" jsonschema:"opening balance as a decimal string, e.g. 100.00; defaults to 0"`
 	Icon          string  `json:"icon,omitempty" jsonschema:"optional icon name; defaults to 'radio_button_unchecked' (an empty ring)"`
-	FolderID      string  `json:"folder_id,omitempty" jsonschema:"account folder id (UUID), from an existing account's folderId in list_accounts; may be omitted only if you have no folders yet"`
+	FolderID      string  `json:"folder_id,omitempty" jsonschema:"account folder id (UUID), from an existing account's folderId in list_accounts; may be omitted only if you have no folders yet, or no account yet while a folder holds an app"`
 	Kind          *string `json:"kind,omitempty" jsonschema:"account type: none, checking, savings or credit_card; defaults to none"`
 	NegativeLimit *string `json:"negative_limit,omitempty" jsonschema:"overdraft (checking) or credit limit (credit_card) as a decimal string, e.g. 2000.00; only for those types"`
 }
@@ -83,7 +83,7 @@ func Register(svc *appaccount.Service) webmcp.Register {
 			})
 
 		webmcp.AddTool(s, webmcp.WriteTool("create_account", "Create account",
-			"Create an account for the caller. currency_id is required (use list_currencies). Optional opening balance, icon, kind (none, checking, savings, credit_card) and negative_limit (overdraft or credit limit; checking and credit_card only). folder_id may be omitted only by a user with no folders yet (one is then created automatically); otherwise it is required."),
+			"Create an account for the caller. currency_id is required (use list_currencies). Optional opening balance, icon, kind (none, checking, savings, credit_card) and negative_limit (overdraft or credit limit; checking and credit_card only). folder_id may be omitted only by a user with no folders yet, or with no account yet while one of their folders holds an embedded app (a folder is then picked or created automatically); otherwise it is required."),
 			webmcp.ToolAction{Subject: activity.SubjectAccount, Verb: activity.VerbAdded},
 			func(ctx context.Context, req *sdk.CallToolRequest, in createAccountInput) (*sdk.CallToolResult, createAccountResult, error) {
 				reqctx.AddLogAttr(ctx, "tool", "create_account")

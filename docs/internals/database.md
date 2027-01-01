@@ -1,8 +1,8 @@
 # Database
 
 Engines, queries (sqlc), migrations and the storage invariants. Related specs:
-`2026-08-02-fractional-sort-keys-design.md`, `2026-10-11-transactions-indexeddb-sync-design.md`
-(revisions), `2026-12-06-idempotency-key-creates-design.md`.
+`2026-08-02-fractional-sort-keys-design.md`, `2027-01-01-apps-and-accounts-order-design.md`,
+`2026-10-11-transactions-indexeddb-sync-design.md` (revisions), `2026-12-06-idempotency-key-creates-design.md`.
 
 - SQLite via pure-Go `modernc.org/sqlite` (CGO off); PostgreSQL via `pgx/v5` stdlib, simple
   protocol.
@@ -35,6 +35,21 @@ Engines, queries (sqlc), migrations and the storage invariants. Related specs:
   account, `recipient_sort_key` on a transfer's recipient. Order is day DESC, the listed
   account's key DESC, then `id`. Keys are assigned in the storage layer only
   (`internal/infra/txorder`); `move-transaction` writes one key and renumbers nothing else.
+- **Order of accounts and apps** (`internal/account/{order,placement}.go`):
+  `accounts_options.sort_key` and `app_placements.sort_key` are ONE key space per user, so
+  whatever computes a key counts both kinds as siblings (`orderItems`, `nextKey`); ties sort by
+  id. Keys mean something only inside a folder: the order shown is folder position, key, id,
+  rows without a folder last. An anchored placement first repairs the mixed list (`repairKeys`):
+  one empty or repeated key and it is resequenced, each changed key saved to its own table, so a
+  move can rewrite other rows' keys.
+  Account rows and `AppView` carry the key as `sortKey` (MCP answers do not): the client merges
+  two lists fetched at different moments, whose dense positions would disagree. It is opaque,
+  compared bytewise, never computed by a client; `position` stays the index among accounts.
+- **`app_placements`**: one row per `(user_id, app_id)`, kept when an official app is uninstalled
+  (a reinstall puts it back), gone with the user or the client; `folder_id` is set to NULL when
+  its folder goes, but `replace-folder` moves the rows first. `folders.is_apps` marks the folder
+  new apps go to, at most one per user (partial unique index), never sent to a client. Only
+  `SetAppsFolder` moves it, not a folder's upsert: a stale save must not bring an old mark back.
 - **`idempotency_keys`**: one row per `(user_id, idempotency_key)`, owned by
   `internal/infra/idempotency`, purged after 90 days.
 - **Currency deletion is always soft** (`currencies.is_deleted`): accounts and transactions

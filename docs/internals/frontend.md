@@ -84,6 +84,18 @@ components with `pnpm dlx shadcn add`. Lint is oxlint, tests are vitest.
   PIN or pattern, frontend only, never sent to the server, no biometrics. The gate is in
   `RequireAuth`, which renders `LockScreen` instead of its outlet. Hidden in desktop mode:
   no Settings row, its route goes home, and a stored lock is ignored.
+- **Sidebar** (`web/src/features/sidebar`, spec `2027-01-01-apps-and-accounts-order-design.md`):
+  accounts and installed apps are rows of one tree. `buildSidebarTree` keeps accounts by `position`
+  and slots apps in by `sortKey`; `orderedApps` gives the same order to the phone's app menu and
+  Settings > Apps. Rows without a folder the list knows form trailing groups, which take no drops.
+  Both the sidebar (long press, `SidebarDrag.tsx`) and Settings > Accounts (grips, arrow keys) move
+  rows through `useMoveRow`: one move at a time over both, and `useShownTree` shows a snapshot of
+  the dropped arrangement until both lists were fetched again, since a move can rewrite other rows'
+  keys. `useCanLift` says what may be lifted: nothing offline, no account of a read-only user, an
+  app only from a list the server sent now; while it did not, apps are no anchors either. A form
+  that picks a folder for a new account itself uses `folderForNewAccount` (the CSV wizard
+  `defaultAccountFolderId`), which skips a folder holding only apps, and waits for the app list
+  (`useAppListReady`).
 - **Embedded apps** (`web/src/features/apps`): see `embedded-apps.md`, sections SPA, Code
   reset (the apps' own code caches, owed resets in `localStorage`, Reset app) and Saved data
   and opening offline (the `econumo-apps` database, the stop and repair keys, the list's

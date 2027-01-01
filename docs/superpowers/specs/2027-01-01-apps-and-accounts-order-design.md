@@ -54,10 +54,10 @@ ALTER TABLE folders ADD COLUMN is_apps  -- BOOLEAN NOT NULL, default off
   between such rows, so a move first runs the existing repair over the mixed list: when the
   sorted list holds an empty or repeated key, `sortkey.Resequence` rewrites it and each changed
   key is saved to its own table. Only then is the row placed.
-- **Concurrency.** Installs hold the user row lock; account and folder writes do not, and do not
-  gain one (they run inside larger transactions with their own lock orders). Two
-  writes at once can leave a repeated key (id breaks the tie, the next move repairs it), two
-  folders named "General", or a move undone by another tab's repair. Each costs at most a
+- **Concurrency.** Installs and the two app order routes hold the user row lock; account and folder
+  writes do not, and do not gain one (they run inside larger transactions with their own lock
+  orders). Two writes at once can leave a repeated key (id breaks the tie, the next move repairs
+  it), two folders named "General", or a move undone by another tab's repair. Each costs at most a
   second drag and can happen today; no row is lost.
 - **Folder-first order.** The order a user sees is folder position, then key, then id; rows
   without a folder come last. One comparator on the server (`get-app-list`, rule 2 below,
@@ -66,7 +66,7 @@ ALTER TABLE folders ADD COLUMN is_apps  -- BOOLEAN NOT NULL, default off
 
 ## Placing an installed app
 
-`account.Service.PlaceApp(ctx, userID, appID, folderName)` runs in the install's transaction
+`account.Service.PlaceApp(ctx, userID, appID, installed, folderName)` runs in the install's transaction
 (the user row is locked there, so two installs cannot both create the folder). No-op when a row
 exists with a folder. Otherwise the app goes, in this order:
 
@@ -87,7 +87,7 @@ characters; the 3-64 rule is checked on input, not on this name, and a rename st
 
 Paths that make an app installed and so call it: `putBackGlobal`, `insertUserApp`, `approveApp`
 with `putBack`, `installEachUser` (`app:install`) and
-`MakeClientGlobal`'s owner row. The older step `20261227000000`
+`MakeAppGlobal`'s owner row. The older step `20261227000000`
 (`MaterializePreinstalls`) runs today's code against a schema without the table, and cannot move
 to a later version: `20261227000001.sql` gives every user a row for each official app, after
 which it would install nothing. So it installs without placing, and the new step below places
@@ -103,7 +103,8 @@ group holds apps opened only from a saved offline record.
   account like `set-app-order`. `folderId` is required and must be the user's. `afterId` is the
   id of an account or an app, null for the front. The app must be installed; one without a
   placement gets its first row here. Answers the app's `AppView`, like the other app writes,
-  which the client puts into its cached list before refetching. Nothing is written while apps are switched off.
+  which the client puts into its cached list before refetching. While apps are switched off it
+  answers `app_not_found` and writes nothing.
 - `POST /api/v1/account/move-account`: `afterId` may now also be an app's id. Everything else
   is unchanged; a client that knows only accounts keeps working.
 - `POST /api/v1/apps/set-app-order` stays for tabs still running the previous build. It takes
@@ -144,8 +145,10 @@ the client. MCP tool answers leave it out.
   clients directly, not `ListUserApps`, so it also covers apps that are inert now and a server
   with `ECONUMO_APPS` off, whose order would otherwise be lost. Every user is covered, inactive
   ones too. The order is today's: the `apps_order` option, then the rest by the client's
-  creation time and id. One transaction per user, idempotent. Nothing else reads the option
-  afterwards.
+  creation time and id. One transaction per user, idempotent. A user whose stored
+  ids or keys are malformed is skipped with a warning, so that one corrupt row cannot stop every
+  boot; their apps stay without a place. Any other error fails the step. Nothing else reads the
+  option afterwards.
 
 ## Web
 
@@ -157,11 +160,12 @@ the client. MCP tool answers leave it out.
 - Cache: installing an app refetches folders (one or two may be new); creating or accepting an
   account refetches them when its folder is not in the cache; deleting a folder refetches
   folders, accounts and apps; a move refetches accounts and apps.
-- The "create account" prompt shows while the user has no account, whether or not an app is
-  installed. Where the client picks a folder for a new or accepted account on its own, it takes
-  the first folder that is not apps-only (it holds an app and no account), so moving Apps to the
-  top does not turn it into the default. With none left it sends a blank id and the server
-  decides.
+- The "create account" prompt shows while no account row is visible in the sidebar (no account, or
+  all of them in hidden folders), whether or not an app is installed. Where the client picks a
+  folder for a new or accepted account on its own, it takes the first folder that is not apps-only
+  (it holds an app and no account), so moving Apps to the top does not turn it into the default.
+  With none left it sends a blank id and the server decides; where the server would refuse a blank
+  id, the dialogs send a folder instead, a visible one first, and the CSV import makes one.
 - The rail is the same order, flat.
 - The phone's app menu lists the apps in sidebar order, without those in hidden folders except
   the open one.
@@ -173,11 +177,11 @@ the client. MCP tool answers leave it out.
   its last tile) means the folder's end, and its header lights up. There is no
   live rearrangement: moving the row to another folder would remount it, and a touch drag ends
   when the element it began on leaves the page. It also rules out the reflow loop
-  `accountCollisions` guards against. Nearing an edge scrolls the list. The click that ends a
+  `rowCollisions` guards against in Settings. Nearing an edge scrolls the list. The click that ends a
   drag opens nothing.
-- The dropped arrangement stays on screen until the server has answered and both lists were
-  refetched or the refetch gave up; a failure restores the old
-  one with the usual error toast.
+- While a move is pending a snapshot of the dropped arrangement is shown, with live content: until
+  the server has answered and both lists were refetched or the refetch gave up. A failure restores
+  the old one with the usual error toast, and one without an answer also refetches both lists.
 - Dragging needs a connection and no other move in flight. A read-only account can move apps,
   not accounts. An app can be lifted only when the app list came from the server in this
   session (`isUsableNow`), never one known only from a saved record. While the app list is

@@ -6,7 +6,8 @@ An OAuth client with an app URL, shown inside Econumo in a frame: server rules, 
 spec `2026-12-13-app-permissions-and-ai-design.md` (the permission list and app AI), plan
 `2026-12-14-app-ai.md`, spec `2026-12-15-embedded-apps-offline-design.md` (code reset, saved
 data, opening offline), spec `2026-12-21-app-data-deletion-design.md` (data deletion
-requests), spec `2026-12-22-app-mcp-servers-design.md` (an app's own MCP server), guide
+requests), spec `2026-12-22-app-mcp-servers-design.md` (an app's own MCP server), spec
+`2027-01-01-apps-and-accounts-order-design.md` (apps among the accounts), guide
 `docs/apps.md`. The OAuth server underneath is in `mcp-oauth-server.md`, the record of
 what apps did in `audit-log.md`.
 
@@ -76,14 +77,37 @@ unless `ECONUMO_APPS=true` (see Configuration switches below).
   run turns them all into `consent_required`, so the app stays installed), grants and
   tokens in one transaction, users locked in id order, then the client. Attaching an app URL
   to a client that had none revokes nothing.
-- `app:install <id> [--notifications] [--ai]` (`InstallForUsers`): under the exclusive client
-  lock, ONE approved row (`approved_by_operator`, a fresh `approval_id`, every required name
-  granted, `notifications` and `ai` each only with its flag and only when requested) for each
-  active user not marked for deletion who has no install row (`ListUsersWithoutInstall`); the
-  insert skips a row written meanwhile. Nothing standing is stored: later users install the
-  app themselves, and a re-run reaches only users still without a row. The legacy
-  `oauth_apps.preinstall_*` columns are read only by the upgrade step above; they stay until
-  that step is removed.
+- `app:install <id> [--notifications] [--ai]` (`InstallForUsers`): under the exclusive client lock,
+  ONE approved row (`approved_by_operator`, a fresh `approval_id`, every required name granted,
+  `notifications` and `ai` each only with its flag and only when requested) for each active user not
+  marked for deletion who has no install row (`ListUsersWithoutInstall`); the insert skips a row
+  written meanwhile. The same transaction places the app for each of these users, so it holds their
+  rows and the client longer than the inserts alone would. Nothing standing is stored: later users
+  install the app themselves, and a re-run reaches only users still without a row. The legacy
+  `oauth_apps.preinstall_*` columns are read only by the upgrade step above; they stay until that
+  step is removed.
+- Order among the accounts (`internal/account/placement.go`, called through
+  `authserver.AppPlacer`; storage and keys in `database.md`): every path that makes an app
+  installed places it in its own transaction, under the user row lock, so two installs cannot
+  both make the folder. An app that stands in a folder, a hidden one too, keeps its place.
+  Otherwise it goes: to the end of the `is_apps` folder when that is visible; right after the
+  user's last installed app in a visible folder; to the end of a visible folder named like the
+  default, which takes the mark; to a new marked folder at the end ("Apps" in the user's STORED
+  language, numbered when the name is taken), with "General" made before it for a user with no
+  folder. An installed app without a place (`folderId: null`, `sortKey: ""`) is listed last.
+  `get-app-list` also carries the kept place of an uninstalled official app: look at `isInstalled`.
+- `move-app` (`{id, afterId, folderId}`, `afterId` an account or an app, null = front) and
+  `set-app-order` lock the user row (live session), then share-lock the clients they write; the
+  user lock alone does not stop an operator's delete. `set-app-order` serves tabs of an older
+  build: it hands the places of the named apps that stand in visible folders out again in the
+  given order, and ignores every other id. With apps off `move-app` answers `app_not_found` and
+  `set-app-order` succeeds; neither writes.
+- `migration:place-apps` (step `20270102000001`, `PlaceInstalledApps`) places the apps installed
+  before the table existed: each user's in the saved `apps_order` (read by nothing else), then by
+  creation, whatever the switches say, one transaction per user.
+  `migration:materialize-app-preinstalls` runs before the table exists and so installs without
+  placing. A user with a malformed stored id or key is skipped with a warning (their apps are listed
+  last); any other error stops the boot and the step runs again.
 - User deletion: the mark drops the user's app notifications (`DeleteForUser`), approvals,
   codes and grants (`RevokeAllForUser`); the wipe deletes the apps the user owns (installed by
   address) through `invalidateApp` (`DeleteAppsOwnedBy`, skipping one made global or deleted
@@ -241,8 +265,8 @@ unless `ECONUMO_APPS=true` (see Configuration switches below).
   reloads at most once a minute with a 5 s limit and fails closed; an install or uninstall
   invalidates it after its commit (CLI changes, another process, wait the minute).
 - Shell: `/apps/:appId` (`?p=` the app's path); apps have no settings surface. On a phone
-  the header's app name is a menu (`AppSwitcher`): Econumo (the home list) and the launcher's apps; the current
-  app leads to its start page. The shell draws no Back: an app shows its own on inner pages, and the
+  the header's app name is a menu (`AppSwitcher`): Econumo (the home list) and the launcher's
+  apps in sidebar order, without those in hidden folders but the open one; the current app leads to its start page. The shell draws no Back: an app shows its own on inner pages, and the
   browser's Back steps through them. Econumo's own
   settings for an app are one popup (`AppSettingsDialog`) over the app (`?settings=1`) and over
   Settings > Apps (`/settings/apps/:appId`), URL-driven so Back closes it. The popup

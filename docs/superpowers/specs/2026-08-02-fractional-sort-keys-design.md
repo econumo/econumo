@@ -35,6 +35,9 @@ Two changes that are separable but reinforce each other:
    midpoint between any two keys always exists, so a move writes exactly one row
    and nothing ever needs renumbering.
 
+Amended 2027-01-01: account and app rows now also carry an opaque `sortKey`, because the client
+merges two lists; see `2027-01-01-apps-and-accounts-order-design.md`.
+
 The sort key **never leaves the server**. Responses keep the frozen `position`
 integer, now computed as a dense 0-based index of the sorted list. That preserves
 the wire contract, fixes the latent density bug, makes the key format free to
