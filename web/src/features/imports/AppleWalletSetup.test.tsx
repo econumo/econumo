@@ -1,8 +1,9 @@
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { http, HttpResponse } from 'msw'
 import { toast } from 'sonner'
+import i18n from '@/app/i18n'
 import { server } from '@/test/msw'
 import { coreHandlers } from '@/test/fixtures'
 import type { ImportSourceDto } from '@/api/dto/imports'
@@ -419,12 +420,26 @@ it.each([
   const body = step(title)
   for (const [name, anchor] of [['iOS 26', a26], ['iOS 27', a27]] as const) {
     const link = within(body).getByRole('link', { name })
-    expect(link).toHaveAttribute('href', `https://econumo.com/docs/user-guide/apple-wallet?utm_source=econumo-selfhosted&utm_medium=app&utm_campaign=wallet-guide${anchor}`)
+    expect(link).toHaveAttribute('href', `https://econumo.com/docs/user-guide/apple-wallet/?utm_source=econumo-selfhosted&utm_medium=app&utm_campaign=wallet-guide${anchor}`)
     expect(link).toHaveAttribute('target', '_blank')
   }
   const open = within(body).getByRole('link', { name: 'Open Shortcuts' })
   expect(open).toHaveAttribute('href', 'shortcuts://')
   expect(open).toHaveAttribute('target', '_blank')
+})
+
+it('the guide links follow a language switch', async () => {
+  localStorage.setItem('appleWalletSetup:s1', JSON.stringify(['install', 'configure']))
+  renderSetup(source)
+  const tags = '?utm_source=econumo-selfhosted&utm_medium=app&utm_campaign=wallet-guide'
+  const hrefs = () => screen.getAllByRole('link').map((a) => a.getAttribute('href'))
+  expect(hrefs()).toEqual(expect.arrayContaining(['', '#ios-26', '#ios-27'].map((a) => `https://econumo.com/docs/user-guide/apple-wallet/${tags}${a}`)))
+  try {
+    await act(() => i18n.changeLanguage('de'))
+    expect(hrefs()).toEqual(expect.arrayContaining(['', '#ios-26', '#ios-27'].map((a) => `https://econumo.com/de/docs/user-guide/apple-wallet/${tags}${a}`)))
+  } finally {
+    await act(() => i18n.changeLanguage('en'))
+  }
 })
 
 it('step 3 lists the automation checklist in order', () => {
