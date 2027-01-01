@@ -2,7 +2,7 @@ import { ChevronDown } from 'lucide-react'
 import { Change } from './SpendingChange'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Bar, Rectangle, CartesianGrid, ComposedChart, XAxis, YAxis } from 'recharts'
+import { Bar, Rectangle, CartesianGrid, ComposedChart, XAxis } from 'recharts'
 import type { SpendingRowDto, SpendingSideDto, SpendingDto } from '@/api/dto/report'
 import { ChartContainer, ChartTooltip } from '@/components/ui/chart'
 import { CHART_OTHER } from '@/components/ui/chartPalette'
@@ -12,6 +12,7 @@ import type { ReportMoney } from './reportFormat'
 import { OTHER_ID } from './reportColors'
 import { rowKey, rowDisplayName } from './reportRows'
 import type { Found } from './reportRows'
+import { AmountAxis } from './AmountAxis'
 import { AXIS_TICK, GRID } from './chartTheme'
 import { useFitLevel } from '@/hooks/useFitLevel'
 import { fitOverflows } from './useReportFit'
@@ -160,7 +161,7 @@ export function SpendingTrend({ data, side, found, colors, params, money, axis, 
       <ComposedChart data={points} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} stackOffset="sign" barCategoryGap={compare ? '14%' : '22%'} barGap={2}>
         <CartesianGrid {...GRID} />
         <XAxis dataKey="label" tick={AXIS_TICK} tickLine={false} axisLine={false} minTickGap={15} interval="preserveStartEnd" />
-        <YAxis width={41} tick={AXIS_TICK} tickLine={false} axisLine={false} tickCount={4} tickFormatter={axis} />
+        <AmountAxis minWidth={41} tickCount={4} format={axis} />
         <ChartTooltip cursor={{ fill: 'var(--accent)', opacity: 0.4 }} content={(props) => (
           <TooltipBox {...(props as { active?: boolean; payload?: readonly TooltipEntry[] })} series={chartSeries} money={money} extra={(d) => [
             ...(!compare && series.length > 1 ? [{ label: t('reports.spending.total'), value: money(String(d.actual)) }] : []),

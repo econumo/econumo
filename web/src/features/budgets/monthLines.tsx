@@ -110,13 +110,14 @@ function menuEntry(a: MenuAction): ReactNode {
     <Fragment key={a.label}>
       {separator}
       <DropdownMenuItem
-        className="whitespace-nowrap"
         variant={a.destructive ? 'destructive' : 'default'}
         disabled={a.disabled}
         onSelect={a.onSelect}
       >
-        {a.label}
-        {a.disabled && a.reason ? <span className="-ml-1 text-muted-foreground"> ({a.reason})</span> : null}
+        <span>
+          {a.label}
+          {a.disabled && a.reason ? <span className="text-muted-foreground"> ({a.reason})</span> : null}
+        </span>
       </DropdownMenuItem>
     </Fragment>
   )
@@ -143,7 +144,7 @@ export function RowMenu({ name, actions, keepSlot = false }: { name: string; act
           <MoreVertical className="size-4" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-44">
+      <DropdownMenuContent align="end" collisionPadding={8} className="w-max max-w-(--radix-dropdown-menu-content-available-width) min-w-44">
         {actions.map(menuEntry)}
       </DropdownMenuContent>
     </DropdownMenu>
