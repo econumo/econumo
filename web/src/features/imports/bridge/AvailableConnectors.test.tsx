@@ -31,7 +31,7 @@ const MORE = 'There are more banks. Type the name of yours to find it.'
 let key: unknown
 let searches: { query: string; remote: boolean }[]
 
-function renderPage({ local = [] as unknown[], remote = [] as unknown[], services = [] as unknown[], links = [] as unknown[], moreBanks = [] as unknown[], ...data }: Record<string, unknown[]> = {}, restoring = false) {
+function renderPage({ local = [] as unknown[], remote = [] as unknown[], services = local, links = [] as unknown[], moreBanks = [] as unknown[], ...data }: Record<string, unknown[]> = {}, restoring = false) {
   server.use(
     http.get('*/api/v1/import/search-bank-list', ({ request }) => {
       const params = new URL(request.url).searchParams
@@ -59,7 +59,7 @@ const field = () => screen.findByRole('textbox', { name: 'Type the name of your 
 beforeEach(async () => {
   key = await importKey()
   searches = []
-  window.econumoConfig = { IMPORT_SIMPLEFIN: true }
+  window.econumoConfig = { IMPORT_SIMPLEFIN: true, IMPORT_APPLE_WALLET: false }
   Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true })
   vi.mocked(runSession).mockReset()
   vi.mocked(trackEvent).mockClear()
@@ -205,6 +205,34 @@ it('with nothing connected there is nothing to fold', async () => {
   expect(screen.queryByRole('button', { name: 'Hide' })).toBeNull()
 })
 
+describe('Apple Wallet', () => {
+  const rows = async () => within(await screen.findByRole('region', { name: 'Available connectors' })).getAllByRole('listitem').map((r) => r.textContent)
+  const wallet = source({ id: 'w1', provider: 'apple-wallet', name: 'Apple Wallet' })
+  beforeEach(() => { window.econumoConfig = {} })
+
+  it('is always first, in the list and in a search', async () => {
+    const { user } = renderPage({ services: [item({ name: 'Aardvark Bank' })], local: [item({ name: 'Wallet Bank' })], remote: [item({ name: 'Wall Bank' })] })
+    await waitFor(async () => expect(await rows()).toEqual(['AApple Wallet', 'AAardvark Bank']))
+    expect(screen.getByRole('link', { name: 'Apple Wallet' })).toHaveAttribute('href', '/settings/apple-wallet')
+    await user.type(await field(), 'wall')
+    await waitFor(async () => expect(await rows()).toEqual(['AApple Wallet', 'WWallet Bank', 'WWall Bank']))
+    await user.type(await field(), 'et bank')
+    await waitFor(async () => expect(await rows()).not.toContain('AApple Wallet'))
+  })
+
+  it('is all there is without a bridge, with no search for banks', async () => {
+    renderPage()
+    await waitFor(async () => expect(await rows()).toEqual(['AApple Wallet']))
+    expect(screen.queryByRole('textbox')).toBeNull()
+  })
+
+  it('leaves the list once it is set up, and does not fold the banks', async () => {
+    renderPage({ services: [item()], importSources: [wallet] })
+    await waitFor(async () => expect(await rows()).toEqual(['LLakeside Bank']))
+    expect(screen.queryByRole('button', { name: 'Hide' })).toBeNull()
+  })
+})
+
 it('a long list is cut until asked for, and a search is not', async () => {
   const many = Array.from({ length: 70 }, (_, n) => item({ provider: `ebridge:hub:b${n}`, name: `Lakeside ${n}` }))
   const { user } = renderPage({ services: many, local: many })
@@ -257,7 +285,7 @@ it('says when only the search at the bridges failed, below what Econumo found it
 })
 
 it('says when nothing was found', async () => {
-  const { user } = renderPage({})
+  const { user } = renderPage({ services: [item()] })
   await user.type(await field(), 'zzz')
   expect(await screen.findByText('Nothing found for this name.')).toBeInTheDocument()
 })

@@ -356,14 +356,42 @@ it('is ready as soon as the import source list fails, without waiting for retrie
 it('leaves apple_wallet out of connectOptions when Wallet is off', () => {
   setDevice(MAC_SAFARI)
   window.econumoConfig = {}
-  expect(connectOptions()).toEqual(['apple_wallet'])
+  expect(connectOptions(false)).toEqual(['apple_wallet'])
   window.econumoConfig = { IMPORT_APPLE_WALLET: false }
-  expect(connectOptions()).toEqual([])
+  expect(connectOptions(false)).toEqual([])
 })
 
 it('connectOptions includes mcp in desktop mode with no MCP_URL', () => {
   window.econumoConfig = { APP_MODE: 'desktop', IMPORT_APPLE_WALLET: false }
-  expect(connectOptions()).toEqual(['mcp'])
+  expect(connectOptions(false)).toEqual(['mcp'])
+})
+
+describe('the banks of the Connect step', () => {
+  const secure = (value: boolean) => Object.defineProperty(window, 'isSecureContext', { value, configurable: true })
+  const service = { provider: 'ebridge:hub:lake', name: 'Lakeside Bank', via: '', logo: '', needsNewerVersion: false, signupUrl: '' }
+  beforeEach(() => {
+    window.econumoConfig = { IMPORT_SIMPLEFIN: true }
+    setDevice(DESKTOP)
+    secure(true)
+  })
+  afterEach(() => secure(false))
+  const keys = async (extra: Record<string, unknown>) => {
+    const { result } = setup(userWith('categories,accounts,plan'), extra)
+    await waitFor(() => expect(result.current.ready).toBe(true))
+    return result.current.steps.map((s) => s.key)
+  }
+
+  it('list the step on a computer when a bridge offers some', async () => {
+    expect(await keys({ bankSearch: { items: [service], links: [] } })).toContain('connect')
+    expect(await keys({ importBridges: [{ provider: 'bridge:monobank', name: 'Monobank' }] })).toContain('connect')
+  })
+
+  it('do not without a bridge, on an insecure page, or while Econumo is too old for them', async () => {
+    expect(await keys({})).not.toContain('connect')
+    expect(await keys({ bankSearch: { items: [{ ...service, needsNewerVersion: true }], links: [] } })).not.toContain('connect')
+    secure(false)
+    expect(await keys({ bankSearch: { items: [service], links: [] } })).not.toContain('connect')
+  })
 })
 
 describe('the Apps step', () => {

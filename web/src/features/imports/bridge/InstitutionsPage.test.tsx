@@ -45,29 +45,38 @@ it('lists every connected provider and links each to its own page', async () => 
   })
   const connected = within(await screen.findByRole('region', { name: 'Connected' }))
   await waitFor(() => expect(connected.getAllByRole('listitem').map((li) => li.querySelector('a')?.getAttribute('href'))).toEqual([
-    '/settings/institutions/s1', '/settings/simplefin', '/settings/bridges/monobank',
+    '/settings/apple-wallet', '/settings/institutions/s1', '/settings/simplefin', '/settings/bridges/monobank',
   ]))
   expect(screen.getByText('Monobank')).toBeInTheDocument()
   expect(screen.getByText('SimpleFIN (legacy)')).toBeInTheDocument()
-  expect(screen.queryByText('Apple Wallet')).toBeNull()
-  expect(screen.queryByText(/^Connect your bank once/)).toBeNull()
+  expect(screen.queryByText(/^Let your transactions come in/)).toBeNull()
+})
+
+it.each([
+  ['No payments yet', []],
+  ['Needs mapping', [{ ...card('mapped'), lastSeenAt: '2026-12-02 10:00:00' }, card('unmapped')]],
+  [/^Last payment 2026-12-0/, [{ ...card('mapped'), lastSeenAt: '2026-12-02 10:00:00' }, { ...card('ignored'), lastSeenAt: '2026-12-01 10:00:00' }]],
+])('the Apple Wallet row says "%s"', async (text, cards) => {
+  renderPage({ importSources: [source({ provider: 'apple-wallet', name: 'Apple Wallet', cards })] })
+  const row = within(await screen.findByRole('region', { name: 'Connected' })).getByRole('link', { name: /^Apple Wallet/ })
+  expect(within(row).getByText(text)).toBeInTheDocument()
 })
 
 it('with nothing connected it says what this is for', async () => {
   renderPage()
-  expect(await screen.findByText(/^Connect your bank once/)).toBeInTheDocument()
+  expect(await screen.findByText(/^Let your transactions come in/)).toBeInTheDocument()
 })
 
 it('a connection whose bridge is gone does not count as one', async () => {
   renderPage({ importSources: [source({ provider: 'bridge:gone', name: 'Gone' })] })
-  expect(await screen.findByText(/^Connect your bank once/)).toBeInTheDocument()
+  expect(await screen.findByText(/^Let your transactions come in/)).toBeInTheDocument()
 })
 
 it('a list that did not load is not taken for an empty one', async () => {
   renderPage()
   server.use(http.get('*/api/v1/import/get-source-list', () => HttpResponse.json({ success: false, message: 'down', code: 0, errors: {} }, { status: 500 })))
   expect(await screen.findByRole('alert')).toBeInTheDocument()
-  expect(screen.queryByText(/^Connect your bank once/)).toBeNull()
+  expect(screen.queryByText(/^Let your transactions come in/)).toBeNull()
 })
 
 it.each([

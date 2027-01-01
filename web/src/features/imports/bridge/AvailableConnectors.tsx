@@ -6,10 +6,12 @@ import { Link, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import type { BankSearchItemDto, CallBridgeResultDto, ImportSourceDto } from '@/api/dto/imports'
 import { queryKeys } from '@/app/queryKeys'
+import { RouterPage } from '@/app/router-pages'
 import { ResponsiveDialog, dialogActionsClass } from '@/components/ResponsiveDialog'
 import { SearchInput } from '@/components/SearchInput'
 import { Button } from '@/components/ui/button'
 import { useOnline } from '@/hooks/useOnline'
+import { isAppleWalletImportEnabled } from '@/lib/config'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { matchRank } from '@/lib/search'
 import { useBridgeListFailed } from '../bridgeGate'
@@ -21,11 +23,12 @@ import { BridgeDialog } from './BridgeDialog'
 import { connectorRowClass, ConnectorRowBody } from './ConnectorRow'
 import { useBankSearch, useBridgeServices } from './useBankSearch'
 import { useBridgeSession } from './useBridgeSession'
+import { firstTry } from './useOfferedBanks'
 
 // the list before anything is typed; the rest is behind "Show all"
 const SHOWN = 5
 
-/** What can be connected: one search over every bridge, and the list before anything is typed. Folded once something is connected. */
+/** What can be connected: one search over every bridge, and the list before anything is typed. Folded once a bank is connected. */
 export function AvailableConnectors({ hasConnected }: { hasConnected: boolean }) {
   const { t } = useTranslation()
   const online = useOnline()
@@ -60,8 +63,12 @@ export function AvailableConnectors({ hasConnected }: { hasConnected: boolean })
     .filter((d) => (query !== '' || !isConnected(d.provider)) && matchRank(d.name, query) !== null)
   const found = query === '' ? offered.filter((i) => i.via === '' && !isConnected(i.provider)) : search.local
   const banks = query === '' ? offered.filter((i) => i.via !== '') : search.remote
+  const walletName = t('imports.apple_wallet.menu_item')
+  const wallet = isAppleWalletImportEnabled() && !isConnected('apple-wallet') && matchRank(walletName, query) !== null
+  // without a bridge there is no bank to search for
+  const searchable = offered.length > 0 || bridges.length > 0 || services.data?.moreBanks === true
   const links = services.data?.links ?? []
-  const nothing = query !== '' && !search.searching && !search.failed && byName.length + found.length + banks.length === 0
+  const nothing = query !== '' && !search.searching && !search.failed && !wallet && byName.length + found.length + banks.length === 0
 
   const connect = (item: BankSearchItemDto) => {
     setVia(null)
@@ -108,6 +115,11 @@ export function AvailableConnectors({ hasConnected }: { hasConnected: boolean })
   const unlike = query === '' ? -1 : found.findIndex((i) => matchRank(i.name, query) === null)
   const own = unlike < 0 ? found.length : unlike
   const rows: ReactElement[] = [
+    ...(wallet ? [(
+      <li key="apple-wallet">
+        <Link to={RouterPage.SETTINGS_APPLE_WALLET} className={connectorRowClass}><ConnectorRowBody name={walletName} /></Link>
+      </li>
+    )] : []),
     ...found.slice(0, own).map(serviceRow),
     ...byName.map((d) => (
       <li key={d.provider}>
@@ -118,7 +130,6 @@ export function AvailableConnectors({ hasConnected }: { hasConnected: boolean })
     ...banks.map(serviceRow), // last: found ones arrive late and must not move a row under the finger
   ]
   // each of these goes above the next, so none is shown before the first try of all has ended
-  const firstTry = (q: { isPending: boolean; fetchStatus: string; failureCount: number; errorUpdateCount: number }) => q.isPending && q.fetchStatus === 'fetching' && q.failureCount === 0 && q.errorUpdateCount === 0
   // whether something is connected is not known before these two, and the search must not flash
   const unknown = restoring || firstTry(sourcesQuery) || firstTry(bridgeQuery)
   const loading = unknown || firstTry(services)
@@ -147,11 +158,11 @@ export function AvailableConnectors({ hasConnected }: { hasConnected: boolean })
       </div>
       {open ? (
         <>
-          {secure ? null : <p role="alert" className="rounded-lg bg-econumo-card px-4 py-3.5 text-sm text-muted-foreground">{t('imports.institutions.insecure')}</p>}
-          <SearchInput
+          {secure || !searchable ? null : <p role="alert" className="rounded-lg bg-econumo-card px-4 py-3.5 text-sm text-muted-foreground">{t('imports.institutions.insecure')}</p>}
+          {searchable ? <SearchInput
             value={text} onChange={(e) => setText(e.target.value)} onClear={() => setText('')} disabled={!online} maxLength={100}
             aria-label={t('imports.institutions.search_placeholder')} placeholder={t('imports.institutions.search_placeholder')} autoComplete="off" className="h-11"
-          />
+          /> : null}
           <ul className="flex flex-col gap-2">{loading ? null : cut ? rows.slice(0, SHOWN) : rows}</ul>
           {cut && !loading ? (
             <Button type="button" variant="ghost" className="self-start" onClick={() => setAll(true)}>{t('imports.institutions.show_all', { count: rows.length })}</Button>

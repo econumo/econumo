@@ -1061,7 +1061,9 @@
       "connectors": "可用的连接器",
       "show_all": "显示全部 {count} 个",
       "choose_accounts": "选择其账户的去向",
-      "intro": "只需连接一次银行，之后可随时同步。由您选择每个银行账户对应哪个账户。",
+      "intro": "交易自动导入，无需手动录入。",
+      "wallet_last": "上次付款 {date}",
+      "wallet_none": "暂无付款",
       "nothing_left": "目前没有更多可连接的内容。",
       "more_banks": "还有更多银行。输入您的银行名称即可查找。",
       "search_placeholder": "输入您的银行或机构名称",
@@ -2056,11 +2058,10 @@
         "text": "iPhone 上的快捷指令自动化会把每笔 Apple Pay 付款发送到 Econumo。",
         "link": "设置 Apple Wallet"
       },
-      "simplefin": {
-        "title": "SimpleFIN",
-        "text": "SimpleFIN Bridge 是一项付费的第三方服务，可连接你的银行（主要在美国和加拿大）。每次同步时 Econumo 都会从中拉取交易。",
-        "link": "设置 SimpleFIN",
-        "site": "SimpleFIN Bridge 官网"
+      "bank": {
+        "title": "您的银行",
+        "text": "只需连接一次银行，每次同步时都会导入其交易。",
+        "link": "查找您的银行"
       },
       "mcp": {
         "title": "AI 助手（MCP）",
@@ -3366,7 +3367,7 @@
       "rate_range_too_long": "日期范围最多为 {max} 天"
     },
     "import": {
-      "source_not_found": "尚未连接 Apple Wallet。请先在 设置 → Apple Wallet 中连接。",
+      "source_not_found": "尚未连接 Apple Wallet。请先在 设置 → 自动导入 中连接。",
       "provider_unsupported": "不支持此导入来源。",
       "account_link_exists": "已映射到该账户。",
       "currency_mismatch": "此导入账户的币种与所选账户不一致。",

@@ -1061,7 +1061,9 @@
       "connectors": "Connettori disponibili",
       "show_all": "Mostra tutti ({count})",
       "choose_accounts": "Scegli dove vanno i suoi conti",
-      "intro": "Collega la tua banca una volta, poi sincronizza quando vuoi. Scegli tu a quale conto va ciascuno.",
+      "intro": "Lascia che le transazioni arrivino da sole invece di digitarle.",
+      "wallet_last": "Ultimo pagamento {date}",
+      "wallet_none": "Ancora nessun pagamento",
       "nothing_left": "Al momento non c’è altro da collegare.",
       "more_banks": "Ci sono altre banche. Scrivi il nome della tua per trovarla.",
       "search_placeholder": "Scrivi il nome della tua banca o del tuo istituto",
@@ -2056,11 +2058,10 @@
         "text": "Un'automazione di Comandi Rapidi sul tuo iPhone invia ogni pagamento Apple Pay a Econumo.",
         "link": "Configura Apple Wallet"
       },
-      "simplefin": {
-        "title": "SimpleFIN",
-        "text": "SimpleFIN Bridge è un servizio di terze parti a pagamento che si collega alla tua banca (soprattutto negli Stati Uniti e in Canada). Econumo ne importa le transazioni a ogni sincronizzazione.",
-        "link": "Configura SimpleFIN",
-        "site": "Sito di SimpleFIN Bridge"
+      "bank": {
+        "title": "La tua banca",
+        "text": "Collega la tua banca una volta: le transazioni arrivano a ogni sincronizzazione.",
+        "link": "Trova la tua banca"
       },
       "mcp": {
         "title": "Assistenti IA (MCP)",
@@ -3366,7 +3367,7 @@
       "rate_range_too_long": "L'intervallo di date può essere al massimo di {max} giorni"
     },
     "import": {
-      "source_not_found": "Apple Wallet non è collegato. Collegalo prima in Impostazioni → Apple Wallet.",
+      "source_not_found": "Apple Wallet non è collegato. Collegalo prima in Impostazioni → Importazione automatica.",
       "provider_unsupported": "Questo provider di importazione non è supportato.",
       "account_link_exists": "È già associato a quel conto.",
       "currency_mismatch": "La valuta di questo conto importato non corrisponde al conto selezionato.",

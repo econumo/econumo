@@ -689,20 +689,20 @@ navigation (single-pane vs sidebar).
       "Suggest icons" off the icons stay as imported too.
 - [ ] Steps per device: the Notifications step is listed on a phone only (never on desktop, even
       while a hand-off is pending); there is no Install step on any device. On
-      an iPhone or Mac, or with SimpleFIN on (https or localhost), or with an MCP address (https
+      an iPhone or Mac, or when a bridge offers a bank (https or localhost), or with an MCP address (https
       `ECONUMO_URL`), the last step is "Connect your accounts"; with none of the three it is left
-      out. It shows a card per option: Apple Wallet (iPhone/Mac only) and SimpleFIN each with a
-      line of text and a "Set up …" link (SimpleFIN also has "SimpleFIN Bridge website" opening
-      https://bridge.simplefin.org/ in a new tab); AI assistants with the MCP address and a Copy button
+      out. It shows a card per option: Apple Wallet (iPhone/Mac only) with a
+      line of text and a "Set up Apple Wallet" link; "Your bank" with the names of up to three banks or services this
+      server offers ("…" when there are more) and "Find your bank", which opens Settings → Automatic import; AI assistants with the MCP address and a Copy button
       (no link). The page's top-right "Complete setup" is hidden on this step; the step's own
       "Complete setup" marks Connect done, skips every other open step, completes onboarding and
       opens the Plan. Having any import source ticks Connect. A user who answered the former
       Apple Wallet step sees Connect with that answer. When Categories and Accounts are both done,
-      a "Set up …" link first skips every other open step and completes onboarding, then opens
+      a "Set up Apple Wallet" or "Find your bank" link first skips every other open step and completes onboarding, then opens
       that settings page (not `/plan`); otherwise it only opens the page. If completing fails,
       the error shows, nothing navigates, and Finish then
-      opens that settings page. Offline, both "Set up …" links (and the step's "Complete setup") are
-      disabled; the "SimpleFIN Bridge website" link stays usable.
+      opens that settings page. Offline, both links (and the step's "Complete setup") are
+      disabled.
 - [ ] 📱 Apps step (needs `ECONUMO_APPS=true` and an official app registered with `app:register ...
       --app-url` that the new user does not have yet): it comes right after Budget & plan, titled "Add apps", and lists
       each official app the user has not installed (logo, name, description) with Install. Install
@@ -1765,22 +1765,21 @@ items marked so, once with `ECONUMO_IMPORT_SIMPLEFIN=false`.
       `/settings/simplefin` shows only "SimpleFIN needs Econumo opened over https (or on
       localhost)…", no connect form. Over https or on localhost the form shows as usual. 📱
 - [ ] The built-in SimpleFIN is offered to nobody: without a connection Settings → Automatic import has no
-      "SimpleFIN (legacy)" row, a search for it included, and with no bridge either Settings has no Automatic import row.
+      "SimpleFIN (legacy)" row, a search for it included.
       With a SimpleFIN connection it is under "Connected" and works as before. To connect one for these items open
-      `/settings/simplefin`; with `ECONUMO_IMPORT_SIMPLEFIN=false` and no bridge, Settings has no
-      Automatic import row, Apple Wallet and Import rules are
-      available, `/settings/simplefin` shows the
+      `/settings/simplefin`; with `ECONUMO_IMPORT_SIMPLEFIN=false` and no bridge, Automatic import offers Apple Wallet alone, with no
+      search field, Import rules are available, `/settings/simplefin` shows the
       not-found page (configured bridges still show, see §5d). Apple Wallet
       has no switch: a leftover `ECONUMO_IMPORT_APPLE_WALLET=false` in the
       environment changes nothing, and `econumo-config.js` carries
       `"IMPORT_APPLE_WALLET": true` (false only in desktop mode).
 
-- [ ] Settings → Data group 📱 lists, in order: "Automatic import" (every bridge and a connected SimpleFIN are
-      on its page, see §5e; no row while there is neither), "Import & export files" (only the CSV
-      import/export rows; "Import file" opens the import wizard, with AI on or off), "Apple Wallet"
-      (its own page; back returns to Settings) and "Import rules", followed by "Clear cache and reload"
+- [ ] Settings → Data group 📱 lists, in order: "Automatic import" (Apple Wallet, every bridge and a connected SimpleFIN are
+      on its page, see §5e), "Import & export files" (only the CSV
+      import/export rows; "Import file" opens the import wizard, with AI on or off) and "Import rules", followed by "Clear cache and reload"
       as the group's last row on the Settings page itself (not inside Import & export files).
-- [ ] Before connecting 📱: the Apple Wallet page explains the feature, lists
+- [ ] Before connecting 📱: the Apple Wallet page (Settings › Automatic import › Apple Wallet; back returns
+      to Automatic import) explains the feature, lists
       what is needed (an iPhone with Apple Pay, the Shortcuts app, about 5
       minutes), lists the known limitations (tap to pay only, no website Apple
       Pay, transactions made with no signal may not be added), explains how
@@ -2387,8 +2386,8 @@ Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fr
       transaction" and creates nothing; the run summary now counts it as matched (one
       fewer imported, one more matched) and the row stays where it was.
 - [ ] Apple Wallet → status card → "Import history" (shown once a tap has
-      arrived; `/settings/apple-wallet/history`; crumbs Settings › Apple
-      Wallet) lists every tap newest first, grouped by day on the device's
+      arrived; `/settings/apple-wallet/history`; crumbs Settings › Automatic import ›
+      Apple Wallet) lists every tap newest first, grouped by day on the device's
       clock: merchant, card name, local time, outcome (Imported / Deleted since
       — struck through / Waiting for review / Skipped) and the amount in the
       tap's currency. Taps whose payload could not be read are not listed (they
@@ -2751,10 +2750,11 @@ code `004217`. The protocol is described in `docs/econumo-bridges.md`.
 - [ ] One page 📱: Settings → Automatic import lists what is connected first ("Connected"), each with
       one line, the first that applies: "Sign in", "Enter your passphrase" (this device is locked), "The last sync had a problem" (red),
       "Choose where its accounts go" (until one is mapped), "Never synced" or the last
-      sync. A row opens that connection's own page, back returns. With nothing connected, one
+      sync. Apple Wallet is always the first row, with "Needs mapping" (a card waits for an account), "No payments yet" or
+      "Last payment <date>" (the phone's own time). A row opens that connection's own page, back returns. With nothing connected, one
       sentence says what the page is for instead.
-- [ ] Available connectors 📱: below, a search field and one list: the services of every added
-      bridge by name, then the bridges of §5d by name. The built-in SimpleFIN is never among them; one that is connected is named "SimpleFIN (legacy)" here, on its own
+- [ ] Available connectors 📱: below, a search field and one list: Apple Wallet always first while it is not set up, also
+      in a search that matches it ("wall"), then the services of every added bridge by name, then the bridges of §5d by name. The built-in SimpleFIN is never among them; one that is connected is named "SimpleFIN (legacy)" here, on its own
       page and in the Inbox, to tell it from a bridge that offers SimpleFIN too. What is connected
       already is only found by its name, and choosing it offers to open it or to "Connect another login"; with nothing left it reads "There is nothing more to
       connect right now." Then the banks an
@@ -2764,9 +2764,9 @@ code `004217`. The protocol is described in `docs/econumo-bridges.md`.
       only if users have an account there (such as SimpleFIN), and is found by its name otherwise. "Not
       here?" with a link for each intermediary is at the end. Five rows show at first, the rest is behind "Show all N". "There are more banks.
       Type the name of yours to find it." shows when only a search finds some of them.
-- [ ] Folding 📱: once something is connected, the search and the list are hidden behind "Show" next
-      to "Available connectors"; "Hide" folds them again and clears the search. With nothing connected
-      they are open and there is no button. Reloading the page folds them again.
+- [ ] Folding 📱: once a bank is connected (Apple Wallet alone does not count), the search and the list are hidden behind "Show" next
+      to "Available connectors"; "Hide" folds them again and clears the search. With no bank connected
+      they are open and there is no button. Reloading the page folds them again. Without any bridge there is no search field.
 - [ ] Search 📱: typing a bank's name searches all bridges at once; results that need an
       intermediary read "via <name>"; the start of a bridge's or an intermediary's name (from three
       letters: "exa") finds everything it offers, after the banks with such a name; from three letters on, banks the bridges look up
@@ -7864,11 +7864,11 @@ unless they name the direct build. None of these is a phone item.
 - [ ] In an ordinary browser tab on the app's address (no desktop key),
       Settings keeps "Log out" (it lands on the email sign-in) and shows no Set
       a password or Remove password row.
-- [ ] Settings -> Data has no Apple Wallet row and the Getting started Connect
+- [ ] Settings -> Automatic import (shown only with a bridge or a connection) has no Apple Wallet row and the Getting started Connect
       step does not offer Apple Wallet, even on a Mac.
 - [ ] SimpleFIN is off in the local app, also when the app is started from a terminal with
       `ECONUMO_IMPORT_SIMPLEFIN=true`: Settings has no Automatic import row, the Getting started
-      Connect step offers no SimpleFIN card, and `/settings/simplefin` shows the not-found page.
+      Connect step offers no bank, and `/settings/simplefin` shows the not-found page.
 - [ ] Settings -> Personal settings -> Connected apps and the Getting started
       Connect step offer "Create a token": it shows the token once, the Claude
       Desktop config, the Claude Code command and the URL + header, each with a

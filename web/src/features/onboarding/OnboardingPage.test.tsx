@@ -70,7 +70,7 @@ function renderPage() {
       { path: '/plan', element: <div>PLAN ROUTE</div> },
       { path: '/settings/categories', element: <div>CATEGORIES SETTINGS</div> },
       { path: '/settings/apple-wallet', element: <div>WALLET SETTINGS</div> },
-      { path: '/settings/simplefin', element: <div>SIMPLEFIN SETTINGS</div> },
+      { path: '/settings/institutions', element: <div>BANK SETTINGS</div> },
     ],
     { initialEntries: ['/onboarding'] },
   )
@@ -534,6 +534,10 @@ describe('Connect your accounts', () => {
     vi.restoreAllMocks()
     window.econumoConfig = {}
   })
+  const offerBanks = () => server.use(http.get('*/api/v1/import/search-bank-list', () => ok({
+    items: ['Lakeside Bank', 'River Bank', 'Alta Bank', 'Northern Bank'].map((name) => ({ provider: `ebridge:hub:${name.slice(0, 2).toLowerCase()}`, name, via: '', logo: '', needsNewerVersion: false, signupUrl: '' })),
+    links: [], moreBanks: false,
+  })))
   const connectHeading = () => heading('Connect your accounts')
 
   it('with Categories and Accounts done, the Apple Wallet link skips the open steps, completes onboarding and opens its settings', async () => {
@@ -579,10 +583,11 @@ describe('Connect your accounts', () => {
     expect(state.completeBodies).toEqual([])
   })
 
-  it('offline, the Apple Wallet and SimpleFIN links are disabled and write nothing', async () => {
+  it('offline, the Apple Wallet and bank links are disabled and write nothing', async () => {
     window.econumoConfig = { IMPORT_SIMPLEFIN: true }
     Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true })
     const state = serve('import,accounts,plan')
+    offerBanks()
     const user = userEvent.setup()
     renderPage()
     await heading('What do you spend on?')
@@ -591,8 +596,7 @@ describe('Connect your accounts', () => {
     act(() => onlineManager.setOnline(false))
     try {
       expect(screen.getByRole('button', { name: 'Set up Apple Wallet' })).toBeDisabled()
-      expect(screen.getByRole('button', { name: 'Set up SimpleFIN' })).toBeDisabled()
-      expect(screen.getByRole('link', { name: 'SimpleFIN Bridge website' })).toBeEnabled()
+      expect(screen.getByRole('button', { name: 'Find your bank' })).toBeDisabled()
       await new Promise((r) => setTimeout(r, 50))
       expect(posts).toEqual([])
       expect(state.completeBodies).toEqual([])
@@ -613,15 +617,16 @@ describe('Connect your accounts', () => {
     expect(state.completeBodies).toEqual([])
   })
 
-  it('with the hand-off pending, the SimpleFIN link marks Connect done and opens its settings without completing', async () => {
+  it('with the hand-off pending, the bank link marks Connect done and opens its settings without completing', async () => {
     window.econumoConfig = { IMPORT_SIMPLEFIN: true }
     Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true })
     const state = serve('categories,accounts,plan,~notifications')
+    offerBanks()
     const user = userEvent.setup()
     renderPage()
     await connectHeading()
-    await user.click(screen.getByRole('button', { name: 'Set up SimpleFIN' }))
-    expect(await screen.findByText('SIMPLEFIN SETTINGS')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Find your bank' }))
+    expect(await screen.findByText('BANK SETTINGS')).toBeInTheDocument()
     // the body never carries the hand-off marker: the server keeps it
     await waitFor(() => expect(posts).toEqual([{ path: 'update-onboarding', value: 'categories,accounts,plan,connect' }]))
     await new Promise((r) => setTimeout(r, 100))
@@ -629,16 +634,17 @@ describe('Connect your accounts', () => {
     Object.defineProperty(window, 'isSecureContext', { value: false, configurable: true })
   })
 
-  it('shows SimpleFIN on a secure page and the MCP address, and Complete setup finishes on the plan', async () => {
+  it('shows the banks on a secure page and the MCP address, and Complete setup finishes on the plan', async () => {
     window.econumoConfig = { IMPORT_SIMPLEFIN: true, MCP_URL: `/mcp` }
     Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true })
     const state = serve('import,categories,accounts,plan')
+    offerBanks()
     const user = userEvent.setup()
     renderPage()
     await connectHeading()
     expect(screen.getByText(`/mcp`)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Set up SimpleFIN' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'SimpleFIN Bridge website' })).toHaveAttribute('href', 'https://bridge.simplefin.org/')
+    expect(screen.getByRole('button', { name: 'Find your bank' })).toBeInTheDocument()
+    expect(screen.getByText('Lakeside Bank, River Bank, Alta Bank…')).toBeInTheDocument()
     // the page's own Complete setup gives way to the step's
     expect(screen.getAllByRole('button', { name: 'Complete setup' })).toHaveLength(1)
     await user.click(screen.getByRole('button', { name: 'Complete setup' }))

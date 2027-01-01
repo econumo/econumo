@@ -1061,7 +1061,9 @@
       "connectors": "Available connectors",
       "show_all": "Show all {count}",
       "choose_accounts": "Choose where its accounts go",
-      "intro": "Connect your bank once, then sync whenever you like. You choose which account each one goes to.",
+      "intro": "Let your transactions come in on their own instead of typing them in.",
+      "wallet_last": "Last payment {date}",
+      "wallet_none": "No payments yet",
       "nothing_left": "There is nothing more to connect right now.",
       "more_banks": "There are more banks. Type the name of yours to find it.",
       "search_placeholder": "Type the name of your bank or institution",
@@ -2056,11 +2058,10 @@
         "text": "A Shortcuts automation on your iPhone sends each Apple Pay payment to Econumo.",
         "link": "Set up Apple Wallet"
       },
-      "simplefin": {
-        "title": "SimpleFIN",
-        "text": "SimpleFIN Bridge is a paid third-party service that connects to your bank (mostly in the US and Canada). Econumo pulls your transactions from it each time you sync.",
-        "link": "Set up SimpleFIN",
-        "site": "SimpleFIN Bridge website"
+      "bank": {
+        "title": "Your bank",
+        "text": "Connect your bank once, and its transactions come in each time you sync.",
+        "link": "Find your bank"
       },
       "mcp": {
         "title": "AI assistants (MCP)",
@@ -3366,7 +3367,7 @@
       "rate_range_too_long": "The date range must be at most {max} days"
     },
     "import": {
-      "source_not_found": "Apple Wallet is not connected. Connect it in Settings → Apple Wallet first.",
+      "source_not_found": "Apple Wallet is not connected. Connect it in Settings → Automatic import first.",
       "provider_unsupported": "This import provider is not supported.",
       "account_link_exists": "This is already mapped to that account.",
       "currency_mismatch": "The currency of this imported account does not match the selected account.",

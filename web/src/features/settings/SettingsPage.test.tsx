@@ -174,18 +174,10 @@ it('the Data group links to the page for files', async () => {
 it('the Data group starts with the automatic import', async () => {
   server.use(...coreHandlers({ importBridges: [{ provider: 'bridge:monobank', name: 'Monobank' }] }))
   renderPage()
-  const rows = ['Automatic import', 'Import & export files', 'Apple Wallet', 'Import rules', 'Clear cache and reload']
+  const rows = ['Automatic import', 'Import & export files', 'Import rules', 'Clear cache and reload']
   await screen.findByText(rows[0])
   const names = screen.getAllByText((text) => rows.includes(text)).map((row) => row.textContent)
   expect(names).toEqual(rows)
-})
-
-it('the Data group links to the Apple Wallet page', async () => {
-  window.econumoConfig = { IMPORT_SIMPLEFIN: true }
-  const user = userEvent.setup()
-  renderPage()
-  await user.click(await screen.findByText('Apple Wallet'))
-  expect(await screen.findByText('WALLET PAGE')).toBeInTheDocument()
 })
 
 it('shows the new-version menu row above the Finances group when an update is available', async () => {
@@ -628,11 +620,11 @@ describe('automatic import', () => {
     expect(screen.queryByText('Northwind Bank')).toBeNull()
     const links = dataLinks()
     const first = links.indexOf('/settings/institutions')
-    expect(links.slice(first, first + 4)).toEqual(['/settings/institutions', '/settings/data', '/settings/apple-wallet', '/settings/import-rules'])
+    expect(links.slice(first, first + 3)).toEqual(['/settings/institutions', '/settings/data', '/settings/import-rules'])
   })
 
   it('is absent while this server has nothing to connect, the built-in SimpleFIN included', async () => {
-    window.econumoConfig = { IMPORT_SIMPLEFIN: true }
+    window.econumoConfig = { IMPORT_SIMPLEFIN: true, IMPORT_APPLE_WALLET: false }
     const queryClient = renderPage()
     expect(await screen.findByText('Import rules')).toBeInTheDocument()
     await waitFor(() => {
@@ -649,20 +641,20 @@ describe('automatic import', () => {
     ['a SimpleFIN connection', { importSources: [{ ...source, provider: 'simplefin' }] }],
     ['a source from before its bridge was removed', { importSources: [source] }],
   ])('shows with only %s', async (_, data) => {
+    window.econumoConfig = { IMPORT_APPLE_WALLET: false }
     server.use(...coreHandlers(data))
     renderPage()
     expect(await screen.findByRole('link', ROW)).toBeInTheDocument()
   })
 
-  it('an Apple Wallet source alone does not show it', async () => {
-    server.use(...coreHandlers({ importSources: [{ ...source, provider: 'apple-wallet' }] }))
-    const queryClient = renderPage()
-    await waitFor(() => expect(queryClient.getQueryState(queryKeys.importSources)?.status).toBe('success'))
-    await waitFor(() => expect(queryClient.getQueryState(queryKeys.bridgeServices)?.status).toBe('success'))
-    expect(screen.queryByRole('link', ROW)).toBeNull()
+  it('shows with Apple Wallet alone, which has no row of its own', async () => {
+    renderPage()
+    expect(await screen.findByRole('link', ROW)).toBeInTheDocument()
+    expect(screen.queryByText('Apple Wallet')).toBeNull()
   })
 
   it.each(['*/api/v1/import/get-bridge-list', '*/api/v1/import/get-source-list', '*/api/v1/import/search-bank-list'])('a failed %s does not pass for nothing to connect', async (path) => {
+    window.econumoConfig = { IMPORT_APPLE_WALLET: false }
     fail(path)
     renderPage(false, { retryDelay: 0 })
     expect(await screen.findByRole('link', ROW)).toBeInTheDocument()

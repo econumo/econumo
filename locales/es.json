@@ -1061,7 +1061,9 @@
       "connectors": "Conectores disponibles",
       "show_all": "Mostrar los {count}",
       "choose_accounts": "Elige a dónde van sus cuentas",
-      "intro": "Conecta tu banco una vez y sincroniza cuando quieras. Tú eliges a qué cuenta va cada una.",
+      "intro": "Deja que tus transacciones lleguen solas en lugar de escribirlas.",
+      "wallet_last": "Último pago {date}",
+      "wallet_none": "Aún no hay pagos",
       "nothing_left": "Ahora mismo no hay nada más que conectar.",
       "more_banks": "Hay más bancos. Escribe el nombre del tuyo para encontrarlo.",
       "search_placeholder": "Escribe el nombre de tu banco o entidad",
@@ -2056,11 +2058,10 @@
         "text": "Una automatización de Atajos en tu iPhone envía cada pago con Apple Pay a Econumo.",
         "link": "Configurar Apple Wallet"
       },
-      "simplefin": {
-        "title": "SimpleFIN",
-        "text": "SimpleFIN Bridge es un servicio de pago de terceros que se conecta con tu banco (sobre todo en EE. UU. y Canadá). Econumo importa tus transacciones desde él cada vez que sincronizas.",
-        "link": "Configurar SimpleFIN",
-        "site": "Sitio web de SimpleFIN Bridge"
+      "bank": {
+        "title": "Tu banco",
+        "text": "Conecta tu banco una vez y sus transacciones llegarán cada vez que sincronices.",
+        "link": "Buscar tu banco"
       },
       "mcp": {
         "title": "Asistentes de IA (MCP)",
@@ -3366,7 +3367,7 @@
       "rate_range_too_long": "El intervalo de fechas puede ser de {max} días como máximo"
     },
     "import": {
-      "source_not_found": "Apple Wallet no está conectado. Conéctalo primero en Ajustes → Apple Wallet.",
+      "source_not_found": "Apple Wallet no está conectado. Conéctalo primero en Ajustes → Importación automática.",
       "provider_unsupported": "Este proveedor de importación no es compatible.",
       "account_link_exists": "Esto ya está asignado a esa cuenta.",
       "currency_mismatch": "La moneda de esta cuenta importada no coincide con la cuenta seleccionada.",

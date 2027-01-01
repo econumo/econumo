@@ -1061,7 +1061,9 @@
       "connectors": "Verfügbare Konnektoren",
       "show_all": "Alle {count} anzeigen",
       "choose_accounts": "Zielkonten auswählen",
-      "intro": "Verbinden Sie Ihre Bank einmal und synchronisieren Sie, wann Sie möchten. Sie wählen, welchem Konto jedes Bankkonto zugeordnet wird.",
+      "intro": "Lassen Sie Ihre Transaktionen von selbst eintreffen, statt sie einzutippen.",
+      "wallet_last": "Letzte Zahlung {date}",
+      "wallet_none": "Noch keine Zahlungen",
       "nothing_left": "Zurzeit gibt es nichts Weiteres zu verbinden.",
       "more_banks": "Es gibt weitere Banken. Geben Sie den Namen Ihrer Bank ein, um sie zu finden.",
       "search_placeholder": "Namen Ihrer Bank oder Ihres Instituts eingeben",
@@ -2056,11 +2058,10 @@
         "text": "Eine Kurzbefehle-Automation auf Ihrem iPhone sendet jede Apple-Pay-Zahlung an Econumo.",
         "link": "Apple Wallet einrichten"
       },
-      "simplefin": {
-        "title": "SimpleFIN",
-        "text": "SimpleFIN Bridge ist ein kostenpflichtiger Drittanbieterdienst, der sich mit Ihrer Bank verbindet (vor allem in den USA und Kanada). Econumo ruft bei jeder Synchronisierung Ihre Transaktionen darüber ab.",
-        "link": "SimpleFIN einrichten",
-        "site": "Website von SimpleFIN Bridge"
+      "bank": {
+        "title": "Ihre Bank",
+        "text": "Verbinden Sie Ihre Bank einmal, und ihre Transaktionen kommen mit jeder Synchronisierung an.",
+        "link": "Bank suchen"
       },
       "mcp": {
         "title": "KI-Assistenten (MCP)",
@@ -3366,7 +3367,7 @@
       "rate_range_too_long": "Der Zeitraum darf höchstens {max} Tage umfassen"
     },
     "import": {
-      "source_not_found": "Apple Wallet ist nicht verbunden. Verbinden Sie es zuerst unter Einstellungen → Apple Wallet.",
+      "source_not_found": "Apple Wallet ist nicht verbunden. Verbinden Sie es zuerst unter Einstellungen → Automatischer Import.",
       "provider_unsupported": "Dieser Import-Anbieter wird nicht unterstützt.",
       "account_link_exists": "Dies ist bereits diesem Konto zugeordnet.",
       "currency_mismatch": "Die Währung dieses importierten Kontos stimmt nicht mit dem ausgewählten Konto überein.",

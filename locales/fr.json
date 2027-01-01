@@ -1061,7 +1061,9 @@
       "connectors": "Connecteurs disponibles",
       "show_all": "Tout afficher ({count})",
       "choose_accounts": "Choisissez où vont ses comptes",
-      "intro": "Connectez votre banque une seule fois, puis synchronisez quand vous le souhaitez. Vous choisissez à quel compte chacun correspond.",
+      "intro": "Laissez vos transactions arriver d’elles-mêmes au lieu de les saisir.",
+      "wallet_last": "Dernier paiement {date}",
+      "wallet_none": "Aucun paiement pour l’instant",
       "nothing_left": "Il n’y a rien d’autre à connecter pour le moment.",
       "more_banks": "Il existe d’autres banques. Saisissez le nom de la vôtre pour la trouver.",
       "search_placeholder": "Saisissez le nom de votre banque ou établissement",
@@ -2056,11 +2058,10 @@
         "text": "Une automatisation Raccourcis sur votre iPhone envoie chaque paiement Apple Pay à Econumo.",
         "link": "Configurer Apple Wallet"
       },
-      "simplefin": {
-        "title": "SimpleFIN",
-        "text": "SimpleFIN Bridge est un service tiers payant qui se connecte à votre banque (surtout aux États-Unis et au Canada). Econumo y récupère vos transactions à chaque synchronisation.",
-        "link": "Configurer SimpleFIN",
-        "site": "Site de SimpleFIN Bridge"
+      "bank": {
+        "title": "Votre banque",
+        "text": "Connectez votre banque une seule fois : ses transactions arrivent à chaque synchronisation.",
+        "link": "Trouver votre banque"
       },
       "mcp": {
         "title": "Assistants IA (MCP)",
@@ -3366,7 +3367,7 @@
       "rate_range_too_long": "La plage de dates ne peut pas dépasser {max} jours"
     },
     "import": {
-      "source_not_found": "Apple Wallet n'est pas connecté. Connectez-le d'abord dans Paramètres → Apple Wallet.",
+      "source_not_found": "Apple Wallet n'est pas connecté. Connectez-le d'abord dans Paramètres → Import automatique.",
       "provider_unsupported": "Ce fournisseur d'import n'est pas pris en charge.",
       "account_link_exists": "Ceci est déjà associé à ce compte.",
       "currency_mismatch": "La devise de ce compte importé ne correspond pas à celle du compte sélectionné.",

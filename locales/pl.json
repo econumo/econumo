@@ -1061,7 +1061,9 @@
       "connectors": "Dostępne łączniki",
       "show_all": "Pokaż wszystkie ({count})",
       "choose_accounts": "Wybierz, dokąd trafią konta",
-      "intro": "Połącz bank raz, a potem synchronizuj, kiedy chcesz. Wybierasz, do którego konta trafi każde z nich.",
+      "intro": "Niech transakcje pojawiają się same, bez ręcznego wpisywania.",
+      "wallet_last": "Ostatnia płatność {date}",
+      "wallet_none": "Brak płatności",
       "nothing_left": "W tej chwili nie ma nic więcej do połączenia.",
       "more_banks": "Banków jest więcej. Wpisz nazwę swojego, aby go znaleźć.",
       "search_placeholder": "Wpisz nazwę swojego banku lub instytucji",
@@ -2056,11 +2058,10 @@
         "text": "Automatyzacja w aplikacji Skróty na iPhonie wysyła każdą płatność Apple Pay do Econumo.",
         "link": "Skonfiguruj Apple Wallet"
       },
-      "simplefin": {
-        "title": "SimpleFIN",
-        "text": "SimpleFIN Bridge to płatna usługa zewnętrzna, która łączy się z Twoim bankiem (głównie w USA i Kanadzie). Econumo pobiera z niej transakcje przy każdej synchronizacji.",
-        "link": "Skonfiguruj SimpleFIN",
-        "site": "Strona SimpleFIN Bridge"
+      "bank": {
+        "title": "Twój bank",
+        "text": "Połącz bank raz, a transakcje pojawią się przy każdej synchronizacji.",
+        "link": "Znajdź swój bank"
       },
       "mcp": {
         "title": "Asystenci AI (MCP)",
@@ -3366,7 +3367,7 @@
       "rate_range_too_long": "Zakres dat może obejmować co najwyżej {max} dni"
     },
     "import": {
-      "source_not_found": "Apple Wallet nie jest połączony. Najpierw połącz go w Ustawienia → Apple Wallet.",
+      "source_not_found": "Apple Wallet nie jest połączony. Najpierw połącz go w Ustawienia → Automatyczny import.",
       "provider_unsupported": "Ten dostawca importu nie jest obsługiwany.",
       "account_link_exists": "To jest już przypisane do tego konta.",
       "currency_mismatch": "Waluta tego importowanego konta nie zgadza się z wybranym kontem.",

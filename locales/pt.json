@@ -1061,7 +1061,9 @@
       "connectors": "Conectores disponíveis",
       "show_all": "Mostrar todos ({count})",
       "choose_accounts": "Escolha para onde vão as contas",
-      "intro": "Conecte seu banco uma vez e sincronize quando quiser. Você escolhe para qual conta vai cada uma.",
+      "intro": "Importe suas transações automaticamente em vez de digitá-las.",
+      "wallet_last": "Último pagamento {date}",
+      "wallet_none": "Nenhum pagamento ainda",
       "nothing_left": "No momento, não há mais nada para conectar.",
       "more_banks": "Há mais bancos. Digite o nome do seu para encontrá-lo.",
       "search_placeholder": "Digite o nome do seu banco ou instituição",
@@ -2052,11 +2054,10 @@
         "text": "Uma automação do app Atalhos no seu iPhone envia cada pagamento com Apple Pay para o Econumo.",
         "link": "Configurar Apple Wallet"
       },
-      "simplefin": {
-        "title": "SimpleFIN",
-        "text": "O SimpleFIN Bridge é um serviço pago de terceiros que se conecta ao seu banco (principalmente nos EUA e no Canadá). O Econumo importa suas transações dele a cada sincronização.",
-        "link": "Configurar SimpleFIN",
-        "site": "Site do SimpleFIN Bridge"
+      "bank": {
+        "title": "Seu banco",
+        "text": "Conecte seu banco uma vez e as transações chegam a cada sincronização.",
+        "link": "Encontrar seu banco"
       },
       "mcp": {
         "title": "Assistentes de IA (MCP)",
@@ -3362,7 +3363,7 @@
       "rate_range_too_long": "O intervalo de datas pode ter no máximo {max} dias"
     },
     "import": {
-      "source_not_found": "O Apple Wallet não está conectado. Conecte-o primeiro em Configurações → Apple Wallet.",
+      "source_not_found": "O Apple Wallet não está conectado. Conecte-o primeiro em Configurações → Importação automática.",
       "provider_unsupported": "Este provedor de importação não é compatível.",
       "account_link_exists": "Isto já está associado a essa conta.",
       "currency_mismatch": "A moeda desta conta importada não corresponde à da conta selecionada.",

@@ -1,12 +1,12 @@
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import type { ImportSourceDto } from '@/api/dto/imports'
+import type { ImportCardDto, ImportSourceDto } from '@/api/dto/imports'
 import { RouterPage } from '@/app/router-pages'
 import { OfflineUnavailable } from '@/components/OfflineUnavailable'
 import { SettingsShell } from '@/features/settings/SettingsShell'
 import { isSyncProblem } from '@/features/inbox/useInbox'
 import { apiErrorMessage } from '@/lib/apiError'
-import { formatDateTime, parseUtcDateTime } from '@/lib/datetime'
+import { formatDateTime, parseDateTime, parseUtcDateTime } from '@/lib/datetime'
 import { useUnavailableOffline } from '@/lib/offlineQuery'
 import { useBridgeListFailed } from '../bridgeGate'
 import { ErrorRow } from '../BridgeListStatus'
@@ -21,6 +21,7 @@ import { useBridgeServices } from './useBankSearch'
 export function InstitutionsPage() {
   const { t } = useTranslation()
   const sourcesQuery = useImportSources()
+  const wallet = sourcesQuery.data?.find((s) => s.provider === 'apple-wallet')
   const sources = (sourcesQuery.data ?? []).filter((s) => isBankProvider(s.provider))
   const { state: key } = useImportKey()
   const { bridges, query: bridgeQuery } = useBridges()
@@ -35,7 +36,7 @@ export function InstitutionsPage() {
   })
 
   // a source may only seem to have no page until the list of bridges is here
-  const empty = sourcesQuery.data !== undefined && connected.length === 0 && (sources.length === 0 || (bridgeQuery.isSuccess && !bridgesFailed))
+  const empty = sourcesQuery.data !== undefined && !wallet && connected.length === 0 && (sources.length === 0 || (bridgeQuery.isSuccess && !bridgesFailed))
 
   // the first thing there is to do; the times only when there is nothing
   const status = (source: ImportSourceDto): { sub: string; tone?: string } => {
@@ -54,16 +55,32 @@ export function InstitutionsPage() {
     return { sub: source.lastSyncedAt ? t('imports.simplefin.sync.last_synced', { date: formatDateTime(parseUtcDateTime(source.lastSyncedAt)) }) : t('imports.simplefin.sync.never') }
   }
 
+  const walletStatus = (cards: ImportCardDto[]): { sub: string; tone?: string } => {
+    if (cards.some((c) => c.state === 'unmapped')) {
+      return { sub: t('imports.apple_wallet.cards.needs_mapping'), tone: 'text-econumo-link' }
+    }
+    // the phone's own clock, not UTC
+    const last = cards.map((c) => c.lastSeenAt).sort().at(-1)
+    return { sub: last ? t('imports.institutions.wallet_last', { date: formatDateTime(parseDateTime(last)) }) : t('imports.institutions.wallet_none') }
+  }
+
   return (
     <SettingsShell title={t('imports.institutions.title')} backTo={RouterPage.SETTINGS}>
       <div className="mx-auto flex w-full max-w-xl flex-col gap-4">
         {unavailableOffline ? <OfflineUnavailable compact /> : null}
         {sourcesQuery.isError && !unavailableOffline ? <ErrorRow message={apiErrorMessage(sourcesQuery.error)} retry={() => void sourcesQuery.refetch()} /> : null}
         {empty ? <p className="px-1 text-sm text-muted-foreground">{t('imports.institutions.intro')}</p> : null}
-        {connected.length > 0 ? (
+        {wallet || connected.length > 0 ? (
           <section aria-labelledby="connected" className="flex flex-col gap-2">
             <h2 id="connected" className="px-1 pt-2 text-xs text-muted-foreground uppercase">{t('imports.institutions.connected')}</h2>
             <ul className="flex flex-col gap-2">
+              {wallet ? (
+                <li>
+                  <Link to={RouterPage.SETTINGS_APPLE_WALLET} className={connectorRowClass}>
+                    <ConnectorRowBody name={t('imports.apple_wallet.menu_item')} {...walletStatus(wallet.cards)} />
+                  </Link>
+                </li>
+              ) : null}
               {connected.map(({ source, page, name }) => (
                 <li key={source.id}>
                   <Link to={page} className={connectorRowClass}>

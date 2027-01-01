@@ -6,7 +6,7 @@ import { ChevronLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { SignOutDialog } from './SignOutDialog'
 import { UserAvatar } from '@/components/UserAvatar'
-import { appsAvailable, getVersionLabel, backendHost, isAppleWalletImportEnabled, isDesktop, isFeedbackEnabled } from '@/lib/config'
+import { appsAvailable, getVersionLabel, backendHost, isDesktop, isFeedbackEnabled } from '@/lib/config'
 import { useAvailableUpdate } from '@/hooks/useAvailableUpdate'
 import { websiteLink } from '@/lib/websiteLink'
 import { useIsCompact } from '@/hooks/useIsCompact'
@@ -198,7 +198,6 @@ export function SettingsPage() {
           <MenuGroup label={t('settings.page.groups.data')}>
             {automaticImport ? <MenuRow label={t('imports.institutions.title')} to={RouterPage.SETTINGS_INSTITUTIONS} /> : null}
             <MenuRow label={t('imports.data_page.menu_item')} to={RouterPage.SETTINGS_DATA} />
-            {isAppleWalletImportEnabled() ? <MenuRow label={t('imports.apple_wallet.menu_item')} to={RouterPage.SETTINGS_APPLE_WALLET} /> : null}
             <MenuRow label={t('imports.rules.page.menu_item')} to={RouterPage.SETTINGS_IMPORT_RULES} />
             <MenuRow
               label={t('settings.data.reload_all')}
