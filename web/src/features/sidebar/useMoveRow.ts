@@ -1,4 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
+import { isAxiosError } from 'axios'
 import { create } from 'zustand'
 import { useMoveAccount } from '@/features/accounts/queries'
 import { refetchAppsAndAccounts } from '@/features/apps/connectivity'
@@ -41,20 +42,28 @@ export function useMoveRow(): { move: (m: RowMove) => void; pending: RowMove | n
     const sent =
       m.row.kind === 'app'
         ? // it refetches both lists and toasts its own failure
-          moveApp.mutateAsync({ id, afterId, folderId }).catch(() => undefined)
+          moveApp.mutateAsync({ id, afterId, folderId })
         : moveAccount.mutateAsync({ id, afterId, folderId, localAfterId }).then(
             () => refetchAppsAndAccounts(queryClient),
             (err: unknown) => {
               if (isSameSession(started)) {
                 toastWriteError(err)
               }
+              throw err
             },
           )
-    void sent.finally(() => {
-      if (useMoveRowStore.getState().current === current) {
-        useMoveRowStore.setState({ current: null })
-      }
-    })
+    void sent
+      .catch((err: unknown) => {
+        // without an answer the server may have moved the row all the same
+        if (isAxiosError(err) && !err.response && isSameSession(started)) {
+          void refetchAppsAndAccounts(queryClient)
+        }
+      })
+      .finally(() => {
+        if (useMoveRowStore.getState().current === current) {
+          useMoveRowStore.setState({ current: null })
+        }
+      })
   }
 
   return { move, pending }

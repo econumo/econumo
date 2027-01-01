@@ -13,9 +13,9 @@ import { removeToken, setToken } from '@/lib/storage'
 import { coreHandlers, fixtureUser } from '@/test/fixtures'
 import { server } from '@/test/msw'
 import { accountRow, appRow, folderRow } from '@/test/sidebarRows'
-import { type GroupRects, targetAt } from './SidebarDrag'
 import { SidebarTree } from './SidebarTree'
 import { useMoveRowStore } from './useMoveRow'
+import { type GroupRects, targetAt } from './useSidebarDrag'
 
 vi.mock('@/features/apps/useOfflineRecord', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/features/apps/useOfflineRecord')>()
@@ -168,7 +168,7 @@ async function open({ cached = false, compact = false, collapsed = false, apps =
   await waitFor(() => expect(queryClient.isFetching()).toBe(0))
   mockLayout(compact)
   vi.useFakeTimers({ shouldAdvanceTime: true })
-  return { sent, router, answer: (response: Response) => answer(response) }
+  return { sent, router, queryClient, answer: (response: Response) => answer(response) }
 }
 
 const row = (name: string) => screen.findByRole('button', { name: new RegExp(`^${name}`) })
@@ -185,23 +185,25 @@ const center = (el: Element) => {
 
 interface Point { clientX: number; clientY: number }
 
+// A click by a pointer counts its clicks; one made by a script or assistive technology has 0.
+const click = (name: string, el: Element = button(name)) => fireEvent.click(el, { detail: 1 })
+
 // One press as a browser sends it, by finger or by mouse.
 function pointer(kind: 'touch' | 'mouse', name: string) {
   const el = button(name)
   const touch = (p: Point) => ({ touches: [p], changedTouches: [p] })
+  const letGo = () => (kind === 'touch' ? fireEvent.touchEnd(el, { touches: [], changedTouches: [] }) : fireEvent.mouseUp(document))
   return {
     press: (p: Point = center(item(name))) => {
       fireEvent.pointerDown(el, p)
       return kind === 'touch' ? fireEvent.touchStart(el, touch(p)) : fireEvent.mouseDown(el, { button: 0, ...p })
     },
     move: (p: Point) => (kind === 'touch' ? fireEvent.touchMove(el, touch(p)) : fireEvent.mouseMove(document, p)),
+    cancel: () => fireEvent.touchCancel(el, { touches: [], changedTouches: [] }),
+    letGo,
     release: () => {
-      if (kind === 'touch') {
-        fireEvent.touchEnd(el, { touches: [], changedTouches: [] })
-      } else {
-        fireEvent.mouseUp(document)
-      }
-      fireEvent.click(el)
+      letGo()
+      click(name, el)
     },
   }
 }
@@ -368,10 +370,10 @@ it.each(['touch', 'mouse'] as const)('the click that ends a drag opens nothing, 
   held.press()
   await advance(HOLD_MS)
   expect(lifted()).toBe(1)
-  held.release()
+  held.letGo()
   // some browsers send it late
   await advance(100)
-  fireEvent.click(button('Notes'))
+  click('Notes')
   expect(router.state.location.pathname).toBe('/')
   expect(sent).toEqual([])
   held.press()
@@ -392,6 +394,93 @@ it('Escape puts the row back, and letting go of it then opens nothing', async ()
   await advance(100)
   expect(router.state.location.pathname).toBe('/')
   expect(sent).toEqual([])
+})
+
+it('a held Escape does not let the click of the release through', async () => {
+  const { router } = await open()
+  const mouse = pointer('mouse', 'Notes')
+  mouse.press()
+  await advance(HOLD_MS)
+  fireEvent.keyDown(document, { key: 'Escape', code: 'Escape' })
+  fireEvent.keyDown(document, { key: 'Escape', code: 'Escape', repeat: true })
+  await advance(100)
+  mouse.release()
+  expect(router.state.location.pathname).toBe('/')
+})
+
+describe('after a drag', () => {
+  async function dragNotes(release: 'letGo' | 'release') {
+    const { router } = await open()
+    const finger = pointer('touch', 'Notes')
+    finger.press()
+    await advance(HOLD_MS)
+    finger[release]()
+    await advance(100)
+    return router
+  }
+
+  it('a click of assistive technology opens', async () => {
+    const router = await dragNotes('letGo')
+    act(() => button('Notes').click())
+    expect(router.state.location.pathname).toBe('/apps/notes')
+  })
+
+  it.each(['letGo', 'release'] as const)('only one click is swallowed, no press needed (%s)', async (release) => {
+    const router = await dragNotes(release)
+    if (release === 'letGo') {
+      click('Notes')
+      expect(router.state.location.pathname).toBe('/')
+    }
+    click('Notes')
+    expect(router.state.location.pathname).toBe('/apps/notes')
+  })
+})
+
+describe('a drag that ends without a drop', () => {
+  const layer = () => screen.queryByTestId('drag-layer')
+
+  it.each(['touch', 'mouse'] as const)('the held row vanishes (%s)', async (kind) => {
+    const { router, sent, queryClient } = await open()
+    const held = pointer(kind, 'Notes')
+    held.press()
+    await advance(HOLD_MS)
+    held.move(top('Wallet'))
+    expect(layer()).toBeInTheDocument()
+    act(() => queryClient.setQueryData(queryKeys.apps, [meals]))
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Notes/ })).toBeNull())
+    // the pointer is still down, perhaps over an open app's frame
+    expect(layer()).toBeInTheDocument()
+    expect(screen.queryByTestId('drop-line')).toBeNull()
+    held.letGo()
+    await advance(100)
+    expect(layer()).toBeNull()
+    expect(sent).toEqual([])
+    act(() => queryClient.setQueryData(queryKeys.apps, [notes, meals]))
+    await row('Notes')
+    expect(lifted()).toBe(0)
+    const next = pointer(kind, 'Meals')
+    next.press()
+    next.release()
+    expect(router.state.location.pathname).toBe('/apps/meals')
+  })
+
+  it('the system takes the finger away', async () => {
+    const { router, sent } = await open()
+    const finger = pointer('touch', 'Notes')
+    finger.press()
+    await advance(HOLD_MS)
+    finger.move(top('Wallet'))
+    finger.cancel()
+    await advance(100)
+    expect(layer()).toBeNull()
+    expect(lifted()).toBe(0)
+    expect(screen.queryByTestId('drop-line')).toBeNull()
+    expect(sent).toEqual([])
+    expect(order()).toEqual(['Wallet', 'Notes', 'Bank', 'Meals'])
+    finger.press()
+    finger.release()
+    expect(router.state.location.pathname).toBe('/apps/notes')
+  })
 })
 
 it('a lifted row opens no context menu, and no row has a drag role', async () => {

@@ -1,4 +1,4 @@
-import { api, apiUrl } from './client'
+import { api, apiUrl, MOVE_TIMEOUT_MS } from './client'
 import type { Id } from './types'
 import type {
   AppDto,
@@ -59,7 +59,7 @@ export async function setAppPermissions(body: SetAppPermissionsDto): Promise<App
 }
 
 export async function moveApp(id: Id, afterId: Id | null, folderId: Id): Promise<AppDto> {
-  const response = await api.post<Envelope<AppDto>>(apiUrl('/api/v1/apps/move-app'), { id, afterId, folderId })
+  const response = await api.post<Envelope<AppDto>>(apiUrl('/api/v1/apps/move-app'), { id, afterId, folderId }, { timeout: MOVE_TIMEOUT_MS })
   return response.data.data
 }
 

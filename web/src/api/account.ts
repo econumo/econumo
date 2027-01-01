@@ -1,4 +1,4 @@
-import { api, apiUrl, writeConfig, type WriteOptions } from './client'
+import { api, apiUrl, MOVE_TIMEOUT_MS, writeConfig, type WriteOptions } from './client'
 import type { Id } from './types'
 import type { AccountDto, AccountItemDto, AccountRole } from './dto/account'
 import type { FolderDto } from './dto/folder'
@@ -63,7 +63,7 @@ export async function deleteAccount(id: Id): Promise<void> {
 }
 
 export async function moveAccount(id: Id, afterId: Id | null, folderId: Id | null): Promise<AccountDto[]> {
-  const response = await api.post<Envelope<{ items: AccountDto[] }>>(apiUrl('/api/v1/account/move-account'), { id, afterId, folderId })
+  const response = await api.post<Envelope<{ items: AccountDto[] }>>(apiUrl('/api/v1/account/move-account'), { id, afterId, folderId }, { timeout: MOVE_TIMEOUT_MS })
   return response.data.data.items
 }
 

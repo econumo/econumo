@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-quer
 import { http, HttpResponse } from 'msw'
 import type { ReactNode } from 'react'
 import { toast } from 'sonner'
+import { MOVE_TIMEOUT_MS } from '@/api/client'
 import { server } from '@/test/msw'
 import { accountRow, appRow } from '@/test/sidebarRows'
 import { queryKeys } from '@/app/queryKeys'
@@ -201,6 +202,44 @@ it.each([
   write.answer(refused('Nope'))
   await waitFor(() => expect(result.current.row.pending).toBeNull())
   expect(toast.error).not.toHaveBeenCalled()
+})
+
+describe.each([
+  ['account', accountMove, '/api/v1/account/move-account'],
+  ['app', appMove, '/api/v1/apps/move-app'],
+] as const)('an %s move the server does not answer', (_kind, move, path) => {
+  // it may have been applied all the same
+  it('ends after the time limit with a toast, and both lists are fetched again', async () => {
+    const { result } = await setup()
+    const write = hold('post', path)
+    const accounts = hold('get', '/api/v1/account/get-account-list')
+    const apps = hold('get', '/api/v1/apps/get-app-list')
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    act(() => result.current.row.move(move))
+    await waitFor(() => expect(write.count).toBe(1))
+    await act(() => vi.advanceTimersByTimeAsync(MOVE_TIMEOUT_MS - 2_000))
+    expect(result.current.row.pending).toBe(move)
+    await act(() => vi.advanceTimersByTimeAsync(2_500))
+    await waitFor(() => expect(result.current.row.pending).toBeNull())
+    expect(toast.error).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect([accounts.count, apps.count]).toEqual([1, 1]))
+  })
+
+  it('fetches nothing for a session that has ended', async () => {
+    const { result } = await setup()
+    const write = hold('post', path)
+    const accounts = hold('get', '/api/v1/account/get-account-list')
+    act(() => result.current.row.move(move))
+    await waitFor(() => expect(write.count).toBe(1))
+    setToken('tok-2', 'u2')
+    write.answer(HttpResponse.error())
+    await settle()
+    expect(accounts.count).toBe(0)
+    expect(toast.error).not.toHaveBeenCalled()
+  })
 })
 
 describe('a move whose component is gone', () => {

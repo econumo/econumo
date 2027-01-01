@@ -24,10 +24,11 @@ import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
 import { useUserData, userCurrencyId } from '@/features/user/queries'
 import { useIsCompact } from '@/hooks/useIsCompact'
 import { useOnline } from '@/hooks/useOnline'
-import { SidebarDragProvider, useSidebarFolder, useSidebarRow } from './SidebarDrag'
+import { SidebarDragProvider } from './SidebarDrag'
 import { buildSidebarTree, defaultAccountFolderId, LOOSE_APPS_ID, type SidebarGroup, type SidebarRow } from './sidebarTree'
 import { useMoveRow } from './useMoveRow'
 import { useShownTree } from './useShownTree'
+import { useSidebarFolder, useSidebarRow } from './useSidebarDrag'
 
 function FirstAccountPrompt({ folderName, currency }: { folderName: string | undefined; currency: CurrencyDto | null }) {
   const { t } = useTranslation()
@@ -135,17 +136,12 @@ const DROP_LINE = {
 }
 
 function TreeRow({ id, layout, children }: { id: string; layout: 'tile' | 'row'; children: ReactNode }) {
-  const { ref, listeners, lifted, line, justDragged } = useSidebarRow(id)
+  const { ref, listeners, lifted, line } = useSidebarRow(id)
   return (
     <li
       ref={ref}
       data-lifted={lifted || undefined}
       className={`relative ${listeners ? 'select-none [-webkit-touch-callout:none]' : ''} ${lifted ? 'opacity-40' : ''}`}
-      onClickCapture={(event) => {
-        if (justDragged()) {
-          event.stopPropagation()
-        }
-      }}
       {...listeners}
     >
       {children}
