@@ -54,8 +54,13 @@ it('drops onto a bare folder id (the folder sortable is a droppable too)', () =>
   expect(rowIds(moveRowInBuckets(buckets, 'a1', 'f2')).slice(0, 2)).toEqual([['p1', 'a2'], ['a3', 'a1']])
 })
 
-it('a group that is no folder takes no move', () => {
+it('the apps group takes an app of a folder at its end, no account and none of its own', () => {
+  const moved = moveRowInBuckets(buckets, 'p1', `folder:${LOOSE_APPS_ID}`)
+  expect(rowIds(moved)).toEqual([['a1', 'a2'], ['a3'], [], ['loose', 'p1']])
+  expect(rowMoveFrom(groups, moved, 'p1', true)).toEqual({ row: p1, folderId: LOOSE_APPS_ID, afterId: 'loose', localAfterId: null })
   expect(rowMoveFrom(groups, moveRowInBuckets(buckets, 'a1', 'loose'), 'a1', true)).toBeNull()
+  const two = [...groups.slice(0, 3), group(LOOSE_APPS_ID, [loose, app('loose-2')], true)]
+  expect(rowMoveFrom(two, moveRowInBuckets(bucketsFromTree(two), 'loose', `folder:${LOOSE_APPS_ID}`), 'loose', true)).toBeNull()
 })
 
 it('a row that lands where it was makes no move, app anchors or not', () => {
@@ -106,6 +111,15 @@ describe('stepRowInBuckets', () => {
     expect(rowIds(step(buckets, 'a2', 1, ['f2']))).toEqual([['a1', 'p1'], ['a3'], ['a2'], ['loose']])
   })
 
+  it('the apps group is one place: its end, left by one press up', () => {
+    const wide = [...buckets.slice(0, 3), { folderId: LOOSE_APPS_ID, rowIds: ['loose', 'loose-2'] }]
+    const into = stepRowInBuckets(wide, 'p1', 1, (b) => b.folderId === LOOSE_APPS_ID)
+    expect(rowIds(into)).toEqual([['a1', 'a2'], ['a3'], [], ['loose', 'loose-2', 'p1']])
+    expect(rowIds(stepRowInBuckets(into, 'p1', 1, () => true))).toEqual(rowIds(into))
+    expect(rowIds(stepRowInBuckets(into, 'p1', -1, () => true))).toEqual([['a1', 'a2'], ['a3'], ['p1'], ['loose', 'loose-2']])
+    expect(rowIds(stepRowInBuckets(wide, 'loose-2', -1, () => true))).toEqual([['a1', 'p1', 'a2'], ['a3'], ['loose-2'], ['loose']])
+  })
+
   it('leaves a trailing group for the last folder', () => {
     expect(rowIds(step(buckets, 'loose', -1))).toEqual([['a1', 'p1', 'a2'], ['a3'], ['loose'], []])
     expect(rowIds(step(buckets, 'loose', 1))).toEqual(rowIds(buckets))
@@ -121,6 +135,7 @@ describe('rowCollisions', () => {
     f1: rect(0, 100), 'folder:f1': rect(0, 100), a1: rect(30, 30), a2: rect(60, 30),
     f2: rect(110, 70), 'folder:f2': rect(110, 70), a3: rect(140, 30),
     f3: rect(190, 40), 'folder:f3': rect(190, 40),
+    'folder:apps': rect(240, 70), p9: rect(270, 30),
   }
   const buckets: FolderBucket[] = [
     { folderId: 'f1', rowIds: ['a1', 'a2'] },
@@ -160,6 +175,16 @@ describe('rowCollisions', () => {
   })
 
   it('a group left out takes no drops', () => {
-    expect(collide('a1', { x: 10, y: 150 }, [buckets[0], buckets[2]])).not.toContain('a3')
+    expect(collide('a1', { x: 10, y: 150 }, [buckets[0], buckets[2]])).toEqual([])
+    expect(collide('a1', { x: 10, y: 250 })).toEqual([])
+    expect(collide('a1', { x: 10, y: 285 })).toEqual([])
+  })
+
+  it('the apps group is a target as a whole, also over its rows and the held one there', () => {
+    const withApps = [...buckets, { folderId: LOOSE_APPS_ID, rowIds: ['p9'] }]
+    for (const y of [250, 285]) {
+      expect(collide('a1', { x: 10, y }, withApps)).toEqual(['folder:apps'])
+      expect(collide('p9', { x: 10, y }, withApps)).toEqual(['folder:apps'])
+    }
   })
 })

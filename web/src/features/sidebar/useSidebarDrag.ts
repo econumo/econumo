@@ -35,11 +35,17 @@ function distance({ left, top, right, bottom }: Box, { x, y }: Point): number {
   return Math.hypot(Math.max(left - x, 0, x - right), Math.max(top - y, 0, y - bottom))
 }
 
-/** What the pointer means: the half of the nearest row, or the folder's end anywhere else in it. */
+/**
+ * What the pointer means: the half of the nearest row, or the folder's end anywhere else in it. A
+ * group that is no folder has no places among its rows, so all of it means the group.
+ */
 export function targetAt(rects: GroupRects[], pointer: Point, layout: SidebarLayout): DropTarget | null {
   const group = rects.find((g) => distance(g.box, pointer) === 0)
-  if (!group || group.synthetic) {
+  if (!group) {
     return null
+  }
+  if (group.synthetic) {
+    return { kind: 'folder', folderId: group.folderId }
   }
   const { rows, folderId } = group
   const last = rows.at(-1)

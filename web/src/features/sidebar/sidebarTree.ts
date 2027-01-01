@@ -14,7 +14,7 @@ export interface SidebarGroup {
   total: string | null
   /** the accounts' shared currency, or the user currency when mixed */
   currency: CurrencyDto | null
-  /** a group that is no folder: takes no drops */
+  /** a group that is no folder; of these only the one of apps takes drops (`takesRow`) */
   synthetic: boolean
 }
 
@@ -22,6 +22,11 @@ export type ExchangeFn = (fromCurrencyId: string, toCurrencyId: string, amount: 
 
 export const LOOSE_ACCOUNTS_ID = '0'
 export const LOOSE_APPS_ID = 'apps'
+
+/** Whether the row may be dropped on the group: on any folder, and an app on the group of apps without one. */
+export function takesRow(group: SidebarGroup, row: SidebarRow): boolean {
+  return !group.synthetic || (group.folder.id === LOOSE_APPS_ID && row.kind === 'app')
+}
 
 // Keys are opaque and compared bytewise, as the server does: never by locale.
 function compareKeys(a: { id: Id; sortKey?: string }, b: { id: Id; sortKey?: string }): number {
@@ -139,8 +144,9 @@ export function orderedApps(apps: AppDto[], folders: FolderDto[], opts: { hidden
 
 /**
  * The folder for a new or accepted account when the user named none: the first visible one that
- * is not apps-only, so an Apps folder moved to the top does not become the default. The kept
- * place of an uninstalled app counts, as on the server. Null when none is left.
+ * is not apps-only, so a folder the user keeps for apps at the top does not become the default,
+ * else the first visible one. The kept place of an uninstalled app counts, as on the server. Null
+ * when none is visible.
  */
 export function defaultAccountFolderId(
   folders: FolderDto[] | undefined,
@@ -151,34 +157,20 @@ export function defaultAccountFolderId(
     accounts !== undefined &&
     (apps ?? []).some((a) => a.folderId === folder.id) &&
     !accounts.some((a) => a.folderId === folder.id)
-  return byPosition(folders ?? []).find((f) => f.isVisible === 1 && !appsOnly(f))?.id ?? null
+  const visible = byPosition(folders ?? []).filter((f) => f.isVisible === 1)
+  return (visible.find((f) => !appsOnly(f)) ?? visible[0])?.id ?? null
 }
 
-/** Whether the server picks or makes the folder of an account sent without one; otherwise it refuses. */
-export function blankFolderAccepted(
-  folders: FolderDto[] | undefined,
-  accounts: AccountDto[] | undefined,
-  apps: AppDto[] | undefined,
-): boolean {
-  if (!folders || folders.length === 0) {
-    return true
-  }
-  return accounts !== undefined && accounts.length === 0 && (apps ?? []).some((a) => Boolean(a.folderId))
+/** Whether the server makes the folder of an account sent without one; otherwise it refuses. */
+export function blankFolderAccepted(folders: FolderDto[] | undefined): boolean {
+  return !folders || folders.length === 0
 }
 
-/**
- * The folder a form sends by default: null, the server's choice, only where the server accepts it.
- * Otherwise a visible folder before a hidden one, where the new account would disappear.
- */
+/** The folder a form sends by default: a hidden one, where the account would disappear, only when none is visible. */
 export function folderForNewAccount(
   folders: FolderDto[] | undefined,
   accounts: AccountDto[] | undefined,
   apps: AppDto[] | undefined,
 ): Id | null {
-  const id = defaultAccountFolderId(folders, accounts, apps)
-  if (id !== null || blankFolderAccepted(folders, accounts, apps)) {
-    return id
-  }
-  const ordered = byPosition(folders ?? [])
-  return (ordered.find((f) => f.isVisible === 1) ?? ordered[0])?.id ?? null
+  return defaultAccountFolderId(folders, accounts, apps) ?? byPosition(folders ?? [])[0]?.id ?? null
 }

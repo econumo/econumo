@@ -409,7 +409,7 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
   const importCount = rows.filter((row) => row.status === 'ok').length
   const writableNames = useMemo(() => new Set(writableAccounts(accountsQuery.data ?? [], user?.id).map((a) => nameKey(a.name))), [accountsQuery.data, user?.id])
   const newAccount = answers !== null && makesAccount(answers, rows, writableNames)
-  // a new account needs the user's folder, one that does not hold only apps: the server refuses a blank one once the user has any
+  // a new account needs the user's folder, if possible one that does not hold only apps: the server refuses a blank one once the user has any
   const canImport =
     state !== null &&
     online &&
@@ -495,8 +495,8 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
     try {
       const folderOf = (folders: FolderDto[] | undefined) => defaultAccountFolderId(folders, accountsQuery.data, apps)
       let folderId = folderOf(foldersQuery.data)
-      // every folder is hidden or holds only apps, and the server would refuse a blank one
-      if (folderId === null && !blankFolderAccepted(foldersQuery.data, accountsQuery.data, apps) && makesAccount(current, rows, existing)) {
+      // every folder is hidden: an account put in one would be hidden too, and the server would refuse a blank one
+      if (folderId === null && !blankFolderAccepted(foldersQuery.data) && makesAccount(current, rows, existing)) {
         // read again first: a folder made by an attempt whose answer was lost is visible by now
         madeFolder.current ??= folderOf(await getFolderList()) ?? (sameSession() ? (await createFolder(t('accounts.folders.default_folder'))).id : null)
         if (madeFolder.current === null) throw new Error(t('common.earlier_save.other_user'))

@@ -297,7 +297,7 @@ it('apps of a list the server did not send now cannot be moved and are no anchor
   await waitFor(() => expect(sent).toEqual([{ path: 'account/move-account', body: { id: 'bank', afterId: 'wallet', folderId: 'f1' } }]))
 })
 
-it('rows without a folder stand in trailing groups, which take no drops', async () => {
+it('rows without a folder stand in trailing groups; the one of accounts takes no drops', async () => {
   const loose = accountRow({ id: 'loose', name: 'Loose', folderId: null, position: 2, sortKey: 'a9' })
   const unplaced = appRow({ id: 'unplaced', name: 'Unplaced', folderId: null, sortKey: '' })
   const { sent } = await open({ accounts: [wallet, bank, loose], apps: [notes, meals, unplaced] })
@@ -307,13 +307,109 @@ it('rows without a folder stand in trailing groups, which take no drops', async 
   expect(apps).toHaveTextContent('Apps')
   expect(grips(apps)).toEqual(['Unplaced'])
 
-  // nothing below the last folder takes the row
-  await carry('Meals', 'ArrowDown')
-  expect(rowsOf('Tools')).toEqual(['Meals'])
+  // nothing below the last folder takes an account
+  expect((await carry('Bank', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowUp', 'ArrowUp')).everyday).toEqual(['Wallet', 'Notes', 'Bank'])
   expect(sent).toEqual([])
   const shown = await carry('Loose', 'ArrowUp')
   expect(shown.tools).toContain('Loose')
   await waitFor(() => expect(sent).toMatchObject([{ path: 'account/move-account', body: { id: 'loose', folderId: 'f2' } }]))
+})
+
+describe('the apps group', () => {
+  const unplaced = (id: string, name: string) => appRow({ id, name, folderId: null, sortKey: '' })
+  const apps = [notes, meals, unplaced('rates', 'Rates'), unplaced('goals', 'Goals')]
+  const loose = accountRow({ id: 'loose', name: 'Loose', folderId: null, position: 2, sortKey: 'a9' })
+  const groups = () => screen.getAllByTestId('loose-rows').map(grips)
+  const inGroup = () => groups().at(-1)
+  const at = (clientY: number) => ({ clientX: 10, clientY, isPrimary: true, button: 0 })
+  const middle = (name: string) => grip(name).closest('li')!.getBoundingClientRect().top + 25
+  const header = () => screen.getAllByTestId('loose-rows').at(-1)!.getBoundingClientRect().top + 10
+  const step = async (clientY: number) => {
+    fireEvent.pointerMove(document, at(clientY))
+    await act(() => new Promise((r) => setTimeout(r, 20)))
+  }
+  const lift = async (name: string) => {
+    fireEvent.pointerDown(grip(name), at(middle(name)))
+    await step(middle(name) + 10)
+  }
+  const toGroup = [{ path: 'apps/move-app', body: { id: 'meals', afterId: null, folderId: null } }]
+
+  it.each([['its header', header], ['a row of it', () => middle('Rates')]])('takes an app by the pointer over %s, always as the last', async (_where, over) => {
+    const { sent } = await open({ apps })
+    await lift('Meals')
+    await step(over())
+    expect(inGroup()).toEqual(['Rates', 'Goals', 'Meals'])
+    // another row of the group gives no other place
+    await step(middle('Goals'))
+    expect(inGroup()).toEqual(['Rates', 'Goals', 'Meals'])
+    fireEvent.pointerUp(document)
+    expect(inGroup()).toEqual(['Rates', 'Goals', 'Meals'])
+    await waitFor(() => expect(sent).toEqual(toGroup))
+  })
+
+  it('takes an app by the arrow keys past the group of accounts, and gives it back with one press up', async () => {
+    const { sent } = await open({ apps, accounts: [wallet, bank, loose] })
+    grip('Meals').focus()
+    await press('Space', grip('Meals'))
+    await press('ArrowDown')
+    expect(groups()).toEqual([['Loose'], ['Rates', 'Goals', 'Meals']])
+    await press('ArrowDown')
+    expect(inGroup()).toEqual(['Rates', 'Goals', 'Meals'])
+    await press('ArrowUp')
+    expect(groups()).toEqual([['Loose'], ['Rates', 'Goals']])
+    expect(rowsOf('Tools')).toEqual(['Meals'])
+    await press('ArrowDown')
+    await press('Space')
+    expect(inGroup()).toEqual(['Rates', 'Goals', 'Meals'])
+    await waitFor(() => expect(sent).toEqual(toGroup))
+  })
+
+  it('takes no account', async () => {
+    const { sent } = await open({ apps })
+    await lift('Wallet')
+    for (const y of [header(), middle('Rates')]) {
+      await step(y)
+      expect(inGroup()).toEqual(['Rates', 'Goals'])
+    }
+    fireEvent.pointerUp(document)
+    await act(() => new Promise((r) => setTimeout(r, 50)))
+    expect(sent).toEqual([])
+    expect(rowsOf('Everyday')).toEqual(['Wallet', 'Notes', 'Bank'])
+  })
+
+  it('the group of accounts takes no app', async () => {
+    const { sent } = await open({ apps, accounts: [wallet, bank, loose] })
+    await lift('Meals')
+    await step(middle('Loose'))
+    expect(groups()[0]).toEqual(['Loose'])
+    fireEvent.pointerUp(document)
+    await act(() => new Promise((r) => setTimeout(r, 50)))
+    expect(sent).toEqual([])
+  })
+
+  it('an app of the group keeps its place there, also when it comes back', async () => {
+    const { sent } = await open({ apps })
+    await lift('Rates')
+    await step(middle('Goals'))
+    expect(inGroup()).toEqual(['Rates', 'Goals'])
+    await step(middle('Meals'))
+    expect(rowsOf('Tools')).toEqual(['Rates', 'Meals'])
+    await step(header())
+    expect(inGroup()).toEqual(['Rates', 'Goals'])
+    fireEvent.pointerUp(document)
+    await act(() => new Promise((r) => setTimeout(r, 50)))
+    await carry('Rates', 'ArrowUp', 'ArrowDown')
+    expect(inGroup()).toEqual(['Rates', 'Goals'])
+    expect(sent).toEqual([])
+  })
+
+  it('the last app leaves it, and the group goes', async () => {
+    const { sent } = await open({ apps: [notes, meals, unplaced('rates', 'Rates')] })
+    expect((await carry('Rates', 'ArrowUp')).tools).toEqual(['Meals', 'Rates'])
+    expect(rowsOf('Tools')).toEqual(['Meals', 'Rates'])
+    expect(screen.queryByTestId('loose-rows')).toBeNull()
+    await waitFor(() => expect(sent).toEqual([{ path: 'apps/move-app', body: { id: 'rates', afterId: 'meals', folderId: 'f2' } }]))
+  })
 })
 
 it('a collapsed folder counts its apps too', async () => {

@@ -6,6 +6,7 @@ import { refetchAppsAndAccounts } from '@/features/apps/connectivity'
 import { type AppSession, currentSession, isSameSession, useMoveApp } from '@/features/apps/queries'
 import { toastWriteError } from '@/lib/apiError'
 import type { RowMove } from './sidebarDrop'
+import { LOOSE_APPS_ID } from './sidebarTree'
 
 interface MoveUnderWay {
   move: RowMove
@@ -42,7 +43,7 @@ export function useMoveRow(): { move: (m: RowMove) => void; pending: RowMove | n
     const sent =
       m.row.kind === 'app'
         ? // it refetches both lists and toasts its own failure
-          moveApp.mutateAsync({ id, afterId, folderId })
+          moveApp.mutateAsync(folderId === LOOSE_APPS_ID ? { id, afterId: null, folderId: null } : { id, afterId, folderId })
         : moveAccount.mutateAsync({ id, afterId, folderId, localAfterId }).then(
             () => refetchAppsAndAccounts(queryClient),
             (err: unknown) => {

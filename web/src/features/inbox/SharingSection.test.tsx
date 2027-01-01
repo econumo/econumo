@@ -135,8 +135,8 @@ describe('beside a folder that holds only apps', () => {
     expect(await acceptWith([appsFolder, { id: 'f1', name: 'General', position: 1, isVisible: 1 }], 'General')).toEqual({ accountId: 'a-pending', folderId: 'f1' })
   })
 
-  it('with no other folder the server picks one', async () => {
-    expect(await acceptWith([appsFolder], '')).toEqual({ accountId: 'a-pending', folderId: '' })
+  it('with no other folder it is preselected itself', async () => {
+    expect(await acceptWith([appsFolder], 'Apps')).toEqual({ accountId: 'a-pending', folderId: 'f-apps' })
   })
 
   it('an app list that fails does not hold the invite', async () => {

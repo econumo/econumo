@@ -31,7 +31,7 @@ function inArrangement(frozen: SidebarGroup[], live: SidebarGroup[]): SidebarGro
       }
     })
   })
-  return shown
+  return shown.filter((g) => !g.synthetic || g.rows.length > 0)
 }
 
 /**

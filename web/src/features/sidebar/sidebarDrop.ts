@@ -1,5 +1,5 @@
 import type { Id } from '@/api/types'
-import type { SidebarGroup, SidebarRow } from './sidebarTree'
+import { type SidebarGroup, type SidebarRow, takesRow } from './sidebarTree'
 
 export type DropTarget =
   | { kind: 'row'; id: Id; side: 'before' | 'after' }
@@ -8,6 +8,7 @@ export type DropTarget =
 
 export interface RowMove {
   row: SidebarRow
+  /** LOOSE_APPS_ID = out of every folder, back to the apps group */
   folderId: Id
   /** the row it lands after, as the server is told; null = the folder's first */
   afterId: Id | null
@@ -24,13 +25,27 @@ export function slotAfter(rows: SidebarRow[], afterId: Id | null): number {
   return at === -1 ? rows.length : at + 1
 }
 
-/** null: nothing changes, or the target takes no drops. With appAnchors false afterId is the nearest account above. */
+/**
+ * The move of a folder's app back to the apps group. That group has an order of its own, so there
+ * is one place in it, last until the lists are fetched again. Null for a row that is there already.
+ */
+export function moveToGroup(group: SidebarGroup, row: SidebarRow): RowMove | null {
+  if (group.rows.some((r) => r.id === row.id)) {
+    return null
+  }
+  return { row, folderId: group.folder.id, afterId: group.rows.at(-1)?.id ?? null, localAfterId: null }
+}
+
+/** null: nothing changes, or the target does not take the row. With appAnchors false afterId is the nearest account above. */
 export function resolveDrop(groups: SidebarGroup[], activeId: Id, target: DropTarget, appAnchors: boolean): RowMove | null {
   const source = groups.find((g) => g.rows.some((r) => r.id === activeId))
   const row = source?.rows.find((r) => r.id === activeId)
   const into = groups.find((g) => (target.kind === 'folder' ? g.folder.id === target.folderId : g.rows.some((r) => r.id === target.id)))
-  if (!source || !row || !into || into.synthetic || (target.kind === 'row' && target.id === activeId)) {
+  if (!source || !row || !into || !takesRow(into, row) || (target.kind === 'row' && target.id === activeId)) {
     return null
+  }
+  if (into.synthetic) {
+    return moveToGroup(into, row)
   }
 
   const rest = into.rows.filter((r) => r.id !== activeId)

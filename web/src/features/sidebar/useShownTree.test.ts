@@ -4,7 +4,7 @@ import type { AccountDto } from '@/api/dto/account'
 import type { AppDto } from '@/api/dto/apps'
 import type { FolderDto } from '@/api/dto/folder'
 import type { RowMove } from './sidebarDrop'
-import { buildSidebarTree, type SidebarGroup } from './sidebarTree'
+import { buildSidebarTree, LOOSE_APPS_ID, type SidebarGroup } from './sidebarTree'
 import { useShownTree } from './useShownTree'
 
 const f1 = folderRow({ id: 'f1', name: 'Everyday', position: 0 })
@@ -75,9 +75,31 @@ it('shows a row that appeared in a folder that is new as well, before the traili
   expect(ids(view.shown())).toEqual([['f1', 'wallet', 'bank', 'notes'], ['f2'], ['f3', 'fresh'], ['apps', 'loose']])
 })
 
+it('an app dropped on the apps group stays last in it while the lists answer', () => {
+  const [first, second] = ['first', 'second'].map((id) => appRow({ id, folderId: null, sortKey: '' }))
+  const view = pendingTree(tree([wallet], [notes, first, second]), { row: { kind: 'app', id: 'notes', app: notes }, folderId: LOOSE_APPS_ID, afterId: 'second', localAfterId: null })
+  const shown = [['f1', 'wallet'], ['f2'], ['apps', 'first', 'second', 'notes']]
+  expect(ids(view.shown())).toEqual(shown)
+  // the answer of the move itself, in the app's old place in the list
+  view.update(tree([wallet], [{ ...notes, folderId: null, sortKey: '' }, first, second]))
+  expect(ids(view.shown())).toEqual(shown)
+})
+
+it('a trailing group whose rows all vanished meanwhile goes', () => {
+  const view = pendingTree(tree([wallet, bank], [appRow({ id: 'loose', folderId: null, sortKey: '' })]))
+  view.update(tree([wallet, bank], []))
+  expect(ids(view.shown())).toEqual([['f1', 'wallet', 'bank'], ['f2']])
+})
+
 it('a row dragged out of a trailing group does not show there again', () => {
   const unplaced = appRow({ id: 'loose', folderId: null, sortKey: '' })
   const live = tree([wallet, bank], [unplaced])
   const view = pendingTree(live, { row: { kind: 'app', id: 'loose', app: unplaced }, folderId: 'f2', afterId: null, localAfterId: null })
-  expect(ids(view.shown())).toEqual([['f1', 'wallet', 'bank'], ['f2', 'loose']])
+  const shown = [['f1', 'wallet', 'bank'], ['f2', 'loose']]
+  expect(ids(view.shown())).toEqual(shown)
+  const placed = tree([wallet, bank], [{ ...unplaced, folderId: 'f2', sortKey: 'a4' }])
+  view.update(placed)
+  expect(ids(view.shown())).toEqual(shown)
+  view.done(placed)
+  expect(ids(view.shown())).toEqual(shown)
 })

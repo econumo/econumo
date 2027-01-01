@@ -32,7 +32,7 @@ import { SettingsShell } from '@/features/settings/SettingsShell'
 import { ShareEntryList } from '@/features/connections/ShareEntryList'
 import { buildShareEntries, hasAccountAdminAccess } from '@/features/connections/shared'
 import { useConnections } from '@/features/connections/queries'
-import { buildSidebarTree, type SidebarGroup, type SidebarRow } from '@/features/sidebar/sidebarTree'
+import { buildSidebarTree, LOOSE_APPS_ID, type SidebarGroup, type SidebarRow, takesRow } from '@/features/sidebar/sidebarTree'
 import { useCanLift } from '@/features/sidebar/useCanLift'
 import { useMoveRow } from '@/features/sidebar/useMoveRow'
 import { useShownTree } from '@/features/sidebar/useShownTree'
@@ -312,11 +312,13 @@ function FolderSection({
   )
 }
 
-/** Accounts or apps without a folder: dragged out of here into one, never back. */
+/** Accounts or apps without a folder. An app may be dragged back here, an account may not. */
 function LooseSection({ group, rows, folderDragging, children }: { group: SidebarGroup; rows: SidebarRow[]; folderDragging: boolean; children: ReactNode }) {
+  const { id, name } = group.folder
+  const { setNodeRef } = useDroppable({ id: `folder:${id}`, disabled: folderDragging || id !== LOOSE_APPS_ID })
   return (
-    <section className="rounded-md border border-dashed p-2" data-testid="loose-rows">
-      <header className="px-1 text-sm font-medium text-muted-foreground">{group.folder.name}</header>
+    <section ref={setNodeRef} className="rounded-md border border-dashed p-2" data-testid="loose-rows">
+      <header className="px-1 text-sm font-medium text-muted-foreground">{name}</header>
       {folderDragging ? null : (
         <SortableContext items={rows.map((r) => r.id)} strategy={verticalListSortingStrategy}>
           <ul>{children}</ul>
@@ -374,6 +376,7 @@ export function AccountsSettingsPage() {
     [accounts, folders, apps, t],
   )
   const tree = useShownTree(live, pending)
+  const rowsById = new Map(tree.flatMap((g) => g.rows).map((r) => [r.id, r]))
   const serverBuckets = useMemo(() => bucketsFromTree(tree), [tree])
 
   // Live drag preview; from the drop until the move is done `tree` keeps the arrangement.
@@ -388,6 +391,20 @@ export function AccountsSettingsPage() {
   const [collapsedIds, setCollapsedIds] = useState<Set<string>>(
     () => new Set((getItem(COLLAPSED_FOLDERS_KEY) as string[] | null) ?? []),
   )
+  const takes = (bucket: FolderBucket, id: string): boolean => {
+    const group = tree.find((g) => g.folder.id === bucket.folderId)
+    const row = rowsById.get(id)
+    return group !== undefined && row !== undefined && takesRow(group, row)
+  }
+  // An app of the apps group that comes back to it stands where it was: the group keeps its order.
+  const preview = (id: string, next: (prev: FolderBucket[]) => FolderBucket[]) => {
+    const inGroup = (all: FolderBucket[]) => all.some((b) => b.folderId === LOOSE_APPS_ID && b.rowIds.includes(id))
+    setDragBuckets((prev) => {
+      const moved = next(prev ?? serverBuckets)
+      return inGroup(moved) && inGroup(serverBuckets) ? serverBuckets : moved
+    })
+  }
+
   // The arrows step a row through the preview itself. A folder is carried by its position on the
   // screen: its preview is made of transforms. A folded folder is passed over: it would hide the row.
   const keyboardCoordinates: KeyboardCoordinateGetter = (event, args) => {
@@ -396,8 +413,9 @@ export function AccountsSettingsPage() {
     }
     if (event.code === 'ArrowUp' || event.code === 'ArrowDown') {
       event.preventDefault()
-      const takes = (b: FolderBucket) => folderIds.includes(b.folderId) && !collapsedIds.has(b.folderId)
-      setDragBuckets((prev) => stepRowInBuckets(prev ?? serverBuckets, String(args.active), event.code === 'ArrowUp' ? -1 : 1, takes))
+      const id = String(args.active)
+      const open = (b: FolderBucket) => takes(b, id) && !collapsedIds.has(b.folderId)
+      preview(id, (prev) => stepRowInBuckets(prev, id, event.code === 'ArrowUp' ? -1 : 1, open))
       const { draggableNodes } = args.context
       requestAnimationFrame(() => draggableNodes.get(args.active)?.node.current?.scrollIntoView({ block: 'nearest' }))
     }
@@ -421,7 +439,6 @@ export function AccountsSettingsPage() {
     })
   }
 
-  const rowsById = new Map(tree.flatMap((g) => g.rows).map((r) => [r.id, r]))
   const bucketRows = (folderId: string): SidebarRow[] =>
     (buckets.find((b) => b.folderId === folderId)?.rowIds ?? []).flatMap((id) => rowsById.get(id) ?? [])
   const gripOf = (row: SidebarRow): Grip => ({ enabled: isMovable(row), paused: pending !== null })
@@ -479,7 +496,7 @@ export function AccountsSettingsPage() {
     if (draggingFolderId || !over || active.id === over.id) {
       return
     }
-    setDragBuckets((prev) => moveRowInBuckets(prev ?? serverBuckets, String(active.id), String(over.id)))
+    preview(String(active.id), (prev) => moveRowInBuckets(prev, String(active.id), String(over.id)))
   }
 
   const handleDragEnd = (event: DragEndEvent) => {
@@ -526,7 +543,7 @@ export function AccountsSettingsPage() {
 
       <DndContext
         sensors={sensors}
-        collisionDetection={draggingFolderId ? closestCenter : rowCollisions(buckets.filter((b) => folderIds.includes(b.folderId)))}
+        collisionDetection={draggingFolderId ? closestCenter : (args) => rowCollisions(buckets.filter((b) => takes(b, String(args.active.id))))(args)}
         // collapsing the folders on drag start reshuffles the layout, so the
         // droppable rects must be re-measured mid-drag, not cached from before
         measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}

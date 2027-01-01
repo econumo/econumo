@@ -440,14 +440,6 @@ function invalidateAppsAndNotices(queryClient: QueryClient): Promise<unknown> {
   ])
 }
 
-// A newly installed app may have got a folder made for it.
-function invalidateAfterInstall(queryClient: QueryClient): Promise<unknown> {
-  return Promise.all([
-    invalidateAppsAndNotices(queryClient),
-    boundedInvalidate(queryClient, { queryKey: queryKeys.folders }),
-  ])
-}
-
 // The app a notice belongs to, for its events: a notice carries only the app's id, so an app
 // missing from the cached list is left out rather than guessed.
 export function noticeAppProps(queryClient: QueryClient, appId: Id): { app?: string } {
@@ -478,7 +470,7 @@ export function useAppInstall(): AppMutationResult<AppDto, InstallAppDto> {
       trackEvent(METRICS.APP_INSTALL, appProps(app))
       trackAiAllowed(app, 'grant' in req && req.grant.includes('ai'))
       updateCachedApps(queryClient, (apps) => withApp(apps, app))
-      return invalidateAfterInstall(queryClient)
+      return invalidateAppsAndNotices(queryClient)
     },
   })
 }
@@ -493,7 +485,7 @@ export function useAppApprove(): AppMutationResult<AppDto, ApproveAppDto> {
       trackEvent(METRICS.APP_APPROVE, appProps(app))
       trackAiAllowed(app, req.grant.includes('ai'))
       updateCachedApps(queryClient, (apps) => withApp(apps, app))
-      return invalidateAfterInstall(queryClient)
+      return invalidateAppsAndNotices(queryClient)
     },
   })
 }
@@ -564,12 +556,12 @@ export function useAppUpdate(): AppMutationResult<AppDto, Id> {
   })
 }
 
-export function useMoveApp(): AppMutationResult<AppDto, { id: Id; afterId: Id | null; folderId: Id }> {
+export function useMoveApp(): AppMutationResult<AppDto, { id: Id; afterId: Id | null; folderId: Id | null }> {
   const queryClient = useQueryClient()
   return useAppMutation({
     meta: { skipInvalidate: true },
     authority: 'entry',
-    mutationFn: ({ id, afterId, folderId }: { id: Id; afterId: Id | null; folderId: Id }) =>
+    mutationFn: ({ id, afterId, folderId }: { id: Id; afterId: Id | null; folderId: Id | null }) =>
       withEntryContext([id], () => appsApi.moveApp(id, afterId, folderId)),
     onSuccess: (app) => {
       trackEvent(METRICS.APP_REORDER, {})

@@ -13,6 +13,7 @@ import { resetAppKeysForTests } from '@/features/apps/appKeys'
 import { INVALIDATION_WAIT_MS } from '@/features/apps/connectivity'
 import { removeToken, setToken } from '@/lib/storage'
 import type { RowMove } from './sidebarDrop'
+import { LOOSE_APPS_ID } from './sidebarTree'
 import { useMoveRow, useMoveRowStore } from './useMoveRow'
 
 const account = accountRow({ id: 'acc-1', folderId: 'f1', sortKey: 'a0' })
@@ -133,6 +134,19 @@ it.each([
   expect(accounts.count).toBe(0)
   expect(result.current.accounts.data).toMatchObject([{ id: 'acc-1', folderId: 'f1', sortKey: 'a0' }])
   expect(result.current.apps.data).toMatchObject([{ id: 'app-1', folderId: 'f1', sortKey: 'a1' }])
+})
+
+it('an app moved to the apps group is sent without a folder and an anchor', async () => {
+  const { result } = await setup()
+  let body: unknown
+  const write = hold('post', '/api/v1/apps/move-app', (b) => { body = b })
+  const toGroup: RowMove = { ...appMove, folderId: LOOSE_APPS_ID, afterId: 'app-2', localAfterId: null }
+  act(() => result.current.row.move(toGroup))
+  await waitFor(() => expect(write.count).toBe(1))
+  expect(body).toEqual({ id: 'app-1', afterId: null, folderId: null })
+  expect(result.current.row.pending).toBe(toGroup)
+  write.answer(ok({ ...app, folderId: null, sortKey: '' }))
+  await waitFor(() => expect(result.current.row.pending).toBeNull())
 })
 
 it('a second move while one is pending is ignored, and the next one after it goes', async () => {

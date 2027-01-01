@@ -176,8 +176,8 @@ describe('the folder of an account whose caller has none in mind', () => {
     expect(await createdIn([appsFolder, { id: 'f1', name: 'General', position: 1, isVisible: 1 }], [{ ...fixtureAccounts[0], folderId: 'f1' }], [app])).toBe('f1')
   })
 
-  it('is left to the server for the first account beside an apps folder', async () => {
-    expect(await createdIn([appsFolder], [], [app])).toBeNull()
+  it('is the one that holds only apps when no other is visible', async () => {
+    expect(await createdIn([{ id: 'f-hidden', name: 'Hidden', position: 0, isVisible: 0 }, { ...appsFolder, position: 1 }], [], [app])).toBe('f-apps')
   })
 
   it('is the first folder where the server would refuse a blank one', async () => {

@@ -1,8 +1,8 @@
 import { pointerWithin } from '@dnd-kit/core'
 import type { CollisionDetection } from '@dnd-kit/core'
 import type { Id } from '@/api/types'
-import { type RowMove, slotAfter } from '@/features/sidebar/sidebarDrop'
-import type { SidebarGroup } from '@/features/sidebar/sidebarTree'
+import { moveToGroup, type RowMove, slotAfter } from '@/features/sidebar/sidebarDrop'
+import { LOOSE_APPS_ID, type SidebarGroup, takesRow } from '@/features/sidebar/sidebarTree'
 
 export interface FolderBucket {
   folderId: Id
@@ -50,7 +50,8 @@ export function moveRowInBuckets(buckets: FolderBucket[], activeId: string, over
 /**
  * Moves a row one place up or down, the end and the start of two folders being two places. By the
  * order, not by distance on the screen: a key press that picks the nearest row or section can land
- * on the row's own folder and move nothing. `takes` tells which buckets may receive it.
+ * on the row's own folder and move nothing. `takes` tells which buckets may receive it. The apps
+ * group is one place, its end.
  */
 export function stepRowInBuckets(buckets: FolderBucket[], id: Id, by: -1 | 1, takes: (bucket: FolderBucket) => boolean): FolderBucket[] {
   const from = buckets.findIndex((b) => b.rowIds.includes(id))
@@ -60,14 +61,14 @@ export function stepRowInBuckets(buckets: FolderBucket[], id: Id, by: -1 | 1, ta
   const rest = buckets[from].rowIds.filter((r) => r !== id)
   let into = from
   let at = buckets[from].rowIds.indexOf(id) + by
-  if (!takes(buckets[from]) || at < 0 || at > rest.length) {
+  if (buckets[from].folderId === LOOSE_APPS_ID || !takes(buckets[from]) || at < 0 || at > rest.length) {
     do {
       into += by
     } while (buckets[into] && !takes(buckets[into]))
     if (!buckets[into]) {
       return buckets
     }
-    at = by === 1 ? 0 : buckets[into].rowIds.length
+    at = by === 1 && buckets[into].folderId !== LOOSE_APPS_ID ? 0 : buckets[into].rowIds.length
   }
   return buckets.map((b, i) => {
     const rowIds = i === from ? rest : b.rowIds
@@ -77,15 +78,18 @@ export function stepRowInBuckets(buckets: FolderBucket[], id: Id, by: -1 | 1, ta
 
 /**
  * The move that leads to the previewed buckets. Null when the row stays where it was, or stands in
- * a group that takes no drops. With appAnchors false afterId is the nearest account above.
+ * a group that does not take it. With appAnchors false afterId is the nearest account above.
  */
 export function rowMoveFrom(groups: SidebarGroup[], buckets: FolderBucket[], id: Id, appAnchors: boolean): RowMove | null {
   const rows = new Map(groups.flatMap((g) => g.rows).map((r) => [r.id, r]))
   const row = rows.get(id)
   const bucket = buckets.find((b) => b.rowIds.includes(id))
   const into = groups.find((g) => g.folder.id === bucket?.folderId)
-  if (!row || !bucket || !into || into.synthetic) {
+  if (!row || !bucket || !into || !takesRow(into, row)) {
     return null
+  }
+  if (into.synthetic) {
+    return moveToGroup(into, row)
   }
   // a row may have gone from the lists during the drag
   const above = bucket.rowIds.slice(0, bucket.rowIds.indexOf(id)).flatMap((rowId) => rows.get(rowId) ?? [])
@@ -108,25 +112,26 @@ export function rowMoveFrom(groups: SidebarGroup[], buckets: FolderBucket[], id:
 // aborted with "Maximum update depth exceeded". Only another row under the
 // pointer or a folder with no other row is a target; anything else
 // (a folder header, the dragged row's own slot) is no target, so the preview
-// holds still. `buckets` are those that take drops.
+// holds still. The apps group is the other way round: always the section, never
+// its rows, which holds still as well. `buckets` are those that take the row.
 export function rowCollisions(buckets: FolderBucket[]): CollisionDetection {
-  const rowIds = new Set(buckets.flatMap((b) => b.rowIds))
+  const rowIds = new Set(buckets.filter((b) => b.folderId !== LOOSE_APPS_ID).flatMap((b) => b.rowIds))
   return (args) => {
     const activeId = String(args.active.id)
     const isOtherRow = (id: string) => id !== activeId && rowIds.has(id)
-    const isEmptyFolder = (id: string) => {
+    const isWholeTarget = (id: string) => {
       if (!id.startsWith('folder:')) {
         return false
       }
       const bucket = buckets.find((b) => b.folderId === id.slice('folder:'.length))
-      return !bucket || bucket.rowIds.every((a) => a === activeId)
+      return bucket !== undefined && (bucket.folderId === LOOSE_APPS_ID || bucket.rowIds.every((a) => a === activeId))
     }
     // keyboard drags carry no pointer: stepRowInBuckets moves the row
     if (!args.pointerCoordinates) {
       return []
     }
     const hits = pointerWithin(args)
-    const target = hits.find((c) => isOtherRow(String(c.id))) ?? hits.find((c) => isEmptyFolder(String(c.id)))
+    const target = hits.find((c) => isOtherRow(String(c.id))) ?? hits.find((c) => isWholeTarget(String(c.id)))
     return target ? [target] : []
   }
 }

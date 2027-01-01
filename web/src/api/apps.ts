@@ -58,7 +58,7 @@ export async function setAppPermissions(body: SetAppPermissionsDto): Promise<App
   return response.data.data
 }
 
-export async function moveApp(id: Id, afterId: Id | null, folderId: Id): Promise<AppDto> {
+export async function moveApp(id: Id, afterId: Id | null, folderId: Id | null): Promise<AppDto> {
   const response = await api.post<Envelope<AppDto>>(apiUrl('/api/v1/apps/move-app'), { id, afterId, folderId }, { timeout: MOVE_TIMEOUT_MS })
   return response.data.data
 }

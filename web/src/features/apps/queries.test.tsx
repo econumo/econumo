@@ -295,7 +295,7 @@ test('a move puts the answered app into the list, fires appAppReorder and refetc
   expect(queryClient.getQueryState(['accounts'])!.isInvalidated).toBe(true)
 })
 
-test('installing or approving an app refetches the folders: one may have been made for it', async () => {
+test('installing or approving an app leaves the folders alone', async () => {
   server.use(
     http.post('*/api/v1/apps/install-app', () => ok(app)),
     http.post('*/api/v1/apps/approve-app', () => ok(app)),
@@ -304,11 +304,8 @@ test('installing or approving an app refetches the folders: one may have been ma
   const { result } = renderHook(() => ({ install: useAppInstall(), approve: useAppApprove() }), { wrapper })
   queryClient.setQueryData(['folders'], [])
   await act(async () => void (await result.current.install.mutateAsync({ id: app.id })))
-  expect(queryClient.getQueryState(['folders'])!.isInvalidated).toBe(true)
-  queryClient.setQueryData(['folders'], [])
-  expect(queryClient.getQueryState(['folders'])!.isInvalidated).toBe(false)
   await act(async () => void (await result.current.approve.mutateAsync({ id: app.id, origin: app.origin, permissions: app.permissions, grant: [] })))
-  expect(queryClient.getQueryState(['folders'])!.isInvalidated).toBe(true)
+  expect(queryClient.getQueryState(['folders'])!.isInvalidated).toBe(false)
 })
 
 test('endAppsSession cancels and removes the apps queries and clears launcher overrides', async () => {

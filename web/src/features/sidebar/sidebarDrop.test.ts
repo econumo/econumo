@@ -1,13 +1,13 @@
 import { accountRow, appRow, folderRow } from '@/test/sidebarRows'
 import { applyRowMove, resolveDrop, type DropTarget } from './sidebarDrop'
-import { LOOSE_APPS_ID, type SidebarGroup, type SidebarRow } from './sidebarTree'
+import { LOOSE_ACCOUNTS_ID, LOOSE_APPS_ID, type SidebarGroup, type SidebarRow } from './sidebarTree'
 
 const row = (id: string): SidebarRow => (id.startsWith('app') ? { kind: 'app', id, app: appRow({ id }) } : { kind: 'account', id, account: accountRow({ id }) })
 const group = (id: string, rowIds: string[], synthetic = false): SidebarGroup => ({
   folder: folderRow({ id }), rows: rowIds.map(row), total: null, currency: null, synthetic,
 })
 
-const groups = [group('f1', ['acc-1', 'app-1', 'acc-2']), group('f2', ['app-2', 'acc-3']), group('f3', []), group(LOOSE_APPS_ID, ['app-9'], true)]
+const groups = [group('f1', ['acc-1', 'app-1', 'acc-2']), group('f2', ['app-2', 'acc-3']), group('f3', []), group(LOOSE_APPS_ID, ['app-9', 'app-8'], true)]
 
 const before = (id: string): DropTarget => ({ kind: 'row', id, side: 'before' })
 const after = (id: string): DropTarget => ({ kind: 'row', id, side: 'after' })
@@ -48,9 +48,28 @@ describe('resolveDrop', () => {
     expect(drop('acc-2', into('f1'))).toBeNull()
   })
 
-  it('a synthetic group takes no drops, but its rows can leave it', () => {
-    expect(drop('app-1', after('app-9'))).toBeNull()
-    expect(drop('app-1', into(LOOSE_APPS_ID))).toBeNull()
+  it('the apps group takes an app of a folder at its end, wherever in the group it is dropped', () => {
+    const move = { id: 'app-1', folderId: LOOSE_APPS_ID, afterId: 'app-8', localAfterId: null }
+    expect(drop('app-1', into(LOOSE_APPS_ID))).toEqual(move)
+    expect(drop('app-1', before('app-9'))).toEqual(move)
+  })
+
+  it('the apps group takes no account, and no app that stands in it', () => {
+    expect(drop('acc-1', into(LOOSE_APPS_ID))).toBeNull()
+    expect(drop('acc-1', after('app-9'))).toBeNull()
+    expect(drop('app-9', into(LOOSE_APPS_ID))).toBeNull()
+    expect(drop('app-9', after('app-8'))).toBeNull()
+  })
+
+  it('the group of accounts without a folder takes nothing', () => {
+    const withLoose = [...groups, group(LOOSE_ACCOUNTS_ID, ['acc-9'], true)]
+    for (const id of ['acc-1', 'app-1']) {
+      expect(resolveDrop(withLoose, id, into(LOOSE_ACCOUNTS_ID), true)).toBeNull()
+      expect(resolveDrop(withLoose, id, after('acc-9'), true)).toBeNull()
+    }
+  })
+
+  it('an app can leave the group', () => {
     expect(drop('app-9', before('acc-1'))).toEqual({ id: 'app-9', folderId: 'f1', afterId: null, localAfterId: null })
   })
 
@@ -77,12 +96,17 @@ describe('applyRowMove', () => {
   const moveOf = (activeId: string, target: DropTarget, tree = groups) => resolveDrop(tree, activeId, target, true)!
 
   it('shows the row at its new place', () => {
-    expect(shape(applyRowMove(groups, moveOf('acc-1', after('app-2'))))).toEqual([['f1', ['app-1', 'acc-2']], ['f2', ['app-2', 'acc-1', 'acc-3']], ['f3', []], [LOOSE_APPS_ID, ['app-9']]])
+    expect(shape(applyRowMove(groups, moveOf('acc-1', after('app-2'))))).toEqual([['f1', ['app-1', 'acc-2']], ['f2', ['app-2', 'acc-1', 'acc-3']], ['f3', []], [LOOSE_APPS_ID, ['app-9', 'app-8']]])
     expect(shape(applyRowMove(groups, moveOf('acc-2', before('acc-1'))))[0]).toEqual(['f1', ['acc-2', 'acc-1', 'app-1']])
   })
 
+  it('an app dropped on the group shows last in it', () => {
+    expect(shape(applyRowMove(groups, moveOf('app-1', into(LOOSE_APPS_ID))))).toEqual([['f1', ['acc-1', 'acc-2']], ['f2', ['app-2', 'acc-3']], ['f3', []], [LOOSE_APPS_ID, ['app-9', 'app-8', 'app-1']]])
+  })
+
   it('a trailing group left empty goes', () => {
-    expect(shape(applyRowMove(groups, moveOf('app-9', into('f3'))))).toEqual([['f1', ['acc-1', 'app-1', 'acc-2']], ['f2', ['app-2', 'acc-3']], ['f3', ['app-9']]])
+    const lone = [...groups.slice(0, 3), group(LOOSE_APPS_ID, ['app-9'], true)]
+    expect(shape(applyRowMove(lone, moveOf('app-9', into('f3'), lone)))).toEqual([['f1', ['acc-1', 'app-1', 'acc-2']], ['f2', ['app-2', 'acc-3']], ['f3', ['app-9']]])
   })
 
   it('leaves a tree that already shows the move as it is', () => {

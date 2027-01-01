@@ -35,7 +35,7 @@ describe('targetAt', () => {
     const rects: GroupRects[] = [
       { folderId: 'f1', synthetic: false, box: box(0, 0, 300, 142), rows: [{ id: 'a', box: box(0, 40, 300, 90) }, { id: 'b', box: box(0, 92, 300, 142) }] },
       { folderId: 'folded', synthetic: false, box: box(0, 146, 300, 186), rows: [] },
-      { folderId: 'apps', synthetic: true, box: box(0, 190, 300, 280), rows: [{ id: 'z', box: box(0, 230, 300, 280) }] },
+      { folderId: 'apps', synthetic: true, box: box(0, 190, 300, 290), rows: [{ id: 'z', box: box(0, 230, 300, 280) }] },
     ]
     const at = (x: number, y: number) => targetAt(rects, { x, y }, 'list')
 
@@ -55,9 +55,13 @@ describe('targetAt', () => {
       expect(at(10, 160)).toEqual({ kind: 'folder', folderId: 'folded' })
     })
 
-    it('a synthetic group and the space outside take nothing', () => {
-      expect(at(10, 200)).toBeNull()
-      expect(at(10, 250)).toBeNull()
+    it('a group that is no folder is one target: its header, rows and the rest of it alike', () => {
+      for (const y of [200, 231, 250, 279]) {
+        expect(at(10, y)).toEqual({ kind: 'folder', folderId: 'apps' })
+      }
+    })
+
+    it('the space outside takes nothing', () => {
       expect(at(10, 144)).toBeNull()
       expect(at(400, 60)).toBeNull()
     })
@@ -176,7 +180,7 @@ const button = (name: string) => screen.getByRole('button', { name: new RegExp(`
 const item = (name: string) => button(name).closest('li')!
 const order = () => screen.getAllByRole('button')
   .filter((b) => b.getAttribute('aria-expanded') === null)
-  .map((b) => /Wallet|Bank|Notes|Meals/.exec(b.getAttribute('aria-label') ?? b.textContent ?? '')?.[0])
+  .map((b) => /Wallet|Bank|Notes|Meals|Rates|Goals|Trips/.exec(b.getAttribute('aria-label') ?? b.textContent ?? '')?.[0])
 const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
 const center = (el: Element) => {
   const r = el.getBoundingClientRect()
@@ -410,6 +414,72 @@ it('a folded folder lights up and takes the row at its end', async () => {
   mouse.release()
   expect(header).toHaveAttribute('aria-expanded', 'false')
   await vi.waitFor(() => expect(sent).toEqual([{ path: 'apps/move-app', body: { id: 'notes', afterId: 'meals', folderId: 'f2' } }]))
+})
+
+describe('the apps group', () => {
+  const unplaced = (id: string, name: string) => appRow({ id, name, folderId: null, sortKey: '' })
+  const apps = [notes, meals, unplaced('rates', 'Rates'), unplaced('goals', 'Goals'), unplaced('trips', 'Trips')]
+  const toGroup = [{ path: 'apps/move-app', body: { id: 'notes', afterId: null, folderId: null } }]
+  const groupBox = () => button('Apps').closest('[data-slot="collapsible"]')!.getBoundingClientRect()
+  const hold = async (name: string) => {
+    const mouse = pointer('mouse', name)
+    mouse.press()
+    await advance(HOLD_MS)
+    expect(lifted()).toBe(1)
+    return mouse
+  }
+
+  it.each([
+    ['its header', false, () => ({ clientX: 100, clientY: groupBox().top + 5 })],
+    ['the upper half of a row', false, () => top('Rates')],
+    ['the lower half of the last row', false, () => bottom('Trips')],
+    ['the space after the last tile', true, () => ({ clientX: 250, clientY: groupBox().bottom - 5 })],
+  ])('takes an app on %s, as its last one', async (_where, compact, at) => {
+    const { sent } = await open({ apps, compact })
+    const mouse = await hold('Notes')
+    mouse.move(at())
+    expect(button('Apps')).toHaveClass('bg-accent')
+    expect(screen.queryByTestId('drop-line')).toBeNull()
+    mouse.release()
+    expect(order()).toEqual(['Wallet', 'Bank', 'Meals', 'Rates', 'Goals', 'Trips', 'Notes'])
+    await vi.waitFor(() => expect(sent).toEqual(toGroup))
+  })
+
+  it('takes an app while folded', async () => {
+    useSidebarStore.setState({ appsOpen: false })
+    const { sent } = await open({ apps })
+    const mouse = await hold('Notes')
+    mouse.move(center(button('Apps').closest('[data-slot="collapsible"]')!))
+    expect(button('Apps')).toHaveClass('bg-accent')
+    mouse.release()
+    expect(button('Apps')).toHaveAttribute('aria-expanded', 'false')
+    await vi.waitFor(() => expect(sent).toEqual(toGroup))
+  })
+
+  it.each([['an account', 'Wallet'], ['an app of the group', 'Rates']])('does not take %s', async (_what, name) => {
+    const { sent } = await open({ apps })
+    const before = order()
+    const mouse = await hold(name)
+    for (const to of [{ clientX: 100, clientY: groupBox().top + 5 }, bottom('Trips')]) {
+      mouse.move(to)
+      expect(button('Apps')).not.toHaveClass('bg-accent')
+      expect(screen.queryByTestId('drop-line')).toBeNull()
+    }
+    mouse.release()
+    await advance(100)
+    expect(sent).toEqual([])
+    expect(order()).toEqual(before)
+  })
+
+  it('goes with its last app', async () => {
+    const { sent } = await open({ apps: [notes, meals, unplaced('rates', 'Rates')] })
+    const mouse = await hold('Rates')
+    mouse.move(bottom('Meals'))
+    mouse.release()
+    expect(order()).toEqual(['Wallet', 'Notes', 'Bank', 'Meals', 'Rates'])
+    expect(screen.queryByRole('button', { name: 'Apps' })).toBeNull()
+    await vi.waitFor(() => expect(sent).toEqual([{ path: 'apps/move-app', body: { id: 'rates', afterId: 'meals', folderId: 'f2' } }]))
+  })
 })
 
 it.each(['touch', 'mouse'] as const)('a short press opens (%s)', async (kind) => {

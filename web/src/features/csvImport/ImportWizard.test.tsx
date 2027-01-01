@@ -765,11 +765,17 @@ describe('beside a folder that holds only apps', () => {
     await waitFor(() => expect(made[0]).toMatchObject({ name: 'Travel', folderId: 'f2' }))
   })
 
-  it('the first account of all leaves the folder to the server', async () => {
+  it.each([['the first account of all', []], ['another account', undefined]])('%s goes into it when no other is visible, and no folder is made', async (_which, accounts) => {
     const made = recordCreates()
-    serve([appsFolder], [])
+    const createFolder = vi.fn()
+    serve([{ id: 'f-hidden', name: 'Hidden', position: 1, isVisible: 0 }, appsFolder], accounts)
+    server.use(http.post('*/api/v1/account/create-folder', () => {
+      createFolder()
+      return new HttpResponse(null, { status: 500 })
+    }))
     await importTravel()
-    await waitFor(() => expect(made[0]).toMatchObject({ name: 'Travel', folderId: null }))
+    await waitFor(() => expect(made[0]).toMatchObject({ name: 'Travel', folderId: 'f-apps' }))
+    expect(createFolder).not.toHaveBeenCalled()
   })
 })
 

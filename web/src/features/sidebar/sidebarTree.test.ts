@@ -192,30 +192,30 @@ describe('defaultAccountFolderId', () => {
     expect(defaultAccountFolderId([appsFolder, general], [], undefined)).toBe('fa')
   })
 
-  it('is null when no folder is left', () => {
-    expect(defaultAccountFolderId([appsFolder], [], [app])).toBeNull()
+  it('takes the first visible folder when every one holds only apps', () => {
+    expect(defaultAccountFolderId([folderRow({ id: 'h', position: -1, isVisible: 0 }), appsFolder], [], [app])).toBe('fa')
+  })
+
+  it('is null when no folder is visible', () => {
     expect(defaultAccountFolderId([folderRow({ isVisible: 0 })], [], [])).toBeNull()
     expect(defaultAccountFolderId([], [], [])).toBeNull()
     expect(defaultAccountFolderId(undefined, [], [])).toBeNull()
   })
 })
 
-it('blankFolderAccepted: no folder at all, or no account while an app has a folder', () => {
-  const app = appRow({})
-  expect(blankFolderAccepted([], [], [])).toBe(true)
-  expect(blankFolderAccepted(undefined, undefined, undefined)).toBe(true)
-  expect(blankFolderAccepted([folderRow({})], [], [app])).toBe(true)
-  expect(blankFolderAccepted([folderRow({})], [], [{ ...app, isInstalled: false }])).toBe(true)
-  expect(blankFolderAccepted([folderRow({})], [], [])).toBe(false)
-  expect(blankFolderAccepted([folderRow({})], [accountRow({})], [app])).toBe(false)
+it('blankFolderAccepted: only without any folder', () => {
+  expect(blankFolderAccepted([])).toBe(true)
+  expect(blankFolderAccepted(undefined)).toBe(true)
+  expect(blankFolderAccepted([folderRow({})])).toBe(false)
+  expect(blankFolderAccepted([folderRow({ isVisible: 0 })])).toBe(false)
 })
 
-it('folderForNewAccount: the default, else blank where the server takes it, else the first visible folder, else the first', () => {
+it('folderForNewAccount: the default, else the first folder, as the server refuses a blank one', () => {
   const appsFolder = folderRow({ id: 'fa', position: 0 })
   const hidden = folderRow({ id: 'fh', position: 1, isVisible: 0 })
   const app = appRow({ folderId: 'fa' })
   expect(folderForNewAccount([appsFolder, folderRow({ id: 'f2', position: 1 })], [], [app])).toBe('f2')
-  expect(folderForNewAccount([appsFolder], [], [app])).toBeNull()
+  expect(folderForNewAccount([appsFolder], [], [app])).toBe('fa')
   expect(folderForNewAccount([], [], [])).toBeNull()
   expect(folderForNewAccount([hidden], [accountRow({ folderId: 'fh' })], [])).toBe('fh')
   // an account put into the hidden folder would disappear
