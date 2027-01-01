@@ -102,8 +102,18 @@ test('a tap opens the app at the path and does not dismiss', async () => {
   renderWith(<AppNotificationsSection list={list([notice()])} />)
   await userEvent.click(screen.getByRole('button', OPEN_NOTES))
   expect(await screen.findByTestId('app-page')).toHaveTextContent(`/apps/${APP_ID}?p=%2Fbills%2F7`)
-  expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_NOTIFICATION_OPEN)
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_NOTIFICATION_OPEN, {})
   expect(dismissed).toEqual([])
+})
+
+test.each([
+  ['https://checklists.econumo.com', 'checklists'],
+  ['https://notes.example.test', 'custom'],
+])('a tap on a notice of the app at %s says it is %s', async (origin, app) => {
+  const queryClient = renderWith(<AppNotificationsSection list={list([notice()])} />)
+  queryClient.setQueryData(['apps'], [{ id: APP_ID, origin }])
+  await userEvent.click(screen.getByRole('button', OPEN_NOTES))
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_NOTIFICATION_OPEN, { app })
 })
 
 test('an item without a path opens the app page', async () => {
@@ -129,9 +139,9 @@ test('Dismiss calls dismiss-notification with the item id and the row leaves', a
   await waitFor(() => expect(screen.queryByTestId('app-notification-n1')).toBeNull())
   expect(dismissed).toEqual(['n1'])
   expect(screen.getByTestId('app-notification-n2')).toBeInTheDocument()
-  expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_NOTIFICATION_DISMISS)
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_NOTIFICATION_DISMISS, {})
   expect(vi.mocked(trackEvent).mock.calls.filter(([event]) => event === METRICS.APP_NOTIFICATION_DISMISS)).toHaveLength(1)
-  expect(trackEvent).not.toHaveBeenCalledWith(METRICS.APP_NOTIFICATION_OPEN)
+  expect(trackEvent).not.toHaveBeenCalledWith(METRICS.APP_NOTIFICATION_OPEN, expect.anything())
 })
 
 test.each(['/\\evil', '/../x'])('a stored path %s the shared app path check refuses opens the app page without p', async (path) => {

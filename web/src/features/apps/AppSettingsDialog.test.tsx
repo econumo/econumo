@@ -275,7 +275,7 @@ describe('the Allow notifications switch', () => {
     for (const sub of [ALERTS, BADGE, STATUS]) {
       expect(screen.getByRole('switch', sub)).toBeChecked()
     }
-    expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_PERMISSIONS_SET, { permission: 'notifications', on: true, global: true })
+    expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_PERMISSIONS_SET, { app: 'custom', permission: 'notifications', on: true, global: true })
   })
 
   test('granted, turning it off posts set-app-permissions notifications off, without notify, and hides the three', async () => {
@@ -289,7 +289,7 @@ describe('the Allow notifications switch', () => {
     await waitFor(() => expect(screen.getByRole('switch', ALLOW)).toBeEnabled())
     expect(screen.getByRole('switch', ALLOW)).not.toBeChecked()
     expect(subRows()).toEqual([null, null, null])
-    expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_PERMISSIONS_SET, { permission: 'notifications', on: false, global: true })
+    expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_PERMISSIONS_SET, { app: 'custom', permission: 'notifications', on: false, global: true })
   })
 
   test('it sends the list as shown: a name this build does not know is left out', async () => {
@@ -707,7 +707,7 @@ describe('the Notifications section', () => {
     expect(screen.getByRole('switch', STATUS)).toBeChecked()
     expect(screen.getByRole('switch', ALLOW)).toBeChecked()
     expect(router.state.location.pathname).toBe('/settings/apps/' + ID)
-    expect(switchEvents()).toEqual([[METRICS.APP_NOTIFICATION_DOT_CHANGE, { enabled: false }]])
+    expect(switchEvents()).toEqual([[METRICS.APP_NOTIFICATION_DOT_CHANGE, { app: 'custom', enabled: false }]])
     expect(trackEvent).not.toHaveBeenCalledWith(METRICS.APP_PERMISSIONS_SET, expect.anything())
   })
 
@@ -723,7 +723,7 @@ describe('the Notifications section', () => {
     await waitFor(() => expect(screen.getByRole('switch', sub)).toBeEnabled())
     expect(screen.getByRole('switch', sub)).not.toBeChecked()
     expect(screen.getByRole('switch', ALLOW)).toBeChecked()
-    expect(switchEvents()).toEqual([[event, { enabled: false }]])
+    expect(switchEvents()).toEqual([[event, { app: 'custom', enabled: false }]])
   })
 
   test("changing one switch posts the others' shown values", async () => {
@@ -732,7 +732,7 @@ describe('the Notifications section', () => {
     await userEvent.click(await ready())
     await waitFor(() => expect(setAppPermissions).toHaveBeenCalledWith(grant(true, true, false)))
     await waitFor(() => expect(screen.getByRole('switch', ALERTS)).toBeEnabled())
-    expect(switchEvents()).toEqual([[METRICS.APP_NOTIFICATION_SEND_CHANGE, { enabled: true }]])
+    expect(switchEvents()).toEqual([[METRICS.APP_NOTIFICATION_SEND_CHANGE, { app: 'custom', enabled: true }]])
   })
 
   test('turning off the last switch on withdraws the permission, and the section shows Allow notifications off alone', async () => {
@@ -747,7 +747,7 @@ describe('the Notifications section', () => {
     expect(screen.queryByRole('switch', ALERTS)).not.toBeInTheDocument()
     expect(screen.queryByRole('switch', BADGE)).not.toBeInTheDocument()
     expect(screen.queryByRole('switch', STATUS)).not.toBeInTheDocument()
-    expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_PERMISSIONS_SET, { permission: 'notifications', on: false, global: true })
+    expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_PERMISSIONS_SET, { app: 'custom', permission: 'notifications', on: false, global: true })
     expect(switchEvents()).toEqual([])
   })
 
@@ -768,8 +768,8 @@ describe('the Notifications section', () => {
       expect(screen.getByRole('switch', sub)).toBeChecked()
     }
     expect(vi.mocked(trackEvent).mock.calls.filter(([name]) => name === METRICS.APP_PERMISSIONS_SET)).toEqual([
-      [METRICS.APP_PERMISSIONS_SET, { permission: 'notifications', on: false, global: true }],
-      [METRICS.APP_PERMISSIONS_SET, { permission: 'notifications', on: true, global: true }],
+      [METRICS.APP_PERMISSIONS_SET, { app: 'custom', permission: 'notifications', on: false, global: true }],
+      [METRICS.APP_PERMISSIONS_SET, { app: 'custom', permission: 'notifications', on: true, global: true }],
     ])
   })
 
@@ -811,7 +811,7 @@ describe('the Notifications section', () => {
     })
     await waitFor(() => expect(screen.getByRole('switch', ALERTS)).toBeEnabled())
     expect(screen.getByRole('switch', ALERTS)).not.toBeChecked()
-    expect(switchEvents()).toEqual([[METRICS.APP_NOTIFICATION_SEND_CHANGE, { enabled: false }]])
+    expect(switchEvents()).toEqual([[METRICS.APP_NOTIFICATION_SEND_CHANGE, { app: 'custom', enabled: false }]])
   })
 
   test('a failed save shows the message, keeps the popup, turns the switch back and changes nothing cached', async () => {
@@ -1113,7 +1113,7 @@ describe('Reset app', () => {
     expect(button).toBeDisabled()
     await answerReset(true)
     expect(await screen.findByText(DONE)).toBeInTheDocument()
-    expect(resetEvents()).toEqual([[METRICS.APP_RESET, { source: 'settings' }]])
+    expect(resetEvents()).toEqual([[METRICS.APP_RESET, { app: 'custom', source: 'settings' }]])
     await waitFor(() => expect(button).toBeEnabled())
     expect(screen.queryByRole('dialog')).toBeInTheDocument()
   })
@@ -1127,7 +1127,7 @@ describe('Reset app', () => {
     const dialog = screen.getByRole('dialog')
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(FAILED)
     expect(screen.getAllByText(FAILED)).toHaveLength(1)
-    expect(resetEvents()).toEqual([[METRICS.APP_RESET, { source: 'settings' }]])
+    expect(resetEvents()).toEqual([[METRICS.APP_RESET, { app: 'custom', source: 'settings' }]])
     await waitFor(() => expect(button).toBeEnabled())
     await userEvent.click(button)
     await waitFor(() => expect(resetFrames()).toHaveLength(1))
@@ -1159,7 +1159,7 @@ describe('Reset app', () => {
     expect(resetFrames()).toHaveLength(0)
     await act(async () => run.resolve('failed'))
     expect(await screen.findByRole('alert')).toHaveTextContent(FAILED)
-    expect(resetEvents()).toEqual([[METRICS.APP_RESET, { source: 'settings' }]])
+    expect(resetEvents()).toEqual([[METRICS.APP_RESET, { app: 'custom', source: 'settings' }]])
   })
 
   test('closed while its own reset runs, the toast and the event still come once', async () => {
@@ -1171,7 +1171,7 @@ describe('Reset app', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/settings/apps'))
     await answerReset(true)
     expect(await screen.findByText(DONE)).toBeInTheDocument()
-    expect(resetEvents()).toEqual([[METRICS.APP_RESET, { source: 'settings' }]])
+    expect(resetEvents()).toEqual([[METRICS.APP_RESET, { app: 'custom', source: 'settings' }]])
   })
 
   test('closed while its own reset runs, a failure shows as an error toast', async () => {
@@ -1183,7 +1183,7 @@ describe('Reset app', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/settings/apps'))
     await answerReset(false)
     expect(await screen.findByText(FAILED)).toBeInTheDocument()
-    expect(resetEvents()).toEqual([[METRICS.APP_RESET, { source: 'settings' }]])
+    expect(resetEvents()).toEqual([[METRICS.APP_RESET, { app: 'custom', source: 'settings' }]])
   })
 
   test("closed while the host's reset runs, a failure is left to the host's notice", async () => {
@@ -1209,7 +1209,7 @@ describe('Reset app', () => {
     await act(async () => run.resolve('done'))
     await act(async () => {})
     expect(screen.queryByText(DONE)).toBeNull()
-    expect(resetEvents()).toEqual([[METRICS.APP_RESET, { source: 'settings' }]])
+    expect(resetEvents()).toEqual([[METRICS.APP_RESET, { app: 'custom', source: 'settings' }]])
   })
 
   describe('with saved data', () => {

@@ -875,6 +875,7 @@ describe('dismissing an app notification', () => {
     }))
     const { queryClient, wrapper } = makeWrapper()
     queryClient.setQueryData(['appNotifications'], noticeList)
+    queryClient.setQueryData(['apps'], [{ ...app, origin: 'https://checklists.econumo.com' }])
     const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
     const { result } = renderHook(() => useDismissAppNotification(), { wrapper })
     result.current.mutate(notice)
@@ -883,7 +884,7 @@ describe('dismissing an app notification', () => {
     expect(queryClient.getQueryData<AppNotificationListDto>(['appNotifications'])?.items).toEqual([otherNotice])
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['appNotifications'] })
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['apps'] })
-    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_NOTIFICATION_DISMISS]])
+    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_NOTIFICATION_DISMISS, { app: 'checklists' }]])
   })
 
   test('a refused dismissal invalidates both lists, so a notice the app already cleared goes', async () => {
@@ -950,7 +951,7 @@ describe('the optional permission switch', () => {
     expect(queryClient.getQueryData(['apps'])).toEqual([notifying, userApp])
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['apps'] })
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['appNotifications'] })
-    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_PERMISSIONS_SET, { permission: 'notifications', on: true, global: true }]])
+    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_PERMISSIONS_SET, { app: 'custom', permission: 'notifications', on: true, global: true }]])
   })
 
   test('switching off fires the event with on false', async () => {
@@ -960,7 +961,7 @@ describe('the optional permission switch', () => {
     const { result } = renderHook(() => useSetAppPermissions(), { wrapper })
     result.current.mutate({ id: app.id, permissions: NOTIFY, permission: 'notifications', on: false })
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
-    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_PERMISSIONS_SET, { permission: 'notifications', on: false, global: false }]])
+    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_PERMISSIONS_SET, { app: 'custom', permission: 'notifications', on: false, global: false }]])
   })
 
   test('switching ai on fires the AI event once next to the permission event', async () => {
@@ -972,7 +973,7 @@ describe('the optional permission switch', () => {
     result.current.mutate({ id: app.id, permissions: asks, permission: 'ai', on: true })
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(vi.mocked(trackEvent).mock.calls).toEqual([
-      [METRICS.APP_PERMISSIONS_SET, { permission: 'ai', on: true, global: true }],
+      [METRICS.APP_PERMISSIONS_SET, { app: 'custom', permission: 'ai', on: true, global: true }],
       [METRICS.APP_AI_ALLOWED, { app: 'custom', global: true }],
     ])
   })
@@ -985,7 +986,7 @@ describe('the optional permission switch', () => {
     const { result } = renderHook(() => useSetAppPermissions(), { wrapper })
     result.current.mutate({ id: app.id, permissions: asks, permission: 'ai', on: false })
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
-    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_PERMISSIONS_SET, { permission: 'ai', on: false, global: true }]])
+    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_PERMISSIONS_SET, { app: 'custom', permission: 'ai', on: false, global: true }]])
   })
 
   test('with a stale cache, ai switched on elsewhere fires nothing about AI for a local notifications switch', async () => {
@@ -996,7 +997,7 @@ describe('the optional permission switch', () => {
     const { result } = renderHook(() => useSetAppPermissions(), { wrapper })
     result.current.mutate({ id: app.id, permissions: asks, permission: 'notifications', on: true })
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
-    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_PERMISSIONS_SET, { permission: 'notifications', on: true, global: true }]])
+    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_PERMISSIONS_SET, { app: 'custom', permission: 'notifications', on: true, global: true }]])
   })
 
   test('a failed save toasts nothing, fires nothing and invalidates both lists', async () => {
@@ -1139,7 +1140,7 @@ describe('useResetApp', () => {
     expect(result.current.pending).toBe(false)
     // counted when it starts, not when it succeeds
     expect(trackEvent).toHaveBeenCalledTimes(1)
-    expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_RESET, { source: 'settings' })
+    expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_RESET, { app: 'custom', source: 'settings' })
     act(() => result.current.reset({ ...app, offline: true }))
     expect(fn).toHaveBeenCalledTimes(2)
   })
@@ -1189,7 +1190,7 @@ describe('Reset app and the saved rows', () => {
     const { wrapper } = makeWrapper()
     const { result } = renderHook(() => useResetApp(), { wrapper })
     act(() => result.current.reset(offline))
-    expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_RESET, { source: 'settings' })
+    expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_RESET, { app: 'custom', source: 'settings' })
     await answered()
     await waitFor(() => expect(result.current.pending).toBe(false))
     expect(result.current.failed).toBe(false)
@@ -1328,7 +1329,7 @@ describe('useSetAppNotify', () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(calls).toEqual([{ url: 'set-app-permissions', body: { id: app.id, permissions: asks, permission: 'notifications', on: false } }])
     expect(queryClient.getQueryData<AppDto[]>(['apps'])?.[0].granted).toEqual(['read'])
-    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_PERMISSIONS_SET, { permission: 'notifications', on: false, global: true }]])
+    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_PERMISSIONS_SET, { app: 'custom', permission: 'notifications', on: false, global: true }]])
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['appNotifications'] })
   })
 
@@ -1352,7 +1353,7 @@ describe('useSetAppNotify', () => {
     const cached = queryClient.getQueryData<AppDto[]>(['apps'])?.[0]
     expect(cached?.granted).toEqual(asks)
     expect(cached?.notificationSettings).toEqual({ send: true, dot: false, status: true })
-    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_PERMISSIONS_SET, { permission: 'notifications', on: true, global: true }]])
+    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_PERMISSIONS_SET, { app: 'custom', permission: 'notifications', on: true, global: true }]])
   })
 
   test('both on an app without the grant is one set-app-permissions carrying both on', async () => {
@@ -1372,7 +1373,7 @@ describe('useSetAppNotify', () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(calls).toEqual([{ url: 'set-app-permissions', body: { id: app.id, permissions: asks, permission: 'notifications', on: true, notify: { send: true, dot: false, status: true } } }])
     expect(queryClient.getQueryData<AppDto[]>(['apps'])?.[0].notificationSettings).toEqual({ send: true, dot: false, status: true })
-    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_NOTIFICATION_DOT_CHANGE, { enabled: false }]])
+    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_NOTIFICATION_DOT_CHANGE, { app: 'custom', enabled: false }]])
   })
 
   test('Status text off on a granted app keeps the grant, sends the triple and fires only the status event', async () => {
@@ -1384,7 +1385,7 @@ describe('useSetAppNotify', () => {
     const cached = queryClient.getQueryData<AppDto[]>(['apps'])?.[0]
     expect(cached?.granted).toEqual(asks)
     expect(cached?.notificationSettings).toEqual({ send: true, dot: true, status: false })
-    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_NOTIFICATION_STATUS_CHANGE, { enabled: false }]])
+    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_NOTIFICATION_STATUS_CHANGE, { app: 'custom', enabled: false }]])
   })
 
   test('Status text back on fires the status event enabled', async () => {
@@ -1393,7 +1394,7 @@ describe('useSetAppNotify', () => {
     const { result } = setup(quiet)
     result.current.mutate({ id: app.id, permissions: asks, send: true, dot: true, status: true })
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
-    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_NOTIFICATION_STATUS_CHANGE, { enabled: true }]])
+    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_NOTIFICATION_STATUS_CHANGE, { app: 'custom', enabled: true }]])
   })
 
   test('Status text alone on an app without the grant is a grant carrying it', async () => {
@@ -1403,7 +1404,7 @@ describe('useSetAppNotify', () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(calls).toEqual([{ url: 'set-app-permissions', body: { id: app.id, permissions: asks, permission: 'notifications', on: true, notify: { send: false, dot: false, status: true } } }])
     expect(queryClient.getQueryData<AppDto[]>(['apps'])?.[0].granted).toEqual(asks)
-    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_PERMISSIONS_SET, { permission: 'notifications', on: true, global: true }]])
+    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_PERMISSIONS_SET, { app: 'custom', permission: 'notifications', on: true, global: true }]])
   })
 
   test('a failed grant ends in an error that toasts nothing, fires nothing and refetches the list', async () => {

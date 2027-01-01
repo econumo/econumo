@@ -1029,7 +1029,7 @@ describe('code reset', () => {
       expect(next.getAttribute('src')).toBe('https://app.test/x')
       expect(initOf(await readyNow())).toMatchObject({ path: '/x' })
       expect(onAppRoute).not.toHaveBeenCalled()
-      expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_RESET, { source: 'auto' })
+      expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_RESET, { app: 'custom', source: 'auto' })
       expect(resets()).toBe(1)
     })
 
@@ -2198,7 +2198,7 @@ describe('resets and suspect records', () => {
     expect(init.saved?.data).toBe('kept')
     const repair = readRepair('a1')
     fromFrame({ type: 'failed' })
-    expect(resetEvents()).toEqual([[METRICS.APP_RESET, { source: 'auto' }]])
+    expect(resetEvents()).toEqual([[METRICS.APP_RESET, { app: 'custom', source: 'auto' }]])
     await waitFor(async () => expect((await row())?.suspect).toBe(true))
     expect((await row())?.savedAt).toBe(r.savedAt)
     expect(readRepair('a1')).not.toBe(repair)

@@ -1,4 +1,5 @@
 import { useId } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
@@ -7,7 +8,7 @@ import { RouterPage } from '@/app/router-pages'
 import { Button } from '@/components/ui/button'
 import { AppLogo } from '@/features/apps/AppLogo'
 import { appSearchParams, isValidAppPath } from '@/features/apps/protocol'
-import { useDismissAppNotification } from '@/features/apps/queries'
+import { noticeAppProps, useDismissAppNotification } from '@/features/apps/queries'
 import { useOnline } from '@/hooks/useOnline'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { InboxSection } from './InboxSection'
@@ -26,6 +27,7 @@ function AppNotificationRow({ item, app }: { item: AppNotificationDto; app: AppN
   // One mutation per row: a shared one tracks only the latest call, so a second
   // row's dismissal would re-enable the first while its own is still in flight.
   const dismiss = useDismissAppNotification()
+  const queryClient = useQueryClient()
   const navigate = useNavigate()
   const online = useOnline()
   const textId = useId()
@@ -37,7 +39,7 @@ function AppNotificationRow({ item, app }: { item: AppNotificationDto; app: AppN
         aria-describedby={textId}
         className="flex min-w-0 flex-1 flex-col gap-1 rounded-lg px-3 py-2 text-left hover:bg-econumo-hover"
         onClick={() => {
-          trackEvent(METRICS.APP_NOTIFICATION_OPEN)
+          trackEvent(METRICS.APP_NOTIFICATION_OPEN, noticeAppProps(queryClient, item.appId))
           navigate(appTarget(item))
         }}
       >

@@ -5173,10 +5173,11 @@ User C sees none of it.
       instance, whose `$path` has every UUID replaced by `:id`
       (`/account/:id`), and which carry no `$referrer`.
 - [ ] App events say which app only for our own apps (same Network filter): opening,
-      installing, allowing, updating and uninstalling Checklists or Share, opening it offline and
-      allowing AI for an app carry `app` = `checklists` or `share`; any other app,
-      official on this server or installed by address, carries `app` = `custom`, and
-      its name and address appear in no app event.
+      installing, allowing, updating and uninstalling Checklists or Share, opening it offline,
+      resetting it, changing its permissions (AI included) or its Alerts, Badge and Status text
+      switches, and opening or dismissing its notice in the Inbox carry `app` = `checklists` or
+      `share`; any other app, official on this server or installed by address, carries
+      `app` = `custom`, and its name and address appear in no app event.
 - [ ] System and session keys ride every event, view or product (same
       Network filter): each entry in `events` carries `$host` (as above),
       `$path` (the page that event happened on, UUIDs as `:id` — it differs
