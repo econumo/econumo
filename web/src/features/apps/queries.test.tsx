@@ -8,6 +8,7 @@ import type { AppNotificationDto, AppNotificationListDto } from '@/api/dto/notif
 import { toast } from 'sonner'
 import { removeToken, setToken } from '@/lib/storage'
 import { METRICS, trackEvent } from '@/lib/metrics'
+import { analyticsAppId } from './appFields'
 import { SessionChangedError } from './errors'
 import { authorityEpoch, authorityOf, ensureAppKeys, readRepair, readStop, resetAppKeysForTests } from './appKeys'
 import { setLauncherOverride, useLauncherOverrides } from './launcherStore'
@@ -182,16 +183,16 @@ test('useApp with freshAfter refetches on mount over a cached list and finds the
   expect(renderHook(() => useApp(undefined), { wrapper }).result.current.app).toBeUndefined()
 })
 
-test('install fires appAppInstall with the requested permissions and global only', async () => {
+test('install fires appAppInstall with the app id, the requested permissions and global only', async () => {
   server.use(http.post('*/api/v1/apps/install-app', () => ok(app)))
   const { queryClient, wrapper } = makeWrapper()
   const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
   const { result } = renderHook(() => useAppInstall(), { wrapper })
   result.current.mutate({ id: app.id })
   await waitFor(() => expect(result.current.isSuccess).toBe(true))
-  expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_INSTALL, { permissions: 'read write import', global: true })
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_INSTALL, { app: 'custom', permissions: 'read write import', global: true })
   const props = vi.mocked(trackEvent).mock.calls[0][1]!
-  expect(Object.keys(props).sort()).toEqual(['global', 'permissions'])
+  expect(Object.keys(props).sort()).toEqual(['app', 'global', 'permissions'])
   expect(invalidate).toHaveBeenCalledWith({ queryKey: ['apps'] })
 })
 
@@ -202,7 +203,7 @@ test('approve fires appAppApprove and invalidates apps', async () => {
   const { result } = renderHook(() => useAppApprove(), { wrapper })
   result.current.mutate({ id: app.id, origin: app.origin, permissions: ['read'], grant: [] })
   await waitFor(() => expect(result.current.isSuccess).toBe(true))
-  expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_APPROVE, { permissions: 'read', global: false })
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_APPROVE, { app: 'custom', permissions: 'read', global: false })
   expect(invalidate).toHaveBeenCalledWith({ queryKey: ['apps'] })
 })
 
@@ -216,11 +217,21 @@ test('allowing with ai switched on fires the AI event; without it, none', async 
   const writes = renderHook(() => ({ approve: useAppApprove(), install: useAppInstall() }), { wrapper }).result
   writes.current.approve.mutate({ id: app.id, origin: app.origin, permissions: asks, grant: ['ai'] })
   await waitFor(() => expect(writes.current.approve.isSuccess).toBe(true))
-  expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_AI_ALLOWED, { global: true })
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_AI_ALLOWED, { app: 'custom', global: true })
   vi.mocked(trackEvent).mockClear()
   writes.current.install.mutate({ url: app.origin, permissions: asks, grant: [] })
   await waitFor(() => expect(writes.current.install.isSuccess).toBe(true))
   expect(trackEvent).not.toHaveBeenCalledWith(METRICS.APP_AI_ALLOWED, expect.anything())
+})
+
+test.each([
+  ['https://checklists.econumo.com', 'checklists'],
+  ['https://share.econumo.com', 'share'],
+  ['https://planner.econumo.com', 'custom'],
+  ['https://checklists.econumo.com.example.test', 'custom'],
+  ['http://checklists.econumo.com', 'custom'],
+])('analytics name only our own apps: %s is %s', (origin, id) => {
+  expect(analyticsAppId(origin)).toBe(id)
 })
 
 test('installing with ai switched on fires the AI event', async () => {
@@ -230,7 +241,7 @@ test('installing with ai switched on fires the AI event', async () => {
   const { result } = renderHook(() => useAppInstall(), { wrapper })
   result.current.mutate({ url: app.origin, permissions: asks, grant: ['ai'] })
   await waitFor(() => expect(result.current.isSuccess).toBe(true))
-  expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_AI_ALLOWED, { global: false })
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_AI_ALLOWED, { app: 'custom', global: false })
 })
 
 test('uninstall invalidates apps and connected apps, clears the launcher override, fires appAppUninstall', async () => {
@@ -242,7 +253,7 @@ test('uninstall invalidates apps and connected apps, clears the launcher overrid
   const { result } = renderHook(() => useAppUninstall(), { wrapper })
   result.current.mutate(app)
   await waitFor(() => expect(result.current.isSuccess).toBe(true))
-  expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_UNINSTALL, { global: true, permissions: 'read write import' })
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_UNINSTALL, { app: 'custom', global: true, permissions: 'read write import' })
   expect(invalidate).toHaveBeenCalledWith({ queryKey: ['apps'] })
   expect(invalidate).toHaveBeenCalledWith({ queryKey: ['authserver', 'connected-apps'] })
   expect(useLauncherOverrides.getState().texts).toEqual({ other: 'kept' })
@@ -263,7 +274,7 @@ test('update fires appAppUpdate; reorder fires appAppReorder with no properties'
   const update = renderHook(() => useAppUpdate(), { wrapper }).result
   update.current.mutate(app.id)
   await waitFor(() => expect(update.current.isSuccess).toBe(true))
-  expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_UPDATE, { permissions: 'read', global: false })
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_UPDATE, { app: 'custom', permissions: 'read', global: false })
 
   invalidate.mockClear()
   const order = renderHook(() => useAppOrder(), { wrapper }).result
@@ -864,6 +875,7 @@ describe('dismissing an app notification', () => {
     }))
     const { queryClient, wrapper } = makeWrapper()
     queryClient.setQueryData(['appNotifications'], noticeList)
+    queryClient.setQueryData(['apps'], [{ ...app, origin: 'https://checklists.econumo.com' }])
     const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
     const { result } = renderHook(() => useDismissAppNotification(), { wrapper })
     result.current.mutate(notice)
@@ -872,7 +884,7 @@ describe('dismissing an app notification', () => {
     expect(queryClient.getQueryData<AppNotificationListDto>(['appNotifications'])?.items).toEqual([otherNotice])
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['appNotifications'] })
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['apps'] })
-    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_NOTIFICATION_DISMISS]])
+    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_NOTIFICATION_DISMISS, { app: 'checklists' }]])
   })
 
   test('a refused dismissal invalidates both lists, so a notice the app already cleared goes', async () => {
@@ -939,7 +951,7 @@ describe('the optional permission switch', () => {
     expect(queryClient.getQueryData(['apps'])).toEqual([notifying, userApp])
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['apps'] })
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['appNotifications'] })
-    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_PERMISSIONS_SET, { permission: 'notifications', on: true, global: true }]])
+    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_PERMISSIONS_SET, { app: 'custom', permission: 'notifications', on: true, global: true }]])
   })
 
   test('switching off fires the event with on false', async () => {
@@ -949,7 +961,7 @@ describe('the optional permission switch', () => {
     const { result } = renderHook(() => useSetAppPermissions(), { wrapper })
     result.current.mutate({ id: app.id, permissions: NOTIFY, permission: 'notifications', on: false })
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
-    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_PERMISSIONS_SET, { permission: 'notifications', on: false, global: false }]])
+    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_PERMISSIONS_SET, { app: 'custom', permission: 'notifications', on: false, global: false }]])
   })
 
   test('switching ai on fires the AI event once next to the permission event', async () => {
@@ -961,8 +973,8 @@ describe('the optional permission switch', () => {
     result.current.mutate({ id: app.id, permissions: asks, permission: 'ai', on: true })
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(vi.mocked(trackEvent).mock.calls).toEqual([
-      [METRICS.APP_PERMISSIONS_SET, { permission: 'ai', on: true, global: true }],
-      [METRICS.APP_AI_ALLOWED, { global: true }],
+      [METRICS.APP_PERMISSIONS_SET, { app: 'custom', permission: 'ai', on: true, global: true }],
+      [METRICS.APP_AI_ALLOWED, { app: 'custom', global: true }],
     ])
   })
 
@@ -974,7 +986,7 @@ describe('the optional permission switch', () => {
     const { result } = renderHook(() => useSetAppPermissions(), { wrapper })
     result.current.mutate({ id: app.id, permissions: asks, permission: 'ai', on: false })
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
-    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_PERMISSIONS_SET, { permission: 'ai', on: false, global: true }]])
+    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_PERMISSIONS_SET, { app: 'custom', permission: 'ai', on: false, global: true }]])
   })
 
   test('with a stale cache, ai switched on elsewhere fires nothing about AI for a local notifications switch', async () => {
@@ -985,7 +997,7 @@ describe('the optional permission switch', () => {
     const { result } = renderHook(() => useSetAppPermissions(), { wrapper })
     result.current.mutate({ id: app.id, permissions: asks, permission: 'notifications', on: true })
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
-    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_PERMISSIONS_SET, { permission: 'notifications', on: true, global: true }]])
+    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_PERMISSIONS_SET, { app: 'custom', permission: 'notifications', on: true, global: true }]])
   })
 
   test('a failed save toasts nothing, fires nothing and invalidates both lists', async () => {
@@ -1128,7 +1140,7 @@ describe('useResetApp', () => {
     expect(result.current.pending).toBe(false)
     // counted when it starts, not when it succeeds
     expect(trackEvent).toHaveBeenCalledTimes(1)
-    expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_RESET, { source: 'settings' })
+    expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_RESET, { app: 'custom', source: 'settings' })
     act(() => result.current.reset({ ...app, offline: true }))
     expect(fn).toHaveBeenCalledTimes(2)
   })
@@ -1178,7 +1190,7 @@ describe('Reset app and the saved rows', () => {
     const { wrapper } = makeWrapper()
     const { result } = renderHook(() => useResetApp(), { wrapper })
     act(() => result.current.reset(offline))
-    expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_RESET, { source: 'settings' })
+    expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_RESET, { app: 'custom', source: 'settings' })
     await answered()
     await waitFor(() => expect(result.current.pending).toBe(false))
     expect(result.current.failed).toBe(false)
@@ -1253,7 +1265,7 @@ describe('a consent granting notifications', () => {
     expect(trackEvent).not.toHaveBeenCalledWith(METRICS.APP_NOTIFICATION_SEND_CHANGE, expect.anything())
     expect(trackEvent).not.toHaveBeenCalledWith(METRICS.APP_NOTIFICATION_DOT_CHANGE, expect.anything())
     expect(trackEvent).not.toHaveBeenCalledWith(METRICS.APP_NOTIFICATION_STATUS_CHANGE, expect.anything())
-    expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_APPROVE, { permissions: 'read notifications', global: true })
+    expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_APPROVE, { app: 'custom', permissions: 'read notifications', global: true })
   })
 
   test('install sends no switches, makes no second call and fires no switch event', async () => {
@@ -1317,7 +1329,7 @@ describe('useSetAppNotify', () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(calls).toEqual([{ url: 'set-app-permissions', body: { id: app.id, permissions: asks, permission: 'notifications', on: false } }])
     expect(queryClient.getQueryData<AppDto[]>(['apps'])?.[0].granted).toEqual(['read'])
-    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_PERMISSIONS_SET, { permission: 'notifications', on: false, global: true }]])
+    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_PERMISSIONS_SET, { app: 'custom', permission: 'notifications', on: false, global: true }]])
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['appNotifications'] })
   })
 
@@ -1341,7 +1353,7 @@ describe('useSetAppNotify', () => {
     const cached = queryClient.getQueryData<AppDto[]>(['apps'])?.[0]
     expect(cached?.granted).toEqual(asks)
     expect(cached?.notificationSettings).toEqual({ send: true, dot: false, status: true })
-    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_PERMISSIONS_SET, { permission: 'notifications', on: true, global: true }]])
+    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_PERMISSIONS_SET, { app: 'custom', permission: 'notifications', on: true, global: true }]])
   })
 
   test('both on an app without the grant is one set-app-permissions carrying both on', async () => {
@@ -1361,7 +1373,7 @@ describe('useSetAppNotify', () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(calls).toEqual([{ url: 'set-app-permissions', body: { id: app.id, permissions: asks, permission: 'notifications', on: true, notify: { send: true, dot: false, status: true } } }])
     expect(queryClient.getQueryData<AppDto[]>(['apps'])?.[0].notificationSettings).toEqual({ send: true, dot: false, status: true })
-    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_NOTIFICATION_DOT_CHANGE, { enabled: false }]])
+    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_NOTIFICATION_DOT_CHANGE, { app: 'custom', enabled: false }]])
   })
 
   test('Status text off on a granted app keeps the grant, sends the triple and fires only the status event', async () => {
@@ -1373,7 +1385,7 @@ describe('useSetAppNotify', () => {
     const cached = queryClient.getQueryData<AppDto[]>(['apps'])?.[0]
     expect(cached?.granted).toEqual(asks)
     expect(cached?.notificationSettings).toEqual({ send: true, dot: true, status: false })
-    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_NOTIFICATION_STATUS_CHANGE, { enabled: false }]])
+    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_NOTIFICATION_STATUS_CHANGE, { app: 'custom', enabled: false }]])
   })
 
   test('Status text back on fires the status event enabled', async () => {
@@ -1382,7 +1394,7 @@ describe('useSetAppNotify', () => {
     const { result } = setup(quiet)
     result.current.mutate({ id: app.id, permissions: asks, send: true, dot: true, status: true })
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
-    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_NOTIFICATION_STATUS_CHANGE, { enabled: true }]])
+    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_NOTIFICATION_STATUS_CHANGE, { app: 'custom', enabled: true }]])
   })
 
   test('Status text alone on an app without the grant is a grant carrying it', async () => {
@@ -1392,7 +1404,7 @@ describe('useSetAppNotify', () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(calls).toEqual([{ url: 'set-app-permissions', body: { id: app.id, permissions: asks, permission: 'notifications', on: true, notify: { send: false, dot: false, status: true } } }])
     expect(queryClient.getQueryData<AppDto[]>(['apps'])?.[0].granted).toEqual(asks)
-    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_PERMISSIONS_SET, { permission: 'notifications', on: true, global: true }]])
+    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_PERMISSIONS_SET, { app: 'custom', permission: 'notifications', on: true, global: true }]])
   })
 
   test('a failed grant ends in an error that toasts nothing, fires nothing and refetches the list', async () => {

@@ -190,7 +190,7 @@ test('available official apps offer Install, which sends install-app with the id
   expect(await screen.findByText('Available apps')).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Install' }))
   expect(installApp).toHaveBeenCalledWith({ id: 'offer' })
-  await waitFor(() => expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_INSTALL, { permissions: 'read', global: true }))
+  await waitFor(() => expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_INSTALL, { app: 'custom', permissions: 'read', global: true }))
 })
 
 test('Install is disabled offline', async () => {
@@ -377,8 +377,8 @@ describe('the row menu', () => {
   })
 
   it.each([
-    ['an app installed by address', 'c', { global: false, permissions: 'read' }],
-    ['an official app', 'a', { global: true, permissions: 'read' }],
+    ['an app installed by address', 'c', { app: 'custom', global: false, permissions: 'read' }],
+    ['an official app', 'a', { app: 'custom', global: true, permissions: 'read' }],
   ])('Uninstall confirms, sends uninstall-app once, drops the row, stays on the list and fires appAppUninstall: %s', async (_name, id, props) => {
     let finish: () => void = () => {}
     vi.mocked(uninstallApp).mockImplementation(() => new Promise<AppRemovalDto>((resolve) => { finish = () => resolve(removal) }))

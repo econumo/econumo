@@ -42,3 +42,15 @@ export function uninstallQuestion(t: TFunction, name: string, deletesData: boole
   const question = t('apps.app.uninstallConfirm', { name })
   return deletesData ? `${question} ${t('apps.app.uninstallDeletesData', { name })}` : question
 }
+
+// Our own apps, by the only address each is published at.
+const ECONUMO_APP_IDS: ReadonlyMap<string, string> = new Map([
+  ['https://checklists.econumo.com', 'checklists'],
+  ['https://share.econumo.com', 'share'],
+])
+
+// The app as analytics may name it. isGlobal does not tell our apps apart (a self-hosted
+// operator's own apps are global too), and nobody else's app name or address may be sent.
+export function analyticsAppId(origin: string): string {
+  return ECONUMO_APP_IDS.get(origin) ?? 'custom'
+}

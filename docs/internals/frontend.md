@@ -135,7 +135,9 @@ components with `pnpm dlx shadcn add`. Lint is oxlint, tests are vitest.
   `classify-rows`' answers into the upload.
 - **Analytics** (`web/src/lib/analytics.ts`, the only file naming the vendor): identified
   only (nothing is sent without a session), hashed user id, synthetic `$host` so a
-  self-hosted hostname never appears in a payload. Sent only by official builds: CI's publish
+  self-hosted hostname never appears in a payload. App events name only our own apps, by address
+  (`analyticsAppId`: `checklists`, `share`; a new one is added there); any other app is `custom`, and
+  its name and address are never sent. Sent only by official builds: CI's publish
   workflows, `desktop-mac.yml` and `ship-dist` stamp `-X …version.Analytics=on` (served as `PRODUCT_ANALYTICS`,
   checked on the artifact by `.github/scripts/check-analytics-build.sh`); every other build
   sends nothing. Then gated by the per-user `analytics` option
