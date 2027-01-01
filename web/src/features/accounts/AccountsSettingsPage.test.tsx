@@ -417,6 +417,29 @@ describe('moving a row with the keyboard', () => {
     )
   })
 
+  it('the grip keeps the focus after a drop, and lifts nothing while the move is under way', async () => {
+    const grip = () => screen.getByRole('button', { name: 'drag Bank' })
+    let answer = () => {}
+    server.use(http.post('*/api/v1/account/move-account', async () => {
+      await new Promise<void>((resolve) => { answer = resolve })
+      return HttpResponse.json({ success: true, message: '', data: { items: fixtureAccountsForAccess } })
+    }))
+    renderPage()
+    await screen.findByTestId('folder-General')
+    await grab('Bank')
+    await press('ArrowDown')
+    await press('Space')
+    await waitFor(() => expect(useMoveRowStore.getState().current).not.toBeNull())
+    expect(grip()).toBeEnabled()
+    expect(grip()).toHaveFocus()
+    await press('Space')
+    await press('ArrowUp')
+    expect(grip().closest('li')).not.toHaveClass('opacity-60')
+    answer()
+    await waitFor(() => expect(useMoveRowStore.getState().current).toBeNull())
+    expect(grip()).toHaveFocus()
+  })
+
   it('Escape after several steps puts the row back and sends nothing', async () => {
     renderPage()
     await screen.findByTestId('folder-General')

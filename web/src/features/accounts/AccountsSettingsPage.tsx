@@ -57,18 +57,25 @@ import { appsAvailable } from '@/lib/config'
 
 const COLLAPSED_FOLDERS_KEY = 'settings.accounts.collapsedFolders'
 
+interface Grip {
+  /** the row may be moved at all */
+  enabled: boolean
+  /** not now, another move is under way: its grip stays enabled, or a key's drop would lose the focus */
+  paused: boolean
+}
+
 // One place in a folder. A row that cannot be lifted still takes another one beside it.
-function SortableRow({ id, name, liftable, onClick, children }: {
+function SortableRow({ id, name, grip, onClick, children }: {
   id: string
   name: string
-  liftable: boolean
+  grip: Grip
   onClick: () => void
   children: ReactNode
 }) {
   const isCompact = useIsCompact()
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id,
-    disabled: { draggable: !liftable },
+    disabled: { draggable: !grip.enabled || grip.paused },
   })
   return (
     <li ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition }} className={isDragging ? 'opacity-60' : undefined}>
@@ -80,7 +87,7 @@ function SortableRow({ id, name, liftable, onClick, children }: {
         <button
           type="button"
           aria-label={`drag ${name}`}
-          disabled={!liftable}
+          disabled={!grip.enabled}
           className="cursor-grab touch-none text-muted-foreground disabled:cursor-not-allowed disabled:opacity-40"
           onClick={(e) => e.stopPropagation()}
           {...attributes}
@@ -94,13 +101,13 @@ function SortableRow({ id, name, liftable, onClick, children }: {
   )
 }
 
-function AppRow({ app, liftable }: { app: AppDto; liftable: boolean }) {
+function AppRow({ app, grip }: { app: AppDto; grip: Grip }) {
   const navigate = useNavigate()
   return (
     <SortableRow
       id={app.id}
       name={app.name}
-      liftable={liftable}
+      grip={grip}
       onClick={() => void navigate(RouterPage.SETTINGS_APP(app.id), { state: APP_SETTINGS_PUSHED })}
     >
       {/* for the keyboard; its click is the row's */}
@@ -116,7 +123,7 @@ function AppRow({ app, liftable }: { app: AppDto; liftable: boolean }) {
   )
 }
 
-function AccountRow({ account, liftable, onPreview }: { account: AccountDto; liftable: boolean; onPreview: () => void }) {
+function AccountRow({ account, grip, onPreview }: { account: AccountDto; grip: Grip; onPreview: () => void }) {
   const { t } = useTranslation()
   const money = useMoneyFormat()
   const isCompact = useIsCompact()
@@ -127,7 +134,7 @@ function AccountRow({ account, liftable, onPreview }: { account: AccountDto; lif
     <SortableRow
       id={account.id}
       name={account.name}
-      liftable={liftable}
+      grip={grip}
       onClick={() => (isCompact ? onPreview() : setMenuOpen(true))}
     >
       <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-econumo-card">
@@ -343,6 +350,7 @@ export function AccountsSettingsPage() {
   const moveFolder = useMoveFolder()
   const { move: moveRow, pending } = useMoveRow()
   const { canLift, appsLive } = useCanLift(pending)
+  const { canLift: isMovable } = useCanLift(null)
 
   const [createOpen, setCreateOpen] = useState(false)
   const [renameTarget, setRenameTarget] = useState<FolderDto | null>(null)
@@ -417,11 +425,12 @@ export function AccountsSettingsPage() {
   const rowsById = new Map(tree.flatMap((g) => g.rows).map((r) => [r.id, r]))
   const bucketRows = (folderId: string): SidebarRow[] =>
     (buckets.find((b) => b.folderId === folderId)?.rowIds ?? []).flatMap((id) => rowsById.get(id) ?? [])
+  const gripOf = (row: SidebarRow): Grip => ({ enabled: isMovable(row), paused: pending !== null })
   const renderRow = (row: SidebarRow) =>
     row.kind === 'app' ? (
-      <AppRow key={row.id} app={row.app} liftable={canLift(row)} />
+      <AppRow key={row.id} app={row.app} grip={gripOf(row)} />
     ) : (
-      <AccountRow key={row.id} account={row.account} liftable={canLift(row)} onPreview={() => setPreviewAccount(row.account)} />
+      <AccountRow key={row.id} account={row.account} grip={gripOf(row)} onPreview={() => setPreviewAccount(row.account)} />
     )
 
   // The first folder is where accounts go by default, so it stays while it holds one.
