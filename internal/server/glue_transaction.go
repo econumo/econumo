@@ -91,8 +91,7 @@ func (l *TransactionPayeeNameLookup) PayeeName(ctx context.Context, id vo.Id) (s
 // transactionImportAccountService is the account-service surface the importer
 // uses.
 type transactionImportAccountService interface {
-	CreateAccount(ctx context.Context, userID vo.Id, req model.CreateAccountRequest) (*model.CreateAccountResult, error)
-	DefaultFolder(ctx context.Context, userID vo.Id) (vo.Id, error)
+	CreateAccountInDefaultFolder(ctx context.Context, userID vo.Id, req model.CreateAccountRequest) (*model.CreateAccountResult, error)
 }
 
 // transactionImportAccountRepo is the read surface over the account repo.
@@ -152,19 +151,13 @@ func (a *TransactionImportAccounts) AccountByID(ctx context.Context, _ vo.Id, id
 }
 
 func (a *TransactionImportAccounts) CreateAccount(ctx context.Context, userID vo.Id, name string) (model.ImportAccount, error) {
-	folderID, err := a.svc.DefaultFolder(ctx, userID)
-	if err != nil {
-		return model.ImportAccount{}, err
-	}
-
 	currencyID, err := a.currency.GetIDByCodeForUser(ctx, userID.String(), a.baseCode)
 	if err != nil {
 		return model.ImportAccount{}, err
 	}
-	res, err := a.svc.CreateAccount(ctx, userID, model.CreateAccountRequest{
+	res, err := a.svc.CreateAccountInDefaultFolder(ctx, userID, model.CreateAccountRequest{
 		Name:       name,
 		CurrencyId: currencyID,
-		FolderId:   folderID.String(),
 		Balance:    vo.NewFlexString("0"),
 		Icon:       model.ImportAccountIcon,
 	})

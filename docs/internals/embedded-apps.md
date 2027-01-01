@@ -82,7 +82,9 @@ unless `ECONUMO_APPS=true` (see Configuration switches below).
   `notifications` and `ai` each only with its flag and only when requested) for each active user not
   marked for deletion who has no install row (`ListUsersWithoutInstall`); the insert skips a row
   written meanwhile. The same transaction places the app for each of these users, so it holds their
-  rows and the client longer than the inserts alone would. Nothing standing is stored: later users
+  rows and the client longer than the inserts alone would. Each placing has its own savepoint: a user
+  with a malformed stored id or key gets the app without a place and a warning in the log, any other
+  error stops the run for everybody. Nothing standing is stored: later users
   install the app themselves, and a re-run reaches only users still without a row. The legacy
   `oauth_apps.preinstall_*` columns are read only by the upgrade step above; they stay until that
   step is removed.

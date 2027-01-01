@@ -392,8 +392,7 @@ func (r GrantAccountAccessRequest) Validate() error {
 type GrantAccountAccessResult struct{}
 
 // AcceptAccountAccessRequest accepts a pending grant. folderId picks where the
-// account lands; blank is tolerated only when the user has no folders (a
-// "General" folder is then created), same as create-account.
+// account lands; a blank one is accepted or rejected as in create-account.
 type AcceptAccountAccessRequest struct {
 	AccountId string `json:"accountId"`
 	FolderId  string `json:"folderId"`

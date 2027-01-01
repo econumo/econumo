@@ -122,16 +122,18 @@ group holds apps opened only from a saved offline record.
 - `replace-folder` also moves the folder's apps, and refuses a folder as its own replacement
   (today that deletes it and leaves its accounts without a folder). `hide-folder` hides its apps from the sidebar
   and the phone's app menu; they stay installed and listed in Settings > Apps.
-- `create-account` and `accept-access` with a BLANK `folderId`: an error once the user has a
-  folder, with one new exception: the user has no account and a folder holds an app. Then the
-  account goes to the first visible folder that holds no app and is not `is_apps`, else to a hidden
-  "General" of that kind, which is shown again, else to a new "General" (numbered when the name is
-  taken). An UNKNOWN `folderId` is handled as before.
+- `create-account` and `accept-access` with a BLANK `folderId`: an error once the user has a folder,
+  with one new exception: the user has no account and a folder holds an app or is `is_apps`. Then
+  the account goes to the first visible folder that holds no app and is not `is_apps`, else to a
+  hidden "General" of that kind, which is shown again, else to a new "General" (numbered when the
+  name is taken). An UNKNOWN `folderId` is handled as before.
 - Where the server itself picks the folder (onboarding's `save-accounts` for new and unhidden
   accounts, an account `import-transaction-list` creates), it follows the same rule for a user with
-  accounts too: the first visible folder that is not apps-only, else a hidden "General" that is
-  not, shown again, else a new one (`account.Service.DefaultFolder`). A folder for apps
-  that holds an account is not apps-only.
+  accounts too: the first visible folder that is not apps-only, else a hidden "General" that is not,
+  shown again, else a new one (`account.Service.DefaultFolder`). A folder for apps that holds an
+  account is not apps-only. The account and its folder are one unit: a refused account leaves no
+  folder made or shown again. The client counts the kept places of uninstalled apps as well, but
+  does not know the `is_apps` mark.
 
 ### Why the key goes on the wire
 
@@ -147,16 +149,16 @@ the client. MCP tool answers leave it out.
 ## Migration
 
 - `20270102000000.sql`: the table and the column, both engines.
-- `20270102000001` command `migration:place-apps`: places every installed app that has no
-  placement. Installed means what the launcher means (`installed()`): a row that is not
-  `uninstalled`, or no row at all for an app the user installed by address. It reads the
-  clients directly, not `ListUserApps`, so it also covers apps that are inert now and a server
-  with `ECONUMO_APPS` off, whose order would otherwise be lost. Every user is covered, inactive
-  ones too. The order is today's: the `apps_order` option, then the rest by the client's
-  creation time and id. One transaction per user, idempotent. A user whose stored
-  ids or keys are malformed is skipped with a warning, so that one corrupt row cannot stop every
-  boot; their apps stay without a place. Any other error fails the step. Nothing else reads the
-  option afterwards.
+- `20270102000001` command `migration:place-apps`: places every installed app that has no placement.
+  Installed means what the launcher means (`installed()`): a row that is not `uninstalled`, or no
+  row at all for an app the user installed by address. It reads the clients directly, not
+  `ListUserApps`, so it also covers apps that are inert now and a server with `ECONUMO_APPS` off,
+  whose order would otherwise be lost. Every user is covered, inactive ones too. The order is
+  today's: the `apps_order` option, then the rest by the client's creation time and id. One
+  transaction per user, idempotent. A user whose stored ids or keys are malformed is skipped with a
+  warning, so that one corrupt row cannot stop every boot; their apps stay without a place.
+  `app:install` treats such a user the same way. Any other error fails the step. Nothing else reads
+  the option afterwards.
 
 ## Web
 

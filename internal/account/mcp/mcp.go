@@ -83,7 +83,7 @@ func Register(svc *appaccount.Service) webmcp.Register {
 			})
 
 		webmcp.AddTool(s, webmcp.WriteTool("create_account", "Create account",
-			"Create an account for the caller. currency_id is required (use list_currencies). Optional opening balance, icon, kind (none, checking, savings, credit_card) and negative_limit (overdraft or credit limit; checking and credit_card only). folder_id may be omitted only by a user with no folders yet, or with no account yet while one of their folders holds an embedded app (a folder is then picked or created automatically); otherwise it is required."),
+			"Create an account for the caller. currency_id is required (use list_currencies). Optional opening balance, icon, kind (none, checking, savings, credit_card) and negative_limit (overdraft or credit limit; checking and credit_card only). folder_id may be omitted only by a user with no folders yet, or with no account yet while one of their folders holds an embedded app or was made for apps (a folder is then picked or created automatically); otherwise it is required."),
 			webmcp.ToolAction{Subject: activity.SubjectAccount, Verb: activity.VerbAdded},
 			func(ctx context.Context, req *sdk.CallToolRequest, in createAccountInput) (*sdk.CallToolResult, createAccountResult, error) {
 				reqctx.AddLogAttr(ctx, "tool", "create_account")

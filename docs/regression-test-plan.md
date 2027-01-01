@@ -841,7 +841,11 @@ navigation (single-pane vs sidebar).
       the apps of visible folders under it); show one of them again and it goes.
 - [ ] 📱 A new user with one installed app and no account (folders "General" and "Apps", the app in
       "Apps"), even after moving "Apps" to the top: an account added from the prompt or from the
-      empty Budget page lands in "General", not in "Apps".
+      empty Budget page lands in "General", not in "Apps". The same after uninstalling the official
+      app, with its "Apps" folder still first. With "General" hidden, the account shows in the
+      sidebar at once, in "General", without a reload.
+- [ ] A user with no account who installed one app by address and uninstalled it: MCP
+      `create_account` without `folder_id` still works, and the account lands in "General".
 - [ ] 📱 New account dialog: the balance field is empty with a grey `0`
       placeholder; typing `123` gives `123` (no leading `0`); leaving it empty
       creates the account with a 0 balance and no correction transaction.
@@ -6226,7 +6230,8 @@ the `/oauth/token` exchange. The app UI is checked in 12d.
 - [ ] An import-only app (`"permissions": ["read", "import"]`): its token imports a CSV
       file with `transaction/import-transaction-list` (200, the rows appear; an account the
       file names and the user does not have is made in their first visible folder that does
-      not hold only apps, or in "General", shown again or made, when there is none) and imports a
+      not hold only apps, or in "General", shown again or made, when there is none; a name of
+      two letters is refused for its rows and leaves no new or shown folder) and imports a
       queued bank transaction with `import/import-queued-event` (200; queue one first as in
       5a: ingest a tap for an unmapped card with `import/ingest-apple-wallet-event`, and take
       its `linkId` from `import/get-queued-event-list`), and answers 401
@@ -6268,7 +6273,9 @@ the `/oauth/token` exchange. The app UI is checked in 12d.
       sidebar with no approval screen, and its settings popup lists the permissions and says
       nothing about who installed it. A user created afterwards finds it under "Available apps"
       (and in Getting started's Apps step) and approves it after Install; running the command
-      again prints "Installed for 1 user(s)" and gives it to that user. `app:list` has no FOR
+      again prints "Installed for 1 user(s)" and gives it to that user. A user with a damaged
+      stored order does not stop the others: they get the app last in the sidebar, and the log
+      has a warning with their id. `app:list` has no FOR
       EVERYONE column and `app:show` no "Installed for everyone" line; `app:preinstall` and
       `--off` no longer exist.
 - [ ] `app:install <id> --notifications` on an app whose manifest does not list

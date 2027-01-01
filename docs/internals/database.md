@@ -54,7 +54,9 @@ Engines, queries (sqlc), migrations and the storage invariants. Related specs:
   apps-only (marked or holding an app, and no live account); else a hidden "General" that is not
   apps-only, shown again; else a new "General", numbered when the name is taken. Used by
   onboarding's `save-accounts`, the legacy `import-transaction-list` and a blank `folderId` where
-  that is accepted; never pick a folder by another rule.
+  that is accepted (no folder at all, or no account while a folder holds an app or is marked); never
+  pick a folder by another rule. To create the account too, use `CreateAccountInDefaultFolder`: a
+  refused account then leaves no folder behind.
 - **`idempotency_keys`**: one row per `(user_id, idempotency_key)`, owned by
   `internal/infra/idempotency`, purged after 90 days.
 - **Currency deletion is always soft** (`currencies.is_deleted`): accounts and transactions

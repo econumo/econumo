@@ -413,6 +413,13 @@ func TestCreateAccount_BlankFolder_AppsOnly(t *testing.T) {
 				e.t.Fatal(err)
 			}
 		}, "General"},
+		{"an Apps folder whose app is gone for good", func(e *orderEnv) {
+			e.Folder(fixture.Folder{UserID: orderUser, Name: "General", Position: 0})
+			apps := e.Folder(fixture.Folder{UserID: orderUser, Name: "Apps", Position: 1})
+			if err := e.folders.SetAppsFolder(context.Background(), e.user, vo.MustParseId(apps)); err != nil {
+				e.t.Fatal(err)
+			}
+		}, "General"},
 		{"Apps renamed General", func(e *orderEnv) { e.appsFolder("General", 0) }, "General 2"},
 	}
 	for way, add := range ways {
@@ -529,5 +536,15 @@ func TestDefaultFolder(t *testing.T) {
 				t.Errorf("%d folders made, want %d", made, tc.made)
 			}
 		})
+	}
+}
+
+func TestDefaultFolder_TwoHiddenGenerals(t *testing.T) {
+	e := newOrderEnv(t)
+	first := e.Folder(fixture.Folder{UserID: orderUser, Name: "General", Position: 0, Hidden: true})
+	e.Folder(fixture.Folder{UserID: orderUser, Name: "General", Position: 1, Hidden: true})
+	got, err := e.svc.DefaultFolder(context.Background(), e.user)
+	if err != nil || got.String() != first {
+		t.Fatalf("DefaultFolder = %s %v, want the first, %s", got, err, first)
 	}
 }

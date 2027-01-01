@@ -4,10 +4,13 @@ import (
 	"context"
 	"slices"
 	"testing"
+	"time"
 
+	accountrepo "github.com/econumo/econumo/internal/account/repo"
 	"github.com/econumo/econumo/internal/config"
 	"github.com/econumo/econumo/internal/shared/vo"
 	"github.com/econumo/econumo/internal/test/dbtest"
+	"github.com/econumo/econumo/internal/test/fixture"
 )
 
 // The folder is named in the user's stored language: the operator may install
@@ -120,5 +123,42 @@ func TestAppPlacement_EndToEnd(t *testing.T) {
 		map[string]any{"id": vo.NewId().String(), "folderId": main})
 	if status != 400 {
 		t.Fatalf("an app the caller does not see: %d", status)
+	}
+}
+
+// app:install with one user whose stored account key is malformed: that user has
+// the app without a place, and no folder half made for it; the other has both.
+func TestAppInstall_OneUserWithAMalformedKey(t *testing.T) {
+	ctx := context.Background()
+	r := newAppRig(t, dbtest.New(t))
+	f := fixture.New(t, r.db)
+	broken, fine := f.User(fixture.User{Email: "broken@example.test"}), f.User(fixture.User{Email: "fine@example.test"})
+	account := f.Account(fixture.Account{UserID: broken})
+	if err := accountrepo.NewRepo(r.db.Engine, r.db.TX).SaveSortKey(ctx, vo.MustParseId(account), vo.MustParseId(broken), "!", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	got, err := r.auth.InstallForUsers(ctx, r.notes, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Installed < 2 {
+		t.Fatalf("installed for %d users, want both", got.Installed)
+	}
+	for user, want := range map[string]int{broken: 0, fine: 1} {
+		count := func(query string) (n int) {
+			if err := r.db.Raw.QueryRowContext(ctx, r.db.Rebind(query), user).Scan(&n); err != nil {
+				t.Fatal(err)
+			}
+			return n
+		}
+		if n := count("SELECT COUNT(*) FROM oauth_app_installs WHERE user_id = ? AND state = 'approved'"); n != 1 {
+			t.Errorf("%d installs, want 1", n)
+		}
+		if n := count("SELECT COUNT(*) FROM app_placements WHERE user_id = ?"); n != want {
+			t.Errorf("%d places, want %d", n, want)
+		}
+		if n := count("SELECT COUNT(*) FROM folders WHERE user_id = ?"); n != 2*want {
+			t.Errorf("%d folders, want %d", n, 2*want)
+		}
 	}
 }

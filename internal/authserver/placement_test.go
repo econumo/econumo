@@ -1,8 +1,11 @@
 package authserver
 
 import (
+	"bytes"
 	"errors"
+	"log/slog"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -268,4 +271,45 @@ func TestAppAnswers_CarryThePlacement(t *testing.T) {
 	a.place.stand(a.user, calendar, &folder, "a7")
 	v, err = a.s.UpdateUserApp(ctx, a.user, session, model.AppIDRequest{ID: calendar.String()})
 	check("update", v, err)
+}
+
+// A malformed stored sort key reaches the install as a validation error. It is
+// one user's trouble: they get the app without a place, the others a place.
+func TestInstallForUsers_GoesOnAfterAUserWithCorruptData(t *testing.T) {
+	a := newAppsFixture(t)
+	notes := a.globalNotes(t)
+	newUser(t, a.db, fixture.User{})
+	a.place.failAt, a.place.failWith = 1, errs.NewValidation("invalid sort key")
+	var out bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&out, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	got, err := a.s.InstallForUsers(ctx, notes, nil)
+	if err != nil || got.Installed != 2 {
+		t.Fatalf("InstallForUsers = %+v %v, want 2 installed", got, err)
+	}
+	calls := a.place.placed
+	if len(calls) != 2 || calls[0].user.Equal(calls[1].user) {
+		t.Fatalf("placed %+v, want both users tried", calls)
+	}
+	for _, c := range calls {
+		if in := a.install(t, c.user, notes); in == nil || in.State != model.AppInstallApproved {
+			t.Errorf("install of %s = %+v", c.user, in)
+		}
+	}
+	for _, want := range []string{"level=WARN", "user_id=" + calls[0].user.String(), "invalid sort key"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("log lacks %q: %s", want, out.String())
+		}
+	}
+}
+
+func TestInstallForUsers_NamesTheUserOfAnotherFailure(t *testing.T) {
+	a := newAppsFixture(t)
+	a.place.err = errPlacing
+	_, err := a.s.InstallForUsers(ctx, a.globalNotes(t), nil)
+	if !errors.Is(err, errPlacing) || !strings.Contains(err.Error(), a.user.String()) {
+		t.Fatalf("err = %v, want the placer's with the user named", err)
+	}
 }

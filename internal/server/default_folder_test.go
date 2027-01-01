@@ -92,3 +92,51 @@ func TestDefaultFolder_SkipsAppsOnly(t *testing.T) {
 		}
 	}
 }
+
+// A row whose account is refused (the name is too short) leaves no folder made
+// or shown again for it, while the rest of the file is imported.
+func TestImport_RefusedAccountLeavesTheFolders(t *testing.T) {
+	for name, hidden := range map[string]bool{"no General": false, "a hidden General": true} {
+		t.Run(name, func(t *testing.T) {
+			e := newOnbEnv(t, stepNow)
+			e.appsOnlyFolder(1)
+			want := 1
+			if hidden {
+				e.f.Folder(fixture.Folder{UserID: e.user, Name: "General", Position: 0, Hidden: true})
+				want = 2
+			}
+			// An account that exists, so that one row imports.
+			e.f.Account(fixture.Account{UserID: e.user, Name: "Cash"})
+			e.importChunk("Account,Date,Amount,Category,Note,Payee\nAb,2026-01-10,-5,,,\nCash,2026-01-11,-6,,,\n")
+			if n := e.count(`SELECT COUNT(*) FROM accounts WHERE user_id = ?`, e.user); n != 1 {
+				t.Fatalf("%d accounts, want only Cash", n)
+			}
+			if n := e.count(`SELECT COUNT(*) FROM folders WHERE user_id = ?`, e.user); n != want {
+				t.Errorf("%d folders, want %d", n, want)
+			}
+			if n := e.count(`SELECT COUNT(*) FROM folders WHERE user_id = ? AND is_visible = ?`, e.user, true); n != 1 {
+				t.Errorf("%d visible folders, want only Apps", n)
+			}
+		})
+	}
+}
+
+// A repeated save-accounts, with the same Idempotency-Key or a new one, makes no
+// second folder.
+func TestSaveAccounts_ReplayMakesNoSecondFolder(t *testing.T) {
+	e := newOnbEnv(t, stepNow)
+	e.appsOnlyFolder(0)
+	body := accountsBody(fixture.USD, nil, [4]string{"a", "Cash", "", fixture.USD})
+	key := fixture.NewID()
+	if status, data := e.postKey("/api/v1/onboarding/save-accounts", key, body); status != 200 {
+		t.Fatalf("status %d: %v", status, data)
+	}
+	status, data := e.postKey("/api/v1/onboarding/save-accounts", key, body)
+	wantStepReplay(t, status, data)
+	if status, data := e.postKey("/api/v1/onboarding/save-accounts", fixture.NewID(), body); status != 200 {
+		t.Fatalf("status %d: %v", status, data)
+	}
+	if n := e.count(`SELECT COUNT(*) FROM folders WHERE user_id = ?`, e.user); n != 2 {
+		t.Errorf("%d folders, want Apps and one General", n)
+	}
+}

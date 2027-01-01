@@ -212,15 +212,21 @@ func (s *Service) resolveAccountFolder(ctx context.Context, userID vo.Id, rawFol
 }
 
 // folderBesideApps returns the default folder for the first account of a user
-// whose apps already have a folder: installing an app creates one, which must not
-// cost the user the folder their first account gets. Nil when the user has an
-// account or no folder holds an app.
+// whose apps have, or had, a folder: installing an app creates one, which must not
+// cost the user the folder their first account gets, also after the app is gone.
+// Like DefaultFolder it may show a hidden folder again or create one. Nil when the
+// user has an account, or no folder holds an app or is marked for apps.
 func (s *Service) folderBesideApps(ctx context.Context, userID vo.Id) (*model.Folder, error) {
 	placements, err := s.placements.PlacementsByUser(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
-	if !slices.ContainsFunc(placements, func(p model.AppPlacement) bool { return p.FolderID != nil }) {
+	folders, err := s.folders.ListByUser(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	if !slices.ContainsFunc(placements, func(p model.AppPlacement) bool { return p.FolderID != nil }) &&
+		!slices.ContainsFunc(folders, func(f *model.Folder) bool { return f.IsApps }) {
 		return nil, nil
 	}
 	accounts, err := s.accounts.CountAvailable(ctx, userID)
@@ -245,6 +251,26 @@ func (s *Service) DefaultFolder(ctx context.Context, userID vo.Id) (vo.Id, error
 		return nil
 	})
 	return id, err
+}
+
+// CreateAccountInDefaultFolder creates the account in DefaultFolder, whatever
+// req.FolderId says. One unit: a refused account leaves no folder created or
+// shown again for it, also in a caller's tx that goes on after the error.
+func (s *Service) CreateAccountInDefaultFolder(ctx context.Context, userID vo.Id, req model.CreateAccountRequest) (*model.CreateAccountResult, error) {
+	var res *model.CreateAccountResult
+	err := s.tx.WithTx(ctx, func(ctx context.Context) error {
+		f, err := s.defaultFolder(ctx, userID)
+		if err != nil {
+			return err
+		}
+		req.FolderId = f.ID.String()
+		res, err = s.CreateAccount(ctx, userID, req)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res, nil
 }
 
 // defaultFolder is DefaultFolder within the caller's tx.
@@ -286,7 +312,7 @@ func (s *Service) defaultFolder(ctx context.Context, userID vo.Id) (*model.Folde
 		if f.IsVisible {
 			return f, nil
 		}
-		if f.Name == defaultFolderName {
+		if hidden == nil && f.Name == defaultFolderName {
 			hidden = f
 		}
 	}

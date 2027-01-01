@@ -90,7 +90,9 @@ func (o OperatorInstall) same(p OperatorInstall) bool {
 // and skips one who got a row meanwhile. One transaction, so a client-wide
 // invalidation never meets a new approval between its attempts. still
 // re-checks the app under the locks; its error stops the run. place is false for
-// the migration step that runs before the table of placements exists.
+// the migration step that runs before the table of placements exists. A user whose
+// stored order is malformed gets the app without a place, listed last, so that
+// they do not keep it from everybody else.
 func (s *Service) installEachUser(ctx context.Context, id vo.Id, want OperatorInstall, place bool, still func(*model.OAuthClient) error) (int, error) {
 	users, err := s.repo.ListUsersWithoutInstall(ctx, id)
 	if err != nil || len(users) == 0 {
@@ -128,8 +130,14 @@ func (s *Service) installEachUser(ctx context.Context, id vo.Id, want OperatorIn
 			}
 			n++
 			if place {
-				if err := s.placeApp(ctx, userID, id); err != nil {
-					return err
+				// A savepoint, so that a user who cannot be placed keeps the install but
+				// no folder half made for it.
+				err := s.tx.WithTx(ctx, func(ctx context.Context) error { return s.placeApp(ctx, userID, id) })
+				if _, corrupt := errs.AsValidation(err); corrupt {
+					// A malformed stored id or sort key, as in PlaceInstalledApps.
+					slog.WarnContext(ctx, "install for users: app left without a place", "user_id", userID.String(), "client_id", id.String(), "err", err)
+				} else if err != nil {
+					return fmt.Errorf("place the app for user %s: %w", userID, err)
 				}
 			}
 		}
