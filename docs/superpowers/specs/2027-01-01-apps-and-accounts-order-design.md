@@ -47,7 +47,21 @@ ALTER TABLE folders ADD COLUMN is_apps  -- BOOLEAN NOT NULL, default off
   was. An app installed by address loses its client on uninstall, and the row with it. Rows of
   uninstalled apps are harmless siblings: nothing anchors on them.
 - `folders.is_apps` marks the folder new apps go to. It survives a rename and never leaves the
-  server.
+  server. At most one per user (a partial unique index): giving the mark to another folder
+  clears the old one first.
+- **Repair before a move.** A row can be keyless (legacy accounts) or share its key with another
+  (two writes at once picked the same next key, as two account creations can today). No key fits
+  between such rows, so a move first runs the existing repair over the mixed list: when the
+  sorted list holds an empty or repeated key, `sortkey.Resequence` rewrites it and each changed
+  key is saved to its own table. Only then is the moved row placed.
+- **Concurrency.** Installs hold the user row lock; account and folder writes do not, and do not
+  gain one (they run inside larger transactions with their own lock orders). The worst case of
+  two writes at once is a repeated key, which id breaks and the next move repairs, or two folders
+  named "General". Both are harmless and exist today.
+- **Folder-first order.** The order a user sees is folder position, then key, then id; rows
+  without a folder come last. One comparator on the server (`get-app-list`, rule 2 below,
+  `set-app-order`) and one on the client (sidebar, rail, phone app menu, Settings > Apps) use
+  it. Key order alone is only meaningful inside a folder.
 
 ## Placing an installed app
 
@@ -61,8 +75,8 @@ exists with a folder. Otherwise the app goes, in this order:
 3. to the end of a visible folder already named like the default, which becomes `is_apps`;
 4. to a new folder with that name, `is_apps`, appended after the last folder. When the user has
    no folder at all, a "General" folder (the name the first account's folder gets) is created
-   before it, so the first account does not land among the apps. A name taken by a hidden
-   folder gets a number ("Apps 2"), as the onboarding archive folder does.
+   before it, so the first account does not land among the apps. A name another folder has
+   gets a number ("Apps 2"), as the onboarding archive folder does.
 
 "To the end" is a key past every key of the user, of either kind.
 
@@ -86,21 +100,26 @@ group holds apps opened only from a saved offline record.
 
 - `POST /api/v1/apps/move-app` `{id, afterId, folderId}`, session only, allowed for a read-only
   account like `set-app-order`. `folderId` is required and must be the user's. `afterId` is the
-  id of an account or an app, null for the front. The app must be installed. Empty result; the
-  client refetches the list. Nothing is written while apps are switched off.
+  id of an account or an app, null for the front. The app must be installed; one without a
+  placement gets its first row here. Answers the app's `AppView`, like the other app writes,
+  which the client puts into its cached list before refetching. Nothing is written while apps are switched off.
 - `POST /api/v1/account/move-account`: `afterId` may now also be an app's id. Everything else
   is unchanged; a client that knows only accounts keeps working.
-- `POST /api/v1/apps/set-app-order` stays for tabs still running the previous build. It hands
-  the named apps' current places (folder and key) out again in the given order, so it permutes
-  the apps among the slots they hold and moves no account.
-- `get-app-list` rows gain `folderId` (or null) and `sortKey`, and come in key order, unplaced
-  ones last. Account rows gain `sortKey`. `position` stays the dense index among accounts.
+- `POST /api/v1/apps/set-app-order` stays for tabs still running the previous build. It takes
+  the named apps that are installed and placed in a visible folder, and hands their places
+  (folder and key) out again in the given order. It moves no account and never an app into or
+  out of a hidden folder; every other id is ignored, as unknown ids are today.
+- App rows gain `folderId` (or null) and `sortKey`, in every answer that carries an `AppView`;
+  `get-app-list` comes in the folder-first order. Account rows gain `sortKey` in every answer
+  that carries one (the lists, create, update, the lists embedded in transaction writes), since
+  each replaces a cached row; a pending invite has `""`. `position` stays the dense index among
+  accounts.
 - `replace-folder` also moves the folder's apps. `hide-folder` hides its apps from the sidebar
   and the phone's app menu; they stay installed and listed in Settings > Apps.
-- `create-account` and `accept-access` with a blank `folderId`: still allowed only for a user
-  without folders, where a user whose only placed things are apps (an `is_apps` folder exists,
-  no account stands in any folder) counts as one; the account goes to the first visible folder
-  that is not `is_apps`, or to a new "General".
+- `create-account` and `accept-access` with a BLANK `folderId`: an error once the user has a
+  folder, with one new exception: an `is_apps` folder exists and the user has no account. Then
+  the account goes to the first visible folder that is not `is_apps`, or to a new "General"
+  (numbered when the name is taken). An UNKNOWN `folderId` is handled as before.
 
 ### Why the key goes on the wire
 
@@ -108,43 +127,66 @@ The sort key spec keeps keys on the server and sends a dense `position`. That wo
 list. Here the client merges two lists fetched by separate requests, and the account list is
 replaced by the answer of every transaction write. Combined dense positions from two moments
 disagree: deleting the first account would shift the accounts by one against the cached apps,
-and rows would swap until the next refetch. Keys of rows that did not move never change, so two
-lists of different age still merge. The key is opaque: compared bytewise, never computed by
+and rows would swap until the next refetch. Keys of rows that did not move stay the same, so two
+lists of different age still merge. The exception is the repair, so a move refetches both
+lists. The key is opaque: compared bytewise, never computed by
 the client. MCP tool answers leave it out.
 
 ## Migration
 
 - `20270102000000.sql`: the table and the column, both engines.
-- `20270102000001` command `migration:place-apps`: for every user with an installed app that has
-  no placement, place the apps in today's launcher order (the `apps_order` option, then the
-  rest), creating the folder as above. One transaction per user, idempotent. The option is not
-  read after that.
+- `20270102000001` command `migration:place-apps`: places every installed app that has no
+  placement. Installed means what the launcher means (`installed()`): an official app with a row
+  that is not `uninstalled`, and an app installed by address with no such row. It reads the
+  clients directly, not `ListUserApps`, so it also covers apps that are inert now and a server
+  with `ECONUMO_APPS` off, whose order would otherwise be lost. Every user is covered, inactive
+  ones too. The order is today's: the `apps_order` option, then the rest by the client's
+  creation time and id. One transaction per user, idempotent. Nothing else reads the option
+  afterwards.
 
 ## Web
 
 - `features/sidebar/` holds the combined tree. `buildSidebarTree` takes accounts, folders and
   launcher apps and returns visible, non-empty folders with mixed rows. Accounts keep their
   order by `position`; apps are merged in by key. A folder's total counts its accounts only and
-  is not shown when it has none. Folderless accounts and unplaced apps form trailing groups.
+  is not shown when it has none. Folderless accounts and unplaced apps form trailing groups. An app whose folder the cached folder list does not know yet
+  counts as unplaced, so it never vanishes between two answers.
+- Cache: installing an app refetches folders (one or two may be new); creating or accepting an
+  account refetches them when its folder is not in the cache; deleting a folder refetches
+  folders, accounts and apps; a move refetches accounts and apps.
 - The "create account" prompt shows while the user has no account, whether or not an app is
-  installed.
+  installed. Where the client picks a folder for a new or accepted account on its own, it takes
+  the first folder that is not apps-only (it holds an app and no account), so moving Apps to the
+  top does not turn it into the default. With none left it sends a blank id and the server
+  decides.
 - The rail is the same order, flat.
 - The phone's app menu lists the apps in sidebar order, without those in hidden folders except
   the open one.
 - Long press: `TouchSensor` and `MouseSensor` with the 500 ms delay of the transaction history.
   The lifted row stays in place, dimmed, and a copy follows the pointer; a line marks where the
-  row would land, and a folded folder's header lights up (the row goes to its end). There is no
+  row would land. In the desktop list the line is horizontal and the halves of a row are upper
+  and lower; in the phone and tablet grid it is vertical and the halves are left and right, in
+  reading order. Anywhere else inside a folder (its header, folded or not, or the space after
+  its last tile) means the folder's end, and its header lights up. There is no
   live rearrangement: moving the row to another folder would remount it, and a touch drag ends
   when the element it began on leaves the page. It also rules out the reflow loop
   `accountCollisions` guards against. Nearing an edge scrolls the list. The click that ends a
   drag opens nothing.
 - The dropped arrangement stays on screen until the server answers; a failure restores the old
   one with the usual error toast.
-- Dragging needs a connection. A read-only account can move apps, not accounts.
+- Dragging needs a connection and no other move in flight. A read-only account can move apps,
+  not accounts. An app can be lifted only when the app list came from the server in this
+  session (`isUsableNow`), never one known only from a saved record. The trailing groups take
+  no drops; their rows can be dragged out into a folder.
+- An anchor that is gone by the time the server reads it appends, as for accounts today; the
+  refetch then shows the real place.
+- `useMoveAccount` patches the account cache with the nearest account above in the target
+  folder as its local anchor, since an app id means nothing in that list.
 - Settings > Accounts: rows of both kinds, the existing grips, live preview and keyboard. An
   app row opens that app's settings.
 - Deleting a folder moves its rows to the first other visible folder (today it is the last
-  folder, which would now be Apps). The first folder can be deleted when it holds no account.
+  folder, which would now be Apps). The first folder can be deleted when it holds no account. Without
+  another visible folder the rows go to the first other one; the only folder cannot be deleted.
 - Settings > Apps follows the sidebar order and loses its own drag, which would be a second
   place to set half of the same order.
 - The help lines on both settings pages say that a press and hold moves a row in the menu.
@@ -160,3 +202,11 @@ the client. MCP tool answers leave it out.
   folder, own slot); long press by touch and mouse, short press still opens; read-only and
   offline; settings page with mixed rows.
 - Playwright by hand at phone and desktop widths, with a list longer than the screen.
+
+## Also in this change
+
+`AppAccessRoutes` and the read-only allowlist for `move-app`, OpenAPI docs, goldens, both
+engines, `wipeguard` (the table cascades with its user), the `APP_REORDER` event on the new
+call, `useOnline`, the help lines in all 11 catalogues, `regression-test-plan.md`,
+`internals/embedded-apps.md`, `internals/database.md`, `docs/apps.md` where it describes the
+launcher, and migration tests from a database before and after the older preinstall step.
