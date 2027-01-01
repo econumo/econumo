@@ -82,6 +82,7 @@ function makeClient(opts: { staleTime?: number; onboarding?: 'completed' | 'star
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: opts.staleTime }, mutations: { retry: false } } })
   client.setQueryDefaults(queryKeys.apps, { retryDelay: 0 })
   client.setQueryData(['user'], user(opts.onboarding))
+  client.setQueryData(queryKeys.folders, [])
   return client
 }
 
@@ -793,6 +794,22 @@ describe('the menu on the app name on phones', () => {
     expect(items).toHaveLength(3)
     ;['Econumo', app.name, 'Other app'].forEach((name, i) => expect(items[i]).toHaveAccessibleName(name))
     expect(items.map((i) => i.getAttribute('aria-current'))).toEqual([null, 'page', null])
+  })
+
+  test('lists the apps in the order of the sidebar, without those of a hidden folder except the open one', async () => {
+    const folder = (id: string, position: number, isVisible: 0 | 1) => ({ id, name: id, position, isVisible })
+    const named = (name: string, folderId: string | null, sortKey: string) => ({ ...app, id: name, name, folderId, sortKey })
+    vi.mocked(getAppList).mockResolvedValue([
+      named('Unplaced', null, ''), named('Second', 'f2', 'a0'), named('First', 'f1', 'a5'), named('Hidden', 'fh', 'a1'), { ...app, folderId: 'fh', sortKey: 'a2' },
+    ])
+    const client = makeClient()
+    client.setQueryData(queryKeys.folders, [folder('f2', 2, 1), folder('fh', 1, 0), folder('f1', 0, 1)])
+    renderPage(undefined, client)
+    await readyFrame()
+    const items = within(await openMenu()).getAllByRole('menuitem')
+    const expected = ['Econumo', 'First', app.name, 'Second', 'Unplaced']
+    expect(items).toHaveLength(expected.length)
+    expected.forEach((name, i) => expect(items[i]).toHaveAccessibleName(name))
   })
 
   test('Econumo leaves from an inner page in one step, to /?menu=1 during onboarding', async () => {

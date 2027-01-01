@@ -28,6 +28,9 @@ declare module 'axios' {
 
 export const api = axios.create()
 
+/** A move that never settled would block the next one in every list. */
+export const MOVE_TIMEOUT_MS = 30_000
+
 export { DELETION_CLEANUP_KEY }
 // The mark commits while the server handles the schedule request; a flag older
 // than this belongs to an attempt long settled, not to this 401.

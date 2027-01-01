@@ -1,14 +1,16 @@
-import type { ReactNode } from 'react'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { IsRestoringProvider, onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { http, HttpResponse } from 'msw'
 import { createMemoryRouter, RouterProvider } from 'react-router'
-import { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios'
-import { approveApp, getAppList, installApp, setAppOrder, uninstallApp, updateApp } from '@/api/apps'
+import { approveApp, getAppList, installApp, uninstallApp, updateApp } from '@/api/apps'
 import type { AppDto, AppRemovalDto } from '@/api/dto/apps'
+import type { FolderDto } from '@/api/dto/folder'
 import { queryKeys } from '@/app/queryKeys'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { removeToken, setToken } from '@/lib/storage'
+import { server } from '@/test/msw'
+import { folderRow } from '@/test/sidebarRows'
 import { Toaster } from '@/components/ui/sonner'
 import { AppsSettingsPage } from './AppsSettingsPage'
 
@@ -17,32 +19,6 @@ vi.mock('@/api/user', () => ({ getUserData: () => new Promise(() => {}), getBill
 vi.mock('@/lib/metrics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/metrics')>()),
   trackEvent: vi.fn(),
-}))
-
-// jsdom cannot drive dnd-kit pointer drags (no layout): this stands in for a
-// completed drop that moves the row to the end, through the real onReorder.
-vi.mock('@/components/SortableList', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/components/SortableList')>()),
-  SortableList: <T extends { id: string }>({ items, onReorder, renderItem, disabled }: {
-    items: T[]
-    onReorder: (ids: string[], movedId: string) => void
-    renderItem: (item: T, handle: { attributes: Record<string, never>; listeners: undefined }) => ReactNode
-    disabled?: boolean
-  }) => (
-    <ul>
-      {items.map((item) => (
-        <li key={item.id} data-testid="installed-row">
-          {renderItem(item, { attributes: {}, listeners: undefined })}
-          <button
-            type="button"
-            aria-label={`drop-last ${item.id}`}
-            disabled={disabled}
-            onClick={() => onReorder([...items.filter((i) => i.id !== item.id).map((i) => i.id), item.id], item.id)}
-          />
-        </li>
-      ))}
-    </ul>
-  ),
 }))
 
 function makeApp(id: string, over: Partial<AppDto> = {}): AppDto {
@@ -88,6 +64,9 @@ function renderPage(opts: { cached?: AppDto[]; restoring?: boolean; at?: string[
 
 let lastRouter: ReturnType<typeof createMemoryRouter>
 
+const serveFolders = (items: FolderDto[]) =>
+  server.use(http.get('*/api/v1/account/get-folder-list', () => HttpResponse.json({ success: true, message: '', data: { items } })))
+
 function rowNames(): string[] {
   return screen.getAllByTestId('installed-row').map((row) => row.querySelector('.truncate.text-sm')?.textContent ?? '')
 }
@@ -101,7 +80,7 @@ beforeEach(() => {
   vi.mocked(trackEvent).mockClear()
   vi.mocked(getAppList).mockReset().mockResolvedValue([a, b, c, offer])
   vi.mocked(installApp).mockReset()
-  vi.mocked(setAppOrder).mockReset()
+  serveFolders([])
 })
 
 afterEach(() => {
@@ -120,62 +99,22 @@ test('lists installed apps in server order with the Official mark and no consent
   expect(rows[0].querySelector('a')).toBeNull()
 })
 
+test('follows the order of the sidebar, hidden folders included, and has no grips', async () => {
+  serveFolders([folderRow({ id: 'f1', position: 2 }), folderRow({ id: 'f2', position: 0 }), folderRow({ id: 'f3', position: 1, isVisible: 0 })])
+  vi.mocked(getAppList).mockResolvedValue([
+    { ...a, folderId: 'f1', sortKey: 'a0' }, { ...b, folderId: 'f2', sortKey: 'a2' }, { ...c, folderId: 'f2', sortKey: 'a1' },
+    makeApp('d', { folderId: 'f3', sortKey: 'a5' }), makeApp('e', { folderId: null, sortKey: '' }),
+  ])
+  renderPage()
+  await waitFor(() => expect(rowNames()).toEqual(['App c', 'App b', 'App d', 'App a', 'App e']))
+  expect(screen.queryByRole('button', { name: /drag/i })).toBeNull()
+  expect(screen.getByText(/Press and hold a row in the menu to move it\./)).toBeInTheDocument()
+})
+
 test('list rows show the app description', async () => {
   renderPage()
   expect(await screen.findByText('About a')).toBeInTheDocument()
   expect(screen.getByText('About offer')).toBeInTheDocument()
-})
-
-test('dragging sends set-app-order with the new ids and fires appAppReorder', async () => {
-  vi.mocked(setAppOrder).mockResolvedValue(undefined)
-  renderPage()
-  await screen.findByText('App a')
-  vi.mocked(getAppList).mockResolvedValue([b, c, a, offer])
-  await userEvent.click(screen.getByRole('button', { name: 'drop-last a' }))
-  expect(setAppOrder).toHaveBeenCalledWith(['b', 'c', 'a'])
-  await waitFor(() => expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_REORDER, {}))
-  await waitFor(() => expect(rowNames()).toEqual(['App b', 'App c', 'App a']))
-})
-
-test('a failed reorder returns the rows to the server order', async () => {
-  let fail: (e: unknown) => void = () => {}
-  vi.mocked(setAppOrder).mockImplementation(() => new Promise((_resolve, reject) => { fail = reject }))
-  renderPage()
-  await screen.findByText('App a')
-  await userEvent.click(screen.getByRole('button', { name: 'drop-last a' }))
-  expect(rowNames()).toEqual(['App b', 'App c', 'App a'])
-  expect(screen.getByRole('button', { name: 'drop-last a' })).toBeDisabled()
-  const response = { status: 400, statusText: '', headers: {}, config: { headers: new AxiosHeaders() }, data: { success: false, message: 'No', code: 400, errors: {} } } as AxiosResponse
-  await act(async () => {
-    fail(new AxiosError('refused', 'ERR_BAD_REQUEST', undefined, undefined, response))
-  })
-  await waitFor(() => expect(rowNames()).toEqual(['App a', 'App b', 'App c']))
-  expect(trackEvent).not.toHaveBeenCalledWith(METRICS.APP_REORDER, {})
-})
-
-test('drag handles are disabled offline', async () => {
-  renderPage()
-  await screen.findByText('App a')
-  act(() => onlineManager.setOnline(false))
-  expect(screen.getByTestId('offline-notice')).toBeInTheDocument()
-  for (const handle of screen.getAllByRole('button', { name: 'Drag to reorder' })) {
-    expect(handle).toBeDisabled()
-  }
-  expect(screen.getByRole('button', { name: 'drop-last a' })).toBeDisabled()
-})
-
-test('drag handles stay disabled until this view has fetched the list itself', async () => {
-  let release: (apps: AppDto[]) => void = () => {}
-  vi.mocked(getAppList).mockImplementation(() => new Promise((resolve) => { release = resolve }))
-  renderPage({ cached: [a, b, c] })
-  expect(await screen.findByText('App a')).toBeInTheDocument()
-  for (const handle of screen.getAllByRole('button', { name: 'Drag to reorder' })) {
-    expect(handle).toBeDisabled()
-  }
-  await act(async () => {
-    release([a, b, c])
-  })
-  await waitFor(() => expect(screen.getAllByRole('button', { name: 'Drag to reorder' })[0]).toBeEnabled())
 })
 
 test('while the persisted cache is restoring the page shows the loader, not the list', async () => {
@@ -461,20 +400,6 @@ describe('the row menu', () => {
     expect(screen.getByRole('menuitem', { name: 'Settings' })).not.toHaveAttribute('data-disabled')
   })
 
-  it('a click on the grip opens nothing', async () => {
-    renderPage()
-    await screen.findByText('App a')
-    await userEvent.click(screen.getAllByRole('button', { name: 'Drag to reorder' })[0])
-    expect(screen.queryByRole('menu')).toBeNull()
-    expect(lastRouter.state.location.pathname).toBe('/settings/apps')
-  })
-
-  it('the grip is the first thing in a row, before the logo and the name', async () => {
-    renderPage()
-    await screen.findByText('App a')
-    const row = screen.getAllByTestId('installed-row')[0].firstElementChild as HTMLElement
-    expect(row.firstElementChild).toHaveAccessibleName('Drag to reorder')
-  })
 })
 
 describe('on a phone', () => {

@@ -157,7 +157,7 @@ func (s *Service) NotifyingApps(ctx context.Context, userID vo.Id, lang string) 
 		if s.inert(&a.Client) || s.excluded(&a.Client) || !notifyApproved(a.Install) {
 			continue
 		}
-		v := s.appView(a.Client, a.Logo, a.Install, lang)
+		v := s.appView(a.Client, a.Logo, a.Install, nil, lang)
 		out = append(out, model.AppNotifyFacts{ClientID: a.Client.ID, ApprovalID: *a.Install.ApprovalID, Name: v.Name,
 			Logo: v.Logo, Icon: v.Icon, Send: a.Install.NotifySend, Dot: a.Install.NotifyDot})
 	}

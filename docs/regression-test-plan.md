@@ -415,7 +415,11 @@ navigation (single-pane vs sidebar).
       for the flipped rows only: an archived account then sits in the hidden
       "Archive" folder (translated) and is gone from the budget (unless it has
       history in an earlier month, then it stays a member); a shown one moves
-      back to a visible folder and into the budget. Save and continue is disabled while
+      back to a visible folder and into the budget. New and shown accounts go to the first
+      visible folder that does not hold only apps, e.g. with a folder "Tools" that holds
+      one app above "Bank" to "Bank"; with no such folder (only "Tools" left, or every other folder hidden) a hidden "General" is
+      shown again and takes them, and without one a new "General" is made ("General 2" when the
+      folder of that name holds only apps). Save and continue is disabled while
       every account is archived and no new row has a name. A user with no accounts starts with one row named "Cash" (cash
       icon, blank balance saved as 0, the default currency) that
       can be renamed or removed like any row; a user who already has accounts,
@@ -703,8 +707,8 @@ navigation (single-pane vs sidebar).
       --app-url` that the new user does not have yet): it comes right after Budget & plan, titled "Add apps", and lists
       each official app the user has not installed (logo, name, description) with Install. Install
       (one `apps/install-app` with the app's `id`) turns the row's button into "✓ Installed" in place,
-      the app's launcher appears in the sidebar, and the step stays even when no app is left to
-      install. Continue marks the step done, Skip skips it, both move on to the next step. Offline,
+      the app's launcher appears in the sidebar in the group "Apps" after the account folders, and
+      the step stays even when no app is left to install. Continue marks the step done, Skip skips it, both move on to the next step. Offline,
       Install, Skip and Continue are disabled; a read-only account installs the same way. The step is absent with apps
       off (also after it was answered), with no official app, when every official app is already
       installed (by the user or by `app:install`) or may not open on this server, and when the app
@@ -828,10 +832,17 @@ navigation (single-pane vs sidebar).
 
 ## 4. Accounts & folders
 
-- [ ] 📱 Create account from Settings → Accounts (and, on the desktop, from the
-      sidebar's "Add account", offered only while the user has no accounts): name,
+- [ ] 📱 Create account from Settings → Accounts (and from the
+      sidebar's "Add account", offered while no account shows there): name,
       starting balance (calculator input accepts a formula, e.g. `100+23.5`),
       currency, icon. Balance shows correctly in the sidebar and account page.
+- [ ] 📱 First-account prompt: with no account, "Add account" shows at the top of the sidebar, also
+      above an installed app. Hide every folder that holds an account: the prompt shows too (with
+      the apps of visible folders under it); show one of them again and it goes.
+- [ ] 📱 A new user with one installed app, no account and no folder: an account added from the prompt
+      or from the empty Budget page lands in a new folder "General", above the group "Apps".
+- [ ] 📱 A user with an own folder "Tools" first, holding only an app, and a folder "Bank" after it: an
+      account added from the empty Budget page lands in "Bank"; with "Tools" the only folder, there.
 - [ ] 📱 New account dialog: the balance field is empty with a grey `0`
       placeholder; typing `123` gives `123` (no leading `0`); leaving it empty
       creates the account with a 0 balance and no correction transaction.
@@ -933,11 +944,48 @@ navigation (single-pane vs sidebar).
 - [ ] Folders: create, rename, collapse/expand, hide/show (hidden folder
       disappears from sidebar but its accounts stay reachable via settings and
       keep their transactions),
-      delete — deleting a folder MOVES its accounts into the general folder
-      (nothing is lost); the general folder itself offers no Delete; reorder
-      folders.
-- [ ] Drag-and-drop an account within a folder and across folders (desktop);
-      order persists after reload.
+      delete — deleting a folder MOVES its accounts and apps into the first
+      other visible folder (nothing is lost; with every other folder hidden, into
+      the first of those); the first folder offers Delete only while it holds no
+      account, the only folder never; reorder folders.
+- [ ] 📱 Settings → Accounts lists accounts and installed apps mixed, in the sidebar's order. Move an
+      account and an app by the grip, within a folder and into another one, with the mouse and by
+      touch (the grip lifts at once, no long press): the row moves live, and the sidebar shows the
+      new order at once and after a reload. A click on an app row opens that app's settings popup
+      over this page (the address gets `?app=<id>`); the X, Escape and Back close it and leave
+      you on Settings → Accounts, and Back once more leaves that page.
+- [ ] Settings → Accounts by keyboard: Tab to a grip, Space lifts the row without moving it, each
+      Up/Down moves it one place, across folder borders and past a folded folder, Space drops
+      it there and the grip keeps the focus, Escape puts it back. The order persists after a reload.
+- [ ] Settings → Accounts by keyboard with a screen reader: Space says "Lifted: Checklists, folder
+      Everyday, position 2 of 5", each Up/Down the same without "Lifted:" and with the new folder and
+      position, Space "Dropped: …" with the place the row landed at, Escape "Move cancelled: …" with
+      the place it is back at. A row in the "Apps" group says "Apps" without the word "folder". No
+      raw id is read out for an account or an app, and the texts are in the app's language.
+- [ ] 📱 Settings → Accounts with more rows than fit on the screen: only the list scrolls. There is no
+      second scrollbar, and the page header does not scroll away.
+- [ ] 📱 Offline, the row grips in Settings → Accounts are greyed out and a press and hold in the
+      sidebar lifts nothing (a tap still opens the row). While the previous move is being saved
+      nothing lifts either, but the grips are not greyed out. A read-only account can move apps
+      but not accounts, in both places.
+- [ ] 📱 Sidebar, press and hold: hold an account or an app about half a second, by touch on a phone
+      (tiles) and with the mouse on a desktop (rows). The row dims, a copy follows the pointer and a
+      line, drawn above the copy, marks where it lands (between rows; left or right of a tile). A
+      quick tap or click still opens it, a swipe still scrolls, holding near the top or bottom edge
+      scrolls the list, and the click that ends the drag opens nothing. Dropped where it was, it
+      sends no request.
+- [ ] 📱 Sidebar, between folders: drop an app between two accounts of another folder, and an account
+      into a folder that holds only apps: both stay there after a reload and on another device. Dropped
+      on a folder's header, folded or not, the header lights up and the row goes to the folder's end.
+      Over the empty space after a folder's last tile a line after that tile shows as well as the lit
+      header; holding the last tile itself there shows neither. A folder's total counts accounts
+      only, and one holding only apps shows no total.
+- [ ] 📱 The group "Apps", in the sidebar and in Settings → Accounts: drag an app out of it into a
+      folder, and back onto it (anywhere on the group; in the sidebar also while folded): the sidebar
+      lights the group's header and shows no line, and after the drop the app stands at its old place in
+      the group. An account held over the group, or an app moved within it, changes nothing and
+      sends no request. Once its last app is in a folder the group is gone. In Settings → Accounts the
+      arrow keys reach it as the last section, and one Up leaves it again.
 - [ ] 📱 Settings → Accounts with small folders (1–3 accounts each and one
       empty folder): drag an account a row within its folder, then on into the
       neighbouring folder and hold it on the boundary — the row settles
@@ -1436,9 +1484,10 @@ navigation (single-pane vs sidebar).
       "The file says AUD, which isn't set up here. You can add it in
       Settings." under it
       Import creates the new accounts
-      (in the user's first visible folder, never a hidden one: with every
-      folder hidden Import first makes a visible "All accounts" folder; or
-      "General" for a user with none) and
+      (in the user's first visible folder that does not hold only apps, never
+      a hidden one: with every visible folder holding only apps it takes the
+      first of them, and with every folder hidden Import first makes a visible
+      "All accounts" folder; or "General" for a user with no folder) and
       puts each row in its account; a name found only on rows that will be
       left out (no readable date or amount, or skipped) gets no account.
       Names are matched against the accounts read again when Import is
@@ -3079,7 +3128,8 @@ and on tablet/phone only with a hardware keyboard.
       there are no accounts; once one account exists it offers "Create a
       budget" right away, with no categories needed.
 - [ ] 📱 A user whose last account was deleted (a folder is left over) can add
-      an account from the empty Budget page; it lands in their first folder.
+      an account from the empty Budget page; it lands in their first visible folder
+      that does not hold only apps.
 - [ ] Budget table: budgeted / spent / available columns; expanding an element
       shows details; totals row; uncategorized and labels sections appear with
       info notes when relevant.
@@ -5014,7 +5064,8 @@ User C sees none of it.
 **Account sharing**
 - [ ] A shares an account with B (`guest`, then upgrade to `user`, `admin`):
       B's Inbox badge increments; the Inbox Sharing section lists the invite
-      with folder selection; Accept places the account in the chosen folder
+      with folder selection (a folder holding only apps is not preselected while there is
+      another visible one); Accept places the account in the chosen folder
       and A's categories/payees/tags resolve on B's side immediately (no
       "Uncategorized" rows, no stale caches).
 - [ ] Decline works (with confirm) and removes the pending invite.
@@ -6203,7 +6254,7 @@ the `/oauth/token` exchange. The app UI is checked in 12d.
       and keeps working.
 - [ ] 📱 Off by default: with `ECONUMO_URL` as in 12a and `ECONUMO_APPS` unset, an
       official app registered with `app:register ... --app-url` does not appear:
-      no "Apps" group in the sidebar, no Apps row in Settings, no Apps list on
+      no app in the sidebar or in Settings > Accounts, no Apps row in Settings, no Apps list on
       Settings > Profile > Notifications, no Apps section in the Inbox, and no
       `get-app-list` or `get-app-notification-list` request is made. Opening
       `/apps/<id>`, `/settings/apps` or `/settings/apps/<id>` goes to the home
@@ -6331,7 +6382,10 @@ the `/oauth/token` exchange. The app UI is checked in 12d.
       manifest changes from `["read"]` to `["users"]`, a refresh asks every user to approve
       again.
 - [ ] An import-only app (`"permissions": ["read", "import"]`): its token imports a CSV
-      file with `transaction/import-transaction-list` (200, the rows appear) and imports a
+      file with `transaction/import-transaction-list` (200, the rows appear; an account the
+      file names and the user does not have is made in their first visible folder that does
+      not hold only apps, or in "General", shown again or made, when there is none; a name of
+      two letters is refused for its rows and leaves no new or shown folder) and imports a
       queued bank transaction with `import/import-queued-event` (200; queue one first as in
       5a: ingest a tap for an unmapped card with `import/ingest-apple-wallet-event`, and take
       its `linkId` from `import/get-queued-event-list`), and answers 401
@@ -6452,26 +6506,38 @@ page uses the reference client `docs/apps/econumo-app.js` (guide
 `docs/apps.md`) and can send `route`, `navigate` and `launcher`. A second app
 served from another origin is installed by address. Open Econumo at the
 `ECONUMO_URL` address itself. With `ECONUMO_URL` unset (or `ECONUMO_APPS` off)
-there is no "Apps" group in the sidebar and no Apps row in Settings, and
+there is no app in the sidebar and no Apps row in Settings, and
 `/apps/<id>` and `/settings/apps` go to the home page.
 
-- [ ] 📱 Opened at the `ECONUMO_URL` address, the apps appear (sidebar group,
+- [ ] 📱 Opened at the `ECONUMO_URL` address, the apps appear (sidebar,
       Settings > Apps). Opened at another address of the same instance (a LAN
       address or IP, or `pnpm dev` on :9000), Settings has no Apps row, the
-      sidebar has no "Apps" group, no `get-app-list` request is made, and
+      sidebar lists no app, no `get-app-list` request is made, and
       `/apps/<id>` shows "Apps aren't available on this server."
 
 - [ ] 📱 An official app is opt-in: a new user does not have it until they install it from
       Getting started's Apps step or Settings > Apps > "Available apps"; `app:install` gives it to
-      the users who exist when it runs, with no action from them. An installed app shows on desktop
-      as a row under the collapsible "Apps" group below the accounts, on a phone as a
-      tile in the home list's "Apps" group, and in the collapsed rail as an
-      icon below a separator after the accounts. Logos are shown, or the app's
+      the users who exist when it runs, with no action from them. An installed app shows in its folder among
+      the accounts: on a desktop as a row, on a phone as a tile, and in the collapsed rail as an
+      icon in the same order, with no separator. Logos are shown, or the app's
       icon when it has none. Opening `/apps/<id>` of an official app the user has not installed
       shows "This app isn't installed. Install it to open it." with Install.
 - [ ] Upgrading an instance from a release before official apps became opt-in: every existing
       user keeps every official app they had in the sidebar (they approve it on the next open as
       before); a user created after the upgrade sees it under "Available apps" only.
+- [ ] 📱 First install: a user with accounts and no app installs Checklists: a group "Apps" (in the
+      user's language) with the app appears after the last folder, without a reload, and no folder is
+      added in Settings > Accounts. Every later app goes to that group too, also when Checklists stands
+      in a folder. The group can be folded but not renamed, hidden or deleted.
+- [ ] Move Checklists into a folder "Tools" and delete "Tools": Checklists moves to the first other
+      visible folder. Hide a folder that holds an app: the app leaves the sidebar and the phone's app
+      menu but stays in Settings > Apps.
+- [ ] Uninstall an official app that stands in a folder and install it again: it is back at its old
+      place (after that folder was deleted, in the one that took its rows). One that stood in the group
+      "Apps" comes back there.
+- [ ] Upgrading an installation that already has apps: each user's apps stand in the group "Apps" after
+      the account folders, in the order they had before (also one set by dragging); no folder is added,
+      and accounts keep their folders and order.
 - [ ] 📱 The first tap shows the approval screen in place of the app (never over
       it): "Open an app in Econumo", the logo, the name, "Official", the
       description and an "Access" list with one grey row per permission the manifest
@@ -6514,7 +6580,7 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       the right. On a phone or tablet the name has a small down arrow and opens a
       menu; there is no Back arrow in this header. On a desktop the name is plain text.
 - [ ] 📱 Phone, the menu on the app's name: "Econumo" (with the three gold rings), then the installed apps in
-      the order of the home list, the open one highlighted. "Econumo" goes to the
+      the order of the home list (none from a hidden folder, except the open one), the open one highlighted. "Econumo" goes to the
       home list (to the menu while Getting started is not finished) in one step from
       any page of the app. Another app opens that app. The open app: from an inner
       page (with Checklists: inside a checklist) it goes to the app's first page (the
@@ -6567,13 +6633,12 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       is "Install a custom app" (only while installing by address is on), placed
       like Categories' Create: a + icon in the phone header, a labelled button
       under the desktop title (no Activity); then the info card, then plain rows with
-      the drag grip on the left, the logo, the name with "Official" in small grey
+      the logo on the left (no drag grip), the name with "Official" in small grey
       text (not bold) on official apps, the description below it (nothing marks an
       app that is not allowed yet), and on a desktop the same 3-dots button on the
       right as a category row (no chevron). The installed apps
-      are in the sidebar's order; dragging a row by its grip reorders the
-      sidebar too and opens nothing. The grips are greyed out offline and while
-      the page is still loading its own list.
+      are in the sidebar's order, those in hidden folders included; the info card says that a
+      press and hold moves a row in the menu, as the one in Settings > Accounts does.
 - [ ] 📱 An installed app that still waits for the user's consent (an official
       app installed but not allowed, or one whose approval was taken away) has
       a dot on its logo in the sidebar and "Action required" under its name in
@@ -7044,8 +7109,8 @@ its own token (guide `docs/apps.md`, section Notifications). External channels a
 - [ ] 📱 The launcher shows a dot while the app has a notice waiting: on the sidebar row,
       in the collapsed rail and on the phone tile. On the selected (open) launcher the dot
       is white. It goes after Dismiss or a clear (at the next list refresh), is absent
-      offline and after sign-out. While the desktop Apps group is collapsed no dot shows
-      anywhere (known limit).
+      offline and after sign-out. While the app's folder is folded no dot
+      shows in the expanded sidebar or on the phone (known limit); the collapsed rail still shows it.
 - [ ] A screen reader announces "<app name>: notifications waiting" on the row, the rail
       button (together with the launcher text, when the app set one) and the tile.
 - [ ] 📱 Offline, right after the connection comes back (until the lists have been

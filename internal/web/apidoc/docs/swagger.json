@@ -390,7 +390,7 @@
                         "Bearer": []
                     }
                 ],
-                "description": "Returns all the user's available accounts (each with owner, currency, folder, position, balance) in reverse order.",
+                "description": "Returns all the user's available accounts (each with owner, currency, folder, position, sort key, balance) in reverse order.",
                 "produces": [
                     "application/json"
                 ],
@@ -638,7 +638,7 @@
                         "Bearer": []
                     }
                 ],
-                "description": "Places one account immediately after another (afterId null = first) and sets its folder; returns the full list.",
+                "description": "Places one account immediately after another account or an app (afterId null = first) and sets its folder; returns the full list.",
                 "consumes": [
                     "application/json"
                 ],
@@ -788,7 +788,7 @@
                         "Bearer": []
                     }
                 ],
-                "description": "Moves a folder's accounts into another folder and deletes it. Requires ownership of both.",
+                "description": "Moves a folder's accounts and apps into another folder and deletes it. Requires ownership of both, which must differ.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1388,7 +1388,7 @@
                         "Bearer": []
                     }
                 ],
-                "description": "Returns the embedded apps the caller sees (official ones and the ones they installed by address), in their launcher order. A session token only.",
+                "description": "Returns the embedded apps the caller sees (official ones and the ones they installed by address), those in an account folder first, in the order of the folders, then the rest in the launcher order with a null folderId. A session token only.",
                 "produces": [
                     "application/json"
                 ],
@@ -1725,6 +1725,81 @@
                 }
             }
         },
+        "/api/v1/apps/move-app": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Puts an installed app into one of the caller's account folders, right after the account or app named by afterId (null: to the front; an unknown id: to the end), or takes it out of its folder when folderId is null (afterId is then ignored), and answers the app view. Allowed while the account is read-only. A session token only.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Apps"
+                ],
+                "summary": "Move an app",
+                "parameters": [
+                    {
+                        "description": "App id, the row before it and the folder, or null for none",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.MoveAppRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.AppView"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/apps/preview-app": {
             "post": {
                 "security": [
@@ -2032,7 +2107,7 @@
                         "Bearer": []
                     }
                 ],
-                "description": "Stores the launcher order; ids of apps the user does not see are dropped. A session token only.",
+                "description": "Stores the launcher order, which apps in no account folder follow; ids of apps the user does not see are dropped. A session token only.",
                 "consumes": [
                     "application/json"
                 ],
@@ -13241,7 +13316,7 @@
                         "Bearer": []
                     }
                 ],
-                "description": "In one transaction: creates the accounts (validated like account/create-account, opening balance as a correction; the first account of a user with no folder creates one), moves each existing account in currencies (the caller's own live accounts and a currency they may use, else a 400 on currencies) to its currency and sets each existing account in balances (same rules, else a 400 on balances) to its balance, both through account/update-account with the account's name and icon unchanged (a changed balance books a Balance adjustment correction dated now in the caller's timezone, an untouched one none), sets the profile currency to mainCurrencyId, keeps only the main, listed and account currencies visible, moves the accounts in hide into the user's hidden archive folder (named in the request language; created hidden when missing, with a number appended when a visible folder holds the name) and those in unhide into the first visible folder (a \"General\" folder when there is none; the caller's own live accounts only, another id is a 400 on that list), then creates the budget over the user's live accounts outside hidden folders when they have none, else adds the new and unhidden accounts to their default budget and removes the hidden ones from it (an account that has transactions in a past period, or a savings member with plans or comments, stays a member), and switches that budget to mainCurrencyId when the caller owns it alone (no participant, invited or accepted) and it has no limit in any period yet, and marks the accounts step done. After the commit, when the server has an AI provider, a background job sends the new accounts' names and currencies with the caller's timezone and language to it and flags the ones it judges savings in that budget. A call after the step is done writes nothing and answers with the current state; a repeated Idempotency-Key answers HTTP 409 without a resourceId, like onboarding/save-categories.",
+                "description": "In one transaction: creates the accounts (validated like account/create-account, opening balance as a correction; the first account of a user with no folder creates one), moves each existing account in currencies (the caller's own live accounts and a currency they may use, else a 400 on currencies) to its currency and sets each existing account in balances (same rules, else a 400 on balances) to its balance, both through account/update-account with the account's name and icon unchanged (a changed balance books a Balance adjustment correction dated now in the caller's timezone, an untouched one none), sets the profile currency to mainCurrencyId, keeps only the main, listed and account currencies visible, moves the accounts in hide into the user's hidden archive folder (named in the request language; created hidden when missing, with a number appended when a visible folder holds the name) and those in unhide into the first visible folder that does not hold only apps (a \"General\" folder when there is none, a hidden one shown again or a new one; the caller's own live accounts only, another id is a 400 on that list), then creates the budget over the user's live accounts outside hidden folders when they have none, else adds the new and unhidden accounts to their default budget and removes the hidden ones from it (an account that has transactions in a past period, or a savings member with plans or comments, stays a member), and switches that budget to mainCurrencyId when the caller owns it alone (no participant, invited or accepted) and it has no limit in any period yet, and marks the accounts step done. After the commit, when the server has an AI provider, a background job sends the new accounts' names and currencies with the caller's timezone and language to it and flags the ones it judges savings in that budget. A call after the step is done writes nothing and answers with the current state; a repeated Idempotency-Key answers HTTP 409 without a resourceId, like onboarding/save-categories.",
                 "consumes": [
                     "application/json"
                 ],
@@ -19374,6 +19449,10 @@
                         "$ref": "#/definitions/model.SharedAccess"
                     }
                 },
+                "sortKey": {
+                    "description": "SortKey is the account's place among the caller's accounts and apps\ntogether, which share one order: compare it bytewise with an app's sortKey,\nthen by id, and never compute one. It is empty for a pending invite and for\nan account never placed.",
+                    "type": "string"
+                },
                 "transactionsCount": {
                     "description": "TransactionsCount is how many rows get-account-transaction-list returns\nfor the account; clients group small accounts into one download by it.",
                     "type": "integer"
@@ -19662,6 +19741,10 @@
                 "description": {
                     "type": "string"
                 },
+                "folderId": {
+                    "description": "FolderID and SortKey are the app's place among the user's accounts and\napps, null and \"\" for an app that stands in no folder. The key is opaque: clients\ncompare it bytewise with the accounts' keys.",
+                    "type": "string"
+                },
                 "granted": {
                     "type": "array",
                     "items": {
@@ -19728,6 +19811,9 @@
                     "items": {
                         "type": "string"
                     }
+                },
+                "sortKey": {
+                    "type": "string"
                 },
                 "website": {
                     "type": "string"
@@ -23970,6 +24056,20 @@
                     "items": {
                         "$ref": "#/definitions/model.AccountResult"
                     }
+                }
+            }
+        },
+        "model.MoveAppRequest": {
+            "type": "object",
+            "properties": {
+                "afterId": {
+                    "type": "string"
+                },
+                "folderId": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
                 }
             }
         },

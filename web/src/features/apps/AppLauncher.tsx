@@ -1,21 +1,14 @@
-import { useId } from 'react'
+import { useContext, useId } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { useMatch, useNavigate } from 'react-router'
 import type { AppDto } from '@/api/dto/apps'
-import { RouterPage } from '@/app/router-pages'
-import { useSidebarStore } from '@/app/uiStore'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { useIsCompact } from '@/hooks/useIsCompact'
-import { useOnline } from '@/hooks/useOnline'
 import { AppLogo } from './AppLogo'
+import { AppsLiveContext } from './appsLive'
 import { launcherTextHeld } from './authority'
 import { useLauncherText, useStopId } from './launcherStore'
 import { applicableEntry, lastAppliedAnswer, useAnswerSerial } from './listAnswer'
 import { isShellOrigin, shellOrigins } from './protocol'
-import { appHasNotifications, isUsableNow, useAppList } from './queries'
-import { useLauncherApps } from './useOfflineRecord'
+import { appHasNotifications } from './queries'
 
 const SELECTED = 'bg-gradient-to-r from-econumo-magenta to-econumo-magenta-dark'
 
@@ -126,7 +119,7 @@ function TileLauncher({ app, selected, dot, action, onOpen }: LauncherProps) {
         type="button"
         aria-describedby={dot ? dotId : undefined}
         aria-current={selected ? 'page' : undefined}
-        className={`relative flex w-full flex-col items-start overflow-hidden rounded-2xl p-3 pb-2 text-left ${
+        className={`relative flex h-[108px] w-full flex-col items-start overflow-hidden rounded-2xl p-3 pb-2 text-left ${
           selected ? `${SELECTED} text-white` : 'bg-econumo-card'
         }`}
         onClick={onOpen}
@@ -174,74 +167,11 @@ function RowLauncher({ app, selected, dot, action, onOpen }: LauncherProps) {
   )
 }
 
-export function SidebarApps({ collapsed }: { collapsed: boolean }) {
-  const { t } = useTranslation()
-  const navigate = useNavigate()
-  const isCompact = useIsCompact()
-  const openAppId = useMatch(RouterPage.APP(':appId'))?.params.appId
-  const query = useAppList()
-  const online = useOnline()
-  const { appsOpen, toggleApps } = useSidebarStore()
+const VARIANTS = { rail: RailLauncher, tile: TileLauncher, row: RowLauncher }
 
-  const apps = useLauncherApps()
-  const live = isUsableNow(query, online)
-  if (apps.length === 0) {
-    return null
-  }
-
-  const open = (app: AppDto) => () => navigate(RouterPage.APP(app.id))
-  const dot = (app: AppDto) => live && appHasNotifications(app)
-  // Like the dot, only from a list this session fetched: a cached one may predate an approval.
-  const action = (app: AppDto) => live && needsAction(app)
-
-  if (collapsed) {
-    return (
-      // No top padding: the accounts above already end with theirs, so the
-      // separator sits as far from the last account as from the first app.
-      <nav className="flex flex-col items-center gap-1 px-2 pb-1">
-        <div className="mx-auto my-1 h-px w-8 bg-border" />
-        {apps.map((app) => (
-          <RailLauncher key={app.id} app={app} selected={app.id === openAppId} dot={dot(app)} action={action(app)} onOpen={open(app)} />
-        ))}
-      </nav>
-    )
-  }
-
-  const group = t('apps.sidebar.group')
-  return (
-    // The group continues the account folders' list: it sits one folder gap
-    // below the last folder, whose list already ends with its bottom padding.
-    <nav className={isCompact ? 'flex flex-col gap-3 px-4 pb-3' : '-mt-1 flex flex-col gap-1 px-3 pb-2'}>
-      <Collapsible open={appsOpen} onOpenChange={toggleApps}>
-        {isCompact ? (
-          <CollapsibleTrigger className="flex w-full items-center gap-2 rounded-2xl py-1.5 pl-2">
-            <span className="flex min-w-0 flex-1 flex-col text-left">
-              <span className="truncate text-lg">{group}</span>
-            </span>
-            <span className="grid size-12 shrink-0 place-items-center rounded-lg bg-econumo-card">
-              {appsOpen ? <ChevronDown className="size-5 text-muted-foreground" /> : <ChevronRight className="size-5 text-muted-foreground" />}
-            </span>
-          </CollapsibleTrigger>
-        ) : (
-          <CollapsibleTrigger className="flex w-full items-center gap-2 rounded-md px-2 py-2.5 text-[15px] hover:bg-accent">
-            <span className="flex-1 truncate text-left">{group}</span>
-            {appsOpen ? <ChevronDown className="size-4 text-muted-foreground" /> : <ChevronRight className="size-4 text-muted-foreground" />}
-          </CollapsibleTrigger>
-        )}
-        <CollapsibleContent>
-          <ul className={isCompact ? 'grid grid-cols-2 gap-2 pt-2 sm:grid-cols-3' : 'flex flex-col gap-0.5'}>
-            {apps.map((app) => (
-              <li key={app.id}>
-                {isCompact ? (
-                  <TileLauncher app={app} selected={app.id === openAppId} dot={dot(app)} action={action(app)} onOpen={open(app)} />
-                ) : (
-                  <RowLauncher app={app} selected={app.id === openAppId} dot={dot(app)} action={action(app)} onOpen={open(app)} />
-                )}
-              </li>
-            ))}
-          </ul>
-        </CollapsibleContent>
-      </Collapsible>
-    </nav>
-  )
+/** One app of the sidebar. Its dot and call to action need the AppsLiveContext that SidebarTree gives; without it neither shows. */
+export function AppLauncher({ app, variant, selected, onOpen }: { app: AppDto; variant: keyof typeof VARIANTS; selected: boolean; onOpen: () => void }) {
+  const live = useContext(AppsLiveContext)
+  const Launcher = VARIANTS[variant]
+  return <Launcher app={app} selected={selected} dot={live && appHasNotifications(app)} action={live && needsAction(app)} onOpen={onOpen} />
 }

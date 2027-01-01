@@ -7,7 +7,7 @@ import { getAppList, installApp, setAppPermissions, uninstallApp } from '@/api/a
 import type { AppDto } from '@/api/dto/apps'
 import { setToken } from '@/lib/storage'
 import { authorityOf, authorityTick, bumpAuthorityEpoch, resetAppKeysForTests } from './appKeys'
-import { appListOptions, probeAppList } from './appListQuery'
+import { appListOptions, APPS_REFETCH_MS, probeAppList } from './appListQuery'
 import {
   beginListAttempt,
   dropSerial,
@@ -17,6 +17,7 @@ import {
   listSettledSince,
   mountedAppViews,
   notAppsDuringRecovery,
+  OFFLINE_LIST_WAIT_MS,
   recoveryActive,
   requestAppsRefetch,
   requestFreshAnswer,
@@ -26,7 +27,7 @@ import {
 } from './connectivity'
 import { answerState, freshSince, lastAppliedAnswer } from './listAnswer'
 import { moveDrop } from './listState'
-import { useAppInstall, useAppUninstall, useAppUpdate, useSetAppNotify, useSetAppPermissions } from './queries'
+import { useAppInstall, useAppList, useAppListReady, useAppUninstall, useAppUpdate, useSetAppNotify, useSetAppPermissions } from './queries'
 import { entryOf } from './savedEligibility'
 import { ensureSessionHash } from './sessionHash'
 
@@ -798,5 +799,76 @@ describe('fresh answers', () => {
     dialog.unmount()
     expect([...mountedAppViews(client)]).toEqual([])
     expect(listRecovery(client).offline('a1')).toBe(false)
+  })
+})
+
+describe('useAppListReady', () => {
+  function renderReady(initial = true) {
+    const { client, wrapper } = setup()
+    const view = renderHook(({ wanted }) => useAppListReady(useAppList(wanted), wanted), { wrapper, initialProps: { wanted: initial } })
+    return { client, ...view }
+  }
+
+  it('waits for the first answer', async () => {
+    const { result } = renderReady()
+    await flush()
+    expect(result.current).toBe(false)
+    await answer(0, [])
+    expect(result.current).toBe(true)
+  })
+
+  it('a first failure ends the wait, before any retry', async () => {
+    const { result } = renderReady()
+    await flush()
+    calls[0].reject(networkError())
+    await flush()
+    expect(result.current).toBe(true)
+    expect(calls).toHaveLength(1)
+  })
+
+  it('after a failed cycle the next poll does not hold it again', async () => {
+    const { result } = renderReady()
+    await flush()
+    for (let i = 0; i < 3; i++) {
+      calls[i].reject(networkError())
+      await flush()
+      await advance(2_000)
+    }
+    expect(calls).toHaveLength(3)
+    await advance(APPS_REFETCH_MS)
+    // the poll's request is on the wire, with no failure of its own yet
+    expect(calls).toHaveLength(4)
+    expect(result.current).toBe(true)
+  })
+
+  it('a list that never answers holds it for the limit only, and each new wait anew', async () => {
+    const { result, rerender } = renderReady()
+    await flush()
+    await advance(OFFLINE_LIST_WAIT_MS - 1_000)
+    expect(result.current).toBe(false)
+    await advance(1_000)
+    expect(result.current).toBe(true)
+    rerender({ wanted: false })
+    expect(result.current).toBe(true)
+    rerender({ wanted: true })
+    expect(result.current).toBe(false)
+  })
+
+  it('a list known from before is enough', () => {
+    const { client, wrapper } = setup()
+    client.setQueryData(['apps'], [APP])
+    const { result } = renderHook(() => useAppListReady(useAppList()), { wrapper })
+    expect(result.current).toBe(true)
+  })
+
+  it('never waits offline, with apps switched off or while not wanted', async () => {
+    onlineManager.setOnline(false)
+    const offline = renderReady()
+    expect(offline.result.current).toBe(true)
+    offline.unmount()
+    onlineManager.setOnline(true)
+    expect(renderReady(false).result.current).toBe(true)
+    window.econumoConfig = { APPS: false, MCP_URL: `${window.location.origin}/mcp` }
+    expect(renderReady().result.current).toBe(true)
   })
 })

@@ -50,3 +50,26 @@ DELETE FROM accounts_folders WHERE folder_id = ? AND account_id = ?;
 
 -- name: RemoveAccountFromAllFolders :exec
 DELETE FROM accounts_folders WHERE account_id = ?;
+
+-- name: ListAppPlacementsByUser :many
+SELECT user_id, app_id, folder_id, sort_key, created_at, updated_at
+FROM app_placements
+WHERE user_id = ?
+ORDER BY app_id;
+
+-- name: UpsertAppPlacement :exec
+INSERT INTO app_placements (user_id, app_id, folder_id, sort_key, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?)
+ON CONFLICT (user_id, app_id) DO UPDATE SET
+    folder_id  = excluded.folder_id,
+    sort_key   = excluded.sort_key,
+    updated_at = excluded.updated_at;
+
+-- name: UpdateAppPlacementKey :exec
+UPDATE app_placements SET sort_key = ?, updated_at = ? WHERE user_id = ? AND app_id = ?;
+
+-- name: DeleteAppPlacement :exec
+DELETE FROM app_placements WHERE user_id = ? AND app_id = ?;
+
+-- name: MoveAppPlacements :exec
+UPDATE app_placements SET folder_id = sqlc.arg(to_folder_id), updated_at = sqlc.arg(updated_at) WHERE folder_id = sqlc.arg(from_folder_id);

@@ -59,6 +59,15 @@ func TestAppsOff_EveryAppIsInert(t *testing.T) {
 	if got := r.order.order[r.user]; !slices.Equal(got, orderBefore) {
 		t.Errorf("stored order %v, want it left as %v", got, orderBefore)
 	}
+	folder := vo.NewId().String()
+	for _, to := range []*string{&folder, nil} {
+		if _, err := r.s.MoveApp(ctx, r.user, session, model.MoveAppRequest{ID: r.notes.String(), FolderID: to}); !hasCode(err, errs.CodeAuthServerAppNotFound) {
+			t.Errorf("move-app: %v", err)
+		}
+	}
+	if len(r.place.moved) != 0 {
+		t.Errorf("moved with apps off: %v", r.place.moved)
+	}
 	for name, g := range map[string]vo.Id{"global": r.notesGrant, "by address": r.calGrant} {
 		if _, err := r.s.GrantApp(ctx, g); !isNotFound(err) {
 			t.Errorf("%s grant: %v", name, err)

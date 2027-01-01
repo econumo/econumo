@@ -116,6 +116,29 @@ func TestAppIDRequest_Validate(t *testing.T) {
 	assertAppValidation(t, "nope", AppIDRequest{ID: "nope"}, &appFieldWant{"id", errs.CodeInvalidUUID, msgUUID})
 }
 
+func TestMoveAppRequest_Validate(t *testing.T) {
+	id, after, bad, blank := vo.NewId().String(), vo.NewId().String(), "nope", ""
+	cases := []struct {
+		name string
+		req  MoveAppRequest
+		want *appFieldWant
+	}{
+		{"to the front", MoveAppRequest{ID: id, FolderID: &id}, nil},
+		{"after a row", MoveAppRequest{ID: id, AfterID: &after, FolderID: &id}, nil},
+		{"no id", MoveAppRequest{FolderID: &id}, &appFieldWant{"id", errs.CodeIsBlank, msgBlank}},
+		{"bad id", MoveAppRequest{ID: bad, FolderID: &id}, &appFieldWant{"id", errs.CodeInvalidUUID, msgUUID}},
+		{"out of its folder", MoveAppRequest{ID: id}, nil},
+		{"out of its folder, a bad anchor", MoveAppRequest{ID: id, AfterID: &bad}, &appFieldWant{"afterId", errs.CodeInvalidUUID, msgUUID}},
+		{"blank folder", MoveAppRequest{ID: id, FolderID: &blank}, &appFieldWant{"folderId", errs.CodeIsBlank, msgBlank}},
+		{"bad folder", MoveAppRequest{ID: id, FolderID: &bad}, &appFieldWant{"folderId", errs.CodeInvalidUUID, msgUUID}},
+		{"bad anchor", MoveAppRequest{ID: id, AfterID: &bad, FolderID: &id}, &appFieldWant{"afterId", errs.CodeInvalidUUID, msgUUID}},
+		{"blank anchor", MoveAppRequest{ID: id, AfterID: &blank, FolderID: &id}, &appFieldWant{"afterId", errs.CodeInvalidUUID, msgUUID}},
+	}
+	for _, c := range cases {
+		assertAppValidation(t, c.name, c.req, c.want)
+	}
+}
+
 func TestApproveAppRequest_Validate(t *testing.T) {
 	id := vo.NewId().String()
 	cases := []struct {

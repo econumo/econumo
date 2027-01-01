@@ -52,6 +52,15 @@ type AppOrderStore interface {
 	SetAppOrder(ctx context.Context, userID vo.Id, ids []string) error
 }
 
+// AppPlacer keeps where the apps stand that a user put among their accounts;
+// internal/server wires *account.Service in. It does not know which apps are
+// installed. MoveApp joins the caller's transaction; a nil folderID takes the app
+// out of its folder.
+type AppPlacer interface {
+	MoveApp(ctx context.Context, userID, appID vo.Id, afterID string, folderID *vo.Id) error
+	AppPlacements(ctx context.Context, userID vo.Id) ([]model.AppPlacement, error)
+}
+
 // AppAsker is the provider an app's ask-ai reaches: one request, no retry, a
 // schema enforced or refused, never dropped.
 type AppAsker interface {

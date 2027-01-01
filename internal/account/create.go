@@ -4,6 +4,7 @@ package account
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/econumo/econumo/internal/model"
@@ -11,19 +12,17 @@ import (
 	"github.com/econumo/econumo/internal/shared/datetime"
 	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/reqctx"
-	"github.com/econumo/econumo/internal/shared/sortkey"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
 // CreateAccount creates an account for the current user and returns {item}.
 //
-// Steps inside one tx: compute the position (max accounts_options.position for
-// the user, else count of available accounts); create the account + its
-// accounts_options row; place it in a folder (the requested one, which must be
-// owned by the user, or a freshly-created default folder when this is the user's
-// first account); if the requested balance is non-zero, write a
-// balance-correction transaction dated at the account's creation time; record
-// the account id on the Idempotency-Key. Returns {item} only (no accounts list).
+// Steps inside one tx: compute the key past every account and app of the user;
+// create the account + its accounts_options row; place it in a folder (the
+// requested one, which must be owned by the user, or a freshly-created default
+// folder when this is the user's first account); if the requested balance is
+// non-zero, write a balance-correction transaction dated at the account's
+// creation time; record the account id on the Idempotency-Key. Returns {item} only (no accounts list).
 func (s *Service) CreateAccount(ctx context.Context, userID vo.Id, req model.CreateAccountRequest) (*model.CreateAccountResult, error) {
 	id := vo.NewId()
 	name, err := newAccountName(req.Name)
@@ -52,7 +51,7 @@ func (s *Service) CreateAccount(ctx context.Context, userID vo.Id, req model.Cre
 		correction *model.CorrectionResult
 	)
 	if err := s.tx.WithTx(ctx, func(ctx context.Context) error {
-		key, perr := s.nextAccountKey(ctx, userID)
+		key, perr := s.nextKey(ctx, userID)
 		if perr != nil {
 			return perr
 		}
@@ -158,11 +157,10 @@ func (s *Service) CreateAccount(ctx context.Context, userID vo.Id, req model.Cre
 	if err != nil {
 		return nil, err
 	}
-	idx, err := s.accountIndex(ctx, userID, created.ID)
+	item.Position, item.SortKey, err = s.accountSlot(ctx, userID, created.ID)
 	if err != nil {
 		return nil, err
 	}
-	item.Position = idx
 	// Fill the correction's author (the account owner = the requesting user).
 	if correction != nil {
 		owner, oerr := s.users.GetOwner(ctx, userID.String())
@@ -206,6 +204,91 @@ func (s *Service) resolveAccountFolder(ctx context.Context, userID vo.Id, rawFol
 	return folderID, nil
 }
 
+// DefaultFolder returns the folder for an account nobody chose a folder for: the
+// user's first visible one that is not apps-only (it holds an app and no account);
+// else a hidden "General" that is not, shown again rather than doubled; else a
+// new one.
+func (s *Service) DefaultFolder(ctx context.Context, userID vo.Id) (vo.Id, error) {
+	var id vo.Id
+	err := s.tx.WithTx(ctx, func(ctx context.Context) error {
+		f, err := s.defaultFolder(ctx, userID)
+		if err != nil {
+			return err
+		}
+		id = f.ID
+		return nil
+	})
+	return id, err
+}
+
+// CreateAccountInDefaultFolder creates the account in DefaultFolder, whatever
+// req.FolderId says. One unit: a refused account leaves no folder created or
+// shown again for it, also in a caller's tx that goes on after the error.
+func (s *Service) CreateAccountInDefaultFolder(ctx context.Context, userID vo.Id, req model.CreateAccountRequest) (*model.CreateAccountResult, error) {
+	var res *model.CreateAccountResult
+	err := s.tx.WithTx(ctx, func(ctx context.Context) error {
+		f, err := s.defaultFolder(ctx, userID)
+		if err != nil {
+			return err
+		}
+		req.FolderId = f.ID.String()
+		res, err = s.CreateAccount(ctx, userID, req)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res, nil
+}
+
+// defaultFolder is DefaultFolder within the caller's tx.
+func (s *Service) defaultFolder(ctx context.Context, userID vo.Id) (*model.Folder, error) {
+	folders, err := s.sortedFolders(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	placements, err := s.placements.PlacementsByUser(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	holdsApp := map[string]bool{}
+	for _, p := range placements {
+		holdsApp[p.FolderID.String()] = true
+	}
+	// A deleted account keeps its membership row, so only the live ones count.
+	accounts, err := s.accounts.ListAvailable(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	live := make(map[string]bool, len(accounts))
+	for _, a := range accounts {
+		live[a.ID.String()] = true
+	}
+	memberships, err := s.memberships.MembershipsByUser(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	var hidden *model.Folder
+	for _, f := range folders {
+		id := f.ID.String()
+		holdsAccount := slices.ContainsFunc(memberships[id], func(accountID string) bool { return live[accountID] })
+		if holdsApp[id] && !holdsAccount {
+			continue
+		}
+		if f.IsVisible {
+			return f, nil
+		}
+		if hidden == nil && f.Name == defaultFolderName {
+			hidden = f
+		}
+	}
+	if hidden != nil {
+		hidden.MakeVisible(s.clock.Now())
+		return hidden, s.folders.Save(ctx, hidden)
+	}
+	return s.createNumberedFolder(ctx, userID, defaultFolderName)
+}
+
 // defaultFolderOr returns the id of a freshly-created default folder when the user
 // has none yet, otherwise returns whenHasFolders — the error that applies when the
 // user already owns folders (blank/unknown folderId is then a real error).
@@ -231,24 +314,4 @@ func correctionType(balance vo.DecimalNumber) int16 {
 		return 0 // expense
 	}
 	return 1 // income
-}
-
-// nextAccountKey returns the key that appends an account to the end of the
-// user's list. Accounts with no accounts_options row sort first (empty key), so
-// the max over the stored keys is the true tail.
-func (s *Service) nextAccountKey(ctx context.Context, userID vo.Id) (sortkey.Key, error) {
-	keys, err := s.positions.SortKeysByUser(ctx, userID)
-	if err != nil {
-		return "", err
-	}
-	last := sortkey.Key("")
-	for _, k := range keys {
-		if k > last {
-			last = k
-		}
-	}
-	if last == "" {
-		return sortkey.Seed(sortkey.GrowsUp), nil
-	}
-	return sortkey.Between(last, "")
 }

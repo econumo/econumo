@@ -391,9 +391,11 @@ func (s *Service) SaveAccounts(ctx context.Context, userID vo.Id, req model.Onbo
 		}
 		folderID := ""
 		if len(req.Accounts) > 0 {
-			if folderID, err = s.visibleFolderID(ctx, userID, false); err != nil {
-				return err
+			id, ferr := s.steps.Accounts.DefaultFolder(ctx, userID)
+			if ferr != nil {
+				return ferr
 			}
+			folderID = id.String()
 		}
 		created := make([]vo.Id, 0, len(req.Accounts))
 		for _, row := range req.Accounts {
@@ -410,10 +412,6 @@ func (s *Service) SaveAccounts(ctx context.Context, userID vo.Id, req model.Onbo
 			})
 			if cerr != nil {
 				return cerr
-			}
-			// The first account of a user with no folder creates "General"; the rest join it.
-			if folderID == "" && res.Item.FolderId != nil {
-				folderID = *res.Item.FolderId
 			}
 			out.Accounts[row.Key] = res.Item.Id
 			created = append(created, vo.MustParseId(res.Item.Id))
@@ -578,41 +576,6 @@ func (s *Service) followMainCurrency(ctx context.Context, userID, budgetID vo.Id
 	return err
 }
 
-// visibleFolderID is the user's first visible folder. With none: "" when the
-// user has no folder at all and create is false (the first account creates
-// one), else a "General" folder, shown again when a hidden one has that name.
-func (s *Service) visibleFolderID(ctx context.Context, userID vo.Id, create bool) (string, error) {
-	folders, err := s.steps.Accounts.GetFolderList(ctx, userID)
-	if err != nil {
-		return "", err
-	}
-	for _, f := range folders.Items {
-		if f.IsVisible == 1 {
-			return f.Id, nil
-		}
-	}
-	if len(folders.Items) == 0 && !create {
-		return "", nil
-	}
-	for _, f := range folders.Items {
-		if f.Name == generalFolderName {
-			if _, err := s.steps.Accounts.ShowFolder(ctx, userID, model.ShowFolderRequest{Id: f.Id}); err != nil {
-				return "", err
-			}
-			return f.Id, nil
-		}
-	}
-	res, err := s.steps.Accounts.CreateFolder(ctx, userID, model.CreateFolderRequest{Name: generalFolderName})
-	if err != nil {
-		return "", err
-	}
-	return res.Item.Id, nil
-}
-
-// generalFolderName is the name the account feature gives the folder it
-// creates for a user's first account.
-const generalFolderName = "General"
-
 // isArchiveName matches the archive folder's name, plain or numbered.
 func isArchiveName(folder, name string) bool {
 	if folder == name {
@@ -658,7 +621,7 @@ func (s *Service) archiveFolderID(ctx context.Context, userID vo.Id) (string, er
 }
 
 // moveAccounts moves the accounts to hide into the archive folder and the
-// accounts to unhide into the first visible folder. Each must be a live
+// accounts to unhide into the default folder. Each must be a live
 // account the user owns (else a 400 on the list naming it); one already where
 // it should be does not move. Returns the ids that are hidden and visible now.
 func (s *Service) moveAccounts(ctx context.Context, userID vo.Id, own []model.OnboardingAccount, hide, unhide []string) ([]string, []string, error) {
@@ -688,14 +651,18 @@ func (s *Service) moveAccounts(ctx context.Context, userID vo.Id, own []model.On
 				continue
 			}
 			if folder[list.hide] == "" {
-				var err error
 				if list.hide {
-					folder[true], err = s.archiveFolderID(ctx, userID)
+					id, err := s.archiveFolderID(ctx, userID)
+					if err != nil {
+						return nil, nil, err
+					}
+					folder[true] = id
 				} else {
-					folder[false], err = s.visibleFolderID(ctx, userID, true)
-				}
-				if err != nil {
-					return nil, nil, err
+					id, err := s.steps.Accounts.DefaultFolder(ctx, userID)
+					if err != nil {
+						return nil, nil, err
+					}
+					folder[false] = id.String()
 				}
 			}
 			target := folder[list.hide]

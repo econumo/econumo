@@ -337,8 +337,15 @@
     "accounts": {
       "menu_item": "Rekeningen",
       "header": "Rekeningen",
-      "info": "Rekeningen worden in mappen geordend. Verberg een map om rekeningen die u zelden gebruikt uit het zicht te houden.",
+      "info": "Rekeningen worden in mappen geordend. Verberg een map om rekeningen die u zelden gebruikt uit het zicht te houden. Houd een rij in het menu ingedrukt om deze te verplaatsen.",
       "folder_toggle": "Map inklappen",
+      "row_drag": {
+        "folder": "map {folder}",
+        "lifted": "Opgepakt: {name}, {place}, positie {position} van {total}",
+        "moved": "{name}, {place}, positie {position} van {total}",
+        "dropped": "Neergezet: {name}, {place}, positie {position} van {total}",
+        "cancelled": "Verplaatsen geannuleerd: {name}, {place}, positie {position} van {total}"
+      },
       "list_empty_create": "Voeg",
       "list_empty_new_account": "een nieuwe rekening toe",
       "list_actions": {
@@ -3752,12 +3759,11 @@
     "settings": {
       "menuItem": "Apps",
       "title": "Apps",
-      "description": "Apps openen in Econumo met de toegang die u toestaat. Sleep ze om hun volgorde in het menu te wijzigen.",
+      "description": "Apps openen in Econumo met de toegang die u toestaat. Houd een rij in het menu ingedrukt om deze te verplaatsen.",
       "empty": "Er zijn geen apps geïnstalleerd.",
       "available": "Beschikbare apps",
       "install": "Installeren",
       "official": "Officieel",
-      "drag": "Sleep om de volgorde te wijzigen",
       "address": {
         "installCustom": "Eigen app installeren",
         "label": "App-adres",

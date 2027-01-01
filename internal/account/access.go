@@ -135,7 +135,7 @@ func (s *Service) AcceptAccess(ctx context.Context, userID vo.Id, req model.Acce
 		if serr := s.access.Save(txCtx, grant); serr != nil {
 			return serr
 		}
-		key, perr := s.nextAccountKey(txCtx, userID)
+		key, perr := s.nextKey(txCtx, userID)
 		if perr != nil {
 			return perr
 		}

@@ -26,6 +26,7 @@ func RegisterAPI(h *Handlers, authn middleware.TokenAuthenticator) router.Regist
 		mux.Handle("POST /api/v1/apps/uninstall-app", auth(coded(h.UninstallApp)))
 		mux.Handle("POST /api/v1/apps/approve-app", auth(coded(h.ApproveApp)))
 		mux.Handle("POST /api/v1/apps/set-app-order", auth(coded(h.SetAppOrder)))
+		mux.Handle("POST /api/v1/apps/move-app", auth(coded(h.MoveApp)))
 		mux.Handle("POST /api/v1/apps/set-app-notifications", auth(coded(h.SetAppNotifications)))
 		mux.Handle("POST /api/v1/apps/set-app-permissions", auth(coded(h.SetAppPermissions)))
 		mux.Handle("POST /api/v1/apps/issue-app-code", auth(coded(h.IssueAppCode)))

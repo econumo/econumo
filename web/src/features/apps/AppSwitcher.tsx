@@ -7,6 +7,8 @@ import type { AppDto } from '@/api/dto/apps'
 import { RouterPage } from '@/app/router-pages'
 import coins from '@/assets/econumo-coins.svg?inline'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { useFolders } from '@/features/accounts/queries'
+import { orderedApps } from '@/features/sidebar/sidebarTree'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { AppLogo } from './AppLogo'
 import { useLauncherListPath } from './queries'
@@ -44,7 +46,9 @@ function Places({ appId, atStart }: { appId: string; atStart: boolean }): JSX.El
   const { t } = useTranslation()
   const navigate = useNavigate()
   const launcherList = useLauncherListPath()
-  const apps = useLauncherApps()
+  const launchers = useLauncherApps()
+  const { data: folders } = useFolders()
+  const apps = folders ? orderedApps(launchers, folders, { hidden: 'drop', keepId: appId }) : launchers
 
   const go = (target: 'home' | 'current' | 'other', to: string) => () => {
     trackEvent(METRICS.APP_SWITCHER_SELECT, { target })

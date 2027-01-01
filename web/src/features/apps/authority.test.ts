@@ -3,7 +3,7 @@ import { onlineManager, QueryClient, QueryClientProvider, useQuery, type UseMuta
 import { AxiosError, type AxiosResponse } from 'axios'
 import { IDBFactory } from 'fake-indexeddb'
 import { createElement, type ReactNode } from 'react'
-import { approveApp, getAppList, installApp, previewApp, setAppOrder, setAppPermissions, uninstallApp, updateApp } from '@/api/apps'
+import { approveApp, getAppList, installApp, previewApp, setAppPermissions, uninstallApp, updateApp } from '@/api/apps'
 import { revokeConnectedApp } from '@/api/authserver'
 import type { AppDto, AppPreviewDto, AppRemovalDto } from '@/api/dto/apps'
 import { appsIssuer } from '@/lib/config'
@@ -55,7 +55,7 @@ import { appRefusalOf, type AppRefusal } from './errors'
 import { clearLauncherOverride, resetLauncherOverrides, setLauncherOverride, useLauncherOverrides } from './launcherStore'
 import { answerState, lastAppliedAnswer, subscribeAnswers, useAnswerSerial, type ListAnswer } from './listAnswer'
 import { dropSerial, mountAppView, moveDrop } from './listState'
-import { useAppInstall, useAppOrder, useAppUninstall, useAppUpdate, useAppApprove, usePreviewApp, useSetAppNotify, useSetAppPermissions, useDismissAppNotification } from './queries'
+import { useAppInstall, useAppUninstall, useAppUpdate, useAppApprove, usePreviewApp, useSetAppNotify, useSetAppPermissions, useDismissAppNotification } from './queries'
 import { putRecord, readRecord, renewConfirmedAt, resetSavedStoreForTests, type SavedRecord } from './savedStore'
 import { entryOf } from './savedEligibility'
 import { ensureSessionHash } from './sessionHash'
@@ -68,7 +68,6 @@ vi.mock('@/api/apps', async (importOriginal) => ({
   updateApp: vi.fn(),
   uninstallApp: vi.fn(),
   setAppPermissions: vi.fn(),
-  setAppOrder: vi.fn(),
   previewApp: vi.fn(),
 }))
 vi.mock('./savedStore', async (importOriginal) => {
@@ -1251,21 +1250,19 @@ describe('mutations', () => {
   test('TData, .data and mutateAsync are unchanged for every app mutation', () => {
     const c = makeClient()
     const { result } = renderHook(() => ({
-      install: useAppInstall(), approve: useAppApprove(), update: useAppUpdate(), uninstall: useAppUninstall(), order: useAppOrder(),
+      install: useAppInstall(), approve: useAppApprove(), update: useAppUpdate(), uninstall: useAppUninstall(),
       notify: useSetAppNotify(), permissions: useSetAppPermissions(), preview: usePreviewApp(), dismiss: useDismissAppNotification(),
     }), { wrapper: wrapperFor(c) })
     expectTypeOf(result.current.install.data).toEqualTypeOf<AppDto | undefined>()
     expectTypeOf(result.current.approve.mutateAsync).returns.toEqualTypeOf<Promise<AppDto>>()
     expectTypeOf(result.current.update.data).toEqualTypeOf<AppDto | undefined>()
     expectTypeOf(result.current.uninstall.mutateAsync).returns.toEqualTypeOf<Promise<AppRemovalDto>>()
-    expectTypeOf(result.current.order.mutateAsync).returns.toEqualTypeOf<Promise<void>>()
     expectTypeOf(result.current.notify.data).toEqualTypeOf<AppDto | undefined>()
     expectTypeOf(result.current.permissions.mutateAsync).returns.toEqualTypeOf<Promise<AppDto>>()
     expectTypeOf(result.current.preview).toMatchTypeOf<UseMutationResult<AppPreviewDto, unknown, string, unknown>>()
     expectTypeOf(result.current.dismiss.mutateAsync).returns.toEqualTypeOf<Promise<void>>()
     void approveApp
     void updateApp
-    void setAppOrder
     void previewApp
   })
 

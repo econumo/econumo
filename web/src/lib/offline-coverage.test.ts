@@ -13,6 +13,7 @@ const OFFLINE_EXEMPT: Record<string, string> = {
   'src/features/profiles/CreateProfileForm.tsx': 'signed-out flow; the desktop server is on loopback, reachable without a network',
   'src/features/profiles/ProfileScreen.tsx': 'signed-out flow; the desktop server is on loopback, reachable without a network',
   'src/features/profiles/ProfilePasswordForm.tsx': 'signed-out flow; the desktop server is on loopback, reachable without a network',
+  'src/features/sidebar/useMoveRow.ts': 'has no control of its own: the lists that call it lift no row offline',
   'src/features/whatsNew/WhatsNewNotice.tsx': 'dismissal is best effort and fires no visible write control',
 }
 

@@ -62,6 +62,15 @@ type AccountsOption struct {
 	SortKey   string
 }
 
+type AppPlacement struct {
+	UserID    string
+	AppID     string
+	FolderID  string
+	SortKey   string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
 type AuditEvent struct {
 	ID           string
 	UserID       string

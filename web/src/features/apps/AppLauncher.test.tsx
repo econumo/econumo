@@ -17,7 +17,11 @@ import { fakeLocks, installLocks, removeLocks } from '@/test/fakeLocks'
 import { resetLauncherOverrides, setLauncherOverride } from './launcherStore'
 import { endAppsSession, useSetAppNotify } from './queries'
 import { installAppsSessionListener, uninstallAppsSessionListenerForTests } from './session'
-import { SidebarApps } from './SidebarApps'
+import { SidebarTree } from '@/features/sidebar/SidebarTree'
+import { accountRow, folderRow } from '@/test/sidebarRows'
+import { coreHandlers } from '@/test/fixtures'
+import { server } from '@/test/msw'
+import { queryKeys } from '@/app/queryKeys'
 
 vi.mock('@/api/apps')
 
@@ -33,9 +37,15 @@ function makeApp(over: Partial<AppDto>): AppDto {
 
 let compact = false
 
+// The one account stands in a hidden folder, so beside the apps only the prompt for a first account shows.
+const hiddenAccount = accountRow({ folderId: 'f-hidden' })
+const folders = [folderRow({ id: 'f-hidden', position: 0, isVisible: 0 }), folderRow({ id: 'f-tools', name: 'Tools', position: 1 })]
+
 function renderSidebar(opts: { url?: string; collapsed?: boolean; client?: QueryClient } = {}) {
   const client = opts.client ?? makeClient()
-  const router = createMemoryRouter([{ path: '*', element: <SidebarApps collapsed={opts.collapsed ?? false} /> }], {
+  client.setQueryData(queryKeys.accounts, [hiddenAccount])
+  client.setQueryData(queryKeys.folders, folders)
+  const router = createMemoryRouter([{ path: '*', element: <SidebarTree collapsed={opts.collapsed ?? false} /> }], {
     initialEntries: [opts.url ?? '/'],
   })
   const view = render(
@@ -50,6 +60,15 @@ function makeClient() {
   return new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 0 } } })
 }
 
+const launcherButtons = () => screen.queryAllByRole('button').filter((b) => b.getAttribute('aria-expanded') === null && !/Add account/.test(b.textContent ?? ''))
+
+function expectNoApps() {
+  // the tree itself is there
+  expect(screen.getByRole('button', { name: /^Add account/ })).toBeInTheDocument()
+  expect(launcherButtons()).toEqual([])
+  expect(screen.queryByText('Apps')).toBeNull()
+}
+
 beforeEach(() => {
   localStorage.clear()
   compact = false
@@ -59,7 +78,8 @@ beforeEach(() => {
   // user installation on: the fixtures are not global, and only an app allowed here is applicable
   window.econumoConfig = { APPS: true, APPS_USER_INSTALL: true, MCP_URL: window.location.origin + '/mcp' }
   setToken('t1', 'u1')
-  useSidebarStore.setState({ appsOpen: true })
+  useSidebarStore.setState({ appsOpen: true, folderOpen: {} })
+  server.use(...coreHandlers({ accounts: [hiddenAccount], folders }))
   resetLauncherOverrides()
   resetAppKeysForTests()
   vi.mocked(getAppList).mockReset()
@@ -72,44 +92,44 @@ afterEach(() => {
   window.econumoConfig = {}
 })
 
-test('renders nothing without installed apps or when apps are unavailable', async () => {
+test('only the account prompt shows without installed apps or when apps are unavailable', async () => {
   vi.mocked(getAppList).mockResolvedValue([makeApp({ isInstalled: false })])
   const none = renderSidebar()
   await vi.waitFor(() => expect(getAppList).toHaveBeenCalled())
   await act(async () => {})
-  expect(none.container).toBeEmptyDOMElement()
+  expectNoApps()
   none.unmount()
 
   vi.mocked(getAppList).mockReset().mockResolvedValue([])
   const empty = renderSidebar()
   await vi.waitFor(() => expect(getAppList).toHaveBeenCalled())
   await act(async () => {})
-  expect(empty.container).toBeEmptyDOMElement()
+  expectNoApps()
   empty.unmount()
 
   window.econumoConfig = {}
   vi.mocked(getAppList).mockReset().mockResolvedValue([makeApp({})])
-  const unavailable = renderSidebar()
+  renderSidebar()
   await act(async () => {})
-  expect(unavailable.container).toBeEmptyDOMElement()
+  expectNoApps()
   expect(getAppList).not.toHaveBeenCalled()
 })
 
-test('renders nothing and asks for nothing while ECONUMO_APPS is off', async () => {
+test('only the account prompt shows and no list is asked for while ECONUMO_APPS is off', async () => {
   window.econumoConfig = { APPS: false, MCP_URL: window.location.origin + '/mcp' }
   vi.mocked(getAppList).mockResolvedValue([makeApp({})])
-  const view = renderSidebar()
+  renderSidebar()
   await act(async () => {})
-  expect(view.container).toBeEmptyDOMElement()
+  expectNoApps()
   expect(getAppList).not.toHaveBeenCalled()
 })
 
-test('renders nothing when the page is opened at an address other than the issuer', async () => {
+test('only the account prompt shows when the page is opened at an address other than the issuer', async () => {
   window.econumoConfig = { APPS: true, MCP_URL: 'https://econumo.example.test/mcp' }
   vi.mocked(getAppList).mockResolvedValue([makeApp({})])
-  const view = renderSidebar()
+  renderSidebar()
   await act(async () => {})
-  expect(view.container).toBeEmptyDOMElement()
+  expectNoApps()
   expect(getAppList).not.toHaveBeenCalled()
 })
 
@@ -120,7 +140,7 @@ test('desktop: a row per installed app in list order with logo, name and launche
   ])
   const { router } = renderSidebar()
   expect(await screen.findByText('Apps')).toBeInTheDocument()
-  const rows = screen.getAllByRole('button').filter((b) => b.getAttribute('aria-expanded') === null)
+  const rows = launcherButtons()
   expect(rows.map((r) => within(r).getByTitle(/./).textContent)).toEqual(['Meals', 'Splitter'])
   expect(rows[0]).toHaveTextContent('Soup tonight')
   expect(rows[1]).toHaveTextContent('2 bills open')
@@ -234,7 +254,7 @@ test('phone: tiles in the account tile grid', async () => {
   renderSidebar()
   const tile = (await screen.findByText('Splitter')).closest('button')!
   expect(tile.closest('ul')).toHaveClass('grid grid-cols-2 gap-2 pt-2 sm:grid-cols-3')
-  expect(tile).toHaveClass('relative flex w-full flex-col items-start overflow-hidden rounded-2xl p-3 pb-2 text-left')
+  expect(tile).toHaveClass('relative flex h-[108px] w-full flex-col items-start overflow-hidden rounded-2xl p-3 pb-2 text-left')
   // As tall as an account tile: a 24 px logo like the account icon, and a text
   // line that keeps its height when the app set no text.
   expect(tile.querySelector('img')!.parentElement).toHaveClass('size-6')
@@ -243,13 +263,13 @@ test('phone: tiles in the account tile grid', async () => {
   expect(screen.getByText('Apps')).toHaveClass('text-lg')
 })
 
-test('rail: logo buttons after a separator with name and text in the title, even when the group is collapsed', async () => {
+test('rail: logo buttons with name and text in the title, even when the group is collapsed', async () => {
   useSidebarStore.setState({ appsOpen: false })
   vi.mocked(getAppList).mockResolvedValue([
     makeApp({ id: 'a1', name: 'Splitter', launcherText: '2 bills open' }),
     makeApp({ id: 'b2', name: 'Meals' }),
   ])
-  const { container, router } = renderSidebar({ collapsed: true, url: '/apps/b2' })
+  const { router } = renderSidebar({ collapsed: true, url: '/apps/b2' })
   const first = await screen.findByRole('button', { name: 'Splitter' })
   expect(first).toHaveAttribute('title', 'Splitter — 2 bills open')
   expect(first).toHaveClass('size-10')
@@ -257,9 +277,6 @@ test('rail: logo buttons after a separator with name and text in the title, even
   expect(second).toHaveAttribute('title', 'Meals')
   expect(second).toHaveAttribute('aria-current', 'page')
   expect(second.className).toContain('from-econumo-magenta')
-  const separator = container.querySelector('.h-px')!
-  expect(separator).toHaveClass('mx-auto my-1 h-px w-8 bg-border')
-  expect(separator.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(screen.queryByText('Apps')).toBeNull()
 
   await userEvent.click(first)
@@ -409,6 +426,18 @@ describe('the notification dot', () => {
     expect(screen.getByRole('button', { name: 'Notes' })).toBeInTheDocument()
   })
 
+  // The launcher mounts after the answer that lists it, which must still count as live.
+  test('a launcher first shown when its folder is opened has its dot without another request', async () => {
+    useSidebarStore.setState({ folderOpen: { 'f-tools': false } })
+    vi.mocked(getAppList).mockResolvedValue([notes({ folderId: 'f-tools', sortKey: 'a1' })])
+    renderKind('row')
+    await userEvent.click(await screen.findByRole('button', { name: 'Tools' }))
+    const button = screen.getByRole('button', { name: 'Notes' })
+    expect(within(button).getByTestId('app-dot')).toBeInTheDocument()
+    await act(async () => {})
+    expect(getAppList).toHaveBeenCalledTimes(1)
+  })
+
   test('no dot before the list was fetched after mount', async () => {
     const client = makeClient()
     client.setQueryData(['apps'], [notes()])
@@ -517,7 +546,7 @@ describe('the notification dot', () => {
     ])
     renderKind('row')
     await waitFor(() => expect(screen.getByTestId('app-dot')).toBeInTheDocument())
-    const launchers = screen.getAllByRole('button').filter((b) => b.getAttribute('aria-expanded') === null)
+    const launchers = launcherButtons()
     expect(launchers.map((b) => b.textContent)).toEqual(['Splitter', 'Notes', 'Meals'])
     expect(within(launchers[1]).getByTestId('app-dot')).toBeInTheDocument()
   })

@@ -20,7 +20,7 @@ in the root `CLAUDE.md`. Which routes an `app` or `read` token may call: `embedd
   `update-ai-suggestions`, `update-number-format`, `update-last-seen-version`, `update-inactivity-period`,
   `request-user-deletion`/`confirm-user-deletion`/`schedule-user-deletion`,
   `delete-connection`, declining or approving a `read` authorization, the app routes
-  `approve-app`, `uninstall-app`, `issue-app-code`, `set-app-order`, `set-app-launcher`,
+  `approve-app`, `uninstall-app`, `issue-app-code`, `set-app-order`, `move-app`, `set-app-launcher`,
   `set-app-notifications`, `set-app-permissions`, `send-app-notification`,
   `clear-app-notification`; NOT the app-only AI routes `ask-ai` and `make-ai-decision`,
   which answer 402). `GET` is never restricted.
