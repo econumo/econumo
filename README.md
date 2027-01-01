@@ -43,7 +43,7 @@ Then visit `http://localhost:8181` and create the first user.
 > To build the image from source instead of pulling, run
 > `docker compose up -d --build` (the `Dockerfile` is in
 > [`deployment/docker/`](deployment/docker/Dockerfile)). Health is reported
-> at `/health`.
+> at `/health`: `200`, or `503` when the database is unavailable.
 
 ### Configuration
 

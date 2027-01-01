@@ -41,5 +41,9 @@ in the root `CLAUDE.md`. Which routes an `app` or `read` token may call: `embedd
   writes with no resource replay without one. Absent key = no guard (MCP, other clients).
 - **Errors** are rendered in the caller's language when they carry a catalogue code
   (`internal/shared/errs/codes.go`); code-less errors keep literal English.
+- **`GET /health`** (outside `/api`, no token): 200 with `data.database` `true`, or 503 with
+  `{"success": false, "message": "", "data": {"database": false}}` when the database does not
+  answer within 4 s. The `healthcheck` command looks only at the status and waits 5 s, so the
+  ping limit must stay below that.
 - Responses are gzipped (`middleware.Compress`) except small or already-compressed bodies.
 - The private admin surface returns a real 404 for an unknown user; the public API does not.

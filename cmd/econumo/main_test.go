@@ -2,15 +2,20 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"log/slog"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/econumo/econumo/internal/config"
 	"github.com/econumo/econumo/internal/infra/webpush"
+	"github.com/econumo/econumo/internal/web/router"
 )
 
 func TestLoadDotEnv_ParseErrorIsValueFree(t *testing.T) {
@@ -73,6 +78,30 @@ func TestWebPushKeyCommand(t *testing.T) {
 			}
 			if webpush.PublicKeyB64(k) != pub {
 				t.Fatal("public key does not match the private key")
+			}
+		})
+	}
+}
+
+type stubPinger struct{ err error }
+
+func (s stubPinger) Ping(context.Context) error { return s.err }
+
+func TestHealthcheckCommand(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+		want int
+	}{
+		{"database up", nil, 0},
+		{"database down", errors.New("connection refused"), 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(router.New(router.Deps{SPA: fstest.MapFS{}, DB: stubPinger{tc.err}}))
+			defer srv.Close()
+			t.Setenv("PORT", srv.URL[strings.LastIndex(srv.URL, ":")+1:])
+			if got := healthcheck(); got != tc.want {
+				t.Fatalf("exit code %d, want %d", got, tc.want)
 			}
 		})
 	}
