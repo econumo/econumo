@@ -670,7 +670,8 @@ export function AccountsSettingsPage() {
           ) : null}
         </DragOverlay>
       </DndContext>
-      <div role="status" aria-live="assertive" aria-atomic="true" className="sr-only" data-testid="row-drag-status">
+      {/* at the top: below a long list it would give the page a second scroll area */}
+      <div role="status" aria-live="assertive" aria-atomic="true" className="sr-only top-0 left-0" data-testid="row-drag-status">
         {rowDragText}
       </div>
 
