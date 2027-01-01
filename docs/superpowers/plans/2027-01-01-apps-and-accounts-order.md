@@ -47,6 +47,8 @@
 type PlacementStore interface {
 	PlacementsByUser(ctx context.Context, userID vo.Id) ([]model.AppPlacement, error)
 	SavePlacement(ctx context.Context, userID vo.Id, p model.AppPlacement, now time.Time) error // upsert
+	// SavePlacementKey writes the key alone, so a repair never touches the folder.
+	SavePlacementKey(ctx context.Context, userID, appID vo.Id, key sortkey.Key, now time.Time) error
 	MovePlacements(ctx context.Context, fromFolderID, toFolderID vo.Id, now time.Time) error
 	// ClearAppsFolder takes the mark off every folder of the user.
 	ClearAppsFolder(ctx context.Context, userID vo.Id) error
@@ -75,22 +77,24 @@ type PlacementStore interface {
 // orderItems is the user's accounts and placed apps, sorted by key, then id.
 func (s *Service) orderItems(ctx context.Context, userID vo.Id, accts []*model.Account) ([]orderItem, error)
 // placeAfter repairs empty or repeated keys, then returns the key that puts
-// movedID right after afterID ("" = front, unknown = end). movedID need not be listed.
+// movedID right after afterID ("" = front, unknown = end). movedID need not be listed:
+// it drops movedID from items if present and calls sortkey.Place, not MoveWithin.
 func (s *Service) placeAfter(ctx context.Context, userID vo.Id, movedID, afterID string, items []orderItem) (sortkey.Key, error)
 // nextKey is past every key of the user, of either kind (replaces nextAccountKey).
 func (s *Service) nextKey(ctx context.Context, userID vo.Id) (sortkey.Key, error)
 ```
-  with `orderItem{ sortkey.Item; isApp bool }`. The repair runs `sortkey.Resequence` over the whole list when any key is empty or equals its predecessor, and saves each changed key through `SaveSortKey` or `SavePlacement` by kind.
+  with `orderItem{ sortkey.Item; isApp bool }`. The repair runs `sortkey.Resequence` over the whole list when any key is empty or equals its predecessor, and saves each changed key through `SaveSortKey` or `SavePlacementKey` by kind, and in `items`, before placing.
 - Produces on the wire: `model.AccountResult.SortKey string` (`json:"sortKey"`).
 
 - [ ] **Step 1:** Failing service tests in `order_test.go`:
   - `TestMoveAccount_AfterAnApp`: order A, app, B; moving B after A then after the app gives `A, B, app` and `A, app, B` by key.
-  - `TestMoveAccount_RepairsRepeatedKeys`: two accounts and an app share one key; moving a fourth row after the middle one lands between the middle one and the next, and the other three keep their id order.
+  - `TestMoveAccount_RepairsRepeatedKeys`: two accounts and an app share one key; moving a fourth row after the middle one lands between the middle one and the next, and the other three keep their id order and the app its folder.
+  - `TestMoveAccount_DeletedFolder`: an unknown `folderId` keeps today's behaviour, the account ends up in no folder and is still listed with `folderId: null` (the sidebar shows it in the trailing group).
   - `TestCreateAccount_KeyPastApps` and `TestAcceptAccess_KeyPastApps`: the last row is an app; the new account's key is greater.
   - `TestReplaceFolder_MovesApps`; `TestReplaceFolder_SameFolder` is a `ValidationError` on field `replaceId` and deletes nothing.
-  - `TestCreateAccount_BlankFolder_AppsOnly`: folders are only "Apps" (marked, one placement) and no account: 200, folder "General" created; with an empty "General" before "Apps": goes there; with one account already: the existing blank error; an unknown id: the existing not-found error; with the Apps folder renamed "General": the new folder is "General 2".
+  - `TestCreateAccount_BlankFolder_AppsOnly`: folders are only "Apps" (marked, one placement) and no account: 200, folder "General" created; with an empty "General" before "Apps": goes there; with one account already: the existing blank error; an unknown id: the existing not-found error; with the Apps folder renamed "General": the new folder is "General 2". The same exception through `AcceptAccess`.
 - [ ] **Step 2:** Run `go test ./internal/account/`, expect FAIL.
-- [ ] **Step 3:** Implement. Reuse an existing error code and message for the same-folder case (look in `internal/shared/errs/codes.go`; add a code with all 11 translations only if none fits). `createNumberedFolder(ctx, userID, name string, apps bool) (*model.Folder, error)` holds the "name, name 2, name 3" rule; Task 3 uses it too.
+- [ ] **Step 3:** Implement. `CreateAccount` saves the account before it resolves the folder, so "the user has no account" must be read before the save. Reuse an existing error code and message for the same-folder case (look in `internal/shared/errs/codes.go`; add a code with all 11 translations only if none fits). `createNumberedFolder(ctx, userID, name string, apps bool) (*model.Folder, error)` holds the "name, name 2, name 3" rule; Task 3 uses it too.
 - [ ] **Step 4:** Fill `SortKey` in every path that returns an account: `readAccountList`, `buildAccountResult` callers in create and update, transaction embeds (they use `AccountListForUser`; verify). Pending invites keep `""`. MCP outputs must not gain the field.
 - [ ] **Step 5:** `go test ./internal/account/... ./internal/transaction/... ./internal/connection/...`, regenerate goldens (`apiparity` gains `sortKey` on accounts only; `mcpparity` must not change), `make swagger`.
 - [ ] **Step 6:** Commit `feat(account): Order accounts among placed apps`.
@@ -118,7 +122,7 @@ func (s *Service) AppPlacements(ctx context.Context, userID vo.Id) ([]model.AppP
 ```
 
 - [ ] **Step 1:** Failing tests:
-  - `TestPlaceApp`, table: marked visible folder -> its end; marked folder hidden and another app in a visible folder -> right after that app in that folder; no marked folder, a visible folder named "Apps" -> its end, and it becomes marked; only a hidden "Apps" -> new "Apps 2", marked, the old mark gone; no folders -> "General" then "Apps"; folders but none fitting -> "Apps" appended last; already placed in a folder -> unchanged; placed but its folder was deleted -> placed again; last app in `installed` decides rule 2, a leftover placement of an uninstalled app does not.
+  - `TestPlaceApp`, table: marked visible folder -> its end; marked folder hidden and another app in a visible folder -> right after that app in that folder; no marked folder, a visible folder named "Apps" -> its end, and it becomes marked; only a hidden "Apps" -> new "Apps 2", marked, the old mark gone; no folders -> "General" then "Apps"; folders but none fitting -> "Apps" appended last; already placed in a folder -> unchanged; placed but its folder was deleted -> placed again; rule 2 picks the last installed app in folder-first order whatever the order of `installed`, which is a set; a leftover placement of an uninstalled app does not count.
   - `TestPlaceApp_ChineseName`: name "应用" is accepted.
   - `TestMoveApp_BetweenKeylessAccounts`, `TestMoveApp_MissingAnchorAppends`, `TestMoveApp_FirstPlacement` (no row yet), `TestMoveApp_ForeignFolder` (`AccessDenied`), `TestMoveApp_Front` (`afterID ""` sorts before every account).
   - `TestReorderApps`: three visible apps in two folders swap places as named; an app in a hidden folder and an unplaced one stay; no account key changes.
@@ -151,8 +155,8 @@ func NewAppPlacer(accounts *appaccount.Service, users *userrepo.Repo) *AppPlacer
 ```
   `model.MoveAppRequest{ID string "id"; AfterID *string "afterId"; FolderID string "folderId"}` with `Validate()` (id and folderId: "This value should not be blank."). `AppView` gains `FolderID *string` (`folderId`) and `SortKey string` (`sortKey`). Route `POST /api/v1/apps/move-app`.
 
-- [ ] **Step 1:** Failing tests: each of the five install paths of the spec calls the placer once inside its transaction, with the user's installed apps, and a failing placer rolls the install back; `MaterializePreinstalls` calls it never (it shares `installEachUser`: add a `place bool` parameter); uninstall keeps the placement; `MoveApp` refuses an app that is not installed (`appNotInstalled()`), writes nothing with apps disabled, and answers the view with the new `folderId`; `SetAppOrder` passes only installed apps to `ReorderApps` and no longer writes the option; `ListUserApps` follows `AppPlacements`, unplaced apps last by creation.
-- [ ] **Step 2:** Run, expect FAIL. **Step 3:** Implement. Keep `AppOrderStore.GetAppOrder` (Task 5 reads it), drop its setter and the user service's `SetAppOrder` if nothing else calls it. `MoveApp` follows `SetAppOrder`'s session check (`appRoute`) and locks the live session as `approveApp` does. Services are built after `authSrv` in both composition roots: call `SetAppPlacer` once `accountSvc` exists.
+- [ ] **Step 1:** Failing tests: each of the five install paths of the spec calls the placer once inside its transaction, with the user's installed apps, and a failing placer rolls the install back; `MaterializePreinstalls` calls it never (it shares `installEachUser`: add a `place bool` parameter); uninstall keeps the placement; `MoveApp` refuses an app that is not installed (`appNotInstalled()`), writes nothing with apps disabled, and answers the view with the new `folderId`; `SetAppOrder` passes only installed apps to `ReorderApps` and no longer writes the option; `ListUserApps` follows `AppPlacements`, unplaced apps last by creation; `viewApp` and `appView` carry the placement, asserted on the answers of install, approve, update, set-app-permissions and move.
+- [ ] **Step 2:** Run, expect FAIL. **Step 3:** Implement. Keep `AppOrderStore.GetAppOrder` (Task 5 reads it), drop its setter and the user service's `SetAppOrder` if nothing else calls it. `MoveApp` follows `SetAppOrder`'s session check (`appRoute`) and locks the live session as `approveApp` does. Services are built after `authSrv` in both composition roots: call `SetAppPlacer` once `accountSvc` exists. The CLI container wires no order store today: add `SetAppOrderStore(userSvc)` there too, or Task 5 would lose the saved order.
 - [ ] **Step 4:** Classify the route `lapsedOK(denied)`, add it to the read-only allowlist, add an apiparity scenario (install, move to the front, list), run `make swagger`, regenerate goldens.
 - [ ] **Step 5:** `go test ./internal/authserver/... ./internal/server/ ./internal/web/... ./internal/cli/ ./internal/test/{apiparity,mcpparity,archtest,audittest,i18ntest}/`, expect PASS. Commit `feat(apps): Keep installed apps in the account folders`.
 
@@ -166,7 +170,7 @@ func NewAppPlacer(accounts *appaccount.Service, users *userrepo.Repo) *AppPlacer
 - Consumes: Task 4's placer, `AppOrderStore.GetAppOrder`.
 - Produces: `func (s *Service) PlaceInstalledApps(ctx context.Context) (int, error)`; command `migration:place-apps`, registered as `20270102000001`.
 
-- [ ] **Step 1:** Failing tests: a user with `apps_order` "c,a" and installed a, b, c gets the folder order c, a, b; an `uninstalled` row is skipped; an app installed by address with an approved row, and one with no row at all, are both placed; an app that is inert now is placed; with apps disabled everything is placed; a deactivated user is covered; a user with no installed app gets no folder; a second run places nothing and keeps a later manual order.
+- [ ] **Step 1:** Failing tests: a user with `apps_order` "c,a" and installed a, b, c gets the folder order c, a, b; an `uninstalled` row is skipped; an app installed by address with an approved row, and one with no row at all, are both placed; an app that is inert now is placed; with apps disabled everything is placed; a deactivated user is covered; a user with no installed app gets no folder; a second run places nothing and keeps a later manual order. One test runs the command through the real CLI container with an `apps_order` that differs from creation order.
 - [ ] **Step 2:** Implement: list users that own an app client or have an install row (new query, both engines), one transaction per user, `installed()` decides, order = option ids first, the rest by client `created_at`, `id`.
 - [ ] **Step 3:** Migration test from a database stopped before `20261227000000` with a preinstall snapshot, and one stopped before `20270102000000`: both end with the apps placed in the "Apps" folder in launcher order.
 - [ ] **Step 4:** Run the touched packages. Commit `feat(apps): Put the apps already installed into an Apps folder`.
@@ -216,7 +220,7 @@ export function useMoveApp(): AppMutationResult<AppDto, { id: Id; afterId: Id | 
 - [ ] **Step 1:** Failing tests, `sidebarTree.test.ts`: accounts keys a0,a2 and app a1 give account, app, account; the same after the first account is gone from one list only; an app with no key goes to the trailing apps group; a row whose folder is not in the folder list goes to its trailing group; hidden folder hides both kinds; an app-only folder has `total: null`; totals ignore apps (keep every case of `accountsTree.test.ts`); `orderedApps` is folder-first and keeps `keepId` from a hidden folder; `defaultAccountFolderId` skips a folder holding an app and no account, keeps an empty one, and is null when none is left.
 - [ ] **Step 2:** Failing tests, `sidebarDrop.test.ts`: before and after a row, to another folder, folder end, own slot = null, before the first row = `afterId null`, synthetic target = null, dragging out of a synthetic group works, `localAfterId` is the nearest account above in the folder, `appAnchors: false`.
 - [ ] **Step 3:** Implement both; delete `accountsTree.ts` when Task 7 removes its last user.
-- [ ] **Step 4:** Hooks. `useMoveAccount` takes an optional `localAfterId` used for the cache patch instead of `afterId`. `useMoveApp`: `authority: 'entry'` as `useAppUpdate`, event `METRICS.APP_REORDER`; remove `useAppOrder` and `setAppOrder` with their tests moved over. `useMoveRow` sends one or the other, then refetches accounts and apps, and clears `pending` only after both settle; a failure clears it at once and toasts. Tests: pending survives until the refetches end, also when one fails; error path; a second `move` while one is pending is ignored. `useReplaceFolder` and app install/approve also refetch what the spec's "Cache" item names; `useAccountItemEffects` refetches folders when the item's folder is not cached.
+- [ ] **Step 4:** Hooks. `useMoveAccount` takes an optional `localAfterId` used for the cache patch instead of `afterId`. `useMoveApp`: `authority: 'entry'` as `useAppUpdate`, event `METRICS.APP_REORDER`. `useAppOrder` and `setAppOrder` stay until Task 9, which removes their last caller. `useMoveRow` sends one or the other, then refetches accounts and apps, and clears `pending` only after both settle; a failure clears it at once and toasts. Tests: pending survives until the refetches end, also when one fails; error path; a second `move` while one is pending is ignored. `useReplaceFolder` and app install/approve also refetch what the spec's "Cache" item names; `useAccountItemEffects` refetches folders when the item's folder is not cached.
 - [ ] **Step 5:** Replace each `folders[0]` default and `newAccountFolderId` by `defaultAccountFolderId`, tests for the changed callers.
 - [ ] **Step 6:** `cd web && pnpm vitest run src/features/sidebar src/features/accounts src/features/apps src/features/csvImport src/features/inbox src/lib && pnpm tsc -b --noEmit && pnpm lint` (use the repo's own scripts if they differ), expect PASS. Commit `feat(web): Merge accounts and apps into one sidebar tree`.
 
@@ -254,10 +258,10 @@ export function useMoveApp(): AppMutationResult<AppDto, { id: Id; afterId: Id | 
 **Files:**
 - Modify: `web/src/features/accounts/{AccountsSettingsPage.tsx,accountOrdering.ts}`, `web/src/features/apps/AppsSettingsPage.tsx`, their tests, `locales/*.json`
 
-**Interfaces:** `FolderBucket.accountIds` becomes `rowIds` (both kinds); `accountMoveFrom` keeps its shape; `bucketsFromTree(groups: SidebarGroup[]): FolderBucket[]` replaces `bucketsFromAccounts`.
+**Interfaces:** `FolderBucket.accountIds` becomes `rowIds` (both kinds); `rowMoveFrom(groups: SidebarGroup[], buckets: FolderBucket[], id: Id, appAnchors: boolean): RowMove | null` replaces `accountMoveFrom`: null for a synthetic target, `localAfterId` = nearest account above, `afterId` the nearest account too when `appAnchors` is false; `bucketsFromTree(groups: SidebarGroup[]): FolderBucket[]` replaces `bucketsFromAccounts`.
 
 - [ ] **Step 1:** Failing tests: an app shows in its folder with a grip and opens the app's settings; dragging it by keyboard sends `move-app`, an account after an app sends `afterId` = the app; the live preview stays until `useMoveRow` is done; Delete shows on the first folder when it holds no account, on no folder when it is the only one; deleting sends the first other visible folder as `replaceId`, or the first other one; Settings > Apps lists in folder-first order and has no grips.
-- [ ] **Step 2:** Implement. Unplaced apps are listed in a trailing group without drops, as in the sidebar.
+- [ ] **Step 2:** Implement. Grips follow the sidebar's rules for lifting (online, nothing pending, read-only accounts not, apps only from a usable list). Remove `useAppOrder` and `setAppOrder`, their tests and mocks. Unplaced apps are listed in a trailing group without drops, as in the sidebar.
 - [ ] **Step 3:** Locales, all 11: `apps.settings.description` no longer says to drag here; both pages' help lines say, in `en`: "Press and hold a row in the menu to move it." Follow each catalogue's register. Keep the delete-folder confirmation true (it names where the rows go, apps included).
 - [ ] **Step 4:** Web tests plus `go test ./internal/test/i18ntest/`, expect PASS. Commit `feat(web): Order apps and accounts together in Settings`.
 
@@ -269,3 +273,7 @@ export function useMoveApp(): AppMutationResult<AppDto, { id: Id; afterId: Id | 
 - [ ] **Step 2:** Internals: the shared key space, the repair, placement rules, `migration:place-apps`, why the key is on the wire (amend `2026-08-02-fractional-sort-keys-design.md` with one line pointing to the new spec). `docs/apps.md`: where the launcher shows.
 - [ ] **Step 3:** Check whether `docs/apps.md` or the `build-econumo-app` skill lists account fields or the launcher group; if the skill does, report it: it needs a companion change in `econumo/skills`.
 - [ ] **Step 4:** Commit `docs: Describe the shared order of apps and accounts`.
+
+### Task 11: Check in a real browser
+
+- [ ] Build and run the branch on a scratch SQLite database under the session's temp folder with about 25 accounts in three folders and two installed test apps. With Playwright at 390x844 (touch emulation through CDP `Input.dispatchTouchEvent`) and 1440x900: a swipe starting on a tile scrolls; a hold lifts; holding near the edge scrolls the list; a drop across folders stays after a reload; the click after a drop opens nothing; a folded folder takes a drop; dark and light themes. Fix what fails, with a test where vitest can hold it. Stop the server and delete the database.
