@@ -730,20 +730,31 @@ it('a new account never goes into a hidden folder', async () => {
 
 describe('beside a folder that holds only apps', () => {
   const appsFolder = { id: 'f-apps', name: 'Apps', position: 0, isVisible: 1 }
+  let release = () => {}
+  let listed = Promise.resolve()
+  beforeEach(() => {
+    listed = new Promise<void>((resolve) => { release = resolve })
+  })
   const serve = (folders: unknown[], accounts?: unknown[]) => {
     window.econumoConfig = { ...window.econumoConfig, APPS: true, MCP_URL: `${window.location.origin}/mcp` }
     setToken('tok', 'u1')
     const ok = (data: unknown) => HttpResponse.json({ success: true, message: '', data })
     server.use(
       http.get('*/api/v1/account/get-folder-list', () => ok({ items: folders })),
-      http.get('*/api/v1/apps/get-app-list', () => ok([appRow({ folderId: 'f-apps' })])),
+      http.get('*/api/v1/apps/get-app-list', async () => {
+        await listed
+        return ok([appRow({ folderId: 'f-apps' })])
+      }),
       ...(accounts ? [http.get('*/api/v1/account/get-account-list', () => ok({ items: accounts }))] : []),
     )
   }
   const importTravel = async () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
-    renderWizard({ client, initialFile: PER_ROW('a1,Travel,USD,Food,,,,,-4.5,2026-11-08 14:05:09\n') })
-    await waitFor(() => expect(client.getQueryData(['apps'])).toBeDefined())
+    renderWizard({ initialFile: PER_ROW('a1,Travel,USD,Food,,,,,-4.5,2026-11-08 14:05:09\n') })
+    // everything else is ready; which folder holds only apps is not known yet
+    const button = await screen.findByRole('button', { name: 'Import 1 transaction' })
+    await new Promise((r) => setTimeout(r, 100))
+    expect(button).toBeDisabled()
+    release()
     await clickImport(userEvent.setup(), 'Import 1 transaction')
   }
 

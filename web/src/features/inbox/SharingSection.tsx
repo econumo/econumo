@@ -11,7 +11,7 @@ import { UserAvatar } from '@/components/UserAvatar'
 import type { Id } from '@/api/types'
 import { RouterPage } from '@/app/router-pages'
 import { useAcceptAccountAccess, useAccounts, useDeclineAccountAccess, useFolders } from '@/features/accounts/queries'
-import { useAppList } from '@/features/apps/queries'
+import { useAppList, useAppListReady } from '@/features/apps/queries'
 import { useAcceptBudgetAccess, useDeclineBudgetAccess } from '@/features/budgets/queries'
 import { folderForNewAccount } from '@/features/sidebar/sidebarTree'
 import { useUpdateDefaultBudget } from '@/features/user/queries'
@@ -25,7 +25,9 @@ export function SharingSection({ invites }: { invites: PendingInvite[] }) {
   const navigate = useNavigate()
   const { data: folders } = useFolders()
   const { data: accounts } = useAccounts()
-  const { data: apps } = useAppList()
+  const appList = useAppList()
+  // the default skips a folder that holds only apps, so none is shown before the apps are known
+  const defaultKnown = useAppListReady(appList)
   const acceptAccount = useAcceptAccountAccess()
   const declineAccount = useDeclineAccountAccess()
   const acceptBudget = useAcceptBudgetAccess()
@@ -35,7 +37,7 @@ export function SharingSection({ invites }: { invites: PendingInvite[] }) {
   const [folderChoices, setFolderChoices] = useState<Record<Id, string>>({})
   const [declineTarget, setDeclineTarget] = useState<PendingInvite | null>(null)
 
-  const defaultFolderId = folderForNewAccount(folders, accounts, apps) ?? ''
+  const defaultFolderId = defaultKnown ? (folderForNewAccount(folders, accounts, appList.data) ?? '') : ''
   const chosenFolder = (invite: PendingInvite) => folderChoices[invite.id] ?? defaultFolderId
 
   const accept = (invite: PendingInvite) => {
@@ -99,7 +101,7 @@ export function SharingSection({ invites }: { invites: PendingInvite[] }) {
                 aria-label={t('inbox.sharing.choose_folder')}
                 value={chosenFolder(invite) || null}
                 onChange={(id) => id && setFolderChoices((prev) => ({ ...prev, [invite.id]: id }))}
-                placeholder={t('inbox.sharing.general_folder_hint')}
+                placeholder={defaultKnown ? t('inbox.sharing.general_folder_hint') : undefined}
                 options={
                   folders && folders.length > 0
                     ? folders.map((folder) => ({
@@ -120,7 +122,11 @@ export function SharingSection({ invites }: { invites: PendingInvite[] }) {
             <Button type="button" variant="destructive" disabled={!online} onClick={() => setDeclineTarget(invite)}>
               {t('common.button.decline.label')}
             </Button>
-            <Button type="button" disabled={!online} onClick={() => accept(invite)}>
+            <Button
+              type="button"
+              disabled={!online || (invite.kind === 'account' && !defaultKnown && !folderChoices[invite.id])}
+              onClick={() => accept(invite)}
+            >
               {t('common.button.accept.label')}
             </Button>
           </div>

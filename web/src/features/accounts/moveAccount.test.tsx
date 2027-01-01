@@ -5,6 +5,7 @@ import type { ReactNode } from 'react'
 import { server } from '@/test/msw'
 import { queryKeys } from '@/app/queryKeys'
 import type { AccountDto } from '@/api/dto/account'
+import { removeToken, setToken } from '@/lib/storage'
 import { useMoveAccount } from './queries'
 
 function makeWrapper() {
@@ -67,4 +68,31 @@ it('sends the app it lands after, and puts it after the nearest account in the c
   const cached = [...queryClient.getQueryData<AccountDto[]>(queryKeys.accounts)!].sort((a, b) => a.position - b.position)
   // the old key of the moved account no longer says where it stands
   expect(cached.map((a) => [a.id, a.folderId, a.sortKey])).toEqual([['A', null, 'a0'], ['C', 'f1', undefined], ['B', null, 'a1']])
+})
+
+it('an answer that lands after another user signed in leaves the cached accounts alone', async () => {
+  let answer = () => {}
+  const held = new Promise<void>((resolve) => { answer = resolve })
+  let asked = false
+  server.use(
+    http.post('*/api/v1/account/move-account', async () => {
+      asked = true
+      await held
+      return HttpResponse.json({ success: true, message: '', data: { items: [account('A', 0)] } })
+    }),
+  )
+  setToken('tok-1', 'u1')
+  onTestFinished(removeToken)
+  const { queryClient, wrapper } = makeWrapper()
+  queryClient.setQueryData(queryKeys.accounts, [account('B', 1), account('A', 0)])
+  const { result } = renderHook(() => useMoveAccount(), { wrapper })
+  result.current.mutate({ id: 'B', afterId: null, folderId: null })
+  await waitFor(() => expect(asked).toBe(true))
+
+  setToken('tok-2', 'u2')
+  const theirs = [account('theirs', 0)]
+  queryClient.setQueryData(queryKeys.accounts, theirs)
+  answer()
+  await waitFor(() => expect(result.current.isSuccess).toBe(true))
+  expect(queryClient.getQueryData(queryKeys.accounts)).toEqual(theirs)
 })

@@ -12,6 +12,7 @@ import { METRICS, trackEvent } from '@/lib/metrics'
 import { applyMove } from '@/lib/ordering'
 import { fetchAccounts } from './accountsQuery'
 import { requestAppsRefetch } from '@/features/apps/connectivity'
+import { currentSession, isSameSession } from '@/features/apps/session'
 import { isPendingForMe } from '@/features/connections/shared'
 import { useUserData } from '@/features/user/queries'
 import { scheduleIconRefresh } from '@/features/iconSuggestion/refresh'
@@ -252,6 +253,7 @@ export function useMoveAccount() {
       accountApi.moveAccount(id, afterId, folderId),
     // optimistic: the new arrangement lands instantly, the echo just confirms it
     onMutate: async ({ id, afterId, folderId, localAfterId = afterId }) => {
+      const started = currentSession()
       await queryClient.cancelQueries({ queryKey: queryKeys.accounts })
       const previous = queryClient.getQueryData<AccountDto[]>(queryKeys.accounts)
       // The RAW cache holds get-account-list's response, which is REVERSED
@@ -266,14 +268,18 @@ export function useMoveAccount() {
           // its old key would misplace the apps around it until the server sends the new one
         ).map((a) => (a.id === id ? { ...a, folderId, sortKey: undefined } : a)),
       )
-      return { previous }
+      return { previous, started }
     },
+    // Another user may have signed in meanwhile: neither list is theirs.
     onError: (_err, _vars, context) => {
-      if (context?.previous) {
+      if (context?.previous && isSameSession(context.started)) {
         queryClient.setQueryData(queryKeys.accounts, context.previous)
       }
     },
-    onSuccess: (items) => {
+    onSuccess: (items, _vars, context) => {
+      if (!isSameSession(context.started)) {
+        return
+      }
       queryClient.setQueryData(queryKeys.accounts, items)
       // an account in a hidden folder is not watched
       void queryClient.invalidateQueries({ queryKey: queryKeys.notifications })

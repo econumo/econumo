@@ -166,12 +166,19 @@ export function blankFolderAccepted(
   return accounts !== undefined && accounts.length === 0 && (apps ?? []).some((a) => a.isInstalled && Boolean(a.folderId))
 }
 
-/** The folder a form sends by default: null, the server's choice, only where the server accepts it. */
+/**
+ * The folder a form sends by default: null, the server's choice, only where the server accepts it.
+ * Otherwise a visible folder before a hidden one, where the new account would disappear.
+ */
 export function folderForNewAccount(
   folders: FolderDto[] | undefined,
   accounts: AccountDto[] | undefined,
   apps: AppDto[] | undefined,
 ): Id | null {
   const id = defaultAccountFolderId(folders, accounts, apps)
-  return id !== null || blankFolderAccepted(folders, accounts, apps) ? id : (byPosition(folders ?? [])[0]?.id ?? null)
+  if (id !== null || blankFolderAccepted(folders, accounts, apps)) {
+    return id
+  }
+  const ordered = byPosition(folders ?? [])
+  return (ordered.find((f) => f.isVisible === 1) ?? ordered[0])?.id ?? null
 }

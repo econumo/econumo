@@ -9,6 +9,7 @@ import { queryKeys } from '@/app/queryKeys'
 import { fetchAccounts } from '@/features/accounts/accountsQuery'
 import { useAppList } from '@/features/apps/queries'
 import { resetAppKeysForTests } from '@/features/apps/appKeys'
+import { INVALIDATION_WAIT_MS } from '@/features/apps/connectivity'
 import { removeToken, setToken } from '@/lib/storage'
 import type { RowMove } from './sidebarDrop'
 import { useMoveRow } from './useMoveRow'
@@ -55,7 +56,7 @@ async function setup() {
     { wrapper },
   )
   await waitFor(() => expect(result.current.accounts.isSuccess && result.current.apps.isSuccess).toBe(true))
-  return { queryClient, result }
+  return { queryClient, result, wrapper }
 }
 
 const settle = () => act(() => new Promise((r) => setTimeout(r, 20)))
@@ -166,4 +167,68 @@ it.each([
   write.answer(refused('Nope'))
   await waitFor(() => expect(result.current.row.pending).toBeNull())
   expect(toast.error).not.toHaveBeenCalled()
+})
+
+describe('a move whose component is gone', () => {
+  it.each([
+    ['account', accountMove, '/api/v1/account/move-account', { items: [account] }],
+    ['app', appMove, '/api/v1/apps/move-app', app],
+  ] as const)('an %s move still fetches both lists again', async (_kind, move, path, answer) => {
+    const { wrapper } = await setup()
+    const row = renderHook(() => useMoveRow(), { wrapper })
+    const write = hold('post', path)
+    const accounts = hold('get', '/api/v1/account/get-account-list')
+    const apps = hold('get', '/api/v1/apps/get-app-list')
+    act(() => row.result.current.move(move))
+    await waitFor(() => expect(write.count).toBe(1))
+    row.unmount()
+    write.answer(ok(answer))
+    await waitFor(() => expect([accounts.count, apps.count]).toEqual([1, 1]))
+    accounts.answer(ok({ items: [account] }))
+    apps.answer(ok([app]))
+    await settle()
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['account', accountMove, '/api/v1/account/move-account'],
+    ['app', appMove, '/api/v1/apps/move-app'],
+  ] as const)('a refused %s move still toasts once', async (_kind, move, path) => {
+    const { wrapper } = await setup()
+    const row = renderHook(() => useMoveRow(), { wrapper })
+    const write = hold('post', path)
+    act(() => row.result.current.move(move))
+    await waitFor(() => expect(write.count).toBe(1))
+    row.unmount()
+    write.answer(refused('Nope'))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Nope'))
+    await settle()
+    expect(toast.error).toHaveBeenCalledTimes(1)
+  })
+})
+
+it.each([
+  ['account', accountMove, '/api/v1/account/move-account', { items: [account] }],
+  ['app', appMove, '/api/v1/apps/move-app', app],
+] as const)('an %s move ends after the time limit when the accounts never answer', async (_kind, move, path, answer) => {
+  const { result } = await setup()
+  const write = hold('post', path)
+  const accounts = hold('get', '/api/v1/account/get-account-list')
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  act(() => result.current.row.move(move))
+  await waitFor(() => expect(write.count).toBe(1))
+  write.answer(ok(answer))
+  await waitFor(() => expect(accounts.count).toBe(1))
+  await act(() => vi.advanceTimersByTimeAsync(INVALIDATION_WAIT_MS - 2_000))
+  expect(result.current.row.pending).toBe(move)
+  await act(() => vi.advanceTimersByTimeAsync(2_000))
+  expect(result.current.row.pending).toBeNull()
+
+  act(() => result.current.row.move(move))
+  await waitFor(() => expect(write.count).toBe(2))
+  write.answer(refused('Nope'))
+  await waitFor(() => expect(result.current.row.pending).toBeNull())
 })

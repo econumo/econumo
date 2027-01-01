@@ -13,13 +13,14 @@ import { RouterPage } from '@/app/router-pages'
 import { connectedAppsKey } from '@/features/authserver/queries'
 import { isOnboardingCompleted, useUserData } from '@/features/user/queries'
 import { toastWriteError } from '@/lib/apiError'
+import { useOnline } from '@/hooks/useOnline'
 import { appsAvailable } from '@/lib/config'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { getToken, hasToken } from '@/lib/storage'
 import { useAnsweredQuery, type AnsweredQueryResult } from './answers'
 import { analyticsAppId, appGranted, appOffline, appPermissions } from './appFields'
 import { appListOptions, appsRetry, APPS_REFETCH_MS } from './appListQuery'
-import { bounded, boundedInvalidate, recordCacheEdit, requestAppsRefetch, requestFreshAnswer } from './connectivity'
+import { bounded, boundedInvalidate, OFFLINE_LIST_WAIT_MS, recordCacheEdit, refetchAppsAndAccounts, requestAppsRefetch, requestFreshAnswer } from './connectivity'
 import { applyMutationAnswer, applyRemoval, mutationContext, rememberAppContext, takeAppContext } from './authority'
 import { authorityTick, moveAllRepairKeys, moveRepair } from './appKeys'
 import { deleteAppRows } from './savedStore'
@@ -54,6 +55,28 @@ export function useAppList(enabled = true): AnsweredQueryResult<AppDto[]> {
   const client = useQueryClient()
   const options = appListOptions(client)
   return useAnsweredQuery(useQuery({ ...options, enabled: options.enabled && enabled }), queryKeys.apps)
+}
+
+/**
+ * Whether a default that depends on the app list (which folder holds only apps) may be used: once
+ * the list answered or failed for the first time, or the wait for it ran out. Nothing is waited
+ * for offline or where no list is asked for.
+ */
+export function useAppListReady(query: Pick<AnsweredQueryResult<AppDto[]>, 'data' | 'failureCount'>, wanted = true): boolean {
+  const online = useOnline()
+  const waiting = wanted && online && appsAvailable() && hasToken() && query.data === undefined && query.failureCount === 0
+  const [gaveUp, setGaveUp] = useState(false)
+  useEffect(() => {
+    if (!waiting) {
+      return
+    }
+    const timer = setTimeout(() => setGaveUp(true), OFFLINE_LIST_WAIT_MS)
+    return () => {
+      clearTimeout(timer)
+      setGaveUp(false)
+    }
+  }, [waiting])
+  return !waiting || gaveUp
 }
 
 // The server translates app names by the request's Accept-Language, which follows the device's
@@ -539,7 +562,6 @@ export function useAppUpdate(): AppMutationResult<AppDto, Id> {
   })
 }
 
-// A move may rewrite the keys of other rows of either kind.
 export function useMoveApp(): AppMutationResult<AppDto, { id: Id; afterId: Id | null; folderId: Id }> {
   const queryClient = useQueryClient()
   return useAppMutation({
@@ -550,10 +572,7 @@ export function useMoveApp(): AppMutationResult<AppDto, { id: Id; afterId: Id | 
     onSuccess: (app) => {
       trackEvent(METRICS.APP_REORDER, {})
       updateCachedApps(queryClient, (apps) => withApp(apps, app))
-      return Promise.all([
-        bounded(requestAppsRefetch(queryClient)),
-        boundedInvalidate(queryClient, { queryKey: queryKeys.accounts }),
-      ])
+      return refetchAppsAndAccounts(queryClient)
     },
     onError: toastWriteError,
   })

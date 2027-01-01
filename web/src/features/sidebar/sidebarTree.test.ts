@@ -206,7 +206,7 @@ it('blankFolderAccepted: no folder at all, or no account while an app has a fold
   expect(blankFolderAccepted([folderRow({})], [accountRow({})], [app])).toBe(false)
 })
 
-it('folderForNewAccount: the default, else blank where the server takes it, else the first folder', () => {
+it('folderForNewAccount: the default, else blank where the server takes it, else the first visible folder, else the first', () => {
   const appsFolder = folderRow({ id: 'fa', position: 0 })
   const hidden = folderRow({ id: 'fh', position: 1, isVisible: 0 })
   const app = appRow({ folderId: 'fa' })
@@ -214,4 +214,6 @@ it('folderForNewAccount: the default, else blank where the server takes it, else
   expect(folderForNewAccount([appsFolder], [], [app])).toBeNull()
   expect(folderForNewAccount([], [], [])).toBeNull()
   expect(folderForNewAccount([hidden], [accountRow({ folderId: 'fh' })], [])).toBe('fh')
+  // an account put into the hidden folder would disappear
+  expect(folderForNewAccount([{ ...hidden, position: 0 }, { ...appsFolder, position: 1 }], [accountRow({ folderId: 'fh' })], [app])).toBe('fa')
 })

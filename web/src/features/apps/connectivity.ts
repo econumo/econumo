@@ -473,6 +473,11 @@ export function boundedInvalidate(client: QueryClient, filters: InvalidateQueryF
   return bounded(client.invalidateQueries(filters))
 }
 
+/** Fetches both lists of the sidebar again: a move may rewrite the keys of other rows of either kind. */
+export function refetchAppsAndAccounts(client: QueryClient): Promise<unknown> {
+  return Promise.all([bounded(requestAppsRefetch(client)), boundedInvalidate(client, { queryKey: queryKeys.accounts })])
+}
+
 export function bounded(p: Promise<unknown>): Promise<void> {
   return new Promise((resolve) => {
     const timer = setTimeout(resolve, INVALIDATION_WAIT_MS)

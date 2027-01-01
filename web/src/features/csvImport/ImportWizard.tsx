@@ -66,7 +66,7 @@ import { ExtrasStep } from './steps/ExtrasStep'
 import { FileStep, type FileError } from './steps/FileStep'
 import { PreviewStep } from './steps/PreviewStep'
 import { notAppsDuringRecovery } from '@/features/apps/connectivity'
-import { useAppList } from '@/features/apps/queries'
+import { useAppList, useAppListReady } from '@/features/apps/queries'
 import { blankFolderAccepted, defaultAccountFolderId } from '@/features/sidebar/sidebarTree'
 
 /** sends the chunks that failed again and answers the whole import's result so far */
@@ -119,7 +119,9 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
   const userQuery = useUserData()
   const accountsQuery = useAccounts()
   const foldersQuery = useFolders()
-  const { data: apps } = useAppList(open)
+  const appList = useAppList(open)
+  const apps = appList.data
+  const appsKnown = useAppListReady(appList, open)
   const currenciesQuery = useCurrencies()
   const user = userQuery.data
   const currencyList = useMemo(() => currenciesQuery.data ?? [], [currenciesQuery.data])
@@ -407,14 +409,14 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
   const importCount = rows.filter((row) => row.status === 'ok').length
   const writableNames = useMemo(() => new Set(writableAccounts(accountsQuery.data ?? [], user?.id).map((a) => nameKey(a.name))), [accountsQuery.data, user?.id])
   const newAccount = answers !== null && makesAccount(answers, rows, writableNames)
-  // a new account needs the user's folder: the server refuses a blank one once the user has any
+  // a new account needs the user's folder, one that does not hold only apps: the server refuses a blank one once the user has any
   const canImport =
     state !== null &&
     online &&
     !importing &&
     // the rows must be the ones the current classification gives
     classify.status !== 'loading' &&
-    !(newAccount && foldersQuery.isPending) &&
+    !(newAccount && (foldersQuery.isPending || !appsKnown)) &&
     importCount > 0 &&
     !(['account', 'date', 'amount'] as const).some((s) => missingAnswer(s, state.answers))
 

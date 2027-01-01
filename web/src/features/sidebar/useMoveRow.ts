@@ -1,8 +1,7 @@
 import { useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { queryKeys } from '@/app/queryKeys'
 import { useMoveAccount } from '@/features/accounts/queries'
-import { bounded, boundedInvalidate, requestAppsRefetch } from '@/features/apps/connectivity'
+import { refetchAppsAndAccounts } from '@/features/apps/connectivity'
 import { currentSession, isSameSession, useMoveApp } from '@/features/apps/queries'
 import { toastWriteError } from '@/lib/apiError'
 import type { RowMove } from './sidebarDrop'
@@ -34,7 +33,7 @@ export function useMoveRow(): { move: (m: RowMove) => void; pending: RowMove | n
         ? // it refetches both lists and toasts its own failure
           moveApp.mutateAsync({ id, afterId, folderId }).catch(() => undefined)
         : moveAccount.mutateAsync({ id, afterId, folderId, localAfterId }).then(
-            () => Promise.all([bounded(requestAppsRefetch(queryClient)), boundedInvalidate(queryClient, { queryKey: queryKeys.accounts })]),
+            () => refetchAppsAndAccounts(queryClient),
             (err: unknown) => {
               if (isSameSession(started)) {
                 toastWriteError(err)

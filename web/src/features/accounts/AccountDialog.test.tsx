@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
-import { http, HttpResponse } from 'msw'
+import { delay, http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
 import { clipboardData, coreHandlers, fixtureAccounts, fixtureConnections, fixtureDeRecipe, fixtureOwner, userWithRecipe } from '@/test/fixtures'
 import { appRow } from '@/test/sidebarRows'
@@ -11,6 +11,7 @@ import { queryKeys } from '@/app/queryKeys'
 import { useUiStore } from '@/app/uiStore'
 import { AccountDialog } from './AccountDialog'
 import type { AccountDto } from '@/api/dto/account'
+import * as accountApi from '@/api/account'
 import * as metrics from '@/lib/metrics'
 import { toast } from 'sonner'
 import type { CurrentUserDto } from '@/api/dto/user'
@@ -137,11 +138,18 @@ describe('the folder of an account whose caller has none in mind', () => {
 
   async function createdIn(folders: unknown[], accounts: unknown[], apps: unknown[]) {
     let body: Record<string, unknown> | undefined
+    let release = () => {}
+    const listed = new Promise<void>((resolve) => { release = resolve })
+    const createAccountSpy = vi.spyOn(accountApi, 'createAccount')
+    onTestFinished(() => createAccountSpy.mockRestore())
     window.econumoConfig = { APPS: true, MCP_URL: `${window.location.origin}/mcp` }
     setToken('tok', 'u1')
     server.use(
       ...coreHandlers({ accounts: accounts as never, folders: folders as never }),
-      http.get('*/api/v1/apps/get-app-list', () => HttpResponse.json({ success: true, message: '', data: apps })),
+      http.get('*/api/v1/apps/get-app-list', async () => {
+        await listed
+        return HttpResponse.json({ success: true, message: '', data: apps })
+      }),
       http.post('*/api/v1/account/create-account', async ({ request }) => {
         body = (await request.json()) as Record<string, unknown>
         return HttpResponse.json({ success: true, message: '', data: { item: { ...fixtureAccounts[0], id: 'a-created' }, transaction: null } })
@@ -152,8 +160,13 @@ describe('the folder of an account whose caller has none in mind', () => {
     queryClient.setQueryData(queryKeys.folders, folders)
     expect(queryClient.getQueryState(queryKeys.apps)?.data).toBeUndefined()
     act(() => useUiStore.getState().openAccountModal({}))
-    await waitFor(() => expect(queryClient.getQueryData(queryKeys.apps)).toBeDefined())
     await user.type(await screen.findByLabelText('Name'), 'New Wallet')
+    // which folder holds only apps is not known yet: Enter must not send the wrong one either
+    expect(screen.getByRole('button', { name: 'Add' })).toBeDisabled()
+    fireEvent.submit(document.getElementById('account-dialog-form')!)
+    expect(createAccountSpy).not.toHaveBeenCalled()
+    release()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Add' })).toBeEnabled())
     await user.click(screen.getByRole('button', { name: 'Add' }))
     await waitFor(() => expect(body).toBeDefined())
     return body!.folderId
@@ -169,6 +182,15 @@ describe('the folder of an account whose caller has none in mind', () => {
 
   it('is the first folder where the server would refuse a blank one', async () => {
     expect(await createdIn([{ id: 'f-hidden', name: 'Hidden', position: 0, isVisible: 0 }], [{ ...fixtureAccounts[0], folderId: 'f-hidden' }], [])).toBe('f-hidden')
+  })
+
+  it('a caller that named the folder does not wait for the app list', async () => {
+    window.econumoConfig = { APPS: true, MCP_URL: `${window.location.origin}/mcp` }
+    setToken('tok', 'u1')
+    server.use(http.get('*/api/v1/apps/get-app-list', () => delay('infinite')))
+    renderDialog(fixtureAccounts)
+    act(() => useUiStore.getState().openAccountModal({ folderId: 'f1' }))
+    expect(await screen.findByRole('button', { name: 'Add' })).toBeEnabled()
   })
 })
 
