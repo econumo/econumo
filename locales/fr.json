@@ -2232,7 +2232,7 @@
             "expenses": "Total des dépenses"
           },
           "tag_group": {
-            "count": "{count} étiquette | {count} étiquettes"
+            "count": "{count} tag | {count} tags"
           }
         },
         "archived_banner": "Ce budget est archivé et en lecture seule",
@@ -2488,7 +2488,7 @@
       "group_by": "Regrouper par",
       "group_category": "Catégorie",
       "group_payee": "Bénéficiaire",
-      "group_tag": "Étiquette"
+      "group_tag": "Tag"
     },
     "spending": {
       "headline": "Résumé",
@@ -2506,7 +2506,7 @@
       "new_activity": "Nouveau",
       "other": "Tout le reste",
       "no_payee": "Sans bénéficiaire",
-      "no_tag": "Sans étiquette",
+      "no_tag": "Sans tag",
       "total": "Total",
       "projected": "Estimation",
       "legend": "Légende",
