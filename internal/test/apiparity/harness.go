@@ -192,7 +192,7 @@ func NewHarness(t *testing.T, db *dbtest.DB, opts ...HarnessOption) *Harness {
 		// rewritten onto the fake's real loopback address.
 		OAuthHTTPClient: &http.Client{Transport: fakeIDP.Transport(), Timeout: 10 * time.Second},
 		// get-billing-access reaches the stub portal, never the network.
-		BillingHTTPClient: &http.Client{Transport: billingAccessStub{key: cfg.AdminToken}},
+		BillingHTTPClient: &http.Client{Transport: billingAccessStub{key: cfg.AdminToken, now: clk.t}},
 		// App manifests come from the stub, never the network.
 		AppManifestFetcher: stubManifestFetcher{},
 	}

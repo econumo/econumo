@@ -857,6 +857,8 @@ describe('the ⋮ menus on the Budget view', () => {
 
     await user.click(within(screen.getByTestId('budget-folder-Essentials')).getByRole('button', { name: 'menu Essentials' }))
     expect(await item('Delete folder (not empty)')()).toHaveAttribute('aria-disabled', 'true')
+    // the menu is as wide as its longest item, not as its ⋮ button
+    expect(screen.getByRole('menu')).toHaveClass('w-max')
   })
 
   it('a guest gets no structure actions: only Edit, and Archive, Merge and Delete, on what they own', async () => {

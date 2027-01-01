@@ -168,6 +168,23 @@ it('shows no ending status or pay button until billing access has answered', asy
   expect(await screen.findByText('Subscription ends in 2 days')).toBeInTheDocument()
 })
 
+// the widths themselves need a real browser; jsdom lays nothing out
+it('never cuts the name, the read-only note or the pay button, and lets the button move below the person', async () => {
+  window.econumoConfig = { BILLING_URL: 'https://pay.example.test/' }
+  server.use(...coreHandlers({ connections: partner({ accessLevel: 'readonly' }) }))
+  renderPage()
+  const pay = await screen.findByRole('button', { name: 'Pay for Partner' })
+  for (const text of [screen.getByText('Partner'), screen.getByText('Read-only')]) {
+    expect(text).not.toHaveClass('truncate')
+  }
+  expect(pay).toHaveClass('whitespace-normal', 'h-auto', 'shrink')
+  expect(pay).not.toHaveClass('whitespace-nowrap')
+  expect(pay).not.toHaveClass('shrink-0')
+  expect(pay.parentElement).toHaveClass('flex-wrap')
+  // the ⋮ stays on the first line: it is outside the part that wraps
+  expect(pay.parentElement).not.toContainElement(screen.getByRole('button', { name: 'connection actions Partner' }))
+})
+
 it('shows the pay button for a readonly connection and mints a link with the for hint', async () => {
   window.econumoConfig = { BILLING_URL: 'https://pay.example.test/' }
   let body: unknown

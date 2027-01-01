@@ -190,6 +190,15 @@ export function websiteReleasePath(path: string, lang: string): string {
   return websiteHomePath(lang) + path.slice(1)
 }
 
+// The website has an address for every docs page in every app language, which opens the English page
+// until it is translated. The legal pages are English only.
+export function websiteDocsPath(path: string, lang: string): string {
+  if (!/^\/docs(?!\/legal(\/|$))(\/|$)/.test(path) || !isSupportedLocale(lang)) {
+    return path
+  }
+  return websiteHomePath(lang) + path.slice(1)
+}
+
 export function getWebsiteUrl(): string {
   return import.meta.env.WEBSITE_URL ?? 'https://econumo.com'
 }
