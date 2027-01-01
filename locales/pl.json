@@ -1040,8 +1040,8 @@
     "badge": "Zaimportowana",
     "bridge_list_failed": "Nie udało się odświeżyć listy połączeń z bankami.",
     "data_page": {
-      "menu_item": "Import i eksport",
-      "header": "Import i eksport",
+      "menu_item": "Import i eksport plików",
+      "header": "Import i eksport plików",
       "history": "Historia importów",
       "sync_all_done": "zaimportowano: {imported}, dopasowano: {matched}, niepowodzeń: {failed}",
       "sync_all_done_pending": "zaimportowano: {imported}, dopasowano: {matched}, niepowodzeń: {failed}, oczekujące w banku: {pending}",

@@ -21,7 +21,7 @@ import { ErrorRow } from '../BridgeListStatus'
 import { ImportCards } from '../ImportCards'
 import { ImportRunPage } from '../ImportRunPage'
 import { ImportHistoryLink, LastRunOutcome } from '../ImportRunSummary'
-import { bankDescriptor, institutionCrumbs, isEBridgeProvider, type SourceDescriptor } from '../providers'
+import { bankDescriptor, institutionCrumbs, isEBridgeProvider, viaNames, type SourceDescriptor } from '../providers'
 import { PullSourceHistoryPage } from '../PullSourceHistoryPage'
 import { useDeleteImportSource, useImportRuns, useImportSources } from '../queries'
 import { afterFailedPullSync, afterPullSync, notePullSync } from '../sidebarSync'
@@ -75,6 +75,7 @@ export function InstitutionRoute({ screen }: { screen: Screen }) {
 function InstitutionPage({ source, provider, descriptor }: { source: ImportSourceDto; provider: EBridgeProvider; descriptor: SourceDescriptor }) {
   const { t } = useTranslation()
   const { name } = descriptor
+  const via = viaNames(source)
   const online = useOnline()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -133,7 +134,7 @@ function InstitutionPage({ source, provider, descriptor }: { source: ImportSourc
   return (
     <SettingsShell title={name} backTo={RouterPage.SETTINGS_INSTITUTIONS} crumbs={institutionCrumbs(t)}>
       <div className="mx-auto flex w-full max-w-xl flex-col gap-2">
-        {source.via ? <p className="px-1 text-sm text-muted-foreground">{t('imports.institutions.via', { name: source.via })}</p> : null}
+        {via ? <p className="px-1 text-sm text-muted-foreground">{t('imports.institutions.via', { name: via })}</p> : null}
         {secure ? null : <p role="alert" className="rounded-lg bg-econumo-card px-4 py-3.5 text-sm text-muted-foreground">{t('imports.institutions.insecure')}</p>}
         {!source.connected ? (
           <div className="flex flex-col gap-3 rounded-lg bg-econumo-card px-4 py-4 text-sm">

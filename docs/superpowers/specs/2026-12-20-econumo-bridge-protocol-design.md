@@ -506,6 +506,8 @@ service. Somebody who picks a bank or a service that has a connection with that 
   Not here? See if SimpleFIN supports it
   ```
 
+  - Every row also says which bridge it comes from ("TON via ZenMoney"), by the name the operator gave it, unless it has that
+    name itself. Typing the start of that name, or of an intermediary's, finds everything it offers, below the banks with such a name.
   - A direct connection comes before one through an intermediary. When a bank can be reached both
     ways, both are shown.
   - Choosing a "via" row first says what is needed: "Lakeside Credit Union connects through SimpleFIN.

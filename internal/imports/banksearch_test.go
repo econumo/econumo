@@ -64,7 +64,7 @@ func TestSearchBankList(t *testing.T) {
 		" LAKESIDE BANK": "Lakeside Bank, Lakeside Bank via Fake Hub",
 		"union lake":     "Lakeside Credit Union via Fake Hub",
 		"речной":         "River Bank",
-		"hub":            "Fake Hub",
+		"hub":            "Fake Hub, Lakeside Credit Union via Fake Hub, Lakeside Bank via Fake Hub, Northern Bank via Fake Hub",
 		"side cr":        "Lakeside Credit Union via Fake Hub",
 		"nrthrn":         "Northern Bank via Fake Hub",
 		"zzz":            "",
@@ -83,6 +83,33 @@ func TestSearchBankList(t *testing.T) {
 	}
 	if river := search(t, h, "river").Items[0]; !river.NeedsNewerVersion || river.Provider != "ebridge:example:c-river" {
 		t.Errorf("a service for a newer Econumo = %+v", river)
+	}
+}
+
+// A row says which bridge it comes from, so typing that name finds all of them.
+func TestSearchBankList_ByTheBridge(t *testing.T) {
+	services := []model.EBridgeService{{ID: "a-exam", Name: "Exam Bank"}}
+	for i := range 65 {
+		services = append(services, model.EBridgeService{ID: fmt.Sprintf("b%02d", i), Name: fmt.Sprintf("Lake %02d", i)})
+	}
+	h, _ := searchHarness(t, services...)
+	for _, query := range []string{"example", "exam"} {
+		res := search(t, h, query)
+		if len(res.Items) != 66 {
+			t.Errorf("%q finds %d", query, len(res.Items))
+		}
+		if res.Items[0].Bridge != "Example" {
+			t.Errorf("%q: %+v", query, res.Items[0])
+		}
+	}
+	if got := search(t, h, "exam").Items[0].Name; got != "Exam Bank" {
+		t.Errorf("a service's own name comes before its bridge's, got %q", got)
+	}
+	// Two letters, or letters from the middle, are in too many banks' names.
+	for _, query := range []string{"ex", "ample"} {
+		if got := shown(search(t, h, query)); strings.Contains(got, "Lake") {
+			t.Errorf("%q: %q", query, got)
+		}
 	}
 }
 

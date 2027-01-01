@@ -1040,8 +1040,8 @@
     "badge": "已导入",
     "bridge_list_failed": "无法刷新银行连接列表。",
     "data_page": {
-      "menu_item": "导入与导出",
-      "header": "导入与导出",
+      "menu_item": "导入与导出文件",
+      "header": "导入与导出文件",
       "history": "导入历史",
       "sync_all_done": "已导入 {imported}，已匹配 {matched}，失败 {failed}",
       "sync_all_done_pending": "已导入 {imported}，已匹配 {matched}，失败 {failed}，银行待入账 {pending}",

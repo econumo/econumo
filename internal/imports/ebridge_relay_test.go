@@ -692,8 +692,8 @@ func TestCallBridge_NamesTheConnectionAfterItsBank(t *testing.T) {
 	} {
 		f.answers(at(tc.banks...))
 		relay(t, h)
-		if got := ebSourceItem(t, h); got.Name != tc.want || got.Via != tc.via {
-			t.Errorf("%s: %q via %q, want %q via %q", tc.name, got.Name, got.Via, tc.want, tc.via)
+		if got := ebSourceItem(t, h); got.Name != tc.want || got.Via != tc.via || got.Bridge != "Example" {
+			t.Errorf("%s: %q via %q of %q, want %q via %q", tc.name, got.Name, got.Via, got.Bridge, tc.want, tc.via)
 		}
 	}
 }

@@ -1040,8 +1040,8 @@
     "badge": "Імпортована",
     "bridge_list_failed": "Не вдалося оновити список підключень до банків.",
     "data_page": {
-      "menu_item": "Імпорт та експорт",
-      "header": "Імпорт та експорт",
+      "menu_item": "Імпорт та експорт файлів",
+      "header": "Імпорт та експорт файлів",
       "history": "Історія імпорту",
       "sync_all_done": "імпортовано: {imported}, зіставлено: {matched}, помилок: {failed}",
       "sync_all_done_pending": "імпортовано: {imported}, зіставлено: {matched}, помилок: {failed}, очікують у банку: {pending}",

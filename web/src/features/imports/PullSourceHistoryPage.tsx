@@ -2,11 +2,10 @@ import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { OfflineUnavailable } from '@/components/OfflineUnavailable'
 import { useUnavailableOffline } from '@/lib/offlineQuery'
-import { RouterPage } from '@/app/router-pages'
 import { SettingsShell } from '@/features/settings/SettingsShell'
 import { apiErrorMessage } from '@/lib/apiError'
 import { ImportRunSummary } from './ImportRunSummary'
-import { providerTitle, type SourceDescriptor } from './providers'
+import { institutionCrumbs, providerTitle, type SourceDescriptor } from './providers'
 import { useImportRuns, useImportSources } from './queries'
 import { useBankAccountName } from './useBankAccountName'
 
@@ -26,7 +25,7 @@ export function PullSourceHistoryPage({ descriptor, notice }: { descriptor: Sour
       subtitle={providerTitle(t, descriptor)}
       backTo={descriptor.page}
       crumbs={[
-        { label: t('settings.page.header_desktop'), to: RouterPage.SETTINGS },
+        ...institutionCrumbs(t),
         { label: providerTitle(t, descriptor), to: descriptor.page },
       ]}
     >

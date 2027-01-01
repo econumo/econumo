@@ -63,6 +63,8 @@ export interface ImportSourceDto {
   background?: boolean
   /** the service's name when the source has the name of its bank */
   via?: string
+  /** ebridge sources only: the operator's name of the bridge */
+  bridge?: string
 }
 
 export interface ImportRunErrorDto {
@@ -453,6 +455,8 @@ export interface BankSearchItemDto {
   name: string
   /** the intermediary the user needs an account with, '' for a direct connection */
   via: string
+  /** the operator's name of the bridge; absent from an older server */
+  bridge?: string
   logo: string
   needsNewerVersion: boolean
   signupUrl: string

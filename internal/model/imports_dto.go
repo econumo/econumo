@@ -272,6 +272,8 @@ type ImportSourceResult struct {
 	Background   bool   `json:"background,omitempty"`
 	// Via is the service's name when the source has the name of its bank.
 	Via string `json:"via,omitempty"`
+	// Bridge is the operator's name of the bridge.
+	Bridge string `json:"bridge,omitempty"`
 }
 
 type CreateImportSourceResult struct {

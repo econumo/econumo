@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { IDBFactory } from 'fake-indexeddb'
@@ -195,6 +195,9 @@ it('a new device asks for the passphrase once, then syncs', { timeout: 20_000 },
 it('names the service behind the bank', async () => {
   await renderPage({ sources: [{ ...source, via: 'Gather' }] })
   expect(await screen.findByText('via Gather')).toBeInTheDocument()
+  cleanup()
+  await renderPage({ sources: [{ ...source, bridge: 'ZenHub' }] })
+  expect(await screen.findByText('via ZenHub')).toBeInTheDocument()
 })
 
 it('Sign out ends the connection for every device', async () => {

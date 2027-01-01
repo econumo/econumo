@@ -89,8 +89,9 @@ it('the built-in SimpleFIN is never signed out', async () => {
 })
 
 it('a row names the service behind the bank, and two logins at one service are two rows', async () => {
-  renderPage({ importSources: [source({ via: 'Gather' }), source({ id: 's2', name: 'River Bank', via: 'Gather' })], importCredentialKey: await importKey() })
+  renderPage({ importSources: [source({ via: 'Gather' }), source({ id: 's2', name: 'River Bank', bridge: 'ZenHub' })], importCredentialKey: await importKey() })
   const rows = within(await screen.findByRole('region', { name: 'Connected' })).getAllByRole('link')
   expect(rows.map((a) => a.getAttribute('href'))).toEqual(['/settings/institutions/s1', '/settings/institutions/s2'])
   expect(rows[0]).toHaveTextContent('via Gather')
+  expect(rows[1]).toHaveTextContent('via ZenHub')
 })

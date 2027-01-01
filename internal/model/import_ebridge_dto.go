@@ -187,11 +187,13 @@ type SearchBankListRequest struct {
 }
 
 // BankSearchResult is one way to connect a bank. Via names the intermediary
-// the user needs an account with, "" for a direct connection.
+// the user needs an account with, "" for a direct connection. Bridge is the
+// operator's name of the bridge.
 type BankSearchResult struct {
 	Provider          string `json:"provider"`
 	Name              string `json:"name"`
 	Via               string `json:"via"`
+	Bridge            string `json:"bridge"`
 	Logo              string `json:"logo"`
 	NeedsNewerVersion bool   `json:"needsNewerVersion"`
 	SignupUrl         string `json:"signupUrl"`

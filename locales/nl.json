@@ -1040,8 +1040,8 @@
     "badge": "Geïmporteerd",
     "bridge_list_failed": "De lijst met bankverbindingen kon niet worden vernieuwd.",
     "data_page": {
-      "menu_item": "Import & export",
-      "header": "Import & export",
+      "menu_item": "Bestanden importeren & exporteren",
+      "header": "Bestanden importeren & exporteren",
       "history": "Importgeschiedenis",
       "sync_all_done": "{imported} geïmporteerd, {matched} gematcht, {failed} mislukt",
       "sync_all_done_pending": "{imported} geïmporteerd, {matched} gematcht, {failed} mislukt, {pending} in afwachting bij de bank",

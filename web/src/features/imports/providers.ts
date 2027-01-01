@@ -70,6 +70,15 @@ export function bridgeDescriptor(bridge: ImportBridgeDto): PullProviderDescripto
   }
 }
 
+/** What stands between the user and the bank: the intermediary, then the bridge, unless it has the same name. */
+export function viaNames({ name, via, bridge }: { name: string; via?: string; bridge?: string }): string {
+  const seen = new Set([name.toLowerCase()])
+  return [via, bridge].filter((n): n is string => {
+    const key = n?.toLowerCase()
+    return !!key && !seen.has(key) && !!seen.add(key)
+  }).join(', ')
+}
+
 interface NamedSource {
   id: Id
   provider: ImportProvider

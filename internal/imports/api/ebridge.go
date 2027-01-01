@@ -162,7 +162,7 @@ func (h *Handlers) SignOutBridge(w http.ResponseWriter, r *http.Request) {
 // SearchBankList handles GET /api/v1/import/search-bank-list (auth).
 //
 // @Summary     Find a bank among the bridges
-// @Description Searches the services of the operator's bridges and the banks they reach. "via" names the intermediary a bank is reached through. remote=1 (from 3 characters) asks the bridges that search elsewhere and returns only what they add. At most 50 items, the best match first; links are pages where the user can look for themselves.
+// @Description Searches the services of the operator's bridges and the banks they reach. "via" names the intermediary a bank is reached through, "bridge" is the operator's name of the bridge; typing either finds all it offers. remote=1 (from 3 characters) asks the bridges that search elsewhere and returns only what they add. At most 50 items found by their own name, the best match first, 500 in all; links are pages where the user can look for themselves.
 // @Tags        Import
 // @Produce     json
 // @Param       query   query    string false "What the user typed; empty lists the services"

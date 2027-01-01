@@ -76,6 +76,21 @@ it('without a search it offers what can be connected, whichever kind of bridge i
   expect(within(connect).queryByText('Northwind Bank')).toBeNull()
 })
 
+it('names the bridge of every row, once', async () => {
+  renderPage({
+    services: [
+      item({ bridge: 'ZenHub' }), item({ provider: 'ebridge:gather:gather', name: 'Gather', bridge: 'gather' }),
+      item({ provider: 'ebridge:hub:old', name: 'Old Bank', bridge: 'ZenHub', needsNewerVersion: true }), item({ ...union, bridge: 'Gather' }),
+      item({ ...union, name: 'River Bank', bridge: 'My bridge' }),
+    ],
+  })
+  const list = await screen.findByRole('region', { name: 'Available connectors' })
+  await userEvent.click(await within(list).findByRole('button', { name: /^Show all/ }))
+  expect(within(list).getAllByRole('listitem').map((r) => r.textContent)).toEqual([
+    'LLakeside Bankvia ZenHub', 'GGather', expect.stringMatching(/^OOld Bankvia ZenHub/), 'SSimpleFIN (legacy)', 'LLakeside Credit Unionvia Gather', 'RRiver Bankvia Gather, My bridge',
+  ])
+})
+
 it('is one list with the built-in SimpleFIN last', async () => {
   renderPage({ services: [item({ provider: 'ebridge:hub:simplefin', name: 'SimpleFIN' }), item()], importBridges: [{ provider: 'bridge:monobank', name: 'Monobank' }] })
   const list = await screen.findByRole('region', { name: 'Available connectors' })

@@ -1,5 +1,5 @@
 import { onlineManager } from '@tanstack/react-query'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
@@ -271,9 +271,13 @@ describe('on a phone, with no breadcrumbs', () => {
   })
 })
 
+const crumbs = () => within(screen.getByRole('navigation')).getAllByRole('link').map((link) => link.textContent)
+
 it("breadcrumbs show the provider's name and lead to its pages", async () => {
   renderAt('/settings/bridges/monobank/history/r1', { runProvider: 'bridge:monobank', bridges: [monobank] })
   expect(await screen.findByText('Blue Bottle')).toBeInTheDocument()
+  expect(crumbs()).toEqual(['Settings', 'Automatic import', 'Monobank', 'Import history'])
+  expect(screen.getByRole('link', { name: 'Automatic import' })).toHaveAttribute('href', '/settings/institutions')
   expect(screen.getByRole('link', { name: 'Monobank' })).toHaveAttribute('href', '/settings/bridges/monobank')
   expect(screen.getByRole('link', { name: 'Import history' })).toHaveAttribute('href', '/settings/bridges/monobank/history')
   expect(document.body.textContent).not.toContain('SimpleFIN')
@@ -283,6 +287,7 @@ it('a bridge history lists its runs linking under the bridge', async () => {
   renderAt('/settings/bridges/monobank/history', { runProvider: 'bridge:monobank', bridges: [monobank] })
   expect(await screen.findByRole('link', { name: /Completed with errors/ })).toHaveAttribute('href', '/settings/bridges/monobank/history/r1')
   expect(screen.getByRole('link', { name: 'Monobank' })).toHaveAttribute('href', '/settings/bridges/monobank')
+  expect(crumbs()).toEqual(['Settings', 'Automatic import', 'Monobank'])
 })
 
 describe('a failed run', () => {

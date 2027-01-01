@@ -164,11 +164,20 @@ it('links to the API docs at the configured backend host', async () => {
   expect(link).toHaveAttribute('href', 'https://api.example.test/api/doc')
 })
 
-it('the Data group links to the Import & export page', async () => {
+it('the Data group links to the page for files', async () => {
   const user = userEvent.setup()
   renderPage()
-  await user.click(await screen.findByText('Import & export'))
+  await user.click(await screen.findByText('Import & export files'))
   expect(await screen.findByText('DATA PAGE')).toBeInTheDocument()
+})
+
+it('the Data group starts with the automatic import', async () => {
+  window.econumoConfig = { IMPORT_SIMPLEFIN: true }
+  renderPage()
+  const rows = ['Automatic import', 'Import & export files', 'Apple Wallet', 'Import rules', 'Clear cache and reload']
+  await screen.findByText(rows[0])
+  const names = screen.getAllByText((text) => rows.includes(text)).map((row) => row.textContent)
+  expect(names).toEqual(rows)
 })
 
 it('the Data group links to the Apple Wallet page', async () => {
@@ -618,8 +627,8 @@ describe('automatic import', () => {
     expect(screen.queryByText('Monobank')).toBeNull()
     expect(screen.queryByText('Northwind Bank')).toBeNull()
     const links = dataLinks()
-    const wallet = links.indexOf('/settings/apple-wallet')
-    expect(links.slice(wallet, wallet + 3)).toEqual(['/settings/apple-wallet', '/settings/institutions', '/settings/import-rules'])
+    const first = links.indexOf('/settings/institutions')
+    expect(links.slice(first, first + 4)).toEqual(['/settings/institutions', '/settings/data', '/settings/apple-wallet', '/settings/import-rules'])
   })
 
   it('is absent while this server has nothing to connect', async () => {

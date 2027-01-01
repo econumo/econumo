@@ -10211,7 +10211,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Searches the services of the operator's bridges and the banks they reach. \"via\" names the intermediary a bank is reached through. remote=1 (from 3 characters) asks the bridges that search elsewhere and returns only what they add. At most 50 items, the best match first; links are pages where the user can look for themselves.",
+                "description": "Searches the services of the operator's bridges and the banks they reach. \"via\" names the intermediary a bank is reached through, \"bridge\" is the operator's name of the bridge; typing either finds all it offers. remote=1 (from 3 characters) asks the bridges that search elsewhere and returns only what they add. At most 50 items found by their own name, the best match first, 500 in all; links are pages where the user can look for themselves.",
                 "produces": [
                     "application/json"
                 ],
@@ -20112,6 +20112,9 @@ const docTemplate = `{
         "model.BankSearchResult": {
             "type": "object",
             "properties": {
+                "bridge": {
+                    "type": "string"
+                },
                 "logo": {
                     "type": "string"
                 },
@@ -23468,6 +23471,10 @@ const docTemplate = `{
             "properties": {
                 "background": {
                     "type": "boolean"
+                },
+                "bridge": {
+                    "description": "Bridge is the operator's name of the bridge.",
+                    "type": "string"
                 },
                 "cards": {
                     "type": "array",

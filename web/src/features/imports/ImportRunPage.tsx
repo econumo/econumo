@@ -17,7 +17,7 @@ import { BridgeListStatus } from './BridgeListStatus'
 import { ImportedTapDialog } from './ImportedTapDialog'
 import { ImportRunSummary } from './ImportRunSummary'
 import { isRunGone, useImportRun, useImportSources } from './queries'
-import { isBankProvider, isBridgeProvider, providerTitle, sourceDescriptor, type SourceDescriptor } from './providers'
+import { institutionCrumbs, isBankProvider, isBridgeProvider, providerTitle, sourceDescriptor, type SourceDescriptor } from './providers'
 import { rowStatus } from './runRows'
 
 export function ImportRunPage({ descriptor, notice }: { descriptor: SourceDescriptor; notice?: ReactNode }) {
@@ -43,7 +43,7 @@ export function ImportRunPage({ descriptor, notice }: { descriptor: SourceDescri
       subtitle={providerTitle(t, descriptor)}
       backTo={descriptor.history}
       crumbs={[
-        { label: t('settings.page.header_desktop'), to: RouterPage.SETTINGS },
+        ...institutionCrumbs(t),
         { label: providerTitle(t, descriptor), to: descriptor.page },
         { label: t('imports.runs.header'), to: descriptor.history },
       ]}

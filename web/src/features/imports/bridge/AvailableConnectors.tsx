@@ -15,7 +15,7 @@ import { METRICS, trackEvent } from '@/lib/metrics'
 import { matchRank } from '@/lib/search'
 import { useBridgeListFailed } from '../bridgeGate'
 import { BridgeListError } from '../BridgeListStatus'
-import { bankDescriptor, bridgeDescriptor, providerTitle, simplefinDescriptor } from '../providers'
+import { bankDescriptor, bridgeDescriptor, providerTitle, simplefinDescriptor, viaNames } from '../providers'
 import { useImportSources } from '../queries'
 import { useBridges } from '../useBridges'
 import { BridgeDialog } from './BridgeDialog'
@@ -100,7 +100,7 @@ export function AvailableConnectors({ hasConnected }: { hasConnected: boolean })
   const serviceRow = (item: BankSearchItemDto) => (
     <li key={`${item.provider} ${item.via} ${item.name}`}>
       <button type="button" className={connectorRowClass} disabled={!online || !secure || item.needsNewerVersion || session.running} onClick={() => choose(item)}>
-        <ConnectorRowBody name={item.name} logo={item.logo} via={item.needsNewerVersion ? undefined : item.via} sub={item.needsNewerVersion ? t('imports.institutions.update_needed') : undefined} />
+        <ConnectorRowBody name={item.name} logo={item.logo} via={viaNames(item)} sub={item.needsNewerVersion ? t('imports.institutions.update_needed') : undefined} />
       </button>
     </li>
   )
@@ -187,7 +187,7 @@ export function AvailableConnectors({ hasConnected }: { hasConnected: boolean })
               <ul className="flex flex-col gap-2">
                 {existing.map((s) => (
                   <li key={s.id}>
-                    <Link to={bankDescriptor({ ...s, provider: via.provider }).page} className={connectorRowClass}><ConnectorRowBody name={s.name} via={s.via} /></Link>
+                    <Link to={bankDescriptor({ ...s, provider: via.provider }).page} className={connectorRowClass}><ConnectorRowBody name={s.name} via={viaNames(s)} /></Link>
                   </li>
                 ))}
               </ul>

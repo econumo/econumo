@@ -196,9 +196,9 @@ export function SettingsPage() {
           </MenuGroup>
 
           <MenuGroup label={t('settings.page.groups.data')}>
+            {automaticImport ? <MenuRow label={t('imports.institutions.title')} to={RouterPage.SETTINGS_INSTITUTIONS} /> : null}
             <MenuRow label={t('imports.data_page.menu_item')} to={RouterPage.SETTINGS_DATA} />
             {isAppleWalletImportEnabled() ? <MenuRow label={t('imports.apple_wallet.menu_item')} to={RouterPage.SETTINGS_APPLE_WALLET} /> : null}
-            {automaticImport ? <MenuRow label={t('imports.institutions.title')} to={RouterPage.SETTINGS_INSTITUTIONS} /> : null}
             <MenuRow label={t('imports.rules.page.menu_item')} to={RouterPage.SETTINGS_IMPORT_RULES} />
             <MenuRow
               label={t('settings.data.reload_all')}

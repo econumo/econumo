@@ -1040,8 +1040,8 @@
     "badge": "Imported",
     "bridge_list_failed": "The list of bank connections could not be refreshed.",
     "data_page": {
-      "menu_item": "Import & export",
-      "header": "Import & export",
+      "menu_item": "Import & export files",
+      "header": "Import & export files",
       "history": "Import history",
       "sync_all_done": "{imported} imported, {matched} matched, {failed} failed",
       "sync_all_done_pending": "{imported} imported, {matched} matched, {failed} failed, {pending} pending at bank",

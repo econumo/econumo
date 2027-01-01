@@ -1136,7 +1136,7 @@ navigation (single-pane vs sidebar).
       imported row shows the import glyph (tooltip "Imported"), hand-entered
       rows do not; the preview dialog of an imported row lists "Imported from"
       (source · card · merchant amount currency · posted time).
-- [ ] **CSV import wizard** 📱 (Settings → Data → Import & export → Import
+- [ ] **CSV import wizard** 📱 (Settings → Data → Import & export files → Import
       CSV, or Getting started's "Import a file" link): titled "Import transactions".
       On a desktop it is one wide dialog in two panes: on the left the title,
       the file (name and "N rows"; before a file "No file yet"), the
@@ -1724,11 +1724,11 @@ items marked so, once with `ECONUMO_IMPORT_SIMPLEFIN=false`.
       environment changes nothing, and `econumo-config.js` carries
       `"IMPORT_APPLE_WALLET": true` (false only in desktop mode).
 
-- [ ] Settings → Data group 📱 lists, in order: "Import & export" (only the CSV
-      import/export rows; "Import file" opens the import wizard, with AI on or off), "Apple Wallet" (its own page;
-      back returns to Settings), then one row "Automatic import" (SimpleFIN and every bridge
-      are on its page, see §5e; no row while there is neither), and "Import rules", followed by "Clear cache and reload" as the
-      group's last row on the Settings page itself (not inside Import & export).
+- [ ] Settings → Data group 📱 lists, in order: "Automatic import" (SimpleFIN and every bridge are
+      on its page, see §5e; no row while there is neither), "Import & export files" (only the CSV
+      import/export rows; "Import file" opens the import wizard, with AI on or off), "Apple Wallet"
+      (its own page; back returns to Settings) and "Import rules", followed by "Clear cache and reload"
+      as the group's last row on the Settings page itself (not inside Import & export files).
 - [ ] Before connecting 📱: the Apple Wallet page explains the feature, lists
       what is needed (an iPhone with Apple Pay, the Shortcuts app, about 5
       minutes), lists the known limitations (tap to pay only, no website Apple
@@ -2307,7 +2307,7 @@ Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fr
       next tap. Each source has its own times. Locked on
       this device or on plain http a tap never syncs and never asks for the passphrase; with
       SimpleFIN off it never syncs SimpleFIN. The SimpleFIN page's Sync now has no limit.
-- [ ] Settings → Data → Import & export holds exactly two rows, "Import file" and
+- [ ] Settings → Data → Import & export files holds exactly two rows, "Import file" and
       "Export CSV", with or without SimpleFIN or bridge connections: no "Sync <name>"
       rows (a source syncs from its own page's Sync now and from the sidebar). 📱
 - [ ] Import history is per provider; Settings → Data has no "Import history"
@@ -2414,7 +2414,7 @@ Preconditions: at least one import source with a completed run (§5a or §5b) wh
       imported transaction and choose "Update rule" — the rule keeps its
       original labels and gains the new one (the label set is unioned, never
       replaced by the single added label).
-- [ ] Settings → Data → Import rules (not linked from Import & export) looks
+- [ ] Settings → Data → Import rules (not linked from Import & export files) looks
       like the Categories page: "Add rule" above the info box on desktop (a "+"
       in the header on a phone, plus a full-width search), back returns to
       Settings. Rules list in priority order as plain rows: classify rules
@@ -2521,7 +2521,7 @@ Run the section once with SimpleFIN on; run the items marked **(SimpleFIN off)**
 - [ ] Sync errors 📱: with Example's bridge stopped, Sync now on Example's page toasts
       "Example could not be reached. Try again in a few minutes." After Example's token
       changes, it toasts "The saved Example connection is not valid. Reconnect Example with
-      a new setup token." Settings → Data → Import & export has no sync rows.
+      a new setup token." Settings → Data → Import & export files has no sync rows.
 - [ ] Sidebar sync 📱: with SimpleFIN and both bridges connected and unlocked, a tap of the
       sidebar sync button syncs every source with a mapped account whose "How often to sync" time
       has passed (one new run in each source's Import history) and toasts the totals when
@@ -2707,7 +2707,9 @@ code `004217`. The protocol is described in `docs/econumo-bridges.md`.
       page and in the Inbox, to tell it from a bridge that offers SimpleFIN too). What is connected
       already is only found by its name, and choosing it offers to open it or to "Connect another login"; with nothing left it reads "There is nothing more to
       connect right now." Then the banks an
-      intermediary lists, by name, each "via <name>"; the intermediary keeps a row of its own
+      intermediary lists, by name, each "via <name>". Every row of an added bridge also names the
+      bridge ("via Example" under "Lakeside Bank"), once and not when the row has that name itself, and so do the
+      connected rows and the page of a connection; the intermediary keeps a row of its own
       only if users have an account there (such as SimpleFIN), and is found by its name otherwise. "Not
       here?" with a link for each intermediary is at the end. Five rows show at first, the rest is behind "Show all N". "There are more banks.
       Type the name of yours to find it." shows when only a search finds some of them.
@@ -2715,7 +2717,8 @@ code `004217`. The protocol is described in `docs/econumo-bridges.md`.
       to "Available connectors"; "Hide" folds them again and clears the search. With nothing connected
       they are open and there is no button. Reloading the page folds them again.
 - [ ] Search 📱: typing a bank's name searches all bridges at once; results that need an
-      intermediary read "via <name>"; from three letters on, banks the bridges look up
+      intermediary read "via <name>"; the start of a bridge's or an intermediary's name (from three
+      letters: "exa") finds everything it offers, after the banks with such a name; from three letters on, banks the bridges look up
       elsewhere are added below without moving the rows above. A name nobody knows reads
       "Nothing found for this name." and, when a bridge names a site, offers
       "See if <name> supports it" (opens in a new tab).
@@ -7314,7 +7317,7 @@ switch (Settings > Profile) is on unless an item says otherwise.
       header (below the action button on desktop), readable in light and dark mode, on: Settings,
       Personal settings and each of its pages (Change password, Change email, Sessions, API
       tokens, Connected apps, Sign-in methods), Accounts, Shared access, Budgets & Plans,
-      Recurring transactions, Categories, Tags & labels, Payees, Currencies, Import & export (Import file
+      Recurring transactions, Categories, Tags & labels, Payees, Currencies, Import & export files (Import file
       and Export CSV both disabled), Apple Wallet and its history, SimpleFIN and each bridge with their history and
       runs, Import rules, Getting started, the OAuth consent page, and inside the account and
       recurring dialogs. It is NOT on Home, an account page, Budget, Plan, the Inbox or Reports.
@@ -7448,8 +7451,8 @@ switch (Settings > Profile) is on unless an item says otherwise.
       again (or reload) — the requests that follow name only the accounts
       that had not arrived yet, one account per request.
 - [ ] 📱 Settings page → Data group → "Clear cache and reload" (the group's
-      last row, after Import & export and the import rows; not on the Import &
-      export page; no hint; a refresh icon instead of the arrow, spinning while it
+      last row, after Import & export files and the import rows; not on the Import &
+      export files page; no hint; a refresh icon instead of the arrow, spinning while it
       runs): no confirmation, the "Clearing the cache and reloading…" toast
       appears, every account is downloaded again (in requests packed by size:
       a few small accounts come back in one request), and the row is disabled until the download

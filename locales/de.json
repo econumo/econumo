@@ -1040,8 +1040,8 @@
     "badge": "Importiert",
     "bridge_list_failed": "Die Liste der Bankverbindungen konnte nicht aktualisiert werden.",
     "data_page": {
-      "menu_item": "Import & Export",
-      "header": "Import & Export",
+      "menu_item": "Dateien importieren & exportieren",
+      "header": "Dateien importieren & exportieren",
       "history": "Importverlauf",
       "sync_all_done": "{imported} importiert, {matched} abgeglichen, {failed} fehlgeschlagen",
       "sync_all_done_pending": "{imported} importiert, {matched} abgeglichen, {failed} fehlgeschlagen, {pending} bei der Bank ausstehend",

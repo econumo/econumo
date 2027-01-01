@@ -10,7 +10,7 @@ import { formatDateTime, parseUtcDateTime } from '@/lib/datetime'
 import { useUnavailableOffline } from '@/lib/offlineQuery'
 import { useBridgeListFailed } from '../bridgeGate'
 import { ErrorRow } from '../BridgeListStatus'
-import { isBankProvider, isEBridgeProvider, sourceDescriptor, sourceDisplayName } from '../providers'
+import { isBankProvider, isEBridgeProvider, sourceDescriptor, sourceDisplayName, viaNames } from '../providers'
 import { useImportSources } from '../queries'
 import { useBridges } from '../useBridges'
 import { useImportKey } from '../useImportKey'
@@ -67,7 +67,7 @@ export function InstitutionsPage() {
               {connected.map(({ source, page, name }) => (
                 <li key={source.id}>
                   <Link to={page} className={connectorRowClass}>
-                    <ConnectorRowBody name={name} logo={logos.get(source.provider)} via={source.via} {...status(source)} />
+                    <ConnectorRowBody name={name} logo={logos.get(source.provider)} via={viaNames(source)} {...status(source)} />
                   </Link>
                 </li>
               ))}

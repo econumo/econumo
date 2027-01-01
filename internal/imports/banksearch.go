@@ -74,7 +74,7 @@ func (s *Service) SearchBankList(ctx context.Context, userID vo.Id, req model.Se
 	}
 	for _, m := range found {
 		out.Items = append(out.Items, model.BankSearchResult{
-			Provider: m.Target.Provider(), Name: m.Name, Via: m.Via, Logo: m.Logo,
+			Provider: m.Target.Provider(), Name: m.Name, Via: m.Via, Bridge: m.Target.Bridge.Name, Logo: m.Logo,
 			NeedsNewerVersion: m.Target.Service.NeedsNewer, SignupUrl: m.Target.Service.SignupURL,
 		})
 	}
@@ -122,7 +122,7 @@ func (s *Service) searchRemote(ctx context.Context, userID vo.Id, all []EBridgeT
 			// the query is only put last.
 			rank, ok := q.rank(b.Name)
 			if !ok {
-				rank = rankFuzzy + 1
+				rank = rankUnlike
 			}
 			rows = append(rows, rankedBank{BankMatch{targets[i], b.Name, targets[i].Service.Name, b.Logo}, rank, false})
 		}
@@ -180,17 +180,26 @@ func isNear(s model.EBridgeService, countries []string) bool {
 	})
 }
 
-// MatchBanks searches what the bridges listed.
+// MatchBanks searches what the bridges listed. The name of a bridge or an
+// intermediary finds all that it offers, after what has such a name itself.
 func MatchBanks(targets []EBridgeTarget, query string, countries []string) []BankMatch {
 	q := newBankQuery(query)
 	var rows []rankedBank
 	for _, t := range targets {
 		near := isNear(t.Service, countries)
-		if rank, ok := q.rank(append([]string{t.Service.Name}, t.Service.Aliases...)...); ok {
+		byBridge := q.startsWord(t.Bridge.Name)
+		byService := byBridge || q.startsWord(t.Service.Name)
+		if rank, ok := q.rank(append([]string{t.Service.Name}, t.Service.Aliases...)...); ok || byBridge {
+			if !ok {
+				rank = rankSource
+			}
 			rows = append(rows, rankedBank{BankMatch{t, t.Service.Name, "", t.Service.Logo}, rank, near})
 		}
 		for _, name := range t.Service.Banks {
-			if rank, ok := q.rank(name); ok {
+			if rank, ok := q.rank(name); ok || byService {
+				if !ok {
+					rank = rankSource
+				}
 				rows = append(rows, rankedBank{BankMatch{t, name, t.Service.Name, ""}, rank, near})
 			}
 		}
@@ -214,7 +223,12 @@ func bestBanks(rows []rankedBank) []BankMatch {
 	slices.SortStableFunc(rows, func(a, b rankedBank) int {
 		return cmp.Or(cmp.Compare(a.rank, b.rank), cmp.Compare(first(a.Via == ""), first(b.Via == "")), cmp.Compare(first(a.near), first(b.near)))
 	})
-	rows = rows[:min(len(rows), maxBankResults)]
+	named := slices.IndexFunc(rows, func(r rankedBank) bool { return r.rank == rankSource })
+	if named < 0 {
+		named = len(rows)
+	}
+	rows = slices.Delete(rows, min(named, maxBankResults), named)
+	rows = rows[:min(len(rows), maxListedBanks)]
 	out := make([]BankMatch, len(rows))
 	for i, r := range rows {
 		out[i] = r.BankMatch
@@ -228,6 +242,10 @@ const (
 	rankWord
 	rankInside
 	rankFuzzy
+	// rankUnlike: a bridge answered with a name that does not look like the query.
+	rankUnlike
+	// rankSource: only the name of the bridge or the intermediary matches.
+	rankSource
 )
 
 // bankQuery ranks like the app's own search (web/src/lib/search.ts), but word
@@ -275,6 +293,12 @@ func (q bankQuery) rankName(name string) (int, bool) {
 		worst = max(worst, rank)
 	}
 	return worst, true
+}
+
+// startsWord is stricter than rank, because one name brings in a whole list.
+func (q bankQuery) startsWord(name string) bool {
+	rank, ok := q.rankName(strings.ToLower(name))
+	return ok && rank <= rankWord && utf8.RuneCountInString(q.full) >= minFuzzyTerm
 }
 
 // hasLetters: the term's letters are in the word in this order.
