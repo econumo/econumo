@@ -1,5 +1,6 @@
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import i18n from '@/app/i18n'
 import type { CurrentUserDto } from '@/api/dto/user'
 import { WhatsNewNotice } from './WhatsNewNotice'
 
@@ -45,6 +46,19 @@ it('links to the release notes in a new window after an upgrade', () => {
   const link = screen.getByRole('link', { name: "What's new in v1.6" })
   expect(link).toHaveAttribute('href', 'https://econumo.com/releases/v1.6.0?utm_source=econumo-selfhosted&utm_medium=app&utm_campaign=whats-new')
   expect(link).toHaveAttribute('target', '_blank')
+})
+
+it('follows a language switch to the translated release notes', async () => {
+  render(<WhatsNewNotice />)
+  const tags = '?utm_source=econumo-selfhosted&utm_medium=app&utm_campaign=whats-new'
+  const link = () => screen.getByRole('link')
+  expect(link()).toHaveAttribute('href', `https://econumo.com/releases/v1.6.0${tags}`)
+  try {
+    await act(() => i18n.changeLanguage('de'))
+    expect(link()).toHaveAttribute('href', `https://econumo.com/de/releases/v1.6.0${tags}`)
+  } finally {
+    await act(() => i18n.changeLanguage('en'))
+  }
 })
 
 it.each([

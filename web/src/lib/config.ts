@@ -1,4 +1,4 @@
-import { getItem, removeItem, setItem } from './storage'
+import { getItem, hasToken, removeItem, setItem } from './storage'
 import { desktopShellInfo, inDesktopShell } from './desktopShell'
 
 export interface LocaleOption {
@@ -99,17 +99,57 @@ export function isHttps(): boolean {
   return window.location.protocol === 'https:'
 }
 
+// The language of the link that led here, kept apart from the picked one so a
+// link can never pass for a choice made in the app.
+const LINK_LOCALE_KEY = 'econumo.linkLocale'
+// The pages a signed-out visitor can be sent to; '/' leads on to sign-in.
+// Elsewhere (an OAuth client's authorize request) the parameter is not ours.
+const LINK_LOCALE_PATHS = new Set(['/', '/login', '/register'])
+// Read once per page load: a link opened in another tab must not change the
+// language this tab sends while it still shows its own.
+let linkLocale: string | null = null
+
+export function captureLinkLocale(): void {
+  const stored = getItem(LINK_LOCALE_KEY)
+  linkLocale = isSupportedLocale(stored) ? stored : null
+  if (!LINK_LOCALE_PATHS.has(location.pathname.replace(/(.)\/+$/, '$1'))) {
+    return
+  }
+  const params = new URLSearchParams(location.search)
+  const lang = params.get('lang')
+  if (lang === null) {
+    return
+  }
+  if (!hasToken() && isSupportedLocale(lang)) {
+    linkLocale = lang
+    try {
+      setItem(LINK_LOCALE_KEY, lang)
+    } catch {
+      // storage full: the language lasts until the next page load
+    }
+  }
+  params.delete('lang')
+  const rest = params.toString()
+  history.replaceState(history.state, '', `${location.pathname}${rest ? `?${rest}` : ''}${location.hash}`)
+}
+
+function isSupportedLocale(value: unknown): value is string {
+  return getLocaleOptions().some((o) => o.value === value)
+}
+
 export function locale(value?: string): string {
-  const supported = new Set(getLocaleOptions().map((o) => o.value))
   if (value === undefined) {
-    const stored = getItem('locale')
-    if (typeof stored === 'string' && supported.has(stored)) {
-      return stored
+    const picked = getItem('locale')
+    if (isSupportedLocale(picked)) {
+      return picked
+    }
+    if (linkLocale !== null) {
+      return linkLocale
     }
     const candidates = navigator.languages?.length ? navigator.languages : [navigator.language]
     for (const tag of candidates) {
       const primary = (tag || '').toLowerCase().split('-')[0]
-      if (supported.has(primary)) {
+      if (isSupportedLocale(primary)) {
         return primary
       }
     }
@@ -134,6 +174,20 @@ export function getLocaleOptions(): LocaleOption[] {
     { value: 'uk', label: 'Українська', short: 'УК' },
     { value: 'zh', label: '简体中文', short: '中文' },
   ]
+}
+
+// The website has its home page in every app language.
+export function websiteHomePath(lang: string): string {
+  return lang === 'en' ? '/' : `/${lang}/`
+}
+
+// The website has an address for every release in every app language, which opens the English notes
+// until they are translated. The list of releases is English only.
+export function websiteReleasePath(path: string, lang: string): string {
+  if (!/^\/releases\/v\d+\.\d+\.\d+\/?$/.test(path) || !isSupportedLocale(lang)) {
+    return path
+  }
+  return websiteHomePath(lang) + path.slice(1)
 }
 
 export function getWebsiteUrl(): string {

@@ -11,7 +11,9 @@ import nl from '../../../locales/nl.json'
 import uk from '../../../locales/uk.json'
 import es from '../../../locales/es.json'
 import zh from '../../../locales/zh.json'
-import { locale } from '@/lib/config'
+import { captureLinkLocale, locale } from '@/lib/config'
+
+captureLinkLocale()
 
 i18n.use(initReactI18next).init({
   lng: locale(),

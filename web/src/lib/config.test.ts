@@ -1,4 +1,6 @@
-import { getInstanceId, backendHost, selfHosted, locale, isCustomApiAllowed, isRegistrationAllowed, getVersion, getVersionLabel, getVersionRef, getCacheBuster, getBillingUrl, getUserDeletionDays, mcpUrl, isAiDecisionsEnabled, isDesktop, isAppleWalletImportEnabled, desktopMcpUrl, desktopExecutable, appsAvailable, appsIssuer, isAppsEnabled, isAppInstallByAddressEnabled, isAppsAllowHttpEnabled, getAccountKinds, isAiStatementsEnabled, desktopChannel, isStoreBuild, ratesProvider } from './config'
+import { getInstanceId, backendHost, selfHosted, locale, captureLinkLocale, websiteHomePath, websiteReleasePath, isCustomApiAllowed, isRegistrationAllowed, getVersion, getVersionLabel, getVersionRef, getCacheBuster, getBillingUrl, getUserDeletionDays, mcpUrl, isAiDecisionsEnabled, isDesktop, isAppleWalletImportEnabled, desktopMcpUrl, desktopExecutable, appsAvailable, appsIssuer, isAppsEnabled, isAppInstallByAddressEnabled, isAppsAllowHttpEnabled, getAccountKinds, isAiStatementsEnabled, desktopChannel, isStoreBuild, ratesProvider } from './config'
+import { clearSignedOutStorage } from './signOutStorage'
+import { removeToken, setToken } from './storage'
 
 beforeEach(() => {
   localStorage.clear()
@@ -152,6 +154,115 @@ describe('locale and version', () => {
     vi.stubGlobal('navigator', { ...navigator, languages: ['ja-JP', 'ko-KR'], language: 'ja-JP' })
     expect(locale()).toBe('en')
   })
+})
+
+describe('the language of a link', () => {
+  beforeEach(() => {
+    vi.stubGlobal('navigator', { ...navigator, languages: ['fr-FR'], language: 'fr-FR' })
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+    localStorage.clear()
+    history.replaceState(null, '', '/')
+    captureLinkLocale()
+  })
+
+  function open(address: string) {
+    history.replaceState({ key: 'k1' }, '', address)
+    captureLinkLocale()
+  }
+  const address = () => location.pathname + location.search + location.hash
+
+  it.each(['/', '/login', '/register', '/register/'])('wins over the browser on %s and leaves the address', (path) => {
+    open(`${path}?utm_source=site&lang=de&utm_campaign=a%20b#part`)
+    expect(locale()).toBe('de')
+    expect(address()).toBe(`${path}?utm_source=site&utm_campaign=a+b#part`)
+    expect(history.state).toEqual({ key: 'k1' })
+  })
+
+  it('stays after a reload without the parameter, until a newer link', () => {
+    open('/register?lang=de')
+    open('/login')
+    expect(locale()).toBe('de')
+    open('/login?lang=es')
+    expect(locale()).toBe('es')
+  })
+
+  it('never replaces a language picked in the app', () => {
+    locale('en')
+    open('/register?lang=de')
+    expect(locale()).toBe('en')
+    expect(address()).toBe('/register')
+  })
+
+  it('gives way to a language picked later', () => {
+    open('/register?lang=de')
+    locale('pl')
+    expect(locale()).toBe('pl')
+  })
+
+  it.each(['ja', 'DE', 'de-AT', '', '__proto__'])('ignores the unsupported code "%s"', (code) => {
+    open('/register?lang=es')
+    open(`/register?lang=${code}`)
+    expect(locale()).toBe('es')
+    expect(address()).toBe('/register')
+  })
+
+  it('is ignored for a signed-in user, also after they sign out', () => {
+    setToken('eco_ses_test')
+    open('/?lang=de')
+    expect(locale()).toBe('fr')
+    expect(address()).toBe('/')
+    removeToken()
+    expect(locale()).toBe('fr')
+  })
+
+  it('stays for the user who then signs in, and after they sign out', () => {
+    open('/register?lang=de')
+    setToken('eco_ses_test')
+    expect(locale()).toBe('de')
+    removeToken()
+    clearSignedOutStorage()
+    open('/login')
+    expect(locale()).toBe('de')
+  })
+
+  it('works on this page when the browser cannot store it', () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError')
+    })
+    open('/register?lang=de')
+    expect(locale()).toBe('de')
+    expect(address()).toBe('/register')
+  })
+
+  it('does not follow a link opened in another tab', () => {
+    open('/register?lang=de')
+    localStorage.setItem('econumo.linkLocale', JSON.stringify('es'))
+    expect(locale()).toBe('de')
+  })
+
+  it('leaves the parameter of any other page alone', () => {
+    open('/oauth/authorize?client_id=x&lang=de')
+    expect(locale()).toBe('fr')
+    expect(address()).toBe('/oauth/authorize?client_id=x&lang=de')
+  })
+})
+
+it('names the home page of the website in a language', () => {
+  expect(websiteHomePath('en')).toBe('/')
+  expect(websiteHomePath('de')).toBe('/de/')
+})
+
+it('names a release note of the website in a language the website has', () => {
+  expect(websiteReleasePath('/releases/v1.10.0/', 'en')).toBe('/releases/v1.10.0/')
+  expect(websiteReleasePath('/releases/v1.10.0/', 'de')).toBe('/de/releases/v1.10.0/')
+  expect(websiteReleasePath('/releases/v1.10.0', 'de')).toBe('/de/releases/v1.10.0')
+  expect(websiteReleasePath('/releases/v1.10.0/', 'tr')).toBe('/releases/v1.10.0/')
+  for (const path of ['/releases/', '/releases/latest.json', '/releases/v1.10.0/extra', '/de/releases/v1.10.0/', '/docs/']) {
+    expect(websiteReleasePath(path, 'de')).toBe(path)
+  }
 })
 
 describe('getInstanceId', () => {

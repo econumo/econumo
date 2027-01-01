@@ -11,9 +11,12 @@ the quick-start subset. Non-obvious points:
 - `DATABASE_URL` (`sqlite:///abs/path` or `postgres://…`) and `PORT` are required and come
   from `.env`. Bare names are reserved for ecosystem standards (`PORT`, `DATABASE_URL`,
   `MAILER_DSN`, `SQLITE_BUSY_TIMEOUT`, `OPEN_EXCHANGE_RATES_TOKEN`).
-- Config parsing is strict: a malformed value fails at boot. Boolean fields whose default is
-  on are stored inverted (`PasswordLoginDisabled`, `SimpleFINDisabled`, `FeedbackDisabled`)
-  so a zero `config.Config` in tests keeps them on.
+- Config parsing is strict: a malformed value fails at boot. Four older settings are lenient
+  and silently keep their default instead: `ECONUMO_ALLOW_REGISTRATION`,
+  `ECONUMO_CHECK_UPDATES`, `SQLITE_BUSY_TIMEOUT` (`getBool`/`getInt`) and
+  `ECONUMO_LOG_LEVEL` (`logging.ParseLevel`). Parse a new setting strictly.
+- Boolean fields whose default is on are stored inverted (`PasswordLoginDisabled`,
+  `SimpleFINDisabled`, `FeedbackDisabled`) so a zero `config.Config` in tests keeps them on.
 - `ECONUMO_URL`: the public URL. Shown as the emails' Open Econumo button and last
   plain-text line, required by every sign-in provider slot (callbacks derive from it), and
   the issuer of the MCP OAuth server.

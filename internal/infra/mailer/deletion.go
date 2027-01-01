@@ -9,10 +9,17 @@ import (
 	"github.com/econumo/econumo/internal/shared/reqctx"
 )
 
-const (
-	projectWebsite    = "https://econumo.com/?utm_source=econumo-email&utm_medium=email&utm_campaign=account-deleted"
-	projectRepository = "https://github.com/econumo/econumo"
-)
+const projectRepository = "https://github.com/econumo/econumo"
+
+// projectWebsite is the website's home page in lang, which must be supported:
+// the site has one home page per app language, English at the root.
+func projectWebsite(lang string) string {
+	path := "/"
+	if lang != i18n.Supported[0] {
+		path = "/" + lang + "/"
+	}
+	return "https://econumo.com" + path + "?utm_source=econumo-email&utm_medium=email&utm_campaign=account-deleted"
+}
 
 // DeletionSender sends the user-deletion emails.
 type DeletionSender struct {
@@ -43,7 +50,7 @@ func (s *DeletionSender) SendDataDeleted(ctx context.Context, lang, to string) e
 	lang = supportedLang(lang)
 	c := Compose(lang, "data_deleted", nil, "", "", "")
 	c.Links = []Link{
-		{Text: "econumo.com", URL: projectWebsite},
+		{Text: "econumo.com", URL: projectWebsite(lang)},
 		{Text: "GitHub", URL: projectRepository},
 	}
 	return s.deliver(ctx, lang, to, "data_deleted", c)

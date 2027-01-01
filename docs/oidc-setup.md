@@ -239,7 +239,7 @@ Settings refuses to unlink an account's last provider even if it has one.
   has no password** links the two automatically — that account was itself
   created through a provider, so both sides have proven the same address.
   You're signed in to the existing account and the new provider appears under
-  Settings → Profile → Linked accounts; the account owner gets an email saying
+  Settings → Profile → Sign-in methods; the account owner gets an email saying
   so, because gaining a sign-in method unasked should be noticeable.
 - **If the matching account HAS a password, the sign-in is refused** with "An
   account with this email address already exists. Sign in with your password
@@ -274,11 +274,20 @@ Settings refuses to unlink an account's last provider even if it has one.
   handoff code to receive a session. Starting a sign-in in one browser and
   finishing it in another therefore fails with "The sign-in attempt expired or
   was already used" — as does a sign-in link someone else hands you.
-- **Changing `ECONUMO_OIDC_ISSUER_URL` later is safe.** A linked identity
-  records the issuer it came from, so a user at the new issuer can never be
-  mistaken for a user at the old one, even if the two hand out the same
-  subject id. Existing users are re-matched by their verified email on the next
-  sign-in and their linked account moves to the new issuer by itself.
+- **Changing `ECONUMO_OIDC_ISSUER_URL` later makes existing links stale.** A
+  linked identity records the issuer it came from, so a user at the new issuer
+  can never be mistaken for a user at the old one, even if the two hand out the
+  same subject id. What happens on the next sign-in depends on the account:
+  - **No password:** the user is re-matched by their verified email and the
+    link moves to the new issuer by itself.
+  - **Has a password:** the sign-in is refused, as above. The owner signs in
+    with the password, then under Settings → Profile → Sign-in methods unlinks
+    the provider and links it again. The page offers **Link** only once the old
+    link is gone.
+
+  With `ECONUMO_PASSWORD_LOGIN=false` an account that has a password, and no
+  other linked provider, is locked out by the change. Switch password sign-in
+  on before you change the issuer, and off again once everyone has re-linked.
 - **An email the provider has not verified is always rejected**, even if it
   would otherwise match an existing account. This is what
   `ECONUMO_OIDC_TRUST_EMAIL` is for: some providers (see Cloudflare Access

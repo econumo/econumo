@@ -200,7 +200,8 @@ the quick-start subset; the non-obvious points are in `docs/internals/configurat
 
 - `DATABASE_URL` (`sqlite:///abs/path` or `postgres://…`) and `PORT` are required. Bare names
   are reserved for ecosystem standards; app-owned config is prefixed `ECONUMO_`.
-- Config parsing is strict: a malformed value fails at boot. Boolean fields whose default is
+- Config parsing is strict: a malformed value fails at boot (four older settings are lenient,
+  see `docs/internals/configuration.md`; parse new ones strictly). Boolean fields whose default is
   on are stored inverted (`PasswordLoginDisabled`, `SimpleFINDisabled`, `FeedbackDisabled`)
   so a zero `config.Config` in tests keeps them on.
 - Rate limits are in-memory, and no limit may be shared by unrelated callers.

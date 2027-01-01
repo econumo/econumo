@@ -43,8 +43,9 @@ services:
   #     POSTGRES_USER: econumo
   #     POSTGRES_PASSWORD: econumo
   #     POSTGRES_DB: econumo
+  #   # This machine only (`make test` and local tools); the app does not need it.
   #   ports:
-  #     - "5432:5432"
+  #     - "127.0.0.1:5432:5432"
   #   volumes:
   #     - pgdata:/var/lib/postgresql/data
   #   restart: unless-stopped

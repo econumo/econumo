@@ -64,6 +64,8 @@ describe('ChooserApp', () => {
     expect(link).toHaveAttribute('href', 'https://econumo.com/?utm_source=econumo-desktop&utm_medium=app&utm_campaign=location-chooser')
     expect(link).toHaveAttribute('target', '_blank')
     expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: t.language }), 'de')
+    expect(link).toHaveAttribute('href', 'https://econumo.com/de/?utm_source=econumo-desktop&utm_medium=app&utm_campaign=location-chooser')
   })
 
   it('choose view: after a choice both locations wait for the window to move, without a second post', async () => {

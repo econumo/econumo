@@ -3,7 +3,8 @@ name: Go tests
 # Runs on pull requests and on pushes to main, not on other branch pushes, so a
 # commit on a PR branch is tested once. A branch without a PR can be tested by
 # dispatching the workflow from the Actions tab. All jobs run in parallel.
-# docs/apps/ is included because the authserver tests read the reference reset
+# locales/ is included because the binary embeds the catalogues and Go tests
+# check them; docs/apps/ because the authserver tests read the reference reset
 # page there.
 on:
     push:
@@ -12,6 +13,7 @@ on:
             - "cmd/**"
             - "internal/**"
             - "icons/**"
+            - "locales/**"
             - "prompts/**"
             - "docs/apps/**"
             - "docs/econumo-bridges-vectors.json"
@@ -27,6 +29,7 @@ on:
             - "cmd/**"
             - "internal/**"
             - "icons/**"
+            - "locales/**"
             - "prompts/**"
             - "docs/apps/**"
             - "docs/econumo-bridges-vectors.json"
