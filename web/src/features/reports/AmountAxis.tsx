@@ -9,8 +9,9 @@ let canvas: CanvasRenderingContext2D | null | undefined
 function labelWidth(text: string): number {
   if (canvas === undefined) canvas = document.createElement('canvas').getContext('2d')
   if (!canvas) return 0
-  // the chart container's text-xs, in the app's font
-  canvas.font = `12px ${getComputedStyle(document.body).fontFamily}`
+  // the chart container's text-xs (0.75rem) in the app's font: it grows with the browser's font size
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
+  canvas.font = `${0.75 * rem}px ${getComputedStyle(document.body).fontFamily}`
   return canvas.measureText(text).width
 }
 

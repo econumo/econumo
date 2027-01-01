@@ -2,11 +2,12 @@ import { render } from '@testing-library/react'
 import { Bar, BarChart } from 'recharts'
 import { AmountAxis } from './AmountAxis'
 
-// jsdom has no canvas: every character is 7px wide here
+// jsdom has no canvas: every character is 7px wide here at the usual 12px
 const WIDTH = 7
+const canvas = { font: '', measureText: (text: string) => ({ width: text.length * WIDTH * (parseFloat(canvas.font) / 12) }) }
 beforeAll(() => {
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext')
-    .mockReturnValue({ measureText: (text: string) => ({ width: text.length * WIDTH }) } as unknown as RenderingContext)
+    .mockReturnValue(canvas as unknown as RenderingContext)
 })
 afterAll(() => vi.restoreAllMocks())
 
@@ -34,4 +35,14 @@ it('grows to the widest label, a negative one included', () => {
   const { texts, room } = axisOf((v) => (v ? `${v / 1000}\u00a0тыс.` : '0'))
   expect(texts).toContain('-30\u00a0тыс.')
   expect(room).toBeGreaterThanOrEqual('-30 тыс.'.length * WIDTH)
+})
+
+it('makes room for labels that a larger browser font widens', () => {
+  const format = (v: number) => (v ? `${v / 1000}\u00a0тыс.` : '0')
+  document.documentElement.style.fontSize = '20px'
+  try {
+    expect(axisOf(format).room).toBeGreaterThanOrEqual('-30 тыс.'.length * WIDTH * (20 / 16))
+  } finally {
+    document.documentElement.style.fontSize = ''
+  }
 })
