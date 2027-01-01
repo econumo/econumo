@@ -247,3 +247,14 @@ it('offers the start date while a mapped account has brought nothing yet', async
   expect(await screen.findByText('From')).toBeInTheDocument()
   expect(screen.queryByText(/^Syncs transactions since/)).not.toBeInTheDocument()
 })
+
+it('the result of the last sync stays in place during the next one', async () => {
+  vi.mocked(runSession).mockReturnValue(new Promise(() => {}))
+  const { user } = await renderPage()
+  await screen.findByText('6 imported')
+  const button = await screen.findByRole('button', SYNC)
+  await waitFor(() => expect(button).toBeEnabled())
+  await user.click(button)
+  expect(await screen.findByRole('button', { name: 'Syncing…' })).toBeDisabled()
+  expect(screen.getByText('6 imported')).toBeInTheDocument()
+})

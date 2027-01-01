@@ -2198,7 +2198,8 @@ Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fr
       after the next sync; under the last-synced time the same card says
       what the last sync did: only the counts above zero ("12 imported · 2 queued"), "No new
       transactions", "Completed with errors" or "Failed" with the time of that attempt and why; its last row is the plain link
-      "Import history" (shown once a run exists). The name is only in the page title; an account row shows its currency; only Reconnect and the red "Disconnect SimpleFIN" sit centered at the
+      "Import history" (shown once a run exists). The name is only in the page title.
+      During a sync the button reads "Syncing…" and neither it nor the card changes its size; an account row shows its currency; only Reconnect and the red "Disconnect SimpleFIN" sit centered at the
       bottom (there is no "Forget this device"). "Reconnect" there opens the reconnect form with a Cancel
       that returns to the page.
 - [ ] "Disconnect SimpleFIN" asks "Disconnect SimpleFIN?" and says "Account links, import

@@ -8,6 +8,7 @@ import { Switch } from '@/components/ui/switch'
 import { useOnline } from '@/hooks/useOnline'
 import { TransactionDatePicker } from '@/features/transactions/TransactionDatePicker'
 import { apiErrorMessage } from '@/lib/apiError'
+import { cn } from '@/lib/utils'
 import { pluralPick } from '@/lib/plural'
 import { formatDate, formatDateTime, parseUtcDateTime } from '@/lib/datetime'
 import { useUpdateSourcePending, useUpdateSourceSyncInterval } from './queries'
@@ -57,7 +58,7 @@ export function SourceSyncCard({ source, date, syncing, disabled, onSync, outcom
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-4 py-3.5">
         <div className="flex min-w-0 flex-1 basis-56 flex-col gap-0.5">
           <p>{source.lastSyncedAt ? t('imports.simplefin.sync.last_synced', { date: formatDateTime(parseUtcDateTime(source.lastSyncedAt)) }) : t('imports.simplefin.sync.never')}</p>
-          {syncing ? null : outcome}
+          {outcome}
           {/* after the first sync the default window is right for almost every sync,
               so the date hides behind Change, kept for re-pulling an older range */}
           {source.lastSyncedAt && !date.editing && !untouched ? (
@@ -78,7 +79,11 @@ export function SourceSyncCard({ source, date, syncing, disabled, onSync, outcom
           )}
         </div>
         <Button type="button" className="h-10 max-sm:w-full" disabled={syncing || disabled} onClick={onSync}>
-          {syncing ? t('imports.simplefin.sync.running') : t('imports.simplefin.sync.button')}
+          {/* both labels hold the width, so the button keeps its size during a sync */}
+          <span className="grid justify-items-center *:col-start-1 *:row-start-1">
+            <span className={cn(syncing && 'invisible')} aria-hidden={syncing}>{t('imports.simplefin.sync.button')}</span>
+            <span className={cn(!syncing && 'invisible')} aria-hidden={!syncing}>{t('imports.simplefin.sync.running')}</span>
+          </span>
         </Button>
       </div>
       {history}
