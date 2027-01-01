@@ -38,6 +38,7 @@ type folderQuerier interface {
 	ListFolderMembershipsByUser(ctx context.Context, db backend.DBTX, userID string) ([]membershipRow, error)
 	AddAccountToFolder(ctx context.Context, db backend.DBTX, p addMemberP) error
 	RemoveAccountFromFolder(ctx context.Context, db backend.DBTX, p removeMemberP) error
+	placementQuerier
 }
 
 // FolderRepo is the concrete folder repository.
@@ -110,6 +111,7 @@ func (r *FolderRepo) Save(ctx context.Context, f *model.Folder) error {
 		IsVisible: f.IsVisible,
 		CreatedAt: f.CreatedAt,
 		UpdatedAt: f.UpdatedAt,
+		IsApps:    f.IsApps,
 	})
 }
 
@@ -157,7 +159,7 @@ func hydrateFolder(row folderRow) (*model.Folder, error) {
 	}
 	return &model.Folder{
 		ID: id, UserID: userID, Name: row.Name, SortKey: sortkey.Key(row.SortKey),
-		IsVisible: row.IsVisible, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
+		IsVisible: row.IsVisible, IsApps: row.IsApps, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 	}, nil
 }
 

@@ -20,8 +20,20 @@ type Folder struct {
 	// list. It never leaves the server: responses carry a dense 0-based index.
 	SortKey   sortkey.Key
 	IsVisible bool
+	// IsApps marks the folder newly installed apps go to, at most one per user.
+	// It survives a rename and never leaves the server.
+	IsApps    bool
 	CreatedAt time.Time
 	UpdatedAt time.Time
+}
+
+// AppPlacement is where one embedded app stands in a user's folder list. Its
+// key shares one key space with the user's account keys; a nil FolderID means
+// the app's folder was deleted.
+type AppPlacement struct {
+	AppID    vo.Id
+	FolderID *vo.Id
+	SortKey  sortkey.Key
 }
 
 // NewFolder constructs a freshly-created folder. The sort key is assigned by the
@@ -52,6 +64,12 @@ func (f *Folder) MakeInvisible(now time.Time) {
 		f.UpdatedAt = now
 	}
 }
+
+// MarkApps makes this the folder new apps go to. A mark on another folder of the
+// user must be cleared first: the unique index refuses a second one.
+func (f *Folder) MarkApps() { f.IsApps = true }
+
+func (f *Folder) UnmarkApps() { f.IsApps = false }
 
 // SetSortKey sets the initial sort key at creation. It does not bump UpdatedAt,
 // because it is part of construction.

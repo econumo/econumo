@@ -29,6 +29,7 @@ type Querier interface {
 	// first attempt of anyone else's request.
 	ClaimOAuthAppDataDeletion(ctx context.Context, arg ClaimOAuthAppDataDeletionParams) (OauthAppDataDeletion, error)
 	ClaimOAuthClient(ctx context.Context, arg ClaimOAuthClientParams) (int64, error)
+	ClearAppsFolder(ctx context.Context, userID string) error
 	ClearExpiredNotificationFacts(ctx context.Context, arg ClearExpiredNotificationFactsParams) error
 	ClearIdentityRefreshToken(ctx context.Context, id string) error
 	ClearImportAccountLinkPendingCheckedAt(ctx context.Context, id string) error
@@ -539,6 +540,7 @@ type Querier interface {
 	ListAffiliateUsers(ctx context.Context, arg ListAffiliateUsersParams) ([]ListAffiliateUsersRow, error)
 	ListAllUnrevokedOAuthGrants(ctx context.Context) ([]OauthGrant, error)
 	ListAppNotificationsByUser(ctx context.Context, arg ListAppNotificationsByUserParams) ([]Notification, error)
+	ListAppPlacementsByUser(ctx context.Context, userID string) ([]AppPlacement, error)
 	ListApprovedOAuthAppInstallUsers(ctx context.Context, clientID string) ([]string, error)
 	// A loose index scan: each step seeks the next client id on the
 	// (user_id, client_id, id) index, so the cost follows the number of clients,
@@ -799,6 +801,7 @@ type Querier interface {
 	MarkOAuthAppChecked(ctx context.Context, arg MarkOAuthAppCheckedParams) error
 	MarkOAuthClientUsed(ctx context.Context, arg MarkOAuthClientUsedParams) error
 	MarkUserForDeletion(ctx context.Context, arg MarkUserForDeletionParams) (int64, error)
+	MoveAppPlacements(ctx context.Context, arg MoveAppPlacementsParams) error
 	MoveCurrency(ctx context.Context, arg MoveCurrencyParams) error
 	MoveDebtsToElement(ctx context.Context, arg MoveDebtsToElementParams) error
 	NextImportSourcePendingFetchSeq(ctx context.Context, id string) (int64, error)
@@ -923,6 +926,7 @@ type Querier interface {
 	UpdateAccountKind(ctx context.Context, arg UpdateAccountKindParams) error
 	// Conditional on the state: a dismissal that won the row is never undone.
 	UpdateActiveAppNotification(ctx context.Context, arg UpdateActiveAppNotificationParams) (int64, error)
+	UpdateAppPlacementKey(ctx context.Context, arg UpdateAppPlacementKeyParams) error
 	UpdateBudgetCommentText(ctx context.Context, arg UpdateBudgetCommentTextParams) error
 	UpdateCurrencyDetails(ctx context.Context, arg UpdateCurrencyDetailsParams) error
 	// A correction of the loan's facts rewrites the origin (a debt's first
@@ -961,6 +965,7 @@ type Querier interface {
 	UpsertAccount(ctx context.Context, arg UpsertAccountParams) error
 	UpsertAccountAccess(ctx context.Context, arg UpsertAccountAccessParams) error
 	UpsertAccountOption(ctx context.Context, arg UpsertAccountOptionParams) error
+	UpsertAppPlacement(ctx context.Context, arg UpsertAppPlacementParams) error
 	// Re-approving under the same approval id keeps the app's launcher text and
 	// notification switches; a new approval starts without a launcher text, with
 	// every switch on and Send bounded by the given time.

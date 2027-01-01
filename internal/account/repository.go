@@ -163,11 +163,33 @@ type FolderMembership interface {
 	RemoveAccount(ctx context.Context, folderID, accountID vo.Id) error
 }
 
+// PlacementStore is the per-user order of the embedded apps (app_placements) and
+// the mark of the folder new apps go to. Apps are opaque ids here: whether one
+// is installed is not this store's concern, so rows of uninstalled apps are
+// listed too.
+type PlacementStore interface {
+	PlacementsByUser(ctx context.Context, userID vo.Id) ([]model.AppPlacement, error)
+
+	// SavePlacement upserts the app's folder and key.
+	SavePlacement(ctx context.Context, userID vo.Id, p model.AppPlacement, now time.Time) error
+
+	// SavePlacementKey writes the key alone, so a repair never touches the folder.
+	// An app without a placement is left without one.
+	SavePlacementKey(ctx context.Context, userID, appID vo.Id, key sortkey.Key, now time.Time) error
+
+	// MovePlacements moves every app of one folder to another, keys unchanged.
+	MovePlacements(ctx context.Context, fromFolderID, toFolderID vo.Id, now time.Time) error
+
+	// ClearAppsFolder takes the mark off every folder of the user.
+	ClearAppsFolder(ctx context.Context, userID vo.Id) error
+}
+
 // FolderRepository is the folder aggregate's full persistence port — the
-// composite of FolderStore and FolderMembership. It exists for wiring (one
-// constructor param in server.go); consumers depend on the narrowest role they
-// actually use.
+// composite of FolderStore, FolderMembership and PlacementStore. It exists for
+// wiring (one constructor param in server.go); consumers depend on the narrowest
+// role they actually use.
 type FolderRepository interface {
 	FolderStore
 	FolderMembership
+	PlacementStore
 }

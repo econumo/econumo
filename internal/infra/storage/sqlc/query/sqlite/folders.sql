@@ -3,13 +3,13 @@
 -- and contains accounts via accounts_folders.
 
 -- name: GetFolderByID :one
-SELECT id, user_id, name, is_visible, created_at, updated_at, sort_key
+SELECT id, user_id, name, is_visible, created_at, updated_at, sort_key, is_apps
 FROM folders
 WHERE id = ?;
 
 -- name: ListFoldersByUser :many
 -- The user's folders. Ordering is applied by the caller/assembler (by sort key).
-SELECT id, user_id, name, is_visible, created_at, updated_at, sort_key
+SELECT id, user_id, name, is_visible, created_at, updated_at, sort_key, is_apps
 FROM folders
 WHERE user_id = ?;
 
@@ -17,13 +17,14 @@ WHERE user_id = ?;
 SELECT COUNT(*) FROM folders WHERE user_id = ?;
 
 -- name: UpsertFolder :exec
-INSERT INTO folders (id, user_id, name, is_visible, created_at, updated_at, sort_key)
-VALUES (?, ?, ?, ?, ?, ?, ?)
+INSERT INTO folders (id, user_id, name, is_visible, created_at, updated_at, sort_key, is_apps)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (id) DO UPDATE SET
     name       = excluded.name,
     sort_key   = excluded.sort_key,
     is_visible = excluded.is_visible,
-    updated_at = excluded.updated_at;
+    updated_at = excluded.updated_at,
+    is_apps    = excluded.is_apps;
 
 -- name: DeleteFolder :exec
 DELETE FROM folders WHERE id = ?;
@@ -50,3 +51,26 @@ DELETE FROM accounts_folders WHERE folder_id = ? AND account_id = ?;
 
 -- name: RemoveAccountFromAllFolders :exec
 DELETE FROM accounts_folders WHERE account_id = ?;
+
+-- name: ClearAppsFolder :exec
+UPDATE folders SET is_apps = 0 WHERE user_id = ? AND is_apps = 1;
+
+-- name: ListAppPlacementsByUser :many
+SELECT user_id, app_id, folder_id, sort_key, created_at, updated_at
+FROM app_placements
+WHERE user_id = ?
+ORDER BY app_id;
+
+-- name: UpsertAppPlacement :exec
+INSERT INTO app_placements (user_id, app_id, folder_id, sort_key, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?)
+ON CONFLICT (user_id, app_id) DO UPDATE SET
+    folder_id  = excluded.folder_id,
+    sort_key   = excluded.sort_key,
+    updated_at = excluded.updated_at;
+
+-- name: UpdateAppPlacementKey :exec
+UPDATE app_placements SET sort_key = ?, updated_at = ? WHERE user_id = ? AND app_id = ?;
+
+-- name: MoveAppPlacements :exec
+UPDATE app_placements SET folder_id = sqlc.arg(to_folder_id), updated_at = sqlc.arg(updated_at) WHERE folder_id = sqlc.arg(from_folder_id);
