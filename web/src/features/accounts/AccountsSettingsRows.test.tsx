@@ -461,3 +461,87 @@ describe('deleting a folder', () => {
     expect(await remove('Everyday')).toBeNull()
   })
 })
+
+describe('what a screen reader hears of a row that is moved', () => {
+  const heard = () => screen.getByTestId('row-drag-status').textContent
+  // dnd-kit has a region of its own, with raw ids by default
+  const heardFromLibrary = () => document.querySelector('[id^="DndLiveRegion"]')!.textContent
+  const lift = async (name: string) => {
+    grip(name).focus()
+    await press('Space', grip(name))
+  }
+
+  it('the name, the folder and the place on lift, on each step and on drop', async () => {
+    const { answer } = await open()
+    expect(heard()).toBe('')
+    await lift('Notes')
+    expect(heard()).toBe('Lifted: Notes, folder Everyday, position 2 of 3')
+    await press('ArrowDown')
+    expect(heard()).toBe('Notes, folder Everyday, position 3 of 3')
+    await press('ArrowDown')
+    expect(heard()).toBe('Notes, folder Tools, position 1 of 2')
+    await press('ArrowDown')
+    expect(heard()).toBe('Notes, folder Tools, position 2 of 2')
+    await press('Space')
+    expect(heard()).toBe('Dropped: Notes, folder Tools, position 2 of 2')
+    expect(heardFromLibrary()).toBe('')
+    // the lists fetched after the move say nothing more
+    answer(ok([]) as Response)
+    await waitFor(() => expect(useMoveRowStore.getState().current).toBeNull())
+    expect(heard()).toBe('Dropped: Notes, folder Tools, position 2 of 2')
+  })
+
+  it('on cancel, the place the row is back at', async () => {
+    await open()
+    await lift('Wallet')
+    await press('ArrowDown')
+    await press('ArrowDown')
+    expect(heard()).toBe('Wallet, folder Everyday, position 3 of 3')
+    await press('Escape')
+    expect(heard()).toBe('Move cancelled: Wallet, folder Everyday, position 1 of 3')
+    expect(heardFromLibrary()).toBe('')
+  })
+
+  it('a step back to where it was lifted is a step like any other', async () => {
+    await open()
+    await lift('Notes')
+    await press('ArrowDown')
+    await press('ArrowUp')
+    expect(heard()).toBe('Notes, folder Everyday, position 2 of 3')
+  })
+
+  it('the apps group is not called a folder', async () => {
+    await open({ apps: [notes, appRow({ id: 'chart', name: 'Chart', folderId: null })] })
+    await lift('Chart')
+    expect(heard()).toBe('Lifted: Chart, Apps, position 1 of 1')
+  })
+
+  it('a drop that the lost connection undoes is a cancelled move', async () => {
+    const { sent } = await open()
+    await lift('Notes')
+    await press('ArrowUp')
+    act(() => onlineManager.setOnline(false))
+    await press('Space')
+    expect(heard()).toBe('Move cancelled: Notes, folder Everyday, position 2 of 3')
+    expect(sent).toEqual([])
+  })
+
+  it('without app anchors the drop tells where the row lands, not where it was let go', async () => {
+    await open({ apps: null })
+    await lift('Wallet')
+    await press('ArrowDown')
+    await press('Space')
+    expect(heard()).toBe('Dropped: Wallet, folder Everyday, position 2 of 2')
+  })
+
+  it('a folder that is moved leaves no text of an earlier row', async () => {
+    await open()
+    await lift('Notes')
+    await press('Escape')
+    const folderGrip = screen.getByRole('button', { name: 'drag folder Everyday' })
+    folderGrip.focus()
+    await press('Space', folderGrip)
+    expect(heard()).toBe('')
+    expect(heardFromLibrary()).not.toBe('')
+  })
+})

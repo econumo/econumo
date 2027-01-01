@@ -339,6 +339,13 @@
       "header": "Rekeningen",
       "info": "Rekeningen worden in mappen geordend. Verberg een map om rekeningen die u zelden gebruikt uit het zicht te houden. Houd een rij in het menu ingedrukt om deze te verplaatsen.",
       "folder_toggle": "Map inklappen",
+      "row_drag": {
+        "folder": "map {folder}",
+        "lifted": "Opgepakt: {name}, {place}, positie {position} van {total}",
+        "moved": "{name}, {place}, positie {position} van {total}",
+        "dropped": "Neergezet: {name}, {place}, positie {position} van {total}",
+        "cancelled": "Verplaatsen geannuleerd: {name}, {place}, positie {position} van {total}"
+      },
       "list_empty_create": "Voeg",
       "list_empty_new_account": "een nieuwe rekening toe",
       "list_actions": {

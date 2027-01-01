@@ -339,6 +339,13 @@
       "header": "Contas",
       "info": "As contas são organizadas em pastas. Oculte uma pasta para guardar as contas que você usa pouco. Mantenha pressionada uma linha do menu para movê-la.",
       "folder_toggle": "Recolher pasta",
+      "row_drag": {
+        "folder": "pasta {folder}",
+        "lifted": "Item levantado: {name}, {place}, posição {position} de {total}",
+        "moved": "{name}, {place}, posição {position} de {total}",
+        "dropped": "Item solto: {name}, {place}, posição {position} de {total}",
+        "cancelled": "Movimentação cancelada: {name}, {place}, posição {position} de {total}"
+      },
       "list_empty_create": "Adicionar",
       "list_empty_new_account": "nova conta",
       "list_actions": {

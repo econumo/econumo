@@ -339,6 +339,13 @@
       "header": "Konta",
       "info": "Konta są pogrupowane w foldery. Ukryj folder, aby schować rzadko używane konta. Przytrzymaj wiersz w menu, aby go przenieść.",
       "folder_toggle": "Zwiń folder",
+      "row_drag": {
+        "folder": "folder {folder}",
+        "lifted": "Podniesiono: {name}, {place}, pozycja {position} z {total}",
+        "moved": "{name}, {place}, pozycja {position} z {total}",
+        "dropped": "Upuszczono: {name}, {place}, pozycja {position} z {total}",
+        "cancelled": "Anulowano przenoszenie: {name}, {place}, pozycja {position} z {total}"
+      },
       "list_empty_create": "Dodaj",
       "list_empty_new_account": "nowe konto",
       "list_actions": {

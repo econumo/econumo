@@ -339,6 +339,13 @@
       "header": "Рахунки",
       "info": "Рахунки групуються за папками. Сховайте папку, щоб прибрати з очей рідко використовувані рахунки. Натисніть і утримуйте рядок у меню, щоб перемістити його.",
       "folder_toggle": "Згорнути папку",
+      "row_drag": {
+        "folder": "папка {folder}",
+        "lifted": "Піднято: {name}, {place}, позиція {position} з {total}",
+        "moved": "{name}, {place}, позиція {position} з {total}",
+        "dropped": "Відпущено: {name}, {place}, позиція {position} з {total}",
+        "cancelled": "Переміщення скасовано: {name}, {place}, позиція {position} з {total}"
+      },
       "list_empty_create": "Додати",
       "list_empty_new_account": "новий рахунок",
       "list_actions": {
