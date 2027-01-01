@@ -74,7 +74,7 @@ it('tells what the last sync did, without the counts that are zero', async () =>
 
 it.each([
   ['nothing new', { importedCount: 0 }, ['No new transactions']],
-  ['a failure', { importedCount: 0, status: 'failed', errors: [{ externalAccountId: '', message: 'x', code: 'import.provider_unavailable' }] }, [/^Northwind Bank could not be reached\./]],
+  ['a failure', { importedCount: 0, status: 'failed', errors: [{ externalAccountId: '', message: 'x', code: 'import.provider_unavailable' }] }, [/^Failed · 2026-12-22 \d\d:12:00$/, /^Northwind Bank could not be reached\./]],
   ['problems', { status: 'partial', errors: [{ externalAccountId: 'a1', message: 'unsupported currency', code: '' }] }, ['Completed with errors', '6 imported', 'Everyday 1234: unsupported currency']],
 ])('the last sync: %s', async (_, change, texts) => {
   await renderPage({ runs: [{ ...run, ...change }] })

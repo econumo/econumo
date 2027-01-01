@@ -74,6 +74,8 @@ export function LastRunOutcome({ run, sourceName, accountName }: RunProps) {
     .join(' · ')
   return (
     <div className="flex flex-col gap-1">
+      {/* the time of the last sync above is that of the last one that worked */}
+      {run.status === 'failed' ? <p className={STATUS_CLASS.failed}>{t('imports.runs.status.failed')} · {formatDateTime(parseUtcDateTime(run.startedAt))}</p> : null}
       {run.status === 'partial' || run.status === 'running' ? <p className={STATUS_CLASS[run.status]}>{t(`imports.runs.status.${run.status}`)}</p> : null}
       {counts || run.status === 'completed' ? <p>{counts || t('imports.runs.nothing_new')}</p> : null}
       <RunErrors run={run} sourceName={sourceName} accountName={accountName} />
