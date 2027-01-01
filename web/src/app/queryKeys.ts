@@ -1,5 +1,6 @@
 export const queryKeys = {
   accounts: ['accounts'] as const,
+  csvImportAccounts: ['csvImportAccounts'] as const,
   folders: ['folders'] as const,
   transactions: ['transactions'] as const,
   categories: ['categories'] as const,

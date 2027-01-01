@@ -238,12 +238,29 @@ export function noteOwnWrite(accounts: AccountDto[], touchedAccountIds: (string 
 }
 
 /**
- * Call before patching the transactions list for a write this client made.
- * Cancels a sync that read the rows before the write. Returns false when there
+ * Call before writing what a write answered into the accounts list. A request in
+ * flight may have read the accounts before the write and would put the old
+ * balances back when it lands. It is asked again once the cancel settles: the
+ * answer written meanwhile need not hold what that request was started for.
+ */
+export function beginAccountsWrite(queryClient: QueryClient): void {
+  if (queryClient.isFetching({ queryKey: queryKeys.accounts, exact: true }) === 0) {
+    return
+  }
+  void queryClient.cancelQueries({ queryKey: queryKeys.accounts, exact: true })
+    // a request started since then already reads past the write
+    .then(() => queryClient.invalidateQueries({ queryKey: queryKeys.accounts, exact: true }, { cancelRefetch: false }))
+}
+
+/**
+ * Call before patching the transactions list, and writing the accounts, for a
+ * write this client made. Cancels a sync that read the rows before the write,
+ * and an accounts request that read the balances. Returns false when there
  * is no list yet (the first load was in flight): patching would turn the one
  * row into the whole list, so a fresh load is started instead.
  */
 export function beginLocalWrite(queryClient: QueryClient): boolean {
+  beginAccountsWrite(queryClient)
   void queryClient.cancelQueries({ queryKey: queryKeys.transactions })
   if (queryClient.getQueryData(queryKeys.transactions) !== undefined) {
     return true

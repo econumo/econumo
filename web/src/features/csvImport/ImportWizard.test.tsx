@@ -6,6 +6,7 @@ import { readMultipart, server } from '@/test/msw'
 import { coreHandlers, fixtureAccounts, fixtureEur, fixtureUsd, fixtureUser } from '@/test/fixtures'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { queryKeys } from '@/app/queryKeys'
+import { beginAccountsWrite } from '@/features/transactions/revisionTracking'
 import { finalizeImport, resetImportFinalizeMemory } from '@/features/onboarding/importFinalize'
 import { ImportWizard } from './ImportWizard'
 import { setToken } from '@/lib/storage'
@@ -813,6 +814,41 @@ it('a per-row account made on another device after the list was read is not made
   const importButton = await screen.findByRole('button', { name: 'Import 1 transaction' })
   const travel = { ...fixtureAccounts[0], id: 'a-travel', name: 'Travel' }
   server.use(...coreHandlers({ accounts: [...fixtureAccounts, travel] }))
+  await user.click(importButton)
+  await waitFor(() => expect(trackEvent).toHaveBeenCalledWith(METRICS.TRANSACTION_IMPORT, expect.anything()))
+  expect(made).toHaveLength(0)
+})
+
+it('a transaction saved while Import reads the accounts does not hide an account made on another device', async () => {
+  const made = recordCreates()
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  renderWizard({ client, initialFile: PER_ROW('a1,Travel,USD,Food,,,,,-4.5,2026-11-08 14:05:09\n') })
+  const user = userEvent.setup()
+  const importButton = await screen.findByRole('button', { name: 'Import 1 transaction' })
+  let release: () => void = () => {}
+  const gate = new Promise<void>((r) => { release = r })
+  let asked = 0
+  server.use(http.get('*/api/v1/account/get-account-list', async () => {
+    asked++
+    await gate
+    return HttpResponse.json({ success: true, message: '', data: { items: [...fixtureAccounts, { ...fixtureAccounts[0], id: 'a-travel', name: 'Travel' }] } })
+  }))
+  await user.click(importButton)
+  await waitFor(() => expect(asked).toBe(1))
+  await act(async () => beginAccountsWrite(client))
+  release()
+  await waitFor(() => expect(trackEvent).toHaveBeenCalledWith(METRICS.TRANSACTION_IMPORT, expect.anything()))
+  expect(made).toHaveLength(0)
+})
+
+it('Import tries a failed accounts read again, as the client is set up to', async () => {
+  const made = recordCreates()
+  const client = new QueryClient({ defaultOptions: { queries: { retry: 1, retryDelay: 1 }, mutations: { retry: false } } })
+  renderWizard({ client, initialFile: PER_ROW('a1,Cash,USD,Food,,,,,-4.5,2026-11-08 14:05:09\n') })
+  const user = userEvent.setup()
+  const importButton = await screen.findByRole('button', { name: 'Import 1 transaction' })
+  server.use(http.get('*/api/v1/account/get-account-list', () =>
+    HttpResponse.json({ success: false, message: 'down', code: 0 }, { status: 500 }), { once: true }))
   await user.click(importButton)
   await waitFor(() => expect(trackEvent).toHaveBeenCalledWith(METRICS.TRANSACTION_IMPORT, expect.anything()))
   expect(made).toHaveLength(0)

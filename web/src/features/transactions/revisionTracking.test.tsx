@@ -12,7 +12,7 @@ import { clearPersistedQueryCache } from '@/lib/queryPersist'
 import { delayOpen, delayTransactionCompletion } from '@/test/idbDelay'
 import { server } from '@/test/msw'
 import { coreHandlers, fixtureAccounts, fixtureOwner, fixtureTransactions } from '@/test/fixtures'
-import { useAcceptAccountAccess, useAccountItemEffects } from '@/features/accounts/queries'
+import { useAcceptAccountAccess, useAccountItemEffects, useAccounts, useDeleteAccount } from '@/features/accounts/queries'
 import { useApplyTransactionItem, useTransactions } from './queries'
 import { installTransactionTracking, noteOwnWrite, patchTransactions, requestFullReload, resetRevisions, seedRevisions } from './revisionTracking'
 import { assemble } from './sync'
@@ -784,4 +784,129 @@ it('a sync that downloads nothing, or an own write at +1, leaves the ledger view
   await settle()
   expect(calls).toEqual(COLD)
   expect(ledgerViewsInvalidated(queryClient)).toEqual([false, false, false, false, false])
+})
+
+describe('an accounts request that read the server before a write', () => {
+  const withBalance = (balance: string, revision: number): AccountDto[] =>
+    withRevisions({ a1: revision }).map((a) => (a.id === 'a1' ? { ...a, balance } : a))
+  const cachedA1 = (queryClient: QueryClient) =>
+    queryClient.getQueryData<AccountDto[]>(queryKeys.accounts)!.find((a) => a.id === 'a1')!
+
+  // an open page shows the accounts, so a refresh of them runs at once
+  function showAccounts(queryClient: QueryClient) {
+    return renderHook(() => ({ list: useAccounts().data, remove: useDeleteAccount() }), {
+      wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
+    }).result
+  }
+
+  // the first request answers `before`, late; later ones answer `after`
+  function gateAccounts(before: AccountDto[], after: AccountDto[]) {
+    let release: () => void = () => {}
+    const gate = new Promise<void>((r) => { release = r })
+    const gated = { requests: 0, answered: 0, release: () => release() }
+    server.use(http.get('*/api/v1/account/get-account-list', async () => {
+      const items = ++gated.requests === 1 ? before : after
+      if (items === before) {
+        await gate
+      }
+      gated.answered++
+      return HttpResponse.json({ success: true, message: '', data: { items } })
+    }))
+    return gated
+  }
+
+  it('does not put the old balance back after a save, and is asked again', async () => {
+    const { queryClient, result } = await booted({ accounts: withBalance('100', 1) })
+    const saved = withBalance('97', 2)
+    showAccounts(queryClient)
+    // the repeated request also brings what the cancelled one was started for
+    const accounts = gateAccounts(withBalance('100', 1), saved.map((a) => (a.id === 'a2' ? { ...a, name: 'Renamed elsewhere' } : a)))
+    void queryClient.invalidateQueries({ queryKey: queryKeys.accounts })
+    await waitFor(() => expect(accounts.requests).toBe(1))
+    act(() => result.current.apply({ item: created, accounts: saved }, 'add'))
+    expect(cachedA1(queryClient).balance).toBe('97')
+    accounts.release()
+    await waitFor(() => expect(accounts.answered).toBeGreaterThan(0))
+    await settle()
+    expect(cachedA1(queryClient).balance).toBe('97')
+    expect(queryClient.getQueryData<AccountDto[]>(queryKeys.accounts)!.find((a) => a.id === 'a2')!.name).toBe('Renamed elsewhere')
+    expect(accounts.requests).toBe(2)
+    expect(calls).toEqual(COLD)
+  })
+
+  it('does not put the old balance back when the transaction sync started it', async () => {
+    const { queryClient, result } = await booted({ accounts: withBalance('100', 1) })
+    const saved = withBalance('97', 2)
+    const accounts = gateAccounts(withBalance('100', 1), saved)
+    await queryClient.invalidateQueries({ queryKey: queryKeys.accounts, refetchType: 'none' })
+    void queryClient.invalidateQueries({ queryKey: queryKeys.transactions })
+    await waitFor(() => expect(accounts.requests).toBe(1))
+    act(() => result.current.apply({ item: created, accounts: saved }, 'add'))
+    accounts.release()
+    await waitFor(() => expect(accounts.answered).toBeGreaterThan(0))
+    await settle()
+    expect(cachedA1(queryClient).balance).toBe('97')
+    expect(result.current.list.data!.map((t) => t.id)).toContain('t-new')
+    expect(calls).toEqual(COLD)
+  })
+
+  it('does not undo a rename', async () => {
+    const { queryClient, result } = await booted()
+    showAccounts(queryClient)
+    const before = withRevisions({})
+    const renamed = { ...before.find((a) => a.id === 'a1')!, name: 'Renamed' }
+    const accounts = gateAccounts(before, before.map((a) => (a.id === 'a1' ? renamed : a)))
+    void queryClient.invalidateQueries({ queryKey: queryKeys.accounts })
+    await waitFor(() => expect(accounts.requests).toBe(1))
+    act(() => result.current.accountEffects({ item: renamed, transaction: null }))
+    accounts.release()
+    await waitFor(() => expect(accounts.answered).toBeGreaterThan(0))
+    await settle()
+    expect(cachedA1(queryClient).name).toBe('Renamed')
+    expect(accounts.requests).toBe(2)
+  })
+
+  it('does not undo a rename while the transaction sync waits for it', async () => {
+    const { queryClient, result } = await booted()
+    const before = withRevisions({})
+    const renamed = { ...before.find((a) => a.id === 'a1')!, name: 'Renamed' }
+    const accounts = gateAccounts(before, before.map((a) => (a.id === 'a1' ? renamed : a)))
+    await queryClient.invalidateQueries({ queryKey: queryKeys.accounts, refetchType: 'none' })
+    void queryClient.invalidateQueries({ queryKey: queryKeys.transactions })
+    await waitFor(() => expect(accounts.requests).toBe(1))
+    act(() => result.current.accountEffects({ item: renamed, transaction: null }))
+    accounts.release()
+    await waitFor(() => expect(result.current.list.isFetching).toBe(false))
+    await settle()
+    expect(cachedA1(queryClient).name).toBe('Renamed')
+    expect(queryClient.getQueryState(queryKeys.transactions)?.status).toBe('success')
+    expect(result.current.list.data!.map((t) => t.id)).toEqual(['t1', 't2'])
+    expect(calls).toEqual(COLD)
+  })
+
+  it('does not bring a deleted account back', async () => {
+    const { queryClient } = await booted()
+    const page = showAccounts(queryClient)
+    const before = withRevisions({})
+    const accounts = gateAccounts(before, before.filter((a) => a.id !== 'a2'))
+    server.use(http.post('*/api/v1/account/delete-account', () => HttpResponse.json({ success: true, message: '', data: {} })))
+    void queryClient.invalidateQueries({ queryKey: queryKeys.accounts })
+    await waitFor(() => expect(accounts.requests).toBe(1))
+    await act(() => page.current.remove.mutateAsync('a2'))
+    accounts.release()
+    await waitFor(() => expect(accounts.answered).toBeGreaterThan(0))
+    await settle()
+    expect(page.current.list!.map((a) => a.id)).not.toContain('a2')
+    expect(accounts.requests).toBe(2)
+  })
+
+  it('a save with no accounts request running asks for nothing', async () => {
+    const { queryClient, result } = await booted({ accounts: withBalance('100', 1) })
+    showAccounts(queryClient)
+    const accounts = gateAccounts([], [])
+    act(() => result.current.apply({ item: created, accounts: withBalance('97', 2) }, 'add'))
+    await settle()
+    expect(accounts.requests).toBe(0)
+    expect(cachedA1(queryClient).balance).toBe('97')
+  })
 })
