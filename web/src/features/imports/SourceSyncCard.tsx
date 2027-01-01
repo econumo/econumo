@@ -54,31 +54,29 @@ export function SourceSyncCard({ source, date, syncing, disabled, onSync, outcom
   const untouched = source.cards.some((c) => c.state === 'mapped' && c.tapCount === 0)
   return (
     <div className="rounded-lg bg-econumo-card text-sm">
-      <div className="flex flex-col gap-1 px-4 pt-3.5">
-        <p className="text-xs text-muted-foreground">
-          {source.lastSyncedAt ? t('imports.simplefin.sync.last_synced', { date: formatDateTime(parseUtcDateTime(source.lastSyncedAt)) }) : t('imports.simplefin.sync.never')}
-        </p>
-        {syncing ? null : outcome}
-      </div>
-      <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-3 pb-3.5">
-        {/* after the first sync the default window is right for almost every sync,
-            so the date hides behind Change, kept for re-pulling an older range */}
-        {source.lastSyncedAt && !date.editing && !untouched ? (
-          <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
-            {t('imports.simplefin.sync.since', { date: date.startDate })}
-            <button type="button" className="text-econumo-link underline-offset-2 hover:underline disabled:opacity-50" disabled={syncing} onClick={date.edit}>
-              {t('imports.simplefin.sync.change')}
-            </button>
-          </span>
-        ) : (
-          <span className="flex items-center gap-2 text-muted-foreground">
-            {t('imports.simplefin.sync.from')}
-            <TransactionDatePicker
-              value={date.startDate} onChange={(day) => date.pick(formatDate(day))}
-              label={t('imports.simplefin.sync.from')} className="bg-background text-foreground max-sm:h-10" disabled={syncing}
-            />
-          </span>
-        )}
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-4 py-3.5">
+        <div className="flex min-w-0 flex-1 basis-56 flex-col gap-0.5">
+          <p>{source.lastSyncedAt ? t('imports.simplefin.sync.last_synced', { date: formatDateTime(parseUtcDateTime(source.lastSyncedAt)) }) : t('imports.simplefin.sync.never')}</p>
+          {syncing ? null : outcome}
+          {/* after the first sync the default window is right for almost every sync,
+              so the date hides behind Change, kept for re-pulling an older range */}
+          {source.lastSyncedAt && !date.editing && !untouched ? (
+            <p className="text-xs text-muted-foreground">
+              {t('imports.simplefin.sync.since', { date: date.startDate })}{' '}
+              <button type="button" className="ml-1 text-econumo-link underline-offset-2 hover:underline disabled:opacity-50" disabled={syncing} onClick={date.edit}>
+                {t('imports.simplefin.sync.change')}
+              </button>
+            </p>
+          ) : (
+            <span className="flex items-center gap-2 pt-1 text-muted-foreground">
+              {t('imports.simplefin.sync.from')}
+              <TransactionDatePicker
+                value={date.startDate} onChange={(day) => date.pick(formatDate(day))}
+                label={t('imports.simplefin.sync.from')} className="bg-background text-foreground max-sm:h-10" disabled={syncing}
+              />
+            </span>
+          )}
+        </div>
         <Button type="button" className="h-10 max-sm:w-full" disabled={syncing || disabled} onClick={onSync}>
           {syncing ? t('imports.simplefin.sync.running') : t('imports.simplefin.sync.button')}
         </Button>
