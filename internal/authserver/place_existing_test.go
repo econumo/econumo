@@ -1,14 +1,17 @@
 package authserver
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/vo"
 	"github.com/econumo/econumo/internal/test/fixture"
 )
@@ -131,6 +134,30 @@ func TestPlaceInstalledApps_WhatCountsAsInstalled(t *testing.T) {
 	}
 }
 
+// A malformed stored sort key or id reaches the step as a validation error.
+func TestPlaceInstalledApps_SkipsAUserWithCorruptData(t *testing.T) {
+	a, _ := newPlaceFixture(t)
+	app := a.globalCreated(t, "b", 1)
+	second := newUser(t, a.db, fixture.User{})
+	optIn(t, a.s, second, app)
+	a.place.failAt, a.place.failWith = 1, errs.NewValidation("invalid sort key")
+	var out bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&out, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	a.mustPlace(t, 1)
+	calls := a.place.placed
+	if len(calls) != 2 || calls[0].user.Equal(calls[1].user) || len(a.place.placements[calls[1].user]) != 1 {
+		t.Fatalf("placed %+v, want the next user reached", calls)
+	}
+	for _, want := range []string{"level=WARN", "user_id=" + calls[0].user.String(), "invalid sort key"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("log lacks %q: %s", want, out.String())
+		}
+	}
+}
+
 // A run that stopped halfway keeps what it did, and the next one does the rest.
 func TestPlaceInstalledApps_GoesOnAfterAFailure(t *testing.T) {
 	a, _ := newPlaceFixture(t)
@@ -141,6 +168,8 @@ func TestPlaceInstalledApps_GoesOnAfterAFailure(t *testing.T) {
 
 	if n, err := a.s.PlaceInstalledApps(ctx); !errors.Is(err, errPlacing) || n != 1 {
 		t.Fatalf("PlaceInstalledApps = %d %v, want 1 and the placer's error", n, err)
+	} else if !strings.Contains(err.Error(), a.place.placed[1].user.String()) {
+		t.Fatalf("err = %v, want the user named", err)
 	}
 	a.place.failAt, a.place.placed = 0, nil
 	a.mustPlace(t, 1)

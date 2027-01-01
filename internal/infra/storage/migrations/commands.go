@@ -71,9 +71,9 @@ func init() {
 	// 20261227000000, which runs before the table exists, installed. A command
 	// because the keys come from the Go sortkey package and a folder's name from
 	// the catalogue in the user's language. It reads users, users_options,
-	// oauth_clients, oauth_app_installs and accounts through the current
-	// repository queries and writes app_placements, folders and accounts_options,
-	// so it must stay numbered above every migration that changes any of them:
-	// move it to a new version then, with a no-op at this one.
+	// oauth_clients, oauth_app_installs, accounts and accounts_access through the
+	// current repository queries and writes app_placements, folders and
+	// accounts_options, so it must stay numbered above every migration that
+	// changes any of them: move it to a new version then, with a no-op at this one.
 	RegisterCommand("20270102000001", "migration:place-apps")
 }

@@ -1,6 +1,7 @@
 package authserver
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -34,10 +35,11 @@ type moveCall struct {
 
 // fakePlacer records the calls; placements is what AppPlacements answers, in
 // the user's order. With remember, PlaceApp adds to them; failAt fails that one
-// call, counted from 1.
+// call, counted from 1, with failWith (errPlacing when nil).
 type fakePlacer struct {
 	err        error
 	failAt     int
+	failWith   error
 	remember   bool
 	placed     []placeCall
 	moved      []moveCall
@@ -48,7 +50,7 @@ type fakePlacer struct {
 func (f *fakePlacer) PlaceApp(_ context.Context, userID, appID vo.Id, installed []vo.Id) error {
 	f.placed = append(f.placed, placeCall{user: userID, app: appID, installed: installed})
 	if len(f.placed) == f.failAt {
-		return errPlacing
+		return cmp.Or(f.failWith, errPlacing)
 	}
 	if f.err == nil && f.remember {
 		f.stand(userID, appID, &fakeAppsFolder, "a1")

@@ -24,6 +24,7 @@ import (
 	"github.com/econumo/econumo/internal/infra/storage/sqlite"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/server"
+	"github.com/econumo/econumo/internal/shared/sortkey"
 	"github.com/econumo/econumo/internal/shared/vo"
 	"github.com/econumo/econumo/internal/test/dbtest"
 	"github.com/econumo/econumo/internal/test/fixture"
@@ -1139,12 +1140,49 @@ func TestMigrationPlaceApps(t *testing.T) {
 	}
 
 	// The user moved b to the front since.
-	if _, err := db.Exec(`UPDATE app_placements SET sort_key = '0' WHERE app_id = ?`, b); err != nil {
+	first := queryStrings(t, db, `SELECT MIN(sort_key) FROM app_placements WHERE user_id = ?`, user)[0]
+	front, err := sortkey.Between("", sortkey.Key(first))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE app_placements SET sort_key = ? WHERE app_id = ?`, string(front), b); err != nil {
 		t.Fatal(err)
 	}
 	place("placed 0 app(s) for users\n")
 	if got, want := apps(), []string{b, c, a}; !slices.Equal(got, want) {
 		t.Fatalf("apps after a second run %v, want %v", got, want)
+	}
+}
+
+// A stored key nothing can be placed after must not stop every boot.
+func TestMigrationPlaceApps_SkipsAUserWithACorruptRow(t *testing.T) {
+	db := appDB(t, cliEnvDB(t))
+	corrupt, next := createCLIUser(t, db, "corrupt@example.test"), createCLIUser(t, db, "next@example.test")
+	if corrupt > next {
+		corrupt, next = next, corrupt
+	}
+	f := fixture.New(t, &dbtest.DB{Raw: db, Engine: sqlite.Name})
+	app := func(name string) string {
+		return f.OAuthClient(fixture.OAuthClient{Name: name, RedirectURIs: []string{}, IsGlobal: true, AppOrigin: "https://" + name + ".example.test"})
+	}
+	notes, gone := app("notes"), app("gone")
+	for _, user := range []string{corrupt, next} {
+		f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: user, ClientID: notes, State: model.AppInstallConsentRequired})
+	}
+	if _, err := db.Exec(`INSERT INTO app_placements (user_id, app_id, sort_key, created_at, updated_at)
+		VALUES (?, ?, '~', '2026-12-01 00:00:00', '2026-12-01 00:00:00')`, corrupt, gone); err != nil {
+		t.Fatal(err)
+	}
+
+	code, stdout, stderr := runApp(t, "migration:place-apps")
+	if code != 0 || stdout != "placed 1 app(s) for users\n" {
+		t.Fatalf("migration:place-apps = %d %q %q", code, stdout, stderr)
+	}
+	if got := queryStrings(t, db, `SELECT user_id FROM app_placements WHERE app_id = ?`, notes); !slices.Equal(got, []string{next}) {
+		t.Fatalf("placed for %v, want %s only", got, next)
+	}
+	if got := queryStrings(t, db, `SELECT user_id FROM folders WHERE is_apps = TRUE`); !slices.Equal(got, []string{next}) {
+		t.Fatalf("apps folders of %v, want the skipped user's rolled back", got)
 	}
 }
 

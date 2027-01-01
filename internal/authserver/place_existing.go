@@ -3,9 +3,12 @@ package authserver
 import (
 	"context"
 	"errors"
+	"fmt"
+	"log/slog"
 	"slices"
 
 	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
@@ -29,8 +32,14 @@ func (s *Service) PlaceInstalledApps(ctx context.Context) (int, error) {
 	total := 0
 	for _, userID := range users {
 		n, err := s.placeInstalledApps(ctx, userID)
+		if _, corrupt := errs.AsValidation(err); corrupt {
+			// A malformed stored id or sort key, which a retry cannot heal, must not
+			// stop every boot: this user's apps stay without a place, listed last.
+			slog.WarnContext(ctx, "place installed apps: user skipped", "user_id", userID.String(), "err", err)
+			continue
+		}
 		if err != nil {
-			return total, err
+			return total, fmt.Errorf("place the apps of user %s: %w", userID, err)
 		}
 		total += n
 	}
