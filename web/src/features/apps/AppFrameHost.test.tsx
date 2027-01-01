@@ -104,18 +104,30 @@ beforeEach(async () => {
   vi.mocked(trackEvent).mockClear()
   vi.mocked(issueAppCode).mockReset()
   vi.mocked(issueAppCode).mockImplementation(() => new Promise((resolve, reject) => { pending.push({ resolve, reject }) }))
+  vi.mocked(getAppList).mockReset().mockResolvedValue([app])
   setToken('t1', 'u1')
   await ensureSessionHash()
   onlineManager.setOnline(true)
 })
 
-afterEach(() => {
+afterEach(async () => {
   resetAppLockForTests()
   vi.useRealTimers()
   document.querySelectorAll(`iframe[src="${RESET_SRC}"]`).forEach((f) => f.remove())
   resetCodeResetForTests()
   onlineManager.setOnline(true)
+  // A list request left open reaches its 15 s limit in a later test and, as a dropped connection is
+  // module-wide, takes that test's host offline.
+  heldLists.splice(0).forEach((answer) => answer())
+  await flush()
+  expect(vi.mocked(getAppList).mock.settledResults.filter((r) => r.type === 'incomplete'), 'list requests still open').toEqual([])
 })
+
+// List requests without an answer for the rest of the test; its cleanup answers them.
+const heldLists: Array<() => void> = []
+function holdList(apps: AppDto[]): void {
+  vi.mocked(getAppList).mockImplementation(() => new Promise((resolve) => { heldLists.push(() => resolve(apps)) }))
+}
 
 function makeClient(seedUser = true): QueryClient {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -1704,7 +1716,7 @@ describe('saved data and authority', () => {
     const { onRefusal } = renderHost({ app: offlineApp })
     const post = spyPost()
     expect((await readyAndInit(post)).saved).not.toBeNull()
-    vi.mocked(getAppList).mockImplementation(() => new Promise(() => {}))
+    holdList([offlineApp])
     fromFrame({ type: 'authorize', codeChallenge: C1 })
     await waitFor(() => expect(pending).toHaveLength(1))
     pending[0].reject(notApproved())
@@ -1767,7 +1779,7 @@ describe('saved data and authority', () => {
     fromFrame({ type: 'authorize', codeChallenge: C1 })
     await waitFor(() => expect(pending).toHaveLength(1))
     view.unmount()
-    vi.mocked(getAppList).mockImplementation(() => new Promise(() => {}))
+    holdList([offlineApp])
     pending[0].reject(notApproved())
     await flush()
     expect(readStop('a1')?.id).not.toBe(before.id)
