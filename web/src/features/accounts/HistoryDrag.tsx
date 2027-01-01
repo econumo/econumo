@@ -12,7 +12,7 @@ import type { HistoryDrop } from './historyDrop'
 
 // A press this long lifts a row: a finger on any screen, a mouse in the phone
 // layout. Anything shorter stays a tap (preview) or a scroll.
-const HOLD_MS = 500
+export const HOLD_MS = 500
 
 // The grip's pointer sensor answers a mouse or pen only: a finger lifts rows by
 // the long press, and a pointer sensor would turn its scroll swipes into drags.

@@ -12,7 +12,7 @@ import { resetAppKeysForTests } from '@/features/apps/appKeys'
 import { INVALIDATION_WAIT_MS } from '@/features/apps/connectivity'
 import { removeToken, setToken } from '@/lib/storage'
 import type { RowMove } from './sidebarDrop'
-import { useMoveRow } from './useMoveRow'
+import { useMoveRow, useMoveRowStore } from './useMoveRow'
 
 const account = accountRow({ id: 'acc-1', folderId: 'f1', sortKey: 'a0' })
 const app = appRow({ id: 'app-1', folderId: 'f1', sortKey: 'a1' })
@@ -64,6 +64,7 @@ const settle = () => act(() => new Promise((r) => setTimeout(r, 20)))
 beforeEach(() => {
   localStorage.clear()
   resetAppKeysForTests()
+  useMoveRowStore.setState({ current: null })
   window.econumoConfig = { APPS: true, MCP_URL: `${window.location.origin}/mcp` }
   setToken('tok', 'u1')
   vi.spyOn(toast, 'error').mockImplementation(() => '')
@@ -153,6 +154,39 @@ it('a second move while one is pending is ignored, and the next one after it goe
   await waitFor(() => expect(other.count).toBe(1))
   other.answer(refused('Nope'))
   await waitFor(() => expect(result.current.row.pending).toBeNull())
+})
+
+it('every list sees the move under way, and none starts another', async () => {
+  const { result, wrapper } = await setup()
+  const other = renderHook(() => useMoveRow(), { wrapper })
+  const write = hold('post', '/api/v1/account/move-account')
+  const second = hold('post', '/api/v1/apps/move-app')
+  act(() => result.current.row.move(accountMove))
+  expect(other.result.current.pending).toBe(accountMove)
+  act(() => other.result.current.move(appMove))
+  await waitFor(() => expect(write.count).toBe(1))
+  await settle()
+  expect(second.count).toBe(0)
+  write.answer(refused('Nope'))
+  await waitFor(() => expect(other.result.current.pending).toBeNull())
+})
+
+it('a move still under way after a sign-out neither shows nor blocks the next session, and ends only itself', async () => {
+  const { result, wrapper } = await setup()
+  const first = hold('post', '/api/v1/account/move-account')
+  const second = hold('post', '/api/v1/apps/move-app')
+  act(() => result.current.row.move(accountMove))
+  await waitFor(() => expect(first.count).toBe(1))
+  setToken('tok-2', 'u2')
+  const next = renderHook(() => useMoveRow(), { wrapper })
+  expect(next.result.current.pending).toBeNull()
+  act(() => next.result.current.move(appMove))
+  await waitFor(() => expect(second.count).toBe(1))
+  first.answer(refused('Nope'))
+  await settle()
+  expect(next.result.current.pending).toBe(appMove)
+  second.answer(refused('No'))
+  await waitFor(() => expect(next.result.current.pending).toBeNull())
 })
 
 it.each([

@@ -1,4 +1,5 @@
 import { ChevronDown, ChevronRight } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMatch, useNavigate, useParams } from 'react-router'
 import type { AccountDto } from '@/api/dto/account'
@@ -23,7 +24,10 @@ import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
 import { useUserData, userCurrencyId } from '@/features/user/queries'
 import { useIsCompact } from '@/hooks/useIsCompact'
 import { useOnline } from '@/hooks/useOnline'
+import { SidebarDragProvider, useSidebarFolder, useSidebarRow } from './SidebarDrag'
 import { buildSidebarTree, defaultAccountFolderId, LOOSE_APPS_ID, type SidebarGroup, type SidebarRow } from './sidebarTree'
+import { useMoveRow } from './useMoveRow'
+import { useShownTree } from './useShownTree'
 
 function FirstAccountPrompt({ folderName, currency }: { folderName: string | undefined; currency: CurrencyDto | null }) {
   const { t } = useTranslation()
@@ -71,7 +75,7 @@ function RailAccount({ account, selected, pending, onOpen }: { account: AccountD
   )
 }
 
-function GroupHeader({ group, open, compact }: { group: SidebarGroup; open: boolean; compact: boolean }) {
+function GroupHeader({ group, open, compact, lit }: { group: SidebarGroup; open: boolean; compact: boolean; lit: boolean }) {
   const money = useMoneyFormat()
   const total = group.total === null ? null : money.exact(group.total, group.currency)
   const Chevron = open ? ChevronDown : ChevronRight
@@ -80,7 +84,7 @@ function GroupHeader({ group, open, compact }: { group: SidebarGroup; open: bool
     // Vue mobile home: big folder header (name over the converted
     // total) with a square chevron button on the right.
     return (
-      <CollapsibleTrigger className="flex w-full items-center gap-2 rounded-2xl py-1.5 pl-2">
+      <CollapsibleTrigger className={`flex w-full items-center gap-2 rounded-2xl py-1.5 pl-2 ${lit ? 'bg-accent' : ''}`}>
         <span className="flex min-w-0 flex-1 flex-col text-left">
           <span className="truncate text-lg" title={name}>
             {name}
@@ -94,13 +98,66 @@ function GroupHeader({ group, open, compact }: { group: SidebarGroup; open: bool
     )
   }
   return (
-    <CollapsibleTrigger className="flex w-full items-center gap-2 rounded-md px-2 py-2.5 text-[15px] hover:bg-accent">
+    <CollapsibleTrigger
+      className={`flex w-full items-center gap-2 rounded-md px-2 py-2.5 text-[15px] hover:bg-accent ${lit ? 'bg-accent' : ''}`}
+    >
       <span className="flex-1 truncate text-left" title={name}>
         {name}
       </span>
       {total === null ? null : <span className="text-[13px] text-muted-foreground">{total}</span>}
       <Chevron className="size-4 text-muted-foreground" />
     </CollapsibleTrigger>
+  )
+}
+
+function TreeGroup({ group, open, onToggle, compact, children }: {
+  group: SidebarGroup
+  open: boolean
+  onToggle: () => void
+  compact: boolean
+  children: ReactNode
+}) {
+  const { ref, lit } = useSidebarFolder(group.folder.id)
+  return (
+    <Collapsible ref={ref} open={open} onOpenChange={onToggle}>
+      <GroupHeader group={group} open={open} compact={compact} lit={lit} />
+      <CollapsibleContent>
+        <ul className={compact ? 'grid grid-cols-2 gap-2 pt-2 sm:grid-cols-3' : 'flex flex-col gap-0.5'}>{children}</ul>
+      </CollapsibleContent>
+    </Collapsible>
+  )
+}
+
+// Centred in the gap between two rows (2 px) or two tiles (8 px).
+const DROP_LINE = {
+  row: { before: 'inset-x-2 -top-0.5 h-0.5', after: 'inset-x-2 -bottom-0.5 h-0.5' },
+  tile: { before: 'inset-y-1 -left-[5px] w-0.5', after: 'inset-y-1 -right-[5px] w-0.5' },
+}
+
+function TreeRow({ id, layout, children }: { id: string; layout: 'tile' | 'row'; children: ReactNode }) {
+  const { ref, listeners, lifted, line, justDragged } = useSidebarRow(id)
+  return (
+    <li
+      ref={ref}
+      data-lifted={lifted || undefined}
+      className={`relative ${listeners ? 'select-none [-webkit-touch-callout:none]' : ''} ${lifted ? 'opacity-40' : ''}`}
+      onClickCapture={(event) => {
+        if (justDragged()) {
+          event.stopPropagation()
+        }
+      }}
+      {...listeners}
+    >
+      {children}
+      {line ? (
+        <span
+          aria-hidden="true"
+          data-testid="drop-line"
+          data-side={line}
+          className={`pointer-events-none absolute z-10 rounded-full bg-primary ${DROP_LINE[layout][line]}`}
+        />
+      ) : null}
+    </li>
   )
 }
 
@@ -122,16 +179,25 @@ export function SidebarTree({ collapsed = false }: { collapsed?: boolean }) {
   const { folderOpen, toggleFolder, appsOpen, toggleApps } = useSidebarStore()
   const { data: pendingRows } = usePendingBankTransactions()
   const withPending = accountIdsWithPending(pendingRows)
+  const { move, pending } = useMoveRow()
+
+  const userCurrency = currencies?.find((c) => c.id === userCurrencyId(user)) ?? null
+  const live = buildSidebarTree({
+    accounts: accounts ?? [], folders: folders ?? [], apps, userCurrency, exchange,
+    names: { accounts: t('accounts.folders.default_folder'), apps: t('apps.sidebar.group') },
+    includeEmpty: true, includeHidden: true,
+  })
+  const tree = useShownTree(live, pending).filter((group) => group.folder.isVisible === 1 && group.rows.length > 0)
 
   if (!accounts || !folders) {
     return null
   }
 
-  const userCurrency = currencies?.find((c) => c.id === userCurrencyId(user)) ?? null
-  const tree = buildSidebarTree({
-    accounts, folders, apps, userCurrency, exchange,
-    names: { accounts: t('accounts.folders.default_folder'), apps: t('apps.sidebar.group') },
-  })
+  const appsLive = isUsableNow(appList, online)
+  // An app known only from a saved record is in no list the server sent.
+  const isListed = (id: string) => appList.data?.some((app) => app.id === id && app.isInstalled) ?? false
+  const canLift = (row: SidebarRow) =>
+    online && !pending && (row.kind === 'app' ? appsLive && isListed(row.id) : user?.accessLevel !== 'readonly')
 
   // also for a user whose accounts are all in hidden folders
   const showsAccount = tree.some((group) => group.rows.some((row) => row.kind === 'account'))
@@ -148,25 +214,23 @@ export function SidebarTree({ collapsed = false }: { collapsed?: boolean }) {
     return <Account key={row.id} {...props} selected={row.id === selectedAccountId} />
   }
 
+  const layout = isCompact ? 'tile' : 'row'
   const renderGroup = (group: SidebarGroup) => {
     const { id } = group.folder
     const [open, toggle] = id === LOOSE_APPS_ID ? [appsOpen, toggleApps] : [folderOpen[id] ?? true, () => toggleFolder(id)]
     return (
-      <Collapsible key={id} open={open} onOpenChange={toggle}>
-        <GroupHeader group={group} open={open} compact={isCompact} />
-        <CollapsibleContent>
-          <ul className={isCompact ? 'grid grid-cols-2 gap-2 pt-2 sm:grid-cols-3' : 'flex flex-col gap-0.5'}>
-            {group.rows.map((row) => (
-              <li key={row.id}>{renderRow(row, isCompact ? 'tile' : 'row')}</li>
-            ))}
-          </ul>
-        </CollapsibleContent>
-      </Collapsible>
+      <TreeGroup key={id} group={group} open={open} onToggle={toggle} compact={isCompact}>
+        {group.rows.map((row) => (
+          <TreeRow key={row.id} id={row.id} layout={layout}>
+            {renderRow(row, layout)}
+          </TreeRow>
+        ))}
+      </TreeGroup>
     )
   }
 
   return (
-    <AppsLiveContext value={isUsableNow(appList, online)}>
+    <AppsLiveContext value={appsLive}>
       {!showsAccount ? (
         <FirstAccountPrompt
           folderName={folders.find((f) => f.id === defaultAccountFolderId(folders, accounts, appList.data))?.name}
@@ -177,7 +241,15 @@ export function SidebarTree({ collapsed = false }: { collapsed?: boolean }) {
         // Icon rail: a flat list of icons, folders elided.
         <nav className="flex flex-col items-center gap-1 px-2 py-1">{tree.flatMap((group) => group.rows).map((row) => renderRow(row, 'rail'))}</nav>
       ) : (
-        <nav className={isCompact ? 'flex flex-col gap-3 px-4 py-3' : 'flex flex-col gap-1 px-3 py-2'}>{tree.map(renderGroup)}</nav>
+        <SidebarDragProvider
+          groups={tree}
+          layout={isCompact ? 'grid' : 'list'}
+          canLift={canLift}
+          onMove={move}
+          renderOverlay={(row) => renderRow(row, layout)}
+        >
+          <nav className={isCompact ? 'flex flex-col gap-3 px-4 py-3' : 'flex flex-col gap-1 px-3 py-2'}>{tree.map(renderGroup)}</nav>
+        </SidebarDragProvider>
       )}
     </AppsLiveContext>
   )
