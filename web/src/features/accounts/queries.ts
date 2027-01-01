@@ -10,12 +10,13 @@ import { useLocalDay } from '@/hooks/useLocalDay'
 import { cmp } from '@/lib/decimal'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { applyMove } from '@/lib/ordering'
+import { fetchAccounts } from './accountsQuery'
 import { isPendingForMe } from '@/features/connections/shared'
 import { useUserData } from '@/features/user/queries'
 import { scheduleIconRefresh } from '@/features/iconSuggestion/refresh'
 import { usePendingOps } from '@/features/pendingWrites/hooks'
 import { overlayAccounts } from '@/features/pendingWrites/overlay'
-import { beginLocalWrite, noteOwnWrite } from '@/features/transactions/revisionTracking'
+import { beginAccountsWrite, beginLocalWrite, noteOwnWrite } from '@/features/transactions/revisionTracking'
 
 // Reads the stored rows without observing the query: an observer without a queryFn would
 // overwrite the shared query's options on every render and break the sync's retries.
@@ -73,7 +74,7 @@ export function useAccounts(enabled = true) {
   )
   return useQuery({
     queryKey: queryKeys.accounts,
-    queryFn: accountApi.getAccountList,
+    queryFn: fetchAccounts,
     staleTime: TEN_MINUTES,
     select,
     enabled,
@@ -104,6 +105,7 @@ function upsert<T extends { id: string }>(list: T[] | undefined, item: T): T[] {
 export function useAccountItemEffects() {
   const queryClient = useQueryClient()
   return (result: AccountItemDto, opts: { checkFirstFolder?: boolean } = {}) => {
+    beginAccountsWrite(queryClient)
     // only a correction proves the revision moved because of this write
     const patch = result.transaction !== null && beginLocalWrite(queryClient)
     if (patch) {
@@ -182,6 +184,7 @@ export function useUpdateAccount() {
 // The cached rows are written through to IndexedDB under unchanged revisions,
 // so this patch must leave exactly what the server lists.
 function dropAccount(queryClient: QueryClient, id: Id): void {
+  beginAccountsWrite(queryClient)
   const remaining = (queryClient.getQueryData<AccountDto[]>(queryKeys.accounts) ?? []).filter((a) => a.id !== id)
   queryClient.setQueryData<AccountDto[]>(queryKeys.accounts, remaining)
   const survives = new Set(remaining.map((a) => a.id))

@@ -19,8 +19,7 @@ func (s *Service) DeleteTransaction(ctx context.Context, userID vo.Id, req model
 		return nil, err
 	}
 
-	var deleted *model.Transaction
-	var labelIDs []string
+	var item model.TransactionResult
 	if err := s.tx.WithTx(ctx, func(ctx context.Context) error {
 		t, gerr := s.repo.GetByID(ctx, id)
 		if gerr != nil {
@@ -42,7 +41,6 @@ func (s *Service) DeleteTransaction(ctx context.Context, userID vo.Id, req model
 		if lerr != nil {
 			return lerr
 		}
-		labelIDs = labels[id.String()]
 		if derr := s.repo.Delete(ctx, id); derr != nil {
 			return derr
 		}
@@ -55,18 +53,20 @@ func (s *Service) DeleteTransaction(ctx context.Context, userID vo.Id, req model
 				return zerr
 			}
 		}
+		// Before the commit, while the row is locked: once it is released the
+		// author's account can be deleted, and the saved write would answer an
+		// error.
+		var ierr error
+		if item, ierr = s.toResult(ctx, t, labels[id.String()]); ierr != nil {
+			return ierr
+		}
 		reqctx.PinIdempotency(ctx)
-		deleted = t
 		return nil
 	}); err != nil {
 		return nil, err
 	}
 	activity.ReportCommitted(ctx, s.tx, activity.SubjectTransaction, id)
 
-	item, err := s.toResult(ctx, deleted, labelIDs)
-	if err != nil {
-		return nil, err
-	}
 	accounts, err := s.accountListEmbed(ctx, userID)
 	if err != nil {
 		return nil, err

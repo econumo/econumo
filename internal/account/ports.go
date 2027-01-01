@@ -7,8 +7,16 @@ import (
 	"context"
 
 	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/port"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
+
+// TxRunner is the transaction runner plus the read snapshot the account list
+// is built in. Inside an open transaction the snapshot joins it.
+type TxRunner interface {
+	port.TxRunner
+	WithReadSnapshot(ctx context.Context, fn func(ctx context.Context) error) error
+}
 
 // CreatedIcons hears of an account created on the placeholder icon. It is
 // called inside the create's transaction with the account's owner; the

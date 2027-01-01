@@ -1,11 +1,11 @@
 import type { QueryCacheNotifyEvent, QueryClient } from '@tanstack/react-query'
 import { fetchUser } from '@/features/user/userCache'
-import * as accountApi from '@/api/account'
 import * as transactionApi from '@/api/transaction'
 import type { AccountDto } from '@/api/dto/account'
 import type { TransactionDto } from '@/api/dto/transaction'
 import type { CurrentUserDto, UserDto } from '@/api/dto/user'
 import { queryKeys, TEN_MINUTES } from '@/app/queryKeys'
+import { fetchAccounts } from '@/features/accounts/accountsQuery'
 import { refetchPayeesIfUnknown } from '@/features/classifications/unknownPayees'
 import { isPendingForMe } from '@/features/connections/shared'
 import { bindSession, liveOwner, type PersistSession, type SessionBinding } from '@/lib/sessionBinding'
@@ -238,12 +238,29 @@ export function noteOwnWrite(accounts: AccountDto[], touchedAccountIds: (string 
 }
 
 /**
- * Call before patching the transactions list for a write this client made.
- * Cancels a sync that read the rows before the write. Returns false when there
+ * Call before writing what a write answered into the accounts list. A request in
+ * flight may have read the accounts before the write and would put the old
+ * balances back when it lands. It is asked again once the cancel settles: the
+ * answer written meanwhile need not hold what that request was started for.
+ */
+export function beginAccountsWrite(queryClient: QueryClient): void {
+  if (queryClient.isFetching({ queryKey: queryKeys.accounts, exact: true }) === 0) {
+    return
+  }
+  void queryClient.cancelQueries({ queryKey: queryKeys.accounts, exact: true })
+    // a request started since then already reads past the write
+    .then(() => queryClient.invalidateQueries({ queryKey: queryKeys.accounts, exact: true }, { cancelRefetch: false }))
+}
+
+/**
+ * Call before patching the transactions list, and writing the accounts, for a
+ * write this client made. Cancels a sync that read the rows before the write,
+ * and an accounts request that read the balances. Returns false when there
  * is no list yet (the first load was in flight): patching would turn the one
  * row into the whole list, so a fresh load is started instead.
  */
 export function beginLocalWrite(queryClient: QueryClient): boolean {
+  beginAccountsWrite(queryClient)
   void queryClient.cancelQueries({ queryKey: queryKeys.transactions })
   if (queryClient.getQueryData(queryKeys.transactions) !== undefined) {
     return true
@@ -363,7 +380,7 @@ export async function transactionsQueryFn(
   binding ??= bindSession()
   const session = binding.current()
   const user = await queryClient.fetchQuery({ queryKey: queryKeys.user, queryFn: () => fetchUser(queryClient), staleTime: TEN_MINUTES })
-  const raw = await queryClient.fetchQuery({ queryKey: queryKeys.accounts, queryFn: accountApi.getAccountList, staleTime: TEN_MINUTES })
+  const raw = await queryClient.fetchQuery({ queryKey: queryKeys.accounts, queryFn: fetchAccounts, staleTime: TEN_MINUTES })
   if (superseded()) {
     return []
   }
