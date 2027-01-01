@@ -10,6 +10,7 @@ import { useLocalDay } from '@/hooks/useLocalDay'
 import { cmp } from '@/lib/decimal'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { applyMove } from '@/lib/ordering'
+import { fetchAccounts } from './accountsQuery'
 import { isPendingForMe } from '@/features/connections/shared'
 import { useUserData } from '@/features/user/queries'
 import { scheduleIconRefresh } from '@/features/iconSuggestion/refresh'
@@ -73,7 +74,7 @@ export function useAccounts(enabled = true) {
   )
   return useQuery({
     queryKey: queryKeys.accounts,
-    queryFn: accountApi.getAccountList,
+    queryFn: fetchAccounts,
     staleTime: TEN_MINUTES,
     select,
     enabled,

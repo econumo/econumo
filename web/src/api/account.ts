@@ -43,8 +43,8 @@ export async function getAccountList(): Promise<AccountDto[]> {
   return getAccountListWithin()
 }
 
-export async function getAccountListWithin(timeout?: number): Promise<AccountDto[]> {
-  const response = await api.get<Envelope<{ items: AccountDto[] }>>(apiUrl('/api/v1/account/get-account-list'), { timeout })
+export async function getAccountListWithin(timeout?: number, signal?: AbortSignal): Promise<AccountDto[]> {
+  const response = await api.get<Envelope<{ items: AccountDto[] }>>(apiUrl('/api/v1/account/get-account-list'), { timeout, signal })
   return response.data.data.items
 }
 

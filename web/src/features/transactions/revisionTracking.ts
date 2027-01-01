@@ -1,11 +1,11 @@
 import type { QueryCacheNotifyEvent, QueryClient } from '@tanstack/react-query'
 import { fetchUser } from '@/features/user/userCache'
-import * as accountApi from '@/api/account'
 import * as transactionApi from '@/api/transaction'
 import type { AccountDto } from '@/api/dto/account'
 import type { TransactionDto } from '@/api/dto/transaction'
 import type { CurrentUserDto, UserDto } from '@/api/dto/user'
 import { queryKeys, TEN_MINUTES } from '@/app/queryKeys'
+import { fetchAccounts } from '@/features/accounts/accountsQuery'
 import { refetchPayeesIfUnknown } from '@/features/classifications/unknownPayees'
 import { isPendingForMe } from '@/features/connections/shared'
 import { bindSession, liveOwner, type PersistSession, type SessionBinding } from '@/lib/sessionBinding'
@@ -380,7 +380,7 @@ export async function transactionsQueryFn(
   binding ??= bindSession()
   const session = binding.current()
   const user = await queryClient.fetchQuery({ queryKey: queryKeys.user, queryFn: () => fetchUser(queryClient), staleTime: TEN_MINUTES })
-  const raw = await queryClient.fetchQuery({ queryKey: queryKeys.accounts, queryFn: accountApi.getAccountList, staleTime: TEN_MINUTES })
+  const raw = await queryClient.fetchQuery({ queryKey: queryKeys.accounts, queryFn: fetchAccounts, staleTime: TEN_MINUTES })
   if (superseded()) {
     return []
   }

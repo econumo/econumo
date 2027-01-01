@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
-import * as accountApi from '@/api/account'
 import * as budgetApi from '@/api/budget'
 import type { Id } from '@/api/types'
 import type { UserDto } from '@/api/dto/user'
 import { queryKeys, TEN_MINUTES } from '@/app/queryKeys'
+import { fetchAccounts } from '@/features/accounts/accountsQuery'
 import { useUserData } from '@/features/user/queries'
 
 export interface PendingInvite {
@@ -22,7 +22,7 @@ export function usePendingInvites(): { invites: PendingInvite[]; count: number }
   const meId = user?.id
   const { data: accounts } = useQuery({
     queryKey: queryKeys.accounts,
-    queryFn: accountApi.getAccountList,
+    queryFn: fetchAccounts,
     staleTime: TEN_MINUTES,
     enabled: !!meId,
   })
