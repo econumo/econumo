@@ -1,7 +1,8 @@
 # One order for apps and accounts
 
 **Date:** 2027-01-01
-**Status:** Approved for implementation planning
+**Status:** Approved for implementation planning. Changed by the addendum at the end (a group "Apps"
+instead of a real folder), which wins wherever the two disagree.
 
 ## Problem
 
@@ -231,3 +232,72 @@ engines, `wipeguard` (the table cascades with its user), the `APP_REORDER` event
 call, `useOnline`, the help lines in all 11 catalogues, `regression-test-plan.md`,
 `internals/embedded-apps.md`, `internals/database.md`, `docs/apps.md` where it describes the
 launcher, and migration tests from a database before and after the older preinstall step.
+
+## Addendum 2027-01-01: review round 1
+
+**Decision.** "Apps" is not a folder. It is the trailing group the sidebar already has for apps
+without a place: shown after every folder while it holds an app, gone when it is empty. A newly
+installed app always goes there. Nothing creates a folder, on install or in the migration.
+
+### What the user sees
+
+- The group "Apps" holds every installed app that stands in no folder. It cannot be renamed,
+  hidden, moved or deleted, and takes no accounts.
+- An app dragged into a folder stays there, also over an uninstall and a reinstall of an official
+  app. An app dragged back onto the group (while it shows) leaves its folder.
+- Order inside the group is the launcher order of before: the saved `apps_order`, then the
+  clients' creation. It cannot be changed by dragging: a drop within the group does nothing. An app
+  dropped onto the group takes its place in that order, wherever in the group it was dropped.
+- To have all apps on top, the user makes a folder in Settings > Accounts.
+- After the update nothing has moved: every app is in the group, in the order it had.
+
+### Storage
+
+- `app_placements` holds only apps that stand in a folder: `folder_id NOT NULL`, `ON DELETE
+  CASCADE`. No row = the group. `model.AppPlacement.FolderID` is a plain id.
+- `folders.is_apps`, its index, `SetAppsFolder` and every read of the mark are dropped. The branch
+  was never released, so `20270102000000.sql` is edited in place on both engines, and the command
+  step `20270102000001` (`migration:place-apps`) with all its code and queries is removed.
+- The shared key space, the repair before an anchored placement, and `replace-folder` moving the
+  apps of a folder stay.
+
+### Server
+
+- Removed: `PlaceApp` and every call of it (installs, approvals, `app:install`, `MakeAppGlobal`),
+  the savepoint and warning in `app:install`, the folder name in the user's language,
+  `ListUsersWithApps`, `PlaceInstalledApps`, `ReorderApps`. Those paths are again as on `main`.
+- `get-app-list`: first the placed apps, folder-first as before, then the rest in the launcher order
+  (`AppOrderStore.GetAppOrder`, then creation) with `folderId: null`, `sortKey: ""`.
+- `set-app-order` is as on `main`: it stores the order, which now only orders the group. It stays for
+  tabs of an older build.
+- `move-app`: `folderId` may be null = back to the group: the placement is deleted and `afterId` is
+  ignored. Everything else is unchanged.
+- `create-account` and `accept-access` with a blank or unknown `folderId` are as on `main` again: the
+  exception for a user whose only folders were made by apps (`folderBesideApps`) has no reason left.
+- `DefaultFolder` and `CreateAccountInDefaultFolder` stay, since a user may keep a folder of their own
+  for apps at the top: the first visible folder that does not hold an app and no live account, else a
+  hidden "General" that is not such a folder, shown again, else a new "General".
+
+### Web
+
+- `resolveDrop`, `targetAt` and the settings page's buckets accept the apps group as a target for an
+  APP that stands in a folder; never for an account, never for an app already in the group. The
+  target is the whole group: its header lights up, no line shows. `RowMove.folderId` is null for it
+  and `afterId`/`localAfterId` are null.
+- Until the lists are fetched again the app is shown last in the group.
+- Settings > Accounts: the group takes an app by pointer and by the arrow keys, as the last section.
+  The group for accounts without a folder still takes nothing.
+- An install no longer refetches the folders.
+- `blankFolderAccepted` is true only for a user without folders. `folderForNewAccount` (first visible
+  folder that is not apps-only, else the first visible, else the first) stays. The CSV import takes the
+  first visible folder that is not apps-only, else the first visible one, and makes a folder only when
+  every folder is hidden.
+
+### Tests
+
+Those of the removed behaviour go. New: an installed app has no placement and changes no folder, on
+every install path; the list's order with placed and unplaced apps and a saved order; `move-app` to
+null and back; deleting a folder's row leaves its apps in the group; the migration leaves folders
+untouched; dropping an app onto the group in the sidebar and in Settings by pointer and keys; an
+account over the group is refused. Regression plan, internals, `docs/apps.md`, help lines and the
+companion skill say "the group Apps" instead of a folder.
