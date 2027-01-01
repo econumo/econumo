@@ -1395,7 +1395,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Returns the embedded apps the caller sees (official ones and the ones they installed by address), in their launcher order. A session token only.",
+                "description": "Returns the embedded apps the caller sees (official ones and the ones they installed by address), in the order of the account folders they stand in, those without a folder last. A session token only.",
                 "produces": [
                     "application/json"
                 ],
@@ -1732,6 +1732,81 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/apps/move-app": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Puts an installed app into one of the caller's account folders, right after the account or app named by afterId (null: to the front; an unknown id: to the end), and answers the app view. Allowed while the account is read-only. A session token only.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Apps"
+                ],
+                "summary": "Move an app",
+                "parameters": [
+                    {
+                        "description": "App id, the row before it and the folder",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.MoveAppRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.AppView"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/apps/preview-app": {
             "post": {
                 "security": [
@@ -2039,7 +2114,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Stores the launcher order; ids of apps the user does not see are dropped. A session token only.",
+                "description": "For clients of the version before move-app: hands the places of the named apps out again in the given order. Only installed apps in visible folders take part; every other id is ignored. A session token only.",
                 "consumes": [
                     "application/json"
                 ],
@@ -19159,6 +19234,10 @@ const docTemplate = `{
                 "description": {
                     "type": "string"
                 },
+                "folderId": {
+                    "description": "FolderID and SortKey are the app's place among the user's accounts and\napps, null and \"\" for an app without one. The key is opaque: clients\ncompare it bytewise with the accounts' keys.",
+                    "type": "string"
+                },
                 "granted": {
                     "type": "array",
                     "items": {
@@ -19225,6 +19304,9 @@ const docTemplate = `{
                     "items": {
                         "type": "string"
                     }
+                },
+                "sortKey": {
+                    "type": "string"
                 },
                 "website": {
                     "type": "string"
@@ -23196,6 +23278,20 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/model.AccountResult"
                     }
+                }
+            }
+        },
+        "model.MoveAppRequest": {
+            "type": "object",
+            "properties": {
+                "afterId": {
+                    "type": "string"
+                },
+                "folderId": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
                 }
             }
         },

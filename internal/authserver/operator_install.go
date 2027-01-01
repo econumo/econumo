@@ -66,7 +66,7 @@ func (s *Service) InstallForUsers(ctx context.Context, id vo.Id, grant []model.P
 	if err != nil {
 		return OperatorInstall{}, err
 	}
-	out.Installed, err = s.installEachUser(ctx, id, out, func(c *model.OAuthClient) error {
+	out.Installed, err = s.installEachUser(ctx, id, out, true, func(c *model.OAuthClient) error {
 		now, err := s.operatorInstall(c, grant)
 		if err != nil {
 			return err
@@ -89,8 +89,9 @@ func (o OperatorInstall) same(p OperatorInstall) bool {
 // deactivation, deletion mark or reclaim, and the insert re-checks the user
 // and skips one who got a row meanwhile. One transaction, so a client-wide
 // invalidation never meets a new approval between its attempts. still
-// re-checks the app under the locks; its error stops the run.
-func (s *Service) installEachUser(ctx context.Context, id vo.Id, want OperatorInstall, still func(*model.OAuthClient) error) (int, error) {
+// re-checks the app under the locks; its error stops the run. place is false for
+// the migration step that runs before the table of placements exists.
+func (s *Service) installEachUser(ctx context.Context, id vo.Id, want OperatorInstall, place bool, still func(*model.OAuthClient) error) (int, error) {
 	users, err := s.repo.ListUsersWithoutInstall(ctx, id)
 	if err != nil || len(users) == 0 {
 		return 0, err
@@ -122,8 +123,14 @@ func (s *Service) installEachUser(ctx context.Context, id vo.Id, want OperatorIn
 			if err != nil {
 				return err
 			}
-			if ok {
-				n++
+			if !ok {
+				continue
+			}
+			n++
+			if place {
+				if err := s.placeApp(ctx, userID, id); err != nil {
+					return err
+				}
 			}
 		}
 		return nil
@@ -208,7 +215,7 @@ func (s *Service) materializePreinstall(ctx context.Context, id vo.Id) (int, err
 			// error fails the step, which runs again on the next boot.
 			slog.WarnContext(ctx, "materialize app preinstall: app unreadable", "client_id", id.String(), "err", err)
 		} else if want, ok := preinstallOf(c); ok {
-			n, err = s.installEachUser(ctx, id, want, func(c *model.OAuthClient) error {
+			n, err = s.installEachUser(ctx, id, want, false, func(c *model.OAuthClient) error {
 				if now, ok := preinstallOf(c); !ok || !now.same(want) {
 					return errPreinstallChanged
 				}

@@ -54,6 +54,37 @@ func init() {
 		}
 	}})
 
+	// Apps stand among the accounts: an install creates the apps folder, a move
+	// puts one in front of an account in another folder, and get-app-list
+	// follows the folders. set-app-order only swaps the places taken.
+	register(Scenario{Name: "apps_move", Calls: func() []Call {
+		const folders = "/api/v1/account/get-folder-list"
+		var calendarID, appsFolderID string
+		move := func(id, after, folder any) map[string]any {
+			return map[string]any{"id": id, "afterId": after, "folderId": folder}
+		}
+		return []Call{
+			{Label: "err:move-app-not-installed", Method: "POST", Path: apps + "move-app", Auth: "owner", Setup: SeedEmbeddedApp,
+				Body: move(AppGlobalClientID, nil, OwnerFolder)},
+			{Label: "install-app-official", Method: "POST", Path: apps + "install-app", Auth: "owner", Body: map[string]any{"id": AppGlobalClientID},
+				CaptureIDInto: &appsFolderID, CapturePath: "data.folderId"},
+			{Label: "install-app", Method: "POST", Path: apps + "install-app", Auth: "owner",
+				Body: map[string]any{"url": AppCalendarOrigin, "permissions": []string{"read"}, "grant": []string{}}, CaptureIDInto: &calendarID, CapturePath: "data.id"},
+			{Label: "get-folder-list", Method: "GET", Path: folders, Auth: "owner"},
+			{Label: "get-app-list", Method: "GET", Path: apps + "get-app-list", Auth: "owner"},
+			{Label: "move-app-front-of-accounts", Method: "POST", Path: apps + "move-app", Auth: "owner", Body: move(&calendarID, nil, OwnerFolder)},
+			{Label: "get-app-list-moved", Method: "GET", Path: apps + "get-app-list", Auth: "owner"},
+			{Label: "set-app-order", Method: "POST", Path: apps + "set-app-order", Auth: "owner", Body: map[string]any{"ids": []any{AppGlobalClientID, &calendarID}}},
+			{Label: "get-app-list-reordered", Method: "GET", Path: apps + "get-app-list", Auth: "owner"},
+			{Label: "move-app-after-app", Method: "POST", Path: apps + "move-app", Auth: "owner", Body: move(AppGlobalClientID, &calendarID, &appsFolderID)},
+			{Label: "err:move-app-blank-folder", Method: "POST", Path: apps + "move-app", Auth: "owner", Body: move(AppGlobalClientID, nil, "")},
+			{Label: "err:move-app-foreign-folder", Method: "POST", Path: apps + "move-app", Auth: "owner", Body: move(AppGlobalClientID, nil, GuestFolder)},
+			{Label: "err:move-app-read-token", Method: "POST", Path: apps + "move-app", Auth: "read", Body: move(AppGlobalClientID, nil, &appsFolderID)},
+			{Label: "err:move-app-readonly-not-installed", Method: "POST", Path: apps + "move-app", Auth: "readonly", Body: move(AppGlobalClientID, nil, &appsFolderID)},
+			{Label: "get-account-list", Method: "GET", Path: "/api/v1/account/get-account-list", Auth: "owner"},
+		}
+	}})
+
 	register(Scenario{Name: "apps_code", Calls: func() []Call {
 		code := func(origin, challenge string) map[string]any {
 			return map[string]any{"id": AppGlobalClientID, "codeChallenge": challenge, "origin": origin}

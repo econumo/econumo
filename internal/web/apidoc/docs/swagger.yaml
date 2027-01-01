@@ -405,6 +405,12 @@ definitions:
         type: boolean
       description:
         type: string
+      folderId:
+        description: |-
+          FolderID and SortKey are the app's place among the user's accounts and
+          apps, null and "" for an app without one. The key is opaque: clients
+          compare it bytewise with the accounts' keys.
+        type: string
       granted:
         items:
           type: string
@@ -457,6 +463,8 @@ definitions:
         items:
           type: string
         type: array
+      sortKey:
+        type: string
       website:
         type: string
     type: object
@@ -3119,6 +3127,15 @@ definitions:
         items:
           $ref: '#/definitions/model.AccountResult'
         type: array
+    type: object
+  model.MoveAppRequest:
+    properties:
+      afterId:
+        type: string
+      folderId:
+        type: string
+      id:
+        type: string
     type: object
   model.MoveBudgetFolderRequest:
     properties:
@@ -6293,8 +6310,8 @@ paths:
   /api/v1/apps/get-app-list:
     get:
       description: Returns the embedded apps the caller sees (official ones and the
-        ones they installed by address), in their launcher order. A session token
-        only.
+        ones they installed by address), in the order of the account folders they
+        stand in, those without a folder last. A session token only.
       produces:
       - application/json
       responses:
@@ -6525,6 +6542,54 @@ paths:
       summary: Ask the AI for decisions as an app
       tags:
       - Apps
+  /api/v1/apps/move-app:
+    post:
+      consumes:
+      - application/json
+      description: 'Puts an installed app into one of the caller''s account folders,
+        right after the account or app named by afterId (null: to the front; an unknown
+        id: to the end), and answers the app view. Allowed while the account is read-only.
+        A session token only.'
+      parameters:
+      - description: App id, the row before it and the folder
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.MoveAppRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.AppView'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Move an app
+      tags:
+      - Apps
   /api/v1/apps/preview-app:
     post:
       consumes:
@@ -6731,8 +6796,9 @@ paths:
     post:
       consumes:
       - application/json
-      description: Stores the launcher order; ids of apps the user does not see are
-        dropped. A session token only.
+      description: 'For clients of the version before move-app: hands the places of
+        the named apps out again in the given order. Only installed apps in visible
+        folders take part; every other id is ignored. A session token only.'
       parameters:
       - description: App ids in launcher order
         in: body

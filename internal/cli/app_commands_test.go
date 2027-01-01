@@ -709,6 +709,11 @@ func TestAppInstall(t *testing.T) {
 		state != "approved" || !byOperator {
 		t.Fatalf("install row %q %v %v", state, byOperator, err)
 	}
+	var placed int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM app_placements p JOIN folders f ON f.id = p.folder_id AND f.user_id = p.user_id
+		WHERE p.app_id = ? AND f.is_apps AND f.name = 'Apps'`, id).Scan(&placed); err != nil || placed != 2 {
+		t.Fatalf("placed for %d users, want 2: %v", placed, err)
+	}
 	var at sql.NullString
 	if err := db.QueryRow(`SELECT preinstalled_at FROM oauth_apps WHERE client_id = ?`, id).Scan(&at); err != nil || at.Valid {
 		t.Fatalf("nothing standing is stored: %v %v", at, err)

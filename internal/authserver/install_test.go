@@ -12,6 +12,7 @@ import (
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/reqctx"
+	"github.com/econumo/econumo/internal/shared/sortkey"
 	"github.com/econumo/econumo/internal/shared/vo"
 	"github.com/econumo/econumo/internal/test/dbtest"
 	"github.com/econumo/econumo/internal/test/fixture"
@@ -21,22 +22,54 @@ const calendarOrigin = "https://calendar.example.test"
 
 var appLogo = &model.AppLogo{Type: model.AppLogoPNG, Data: pngLogo}
 
-type fakeOrderStore struct {
-	order map[vo.Id][]string
-	set   [][]string
+type placeCall struct {
+	user, app vo.Id
+	installed []vo.Id
 }
 
-func (f *fakeOrderStore) GetAppOrder(_ context.Context, userID vo.Id) ([]string, error) {
-	return f.order[userID], nil
+type moveCall struct {
+	user, app, folder vo.Id
+	after             string
 }
 
-func (f *fakeOrderStore) SetAppOrder(_ context.Context, userID vo.Id, ids []string) error {
-	if f.order == nil {
-		f.order = map[vo.Id][]string{}
+// fakePlacer records the calls; placements is what AppPlacements answers, in
+// the user's order.
+type fakePlacer struct {
+	err        error
+	placed     []placeCall
+	moved      []moveCall
+	reordered  [][]vo.Id
+	placements map[vo.Id][]model.AppPlacement
+}
+
+func (f *fakePlacer) PlaceApp(_ context.Context, userID, appID vo.Id, installed []vo.Id) error {
+	f.placed = append(f.placed, placeCall{user: userID, app: appID, installed: installed})
+	return f.err
+}
+
+func (f *fakePlacer) MoveApp(_ context.Context, userID, appID vo.Id, afterID string, folderID vo.Id) error {
+	f.moved = append(f.moved, moveCall{user: userID, app: appID, after: afterID, folder: folderID})
+	if f.err != nil {
+		return f.err
 	}
-	f.order[userID] = ids
-	f.set = append(f.set, ids)
+	f.stand(userID, appID, &folderID, "a1")
 	return nil
+}
+
+func (f *fakePlacer) ReorderApps(_ context.Context, _ vo.Id, ids []vo.Id) error {
+	f.reordered = append(f.reordered, ids)
+	return f.err
+}
+
+func (f *fakePlacer) AppPlacements(_ context.Context, userID vo.Id) ([]model.AppPlacement, error) {
+	return f.placements[userID], nil
+}
+
+func (f *fakePlacer) stand(user, app vo.Id, folder *vo.Id, key sortkey.Key) {
+	if f.placements == nil {
+		f.placements = map[vo.Id][]model.AppPlacement{}
+	}
+	f.placements[user] = append(f.placements[user], model.AppPlacement{AppID: app, FolderID: folder, SortKey: key})
 }
 
 type countingLimiter struct {
@@ -68,7 +101,7 @@ type appsFixture struct {
 	s     *Service
 	creds *fakeCreds
 	f     *fakeFetcher
-	order *fakeOrderStore
+	place *fakePlacer
 	db    *dbtest.DB
 	user  vo.Id
 }
@@ -79,11 +112,11 @@ func newAppsFixture(t *testing.T) appsFixture {
 	f := newFakeFetcher()
 	s.SetManifestFetcher(f)
 	s.SetUserInstall(true)
-	order := &fakeOrderStore{}
-	s.SetAppOrderStore(order)
+	place := &fakePlacer{}
+	s.SetAppPlacer(place)
 	creds.liveSessions = map[vo.Id]bool{session: true}
 	f.serve(calendarOrigin, notesManifest("Calendar", false, false), appLogo)
-	return appsFixture{s: s, creds: creds, f: f, order: order, db: db, user: newUser(t, db, fixture.User{})}
+	return appsFixture{s: s, creds: creds, f: f, place: place, db: db, user: newUser(t, db, fixture.User{})}
 }
 
 // globalNotes registers the operator's Notes app (access write).
@@ -168,6 +201,10 @@ func TestAppRoutes_RefuseNonSession(t *testing.T) {
 			_, err := a.s.SetAppOrder(ctx, a.user, pat, model.SetAppOrderRequest{IDs: []string{notes.String()}})
 			return err
 		},
+		"move": func() error {
+			_, err := a.s.MoveApp(ctx, a.user, pat, model.MoveAppRequest{ID: notes.String(), FolderID: vo.NewId().String()})
+			return err
+		},
 	}
 	fetches := a.f.callCount()
 	for name, call := range calls {
@@ -177,7 +214,7 @@ func TestAppRoutes_RefuseNonSession(t *testing.T) {
 			t.Errorf("%s: %v, want the frozen 401", name, err)
 		}
 	}
-	if clientCount(t, a.db) != before || a.f.callCount() != fetches || len(a.order.set) != 0 {
+	if clientCount(t, a.db) != before || a.f.callCount() != fetches || len(a.place.placed)+len(a.place.moved)+len(a.place.reordered) != 0 {
 		t.Fatal("a refused call stored or fetched something")
 	}
 	if _, err := a.s.repo.GetInstall(ctx, a.user, notes); !isNotFound(err) {
@@ -203,7 +240,10 @@ func TestListUserApps_LocalizedOrderedAndUninstalledListed(t *testing.T) {
 	if err := a.s.repo.SetInstallUninstalled(ctx, a.user, other, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	a.order.order = map[vo.Id][]string{a.user: {calendar.String(), vo.NewId().String(), notes.String()}}
+	folder := vo.NewId()
+	a.place.stand(a.user, calendar, &folder, "a5")
+	a.place.stand(a.user, vo.NewId(), &folder, "a6")
+	a.place.stand(a.user, other, nil, "a1")
 
 	views, err := a.s.ListUserApps(reqctx.WithLanguage(ctx, "ru"), a.user, session)
 	if err != nil {
@@ -213,10 +253,10 @@ func TestListUserApps_LocalizedOrderedAndUninstalledListed(t *testing.T) {
 	for _, v := range views {
 		ids = append(ids, v.ID)
 	}
-	if want := []string{calendar.String(), notes.String(), other.String()}; !slices.Equal(ids, want) {
+	if want := []string{calendar.String(), other.String(), notes.String()}; !slices.Equal(ids, want) {
 		t.Fatalf("order %v, want %v", ids, want)
 	}
-	n := views[1]
+	n := views[2]
 	if n.Name != "Заметки" || !n.IsGlobal || n.IsInstalled || n.IsApproved || !slices.Equal(n.Permissions, []string{"read", "write", "import"}) || len(n.Granted) != 0 || n.Origin != notesOrigin || n.Page != "/" {
 		t.Fatalf("notes %+v", n)
 	}
@@ -227,7 +267,16 @@ func TestListUserApps_LocalizedOrderedAndUninstalledListed(t *testing.T) {
 	if cal.Name != "Calendar" || cal.IsGlobal || !cal.IsInstalled || !cal.IsApproved || cal.LauncherText != "" {
 		t.Fatalf("calendar %+v", cal)
 	}
-	if o := views[2]; o.IsInstalled || o.IsApproved {
+	if cal.FolderID == nil || *cal.FolderID != folder.String() || cal.SortKey != "a5" {
+		t.Fatalf("calendar stands at %v %q", cal.FolderID, cal.SortKey)
+	}
+	if o := views[1]; o.FolderID != nil || o.SortKey != "a1" {
+		t.Fatalf("an app whose folder was deleted stands at %v %q", o.FolderID, o.SortKey)
+	}
+	if n.FolderID != nil || n.SortKey != "" {
+		t.Fatalf("an unplaced app stands at %v %q", n.FolderID, n.SortKey)
+	}
+	if o := views[1]; o.IsInstalled || o.IsApproved {
 		t.Fatalf("uninstalled global %+v", o)
 	}
 }
@@ -596,7 +645,7 @@ func TestApproveApp_UninstalledGlobal(t *testing.T) {
 	}
 }
 
-func TestSetAppOrder_KeepsVisibleOnly(t *testing.T) {
+func TestSetAppOrder_KeepsInstalledOnly(t *testing.T) {
 	a := newAppsFixture(t)
 	notes := a.globalNotes(t)
 	own := a.installCalendar(t, a.user)
@@ -605,12 +654,18 @@ func TestSetAppOrder_KeepsVisibleOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ids := []string{fv.ID, own.String(), vo.NewId().String(), notes.String()}
+	optIn(t, a.s, a.user, notes)
+	gone := a.globalNotesAt(t, "https://gone.example.test")
+	if err := a.s.repo.SetInstallUninstalled(ctx, a.user, gone, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	never := a.globalNotesAt(t, "https://never.example.test")
+	ids := []string{fv.ID, own.String(), vo.NewId().String(), gone.String(), never.String(), notes.String()}
 	if _, err := a.s.SetAppOrder(ctx, a.user, session, model.SetAppOrderRequest{IDs: ids}); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := a.order.set[len(a.order.set)-1], []string{own.String(), notes.String()}; !slices.Equal(got, want) {
-		t.Fatalf("stored %v, want %v", got, want)
+	if want := []vo.Id{own, notes}; len(a.place.reordered) != 1 || !slices.Equal(a.place.reordered[0], want) {
+		t.Fatalf("reordered %v, want %v once", a.place.reordered, want)
 	}
 }
 
@@ -644,6 +699,10 @@ func TestAppWrites_RecheckSessionUnderTheLock(t *testing.T) {
 			_, err := a.s.UninstallApp(ctx, a.user, session, model.AppIDRequest{ID: calendar.String()})
 			return err
 		},
+		"move": func() error {
+			_, err := a.s.MoveApp(ctx, a.user, session, model.MoveAppRequest{ID: calendar.String(), FolderID: vo.NewId().String()})
+			return err
+		},
 	} {
 		a.creds.liveSessions[session] = true
 		err := call()
@@ -656,6 +715,9 @@ func TestAppWrites_RecheckSessionUnderTheLock(t *testing.T) {
 	}
 	if in, err := a.s.repo.GetInstall(ctx, a.user, notes); err != nil || in.State != model.AppInstallUninstalled {
 		t.Fatalf("uninstalled mark dropped: %+v %v", in, err)
+	}
+	if len(a.place.moved) != 0 {
+		t.Fatalf("moved %+v", a.place.moved)
 	}
 	if clientCount(t, a.db) != clients || !isApproved(t, a.s, a.user, calendar) {
 		t.Fatal("a client was stored or deleted, or the approval dropped")

@@ -123,7 +123,7 @@ func (s *Service) ownApp(ctx context.Context, userID, clientID vo.Id) (*model.OA
 	return c, nil
 }
 
-func (s *Service) appView(c model.OAuthClient, logo *model.AppLogo, in *model.OAuthAppInstall, lang string) model.AppView {
+func (s *Service) appView(c model.OAuthClient, logo *model.AppLogo, in *model.OAuthAppInstall, at *model.AppPlacement, lang string) model.AppView {
 	m := c.App.Manifest
 	perms := m.Asks(c.App.Origin)
 	v := model.AppView{
@@ -145,6 +145,13 @@ func (s *Service) appView(c model.OAuthClient, logo *model.AppLogo, in *model.OA
 	}
 	if logo != nil {
 		v.Logo = logo.DataURL()
+	}
+	if at != nil {
+		v.SortKey = string(at.SortKey)
+		if at.FolderID != nil {
+			folder := at.FolderID.String()
+			v.FolderID = &folder
+		}
 	}
 	if in != nil {
 		// The launcher text shows only under Allow notifications with Status
@@ -169,7 +176,15 @@ func (s *Service) viewApp(ctx context.Context, userID, clientID vo.Id) (model.Ap
 	if err != nil {
 		return model.AppView{}, err
 	}
-	v := s.appView(a.Client, a.Logo, a.Install, reqctx.Language(ctx))
+	placements, err := s.appPlacements(ctx, userID)
+	if err != nil {
+		return model.AppView{}, err
+	}
+	var at *model.AppPlacement
+	if i := slices.IndexFunc(placements, func(p model.AppPlacement) bool { return p.AppID.Equal(clientID) }); i >= 0 {
+		at = &placements[i]
+	}
+	v := s.appView(a.Client, a.Logo, a.Install, at, reqctx.Language(ctx))
 	v.HasNotifications = dots[clientID]
 	return v, nil
 }
@@ -239,11 +254,9 @@ func (s *Service) ListUserApps(ctx context.Context, userID, tokenID vo.Id) ([]mo
 	if err != nil {
 		return nil, err
 	}
-	var order []string
-	if s.order != nil {
-		if order, err = s.order.GetAppOrder(ctx, userID); err != nil {
-			return nil, err
-		}
+	placements, err := s.appPlacements(ctx, userID)
+	if err != nil {
+		return nil, err
 	}
 	apps = slices.DeleteFunc(apps, func(a model.VisibleApp) bool { return s.inert(&a.Client) })
 	dots, err := s.appDots(ctx, userID, apps, s.clock.Now().UTC())
@@ -252,22 +265,20 @@ func (s *Service) ListUserApps(ctx context.Context, userID, tokenID vo.Id) ([]mo
 	}
 	lang := reqctx.Language(ctx)
 	placed := make([]bool, len(apps))
-	place := func(i int) {
+	add := func(i int, at *model.AppPlacement) {
 		placed[i] = true
-		v := s.appView(apps[i].Client, apps[i].Logo, apps[i].Install, lang)
+		v := s.appView(apps[i].Client, apps[i].Logo, apps[i].Install, at, lang)
 		v.HasNotifications = dots[apps[i].Client.ID]
 		out = append(out, v)
 	}
-	for _, raw := range order {
-		for i, a := range apps {
-			if !placed[i] && a.Client.ID.String() == raw {
-				place(i)
-			}
+	for _, p := range placements {
+		if i := slices.IndexFunc(apps, func(a model.VisibleApp) bool { return a.Client.ID.Equal(p.AppID) }); i >= 0 {
+			add(i, &p)
 		}
 	}
 	for i := range apps {
 		if !placed[i] {
-			place(i)
+			add(i, nil)
 		}
 	}
 	return out, nil
@@ -449,6 +460,9 @@ func (s *Service) insertUserApp(ctx context.Context, userID vo.Id, origin string
 	if err := s.repo.UpsertApprovedInstall(ctx, newApproval(userID, c.ID, perms, granted, now)); err != nil {
 		return vo.Id{}, err
 	}
+	if err := s.placeApp(ctx, userID, c.ID); err != nil {
+		return vo.Id{}, err
+	}
 	return c.ID, s.applyNotifyChoice(ctx, userID, c.ID, notify, granted)
 }
 
@@ -505,8 +519,10 @@ func (s *Service) putBackGlobal(ctx context.Context, userID, tokenID, id vo.Id) 
 		}
 		// For the user's own approval: the operator's never applies to an app
 		// the user installed or put back themselves.
-		_, err = s.repo.Reinstall(ctx, userID, id, s.clock.Now().UTC())
-		return err
+		if _, err := s.repo.Reinstall(ctx, userID, id, s.clock.Now().UTC()); err != nil {
+			return err
+		}
+		return s.placeApp(ctx, userID, id)
 	})
 }
 
@@ -689,6 +705,9 @@ func (s *Service) approveApp(ctx context.Context, userID, tokenID vo.Id, req mod
 			if in, err = s.repo.GetInstall(ctx, userID, id); err != nil {
 				return err
 			}
+			if err := s.placeApp(ctx, userID, id); err != nil {
+				return err
+			}
 		}
 		if !installed(c, in) {
 			return appNotInstalled()
@@ -748,36 +767,4 @@ func (s *Service) revokeUserAppGrants(ctx context.Context, userID, clientID vo.I
 	}
 	_, err = s.revokeGrants(ctx, app, s.clock.Now())
 	return err
-}
-
-// SetAppOrder drops the ids of apps the user does not see.
-func (s *Service) SetAppOrder(ctx context.Context, userID, tokenID vo.Id, req model.SetAppOrderRequest) (model.AppEmptyResult, error) {
-	if err := s.appRoute(ctx, userID, tokenID); err != nil {
-		return model.AppEmptyResult{}, err
-	}
-	// Every app is inert while apps are off: writing would empty the order
-	// the user gets back when they are turned on.
-	if s.appsDisabled {
-		return model.AppEmptyResult{}, nil
-	}
-	apps, err := s.repo.ListVisibleAppRefs(ctx, userID)
-	if err != nil {
-		return model.AppEmptyResult{}, err
-	}
-	ids := []string{}
-	for _, raw := range req.IDs {
-		id, err := vo.ParseId(raw)
-		if err != nil {
-			continue
-		}
-		for _, a := range apps {
-			if a.ID.Equal(id) && !s.inert(&a) {
-				ids = append(ids, id.String())
-			}
-		}
-	}
-	if s.order == nil {
-		return model.AppEmptyResult{}, nil
-	}
-	return model.AppEmptyResult{}, s.order.SetAppOrder(ctx, userID, ids)
 }

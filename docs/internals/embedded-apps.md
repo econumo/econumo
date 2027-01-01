@@ -198,7 +198,7 @@ unless `ECONUMO_APPS=true` (see Configuration switches below).
 - Routes: every app-specific route is in the path module `/api/v1/apps/` (swagger tag `Apps`;
   no Go package of its own: handlers stay in `authserver/api` and `notification/api`). The
   module's session-only routes are the SPA's app management (`get-app-list`, `preview-app`,
-  `install-app`, `update-app`, `uninstall-app`, `approve-app`, `set-app-order`,
+  `install-app`, `update-app`, `uninstall-app`, `approve-app`, `set-app-order`, `move-app`,
   `set-app-notifications`, `set-app-permissions`, `issue-app-code`,
   `get-app-notification-list`); the only ones an app's own token may call are
   `set-app-launcher`, `send-app-notification`, `clear-app-notification`, `ask-ai` and

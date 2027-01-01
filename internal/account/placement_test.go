@@ -204,6 +204,17 @@ func TestPlaceApp(t *testing.T) {
 			want: []string{"Main: app1", "Apps*: new"},
 		},
 		{
+			name: "after the last app, not in a visible folder with the default name",
+			seed: func(e *orderEnv) {
+				main := e.folder("Main", 0)
+				e.app(rowApp, main, "a1")
+				e.accountIn(main, rowA, "a2")
+				e.folder("Apps", 1)
+			},
+			installed: []string{rowApp},
+			want:      []string{"Main: app1 new A", "Apps:"},
+		},
+		{
 			name: "a visible folder with the default name, which takes the mark",
 			seed: func(e *orderEnv) {
 				e.mark(e.hiddenFolder("Old", 0))

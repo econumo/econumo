@@ -222,6 +222,25 @@ func (r SetAppOrderRequest) Validate() error {
 	return nil
 }
 
+// MoveAppRequest: AfterID is an account or an app, null for the front.
+type MoveAppRequest struct {
+	ID       string  `json:"id"`
+	AfterID  *string `json:"afterId"`
+	FolderID string  `json:"folderId"`
+}
+
+func (r MoveAppRequest) Validate() error {
+	if err := appIDFieldError("id", r.ID); err != nil {
+		return err
+	}
+	if r.AfterID != nil {
+		if _, err := vo.ParseId(*r.AfterID); err != nil {
+			return appValidation(invalidUUIDField("afterId"))
+		}
+	}
+	return appIDFieldError("folderId", r.FolderID)
+}
+
 // AppNotificationSettings: Status shows the app's launcher text.
 type AppNotificationSettings struct {
 	Send   bool `json:"send"`
@@ -359,6 +378,11 @@ type AppView struct {
 	MCPURL string `json:"mcpUrl"`
 	// Approval is the stored approval's id while IsApproved; "" otherwise.
 	Approval string `json:"approval"`
+	// FolderID and SortKey are the app's place among the user's accounts and
+	// apps, null and "" for an app without one. The key is opaque: clients
+	// compare it bytewise with the accounts' keys.
+	FolderID *string `json:"folderId"`
+	SortKey  string  `json:"sortKey"`
 }
 
 type AppPreviewResult struct {
