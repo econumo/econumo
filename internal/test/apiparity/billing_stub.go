@@ -14,8 +14,12 @@ import (
 // billingAccessStub answers billing's get-access in place of the portal: it
 // verifies the econumo-access bearer as billing would, then reports the owner
 // as a renewing subscriber and everyone else as unpaid, echoing the
-// connections Econumo asked about.
-type billingAccessStub struct{ key string }
+// connections Econumo asked about. now is the harness's fixed instant: the
+// bearer is signed at it and lives for minutes, which a slow run can outlast.
+type billingAccessStub struct {
+	key string
+	now time.Time
+}
 
 func (s billingAccessStub) RoundTrip(r *http.Request) (*http.Response, error) {
 	reply := func(status int, body any) (*http.Response, error) {
@@ -26,7 +30,7 @@ func (s billingAccessStub) RoundTrip(r *http.Request) (*http.Response, error) {
 	if r.Method != http.MethodPost || !strings.HasSuffix(r.URL.Path, "/cloud/api/v1/econumo/get-access") {
 		return reply(http.StatusNotFound, map[string]any{"success": false})
 	}
-	uid, err := handoff.VerifyAccess(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "), s.key, time.Now())
+	uid, err := handoff.VerifyAccess(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "), s.key, s.now)
 	if err != nil {
 		return reply(http.StatusUnauthorized, map[string]any{"success": false})
 	}

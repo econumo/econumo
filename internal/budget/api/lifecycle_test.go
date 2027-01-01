@@ -32,10 +32,10 @@ func TestUpdateBudget_EndDate(t *testing.T) {
 
 	// set: a mid-month input snaps to first-of-month, full datetime on the wire
 	env = h.mustDo(t, http.MethodPost, "/api/v1/budget/update-budget", tok,
-		map[string]any{"id": budgetID1, "name": "Budget", "currencyId": usdID, "endDate": "2030-06-15"})
+		map[string]any{"id": budgetID1, "name": "Budget", "currencyId": usdID, "endDate": "2099-06-15"})
 	res = mustUnmarshal[metaItemOut](t, env.Data)
-	if res.Item.EndedAt != "2030-06-01 00:00:00" {
-		t.Fatalf("set: endedAt=%q want 2030-06-01 00:00:00", res.Item.EndedAt)
+	if res.Item.EndedAt != "2099-06-01 00:00:00" {
+		t.Fatalf("set: endedAt=%q want 2099-06-01 00:00:00", res.Item.EndedAt)
 	}
 
 	// before the budget start → coded 400 on endDate

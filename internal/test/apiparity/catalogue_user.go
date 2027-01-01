@@ -134,7 +134,7 @@ func init() {
 			{Label: "create-personal-token", Method: "POST", Path: "/api/v1/user/create-personal-token", Auth: "owner",
 				Body: map[string]any{"name": "CI export", "scope": "full", "expiresAt": ""}},
 			{Label: "create-personal-token-expiring", Method: "POST", Path: "/api/v1/user/create-personal-token", Auth: "owner",
-				Body: map[string]any{"name": "Short lived", "scope": "full", "expiresAt": "2030-01-01 00:00:00"}},
+				Body: map[string]any{"name": "Short lived", "scope": "full", "expiresAt": "2099-01-01 00:00:00"}},
 			{Label: "get-personal-token-list", Method: "GET", Path: "/api/v1/user/get-personal-token-list", Auth: "owner"},
 			{Label: "err:create-personal-token-past", Method: "POST", Path: "/api/v1/user/create-personal-token", Auth: "owner",
 				Body: map[string]any{"name": "Expired", "scope": "full", "expiresAt": "2020-01-01 00:00:00"}},
