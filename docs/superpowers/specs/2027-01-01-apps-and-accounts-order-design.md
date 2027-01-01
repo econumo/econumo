@@ -174,7 +174,9 @@ the client. MCP tool answers leave it out.
   row would land. In the desktop list the line is horizontal and the halves of a row are upper
   and lower; in the phone and tablet grid it is vertical and the halves are left and right, in
   reading order. Anywhere else inside a folder (its header, folded or not, or the space after
-  its last tile) means the folder's end, and its header lights up. There is no
+  its last tile) means the folder's end, and its header lights up. Over the space after the
+  last tile a line after that tile shows too, since the header of a long folder may be out of view;
+  neither shows when the drop would change nothing. There is no
   live rearrangement: moving the row to another folder would remount it, and a touch drag ends
   when the element it began on leaves the page. It also rules out the reflow loop
   `rowCollisions` guards against in Settings. Nearing an edge scrolls the list. The click that ends a

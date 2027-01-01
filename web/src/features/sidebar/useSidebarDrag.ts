@@ -44,7 +44,10 @@ export function targetAt(rects: GroupRects[], pointer: Point, layout: SidebarLay
   const { rows, folderId } = group
   const last = rows.at(-1)
   const pastLast = last && (pointer.y > last.box.bottom || (layout === 'grid' && pointer.y >= last.box.top && pointer.x > last.box.right))
-  if (!last || pastLast || pointer.y < rows[0].box.top) {
+  if (pastLast) {
+    return { kind: 'folder', folderId, pastLast: true }
+  }
+  if (!last || pointer.y < rows[0].box.top) {
     return { kind: 'folder', folderId }
   }
   const { id, box } = rows.reduce((best, row) => (distance(row.box, pointer) < distance(best.box, pointer) ? row : best))
@@ -52,7 +55,11 @@ export function targetAt(rects: GroupRects[], pointer: Point, layout: SidebarLay
   return { kind: 'row', id, side: before ? 'before' : 'after' }
 }
 
-export type Mark = { kind: 'line'; id: Id; side: 'before' | 'after' } | { kind: 'folder'; id: Id }
+/** Where the held row would land: a line at a row, a lit folder header, or both. */
+export interface Mark {
+  line: { id: Id; side: 'before' | 'after' } | null
+  folderId: Id | null
+}
 
 export const folderDropId = (id: Id) => `folder:${id}`
 
@@ -78,12 +85,12 @@ export function useSidebarRow(id: Id): {
     setDraggable(element)
     setDroppable(element)
   }, [setDraggable, setDroppable])
-  return { ref, listeners, lifted: liftedId === id, line: mark?.kind === 'line' && mark.id === id ? mark.side : null }
+  return { ref, listeners, lifted: liftedId === id, line: mark?.line?.id === id ? mark.line.side : null }
 }
 
 /** A whole folder, header and rows; `lit` while the held row would land at its end. */
 export function useSidebarFolder(id: Id): { ref: (element: HTMLElement | null) => void; lit: boolean } {
   const { mark } = useContext(SidebarDragContext)
   const { setNodeRef: ref } = useDroppable({ id: folderDropId(id) })
-  return { ref, lit: mark?.kind === 'folder' && mark.id === id }
+  return { ref, lit: mark?.folderId === id }
 }

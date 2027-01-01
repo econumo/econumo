@@ -89,7 +89,7 @@ describe('targetAt', () => {
     })
 
     it('the gap after the last tile and the header mean the end of the folder', () => {
-      expect(at(150, 200)).toEqual({ kind: 'folder', folderId: 'f1' })
+      expect(at(150, 200)).toEqual({ kind: 'folder', folderId: 'f1', pastLast: true })
       expect(at(10, 20)).toEqual({ kind: 'folder', folderId: 'f1' })
     })
   })
@@ -347,6 +347,52 @@ it('the copy of the open app is not drawn as open: that colour hides the line', 
   expect(document.querySelector('[inert]')).toHaveTextContent('Notes')
   expect(document.querySelector('[inert] [aria-current]')).toBeNull()
   mouse.release()
+})
+
+describe('the space after the last tile', () => {
+  const afterLast: Point = { clientX: 250, clientY: HEADER + ROW + 20 }
+
+  it('marks the end with a line too, as the header may be out of view', async () => {
+    const { sent } = await open({ compact: true, apps: [notes] })
+    const finger = pointer('touch', 'Wallet')
+    finger.press()
+    await advance(HOLD_MS)
+    finger.move(afterLast)
+    expect(button('Everyday')).toHaveClass('bg-accent')
+    expect(within(item('Bank')).getByTestId('drop-line')).toHaveAttribute('data-side', 'after')
+    // on the header itself the header alone is the mark
+    finger.move({ clientX: 100, clientY: 10 })
+    expect(button('Everyday')).toHaveClass('bg-accent')
+    expect(screen.queryByTestId('drop-line')).toBeNull()
+    finger.move(afterLast)
+    finger.release()
+    await vi.waitFor(() => expect(sent).toEqual([{ path: 'account/move-account', body: { id: 'wallet', afterId: 'bank', folderId: 'f1' } }]))
+  })
+
+  it('has no mark while the last row itself is held', async () => {
+    const { sent } = await open({ compact: true, apps: [notes] })
+    const finger = pointer('touch', 'Bank')
+    finger.press()
+    await advance(HOLD_MS)
+    finger.move(afterLast)
+    expect(lifted()).toBe(1)
+    expect(button('Everyday')).not.toHaveClass('bg-accent')
+    expect(screen.queryByTestId('drop-line')).toBeNull()
+    finger.release()
+    expect(sent).toEqual([])
+  })
+
+  it('without app anchors the line stands below the account the row really follows', async () => {
+    const { sent } = await open({ compact: true, cached: true, apps: [{ ...notes, sortKey: 'a4' }] })
+    expect(order()).toEqual(['Wallet', 'Bank', 'Notes'])
+    const finger = pointer('touch', 'Wallet')
+    finger.press()
+    await advance(HOLD_MS)
+    finger.move(afterLast)
+    expect(within(item('Bank')).getByTestId('drop-line')).toHaveAttribute('data-side', 'after')
+    finger.release()
+    await vi.waitFor(() => expect(sent).toEqual([{ path: 'account/move-account', body: { id: 'wallet', afterId: 'bank', folderId: 'f1' } }]))
+  })
 })
 
 it('a folded folder lights up and takes the row at its end', async () => {

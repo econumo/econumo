@@ -957,12 +957,15 @@ navigation (single-pane vs sidebar).
 - [ ] 📱 Sidebar, press and hold: hold an account or an app about half a second, by touch on a phone
       (tiles) and with the mouse on a desktop (rows). The row dims, a copy follows the pointer and a
       line, drawn above the copy, marks where it lands (between rows; left or right of a tile). A
-      quick tap or click still opens it, a swipe still scrolls, holding near the top or bottom edge scrolls the list, and the
-      click that ends the drag opens nothing. Dropped where it was, it sends no request.
+      quick tap or click still opens it, a swipe still scrolls, holding near the top or bottom edge
+      scrolls the list, and the click that ends the drag opens nothing. Dropped where it was, it
+      sends no request.
 - [ ] 📱 Sidebar, between folders: drop an app between two accounts of another folder, and an account
       into the "Apps" folder: both stay there after a reload and on another device. Dropped on a
-      folder's header, folded or not, the header lights up and the row goes to the folder's end. A
-      folder's total counts accounts only, and one holding only apps shows no total.
+      folder's header, folded or not, the header lights up and the row goes to the folder's end. Over
+      the empty space after a folder's last tile a line after that tile shows as well as the lit
+      header; holding the last tile itself there shows neither. A folder's total counts accounts
+      only, and one holding only apps shows no total.
 - [ ] 📱 Settings → Accounts with small folders (1–3 accounts each and one
       empty folder): drag an account a row within its folder, then on into the
       neighbouring folder and hold it on the boundary — the row settles

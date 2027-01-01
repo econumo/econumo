@@ -11,24 +11,28 @@ import type { SidebarGroup, SidebarRow } from './sidebarTree'
 import { folderDropId, type GroupRects, type Mark, SidebarDragContext, type SidebarDragState, type SidebarLayout, targetAt } from './useSidebarDrag'
 
 // The line stands at the pointer's own half, unless the row lands elsewhere: without app anchors
-// an account goes right below the account above it.
-function markOf(groups: SidebarGroup[], target: DropTarget, move: RowMove): Mark | null {
-  if (target.kind === 'folder') {
-    return { kind: 'folder', id: target.folderId }
+// an account goes right below the account above it. After a folder's last row both marks show, as
+// the header of a long folder may be out of view.
+function markOf(groups: SidebarGroup[], target: DropTarget, move: RowMove): Mark {
+  const folderId = target.kind === 'folder' ? target.folderId : null
+  if (target.kind === 'folder' && !target.pastLast) {
+    return { line: null, folderId }
   }
   const rest = groups.find((g) => g.folder.id === move.folderId)?.rows.filter((r) => r.id !== move.row.id) ?? []
-  const above = target.side === 'after' ? target.id : (rest[rest.findIndex((r) => r.id === target.id) - 1]?.id ?? null)
-  if (above === move.afterId) {
-    return { kind: 'line', id: target.id, side: target.side }
+  if (target.kind === 'row') {
+    const above = target.side === 'after' ? target.id : (rest[rest.findIndex((r) => r.id === target.id) - 1]?.id ?? null)
+    if (above === move.afterId) {
+      return { line: { id: target.id, side: target.side }, folderId }
+    }
   }
-  return move.afterId === null ? { kind: 'line', id: rest[0].id, side: 'before' } : { kind: 'line', id: move.afterId, side: 'after' }
+  return { line: move.afterId === null ? { id: rest[0].id, side: 'before' } : { id: move.afterId, side: 'after' }, folderId }
 }
 
 function sameTarget(a: DropTarget | null, b: DropTarget | null): boolean {
   if (a?.kind === 'row' && b?.kind === 'row') {
     return a.id === b.id && a.side === b.side
   }
-  return a?.kind === 'folder' && b?.kind === 'folder' ? a.folderId === b.folderId : a === b
+  return a?.kind === 'folder' && b?.kind === 'folder' ? a.folderId === b.folderId && a.pastLast === b.pastLast : a === b
 }
 
 function targetOf(collisions: Collision[] | null): DropTarget | null {

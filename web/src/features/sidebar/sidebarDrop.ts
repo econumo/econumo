@@ -1,7 +1,10 @@
 import type { Id } from '@/api/types'
 import type { SidebarGroup, SidebarRow } from './sidebarTree'
 
-export type DropTarget = { kind: 'row'; id: Id; side: 'before' | 'after' } | { kind: 'folder'; folderId: Id }
+export type DropTarget =
+  | { kind: 'row'; id: Id; side: 'before' | 'after' }
+  /** the folder's end; pastLast: pointed at by the space after its last row, not by its header */
+  | { kind: 'folder'; folderId: Id; pastLast?: true }
 
 export interface RowMove {
   row: SidebarRow
