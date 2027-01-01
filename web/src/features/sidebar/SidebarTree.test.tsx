@@ -365,6 +365,24 @@ describe('apps among the accounts', () => {
     },
   )
 
+  it.each(['account/get-account-list', 'account/get-folder-list'])('no prompt while %s is loading', async (path) => {
+    mockViewport(false)
+    serve([], [])
+    let answer = () => {}
+    const held = new Promise<void>((resolve) => { answer = resolve })
+    const list = path.includes('folder') ? folders : []
+    server.use(http.get(`*/api/v1/${path}`, async () => {
+      await held
+      return HttpResponse.json({ success: true, message: '', data: { items: list } })
+    }))
+    const queryClient = renderTree()
+    const loaded = path.includes('folder') ? queryKeys.accounts : queryKeys.folders
+    await waitFor(() => expect(queryClient.getQueryState(loaded)?.status).toBe('success'))
+    expect(screen.queryByRole('button', { name: /^Add account/ })).toBeNull()
+    answer()
+    expect(await screen.findByRole('button', { name: /^Add account/ })).toBeInTheDocument()
+  })
+
   it('an account without a folder counts as shown: no prompt', async () => {
     mockViewport(false)
     serve([], [{ ...wallet, folderId: null }])

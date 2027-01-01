@@ -92,7 +92,7 @@ afterEach(() => {
   window.econumoConfig = {}
 })
 
-test('renders nothing without installed apps or when apps are unavailable', async () => {
+test('only the account prompt shows without installed apps or when apps are unavailable', async () => {
   vi.mocked(getAppList).mockResolvedValue([makeApp({ isInstalled: false })])
   const none = renderSidebar()
   await vi.waitFor(() => expect(getAppList).toHaveBeenCalled())
@@ -115,7 +115,7 @@ test('renders nothing without installed apps or when apps are unavailable', asyn
   expect(getAppList).not.toHaveBeenCalled()
 })
 
-test('renders nothing and asks for nothing while ECONUMO_APPS is off', async () => {
+test('only the account prompt shows and no list is asked for while ECONUMO_APPS is off', async () => {
   window.econumoConfig = { APPS: false, MCP_URL: window.location.origin + '/mcp' }
   vi.mocked(getAppList).mockResolvedValue([makeApp({})])
   renderSidebar()
@@ -124,7 +124,7 @@ test('renders nothing and asks for nothing while ECONUMO_APPS is off', async () 
   expect(getAppList).not.toHaveBeenCalled()
 })
 
-test('renders nothing when the page is opened at an address other than the issuer', async () => {
+test('only the account prompt shows when the page is opened at an address other than the issuer', async () => {
   window.econumoConfig = { APPS: true, MCP_URL: 'https://econumo.example.test/mcp' }
   vi.mocked(getAppList).mockResolvedValue([makeApp({})])
   renderSidebar()
