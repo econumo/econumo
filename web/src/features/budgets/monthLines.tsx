@@ -144,7 +144,7 @@ export function RowMenu({ name, actions, keepSlot = false }: { name: string; act
           <MoreVertical className="size-4" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-max max-w-(--radix-dropdown-menu-content-available-width) min-w-44">
+      <DropdownMenuContent align="end" collisionPadding={8} className="w-max max-w-(--radix-dropdown-menu-content-available-width) min-w-44">
         {actions.map(menuEntry)}
       </DropdownMenuContent>
     </DropdownMenu>
