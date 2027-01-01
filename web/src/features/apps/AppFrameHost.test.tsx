@@ -500,7 +500,7 @@ test('fires appAppOpen once with the requested permissions and global only', asy
   await ready()
   await ready()
   expect(trackEvent).toHaveBeenCalledTimes(1)
-  expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_OPEN, { permissions: 'read', global: true })
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_OPEN, { app: 'custom', permissions: 'read', global: true })
 })
 
 test('a navigate message inside the allowlist moves the shell', () => {
@@ -1029,7 +1029,7 @@ describe('code reset', () => {
       expect(next.getAttribute('src')).toBe('https://app.test/x')
       expect(initOf(await readyNow())).toMatchObject({ path: '/x' })
       expect(onAppRoute).not.toHaveBeenCalled()
-      expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_RESET, { source: 'auto' })
+      expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_RESET, { app: 'custom', source: 'auto' })
       expect(resets()).toBe(1)
     })
 
@@ -2110,7 +2110,9 @@ describe('offline mode, opened from the record', () => {
       frameEl().dispatchEvent(new Event('load'))
     })
     await ready()
-    expect(vi.mocked(trackEvent).mock.calls.filter((c) => c[0] === METRICS.APP_OPEN_OFFLINE)).toHaveLength(1)
+    expect(vi.mocked(trackEvent).mock.calls.filter((c) => c[0] === METRICS.APP_OPEN_OFFLINE)).toEqual([
+      [METRICS.APP_OPEN_OFFLINE, { app: 'custom', permissions: 'read', global: true }],
+    ])
     expect(vi.mocked(trackEvent).mock.calls.filter((c) => c[0] === METRICS.APP_OPEN)).toHaveLength(0)
   })
 
@@ -2196,7 +2198,7 @@ describe('resets and suspect records', () => {
     expect(init.saved?.data).toBe('kept')
     const repair = readRepair('a1')
     fromFrame({ type: 'failed' })
-    expect(resetEvents()).toEqual([[METRICS.APP_RESET, { source: 'auto' }]])
+    expect(resetEvents()).toEqual([[METRICS.APP_RESET, { app: 'custom', source: 'auto' }]])
     await waitFor(async () => expect((await row())?.suspect).toBe(true))
     expect((await row())?.savedAt).toBe(r.savedAt)
     expect(readRepair('a1')).not.toBe(repair)

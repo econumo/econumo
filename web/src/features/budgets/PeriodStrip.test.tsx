@@ -4,9 +4,16 @@ import { PeriodStrip } from './PeriodStrip'
 import { useBudgetPeriodStore } from './budgetStore'
 
 beforeEach(() => {
+  // The strip labels months of any other year with that year. Only Date is faked: userEvent needs real timers.
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-07-15T12:00:00Z'))
   localStorage.clear()
   window.econumoConfig = {}
   useBudgetPeriodStore.setState({ selectedDate: '2026-07-01', unfoldedElements: {}, foldBudgetId: null })
+})
+
+afterEach(() => {
+  vi.useRealTimers()
 })
 
 it('strip offers months before the start (read-only history), marks active; click sets the period', async () => {

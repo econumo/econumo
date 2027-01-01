@@ -1125,10 +1125,10 @@ describe('the settings popup inside the app', () => {
       const resets = vi.mocked(trackEvent).mock.calls.filter((c) => c[0] === METRICS.APP_RESET)
       if (by === 'Reset app') {
         expect(screen.getAllByText('The app was reset.')).toHaveLength(1)
-        expect(resets).toEqual([[METRICS.APP_RESET, { source: 'settings' }]])
+        expect(resets).toEqual([[METRICS.APP_RESET, { app: 'custom', source: 'settings' }]])
       } else {
         // Counted when the automatic reset starts, whichever host finishes it.
-        expect(resets).toEqual([[METRICS.APP_RESET, { source: 'auto' }]])
+        expect(resets).toEqual([[METRICS.APP_RESET, { app: 'custom', source: 'auto' }]])
       }
     })
 
@@ -1671,7 +1671,7 @@ describe('saved data identity', () => {
     expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument()
     expect(resetFrames()).toHaveLength(0)
     const resets = vi.mocked(trackEvent).mock.calls.filter((c) => c[0] === METRICS.APP_RESET)
-    expect(resets).toEqual([[METRICS.APP_RESET, { source: 'auto' }]])
+    expect(resets).toEqual([[METRICS.APP_RESET, { app: 'custom', source: 'auto' }]])
     expect(vi.mocked(trackEvent).mock.calls.filter((c) => c[0] === METRICS.APP_OPEN)).toHaveLength(1)
   })
 

@@ -17,7 +17,7 @@ import { appsAvailable } from '@/lib/config'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { getToken, hasToken } from '@/lib/storage'
 import { useAnsweredQuery, type AnsweredQueryResult } from './answers'
-import { appGranted, appOffline, appPermissions } from './appFields'
+import { analyticsAppId, appGranted, appOffline, appPermissions } from './appFields'
 import { appListOptions, appsRetry, APPS_REFETCH_MS } from './appListQuery'
 import { bounded, boundedInvalidate, recordCacheEdit, requestAppsRefetch, requestFreshAnswer } from './connectivity'
 import { applyMutationAnswer, applyRemoval, mutationContext, rememberAppContext, takeAppContext } from './authority'
@@ -197,7 +197,7 @@ export function useResetApp(run?: () => Promise<ResetResult>): ResetApp {
     setPending(true)
     setFailed(false)
     const started = currentSession()
-    trackEvent(METRICS.APP_RESET, { source: 'settings' })
+    trackEvent(METRICS.APP_RESET, { app: analyticsAppId(app.origin), source: 'settings' })
     let result: Promise<ResetResult>
     try {
       result = (run ? run() : resetAppAndRows(app).then(resetAppReported)).catch((): ResetResult => 'failed')
@@ -369,14 +369,14 @@ function permissionsProp(permissions: readonly AppPermission[]): string {
   return permissions.join(' ')
 }
 
-function appProps(app: AppDto): { permissions: string; global: boolean } {
-  return { permissions: permissionsProp(appPermissions(app)), global: app.isGlobal }
+function appProps(app: AppDto): { app: string; permissions: string; global: boolean } {
+  return { app: analyticsAppId(app.origin), permissions: permissionsProp(appPermissions(app)), global: app.isGlobal }
 }
 
 // Only the user's own switch counts: AI granted in the answer alone may be another device's doing.
 function trackAiAllowed(app: AppDto, requested: boolean): void {
   if (requested && appGranted(app).includes('ai')) {
-    trackEvent(METRICS.APP_AI_ALLOWED, { global: app.isGlobal })
+    trackEvent(METRICS.APP_AI_ALLOWED, { app: analyticsAppId(app.origin), global: app.isGlobal })
   }
 }
 
@@ -414,15 +414,23 @@ function invalidateAppsAndNotices(queryClient: QueryClient): Promise<unknown> {
   ])
 }
 
-function trackNotifyChange(before: AppNotificationSettingsDto, after: AppNotificationSettingsDto) {
+// The app a notice belongs to, for its events: a notice carries only the app's id, so an app
+// missing from the cached list is left out rather than guessed.
+export function noticeAppProps(queryClient: QueryClient, appId: Id): { app?: string } {
+  const app = queryClient.getQueryData<AppDto[]>(queryKeys.apps)?.find((a) => a.id === appId)
+  return app === undefined ? {} : { app: analyticsAppId(app.origin) }
+}
+
+function trackNotifyChange(origin: string, before: AppNotificationSettingsDto, after: AppNotificationSettingsDto) {
+  const app = analyticsAppId(origin)
   if (before.send !== after.send) {
-    trackEvent(METRICS.APP_NOTIFICATION_SEND_CHANGE, { enabled: after.send })
+    trackEvent(METRICS.APP_NOTIFICATION_SEND_CHANGE, { app, enabled: after.send })
   }
   if (before.dot !== after.dot) {
-    trackEvent(METRICS.APP_NOTIFICATION_DOT_CHANGE, { enabled: after.dot })
+    trackEvent(METRICS.APP_NOTIFICATION_DOT_CHANGE, { app, enabled: after.dot })
   }
   if (before.status !== after.status) {
-    trackEvent(METRICS.APP_NOTIFICATION_STATUS_CHANGE, { enabled: after.status })
+    trackEvent(METRICS.APP_NOTIFICATION_STATUS_CHANGE, { app, enabled: after.status })
   }
 }
 
@@ -459,6 +467,8 @@ export function useAppApprove(): AppMutationResult<AppDto, ApproveAppDto> {
 export interface UninstallTarget {
   id: Id
   isGlobal: boolean
+  // Both unknown for an app missing from the apps list.
+  origin?: string
   permissions?: AppPermission[]
 }
 
@@ -483,7 +493,11 @@ export function useAppUninstall(): AppMutationResult<AppRemovalDto, UninstallTar
       return removed
     },
     onSuccess: (_data, target) => {
-      trackEvent(METRICS.APP_UNINSTALL, target.permissions ? { global: target.isGlobal, permissions: permissionsProp(target.permissions) } : { global: target.isGlobal })
+      trackEvent(METRICS.APP_UNINSTALL, {
+        global: target.isGlobal,
+        ...(target.origin !== undefined ? { app: analyticsAppId(target.origin) } : {}),
+        ...(target.permissions ? { permissions: permissionsProp(target.permissions) } : {}),
+      })
       clearLauncherOverride(target.id)
       updateCachedApps(queryClient, (apps) => withoutInstalled(apps, target))
       // Best effort and not awaited: a reset that does not finish stays owed
@@ -508,7 +522,7 @@ export function useAppUpdate(): AppMutationResult<AppDto, Id> {
     authority: 'entry',
     mutationFn: (id: Id) => withEntryContext([id], () => appsApi.updateApp(id)),
     onSuccess: (app) => {
-      trackEvent(METRICS.APP_UPDATE, { permissions: permissionsProp(appPermissions(app)), global: false })
+      trackEvent(METRICS.APP_UPDATE, appProps(app))
       updateCachedApps(queryClient, (apps) => withApp(apps, app))
       return invalidateAppsAndNotices(queryClient)
     },
@@ -578,10 +592,10 @@ export function useSetAppNotify(): AppMutationResult<AppDto, SetAppNotifyDto> {
       const before = notifyBefore.get(req)
       const after = notifyState(app)
       if (before !== undefined && before.granted !== after.granted) {
-        trackEvent(METRICS.APP_PERMISSIONS_SET, { permission: 'notifications', on: after.granted, global: app.isGlobal })
+        trackEvent(METRICS.APP_PERMISSIONS_SET, { app: analyticsAppId(app.origin), permission: 'notifications', on: after.granted, global: app.isGlobal })
       }
       if (before !== undefined && before.granted && after.granted) {
-        trackNotifyChange(before.switches, after.switches)
+        trackNotifyChange(app.origin, before.switches, after.switches)
       }
       updateCachedApps(queryClient, (apps) => withApp(apps, app))
       // Withdrawing the permission deletes the app's notices.
@@ -614,7 +628,7 @@ export function useSetAppPermissions(): AppMutationResult<AppDto, SetAppPermissi
       const before = grantedBefore.get(req)
       const on = appGranted(app).includes(req.permission)
       if (before !== undefined && before !== on) {
-        trackEvent(METRICS.APP_PERMISSIONS_SET, { permission: req.permission, on, global: app.isGlobal })
+        trackEvent(METRICS.APP_PERMISSIONS_SET, { app: analyticsAppId(app.origin), permission: req.permission, on, global: app.isGlobal })
         if (req.permission === 'ai') {
           trackAiAllowed(app, on)
         }
@@ -637,7 +651,7 @@ export function useDismissAppNotification(): AppMutationResult<void, AppNotifica
     authority: 'none',
     mutationFn: (item: AppNotificationDto) => notificationApi.dismissNotification(item.id),
     onSuccess: (_data, item) => {
-      trackEvent(METRICS.APP_NOTIFICATION_DISMISS)
+      trackEvent(METRICS.APP_NOTIFICATION_DISMISS, noticeAppProps(queryClient, item.appId))
       queryClient.setQueryData<AppNotificationListDto>(queryKeys.appNotifications, (list) => list && { ...list, items: list.items.filter((n) => n.id !== item.id) })
       return Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.appNotifications }),

@@ -246,7 +246,7 @@ test('Uninstall confirms and calls uninstall-app with the client id, not a grant
   await waitFor(() => expect(uninstallApp).toHaveBeenCalledWith('app1'))
   expect(uninstallApp).toHaveBeenCalledTimes(1)
   expect(revokeConnectedApp).not.toHaveBeenCalled()
-  await waitFor(() => expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_UNINSTALL, { global: true, permissions: 'read write import' }))
+  await waitFor(() => expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_UNINSTALL, { app: 'custom', global: true, permissions: 'read write import' }))
   await waitFor(() => expect(screen.queryByTestId('connected-app-client-app1')).not.toBeInTheDocument())
   expect(getConnectedApps).toHaveBeenCalledTimes(2)
   expect(getAppList).toHaveBeenCalledTimes(2)

@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom'
 import { onlineManager } from '@tanstack/react-query'
 import type { AppDto } from '@/api/dto/apps'
 import { METRICS, trackEvent } from '@/lib/metrics'
+import { analyticsAppId } from './appFields'
 import { isResetOwed, oweReset, resetBeforeOpen, runOwedReset, type ResetResult } from './codeReset'
 import type { FrameController } from './frameController'
 import { appOffline, resetAppAndRows, resetAppReported, type AppResetOutcome } from './queries'
@@ -150,7 +151,7 @@ export function useFrameAttempts(input: FrameAttemptsInput): FrameAttempts {
       breaksRef.current = Math.min(breaksRef.current, 1)
     }
     if (reason === 'auto') {
-      trackEvent(METRICS.APP_RESET, { source: 'auto' })
+      trackEvent(METRICS.APP_RESET, { app: analyticsAppId(origin), source: 'auto' })
     }
     // A new id for every Try again would start the count of failed runs over. Reset app owes
     // its own, with the rows it deletes.
