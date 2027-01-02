@@ -78,7 +78,7 @@ func TestSearchBankList(t *testing.T) {
 		t.Errorf("nothing found: %+v", res)
 	}
 	hub := search(t, h, "northern").Items[0]
-	if hub.Provider != "ebridge:example:a-hub" || hub.SignupUrl != "https://hub.example" || hub.BanksUrl != "https://hub.example/search" || hub.NeedsNewerVersion {
+	if hub.Provider != "ebridge:example:a-hub" || hub.SignupUrl != "https://hub.example" || hub.BanksUrl != "https://hub.example/search" || hub.Countries == nil || hub.NeedsNewerVersion {
 		t.Errorf("a bank via the hub = %+v", hub)
 	}
 	if river := search(t, h, "river").Items[0]; !river.NeedsNewerVersion || river.Provider != "ebridge:example:c-river" {

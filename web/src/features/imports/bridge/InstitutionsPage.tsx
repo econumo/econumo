@@ -15,7 +15,7 @@ import { useImportSources } from '../queries'
 import { useBridges } from '../useBridges'
 import { useImportKey } from '../useImportKey'
 import { AvailableConnectors } from './AvailableConnectors'
-import { connectorRowClass, ConnectorRowBody } from './ConnectorRow'
+import { connectorRowClass, ConnectorRowBody, walletIcon } from './ConnectorRow'
 import { useBridgeServices } from './useBankSearch'
 
 export function InstitutionsPage() {
@@ -77,7 +77,7 @@ export function InstitutionsPage() {
               {wallet ? (
                 <li>
                   <Link to={RouterPage.SETTINGS_APPLE_WALLET} className={connectorRowClass}>
-                    <ConnectorRowBody name={t('imports.apple_wallet.menu_item')} where={t('imports.institutions.wallet_where')} {...walletStatus(wallet.cards)} />
+                    <ConnectorRowBody name={t('imports.apple_wallet.menu_item')} icon={walletIcon} where={t('imports.institutions.wallet_where')} {...walletStatus(wallet.cards)} />
                   </Link>
                 </li>
               ) : null}

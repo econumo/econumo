@@ -1063,6 +1063,7 @@
       "choose_accounts": "选择其账户的去向",
       "intro": "交易自动导入，无需手动录入。",
       "wallet_where": "在您的 iPhone 上",
+      "countries": "{count} 个国家/地区 | {count} 个国家/地区",
       "wallet_last": "上次付款 {date}",
       "wallet_none": "暂无付款",
       "nothing_left": "目前没有更多可连接的内容。",

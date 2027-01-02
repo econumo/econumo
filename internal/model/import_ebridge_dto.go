@@ -199,6 +199,8 @@ type BankSearchResult struct {
 	SignupUrl         string `json:"signupUrl"`
 	// BanksUrl is a page where the user can look whether the service knows their bank.
 	BanksUrl string `json:"banksUrl"`
+	// Countries are two-letter codes, those the whole service works in.
+	Countries []string `json:"countries"`
 	// Hub: a service that reaches many banks, more than it may list.
 	Hub bool `json:"hub"`
 }

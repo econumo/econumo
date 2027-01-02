@@ -2769,8 +2769,10 @@ code `004217`. The protocol is described in `docs/econumo-bridges.md`.
       sync. Apple Wallet is always the first row, "On your iPhone" under its name (here and among the available), with "Needs mapping" (a card waits for an account), "No payments yet" or
       "Last payment <date>" (the phone's own time). A row opens that connection's own page, back returns. With nothing connected, one
       sentence says what the page is for instead.
-- [ ] Available connectors 📱: below, Apple Wallet first while it is not set up, then the services that reach many banks
-      (SimpleFIN, Plaid, "Bank Hub") by name, then the bridges of §5d. They stay, all of them, whatever is typed in the
+- [ ] Available connectors 📱: below, as tiles, three in a row: Apple Wallet (a wallet icon) first while it is not set up, then the services that reach many banks
+      (SimpleFIN, Plaid, "Bank Hub") by name, then the bridges of §5d. A tile has the logo its bridge sends, or the first letter,
+      the name, "via <bridge>" unless it has that name, and where the service works: one or two countries by name ("US and
+      Canada"), more as "3 countries", nothing if the bridge does not say. They stay, all of them, whatever is typed in the
       search. The built-in SimpleFIN is never among them; one that is connected is named "SimpleFIN (legacy)" here, on its own
       page and in the Inbox, to tell it from a bridge that offers SimpleFIN too. A connected service leaves the list if its
       users have an account there (SimpleFIN), and stays otherwise (Plaid), to add another bank.

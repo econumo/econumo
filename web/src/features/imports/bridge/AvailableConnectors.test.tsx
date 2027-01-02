@@ -101,6 +101,17 @@ it('what reaches many banks stays above the banks, whatever is typed', async () 
   expect(within(list).getByRole('heading', { name: 'Find your bank' })).toBeInTheDocument()
 })
 
+it.each([
+  [['US', 'CA'], 'US and Canada'],
+  [['GB'], 'UK'],
+  [['GB', 'IE', 'FR'], '3 countries'],
+])('the tile of a connector says where it works: %j', async (countries, text) => {
+  renderPage({ services: [item({ provider: 'ebridge:hub:gather', name: 'Gather', bridge: 'Example', hub: true, countries }), item({ countries })] })
+  const tile = await screen.findByRole('button', { name: /Gather/ })
+  expect(tile).toHaveTextContent('via Example' + text)
+  expect(screen.getByRole('button', { name: /Lakeside Bank/ })).not.toHaveTextContent(text)
+})
+
 it('does not offer the built-in SimpleFIN', async () => {
   renderPage({ services: [item({ provider: 'ebridge:hub:simplefin', name: 'SimpleFIN', hub: true }), item()], importBridges: [{ provider: 'bridge:monobank', name: 'Monobank' }] })
   const list = await screen.findByRole('region', { name: 'Available connectors' })
@@ -229,15 +240,15 @@ describe('Apple Wallet', () => {
 
   it('is always first, whatever is typed', async () => {
     const { user } = renderPage({ services: [item({ name: 'Aardvark Bank' })], local: [item({ name: 'Wallet Bank' })], remote: [item({ name: 'Wall Bank' })] })
-    await waitFor(async () => expect(await rows()).toEqual(['AApple WalletOn your iPhone', 'AAardvark Bank']))
+    await waitFor(async () => expect(await rows()).toEqual(['Apple WalletOn your iPhone', 'AAardvark Bank']))
     expect(screen.getByRole('link', { name: /^Apple Wallet/ })).toHaveAttribute('href', '/settings/apple-wallet')
     await user.type(await field(), 'wall')
-    await waitFor(async () => expect(await rows()).toEqual(['AApple WalletOn your iPhone', 'WWallet Bank', 'WWall Bank']))
+    await waitFor(async () => expect(await rows()).toEqual(['Apple WalletOn your iPhone', 'WWallet Bank', 'WWall Bank']))
   })
 
   it('is all there is without a bridge, with no search for banks', async () => {
     renderPage()
-    await waitFor(async () => expect(await rows()).toEqual(['AApple WalletOn your iPhone']))
+    await waitFor(async () => expect(await rows()).toEqual(['Apple WalletOn your iPhone']))
     expect(screen.queryByRole('textbox')).toBeNull()
   })
 

@@ -20,7 +20,7 @@ import { bankDescriptor, bridgeDescriptor, providerTitle, viaNames } from '../pr
 import { useImportSources } from '../queries'
 import { useBridges } from '../useBridges'
 import { BridgeDialog } from './BridgeDialog'
-import { connectorRowClass, ConnectorRowBody } from './ConnectorRow'
+import { connectorRowClass, ConnectorRowBody, connectorTileClass, ConnectorTileBody, useCountriesText, walletIcon } from './ConnectorRow'
 import { useBankSearch, useBridgeServices } from './useBankSearch'
 import { useBridgeSession } from './useBridgeSession'
 import { firstTry } from './useOfferedBanks'
@@ -64,6 +64,7 @@ export function AvailableConnectors({ hasConnected }: { hasConnected: boolean })
   const [via, setVia] = useState<BankSearchItemDto | null>(null)
   const [asking, setAsking] = useState<BankSearchItemDto | null>(null)
   const session = useBridgeSession()
+  const countriesText = useCountriesText()
   const restoring = useIsRestoring()
   const secure = window.isSecureContext
 
@@ -127,9 +128,10 @@ export function AvailableConnectors({ hasConnected }: { hasConnected: boolean })
   const existing = via ? connectionsOf(via) : []
   const viaText = existing.length > 0 ? (via?.via && via.signupUrl ? 'connected_text' : 'again_text') : via?.via ? 'text' : 'own_text'
 
+  const blocked = (item: BankSearchItemDto) => !online || !secure || item.needsNewerVersion || session.running
   const serviceRow = (item: BankSearchItemDto) => (
     <li key={`${item.provider} ${item.via} ${item.name}`}>
-      <button type="button" className={connectorRowClass} disabled={!online || !secure || item.needsNewerVersion || session.running} onClick={() => choose(item)}>
+      <button type="button" className={connectorRowClass} disabled={blocked(item)} onClick={() => choose(item)}>
         <ConnectorRowBody name={item.name} logo={item.logo} via={viaNames(item)} sub={item.needsNewerVersion ? t('imports.institutions.update_needed') : undefined} />
       </button>
     </li>
@@ -137,13 +139,22 @@ export function AvailableConnectors({ hasConnected }: { hasConnected: boolean })
   const connectors: ReactElement[] = [
     ...(wallet ? [(
       <li key="apple-wallet">
-        <Link to={RouterPage.SETTINGS_APPLE_WALLET} className={connectorRowClass}><ConnectorRowBody name={walletName} where={t('imports.institutions.wallet_where')} /></Link>
+        <Link to={RouterPage.SETTINGS_APPLE_WALLET} className={connectorTileClass}><ConnectorTileBody name={walletName} icon={walletIcon} lines={[t('imports.institutions.wallet_where')]} /></Link>
       </li>
     )] : []),
-    ...hubs.map(serviceRow),
+    ...hubs.map((item) => (
+      <li key={item.provider}>
+        <button type="button" className={connectorTileClass} disabled={blocked(item)} onClick={() => choose(item)}>
+          <ConnectorTileBody
+            name={item.name} logo={item.logo}
+            lines={[viaNames(item) ? t('imports.institutions.via', { name: viaNames(item) }) : '', item.needsNewerVersion ? t('imports.institutions.update_needed') : countriesText(item.countries)]}
+          />
+        </button>
+      </li>
+    )),
     ...own.map((d) => (
       <li key={d.provider}>
-        <Link to={d.page} className={connectorRowClass}><ConnectorRowBody name={providerTitle(t, d)} /></Link>
+        <Link to={d.page} className={connectorTileClass}><ConnectorTileBody name={providerTitle(t, d)} /></Link>
       </li>
     )),
   ]
@@ -181,7 +192,7 @@ export function AvailableConnectors({ hasConnected }: { hasConnected: boolean })
       {open ? (
         <>
           {secure || !searchable ? null : <p role="alert" className="rounded-lg bg-econumo-card px-4 py-3.5 text-sm text-muted-foreground">{t('imports.institutions.insecure')}</p>}
-          {loading || connectors.length === 0 ? null : <ul className="flex flex-col gap-2">{connectors}</ul>}
+          {loading || connectors.length === 0 ? null : <ul className="grid grid-cols-3 gap-2">{connectors}</ul>}
           {searchable && !loading ? (
             <>
               <h3 className="px-1 pt-4 text-xs text-muted-foreground uppercase">{t('imports.institutions.find_bank')}</h3>

@@ -239,8 +239,8 @@ Which banks can be connected here.
 | `name` | Required. Shown as it is, up to 100 characters |
 | `background` | `true` if a sync can run without the user. Otherwise the user starts each sync from the bank's own page |
 | `aliases` | Other names people type, in other alphabets too |
-| `countries` | Two-letter codes, such as `UA`. Without them the service is offered everywhere |
-| `logo` | A PNG or JPEG data URL, up to 32 KiB |
+| `countries` | Two-letter codes, such as `UA`. Without them the service is offered everywhere. A service that reaches many banks shows them on its tile |
+| `logo` | A PNG or JPEG data URL, up to 32 KiB. Best square, 80 pixels or more: it is shown at 40. Without it Econumo shows the first letter |
 | `max_days` | The longest history the bank gives, in days. Without it Econumo may ask for 400 days: return what there is |
 | `needs` | Names of protocol features the service cannot work without. There are none yet. An Econumo that does not know one says that it is too old for the service |
 

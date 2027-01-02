@@ -62,7 +62,7 @@ func (s *Service) SearchBankList(ctx context.Context, userID vo.Id, req model.Se
 		out.Items = append(out.Items, model.BankSearchResult{
 			Provider: m.Target.Provider(), Name: m.Name, Via: m.Via, Bridge: m.Target.Bridge.Name, Logo: m.Logo,
 			NeedsNewerVersion: m.Target.Service.NeedsNewer, SignupUrl: m.Target.Service.SignupURL,
-			BanksUrl: m.Target.Service.BanksURL, Hub: m.Via == "" && isHub(m.Target.Service),
+			BanksUrl: m.Target.Service.BanksURL, Countries: append([]string{}, m.Target.Service.Countries...), Hub: m.Via == "" && isHub(m.Target.Service),
 		})
 	}
 	return out, nil

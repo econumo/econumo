@@ -462,6 +462,8 @@ export interface BankSearchItemDto {
   signupUrl: string
   /** a page where the user can look whether the service knows their bank; absent from an older server */
   banksUrl?: string
+  /** two-letter codes, where the service works; absent from an older server */
+  countries?: string[]
   /** reaches many banks, more than it may list; absent from an older server */
   hub?: boolean
 }

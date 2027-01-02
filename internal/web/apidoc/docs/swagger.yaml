@@ -717,6 +717,12 @@ definitions:
         type: string
       bridge:
         type: string
+      countries:
+        description: Countries are two-letter codes, those the whole service works
+          in.
+        items:
+          type: string
+        type: array
       hub:
         description: 'Hub: a service that reaches many banks, more than it may list.'
         type: boolean

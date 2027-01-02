@@ -489,7 +489,7 @@ service. Somebody who picks a bank or a service that has a connection with that 
 - **Settings, Automatic import** (`/settings/institutions`): one page for every connector, in place of a Settings entry per provider. It lists
   the connected ones (SimpleFIN and today's bridges included), each with the first thing to do there: enter the passphrase, sign in, a sync problem,
   choose where its accounts go, or else its last sync. Below, "Available connectors": Apple Wallet, the services that reach many banks
-  (SimpleFIN, Plaid) and today's bridges. They are always in sight, whatever is searched, because a bank may work through
+  (SimpleFIN, Plaid) and today's bridges, as tiles, so that they do not read as more banks. They are always in sight, whatever is searched, because a bank may work through
   one without being listed. Then "Find your bank": one field where the user types a bank's name, and the list of banks. The
   built-in SimpleFIN is not offered: only who has it connected sees it, above, as "SimpleFIN (legacy)". The direct banks come first, then those that a service lists by name, each "via" it: at most 500, those of the user's countries first. Without such a service on offer, a line says when only a search finds the rest. Five rows show at first, and once a bank is connected the search and the list are folded behind "Show". Only what the operator offers is listed, never a directory of all banks. A connected service
   stays on offer only without a `signup_url`, where another bank is another connection. Each connector
@@ -498,9 +498,9 @@ service. Somebody who picks a bank or a service that has a connection with that 
 
   ```
   Available connectors
-  Apple Wallet
-  Plaid
-  SimpleFIN
+  [icon]            [logo]            [logo]
+  Apple Wallet      Plaid             SimpleFIN
+  On your iPhone    US and Canada     US and Canada
 
   Find your bank
   [ lake                                   ]

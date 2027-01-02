@@ -1063,6 +1063,7 @@
       "choose_accounts": "Scegli dove vanno i suoi conti",
       "intro": "Lascia che le transazioni arrivino da sole invece di digitarle.",
       "wallet_where": "Sul tuo iPhone",
+      "countries": "{count} Paese | {count} Paesi",
       "wallet_last": "Ultimo pagamento {date}",
       "wallet_none": "Ancora nessun pagamento",
       "nothing_left": "Al momento non c’è altro da collegare.",

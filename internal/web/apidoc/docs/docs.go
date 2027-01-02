@@ -20194,6 +20194,13 @@ const docTemplate = `{
                 "bridge": {
                     "type": "string"
                 },
+                "countries": {
+                    "description": "Countries are two-letter codes, those the whole service works in.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "hub": {
                     "description": "Hub: a service that reaches many banks, more than it may list.",
                     "type": "boolean"
