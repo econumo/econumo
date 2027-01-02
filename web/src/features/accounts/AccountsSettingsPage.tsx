@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
-import { DndContext, DragOverlay, KeyboardSensor, MeasuringStrategy, PointerSensor, closestCenter, defaultAnnouncements, useSensor, useSensors, useDroppable } from '@dnd-kit/core'
-import type { Announcements, DragEndEvent, DragOverEvent, DragStartEvent, KeyboardCoordinateGetter } from '@dnd-kit/core'
+import { DndContext, DragOverlay, KeyboardSensor, MeasuringStrategy, PointerSensor, closestCenter, useSensor, useSensors, useDroppable } from '@dnd-kit/core'
+import type { DragEndEvent, DragOverEvent, DragStartEvent, KeyboardCoordinateGetter } from '@dnd-kit/core'
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { ChevronDown, EyeOff, FolderPlus, GripVertical, MoreVertical, PlusCircle } from 'lucide-react'
@@ -339,10 +339,15 @@ function LooseSection({ group, rows, folderDragging, children }: { group: Sideba
 }
 
 /**
- * What a screen reader is told of a row drag. During the drag the place comes from the preview; the
- * text of its end is fixed, as the lists fetched after the move would have it read out again.
+ * What a screen reader is told of a drag. The place of a row comes from the preview, that of a folder
+ * is its index in the list; the text of the end is fixed, as the lists fetched after the move would
+ * have it read out again.
  */
-type RowDragStatus = { kind: 'lifted' | 'moved'; id: string } | { text: string }
+type DragStatus = { kind: 'lifted' | 'moved'; id: string; folderIndex?: number } | { text: string }
+
+// dnd-kit hears of no step that the arrows take through the preview, and knows no names: the page tells of drags itself.
+const silent = () => undefined
+const ANNOUNCEMENTS = { onDragStart: silent, onDragOver: silent, onDragEnd: silent, onDragCancel: silent }
 
 const NO_ACCOUNTS: AccountDto[] = []
 const NO_FOLDERS: FolderDto[] = []
@@ -399,8 +404,8 @@ export function AccountsSettingsPage() {
   const [dragBuckets, setDragBuckets] = useState<FolderBucket[] | null>(null)
   const buckets = dragBuckets ?? serverBuckets
 
-  const [rowDragStatus, setRowDragStatus] = useState<RowDragStatus | null>(null)
-  const statusText = (kind: 'lifted' | 'moved' | 'dropped' | 'cancelled', id: string, shown: FolderBucket[]): string => {
+  const [dragStatus, setDragStatus] = useState<DragStatus | null>(null)
+  const rowText = (kind: 'lifted' | 'moved' | 'dropped' | 'cancelled', id: string, shown: FolderBucket[]): string => {
     const bucket = shown.find((b) => b.rowIds.includes(id))
     const group = tree.find((g) => g.folder.id === bucket?.folderId)
     const row = rowsById.get(id)
@@ -416,19 +421,19 @@ export function AccountsSettingsPage() {
       total: rowIds.length,
     })
   }
-  const rowDragText = !rowDragStatus ? '' : 'text' in rowDragStatus ? rowDragStatus.text : statusText(rowDragStatus.kind, rowDragStatus.id, buckets)
-  // dnd-kit hears of no step that the arrows take through the preview, so the page tells of rows itself.
-  const announcements = useMemo((): Announcements => {
-    const ofFolder = <E extends { active: { id: string | number } }>(say: (event: E) => string | undefined) => (event: E) =>
-      folderIds.includes(String(event.active.id)) ? say(event) : ''
-    return {
-      onDragStart: ofFolder(defaultAnnouncements.onDragStart),
-      onDragOver: ofFolder(defaultAnnouncements.onDragOver),
-      onDragEnd: ofFolder(defaultAnnouncements.onDragEnd),
-      onDragCancel: ofFolder(defaultAnnouncements.onDragCancel),
+  const folderText = (kind: 'lifted' | 'moved' | 'dropped' | 'cancelled', id: string, index: number): string => {
+    const folder = folders.find((f) => f.id === id)
+    return folder ? t(`settings.accounts.folder_drag.${kind}`, { name: folder.name, position: index + 1, total: folders.length }) : ''
+  }
+  const statusText = (status: DragStatus | null): string => {
+    if (!status) {
+      return ''
     }
-  }, [folderIds])
-
+    if ('text' in status) {
+      return status.text
+    }
+    return status.folderIndex === undefined ? rowText(status.kind, status.id, buckets) : folderText(status.kind, status.id, status.folderIndex)
+  }
   // While a folder itself is dragged, every section collapses to a bare header
   // so the reorder reads as a plain folder list.
   const [draggingFolderId, setDraggingFolderId] = useState<string | null>(null)
@@ -449,7 +454,7 @@ export function AccountsSettingsPage() {
       const moved = next(prev ?? serverBuckets)
       return inGroup(moved) && inGroup(serverBuckets) ? serverBuckets : moved
     })
-    setRowDragStatus({ kind: 'moved', id })
+    setDragStatus({ kind: 'moved', id })
   }
 
   // The arrows step a row through the preview itself. A folder is carried by its position on the
@@ -529,20 +534,33 @@ export function AccountsSettingsPage() {
     }
   }
 
+  const folderIndexOf = (overId: string | number) => folderIds.indexOf(String(overId).replace(/^folder:/, ''))
+
   const handleDragStart = (event: DragStartEvent) => {
-    if (folderIds.includes(String(event.active.id))) {
+    const folderIndex = folderIds.indexOf(String(event.active.id))
+    if (folderIndex !== -1) {
       setDraggingFolderId(String(event.active.id))
-      setRowDragStatus(null)
+      setDragStatus({ kind: 'lifted', id: String(event.active.id), folderIndex })
       return
     }
     setDragBuckets(serverBuckets)
-    setRowDragStatus({ kind: 'lifted', id: String(event.active.id) })
+    setDragStatus({ kind: 'lifted', id: String(event.active.id) })
   }
 
   const handleDragOver = (event: DragOverEvent) => {
     const { active, over } = event
     // folder reorder previews via the sortable transforms, no bucket math needed
-    if (draggingFolderId || !over || active.id === over.id) {
+    if (draggingFolderId) {
+      const folderIndex = over ? folderIndexOf(over.id) : -1
+      // the lift itself comes here too, over the folder's own place: it must not replace "Lifted"
+      if (folderIndex !== -1) {
+        setDragStatus((prev) =>
+          prev && 'folderIndex' in prev && prev.folderIndex === folderIndex ? prev : { kind: 'moved', id: draggingFolderId, folderIndex },
+        )
+      }
+      return
+    }
+    if (!over || active.id === over.id) {
       return
     }
     preview(String(active.id), (prev) => moveRowInBuckets(prev, String(active.id), String(over.id)))
@@ -552,10 +570,15 @@ export function AccountsSettingsPage() {
     const { active, over } = event
     if (draggingFolderId) {
       setDraggingFolderId(null)
-      const overId = over ? String(over.id).replace(/^folder:/, '') : null
       const from = folderIds.indexOf(draggingFolderId)
-      const to = overId ? folderIds.indexOf(overId) : -1
-      if (from === -1 || to === -1 || from === to) {
+      const to = over ? folderIndexOf(over.id) : -1
+      // the connection may have gone since the lift
+      if (from === -1 || to === -1 || !online) {
+        setDragStatus({ text: folderText('cancelled', draggingFolderId, from) })
+        return
+      }
+      setDragStatus({ text: folderText('dropped', draggingFolderId, to) })
+      if (from === to) {
         return
       }
       const reordered = arrayMove(folderIds, from, to)
@@ -568,11 +591,11 @@ export function AccountsSettingsPage() {
     setDragBuckets(null)
     // the connection may have gone since the lift
     if (move && !canLift(move.row)) {
-      setRowDragStatus({ text: statusText('cancelled', id, serverBuckets) })
+      setDragStatus({ text: rowText('cancelled', id, serverBuckets) })
       return
     }
     // where it lands, which without app anchors may be above the place it was let go at
-    setRowDragStatus({ text: statusText('dropped', id, move ? bucketsFromTree(applyRowMove(tree, move)) : serverBuckets) })
+    setDragStatus({ text: rowText('dropped', id, move ? bucketsFromTree(applyRowMove(tree, move)) : serverBuckets) })
     if (move) {
       moveRow(move)
     }
@@ -610,11 +633,10 @@ export function AccountsSettingsPage() {
         onDragCancel={({ active }) => {
           setDragBuckets(null)
           setDraggingFolderId(null)
-          if (!draggingFolderId) {
-            setRowDragStatus({ text: statusText('cancelled', String(active.id), serverBuckets) })
-          }
+          const id = String(active.id)
+          setDragStatus({ text: draggingFolderId ? folderText('cancelled', id, folderIds.indexOf(id)) : rowText('cancelled', id, serverBuckets) })
         }}
-        accessibility={{ announcements }}
+        accessibility={{ announcements: ANNOUNCEMENTS, screenReaderInstructions: { draggable: t('settings.accounts.drag_instructions') } }}
       >
         <SortableContext items={folderIds} strategy={verticalListSortingStrategy}>
           <div className="mt-3 flex flex-col gap-3">
@@ -671,8 +693,8 @@ export function AccountsSettingsPage() {
         </DragOverlay>
       </DndContext>
       {/* at the top: below a long list it would give the page a second scroll area */}
-      <div role="status" aria-live="assertive" aria-atomic="true" className="sr-only top-0 left-0" data-testid="row-drag-status">
-        {rowDragText}
+      <div role="status" aria-live="assertive" aria-atomic="true" className="sr-only top-0 left-0" data-testid="drag-status">
+        {statusText(dragStatus)}
       </div>
 
       {previewActions.dialogs}

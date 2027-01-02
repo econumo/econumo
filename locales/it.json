@@ -346,6 +346,13 @@
         "dropped": "Elemento rilasciato: {name}, {place}, posizione {position} di {total}",
         "cancelled": "Spostamento annullato: {name}, {place}, posizione {position} di {total}"
       },
+      "folder_drag": {
+        "lifted": "Elemento sollevato: {name}, posizione {position} di {total}",
+        "moved": "{name}, posizione {position} di {total}",
+        "dropped": "Elemento rilasciato: {name}, posizione {position} di {total}",
+        "cancelled": "Spostamento annullato: {name}, posizione {position} di {total}"
+      },
+      "drag_instructions": "Per spostare un elemento, premi la barra spaziatrice. Poi scegli la posizione con i tasti freccia su e giù. Premi di nuovo la barra spaziatrice per rilasciarlo lì, oppure Esc per annullare.",
       "list_empty_create": "Aggiungi",
       "list_empty_new_account": "un nuovo conto",
       "list_actions": {

@@ -346,6 +346,13 @@
         "dropped": "Abgelegt: {name}, {place}, Position {position} von {total}",
         "cancelled": "Verschieben abgebrochen: {name}, {place}, Position {position} von {total}"
       },
+      "folder_drag": {
+        "lifted": "Aufgenommen: {name}, Position {position} von {total}",
+        "moved": "{name}, Position {position} von {total}",
+        "dropped": "Abgelegt: {name}, Position {position} von {total}",
+        "cancelled": "Verschieben abgebrochen: {name}, Position {position} von {total}"
+      },
+      "drag_instructions": "Um ein Element zu verschieben, drücken Sie die Leertaste. Wählen Sie dann mit den Pfeiltasten nach oben und unten die neue Position. Drücken Sie erneut die Leertaste, um es dort abzulegen, oder Escape, um abzubrechen.",
       "list_empty_create": "Fügen Sie ein",
       "list_empty_new_account": "neues Konto hinzu",
       "list_actions": {

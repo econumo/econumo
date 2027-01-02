@@ -8,6 +8,7 @@ import type { AccountDto } from '@/api/dto/account'
 import type { AppDto } from '@/api/dto/apps'
 import type { FolderDto } from '@/api/dto/folder'
 import { resetAppKeysForTests } from '@/features/apps/appKeys'
+import i18n from '@/app/i18n'
 import { useMoveRowStore } from '@/features/sidebar/useMoveRow'
 import { removeToken, setToken } from '@/lib/storage'
 import { coreHandlers, fixtureUser } from '@/test/fixtures'
@@ -31,9 +32,9 @@ function mockLayout() {
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
     const section = this.closest('section')
     const row = this.closest('li')
-    if (!section) {
-      // dnd-kit's copy of the held row, placed by its styles
-      const { left, top, width, height } = this.style
+    if (!section?.dataset.testid) {
+      // dnd-kit's copy of the held row or folder, placed by its styles
+      const { left, top, width, height } = (section?.parentElement ?? this).style
       return new DOMRect(...[left, top, width, height].map((v) => parseFloat(v) || 0))
     }
     let top = 0
@@ -65,6 +66,7 @@ async function open({ accounts = [wallet, bank], apps = [notes, meals], folders 
     write('apps/move-app'),
     write('account/move-account'),
     write('account/replace-folder'),
+    write('account/move-folder'),
   )
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   const router = createMemoryRouter(
@@ -462,9 +464,9 @@ describe('deleting a folder', () => {
   })
 })
 
-describe('what a screen reader hears of a row that is moved', () => {
-  const heard = () => screen.getByTestId('row-drag-status').textContent
-  // dnd-kit has a region of its own, with raw ids by default
+describe('what a screen reader hears of a row or a folder that is moved', () => {
+  const heard = () => screen.getByTestId('drag-status').textContent
+  // dnd-kit has a region of its own, with raw ids in English by default
   const heardFromLibrary = () => document.querySelector('[id^="DndLiveRegion"]')!.textContent
   const lift = async (name: string) => {
     grip(name).focus()
@@ -534,14 +536,81 @@ describe('what a screen reader hears of a row that is moved', () => {
     expect(heard()).toBe('Dropped: Wallet, folder Everyday, position 2 of 2')
   })
 
-  it('a folder that is moved leaves no text of an earlier row', async () => {
+  describe('a folder', () => {
+    const trips = folderRow({ id: 'f3', name: 'Trips', position: 2 })
+    const liftFolder = async (name: string) => {
+      const folderGrip = screen.getByRole('button', { name: `drag folder ${name}` })
+      folderGrip.focus()
+      await press('Space', folderGrip)
+    }
+
+    it('the name and the place on lift, on each step and on drop', async () => {
+      const { sent, queryClient, answer } = await open({ folders: [everyday, tools, trips] })
+      await liftFolder('Everyday')
+      expect(heard()).toBe('Lifted: Everyday, position 1 of 3')
+      await press('ArrowDown')
+      expect(heard()).toBe('Everyday, position 2 of 3')
+      await press('ArrowDown')
+      expect(heard()).toBe('Everyday, position 3 of 3')
+      await press('ArrowUp')
+      expect(heard()).toBe('Everyday, position 2 of 3')
+      await press('Space')
+      expect(heard()).toBe('Dropped: Everyday, position 2 of 3')
+      expect(heardFromLibrary()).toBe('')
+      await waitFor(() => expect(sent).toEqual([{ path: 'account/move-folder', body: { id: 'f1', afterId: 'f2' } }]))
+      answer(ok({ items: [tools, everyday, trips] }))
+      await waitFor(() => expect(queryClient.isMutating()).toBe(0))
+      expect(heard()).toBe('Dropped: Everyday, position 2 of 3')
+    })
+
+    it('on cancel, the place it is back at', async () => {
+      const { sent } = await open({ folders: [everyday, tools, trips] })
+      await liftFolder('Trips')
+      await press('ArrowUp')
+      expect(heard()).toBe('Trips, position 2 of 3')
+      await press('Escape')
+      expect(heard()).toBe('Move cancelled: Trips, position 3 of 3')
+      expect(heardFromLibrary()).toBe('')
+      expect(sent).toEqual([])
+    })
+
+    it('a step back to where it was lifted is a step like any other', async () => {
+      await open({ folders: [everyday, tools, trips] })
+      await liftFolder('Tools')
+      await press('ArrowDown')
+      await press('ArrowUp')
+      expect(heard()).toBe('Tools, position 2 of 3')
+      await press('Space')
+      expect(heard()).toBe('Dropped: Tools, position 2 of 3')
+    })
+
+    it('a drop that the lost connection undoes is a cancelled move', async () => {
+      const { sent } = await open({ folders: [everyday, tools, trips] })
+      await liftFolder('Everyday')
+      await press('ArrowDown')
+      act(() => onlineManager.setOnline(false))
+      await press('Space')
+      expect(heard()).toBe('Move cancelled: Everyday, position 1 of 3')
+      // nor is it sent once the connection is back
+      act(() => onlineManager.setOnline(true))
+      await act(() => new Promise((r) => setTimeout(r, 50)))
+      expect(sent).toEqual([])
+    })
+  })
+
+  it('every grip is described in the language of the app', async () => {
     await open()
-    await lift('Notes')
-    await press('Escape')
-    const folderGrip = screen.getByRole('button', { name: 'drag folder Everyday' })
-    folderGrip.focus()
-    await press('Space', folderGrip)
-    expect(heard()).toBe('')
-    expect(heardFromLibrary()).not.toBe('')
+    const described = (name: string) => document.getElementById(grip(name).getAttribute('aria-describedby')!)!.textContent
+    for (const name of ['Wallet', 'Notes', 'folder Everyday']) {
+      expect(described(name)).toMatch(/^To move an item, press the space bar\./)
+    }
+    await act(() => i18n.changeLanguage('de'))
+    try {
+      for (const name of ['Wallet', 'Notes', 'folder Everyday']) {
+        expect(described(name)).toMatch(/Leertaste/)
+      }
+    } finally {
+      await act(() => i18n.changeLanguage('en'))
+    }
   })
 })

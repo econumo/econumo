@@ -346,6 +346,13 @@
         "dropped": "Відпущено: {name}, {place}, позиція {position} з {total}",
         "cancelled": "Переміщення скасовано: {name}, {place}, позиція {position} з {total}"
       },
+      "folder_drag": {
+        "lifted": "Піднято: {name}, позиція {position} з {total}",
+        "moved": "{name}, позиція {position} з {total}",
+        "dropped": "Відпущено: {name}, позиція {position} з {total}",
+        "cancelled": "Переміщення скасовано: {name}, позиція {position} з {total}"
+      },
+      "drag_instructions": "Щоб перемістити елемент, натисніть пробіл. Потім виберіть місце стрілками вгору та вниз. Натисніть пробіл ще раз, щоб відпустити елемент там, або Escape, щоб скасувати переміщення.",
       "list_empty_create": "Додати",
       "list_empty_new_account": "новий рахунок",
       "list_actions": {

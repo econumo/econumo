@@ -346,6 +346,13 @@
         "dropped": "Item solto: {name}, {place}, posição {position} de {total}",
         "cancelled": "Movimentação cancelada: {name}, {place}, posição {position} de {total}"
       },
+      "folder_drag": {
+        "lifted": "Item levantado: {name}, posição {position} de {total}",
+        "moved": "{name}, posição {position} de {total}",
+        "dropped": "Item solto: {name}, posição {position} de {total}",
+        "cancelled": "Movimentação cancelada: {name}, posição {position} de {total}"
+      },
+      "drag_instructions": "Para mover um item, pressione a barra de espaço. Depois, escolha a posição com as setas para cima e para baixo. Pressione a barra de espaço de novo para soltá-lo ali ou Esc para cancelar.",
       "list_empty_create": "Adicionar",
       "list_empty_new_account": "nova conta",
       "list_actions": {

@@ -346,6 +346,13 @@
         "dropped": "Élément déposé : {name}, {place}, position {position} sur {total}",
         "cancelled": "Déplacement annulé : {name}, {place}, position {position} sur {total}"
       },
+      "folder_drag": {
+        "lifted": "Élément saisi : {name}, position {position} sur {total}",
+        "moved": "{name}, position {position} sur {total}",
+        "dropped": "Élément déposé : {name}, position {position} sur {total}",
+        "cancelled": "Déplacement annulé : {name}, position {position} sur {total}"
+      },
+      "drag_instructions": "Pour déplacer un élément, appuyez sur la barre d’espace. Choisissez ensuite sa position avec les flèches haut et bas. Appuyez de nouveau sur la barre d’espace pour le déposer, ou sur Échap pour annuler.",
       "list_empty_create": "Ajouter",
       "list_empty_new_account": "un nouveau compte",
       "list_actions": {

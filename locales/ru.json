@@ -346,6 +346,13 @@
         "dropped": "Отпущено: {name}, {place}, позиция {position} из {total}",
         "cancelled": "Перемещение отменено: {name}, {place}, позиция {position} из {total}"
       },
+      "folder_drag": {
+        "lifted": "Поднято: {name}, позиция {position} из {total}",
+        "moved": "{name}, позиция {position} из {total}",
+        "dropped": "Отпущено: {name}, позиция {position} из {total}",
+        "cancelled": "Перемещение отменено: {name}, позиция {position} из {total}"
+      },
+      "drag_instructions": "Чтобы переместить элемент, нажмите пробел. Затем выберите место стрелками вверх и вниз. Нажмите пробел ещё раз, чтобы отпустить элемент там, или Escape, чтобы отменить перемещение.",
       "list_empty_create": "Добавить",
       "list_empty_new_account": "новый счёт",
       "list_actions": {
