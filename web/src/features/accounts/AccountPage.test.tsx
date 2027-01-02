@@ -87,6 +87,7 @@ it('heads a day with what it spent and received, over the rows the search leaves
   const total = screen.getByTestId('day-total')
   expect(within(total).getByTitle('Income')).toHaveTextContent('Income +1,500.00')
   expect(within(total).getByTitle('Spent')).toHaveTextContent('Spent \u221212.30')
+  expect(total.textContent).toBe('Spent \u221212.30Income +1,500.00')
 
   await user.type(screen.getByLabelText('Search'), 'coffee')
   expect(screen.getByTestId('day-total').textContent).toBe('Spent \u221210.10')

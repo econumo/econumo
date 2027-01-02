@@ -371,7 +371,6 @@ export function AccountPage() {
                   total={totals.get(entry.day)}
                   currency={account.currency}
                   highlighted={targetDay === entry.day}
-                  besideMenu={!isCompact}
                 />
               )}
             </SortableHistoryEntry>
