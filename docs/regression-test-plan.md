@@ -965,6 +965,13 @@ navigation (single-pane vs sidebar).
       position, Space "Dropped: …" with the place the row landed at, Escape "Move cancelled: …" with
       the place it is back at. A row in the "Apps" group says "Apps" without the word "folder". No
       raw id is read out for an account or an app, and the texts are in the app's language.
+- [ ] Settings → Accounts, a whole folder by keyboard with a screen reader: Space on the grip of a folder
+      says "Lifted: Everyday, position 1 of 3", each Up/Down the same without "Lifted:" and with the new
+      position, Space "Dropped: …" with the place it landed at, Escape "Move cancelled: …" with the
+      place it is back at. No raw id is read out.
+- [ ] Settings → Accounts, in a language other than English: on the grip of a folder, an account or an app a
+      screen reader reads how to move it (space bar, up and down arrows, space bar, Escape) in that
+      language.
 - [ ] 📱 Settings → Accounts with more rows than fit on the screen: only the list scrolls. There is no
       second scrollbar, and the page header does not scroll away.
 - [ ] 📱 Offline, the row grips in Settings → Accounts are greyed out and a press and hold in the

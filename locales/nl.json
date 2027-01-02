@@ -346,6 +346,13 @@
         "dropped": "Neergezet: {name}, {place}, positie {position} van {total}",
         "cancelled": "Verplaatsen geannuleerd: {name}, {place}, positie {position} van {total}"
       },
+      "folder_drag": {
+        "lifted": "Opgepakt: {name}, positie {position} van {total}",
+        "moved": "{name}, positie {position} van {total}",
+        "dropped": "Neergezet: {name}, positie {position} van {total}",
+        "cancelled": "Verplaatsen geannuleerd: {name}, positie {position} van {total}"
+      },
+      "drag_instructions": "Druk op de spatiebalk om een item te verplaatsen. Kies daarna de positie met de pijltoetsen omhoog en omlaag. Druk nogmaals op de spatiebalk om het daar neer te zetten, of op Escape om te annuleren.",
       "list_empty_create": "Voeg",
       "list_empty_new_account": "een nieuwe rekening toe",
       "list_actions": {

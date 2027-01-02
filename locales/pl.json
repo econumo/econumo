@@ -346,6 +346,13 @@
         "dropped": "Upuszczono: {name}, {place}, pozycja {position} z {total}",
         "cancelled": "Anulowano przenoszenie: {name}, {place}, pozycja {position} z {total}"
       },
+      "folder_drag": {
+        "lifted": "Podniesiono: {name}, pozycja {position} z {total}",
+        "moved": "{name}, pozycja {position} z {total}",
+        "dropped": "Upuszczono: {name}, pozycja {position} z {total}",
+        "cancelled": "Anulowano przenoszenie: {name}, pozycja {position} z {total}"
+      },
+      "drag_instructions": "Aby przenieść element, naciśnij spację. Następnie wybierz jego pozycję strzałkami w górę i w dół. Naciśnij spację ponownie, aby go tam upuścić, lub Escape, aby anulować.",
       "list_empty_create": "Dodaj",
       "list_empty_new_account": "nowe konto",
       "list_actions": {

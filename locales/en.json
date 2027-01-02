@@ -346,6 +346,13 @@
         "dropped": "Dropped: {name}, {place}, position {position} of {total}",
         "cancelled": "Move cancelled: {name}, {place}, position {position} of {total}"
       },
+      "folder_drag": {
+        "lifted": "Lifted: {name}, position {position} of {total}",
+        "moved": "{name}, position {position} of {total}",
+        "dropped": "Dropped: {name}, position {position} of {total}",
+        "cancelled": "Move cancelled: {name}, position {position} of {total}"
+      },
+      "drag_instructions": "To move an item, press the space bar. Then use the up and down arrow keys to choose its place. Press the space bar again to drop it there, or Escape to cancel.",
       "list_empty_create": "Add",
       "list_empty_new_account": "new account",
       "list_actions": {

@@ -346,6 +346,13 @@
         "dropped": "已放下：{name}，{place}，第 {position} 位，共 {total} 位",
         "cancelled": "已取消移动：{name}，{place}，第 {position} 位，共 {total} 位"
       },
+      "folder_drag": {
+        "lifted": "已拿起：{name}，第 {position} 位，共 {total} 位",
+        "moved": "{name}，第 {position} 位，共 {total} 位",
+        "dropped": "已放下：{name}，第 {position} 位，共 {total} 位",
+        "cancelled": "已取消移动：{name}，第 {position} 位，共 {total} 位"
+      },
+      "drag_instructions": "要移动某一项，请按空格键。然后用上下方向键选择位置。再按一次空格键将其放下，或按 Esc 键取消。",
       "list_empty_create": "添加",
       "list_empty_new_account": "新账户",
       "list_actions": {
