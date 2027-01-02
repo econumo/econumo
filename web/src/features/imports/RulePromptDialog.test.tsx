@@ -1253,6 +1253,38 @@ describe('suggestion mode', () => {
         expect(posted.create![0]).toMatchObject({ payeeId: 'payee-3' })
       })
 
+      it('the same name spelled another way after a lost answer makes no second payee', async () => {
+        renderPrompt()
+        const payees = payeeServer(fixturePayees, { loseFirst: true, hideLost: true })
+        previewCounts(0, 0)
+        acceptHandler(2)
+        const user = await open(proposing())
+        await typePayee(user, 'Corner Cafe')
+        await user.click(screen.getByRole('button', { name: 'Save' }))
+        await waitFor(() => expect(payees).toHaveLength(2))
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled())
+        await typePayee(user, 'corner cafe.')
+        await user.click(screen.getByRole('button', { name: 'Save' }))
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+        expect(payees).toHaveLength(2)
+        expect(posted.create![0]).toMatchObject({ payeeId: 'payee-2' })
+      })
+
+      it('an existing payee found by its name and deleted since is not made again', async () => {
+        renderPrompt()
+        const payees = payeeServer()
+        previewCounts(0, 0)
+        const user = await open(proposing())
+        await waitFor(() => expect(payeeField()).toHaveValue('Blue Bottle (new)'))
+        await typePayee(user, 'grocer.')
+        await waitFor(() => expect(payeeField()).toHaveValue('Grocer'))
+        payees.splice(0, 1)
+        await user.click(screen.getByRole('button', { name: 'Save' }))
+        expect(await screen.findByRole('alert')).toHaveTextContent('The chosen payee no longer exists.')
+        expect(posted.createPayee).toBeUndefined()
+        expect(posted.create).toBeUndefined()
+      })
+
       it('a name only an archived payee has is not created, and the dialog says so', async () => {
         renderPrompt()
         payeeServer([...fixturePayees, { id: 'p-arch', ownerUserId: 'u1', name: 'Corner Cafe', position: 1, isArchived: 1, createdAt: '', updatedAt: '' }])

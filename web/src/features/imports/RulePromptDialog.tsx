@@ -573,9 +573,11 @@ function SuggestionPrompt({ suggestion, onDone }: { suggestion: ImportSuggestion
             }}
             options={payeeOptions}
             onCreate={online && accessState !== 'readonly' ? (name) => {
-              setPayeeId('')
-              setNewPayeeName(name)
-              setPayeeTyped(true)
+              // an existing payee is kept by id, so Save checks it is still there instead of making it again
+              const existing = resolveSuggestedPayee(payees, name, ownerId)
+              setPayeeId(existing.kind === 'active' ? existing.payee.id : '')
+              setNewPayeeName(existing.kind === 'active' ? '' : name)
+              setPayeeTyped(existing.kind !== 'active')
               setPayeeArchived(false)
               setChosenPayeeLost('')
             } : undefined}

@@ -31,6 +31,7 @@ import { invalidateAfterRecurringWrite, type Keyed } from '@/features/recurring/
 import { afterFailedPullSync, afterPullSync, failedSyncWasAttempt, notePullSync } from './sidebarSync'
 import { analyticsProvider } from './providers'
 import { boundedRetry } from './useBridges'
+import { similarityText } from '@/lib/importMatch'
 import { resolveSuggestedPayee } from './suggestionRule'
 import { refetchPayeesIfUnknown } from '@/features/classifications/unknownPayees'
 
@@ -149,10 +150,12 @@ export function useCreateSuggestedPayee() {
     mutationFn: async ({ suggestionId, name, ownerUserId }: { suggestionId: Id; name: string; ownerUserId: Id | undefined }): Promise<{ payee: PayeeDto | null; created: boolean }> => {
       const ops = suggestedPayees.get(suggestionId) ?? new Map<string, SuggestedPayeeOp>()
       suggestedPayees.set(suggestionId, ops)
-      let op = ops.get(name)
+      // spelled another way it is still the same payee, so the same request
+      const nameKey = similarityText(name) || name
+      let op = ops.get(nameKey)
       if (!op) {
         op = { key: mintIdempotencyKey(), unsettled: false, created: false }
-        ops.set(name, op)
+        ops.set(nameKey, op)
       }
       // A fresh list, not the cache: the server refuses only an exact name, so a payee of that
       // name made since the list was read (another device, the import job) would get a twin.
@@ -171,7 +174,7 @@ export function useCreateSuggestedPayee() {
       }
       if (op.created) {
         op = { key: mintIdempotencyKey(), unsettled: false, created: false }
-        ops.set(name, op)
+        ops.set(nameKey, op)
       }
       for (let replaced = false; ; replaced = true) {
         try {
@@ -197,7 +200,7 @@ export function useCreateSuggestedPayee() {
             if (replaced) throw err
             // the payee it made is gone since
             op = { key: mintIdempotencyKey(), unsettled: false, created: false }
-            ops.set(name, op)
+            ops.set(nameKey, op)
             continue
           }
           // a refused key was not recorded: a new one unless an earlier attempt under it is unsettled
