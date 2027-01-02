@@ -171,6 +171,26 @@ it('trailing spaces do not make an existing name look new', async () => {
   expect(screen.queryByRole('option', { name: /Add/ })).not.toBeInTheDocument()
 })
 
+it('offers the suggested new name last until something is typed, unless it exists', async () => {
+  const user = userEvent.setup()
+  const onCreate = vi.fn()
+  const view = (suggestion: string) => <EntitySelect aria-label="Category" value={null} onChange={() => {}} options={OPTIONS} onCreate={onCreate} createSuggestion={suggestion} />
+  const { rerender } = render(view('Travel'))
+  await user.click(screen.getByRole('combobox', { name: 'Category' }))
+  expect((await screen.findAllByRole('option')).at(-1)).toHaveTextContent('«Travel»')
+  expect(screen.getByText('Type a name to create it')).toBeInTheDocument()
+  await user.keyboard('Tea')
+  expect(screen.queryByText(/«Travel»/)).not.toBeInTheDocument()
+  await user.clear(screen.getByRole('combobox', { name: 'Category' }))
+  await user.click(await screen.findByRole('option', { name: /«Travel»/ }))
+  expect(onCreate).toHaveBeenCalledWith('Travel')
+
+  rerender(view(OPTIONS[0].label))
+  await user.click(screen.getByRole('combobox', { name: 'Category' }))
+  await screen.findAllByRole('option')
+  expect(screen.queryByText(/«/)).not.toBeInTheDocument()
+})
+
 it('creates with the typed name trimmed', async () => {
   const user = userEvent.setup()
   const onCreate = vi.fn()

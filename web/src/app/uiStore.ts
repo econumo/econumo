@@ -43,6 +43,9 @@ export interface OpenTransactionParams {
 export interface OpenAccountParams {
   account?: AccountDto
   folderId?: Id | null
+  /** what a new account's form starts with */
+  name?: string
+  currencyId?: Id
   /** a new account was created (not called on edit) */
   onCreated?: (account: AccountDto) => void
 }
