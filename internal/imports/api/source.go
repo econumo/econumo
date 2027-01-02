@@ -97,3 +97,22 @@ func (h *Handlers) DeleteSource(w http.ResponseWriter, r *http.Request) {
 func (h *Handlers) UpdateSourcePending(w http.ResponseWriter, r *http.Request) {
 	endpoint.Handle(w, r, h.svc.UpdateSourcePending)
 }
+
+// UpdateSourceSyncInterval handles POST /api/v1/import/update-source-sync-interval (auth).
+//
+// @Summary     Set how often a bank source syncs
+// @Description Sets how many hours the app's sync button leaves the caller's source alone after its last sync: 1 to 720, 24 by default. sync-source and call-bridge are never refused for it. Only the source's owner; a push source (Apple Wallet) is refused with import.provider_unsupported.
+// @Tags        Import
+// @Accept      json
+// @Produce     json
+// @Param       request body     model.UpdateImportSourceSyncIntervalRequest true "Update sync interval request"
+// @Success     200     {object} apidoc.JsonResponseOk{data=model.UpdateImportSourceSyncIntervalResult}
+// @Failure     400     {object} apidoc.JsonResponseError
+// @Failure     401     {object} apidoc.JsonResponseUnauthorized
+// @Failure     402     {object} apidoc.JsonResponseError
+// @Failure     500     {object} apidoc.JsonResponseException
+// @Security    Bearer
+// @Router      /api/v1/import/update-source-sync-interval [post]
+func (h *Handlers) UpdateSourceSyncInterval(w http.ResponseWriter, r *http.Request) {
+	endpoint.Handle(w, r, h.svc.UpdateSourceSyncInterval)
+}

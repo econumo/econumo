@@ -55,7 +55,7 @@ func TestListExternalAccounts_Handler(t *testing.T) {
 		t.Fatalf("%d %v", status, env)
 	}
 	items := env["data"].(map[string]any)["items"].([]any)
-	if len(items) != 1 || items[0].(map[string]any)["orgName"] != "Big Bank" || items[0].(map[string]any)["state"] != "unmapped" {
+	if len(items) != 1 || items[0].(map[string]any)["orgName"] != "Big Bank" || items[0].(map[string]any)["state"] != "ignored" {
 		t.Fatalf("items = %v", items)
 	}
 	status, _ = call(t, h, "POST", "/api/v1/import/list-external-accounts", map[string]any{"sourceId": source, "accessUrl": "https://u:p@b/x"})

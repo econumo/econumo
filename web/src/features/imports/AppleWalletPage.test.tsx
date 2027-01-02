@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
@@ -180,4 +180,11 @@ it('Configure again persists a full reset, ignores previous events, and requires
   expect(screen.getByRole('button', { name: 'Make the first payment' }).closest('li')).toHaveAttribute('data-state', 'done')
   await user.click(screen.getByRole('button', { name: 'Done' }))
   expect(immediateStep()).toHaveAttribute('data-state', 'done')
+})
+
+it('breadcrumbs show the whole path', async () => {
+  server.use(...coreHandlers({ importSources: [] }))
+  renderPage()
+  const trail = within(await screen.findByRole('navigation')).getAllByRole('link').map((link) => link.textContent)
+  expect(trail).toEqual(['Settings', 'Automatic import'])
 })

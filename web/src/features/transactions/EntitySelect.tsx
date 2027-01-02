@@ -45,6 +45,8 @@ interface EntitySelectProps {
   /** offered when the typed text matches no option and passes validation */
   onCreate?: (name: string) => void
   createValidator?: (name: string) => boolean
+  /** a name offered to create while nothing is typed */
+  createSuggestion?: string
 }
 
 const HIDDEN_OPTION_MIN_SEARCH = 3
@@ -53,7 +55,7 @@ const HIDDEN_OPTION_MIN_SEARCH = 3
 // mirroring the Vue q-select use-input + @new-value behavior. The field is a real
 // <input> (not a button-triggered popover): macOS Safari's plain Tab only reaches
 // text fields, so a button trigger would be unreachable by keyboard there.
-function buildRows({ options, value, search, clearable, onCreate, createValidator }: Pick<EntitySelectProps, 'options' | 'value' | 'clearable' | 'onCreate' | 'createValidator'> & { search: string }) {
+function buildRows({ options, value, search, clearable, onCreate, createValidator, createSuggestion = '' }: Pick<EntitySelectProps, 'options' | 'value' | 'clearable' | 'onCreate' | 'createValidator' | 'createSuggestion'> & { search: string }) {
   // the created name is trimmed, so it is also what must be new and valid
   const name = search.trim()
   // the current value stays listed: it is already in use, search or no search.
@@ -65,15 +67,17 @@ function buildRows({ options, value, search, clearable, onCreate, createValidato
       (name !== '' && name.length >= Math.min(HIDDEN_OPTION_MIN_SEARCH, (o.searchText ?? o.label).length)),
   )
   const filtered = rankByName(offered, (o) => o.searchText ?? o.label, search)
-  const exactMatch = options.some((o) => o.label.toLowerCase() === name.toLowerCase())
-  const canCreate = !!onCreate && name !== '' && !exactMatch && (createValidator ? createValidator(name) : true)
+  const newName = name || createSuggestion.trim()
+  const exactMatch = options.some((o) => o.label.toLowerCase() === newName.toLowerCase())
+  const canCreate = !!onCreate && newName !== '' && !exactMatch && (createValidator ? createValidator(newName) : true)
   const rows: Row[] = [
     // hidden while filtering so the first row is a real match, not the clear row
     ...(clearable && value && !search ? [{ value: '__clear__', label: '—', clear: true }] : []),
     ...filtered,
-    ...(canCreate ? [{ value: '__create__', label: name, create: true }] : []),
+    ...(canCreate ? [{ value: '__create__', label: newName, create: true }] : []),
   ]
-  return { rows, canCreate }
+  // a suggested name is one option: the hint still says that any other can be typed
+  return { rows, showHint: !!onCreate && !(canCreate && name !== '') }
 }
 
 function RowContent({ row }: { row: Row }) {
@@ -159,13 +163,14 @@ function PhoneEntitySelect({
   disabled,
   onCreate,
   createValidator,
+  createSuggestion,
 }: EntitySelectProps) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const triggerRef = useRef<HTMLInputElement>(null)
   const touchStart = useRef<{ x: number; y: number } | null>(null)
   const selected = options.find((o) => o.value === value) ?? null
-  const rowsFor = (search: string) => buildRows({ options, value, search, clearable, onCreate, createValidator })
+  const rowsFor = (search: string) => buildRows({ options, value, search, clearable, onCreate, createValidator, createSuggestion })
 
   const close = () => setOpen(false)
   const pick = (row: Row | undefined) => {
@@ -270,7 +275,7 @@ function PhoneEntitySelect({
         // focus never returns to the picker: arriving there would reopen it
         onCloseAutoFocus={(e) => e.preventDefault()}
         listLabel={ariaLabel}
-        after={(search) => (onCreate && !rowsFor(search).canCreate ? <CreateHint /> : null)}
+        after={(search) => (rowsFor(search).showHint ? <CreateHint /> : null)}
       >
         {(search) =>
           rowsFor(search).rows.map((row) => (
@@ -303,6 +308,7 @@ function InlineEntitySelect({
   disabled,
   onCreate,
   createValidator,
+  createSuggestion,
 }: EntitySelectProps) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
@@ -315,7 +321,7 @@ function InlineEntitySelect({
     (rootRef.current?.closest('[data-slot="drawer-content"], [data-slot="dialog-content"]') as HTMLElement | null) ?? undefined
 
   const selected = options.find((o) => o.value === value) ?? null
-  const { rows, canCreate } = buildRows({ options, value, search, clearable, onCreate, createValidator })
+  const { rows, showHint } = buildRows({ options, value, search, clearable, onCreate, createValidator, createSuggestion })
 
   return (
     <Combobox
@@ -403,7 +409,7 @@ function InlineEntitySelect({
           )}
         </ComboboxList>
         {/* creation happens by typing a new name — say so instead of hiding it */}
-        {onCreate && !canCreate ? <CreateHint /> : null}
+        {showHint ? <CreateHint /> : null}
       </ComboboxContent>
     </Combobox>
   )

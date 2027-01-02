@@ -1047,13 +1047,96 @@
     "badge": "Importada",
     "bridge_list_failed": "Não foi possível atualizar a lista de conexões bancárias.",
     "data_page": {
-      "menu_item": "Importar e exportar",
-      "header": "Importar e exportar",
+      "menu_item": "Importar e exportar arquivos",
+      "header": "Importar e exportar arquivos",
       "history": "Histórico de importações",
       "sync_all_done": "{imported} importadas, {matched} com correspondência, {failed} com falha",
       "sync_all_done_pending": "{imported} importadas, {matched} com correspondência, {failed} com falha, {pending} pendentes no banco",
       "sync_all_pending_only": "Nada de novo importado, {pending} pendentes no banco",
       "sync_all_pending_failed": "Nada de novo importado, {pending} pendentes no banco, {failed} com falha"
+    },
+    "institutions": {
+      "title": "Importação automática",
+      "connected": "Conectados",
+      "connectors": "Conectores disponíveis",
+      "show_all": "Mostrar todos ({count})",
+      "choose_accounts": "Escolha para onde vão as contas",
+      "intro": "Importe suas transações automaticamente em vez de digitá-las.",
+      "wallet_where": "No seu iPhone",
+      "countries": "{count} país | {count} países",
+      "wallet_last": "Último pagamento {date}",
+      "wallet_none": "Nenhum pagamento ainda",
+      "nothing_left": "No momento, não há mais nada para conectar.",
+      "more_banks": "Há mais bancos. Digite o nome do seu para encontrá-lo.",
+      "search_placeholder": "Digite o nome do seu banco ou instituição",
+      "via": "via {name}",
+      "via_dialog": {
+        "text": "{bank} se conecta via {name}. Você precisa de uma conta no {name} com esta instituição adicionada.",
+        "own_text": "Você precisa de uma conta no {name} com suas instituições adicionadas.",
+        "signup": "Criar uma conta no {name}",
+        "connected_text": "Você já usa o {name}. Adicione {bank} no site dele e as contas aparecerão aqui na próxima sincronização.",
+        "again_text": "Você já tem uma conexão com {name}. Abra-a ou conecte outro login.",
+        "another": "Conectar outro login"
+      },
+      "update_needed": "Requer uma versão mais recente do Econumo",
+      "nothing_found": "Nada encontrado com esse nome.",
+      "searching": "Pesquisando…",
+      "search_failed": "A pesquisa não funcionou. Tente novamente mais tarde.",
+      "find_bank": "Encontrar seu banco",
+      "not_here": "Não encontrou seu banco? Ele ainda pode funcionar com um dos conectores acima.",
+      "banks_site": "Ver os bancos compatíveis com {name}",
+      "sync_problem": "A última sincronização teve um problema",
+      "question": {
+        "note": "O Econumo repassa esses dados e nunca os guarda. Ele guarda apenas a conexão, bloqueada com sua frase secreta.",
+        "wrong_answer": "Não foi aceito. Verifique e tente novamente.",
+        "code_expired": "Este código expirou. Digite o novo.",
+        "continue": "Continuar",
+        "resend": "Enviar o código novamente",
+        "image": "Imagem com os caracteres a digitar",
+        "waiting": "Aguardando uma resposta. Isso continua automaticamente.",
+        "open_site": "Abrir {host}",
+        "coming_back": "Aguardando você voltar dessa página.",
+        "paste": "Nada aconteceu? Cole o endereço da página em que você foi parar",
+        "paste_wrong": "Este endereço não pertence a este login. Copie o endereço completo da página em que você foi parar."
+      },
+      "connecting": "Conectando…",
+      "retry": "Tentar novamente",
+      "errors": {
+        "sign_in_again": "Você precisa entrar em {name} novamente.",
+        "needs_user": "{name} precisa de uma confirmação sua. Inicie a sincronização aqui para continuar.",
+        "try_later": "Não é possível acessar {name} no momento. Tente novamente mais tarde.",
+        "unsupported": "Esta conta não pode ser usada com o Econumo."
+      },
+      "connected_toast": "{name} está conectado. Escolha para onde vão as contas.",
+      "signed_out": "Você saiu de {name}. Entre para sincronizar novamente.",
+      "passphrase": {
+        "choose_text": "Escolha uma frase secreta para suas conexões bancárias. O Econumo as mantém bloqueadas com ela, e você a digita uma vez em cada dispositivo.",
+        "enter_text": "Digite sua frase secreta para usar suas conexões bancárias neste dispositivo.",
+        "changed_text": "Sua frase secreta foi definida ou alterada em outro dispositivo. Digite essa.",
+        "forgotten_text": "Isso define uma nova frase secreta e encerra todas as suas conexões bancárias. Depois, você precisará conectar cada uma novamente. Suas contas, transações e histórico de importação são mantidos.",
+        "forgotten": "Esqueci minha frase secreta",
+        "remembered": "Digitar minha frase secreta",
+        "submit_new": "Definir nova frase secreta",
+        "enter": "Digite sua frase secreta"
+      },
+      "sign_out": {
+        "button": "Sair em todos os dispositivos",
+        "title": "Sair de {name} em todos os dispositivos?",
+        "question": "Ninguém poderá sincronizar {name} até você entrar novamente. Suas contas, transações e histórico de importação são mantidos.",
+        "confirm": "Sair"
+      },
+      "disclaimer": "O Econumo não tem vínculo com {name}.",
+      "callback": {
+        "title": "Volte ao Econumo",
+        "text": "O Econumo não continuou automaticamente. Copie o endereço abaixo e cole-o na janela em que você está fazendo a conexão.",
+        "copy": "Copiar o endereço",
+        "copied": "Copiado",
+        "warning": "Cole isto apenas no seu próprio Econumo. Nunca envie a ninguém. Se não foi você quem iniciou isto, feche a página.",
+        "taken_title": "Pode fechar esta página",
+        "taken_text": "O Econumo continua onde você começou."
+      },
+      "sign_in": "Entrar",
+      "insecure": "Para conectar, o Econumo precisa ser aberto por https (ou em localhost): só assim o navegador protege seu login. Peça ao administrador para disponibilizar o Econumo por https."
     },
     "apple_wallet": {
       "header": "Apple Wallet",
@@ -1164,8 +1247,7 @@
         "label": "Mostrar transações pendentes",
         "note": "Compras que o seu banco ainda não lançou. Elas aparecem na conta, mas não entram nos cálculos."
       },
-      "menu_item": "{name}",
-      "title": "{name}",
+      "legacy": "{name} (versão antiga)",
       "intro": "Configure a sincronização pelo {name} Bridge. Suas credenciais do {name} são criptografadas neste dispositivo com uma frase secreta que só você conhece; o servidor as guarda criptografadas.",
       "disclaimer": "O Econumo não tem vínculo com o {name}. O {name} Bridge é um serviço de terceiros com termos próprios; o uso é por sua conta e risco.",
       "insecure": "O {name} exige que o Econumo seja aberto por https (ou em localhost): o navegador só criptografa suas credenciais do {name} em uma página segura. Peça ao administrador para disponibilizar o Econumo por https.",
@@ -1186,13 +1268,13 @@
         "passphrase_new": "Frase secreta",
         "passphrase_existing": "Sua frase secreta",
         "passphrase_confirm": "Repita a frase secreta",
-        "passphrase_help": "Pelo menos 8 caracteres. Não há como recuperar: ninguém, nem nós, pode restaurá-la.",
+        "passphrase_help": "Pelo menos 12 caracteres. Não há como recuperar: ninguém, nem nós, pode restaurá-la.",
         "submit": "Conectar",
         "submit_reconnect": "Conectar novamente",
         "submit_reset": "Definir uma nova frase secreta e conectar",
         "errors": {
           "token_required": "Cole primeiro o token de configuração.",
-          "passphrase_short": "A frase secreta deve ter pelo menos 8 caracteres.",
+          "passphrase_short": "A frase secreta deve ter pelo menos 12 caracteres.",
           "passphrase_mismatch": "As frases secretas não coincidem."
         }
       },
@@ -1206,6 +1288,7 @@
         "stale_intro": "Sua frase secreta foi alterada em outro dispositivo. Digite a nova para continuar usando o {name} aqui."
       },
       "accounts": {
+        "unnamed": "Conta sem nome",
         "header": "Contas",
         "empty": "O {name} ainda não informou nenhuma conta.",
         "needs_mapping": "Sem associação",
@@ -1221,7 +1304,7 @@
         "unlink": "Desassociar",
         "unlink_modal": {
           "title": "Desassociar {card}?",
-          "question": "Novas transações desta conta vão aguardar revisão até você associá-la novamente."
+          "question": "A conta passará a ser ignorada: as novas transações não serão importadas até você associá-la novamente. As transações já importadas permanecem."
         },
         "map_modal": {
           "header": "Associar {card}",
@@ -1229,7 +1312,9 @@
           "submit": "Associar",
           "currency_warning": "Esta conta bancária está em {from}. Os valores serão convertidos para {to}, a moeda desta conta."
         },
-        "mapped_toast": "{imported} importadas, {matched} com correspondência, {skipped} ignoradas"
+        "mapped_toast": "{imported} importadas, {matched} com correspondência, {skipped} ignoradas",
+        "ignored_note": "Nada é importado de uma conta ignorada. Associe-a a uma das suas contas para começar.",
+        "mapped_next_toast": "Conta associada. Sincronize agora para trazer as transações."
       },
       "sync": {
         "button": "Sincronizar agora",
@@ -1243,6 +1328,15 @@
         "done_pending_toast": "{imported} importadas, {matched} com correspondência, {pending} pendentes no banco",
         "pending_only_toast": "Nada de novo importado, {pending} pendentes no banco",
         "partial_pending_toast": "Sincronizado com problemas: {imported} importadas, {matched} com correspondência, {pending} pendentes no banco"
+      },
+      "interval": {
+        "label": "Frequência de sincronização",
+        "note": "O botão de sincronização do aplicativo só sincroniza esta conexão depois que esse tempo passa. “Sincronizar agora” funciona a qualquer momento.",
+        "hour": "A cada hora",
+        "hours": "A cada {count} horas",
+        "day": "Uma vez por dia",
+        "week": "Uma vez por semana",
+        "month": "Uma vez por mês"
       }
     },
     "runs": {
@@ -1264,6 +1358,7 @@
         "partial": "Concluída com erros",
         "failed": "Falhou"
       },
+      "nothing_new": "Nenhuma transação nova",
       "counts": "{imported} importadas · {matched} com correspondência · {updated} valores atualizados · {queued} na fila · {skipped} ignoradas · {failed} com falha",
       "row_status": {
         "imported": "Importada",
@@ -1963,11 +2058,10 @@
         "text": "Uma automação do app Atalhos no seu iPhone envia cada pagamento com Apple Pay para o Econumo.",
         "link": "Configurar Apple Wallet"
       },
-      "simplefin": {
-        "title": "SimpleFIN",
-        "text": "O SimpleFIN Bridge é um serviço pago de terceiros que se conecta ao seu banco (principalmente nos EUA e no Canadá). O Econumo importa suas transações dele a cada sincronização.",
-        "link": "Configurar SimpleFIN",
-        "site": "Site do SimpleFIN Bridge"
+      "bank": {
+        "title": "Seu banco",
+        "text": "Conecte seu banco uma vez e as transações chegam a cada sincronização.",
+        "link": "Encontrar seu banco"
       },
       "mcp": {
         "title": "Assistentes de IA (MCP)",
@@ -3273,7 +3367,7 @@
       "rate_range_too_long": "O intervalo de datas pode ter no máximo {max} dias"
     },
     "import": {
-      "source_not_found": "O Apple Wallet não está conectado. Conecte-o primeiro em Configurações → Apple Wallet.",
+      "source_not_found": "O Apple Wallet não está conectado. Conecte-o primeiro em Configurações → Importação automática.",
       "provider_unsupported": "Este provedor de importação não é compatível.",
       "account_link_exists": "Isto já está associado a essa conta.",
       "currency_mismatch": "A moeda desta conta importada não corresponde à da conta selecionada.",
@@ -3286,6 +3380,12 @@
       "provider_unavailable": "Não foi possível acessar o {name}. Tente novamente em alguns minutos.",
       "sync_range_invalid": "O intervalo de datas é inválido: o início não pode ser depois do fim, e o intervalo não pode passar de 400 dias.",
       "access_url_invalid": "A conexão salva com o {name} não é válida. Conecte o {name} novamente com um novo token de configuração.",
+      "bridge_connection_ended": "Esta conexão foi encerrada. Entre novamente.",
+      "credential_key_changed": "A frase secreta foi alterada em outro dispositivo. Recarregue a página e tente novamente.",
+      "credential_key_required": "Escolha primeiro uma frase secreta.",
+      "bridge_needs_user": "O banco precisa que você entre ou confirme. Abra a conexão e sincronize a partir dela.",
+      "bridge_sign_in_again": "O login salvo não funciona mais. Entre novamente.",
+      "bridge_unsupported": "Esta conta ou este banco não pode ser usado com esta conexão.",
       "rule_skip_not_applicable": "Uma regra que ignora transações não pode ser aplicada a transações existentes"
     },
     "label": {

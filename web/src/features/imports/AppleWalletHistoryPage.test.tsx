@@ -121,3 +121,9 @@ it('offline with nothing loaded on this device, the tap history says so instead 
   renderPage({ '': { items: [], hasMore: false } })
   expect(await screen.findByTestId('offline-unavailable')).toHaveTextContent('Not available offline')
 })
+
+it('breadcrumbs show the whole path', async () => {
+  renderPage({ 0: { items: [], hasMore: false } })
+  const trail = within(await screen.findByRole('navigation')).getAllByRole('link').map((link) => link.textContent)
+  expect(trail).toEqual(['Settings', 'Automatic import', 'Apple Wallet'])
+})

@@ -17,6 +17,8 @@ type ImportSource struct {
 	Name                 string
 	CredentialCiphertext string
 	Status               string
+	LoginID              string // "" -> NULL
+	ConnectionNumber     int
 }
 
 func (b *Builder) ImportSource(s ImportSource) string {
@@ -31,9 +33,9 @@ func (b *Builder) ImportSource(s ImportSource) string {
 		status = "active"
 	}
 	now := b.now()
-	b.insert(`INSERT INTO import_sources (id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?)`,
-		id, s.UserID, provider, s.Name, nullable(s.CredentialCiphertext), status, now, now)
+	b.insert(`INSERT INTO import_sources (id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, login_id, connection_number)
+		VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?)`,
+		id, s.UserID, provider, s.Name, nullable(s.CredentialCiphertext), status, now, now, nullable(s.LoginID), s.ConnectionNumber)
 	return id
 }
 

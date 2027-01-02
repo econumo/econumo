@@ -20,6 +20,7 @@ import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
 import { codeCurrency } from '@/lib/money'
 import { ImportedTapDialog } from './ImportedTapDialog'
 import { rowStatus } from './runRows'
+import { institutionCrumbs } from './providers'
 import { useImportQueue, useImportSourceHistory, useImportSources } from './queries'
 
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -107,7 +108,7 @@ export function AppleWalletHistoryPage() {
       title={t('imports.runs.header')}
       backTo={RouterPage.SETTINGS_APPLE_WALLET}
       crumbs={[
-        { label: t('settings.page.header_desktop'), to: RouterPage.SETTINGS },
+        ...institutionCrumbs(t),
         { label: t('imports.apple_wallet.header'), to: RouterPage.SETTINGS_APPLE_WALLET },
       ]}
     >

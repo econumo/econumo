@@ -2,11 +2,12 @@ import { useCallback, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import type { AppDto } from '@/api/dto/apps'
 import { useAppList } from '@/features/apps/queries'
+import { useOfferedBanks } from '@/features/imports/bridge/useOfferedBanks'
 import { useImportSources } from '@/features/imports/queries'
 import { useUserData } from '@/features/user/queries'
 import { useOnline } from '@/hooks/useOnline'
 import { METRICS, trackEvent } from '@/lib/metrics'
-import { appsAvailable, isAppleWalletImportEnabled, isDesktop, isSimpleFINImportEnabled, mcpUrl } from '@/lib/config'
+import { appsAvailable, isAppleWalletImportEnabled, isDesktop, mcpUrl } from '@/lib/config'
 import { isIPhone, isMac, isPhone } from '@/lib/platform'
 import { handoffPending, onboardingProgress, storedStepState, writeStepState, type OnboardingStepKey, type OnboardingStepState } from './onboardingProgress'
 import { useNotificationsStep } from './useNotificationsStep'
@@ -36,14 +37,14 @@ export function isStepLocked(step: OnboardingStep): boolean {
   return step.state === 'done' || (step.key === 'notifications' && step.state === 'skipped')
 }
 
-export type ConnectOption = 'apple_wallet' | 'simplefin' | 'mcp'
+export type ConnectOption = 'apple_wallet' | 'bank' | 'mcp'
 
 // What the Connect step offers on this device and server; with none it is left out.
-export function connectOptions(): ConnectOption[] {
+export function connectOptions(hasBanks: boolean): ConnectOption[] {
   return [
     ...(isAppleWalletImportEnabled() && (isIPhone() || isMac()) ? ['apple_wallet' as const] : []),
-    // the browser encrypts the SimpleFIN access URL, which needs a secure page
-    ...(isSimpleFINImportEnabled() && window.isSecureContext ? ['simplefin' as const] : []),
+    // the browser encrypts the connection, which needs a secure page
+    ...(hasBanks && window.isSecureContext ? ['bank' as const] : []),
     ...(mcpUrl() !== '' || isDesktop() ? ['mcp' as const] : []),
   ]
 }
@@ -62,6 +63,8 @@ export function useOnboardingSteps(): OnboardingSteps {
   const notifications = useNotificationsStep().status
 
   const apps = useAppList()
+  const banks = useOfferedBanks()
+  const connectNow = connectOptions(banks.names.length > 0).length > 0
 
   const option = onboardingProgress(user)
   const handoff = handoffPending(option)
@@ -84,12 +87,16 @@ export function useOnboardingSteps(): OnboardingSteps {
   // first answer is waited for, and a failed one only leaves the step out. A later request, which
   // may wait long for its answer or its turn, must not blank the page again.
   const ready = user !== undefined && (!sources.isPending || sources.failureCount > 0) && (notificationsSettled || notifications !== 'pending')
-    && (appsSettled !== null || appsAnswered)
+    && (appsSettled !== null || (appsAnswered && (connectOptions(false).length > 0 || !banks.pending)))
   // Settled for the visit once the page is ready: installing the last offered app must not take the
   // step away under the user's tap, and a list that loads late must not push it in ahead of the
   // step the user is on.
   if (appsSettled === null && ready) setAppsSettled(appsNow)
   const showApps = appsSettled ?? appsNow
+  // like the apps: banks that load late must not add a step to a guide that was about to end
+  const [connectSettled, setConnectSettled] = useState<boolean | null>(null)
+  if (connectSettled === null && ready) setConnectSettled(connectNow)
+  const showConnect = connectSettled ?? connectNow
   // the phone check comes first: no stored entry lists the step on a desktop
   const showNotifications = isPhone() && !isDesktop() && notifications !== 'hidden'
 
@@ -100,13 +107,13 @@ export function useOnboardingSteps(): OnboardingSteps {
       'plan',
       ...(showApps ? ['apps' as const] : []),
       ...(showNotifications ? ['notifications' as const] : []),
-      ...(connectOptions().length > 0 ? ['connect' as const] : []),
+      ...(showConnect ? ['connect' as const] : []),
     ]
     return keys.map((key): OnboardingStep => {
       if (key === 'connect' && hasSource) return { key, state: 'done' }
       return { key, state: storedStepState(option, key) }
     })
-  }, [option, hasSource, showApps, showNotifications])
+  }, [option, hasSource, showApps, showNotifications, showConnect])
 
   const current = steps.find((s) => s.state === 'open')?.key ?? null
 

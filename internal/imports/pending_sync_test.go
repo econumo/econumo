@@ -122,7 +122,8 @@ func TestPendingSync_StoresRowsForActiveMapping(t *testing.T) {
 
 type lockSpyRepo struct {
 	imports.Repository
-	calls int
+	calls       int
+	sourceLocks int
 }
 
 func (r *lockSpyRepo) NextPendingFetchSeq(ctx context.Context, id vo.Id) (int64, error) {
@@ -131,13 +132,8 @@ func (r *lockSpyRepo) NextPendingFetchSeq(ctx context.Context, id vo.Id) (int64,
 }
 
 func (r *lockSpyRepo) LockSourceForPending(ctx context.Context, id vo.Id) (*string, int64, error) {
-	r.calls++
+	r.sourceLocks++
 	return r.Repository.LockSourceForPending(ctx, id)
-}
-
-func (r *lockSpyRepo) KeyShareUser(ctx context.Context, id vo.Id) error {
-	r.calls++
-	return r.Repository.KeyShareUser(ctx, id)
 }
 
 func (r *lockSpyRepo) KeyShareAccount(ctx context.Context, id vo.Id) error {
@@ -166,11 +162,11 @@ func TestPendingSync_NotAskedWritesNothing(t *testing.T) {
 	if l := accountLink(t, h, link); l.PendingCheckedAt != nil || l.PendingAppliedSeq != 0 {
 		t.Fatalf("link = %+v", l)
 	}
-	if _, err := h.svc.LinkAccount(context.Background(), vo.MustParseId(userA), model.LinkImportAccountRequest{SourceId: bankSource, ExternalAccountId: "ACT-2", AccountId: acct1}); err != nil {
-		t.Fatal(err)
-	}
 	if spy.calls != 0 {
 		t.Fatalf("a SimpleFIN source took %d pending lock or fence calls", spy.calls)
+	}
+	if spy.sourceLocks == 0 {
+		t.Fatal("the sync did not lock its source: an unmap could run in the middle of it")
 	}
 }
 
@@ -193,6 +189,9 @@ func TestPendingSync_SimpleFINAskedStillWritesNothing(t *testing.T) {
 	}
 	if spy.calls != 0 {
 		t.Fatalf("a SimpleFIN source took %d pending lock or fence calls", spy.calls)
+	}
+	if spy.sourceLocks == 0 {
+		t.Fatal("the sync did not lock its source: an unmap could run in the middle of it")
 	}
 }
 
@@ -373,7 +372,7 @@ func TestPendingSync_UnlinkRelinkDuringFetch(t *testing.T) {
 	p.pending = []model.ExternalPendingTransaction{pend("NEW", "-1.00", nil)}
 	res := runSync(t, h)
 	links, err := h.repo.ListAccountLinksBySource(ctx, vo.MustParseId(bankSource))
-	if err != nil || len(links) != 1 || links[0].ID.String() == link {
+	if err != nil || len(links) != 1 {
 		t.Fatalf("links = %+v, %v", links, err)
 	}
 	relinked := links[0].ID.String()

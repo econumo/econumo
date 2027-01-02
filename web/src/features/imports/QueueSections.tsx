@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { toast } from 'sonner'
-import type { ImportCardDto, ImportFailedEventDto, ImportQueuedEventDto, ImportSourceDto } from '@/api/dto/imports'
+import type { ImportCardDto, ImportFailedEventDto, ImportQueuedEventDto } from '@/api/dto/imports'
 import { useUiStore } from '@/app/uiStore'
 import { Button } from '@/components/ui/button'
 import { useOnline } from '@/hooks/useOnline'
@@ -14,9 +14,10 @@ import { codeCurrency, type CurrencyLike, type MoneyFormatter } from '@/lib/mone
 import { useCurrencies } from '@/features/currencies/queries'
 import { sub } from '@/lib/decimal'
 import { MapAccountDialog } from './MapAccountDialog'
-import { descriptorFor, isPullProvider, sourceDisplayName } from './providers'
+import { sourceDescriptor, isBankProvider, sourceDisplayName } from './providers'
 import { useBridges } from './useBridges'
 import { useDiscardImportEvent, useIgnoreImportAccount, useImportSources, useRetryImportEvent, useSkipQueuedEvent, useUnskipQueuedEvent } from './queries'
+import { useBankAccountName, useKnownBankName } from './useBankAccountName'
 
 function groupByCard(rows: ImportQueuedEventDto[]): Map<string, ImportQueuedEventDto[]> {
   const out = new Map<string, ImportQueuedEventDto[]>()
@@ -39,24 +40,22 @@ function reasonText(t: TFunction, row: ImportQueuedEventDto, pull: boolean): str
           : t('imports.queue.reason.unmapped')
 }
 
-function bankAccountName(source: ImportSourceDto | undefined, externalAccountId: string): string {
-  return source?.cards.find((c) => c.externalAccountId === externalAccountId)?.externalName || externalAccountId
-}
-
 // Where a pull row came from: two bridges can each report an account with the same id, so the
 // source's name is what tells their rows apart. A row whose source is not known (yet) keeps
 // the card wording every row had before pull sources got their own.
 function usePullOrigin(row: ImportQueuedEventDto): { pull: boolean; source: string; account: string } {
+  const { t } = useTranslation()
+  const bankName = useBankAccountName()
   const { data: sources = [] } = useImportSources()
   const { bridges } = useBridges()
   const source = sources.find((s) => s.id === row.sourceId)
-  if (!source || !isPullProvider(source.provider)) {
+  if (!source || !isBankProvider(source.provider)) {
     return { pull: false, source: '', account: '' }
   }
   return {
     pull: true,
-    source: sourceDisplayName(source, descriptorFor(source.provider, bridges)),
-    account: bankAccountName(source, row.externalAccountId),
+    source: sourceDisplayName(t, source, sourceDescriptor(source, bridges)),
+    account: bankName(source, row.externalAccountId),
   }
 }
 
@@ -88,7 +87,7 @@ function QueueRow({ row, action, cardName }: { row: ImportQueuedEventDto; action
       <button type="button" className="min-w-0 flex-1 text-left" title={t('imports.queue.import')} onClick={review}>
         <span className="block truncate font-medium">{row.payee}</span>
         <span className="block text-xs text-muted-foreground">
-          {cardName ? `${cardName} · ` : ''}{formatDateTime(parseDateTime(row.postedAt))} · {reasonText(t, row, pull)}
+          {cardName ? `${pull ? origin.account : cardName} · ` : ''}{formatDateTime(parseDateTime(row.postedAt))} · {reasonText(t, row, pull)}
         </span>
       </button>
       <div className={`shrink-0 ${row.type === 'expense' ? 'text-expense' : 'text-income'}`}>{rowAmount(money, row, currencies)}</div>
@@ -111,6 +110,7 @@ export function ToReviewSection({ queued }: { queued: ImportQueuedEventDto[] }) 
   const { data: accounts = [] } = useAccounts()
   const skip = useSkipQueuedEvent()
   const ignore = useIgnoreImportAccount()
+  const knownName = useKnownBankName()
   const [mapTarget, setMapTarget] = useState<{ sourceId: string; card: ImportCardDto } | null>(null)
   const onError = (err: unknown) => toast.error(apiErrorMessage(err))
 
@@ -129,7 +129,7 @@ export function ToReviewSection({ queued }: { queued: ImportQueuedEventDto[] }) 
         const first = rows[0]
         const card = cardOf(first)
         const state = card.state
-        const ns = isPullProvider(sourceOf(first)?.provider) ? 'imports.simplefin.accounts' : 'imports.apple_wallet.cards'
+        const ns = isBankProvider(sourceOf(first)?.provider) ? 'imports.simplefin.accounts' : 'imports.apple_wallet.cards'
         return (
           <div key={key} className="flex flex-col gap-2">
             <div className="flex items-center justify-between gap-2 px-1 pt-2 text-sm">
@@ -141,7 +141,7 @@ export function ToReviewSection({ queued }: { queued: ImportQueuedEventDto[] }) 
                   </button>
                   <button type="button" className="text-muted-foreground underline-offset-2 hover:underline disabled:opacity-50"
                     disabled={!online || (ignore.isPending && ignore.variables?.sourceId === first.sourceId && ignore.variables?.externalAccountId === first.externalAccountId)}
-                    onClick={() => ignore.mutate({ sourceId: first.sourceId, externalAccountId: first.externalAccountId }, { onError })}>
+                    onClick={() => ignore.mutate({ sourceId: first.sourceId, externalAccountId: first.externalAccountId, externalName: knownName(sourceOf(first), first.externalAccountId) }, { onError })}>
                     {t('imports.apple_wallet.cards.ignore')}
                   </button>
                 </span>

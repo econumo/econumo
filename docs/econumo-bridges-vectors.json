@@ -1,0 +1,68 @@
+{
+  "note": "Test-only keys, never use them. Encrypted answers of docs/econumo-bridges.md: `answers` is the text before it is filled up with spaces.",
+  "bridge_key": "test-only-bridge-key-do-not-use-0123456789",
+  "private_key": "0yB5VWLcGIZhds81S4ZsCzMda3MKXyOJwYdxIbXfl8E",
+  "answer_key": "BuP-V6bdcEh-2tn5bO53ko1a7P68gp7kIXXgnlyaOAI",
+  "cases": [
+    {
+      "name": "code with leading zeros",
+      "service": "citybank",
+      "connection_id": "0197a1c2-7d1e-7c44-9b0a-3f5d2c1b0a99.0",
+      "session": "Jx0vQm3nT8yLr5wKc2ZpHg",
+      "ask": "q1",
+      "answers": "{\"code\":\"004217\"}",
+      "sealed_by_go": "-ukUjgt4YdcvVEthx0_LKjyhCx0w9vVHhcmvZc3PBxjneOz1ICRJHtkSY511Xvn0E_4D4RdZ6hXLcOFOfiTF8dZ7d-1kDlky2LN_ed_algPX1aeasptknAUswPnn7j0n-KTEeCjd6JrEuPxui-EqKmY4Ya-FpcgnF5QryumYMhdtNATICJKzb-CjyNNI_tj1NYNwxvEq6Nux_vuJZcr_VQ9m7UM9deI87REbkPhoYj90fEuVpOiWPSlqI2kHh9rsFW6z_yRpzAUw2Whkb1RTdYnFW1hc-hfqy4J_LThtFEwZ9Xeih2sYqYfyaRVQa-Onm7oJtJ3-2vxrNdRCtxbrMahyIv1HcKSl97pJbRuFFoD9KmBCHxGCDgQeTKfVv1K_xj-VsUDFMAOfpPE_y0RUfQ",
+      "sealed_by_web": "Z3iGR666EGN-I5FVgsTd2XU71ArdXXxB10Jd11kzNXAu-pKsP0926jV_HHzclL62fEdZdirAxqznd307vbAkqxObX4eAq-_ov7PBRCzaUcFa_rf50uBsf6sOhJlCCNc8uhVNXum4oIwEAw2xeYyqbgx01TCnpOgU_1TC-LlWaBAW-ncT9sMimWuCDtpNJj3fejFFvYDSbvgr9OlsbZPhYsfJ73FKN6xj64DSGqDMPy9kHHc1tsXVzmNbP3lXVHOtmXkFRZk5bT7jk4Md0_d1U1jIzk9RvRO2FZy2KG9qKXVcYvaBmK-SZ__5ub5jonlxO_ZpcDYI_jVRMGFRS9SnibBFd6wg3nNfb5dUjOJg1k3WaZ6Sc71E8dSMAt-Y-Omflx2oHYSbvf-3iKhj-hi0sQ"
+    },
+    {
+      "name": "password with quotes, spaces and Cyrillic",
+      "service": "citybank",
+      "connection_id": "0197a1c2-7d1e-7c44-9b0a-3f5d2c1b0a99.0",
+      "session": "Jx0vQm3nT8yLr5wKc2ZpHg",
+      "ask": "q2",
+      "answers": "{\"login\":\"anna\",\"password\":\" p\\\"a's\\\\s пароль \"}",
+      "sealed_by_go": "YQ-VE13p3DVvxPsgOmuPEr2bHgxf7nrIpMc8XSgonngymIdF6gIBqjSsI9kktaIxydyqJZQjOPyiPP4c1yIsUroG27iOzVIRmQBZMTHqrdMKXFFFyrRuVGpmyzdmg8HGSltkxXbfa6idTrG7Zaty57cXE_i7nvsaKS3hUCXs-AvIuUhzx_oJTZYw4ZKRiOSzj1qiGEkFb7qktmeDgJQ2RQJ4W4AFQj8U1aQQQKoQfuRJT7tKPvQdVmG--WRRCPbouNvl5h0W6jRcmPCNjbVLfSpYg44VEqUaqjCdQFjmp6y-8CSk_opLbxwo1ArF2SUDVso1SI05KpMQs0wR_capN76E7dyFqs1TdpGNSf8k0pQah7uG_49nhE_dw_iyyVmxbhyVUDWV0LbZ75t3AU-9pQ",
+      "sealed_by_web": "dju7ZdJ0Mvg-IL_DuGBYvTM7Jdcbu_tI2msiNx_E0HXXYmuYgGqKV-qCGeI9uWeC5MxH-LQUfjODaXPLofGkFW8kHcFfUgAg2Cls3_LDz99M3nfZK5qQwnUqhGZtkgIFWkmQ5FVfYKYoo9BRikUE5Htz6x6nCpPGnCYEIe3AGU_dwqfpMVx1_igZbMttIXj0V4eXL5lKzK1adgYKdOadmDakpx_YmoFDkLnWL22WivQzanxFTmzr4szb9NnDSxeCucFUNh-8KmnUbwaZWXgq0E2Of6qaWMwQDrYOydYXa2Hs2rjAP8MvA1CmroeSaYanI941_9halDeoX_wH071OCbJk4Deg2U7wXTQMTPtMEGklnHyz8HPsrqFADoBP-RkPW8eWWqj8iPtSLQwHhG_J1w"
+    },
+    {
+      "name": "callback address",
+      "service": "citybank",
+      "connection_id": "0197a1c2-7d1e-7c44-9b0a-3f5d2c1b0a99.0",
+      "session": "Jx0vQm3nT8yLr5wKc2ZpHg",
+      "ask": "q3",
+      "answers": "{\"callback_url\":\"https://econumo.example.com/import/bridge-callback?code=a%2Fb&state=k3J9\"}",
+      "sealed_by_go": "c13cqc4o1eWNC4arK3HeEGJ-djGtUM4-jIO87NR0liP1YZWinvKC4tuZrTmNE4ShB2IYpM5E0trQhN1nSkpxZlyXDrakXYcTIVXtko6IgWwzyTxDrwClqvIDJKzvBXo1XEXwMLCuKLQD577lWwDCJEy_hFjGKvHRXvHhEAXOhuQ0MR1n1qN7rKJRj7i3NknZgpPw9Qxl4ZjZw5A6NcfezmjkUTAer4_jIUzJW13piX55xYKWEvDhPGiyl7kd7_52_G1S6fsWMMgyugGlacnmTANR_NoY0-0I1nUI0LLfHw3wbtgw5hUnZu9OFE9_34mgXiBsh6dyTsd43xRJsHoGFjdzjLZBgwkGob5o75MeGCPg3LdBZ7DaGuEa2qzhCyecVk_A06UN7tAZ4Bkv8T0DHw",
+      "sealed_by_web": "I63gw7_aoqjv_8uygFcij5xexMvJ41IsVMYzDTiYkRsHhz1lR_w5bssHhcCabDEHA-5JapOvbzCC0nNMBF5SkYhu66-_mUAmYKnOCdXV3MVqGW39QKYJtIIG7HNpzfVvoSWTEqV6vybNBQFm19L_uG0sD88gD6NLQozZfaES5_Ypby_2DYoA0FLIgSk7TRbcrOoaHrJOD4OhSrou8Mvcrac2hgrjeactWS4IwDE-D-981FDQWUvpf7_sxfKzxiD1VQE1Hv1JkmVkZmvtmXWr-zcO73996z1goT1hWzwjsz-5z5Gg8fPeWUQlxDs5Em9IKLJjVmJfamfNZ_nfrB2lQoB7yvenXgvmbBzDZ6IY5OTAvuJSOkU3vEATKbz1MH_53rktLQaHxAQlYE6O9V5o_g"
+    },
+    {
+      "name": "text of 255 bytes",
+      "service": "citybank",
+      "connection_id": "0197a1c2-7d1e-7c44-9b0a-3f5d2c1b0a99.0",
+      "session": "Jx0vQm3nT8yLr5wKc2ZpHg",
+      "ask": "q4",
+      "answers": "{\"note\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+      "sealed_by_go": "6ytTdVi9rftb_IHlqVvrUM-CwDehCgc6YZdhOdBwz0_36nm6ZBDrVP5anQP0iG8qhv2PE16PML2-O5AleTVJ-7MyuCWFVHYzSNcgo1IfjhrVM_0yJ6aNOcRYg15Kf3MPPNJLdp3f77oxXUMt5T1dK6WHrF_Yr36IlSCd2BUfaWTdV3FxbOBAiVFvybByAdn_G8BYPxiyeNugWh7p2lJeZ8T-F9610u-IsEURYDouSZaWU_JOV-2kaxBnWfYvFPIAYvixQnhPLJ3pK4Hnf_VHj9UYV_COnKKMjVw2OGQLUwp7ESlc_xSt0S0gcaI3PrhLX5tIeiGvrcYTg_rFUvsnOSKfC3NUb320QAXfcp-oFnipU-aac-cNEP4GIUckc53fWEqFCPkf20Jfz9mgXCRZsQ",
+      "sealed_by_web": "RA0VYg03-qlw4LD7JXugS9HZYYwRktCUt6mmjlW4JAAv63XB7DEDweY1Qzpgc2OIcJFpSPtK1Jm8qFgR7iSyqPvjg6s_8cKfFx2eyPUZ2FNPrGkHF5hA8cZaNTD24Z7nTzziO0cvmkNWbQ4NBTXqbe6XLLzzVZm7AUn8zOO4qmdqS5BnF2134tLUu8GqvqyfD91SL1VvfSnK8KmaR5dIvRNniQSNoKwAwtLHHSnAyF5m2ChqOjTydY6daq-hix2NAXUjMtKmmfstc8oS1LoHKY6ZcjF8MDmG7d39O7ByYrMZD2xfXpm1zK4e9FSZdxuSInKNbeMmT07h-qFhSXRTTvv6N8QnuSjyBVDiBaJ39F5-Wf-xo-9HvdaKNWb_T_9UEqyeiBKDIL1eOAJ1Xs_ZGA"
+    },
+    {
+      "name": "text of 256 bytes, Cyrillic",
+      "service": "citybank",
+      "connection_id": "0197a1c2-7d1e-7c44-9b0a-3f5d2c1b0a99.0",
+      "session": "Jx0vQm3nT8yLr5wKc2ZpHg",
+      "ask": "q5",
+      "answers": "{\"note\":\"щщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщx\"}",
+      "sealed_by_go": "o1BZR5eTYdPLwd4LVFAMMUXNsiIGc2prnB-5TUbVymqOOLOo-6QH6oEU8L4fXApPQlF1ff9HF9hbOEPi0UBOAQbnrNlUpQr6cadavDc9zQDQHHHf6P438NqD_4LREXGbXa2fa8p_QMfTvS7Ibm6NU44FvNUBxQHKC6ssjXJtX22xiwXXTPm9GX3LAzuGh3iqpKkF_I6ng5_QWS0fjjPElRIreaZfjgi0unWKm-i169DbqiynfrlppRo4iyoZEPlLIWoXCZSfm0F8SnsqBJU9X6Wy84HvWitwSqfMJrGF2E3tt5hKjdB7LO25814z-oyfdY1HnkwpFVZPK68IpsIDGUgbdje1disHJb3g2Exr37sT8bKpoM19qj0hQWvCOucWAp91KoKYL9wJvGvPljgWCQ",
+      "sealed_by_web": "2FQHVi9samNOmrDKwwLr6gbdAtD1tPUP-xXPj4FkvxP6aqTsaCFrBZBQ5NwLHDD5uIe3hqF6x_ZQ4C6F4MOP9BteZLv80PNLNkXr47kHsVWP77NcWzOWpUqeoMzg68qZQKoHX4a-j4P1Zd8ZOSPM7zsD45q3GEjDyJThHN94jQu7v6JxjxMI1adAXvBE6eJKKJ_6gFUg6cxe4ne5enVkR7z5VX23P21K0X1BdbXWRiN3-vgPdY1mFZ4LZi77QzE5dssQnF2aG5DnT8seyG46g6AYty4nkmKm6BEU5Mih0ZxoHIk0gqxkAe-vdeK5-OLeQyuuMXJbBOB5_7-YwpIaaGMFSkEutPt3arzmiYdgGsJkJgVW90rVjPMtsIhabSItHeMOwKgSvPeMYB-RiSRL5w"
+    },
+    {
+      "name": "text of 257 bytes",
+      "service": "citybank",
+      "connection_id": "0197a1c2-7d1e-7c44-9b0a-3f5d2c1b0a99.0",
+      "session": "Jx0vQm3nT8yLr5wKc2ZpHg",
+      "ask": "q6",
+      "answers": "{\"note\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+      "sealed_by_go": "VL6Je4iQcy45DKLMyYCoOdSpImOY5-kWsBy4F1ZDmlOG7Sd-KLr5aFlIkCmIikzQN7wIb1NCHQKAchjzRrnmUm5QiROxGTAJwwTd7YeEOW-h_Rg4kD5S-wakEsWtQqB2UGnC5FPUB8UyT3pSxXa4WOs_Zzx_LYpQY_WV9TcN6-aBFW_9u7FlR-nVmu2CLWHOh3QSA_M1QTTk_GOCPWhZiTIYkqjGur4wdn5ssKztFOjjSHjEYMji_9nNNAqAOoW8j1LAKdTYG2yfpNWmwOCDayISO5bmZiQxBB0s5pTosvXrWODU5DuDZ_8kiCMS7LlNUAUKgmUlEsPhktJeh4wXz6DtMGZbFl-hPZGY6KAVVVwUWZKkvFLt2pCmkYtOQ800YfNkoJ7aCCDwL0qy9s2QAv5W1Z5z47Q0JF4_XE38WYn7ydl7_-nR1f7zlz3gpshMYyLC_3NUUNHTfNv3yA3J6CWZ7mS0l316sJUVyBJGdzxvjPkypN8wXhTEkxI1m1fBlEKPor6_ZLulAH8vcz4uWcOnHoJb29XO4J2sOOgZf-RnfKqXp5SiHX-qxNdCc1FXfYH35RWyWgrhwN56eh32kJLaW8d37VmfysgG5SIvKE4qFpWBoIDwOnCSy1X0C16bADH4rSbXiBc9dqKnAXU_EwF9u1S4kAK-53OfBbVJeh9s88xrnqwiuL9_yswbhXxZOoM4yg-JjjzhgdUsLmgqbg2P-K8JR1Yq8bU0_HK0pUA",
+      "sealed_by_web": "p8Izzfc1P-svr8YAYo4pgdRlusA_LSK-eAJrFTUX11BQPJ7joP51-WOrxddshuodfNQhM7LpSB4lhD-A2ySkq3NjPKtLQ02AD_-Tw3kPAydQZjOtuI8VK80tIw0J0-OoKE-2_c5HuWUO-CSCSFjVtxe9-Ur9OB4BdHwT6c6atsU8te97PWn17b_5knfB0B5X3g1rDQm_9cyka0GnDDZdwv1yR8llHRO8eqPbUSAoQA8Mex_6WnGRyxDOG66cv4NRy5QcNzAmp9HcOsvPEyuvzerVwwJ2yqGwP257yOa5hOOBuyHysJ1bMJiwpzrIWRCBX4GOOUVHsFoB8kX5KvbKs-2PLU32eQLamz07nvZPadYVFzP4cj6VGhp7MVMZRuRkyW8Nq4Kz0CKmOBcsFKSPwjwfo5m7_OFEGAyHAPnsKn0VTzDqLJjW5uz-b1jLp1KkkKsA0u8407_DUrdzyhOzR0ez6JxyGsTslERHEvxLYMKo2iAGvJZ3ijjpYRncSGCI8tS1g8YTCHhJcnwvF8bJn2omLvvw0Z0eZifhxwAG7woBJ9QaGnxGyclJ0I6qfNi4g2wXPLl2HSW-Jlnim4QjVGNUBB4xokqzGTFRMEzfvax6iPx723LUMjsxduaqYtxGZVIC-4DnYLx_GPbXXnuM3_BJ81PPCLryK2eW3hvyR8ontSDCGwzJNJVy3353OtrkBJEa30YPnqeMghu5vNk96T-M8PylXjO03sxv0RaY_Qk"
+    }
+  ]
+}

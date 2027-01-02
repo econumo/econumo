@@ -22,6 +22,10 @@ import (
 // indexFile is the SPA entrypoint served for client-routed paths.
 const indexFile = "index.html"
 
+// bridgeCallbackPath is where a bank sends the user back with a one-time code
+// in the address, which nothing may store or send on as a referrer.
+const bridgeCallbackPath = "/import/bridge-callback"
+
 // Handler returns an http.Handler that serves static files from fsys, falling
 // back to index.html for unknown paths (SPA history mode). Requests under /api
 // or /_ are never rewritten to index.html (they should be handled by the API /
@@ -106,8 +110,13 @@ func Handler(fsys fs.FS, overrides map[string]any) http.Handler {
 		}
 
 		// SPA fallback: serve index.html for client-side routes.
-		setCacheControl(w, "/"+indexFile)
-		tags.set(w, indexFile)
+		if cleaned == bridgeCallbackPath {
+			w.Header().Set("Cache-Control", "no-store")
+			w.Header().Set("Referrer-Policy", "no-referrer")
+		} else {
+			setCacheControl(w, "/"+indexFile)
+			tags.set(w, indexFile)
+		}
 		http.ServeFileFS(w, r, fsys, indexFile)
 	})
 }

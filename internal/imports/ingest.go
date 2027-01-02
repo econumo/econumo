@@ -70,7 +70,7 @@ func (s *Service) RetryEvent(ctx context.Context, userID vo.Id, req model.RetryI
 		if err != nil {
 			return err
 		}
-		if err := s.requireEnabled(src); err != nil {
+		if err := s.requireEnabled(ctx, src); err != nil {
 			return err
 		}
 		if ev.Status != model.ImportEventStatusFailed {
@@ -103,7 +103,7 @@ func (s *Service) ReimportLink(ctx context.Context, userID vo.Id, req model.Impo
 		if err != nil {
 			return err
 		}
-		if err := s.requireEnabled(src); err != nil {
+		if err := s.requireEnabled(ctx, src); err != nil {
 			return err
 		}
 		if !link.IsTombstone() {
@@ -200,15 +200,15 @@ func (s *Service) processEvent(ctx context.Context, src *model.ImportSource, ev 
 
 // requireEnabled refuses the shared operations on a source whose provider is
 // not switched on (a database copied from a server that had it on).
-func (s *Service) requireEnabled(src *model.ImportSource) error {
-	if !s.providerEnabled(src.Provider) {
+func (s *Service) requireEnabled(ctx context.Context, src *model.ImportSource) error {
+	if !s.providerEnabled(ctx, src.Provider) {
 		return &errs.ValidationError{Msg: "Provider is not supported", MsgCode: errs.CodeImportProviderUnsupported}
 	}
 	return nil
 }
 
 func (s *Service) parse(ctx context.Context, src *model.ImportSource, ev *model.ImportEvent) (model.IngestEvent, error) {
-	p, ok := s.parsers[src.Provider]
+	p, ok := s.eventParser(ctx, src.Provider)
 	if !ok {
 		return model.IngestEvent{}, errors.New("unsupported provider " + src.Provider)
 	}

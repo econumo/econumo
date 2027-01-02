@@ -9,6 +9,7 @@ import { server } from '@/test/msw'
 import { coreHandlers, fixtureUser } from '@/test/fixtures'
 import { queryKeys } from '@/app/queryKeys'
 import { appRoutes } from '@/app/routes'
+import { formatDateTime, parseUtcDateTime } from '@/lib/datetime'
 import { backendHost } from '@/lib/config'
 import { resetDbForTests } from '@/lib/db'
 import { QUERY_CACHE_KEY, createPersistOptions, refreshRestoredQueries } from '@/lib/queryPersist'
@@ -18,6 +19,9 @@ import { bridgeListFailed } from './bridgeGate'
 
 // the bridge-list error row says what failed, whatever the server's message
 const LIST_FAILED = 'The list of bank connections could not be refreshed.'
+
+// the server's times are UTC, the page shows the reader's
+const lastSynced = (utc: string) => `Last synced ${formatDateTime(parseUtcDateTime(utc))}`
 
 vi.mock('@/features/imports/sidebarSync', () => ({ syncPullSourcesIfDue: vi.fn(async () => null) }))
 
@@ -182,7 +186,7 @@ it('offline with a cached list and source the page renders with its write contro
       qc.setQueryData(queryKeys.importCredentialKey, { ...wrapped, updatedAt: '2026-09-07 10:00:00' })
     },
   })
-  expect(await screen.findByText('Last synced 2026-09-05 08:00:00')).toBeInTheDocument()
+  expect(await screen.findByText(lastSynced('2026-09-05 08:00:00'))).toBeInTheDocument()
   // the shell's first-load overlay stays up offline and hides the page from the accessibility tree
   expect(screen.getByRole('button', { name: 'Sync now', hidden: true })).toBeDisabled()
   expect(screen.getByRole('button', { name: 'Reconnect', hidden: true })).toBeDisabled()
@@ -258,8 +262,8 @@ it('after a page load the persisted list neither fails nor closes the page befor
   await waitFor(() => expect(router.state.location.pathname).toBe('/settings'))
 })
 
-it('a list that failed to refresh survives the next page loads: Settings keeps the rows and the page its title', async () => {
-  const { queryClient } = renderPersisted('/settings', http.get('*/api/v1/import/get-bridge-list', answer([monobank])))
+it('a list that failed to refresh survives the next page loads: Automatic import keeps the rows and the page its title', async () => {
+  const { queryClient } = renderPersisted('/settings/institutions', http.get('*/api/v1/import/get-bridge-list', answer([monobank])))
   expect(await screen.findByRole('link', { name: 'Monobank', hidden: true })).toBeInTheDocument()
   await waitFor(() => expect(localStorage.getItem(QUERY_CACHE_KEY) ?? '').toContain('Monobank'), { timeout: 3000 })
   server.use(http.get('*/api/v1/import/get-bridge-list', failure))
@@ -272,7 +276,7 @@ it('a list that failed to refresh survives the next page loads: Settings keeps t
   cleanup()
 
   const [release, bridgeList] = holdBridgeList(failure)
-  renderPersisted('/settings', bridgeList)
+  renderPersisted('/settings/institutions', bridgeList)
   expect(await screen.findByRole('link', { name: 'Monobank', hidden: true })).toBeInTheDocument()
   await waitFor(() => expect(bridgeRequests).toBe(1))
   expect(screen.queryByRole('button', { name: 'Retry', hidden: true })).toBeNull()

@@ -79,22 +79,30 @@ func (s *Service) Sync(ctx context.Context, userID vo.Id, req model.SyncImportSo
 		s.failRun(ctx, fin, run, src.ID)
 		return nil, s.mapProviderErr(ferr, src.Provider)
 	}
+	var ps *pendingSync
+	if bridge && fetched.PendingAsked {
+		ps = newPendingSync(fetched, seq, sentAt, !fetchReq.EndDate.Before(sentAt))
+		ps.credential = src.CredentialCiphertext
+	}
+	return s.importFetched(ctx, src, run, rules, fetched, ps)
+}
+
+// importFetched is everything after the fetch, the same for every pull
+// provider: each account's rows, the run's outcome and the source's times.
+func (s *Service) importFetched(ctx context.Context, src *model.ImportSource, run *model.ImportRun, rules *ruleBook, fetched *FetchResult, ps *pendingSync) (*model.SyncImportSourceResult, error) {
+	fin := context.WithoutCancel(ctx)
 	for _, w := range fetched.Warnings {
 		run.Errors = append(run.Errors, model.ImportRunError{Message: w})
 	}
-	if bridge && fetched.PendingAsked && fetched.ErrorsReported && len(fetched.Warnings) == 0 {
+	if isBridgeSource(src) && fetched.PendingAsked && fetched.ErrorsReported && len(fetched.Warnings) == 0 {
 		run.Errors = append(run.Errors, model.ImportRunError{Message: bridgeErrorsMessage})
 	}
-	var ps *pendingSync
-	if bridge && fetched.PendingAsked {
-		ps = &pendingSync{
-			seq: seq, credential: src.CredentialCiphertext, sentAt: sentAt,
-			complete: !fetched.ErrorsReported && !fetchReq.EndDate.Before(sentAt),
-			rows:     map[string][]model.ExternalPendingTransaction{},
+	if err := s.rememberAccounts(fin, src, fetched.Accounts); err != nil {
+		if errors.Is(err, errConnectionEnded) {
+			run.Errors = append(run.Errors, model.ImportRunError{Message: errConnectionEnded.Error(), Code: errs.CodeImportBridgeConnectionEnded})
 		}
-		for _, r := range fetched.Pending {
-			ps.rows[r.ExternalAccountID] = append(ps.rows[r.ExternalAccountID], r)
-		}
+		s.failRun(ctx, fin, run, src.ID)
+		return nil, err
 	}
 	byAccount := map[string][]model.ExternalTransaction{}
 	for _, t := range fetched.Transactions {
@@ -103,6 +111,12 @@ func (s *Service) Sync(ctx context.Context, userID vo.Id, req model.SyncImportSo
 	var created []model.ImportTransactionLink
 	for _, a := range fetched.Accounts {
 		if err := s.syncAccount(fin, src, run, a, byAccount[a.ID], rules, &created, ps); err != nil {
+			if errors.Is(err, errConnectionEnded) {
+				run.Errors = append(run.Errors, model.ImportRunError{Message: errConnectionEnded.Error(), Code: errs.CodeImportBridgeConnectionEnded})
+				s.failRun(ctx, fin, run, src.ID)
+				s.startSuggestJob(created)
+				return nil, err
+			}
 			run.Errors = append(run.Errors, model.ImportRunError{ExternalAccountId: a.ID, Message: accountFailedMessage})
 			reqctx.AddLogAttr(ctx, "account_error", a.ID)
 			// Type only, never the error text: it may originate from the
@@ -127,6 +141,7 @@ func (s *Service) Sync(ctx context.Context, userID vo.Id, req model.SyncImportSo
 	// One narrow statement, never the row read before the fetch: a reconnect
 	// during the fetch owns the name and the credential.
 	closed := s.clk.Now().UTC()
+	var err error
 	if run.Status == model.ImportRunStatusFailed {
 		err = s.repo.TouchSource(fin, src.ID, closed)
 	} else {
@@ -176,6 +191,14 @@ func (s *Service) syncAccount(ctx context.Context, src *model.ImportSource, run 
 	var placed []model.ImportTransactionLink
 	kept := 0
 	err := s.tx.WithTx(ctx, func(ctx context.Context) error {
+		if isEBridgeSource(src) {
+			if _, err := s.lockEBridgeConnection(ctx, src); err != nil {
+				return err
+			}
+		} else if _, err := s.lockSourceForPending(ctx, src); err != nil {
+			// an unmap in the middle would save the remaining rows as seen
+			return err
+		}
 		var gate pendingGate
 		if ps != nil {
 			// Before every other lock of the account: the pending lock order
@@ -185,6 +208,15 @@ func (s *Service) syncAccount(ctx context.Context, src *model.ImportSource, run 
 				return err
 			}
 			gate = g
+		}
+		mapped, err := s.accountMapped(ctx, src, account.ID)
+		if err != nil {
+			return err
+		}
+		if !mapped {
+			// Not even the events: they are the dedupe memory, and a later
+			// mapping must still find these rows new.
+			rows = nil
 		}
 		if err := s.lockTipTargets(ctx, src, account.ID, rows); err != nil {
 			return err

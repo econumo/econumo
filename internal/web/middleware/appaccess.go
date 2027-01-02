@@ -365,8 +365,9 @@ var AppAccessRoutes = map[string]AppRoute{
 	"POST /api/v1/import/ignore-account": denied,
 	"POST /api/v1/import/unlink-account": denied,
 	// Bridge setup and its holds switch: provider configuration, like sources.
-	"GET /api/v1/import/get-bridge-list":        denied,
-	"POST /api/v1/import/update-source-pending": denied,
+	"GET /api/v1/import/get-bridge-list":              denied,
+	"POST /api/v1/import/update-source-pending":       denied,
+	"POST /api/v1/import/update-source-sync-interval": denied,
 	// Judgement call: bank holds are no transactions and no activity subject
 	// names them yet. When unsure, deny.
 	"GET /api/v1/import/get-pending-transaction-list": denied,
@@ -402,6 +403,13 @@ var AppAccessRoutes = map[string]AppRoute{
 	"POST /api/v1/import/set-credential-key":     denied,
 	"POST /api/v1/import/list-external-accounts": denied,
 	"POST /api/v1/import/sync-source":            denied,
+	// A bank's connection, passwords and codes travel in these requests.
+	"GET /api/v1/import/search-bank-list":         denied,
+	"POST /api/v1/import/start-bridge-connection": denied,
+	"GET /api/v1/import/get-bridge-connection":    denied,
+	"POST /api/v1/import/call-bridge":             denied,
+	"POST /api/v1/import/cancel-bridge-session":   denied,
+	"POST /api/v1/import/sign-out-bridge":         denied,
 
 	"POST /api/v1/label/create-label":    tokenWrites(activity.SubjectLabel, activity.VerbAdded),
 	"POST /api/v1/label/update-label":    tokenWrites(activity.SubjectLabel, activity.VerbChanged),

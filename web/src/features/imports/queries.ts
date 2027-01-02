@@ -330,6 +330,8 @@ export function useDeleteImportSource({ handlesOwnErrors = false }: OwnErrorHand
     }),
     onSuccess: (items, id, context) => {
       queryClient.setQueryData(queryKeys.importSources, items)
+      // it says which services are connected
+      void queryClient.invalidateQueries({ queryKey: queryKeys.bridgeServices })
       // the source's runs went with it: a cached one must not show as a finished import
       queryClient.removeQueries({ queryKey: queryKeys.importRuns(id), exact: true })
       queryClient.removeQueries({
@@ -590,6 +592,19 @@ export function useUpdateSourcePending() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.importSources })
       void refreshPendingBank(queryClient)
       trackEvent(METRICS.IMPORT_PENDING_TOGGLE, { enabled })
+    },
+  })
+}
+
+export function useUpdateSourceSyncInterval() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    meta: { handlesOwnErrors: true },
+    mutationFn: ({ id, hours }: { id: Id; hours: number }) => importsApi.updateSourceSyncInterval(id, hours),
+    onSuccess: (item, { hours }) => {
+      queryClient.setQueryData<ImportSourceDto[]>(queryKeys.importSources, (prev) => prev?.map((s) => (s.id === item.id ? item : s)))
+      void queryClient.invalidateQueries({ queryKey: queryKeys.importSources })
+      trackEvent(METRICS.IMPORT_SYNC_INTERVAL, { provider: analyticsProvider(item.provider), hours })
     },
   })
 }

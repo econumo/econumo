@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Check, Copy, ExternalLink } from 'lucide-react'
+import { Check, Copy } from 'lucide-react'
 import { useNavigate } from 'react-router'
 import { RouterPage } from '@/app/router-pages'
-import { SIMPLEFIN_BRIDGE_URL } from '@/features/imports/simplefinBridge'
+import { useOfferedBanks } from '@/features/imports/bridge/useOfferedBanks'
 import { Button } from '@/components/ui/button'
 import { useOnline } from '@/hooks/useOnline'
 import { copyText } from '@/lib/clipboard'
@@ -14,9 +14,12 @@ import type { StepBodyProps } from './OnboardingPage'
 import { StepFooter } from './StepFooter'
 import { connectOptions, type ConnectOption } from './useOnboardingSteps'
 
+// how many banks the card names
+const EXAMPLES = 3
+
 const SETTINGS: Record<Exclude<ConnectOption, 'mcp'>, string> = {
   apple_wallet: RouterPage.SETTINGS_APPLE_WALLET,
-  simplefin: RouterPage.SETTINGS_SIMPLEFIN,
+  bank: RouterPage.SETTINGS_INSTITUTIONS,
 }
 
 export function ConnectStep({ onDone, coreStepsDone, handoffPending, onCompleteSetup, onLeave }: StepBodyProps) {
@@ -25,7 +28,8 @@ export function ConnectStep({ onDone, coreStepsDone, handoffPending, onCompleteS
   const online = useOnline()
   const [pending, setPending] = useState(false)
   const [copied, setCopied] = useState(false)
-  const options = connectOptions()
+  const { names } = useOfferedBanks()
+  const options = connectOptions(names.length > 0)
   const address = mcpUrl()
 
   const run = (action: () => Promise<void>) => {
@@ -60,6 +64,7 @@ export function ConnectStep({ onDone, coreStepsDone, handoffPending, onCompleteS
           <div key={option} data-testid={`connect-${option}`} className="flex flex-col gap-1 rounded-xl border bg-card p-4">
             <h3 className="text-base font-normal">{t(`onboarding.connect_step.${option}.title`)}</h3>
             <p className="text-sm text-muted-foreground">{t(`onboarding.connect_step.${option}.text`)}</p>
+            {option === 'bank' ? <p className="text-sm break-words">{names.slice(0, EXAMPLES).join(', ')}{names.length > EXAMPLES ? '…' : ''}</p> : null}
             {option === 'mcp' && isDesktop() ? (
               <DesktopAiConnect compact />
             ) : option === 'mcp' ? (
@@ -75,18 +80,6 @@ export function ConnectStep({ onDone, coreStepsDone, handoffPending, onCompleteS
                 <Button type="button" variant="link" className="h-auto p-0" disabled={pending || !online} onClick={() => open(option)}>
                   {t(`onboarding.connect_step.${option}.link`)}
                 </Button>
-                {option === 'simplefin' ? (
-                  <a
-                    href={SIMPLEFIN_BRIDGE_URL}
-                    target="_blank"
-                    rel="noopener"
-                    className="inline-flex items-center gap-1.5 text-sm text-econumo-link underline-offset-2 hover:underline"
-                    onClick={() => trackEvent(METRICS.ONBOARDING_CONNECT_OPEN, { option: 'simplefin_site' })}
-                  >
-                    {t('onboarding.connect_step.simplefin.site')}
-                    <ExternalLink className="size-3.5" />
-                  </a>
-                ) : null}
               </div>
             )}
           </div>

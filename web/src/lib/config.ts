@@ -47,6 +47,8 @@ export interface AccountKindOption {
 declare global {
   interface Window {
     econumoConfig: EconumoConfig
+    /** set by index.html on /import/bridge-callback only */
+    econumoBridgeCallback?: string
   }
 }
 

@@ -11,15 +11,16 @@ import { isAppleWalletImportEnabled } from '@/lib/config'
 import { dayKey, formatDayHeading } from '@/lib/datetime'
 import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
 import { codeCurrency } from '@/lib/money'
+import { useBankAccountName } from './useBankAccountName'
 import { useBridgeGate } from './bridgeGate'
 import { BridgeListStatus } from './BridgeListStatus'
 import { ImportedTapDialog } from './ImportedTapDialog'
 import { ImportRunSummary } from './ImportRunSummary'
 import { isRunGone, useImportRun, useImportSources } from './queries'
-import { descriptorFor, isBridgeProvider, type PullProviderDescriptor } from './providers'
+import { institutionCrumbs, isBankProvider, isBridgeProvider, providerTitle, sourceDescriptor, type SourceDescriptor } from './providers'
 import { rowStatus } from './runRows'
 
-export function ImportRunPage({ descriptor, notice }: { descriptor: PullProviderDescriptor; notice?: ReactNode }) {
+export function ImportRunPage({ descriptor, notice }: { descriptor: SourceDescriptor; notice?: ReactNode }) {
   const { t, i18n } = useTranslation()
   const money = useMoneyFormat()
   const { id = '' } = useParams()
@@ -29,22 +30,21 @@ export function ImportRunPage({ descriptor, notice }: { descriptor: PullProvider
   const gone = detail.isError && isRunGone(detail.error)
   const { data: sources = [] } = useImportSources()
   const source = sources.find((s) => s.id === detail.data?.item.sourceId)
+  const here = detail.data?.item.provider === descriptor.provider && (!descriptor.sourceId || detail.data.item.sourceId === descriptor.sourceId)
   const [deleted, setDeleted] = useState<ImportRunLinkDto | null>(null)
   // a failed run's summary already says why it stopped; "touched no transactions" would read as
   // if it had finished
   const failedWithoutRows = detail.data?.item.status === 'failed' && detail.data.links.length === 0
-  // A bridge account id ("ACT-…") means nothing to the user; the source's
-  // cards carry the bank's own name for it.
-  const accountName = (externalAccountId: string) =>
-    source?.cards.find((c) => c.externalAccountId === externalAccountId)?.externalName || externalAccountId
+  const bankName = useBankAccountName()
+  const accountName = (externalAccountId: string) => (source && isBankProvider(source.provider) ? bankName(source, externalAccountId) : externalAccountId)
   return (
     <SettingsShell
       title={t('imports.runs.detail_header')}
-      subtitle={t('imports.simplefin.title', { name: descriptor.name })}
+      subtitle={providerTitle(t, descriptor)}
       backTo={descriptor.history}
       crumbs={[
-        { label: t('settings.page.header_desktop'), to: RouterPage.SETTINGS },
-        { label: t('imports.simplefin.title', { name: descriptor.name }), to: descriptor.page },
+        ...institutionCrumbs(t),
+        { label: providerTitle(t, descriptor), to: descriptor.page },
         { label: t('imports.runs.header'), to: descriptor.history },
       ]}
     >
@@ -57,13 +57,13 @@ export function ImportRunPage({ descriptor, notice }: { descriptor: PullProvider
         </div>
       ) : (
         <div className="mx-auto flex w-full max-w-xl flex-col gap-2">
-          {/* a run of another provider leaves for its own page, or shows that list's state itself */}
-          {detail.data && detail.data.item.provider !== descriptor.provider ? null : notice}
+          {/* a run of another source leaves for its own page, or shows that list's state itself */}
+          {detail.data && !here ? null : notice}
           {offline ? <OfflineUnavailable /> : null}
           {detail.isPending && !offline ? <p className="text-sm text-muted-foreground">{t('common.app.modal.loading.data_loading')}</p> : null}
           {detail.isError && !offline ? <p role="alert" className="text-sm text-destructive">{apiErrorMessage(detail.error)}</p> : null}
-          {detail.data && detail.data.item.provider !== descriptor.provider ? <RunElsewhere run={detail.data.item} /> : null}
-          {detail.data && detail.data.item.provider === descriptor.provider ? (
+          {detail.data && !here ? <RunElsewhere run={detail.data.item} /> : null}
+          {detail.data && here ? (
             <>
               <ImportRunSummary run={detail.data.item} sourceName={descriptor.name} accountName={accountName} past />
               {failedWithoutRows ? null : <p className="px-1 pt-2 text-xs uppercase text-muted-foreground">{t('imports.runs.rows_header')}</p>}
@@ -97,8 +97,8 @@ export function ImportRunPage({ descriptor, notice }: { descriptor: PullProvider
   )
 }
 
-// A run link can be opened under another provider's address (an old link, a hand-typed
-// one); it moves to its own provider's page, or to Settings when that provider is gone.
+// A run link can be opened under another source's address (an old link, a hand-typed
+// one); it moves to its own page, or to Settings when its provider is gone.
 function RunElsewhere({ run }: { run: ImportRunDto }) {
   if (isBridgeProvider(run.provider)) {
     return <BridgeRunElsewhere provider={run.provider} id={run.id} />
@@ -106,7 +106,7 @@ function RunElsewhere({ run }: { run: ImportRunDto }) {
   if (run.provider === 'apple-wallet') {
     return <Navigate replace to={isAppleWalletImportEnabled() ? RouterPage.SETTINGS_APPLE_WALLET : RouterPage.SETTINGS} />
   }
-  const own = descriptorFor(run.provider, [])
+  const own = sourceDescriptor({ id: run.sourceId, provider: run.provider, name: '' }, [])
   return <Navigate replace to={own ? own.run(run.id) : RouterPage.SETTINGS} />
 }
 

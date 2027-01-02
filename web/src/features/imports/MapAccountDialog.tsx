@@ -1,25 +1,34 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { useUiStore } from '@/app/uiStore'
 import type { ImportCardDto, ImportProvider } from '@/api/dto/imports'
 import { ResponsiveDialog, dialogActionsClass } from '@/components/ResponsiveDialog'
 import { Button } from '@/components/ui/button'
 import { useOnline } from '@/hooks/useOnline'
 import { useAccounts } from '@/features/accounts/queries'
+import { useCurrencies } from '@/features/currencies/queries'
+import { usableIdForCode } from '@/features/currencies/selectable'
 import { canWriteToAccount } from '@/features/connections/shared'
 import { useUserData } from '@/features/user/queries'
 import { apiErrorMessage } from '@/lib/apiError'
+import { isValidAccountName } from '@/lib/validation'
 import { EntitySelect } from '@/features/transactions/EntitySelect'
 import { SelectCard } from '@/features/transactions/SelectCard'
-import { isPullProvider } from './providers'
+import { isBankProvider } from './providers'
 import { useLinkImportAccount } from './queries'
+import { useBankAccountName, useKnownBankName } from './useBankAccountName'
 
 export function MapAccountDialog({ sourceId, provider, card, onClose }: { sourceId: string; provider: ImportProvider | undefined; card: ImportCardDto | null; onClose: () => void }) {
   const { t } = useTranslation()
   const online = useOnline()
-  const ns = isPullProvider(provider) ? 'imports.simplefin.accounts' : 'imports.apple_wallet.cards'
+  const bankName = useBankAccountName()
+  const knownName = useKnownBankName()
+  const ns = isBankProvider(provider) ? 'imports.simplefin.accounts' : 'imports.apple_wallet.cards'
   const { data: accounts = [] } = useAccounts()
   const { data: user } = useUserData()
+  const { data: currencies } = useCurrencies()
+  const openAccountModal = useUiStore((s) => s.openAccountModal)
   const link = useLinkImportAccount()
   // a remap starts from the card's current account; null = nothing picked yet
   const [picked, setPicked] = useState<string | null>(null)
@@ -38,8 +47,18 @@ export function MapAccountDialog({ sourceId, provider, card, onClose }: { source
   // first sync converts every amount, so the user is told instead.
   const pickedCurrency = accounts.find((a) => a.id === accountId)?.currency.code ?? ''
   const bankCurrency = card?.externalCurrency ?? ''
-  const convertWarning = isPullProvider(provider) && card !== null && card.tapCount === 0 &&
+  const convertWarning = isBankProvider(provider) && card !== null && card.tapCount === 0 &&
     bankCurrency !== '' && pickedCurrency !== '' && bankCurrency.toUpperCase() !== pickedCurrency.toUpperCase()
+
+  const cardName = !card ? '' : isBankProvider(provider) ? bankName({ id: sourceId, cards: [card] }, card.externalAccountId) : card.externalName
+  // a made-up name is no name for an account
+  const suggestedName = !card ? '' : isBankProvider(provider) ? knownName({ id: sourceId, cards: [card] }, card.externalAccountId) ?? '' : card.externalName
+  const createAccount = (name: string) => openAccountModal({
+    name,
+    // an Apple Wallet card's currency is that of its last merchant
+    currencyId: isBankProvider(provider) ? usableIdForCode(bankCurrency, currencies ?? []) ?? undefined : undefined,
+    onCreated: (account) => setPicked(account.id),
+  })
 
   const close = () => {
     setPicked(null)
@@ -51,7 +70,7 @@ export function MapAccountDialog({ sourceId, provider, card, onClose }: { source
       return
     }
     link.mutate(
-      { sourceId, externalAccountId: card.externalAccountId, accountId, externalName: card.externalName },
+      { sourceId, externalAccountId: card.externalAccountId, accountId, externalName: knownName({ id: sourceId, cards: [card] }, card.externalAccountId) ?? card.externalName },
       {
         onSuccess: (result) => {
           close()
@@ -61,6 +80,8 @@ export function MapAccountDialog({ sourceId, provider, card, onClose }: { source
             toast.success(t(`${ns}.mapped_toast`, {
               imported: run.importedCount, matched: run.matchedCount, skipped: run.skippedCount,
             }))
+          } else if (isBankProvider(provider) && !current) {
+            toast.success(t('imports.simplefin.accounts.mapped_next_toast'))
           }
         },
         onError: (err) => toast.error(apiErrorMessage(err)),
@@ -72,7 +93,7 @@ export function MapAccountDialog({ sourceId, provider, card, onClose }: { source
     <ResponsiveDialog
       open={card !== null}
       onOpenChange={(o) => !o && close()}
-      title={t(`${ns}.map_modal.header`, { card: card?.externalName ?? '' })}
+      title={t(`${ns}.map_modal.header`, { card: cardName })}
     >
       <div className="flex flex-col gap-3">
         {/* the app's account picker, as on a transaction: searchable, a sheet on a phone */}
@@ -83,6 +104,9 @@ export function MapAccountDialog({ sourceId, provider, card, onClose }: { source
             value={accountId || null}
             onChange={(id) => setPicked(id ?? '')}
             options={pickerAccounts.map((a) => ({ value: a.id, label: a.name, icon: a.icon }))}
+            onCreate={online ? createAccount : undefined}
+            createValidator={isValidAccountName}
+            createSuggestion={suggestedName.slice(0, 64)}
           />
         </SelectCard>
         {/* mounted while empty, so screen readers announce the text when it appears */}

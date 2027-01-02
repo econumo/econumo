@@ -2,6 +2,7 @@ package imports
 
 import (
 	"context"
+	"strings"
 
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/errs"
@@ -11,7 +12,7 @@ import (
 // CreateSource is idempotent per (user, provider): the shortcut setup can
 // be re-run without leaving duplicate sources behind.
 func (s *Service) CreateSource(ctx context.Context, userID vo.Id, req model.CreateImportSourceRequest) (*model.CreateImportSourceResult, error) {
-	if !s.providerEnabled(req.Provider) {
+	if strings.HasPrefix(req.Provider, model.EBridgeProviderPrefix) || !s.providerEnabled(ctx, req.Provider) {
 		return nil, errs.NewValidation("Validation failed", errs.FieldError{Key: "provider", Message: "This import provider is not supported.", Code: errs.CodeImportProviderUnsupported})
 	}
 	var out *model.CreateImportSourceResult
@@ -29,7 +30,7 @@ func (s *Service) CreateSource(ctx context.Context, userID vo.Id, req model.Crea
 			now := s.clk.Now().UTC()
 			src = &model.ImportSource{
 				ID: vo.NewId(), UserID: userID, Provider: req.Provider, Name: req.Name,
-				Status: model.ImportSourceStatusActive, CreatedAt: now, UpdatedAt: now, PendingEnabled: true,
+				Status: model.ImportSourceStatusActive, CreatedAt: now, UpdatedAt: now, PendingEnabled: true, SyncIntervalHours: model.ImportSyncIntervalDefaultHours,
 			}
 			if err := s.repo.InsertSource(ctx, src); err != nil {
 				return err
@@ -102,6 +103,40 @@ func (s *Service) DeleteSource(ctx context.Context, userID vo.Id, req model.Dele
 	return s.GetSourceList(ctx, userID)
 }
 
+// UpdateSourceSyncInterval sets how often the app's sync button syncs a bank
+// source. Only the browser reads it: a sync itself is never refused for it.
+func (s *Service) UpdateSourceSyncInterval(ctx context.Context, userID vo.Id, req model.UpdateImportSourceSyncIntervalRequest) (*model.UpdateImportSourceSyncIntervalResult, error) {
+	var out *model.UpdateImportSourceSyncIntervalResult
+	err := s.tx.WithTx(ctx, func(ctx context.Context) error {
+		src, err := s.ownedSource(ctx, userID, req.Id)
+		if err != nil {
+			return err
+		}
+		if !isPullSource(src) {
+			return unsupportedProvider()
+		}
+		if err := s.requireEnabled(ctx, src); err != nil {
+			return err
+		}
+		if _, err := s.lockSourceForPending(ctx, src); err != nil {
+			return err
+		}
+		if err := s.repo.SetSourceSyncInterval(ctx, src.ID, req.Hours, s.clk.Now().UTC()); err != nil {
+			return err
+		}
+		if src, err = s.repo.GetSource(ctx, src.ID); err != nil {
+			return err
+		}
+		item, err := s.sourceResult(ctx, src)
+		if err != nil {
+			return err
+		}
+		out = &model.UpdateImportSourceSyncIntervalResult{Item: *item}
+		return nil
+	})
+	return out, err
+}
+
 // UpdateSourcePending sets a bridge source's "Show pending transactions"
 // switch. It only hides: a sync keeps storing and expiring the holds, so
 // switching on again shows the stored ones at once.
@@ -115,7 +150,7 @@ func (s *Service) UpdateSourcePending(ctx context.Context, userID vo.Id, req mod
 		if !isBridgeSource(src) {
 			return &errs.ValidationError{Msg: "Provider is not supported", MsgCode: errs.CodeImportProviderUnsupported}
 		}
-		if err := s.requireEnabled(src); err != nil {
+		if err := s.requireEnabled(ctx, src); err != nil {
 			return err
 		}
 		if _, err := s.lockSourceForPending(ctx, src); err != nil {

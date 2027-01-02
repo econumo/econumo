@@ -1,6 +1,7 @@
 package model
 
 import (
+	"encoding/base64"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -132,11 +133,20 @@ type GetImportCredentialKeyResult struct {
 	WrappedDataKey string `json:"wrappedDataKey"`
 	Kdf            string `json:"kdf"`
 	UpdatedAt      string `json:"updatedAt"`
+	// Revision is 0 while the user has no key.
+	Revision             int64  `json:"revision"`
+	PublicKey            string `json:"publicKey"`
+	PrivateKeyCiphertext string `json:"privateKeyCiphertext"`
 }
 
 type SetImportCredentialKeyRequest struct {
-	WrappedDataKey string `json:"wrappedDataKey"`
-	Kdf            string `json:"kdf"`
+	WrappedDataKey       string `json:"wrappedDataKey"`
+	Kdf                  string `json:"kdf"`
+	PublicKey            string `json:"publicKey"`
+	PrivateKeyCiphertext string `json:"privateKeyCiphertext"`
+	// Replaces is the revision of the key the browser has read, 0 for none.
+	// Older browsers leave it out.
+	Replaces *int64 `json:"replaces"`
 }
 
 func (r SetImportCredentialKeyRequest) Validate() error {
@@ -147,6 +157,15 @@ func (r SetImportCredentialKeyRequest) Validate() error {
 			fields = append(fields, blankField(f.key))
 		case len(f.val) > importCredentialFieldMax:
 			fields = append(fields, tooLongField(f.key))
+		}
+	}
+	if r.PublicKey != "" || r.PrivateKeyCiphertext != "" {
+		key, err := base64.RawURLEncoding.Strict().DecodeString(r.PublicKey)
+		if err != nil || len(key) != 32 || strings.ContainsAny(r.PublicKey, "\r\n") {
+			fields = append(fields, invalidField("publicKey"))
+		}
+		if r.PrivateKeyCiphertext == "" || len(r.PrivateKeyCiphertext) > importCredentialFieldMax {
+			fields = append(fields, invalidField("privateKeyCiphertext"))
 		}
 	}
 	if len(fields) > 0 {
@@ -242,6 +261,19 @@ type ImportSourceResult struct {
 	// PendingEnabled is a bridge's "Show pending transactions" switch; true
 	// for every provider that has none.
 	PendingEnabled bool `json:"pendingEnabled"`
+	// SyncIntervalHours: the app's sync button skips the source until this long
+	// after its last sync. Absent for a provider that is never synced.
+	SyncIntervalHours int `json:"syncIntervalHours,omitempty"`
+	// Only for a service of a bridge that speaks the Econumo protocol.
+	// Connected: accounts came through the current connection, on any device.
+	// Background: the service syncs without the user.
+	ConnectionId string `json:"connectionId,omitempty"`
+	Connected    bool   `json:"connected,omitempty"`
+	Background   bool   `json:"background,omitempty"`
+	// Via is the service's name when the source has the name of its bank.
+	Via string `json:"via,omitempty"`
+	// Bridge is the operator's name of the bridge.
+	Bridge string `json:"bridge,omitempty"`
 }
 
 type CreateImportSourceResult struct {
@@ -304,6 +336,25 @@ func (r UpdateImportSourcePendingRequest) Validate() error {
 		return errs.NewValidation("Validation failed", blankField("enabled"))
 	}
 	return nil
+}
+
+type UpdateImportSourceSyncIntervalRequest struct {
+	Id    string `json:"id"`
+	Hours int    `json:"hours"`
+}
+
+func (r UpdateImportSourceSyncIntervalRequest) Validate() error {
+	if err := requireNonBlank("id", r.Id); err != nil {
+		return err
+	}
+	if r.Hours < 1 || r.Hours > ImportSyncIntervalMaxHours {
+		return errs.NewValidation("Validation failed", errs.FieldError{Key: "hours", Message: "This value is out of range.", Code: errs.CodeOutOfRange})
+	}
+	return nil
+}
+
+type UpdateImportSourceSyncIntervalResult struct {
+	Item ImportSourceResult `json:"item"`
 }
 
 type UpdateImportSourcePendingResult struct {

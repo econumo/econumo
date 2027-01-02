@@ -446,6 +446,11 @@ it('never persists an AI match-text answer', () => {
   expect(should({ queryKey: ['importMatchText', 'l1'], state: { status: 'success' } })).toBe(false)
 })
 
+it('never persists what the user typed to find a bank', () => {
+  const should = createPersistOptions().dehydrateOptions.shouldDehydrateQuery
+  expect(should({ queryKey: queryKeys.bankSearch('lake', false), state: { status: 'success' } })).toBe(false)
+})
+
 it("never persists billing's subscription view", () => {
   const should = createPersistOptions().dehydrateOptions.shouldDehydrateQuery
   expect(should({ queryKey: ['billingAccess'], state: { status: 'success' } })).toBe(false)

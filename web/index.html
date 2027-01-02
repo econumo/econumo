@@ -32,10 +32,18 @@
         document.querySelector('meta[name="theme-color"]').setAttribute('content', dark ? '#27282d' : '#ffffff');
       })();
     </script>
+    <script>
+      // A bank's sign-in page returns here with a one-time code in the address: it leaves the
+      // address bar before any other script runs, and no analytics loads on this page.
+      if (location.pathname.replace(/\/$/, '') === '/import/bridge-callback') {
+        window.econumoBridgeCallback = location.href;
+        history.replaceState(null, '', location.pathname);
+      }
+    </script>
     <script src="/econumo-config.js"></script>
     <script>
       (function (config) {
-        if (!config.LILTAG_CONFIG_URL) {
+        if (!config.LILTAG_CONFIG_URL || window.econumoBridgeCallback) {
           return;
         }
         const script = document.createElement("script");

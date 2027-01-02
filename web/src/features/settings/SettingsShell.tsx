@@ -74,7 +74,7 @@ export function SettingsShell({ title, heading, subtitle, backTo, crumbs, action
         // Vue anatomy: breadcrumb chip, large light title, wide action button UNDER the title
         <header className="flex flex-col gap-1">
           {trail.length > 0 ? (
-            <nav className="flex items-center gap-1">
+            <nav className="flex flex-wrap items-center gap-1">
               {trail.map((crumb, i) => (
                 <Fragment key={crumb.to}>
                   {i > 0 ? <ChevronRight className="size-3 text-muted-foreground" aria-hidden="true" /> : null}

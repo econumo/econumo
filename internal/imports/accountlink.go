@@ -22,14 +22,14 @@ func (s *Service) LinkAccount(ctx context.Context, userID vo.Id, req model.LinkI
 		}
 		bridge := isBridgeSource(src)
 		var fetchSeq int64
-		if bridge {
+		if isPullSource(src) {
 			// The source lock before any link: a sync holds it while it decides
-			// on a link and writes the link's holds.
+			// on a link, writes the link's holds or saves an account it saw first.
 			if fetchSeq, err = s.lockSourceForPending(ctx, src); err != nil {
 				return err
 			}
 		}
-		if err := s.requireEnabled(src); err != nil {
+		if err := s.requireEnabled(ctx, src); err != nil {
 			return err
 		}
 		accountID, err := vo.ParseId(strings.TrimSpace(req.AccountId))
@@ -92,7 +92,9 @@ func (s *Service) LinkAccount(ctx context.Context, userID vo.Id, req model.LinkI
 			}
 			existing.Mode = model.ImportAccountLinkModeImport // map-instead over an ignored card, or a remap
 			existing.AccountID = &accountID
-			existing.ExternalCurrency = optionalString(cardCode)
+			if cardCode != "" || !isPullSource(src) { // a bank account keeps the currency its bank gave
+				existing.ExternalCurrency = optionalString(cardCode)
+			}
 			existing.UpdatedAt = now
 			if err := s.repo.UpdateAccountLink(ctx, existing); err != nil {
 				return err
@@ -117,9 +119,11 @@ func (s *Service) LinkAccount(ctx context.Context, userID vo.Id, req model.LinkI
 				}
 			}
 		}
-		run, err := s.convertQueued(ctx, src, ext, ledger)
-		if err != nil {
-			return err
+		var run *model.ImportRunResult
+		if !isPullSource(src) || waitingAccounts(ledger)[strings.ToLower(ext)] {
+			if run, err = s.convertQueued(ctx, src, ext, ledger); err != nil {
+				return err
+			}
 		}
 		reqctx.SetIdempotencyResource(ctx, "")
 		item, err := s.sourceResult(ctx, src)
@@ -283,7 +287,7 @@ func (s *Service) IgnoreAccount(ctx context.Context, userID vo.Id, req model.Imp
 		}
 		bridge := isBridgeSource(src)
 		var fetchSeq int64
-		if bridge {
+		if isPullSource(src) {
 			if fetchSeq, err = s.lockSourceForPending(ctx, src); err != nil {
 				return err
 			}
@@ -326,19 +330,12 @@ func (s *Service) IgnoreAccount(ctx context.Context, userID vo.Id, req model.Imp
 				}
 			}
 		}
-		ledger, err := s.repo.ListLinksBySource(ctx, src.ID)
-		if err != nil {
-			return err
-		}
-		queued, err := s.lockQueued(ctx, ledger, ext)
-		if err != nil {
-			return err
-		}
-		for i := range queued {
-			queued[i].Status = model.ImportLinkStatusSkipped
-			if err := s.repo.UpdateLink(ctx, &queued[i]); err != nil {
+		if isPullSource(src) {
+			if err := s.dropQueued(ctx, src, ext); err != nil {
 				return err
 			}
+		} else if err := s.skipQueued(ctx, src, ext); err != nil {
+			return err
 		}
 		item, err := s.sourceResult(ctx, src)
 		if err != nil {
@@ -350,20 +347,39 @@ func (s *Service) IgnoreAccount(ctx context.Context, userID vo.Id, req model.Imp
 	return out, err
 }
 
+func (s *Service) skipQueued(ctx context.Context, src *model.ImportSource, ext string) error {
+	ledger, err := s.repo.ListLinksBySource(ctx, src.ID)
+	if err != nil {
+		return err
+	}
+	queued, err := s.lockQueued(ctx, ledger, ext)
+	if err != nil {
+		return err
+	}
+	for i := range queued {
+		queued[i].Status = model.ImportLinkStatusSkipped
+		if err := s.repo.UpdateLink(ctx, &queued[i]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // UnlinkAccount forgets a card: its mapping, its queued taps and their inbox
-// events. Seen rows (linked/skipped) stay — they are the dedupe memory.
+// events. A bank account goes back to ignored, which is the same thing.
 func (s *Service) UnlinkAccount(ctx context.Context, userID vo.Id, req model.ImportAccountActionRequest) (*model.UpdateImportAccountResult, error) {
+	owned, err := s.ownedSource(ctx, userID, req.SourceId)
+	if err != nil {
+		return nil, err
+	}
+	if isPullSource(owned) {
+		return s.IgnoreAccount(ctx, userID, req)
+	}
 	var out *model.UpdateImportAccountResult
-	err := s.tx.WithTx(ctx, func(ctx context.Context) error {
+	err = s.tx.WithTx(ctx, func(ctx context.Context) error {
 		src, err := s.ownedSource(ctx, userID, req.SourceId)
 		if err != nil {
 			return err
-		}
-		bridge := isBridgeSource(src)
-		if bridge {
-			if _, err := s.lockSourceForPending(ctx, src); err != nil {
-				return err
-			}
 		}
 		ext := NormalizeExternalAccountID(req.ExternalAccountId)
 		links, err := s.repo.ListAccountLinksBySource(ctx, src.ID)
@@ -371,35 +387,12 @@ func (s *Service) UnlinkAccount(ctx context.Context, userID vo.Id, req model.Imp
 			return err
 		}
 		if existing := findAccountLink(links, ext); existing != nil {
-			if bridge {
-				if err := s.keyShareAccounts(ctx, existing.AccountID); err != nil {
-					return err
-				}
-			}
-			// the link's holds go with it (cascade)
 			if err := s.repo.DeleteAccountLink(ctx, existing.ID); err != nil {
 				return err
 			}
 		}
-		ledger, err := s.repo.ListLinksBySource(ctx, src.ID)
-		if err != nil {
+		if err := s.dropQueued(ctx, src, ext); err != nil {
 			return err
-		}
-		var eventIDs []vo.Id
-		for _, l := range ledger {
-			if l.Status == model.ImportLinkStatusQueued && strings.EqualFold(l.ExternalAccountID, ext) && l.EventID != nil {
-				eventIDs = append(eventIDs, *l.EventID)
-			}
-		}
-		// the purge folds case in SQL, so one call covers every spelling this
-		// card's taps arrived in
-		if err := s.repo.DeleteQueuedLinksByExternalAccount(ctx, src.ID, ext); err != nil {
-			return err
-		}
-		for _, id := range eventIDs {
-			if err := s.repo.DeleteEvent(ctx, id); err != nil {
-				return err
-			}
 		}
 		item, err := s.sourceResult(ctx, src)
 		if err != nil {

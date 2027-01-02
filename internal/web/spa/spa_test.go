@@ -271,3 +271,21 @@ func TestSPA_ETagFollowsContent(t *testing.T) {
 		t.Fatalf("ETag stayed %q after index.html changed", before)
 	}
 }
+
+// The bank puts a one-time code into this address: nothing may keep it or pass it on.
+func TestSPA_BridgeCallbackIsNeverKept(t *testing.T) {
+	h := Handler(newSPAFS(t), nil)
+	for _, target := range []string{"/import/bridge-callback?code=demo&state=s", "/import/bridge-callback/?code=demo"} {
+		rec := httptest.NewRecorder()
+		rec.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, target, nil))
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "<title>spa</title>") {
+			t.Fatalf("%s: got %d %q", target, rec.Code, rec.Body.String())
+		}
+		for name, want := range map[string]string{"Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "ETag": ""} {
+			if got := rec.Header().Get(name); got != want {
+				t.Errorf("%s: %s = %q, want %q", target, name, got, want)
+			}
+		}
+	}
+}

@@ -8237,6 +8237,162 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/import/call-bridge": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Sends the step to the bridge and returns its question, its error or the accounts; with dates the accounts are imported and a run is returned. A connection the bridge returns is stored encrypted to the user's key before the answer is sent; the session and the answers are passed on and never stored. Errors of Econumo's own: \"busy\" (another device works with the connection) and \"outdated\" (it has replaced the one this request starts from). Request bodies up to 2 MiB.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Import"
+                ],
+                "summary": "Pass one step of a sign-in or sync to a bridge",
+                "parameters": [
+                    {
+                        "description": "Request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.CallBridgeRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.CallBridgeResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "402": {
+                        "description": "Payment Required",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/import/cancel-bridge-session": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Tells the bridge to forget the session. Its answer is not read.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Import"
+                ],
+                "summary": "End an open sign-in at a bridge",
+                "parameters": [
+                    {
+                        "description": "Request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.CancelBridgeSessionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.CancelBridgeSessionResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "402": {
+                        "description": "Payment Required",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/import/claim-setup-token": {
             "post": {
                 "security": [
@@ -8832,6 +8988,70 @@ const docTemplate = `{
                         "description": "Payment Required",
                         "schema": {
                             "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/import/get-bridge-connection": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Returns the connection encrypted to the user's key, which only a device that knows the passphrase opens, with its revision and the time of the last sync from any device. The ciphertext is empty while nothing is stored. Never cached.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Import"
+                ],
+                "summary": "Read the stored connection to a bridge service",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Import source id",
+                        "name": "sourceId",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.GetBridgeConnectionResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
                         }
                     },
                     "500": {
@@ -10059,6 +10279,75 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/import/search-bank-list": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Searches the services of the operator's bridges and the banks they reach. \"via\" names the intermediary a bank is reached through, \"bridge\" is the operator's name of the bridge; typing either finds all it offers. remote=1 (from 3 characters) asks the bridges that search elsewhere and returns only what they add. At most 50 items found by their own name, the best match first, 500 in all; links are pages where the user can look for themselves.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Import"
+                ],
+                "summary": "Find a bank among the bridges",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "What the user typed; empty lists the services",
+                        "name": "query",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "1 asks the bridges that search elsewhere",
+                        "name": "remote",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Two-letter country codes, separated by commas; their services come first among equal matches",
+                        "name": "country",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.SearchBankListResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/import/set-credential-key": {
             "post": {
                 "security": [
@@ -10134,6 +10423,81 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/import/sign-out-bridge": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Ends every copy of the connection and removes its pending transactions. The mapped accounts and the history stay.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Import"
+                ],
+                "summary": "Sign out all devices of a bridge connection",
+                "parameters": [
+                    {
+                        "description": "Request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.SignOutBridgeRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.SignOutBridgeResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "402": {
+                        "description": "Payment Required",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/import/skip-queued-event": {
             "post": {
                 "security": [
@@ -10176,6 +10540,81 @@ const docTemplate = `{
                                     "properties": {
                                         "data": {
                                             "$ref": "#/definitions/model.GetImportQueueResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "402": {
+                        "description": "Payment Required",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/import/start-bridge-connection": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Returns the source and connection id the browser needs before its first request to a service of a bridge (\"ebridge:\u003cbridge\u003e:\u003cservice\u003e\"). Makes the source on the first visit; it stays out of get-source-list until accounts arrive.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Import"
+                ],
+                "summary": "Prepare a connection to a bridge service",
+                "parameters": [
+                    {
+                        "description": "Request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.StartBridgeConnectionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.StartBridgeConnectionResult"
                                         }
                                     }
                                 }
@@ -10644,6 +11083,81 @@ const docTemplate = `{
                                     "properties": {
                                         "data": {
                                             "$ref": "#/definitions/model.UpdateImportSourcePendingResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "402": {
+                        "description": "Payment Required",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/import/update-source-sync-interval": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Sets how many hours the app's sync button leaves the caller's source alone after its last sync: 1 to 720, 24 by default. sync-source and call-bridge are never refused for it. Only the source's owner; a push source (Apple Wallet) is refused with import.provider_unsupported.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Import"
+                ],
+                "summary": "Set how often a bank source syncs",
+                "parameters": [
+                    {
+                        "description": "Update sync interval request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.UpdateImportSourceSyncIntervalRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.UpdateImportSourceSyncIntervalResult"
                                         }
                                     }
                                 }
@@ -19670,6 +20184,47 @@ const docTemplate = `{
                 }
             }
         },
+        "model.BankSearchResult": {
+            "type": "object",
+            "properties": {
+                "banksUrl": {
+                    "description": "BanksUrl is a page where the user can look whether the service knows their bank.",
+                    "type": "string"
+                },
+                "bridge": {
+                    "type": "string"
+                },
+                "countries": {
+                    "description": "Countries are two-letter codes, those the whole service works in.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "hub": {
+                    "description": "Hub: a service that reaches many banks, more than it may list.",
+                    "type": "boolean"
+                },
+                "logo": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "needsNewerVersion": {
+                    "type": "boolean"
+                },
+                "provider": {
+                    "type": "string"
+                },
+                "signupUrl": {
+                    "type": "string"
+                },
+                "via": {
+                    "type": "string"
+                }
+            }
+        },
         "model.BillingAccessConnection": {
             "type": "object",
             "properties": {
@@ -19956,6 +20511,110 @@ const docTemplate = `{
                     "type": "string"
                 }
             }
+        },
+        "model.CallBridgeRequest": {
+            "type": "object",
+            "properties": {
+                "answers": {
+                    "description": "Answers is null when nothing is answered; {} answers a question with OK.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "answersSealed": {
+                    "type": "string"
+                },
+                "ask": {
+                    "type": "string"
+                },
+                "balancesOnly": {
+                    "type": "boolean"
+                },
+                "connection": {
+                    "type": "string"
+                },
+                "connectionId": {
+                    "type": "string"
+                },
+                "endDate": {
+                    "type": "string"
+                },
+                "interactive": {
+                    "type": "boolean"
+                },
+                "revision": {
+                    "description": "Revision is that of the stored connection the session starts from, 0 for\nnone, and then the newest a result has returned.",
+                    "type": "integer"
+                },
+                "session": {
+                    "type": "string"
+                },
+                "sourceId": {
+                    "type": "string"
+                },
+                "startDate": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.CallBridgeResult": {
+            "type": "object",
+            "properties": {
+                "accounts": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.ExternalAccountResult"
+                    }
+                },
+                "answerKey": {
+                    "type": "string"
+                },
+                "ask": {
+                    "$ref": "#/definitions/model.EBridgeQuestion"
+                },
+                "connection": {
+                    "type": "string"
+                },
+                "error": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "noAnswer": {
+                    "type": "boolean"
+                },
+                "pendingCount": {
+                    "type": "integer"
+                },
+                "retryAfter": {
+                    "type": "integer"
+                },
+                "revision": {
+                    "type": "integer"
+                },
+                "run": {
+                    "$ref": "#/definitions/model.ImportRunResult"
+                }
+            }
+        },
+        "model.CancelBridgeSessionRequest": {
+            "type": "object",
+            "properties": {
+                "connectionId": {
+                    "type": "string"
+                },
+                "session": {
+                    "type": "string"
+                },
+                "sourceId": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.CancelBridgeSessionResult": {
+            "type": "object"
         },
         "model.CancelChannelLinkRequest": {
             "type": "object",
@@ -21736,6 +22395,86 @@ const docTemplate = `{
                 }
             }
         },
+        "model.EBridgeField": {
+            "type": "object",
+            "properties": {
+                "hint": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "label": {
+                    "type": "string"
+                },
+                "options": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.EBridgeOption"
+                    }
+                },
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.EBridgeLink": {
+            "type": "object",
+            "properties": {
+                "returns": {
+                    "type": "boolean"
+                },
+                "url": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.EBridgeOption": {
+            "type": "object",
+            "properties": {
+                "label": {
+                    "type": "string"
+                },
+                "value": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.EBridgeQuestion": {
+            "type": "object",
+            "properties": {
+                "error": {
+                    "type": "string"
+                },
+                "fields": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.EBridgeField"
+                    }
+                },
+                "id": {
+                    "type": "string"
+                },
+                "image": {
+                    "type": "string"
+                },
+                "link": {
+                    "$ref": "#/definitions/model.EBridgeLink"
+                },
+                "ok": {
+                    "type": "boolean"
+                },
+                "resend": {
+                    "type": "boolean"
+                },
+                "text": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                }
+            }
+        },
         "model.ElementDebtResult": {
             "type": "object",
             "properties": {
@@ -21988,6 +22727,24 @@ const docTemplate = `{
                 }
             }
         },
+        "model.GetBridgeConnectionResult": {
+            "type": "object",
+            "properties": {
+                "ciphertext": {
+                    "type": "string"
+                },
+                "connectionId": {
+                    "type": "string"
+                },
+                "lastRunAt": {
+                    "description": "LastRunAt is when any device last synced the source.",
+                    "type": "string"
+                },
+                "revision": {
+                    "type": "integer"
+                }
+            }
+        },
         "model.GetBudgetListResult": {
             "type": "object",
             "properties": {
@@ -22125,6 +22882,16 @@ const docTemplate = `{
             "properties": {
                 "kdf": {
                     "type": "string"
+                },
+                "privateKeyCiphertext": {
+                    "type": "string"
+                },
+                "publicKey": {
+                    "type": "string"
+                },
+                "revision": {
+                    "description": "Revision is 0 while the user has no key.",
+                    "type": "integer"
                 },
                 "updatedAt": {
                     "type": "string"
@@ -22792,11 +23559,25 @@ const docTemplate = `{
         "model.ImportSourceResult": {
             "type": "object",
             "properties": {
+                "background": {
+                    "type": "boolean"
+                },
+                "bridge": {
+                    "description": "Bridge is the operator's name of the bridge.",
+                    "type": "string"
+                },
                 "cards": {
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/model.ImportCardResult"
                     }
+                },
+                "connected": {
+                    "type": "boolean"
+                },
+                "connectionId": {
+                    "description": "Only for a service of a bridge that speaks the Econumo protocol.\nConnected: accounts came through the current connection, on any device.\nBackground: the service syncs without the user.",
+                    "type": "string"
                 },
                 "createdAt": {
                     "type": "string"
@@ -22836,6 +23617,14 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "status": {
+                    "type": "string"
+                },
+                "syncIntervalHours": {
+                    "description": "SyncIntervalHours: the app's sync button skips the source until this long\nafter its last sync. Absent for a provider that is never synced.",
+                    "type": "integer"
+                },
+                "via": {
+                    "description": "Via is the service's name when the source has the name of its bank.",
                     "type": "string"
                 }
             }
@@ -25031,6 +25820,21 @@ const docTemplate = `{
         "model.ScheduleUserDeletionResult": {
             "type": "object"
         },
+        "model.SearchBankListResult": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.BankSearchResult"
+                    }
+                },
+                "moreBanks": {
+                    "description": "MoreBanks: without a query, some banks are only found by one.",
+                    "type": "boolean"
+                }
+            }
+        },
         "model.SendAppNotificationRequest": {
             "type": "object",
             "properties": {
@@ -25161,6 +25965,16 @@ const docTemplate = `{
                 "kdf": {
                     "type": "string"
                 },
+                "privateKeyCiphertext": {
+                    "type": "string"
+                },
+                "publicKey": {
+                    "type": "string"
+                },
+                "replaces": {
+                    "description": "Replaces is the revision of the key the browser has read, 0 for none.\nOlder browsers leave it out.",
+                    "type": "integer"
+                },
                 "wrappedDataKey": {
                     "type": "string"
                 }
@@ -25235,6 +26049,22 @@ const docTemplate = `{
         },
         "model.ShowFolderResult": {
             "type": "object"
+        },
+        "model.SignOutBridgeRequest": {
+            "type": "object",
+            "properties": {
+                "sourceId": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.SignOutBridgeResult": {
+            "type": "object",
+            "properties": {
+                "item": {
+                    "$ref": "#/definitions/model.ImportSourceResult"
+                }
+            }
         },
         "model.SkipRecurringTransactionRequest": {
             "type": "object",
@@ -25494,6 +26324,33 @@ const docTemplate = `{
                 },
                 "summary": {
                     "$ref": "#/definitions/model.SpendingReportRow"
+                }
+            }
+        },
+        "model.StartBridgeConnectionRequest": {
+            "type": "object",
+            "properties": {
+                "provider": {
+                    "type": "string"
+                },
+                "sourceId": {
+                    "description": "SourceId goes on with this source; without it a new one is made, since a\nuser may have several logins at one service.",
+                    "type": "string"
+                }
+            }
+        },
+        "model.StartBridgeConnectionResult": {
+            "type": "object",
+            "properties": {
+                "answerKey": {
+                    "description": "AnswerKey is the bridge's public key for encrypted answers, \"\" when it\nhas none.",
+                    "type": "string"
+                },
+                "connectionId": {
+                    "type": "string"
+                },
+                "sourceId": {
+                    "type": "string"
                 }
             }
         },
@@ -26368,6 +27225,25 @@ const docTemplate = `{
             }
         },
         "model.UpdateImportSourcePendingResult": {
+            "type": "object",
+            "properties": {
+                "item": {
+                    "$ref": "#/definitions/model.ImportSourceResult"
+                }
+            }
+        },
+        "model.UpdateImportSourceSyncIntervalRequest": {
+            "type": "object",
+            "properties": {
+                "hours": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.UpdateImportSourceSyncIntervalResult": {
             "type": "object",
             "properties": {
                 "item": {

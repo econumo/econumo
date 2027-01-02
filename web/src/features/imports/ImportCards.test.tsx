@@ -110,7 +110,7 @@ it('the account picker lists accounts already in the card\'s currency first', as
   await screen.findByRole('option', { name: 'Euro Stash' })
   const optionNames = screen.getAllByRole('option').map((o) => o.textContent)
   // each row also carries its icon's ligature text before the name
-  expect(optionNames).toEqual(['Euro Stash', 'Cash', 'Bank', 'Under the mattress'].map((name) => expect.stringMatching(new RegExp(`${name}$`))))
+  expect(optionNames).toEqual(['Euro Stash', 'Cash', 'Bank', 'Under the mattress', 'Add «Apple Card»'].map((name) => expect.stringMatching(new RegExp(`${name}$`))))
 })
 
 it('the picker lists accounts shared with me for writing, not guest-only ones', async () => {
@@ -181,4 +181,15 @@ it('an open map dialog takes the currency the bank list fills in after it opened
   await user.click(await screen.findByRole('combobox', { name: 'Account' }))
   await user.click(await screen.findByRole('option', { name: /Euro Stash$/ }))
   expect(screen.getByRole('status')).toHaveTextContent('This bank account is in USD. Its amounts will be converted to EUR')
+})
+
+it('a bank account nothing came from yet shows its currency instead of a count', async () => {
+  const card = { ...unmapped, externalAccountId: 'ACT-1', externalName: 'Savings', externalCurrency: 'USD', state: 'ignored' as const, queuedCount: 0, tapCount: 0, lastSeenAt: '' }
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={queryClient}>
+      <ImportCards source={{ ...source, cards: [card] }} variant="account" providerName="Example" />
+    </QueryClientProvider>,
+  )
+  expect(await screen.findByText('Ignored · USD')).toBeInTheDocument()
 })

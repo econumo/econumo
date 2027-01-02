@@ -13,7 +13,7 @@ import { isUsableNow, NO_APP_NOTIFICATIONS, useAppNotificationList } from '@/fea
 import { usePendingInvites, type PendingInvite } from '@/features/connections/pendingInvites'
 import { useConnections } from '@/features/connections/queries'
 import { canWriteToAccount } from '@/features/connections/shared'
-import { isPullProvider } from '@/features/imports/providers'
+import { isBankProvider } from '@/features/imports/providers'
 import { useImportQueue, useImportSources, useImportSuggestions } from '@/features/imports/queries'
 import { useNotificationList } from '@/features/notifications/queries'
 import { useActiveRecurring } from '@/features/recurring/queries'
@@ -60,12 +60,12 @@ export interface Inbox {
 }
 
 export function isSyncProblem(source: ImportSourceDto): boolean {
-  // Only a pull provider syncs. A push provider (Apple Wallet) never does —
+  // Only a bank syncs. A push provider (Apple Wallet) never does —
   // its only "run" is a card remap that leaves a leftover tap queued (e.g. no
   // stored exchange rate) and marks itself "partial"; that tap already
   // surfaces under To review, and the Apple Wallet page has no sync action to
   // retry.
-  if (!isPullProvider(source.provider)) return false
+  if (!isBankProvider(source.provider)) return false
   return source.lastRunStatus === 'failed' || source.lastRunStatus === 'partial'
 }
 

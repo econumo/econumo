@@ -4,14 +4,18 @@ import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react
 import { queryKeys } from '@/app/queryKeys'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { IDBFactory } from 'fake-indexeddb'
+import { formatDateTime, parseUtcDateTime } from '@/lib/datetime'
 import { resetDbForTests } from '@/lib/db'
 import { http, HttpResponse, type RequestHandler } from 'msw'
 import { server } from '@/test/msw'
 import { coreHandlers } from '@/test/fixtures'
-import { createKey, encryptCredential, forgetKey, loadStoredKey } from '@/lib/importCrypto'
+import { createKey, encryptCredential, forgetKey, loadStoredKey, prepareKey } from '@/lib/importCrypto'
 import { bridgeDescriptor, simplefinDescriptor, type PullProviderDescriptor } from './providers'
 import { credentialBinding } from './usePullCredential'
 import { PullSourcePage } from './PullSourcePage'
+
+// the server's times are UTC, the page shows the reader's
+const lastSynced = (utc: string) => `Last synced ${formatDateTime(parseUtcDateTime(utc))}`
 
 vi.mock('@/hooks/useIsCompact', () => ({ useIsCompact: () => false }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() } }))
@@ -214,7 +218,7 @@ it('unlocked device: Sync now posts the decrypted access URL and shows the run s
     run({ status: 'partial', failedCount: 1, errors: [{ externalAccountId: 'ACT-SAV', message: 'unsupported currency' }] }),
   ] } })))
   const user = userEvent.setup()
-  expect(await screen.findByText('Last synced 2026-09-05 08:00:00')).toBeInTheDocument()
+  expect(await screen.findByText(lastSynced('2026-09-05 08:00:00'))).toBeInTheDocument()
   // after a first sync the window is the default one, shown as text; Change opens the picker
   expect(screen.getByText(/Syncs transactions since 2026-09-02/)).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'From' })).not.toBeInTheDocument()
@@ -227,7 +231,7 @@ it('unlocked device: Sync now posts the decrypted access URL and shows the run s
   await user.click(syncButton)
   await waitFor(() => expect(syncBody).toEqual({ sourceId: 's2', accessUrl: ACCESS_URL, startDate: '2026-09-02' }))
   expect(await screen.findByText('Completed with errors')).toBeInTheDocument()
-  expect(screen.getByText(/ACT-SAV: unsupported currency/)).toBeInTheDocument()
+  expect(screen.getByText(/Unnamed account -SAV: unsupported currency/)).toBeInTheDocument()
 })
 
 it('a sync with warnings that stored holds warns, and says what it brought', async () => {
@@ -317,18 +321,9 @@ it('on a plain-http page it explains that SimpleFIN needs https instead of showi
   onTestFinished(() => { Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true }) })
   renderPage({ importSources: [], importCredentialKey: null, importRuns: [] })
   expect(await screen.findByRole('alert')).toHaveTextContent('SimpleFIN needs Econumo opened over https (or on localhost): the browser only encrypts your SimpleFIN credentials on a secure page.')
-  expect(screen.getByRole('heading', { name: 'SimpleFIN' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { level: 1, name: 'SimpleFIN (legacy)' })).toBeInTheDocument()
   expectNoPlaceholder()
   expect(screen.queryByLabelText('Setup token')).not.toBeInTheDocument()
-})
-
-it('a SimpleFIN source keeps its stored name in the heading', async () => {
-  const wrapped = await createKey('pw')
-  const ciphertext = await encryptCredential(ACCESS_URL)
-  server.use(listByAccessUrl({}))
-  renderPage({ importSources: [source({ name: 'Bank 2', credentialCiphertext: ciphertext })], importCredentialKey: { ...wrapped, updatedAt: '2026-09-07 10:00:00' } })
-  expect(await screen.findByRole('heading', { level: 2, name: 'Bank 2' })).toBeInTheDocument()
-  expect(screen.getByRole('heading', { level: 1, name: 'SimpleFIN' })).toBeInTheDocument()
 })
 
 it('a bridge source is headed by the bridge name it has now', async () => {
@@ -339,7 +334,8 @@ it('a bridge source is headed by the bridge name it has now', async () => {
     importSources: [source({ id: 'sm', provider: 'bridge:monobank', name: 'Mono old', credentialCiphertext: ciphertext })],
     importCredentialKey: { ...wrapped, updatedAt: '2026-09-07 10:00:00' },
   }, monobank)
-  expect(await screen.findByRole('heading', { level: 2, name: 'Monobank' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { level: 1, name: 'Monobank' })).toBeInTheDocument()
+  await screen.findByRole('button', { name: 'Sync now' })
   expect(screen.queryByText('Mono old')).toBeNull()
 })
 
@@ -514,9 +510,9 @@ it('a bridge named SimpleFIN keeps its own page and source', async () => {
     importRuns: [],
   }
   const user = userEvent.setup()
-  for (const [descriptor, lastSynced, id] of [[simplefinDescriptor, '2026-09-05', 's2'], [lookalike, '2026-09-06', 's3']] as const) {
+  for (const [descriptor, day, id] of [[simplefinDescriptor, '2026-09-05', 's2'], [lookalike, '2026-09-06', 's3']] as const) {
     renderPage(data, descriptor)
-    expect(await screen.findByText(`Last synced ${lastSynced} 08:00:00`)).toBeInTheDocument()
+    expect(await screen.findByText(lastSynced(`${day} 08:00:00`))).toBeInTheDocument()
     const syncButton = screen.getByRole('button', { name: 'Sync now' })
     await waitFor(() => expect(syncButton).toBeEnabled())
     await user.click(syncButton)
@@ -545,7 +541,7 @@ describe('offline', () => {
     })
     expect(screen.queryByTestId('offline-unavailable')).toBeNull()
     expect(screen.getByText('Loading your data')).toBeInTheDocument()
-    expect(await screen.findByText('Last synced 2026-09-05 08:00:00')).toBeInTheDocument()
+    expect(await screen.findByText(lastSynced('2026-09-05 08:00:00'))).toBeInTheDocument()
     expect(screen.queryByTestId('offline-unavailable')).toBeNull()
   })
 
@@ -794,6 +790,31 @@ describe('key and credential safety', () => {
     expect(keys[1].wrappedDataKey).toBe(keys[0].wrappedDataKey)
     expect(claims).toBe(1)
     expect((await loadStoredKey())?.tag).toBe(keys[0].wrappedDataKey)
+  }, 30_000)
+
+  it('a passphrase set on another device meanwhile is asked for, and the claimed token is kept', async () => {
+    let claims = 0
+    let theirs: unknown = { wrappedDataKey: '' }
+    const { wrapped } = await prepareKey('their passphrase')
+    const user = await firstConnect([
+      http.get('*/api/v1/import/get-credential-key', () => ok(theirs)),
+      http.post('*/api/v1/import/set-credential-key', () => {
+        theirs = { ...wrapped, revision: 1, updatedAt: '2026-09-07 10:00:00' }
+        return refused('Changed')
+      }),
+      http.post('*/api/v1/import/claim-setup-token', () => {
+        claims += 1
+        return ok({ accessUrl: ACCESS_URL })
+      }),
+      http.post('*/api/v1/import/create-source', async ({ request }) =>
+        ok({ item: source({ credentialCiphertext: ((await request.json()) as { credentialCiphertext: string }).credentialCiphertext }) })),
+    ])
+    await user.click(screen.getByRole('button', { name: 'Connect' }))
+    expect(await screen.findByRole('alert', {}, { timeout: 15_000 })).toHaveTextContent('set or changed on another device')
+    await user.type(await screen.findByLabelText('Your passphrase'), 'their passphrase')
+    await user.click(screen.getByRole('button', { name: 'Connect' }))
+    expect(await screen.findByRole('button', { name: 'Sync now' }, { timeout: 15_000 })).toBeInTheDocument()
+    expect(claims).toBe(1)
   }, 30_000)
 
   it('a failed save after a new key does not rotate the key again', async () => {
@@ -1140,7 +1161,7 @@ describe('Show pending transactions', () => {
       importCredentialKey: { ...wrapped, updatedAt: '2026-09-07 10:00:00' },
       importRuns: [],
     }, simplefinDescriptor, [listByAccessUrl({})])
-    expect(await screen.findByText('Last synced 2026-09-05 08:00:00')).toBeInTheDocument()
+    expect(await screen.findByText(lastSynced('2026-09-05 08:00:00'))).toBeInTheDocument()
     expect(screen.queryByRole('switch', { name: label })).toBeNull()
   })
 

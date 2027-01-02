@@ -156,9 +156,9 @@ export function AccountDialog() {
       setKind(params.account.kind ?? 'none')
       setLimit(params.account.negativeLimit ?? '')
     } else {
-      setName('')
+      setName(params.name ?? '')
       setBalance('')
-      setCurrencyId(null)
+      setCurrencyId(params.currencyId ?? null)
       setIcon(defaultAccountIcon)
       setKind('none')
       setLimit('')

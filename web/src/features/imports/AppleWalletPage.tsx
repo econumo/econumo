@@ -6,6 +6,7 @@ import { RouterPage } from '@/app/router-pages'
 import { SettingsShell } from '@/features/settings/SettingsShell'
 import { AppleWalletConnect, AppleWalletDisconnect, AppleWalletSetup } from './AppleWalletSetup'
 import { ImportCards } from './ImportCards'
+import { institutionCrumbs } from './providers'
 import { useImportSources } from './queries'
 import { useWalletSetup } from './walletSetup'
 
@@ -39,7 +40,7 @@ export function AppleWalletPage() {
   const wallet = sources.find((s) => s.provider === 'apple-wallet') ?? null
 
   return (
-    <SettingsShell title={t('imports.apple_wallet.header')} backTo={RouterPage.SETTINGS}>
+    <SettingsShell title={t('imports.apple_wallet.header')} backTo={RouterPage.SETTINGS_INSTITUTIONS} crumbs={institutionCrumbs(t)}>
       <div className="mx-auto flex w-full max-w-xl flex-col gap-2">
         {/* keyed by source: the hand ticks are per source and a reconnect starts over */}
         {wallet ? <ConnectedWallet key={wallet.id} wallet={wallet} /> : <AppleWalletConnect />}

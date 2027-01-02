@@ -135,6 +135,9 @@ type Config struct {
 	RateLimitIngest              int            // ECONUMO_RATE_LIMIT_INGEST: ingest pushes per user (every request counts)
 	RateLimitClaimSetupToken     int            // ECONUMO_RATE_LIMIT_CLAIM_SETUP_TOKEN: setup-token claims per user across SimpleFIN and every bridge (every request counts)
 	RateLimitSync                int            // ECONUMO_RATE_LIMIT_SYNC: pull syncs per user (every request counts)
+	RateLimitBridgeStart         int            // ECONUMO_RATE_LIMIT_BRIDGE_START: sign-ins and syncs begun at a bridge per user
+	RateLimitBridgeAnswer        int            // ECONUMO_RATE_LIMIT_BRIDGE_ANSWER: passwords and codes sent to a bridge per user
+	RateLimitBridgeSearch        int            // ECONUMO_RATE_LIMIT_BRIDGE_SEARCH: bank searches passed to bridges per user
 	RateLimitPreviewRule         int            // ECONUMO_RATE_LIMIT_PREVIEW_RULE: rule previews per user (fired from a typing debounce; every request counts)
 	RateLimitRequestUserDeletion int            // ECONUMO_RATE_LIMIT_REQUEST_USER_DELETION: account-deletion code sends per user (every send counts)
 	RateLimitConfirmUserDeletion int            // ECONUMO_RATE_LIMIT_CONFIRM_USER_DELETION: failed account-deletion confirmations per user
@@ -542,6 +545,9 @@ func Load() (Config, error) {
 		{&c.RateLimitIngest, "ECONUMO_RATE_LIMIT_INGEST", 60},
 		{&c.RateLimitClaimSetupToken, "ECONUMO_RATE_LIMIT_CLAIM_SETUP_TOKEN", 5},
 		{&c.RateLimitSync, "ECONUMO_RATE_LIMIT_SYNC", 10},
+		{&c.RateLimitBridgeStart, "ECONUMO_RATE_LIMIT_BRIDGE_START", 30},
+		{&c.RateLimitBridgeAnswer, "ECONUMO_RATE_LIMIT_BRIDGE_ANSWER", 60},
+		{&c.RateLimitBridgeSearch, "ECONUMO_RATE_LIMIT_BRIDGE_SEARCH", 120},
 		{&c.RateLimitPreviewRule, "ECONUMO_RATE_LIMIT_PREVIEW_RULE", 120},
 		{&c.RateLimitIP, "ECONUMO_RATE_LIMIT_IP", 60},
 		{&c.RateLimitRequestUserDeletion, "ECONUMO_RATE_LIMIT_REQUEST_USER_DELETION", 3},

@@ -51,11 +51,12 @@ function setDevice(ua: string, standalone = false) {
   }))
 }
 
-function setup(user: unknown, extra: Record<string, unknown> = {}, cachedApps?: AppDto[]) {
+function setup(user: unknown, extra: Record<string, unknown> = {}, cachedApps?: AppDto[], stale: [readonly unknown[], unknown][] = []) {
   server.use(...coreHandlers({ user, ...extra }))
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   // as restored from the persisted cache: data with no answer from this visit
   if (cachedApps !== undefined) queryClient.setQueryData(queryKeys.apps, cachedApps)
+  for (const [key, data] of stale) queryClient.setQueryData(key, data, { updatedAt: 1 })
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   return { queryClient, ...renderHook(() => useOnboardingSteps(), { wrapper }) }
 }
@@ -356,14 +357,57 @@ it('is ready as soon as the import source list fails, without waiting for retrie
 it('leaves apple_wallet out of connectOptions when Wallet is off', () => {
   setDevice(MAC_SAFARI)
   window.econumoConfig = {}
-  expect(connectOptions()).toEqual(['apple_wallet'])
+  expect(connectOptions(false)).toEqual(['apple_wallet'])
   window.econumoConfig = { IMPORT_APPLE_WALLET: false }
-  expect(connectOptions()).toEqual([])
+  expect(connectOptions(false)).toEqual([])
 })
 
 it('connectOptions includes mcp in desktop mode with no MCP_URL', () => {
   window.econumoConfig = { APP_MODE: 'desktop', IMPORT_APPLE_WALLET: false }
-  expect(connectOptions()).toEqual(['mcp'])
+  expect(connectOptions(false)).toEqual(['mcp'])
+})
+
+describe('the banks of the Connect step', () => {
+  const secure = (value: boolean) => Object.defineProperty(window, 'isSecureContext', { value, configurable: true })
+  const service = { provider: 'ebridge:hub:lake', name: 'Lakeside Bank', via: '', logo: '', needsNewerVersion: false, signupUrl: '' }
+  beforeEach(() => {
+    window.econumoConfig = { IMPORT_SIMPLEFIN: true }
+    setDevice(DESKTOP)
+    secure(true)
+  })
+  afterEach(() => secure(false))
+  const keys = async (extra: Record<string, unknown>) => {
+    const { result } = setup(userWith('categories,accounts,plan'), extra)
+    await waitFor(() => expect(result.current.ready).toBe(true))
+    return result.current.steps.map((s) => s.key)
+  }
+
+  it('list the step on a computer when a bridge offers some', async () => {
+    expect(await keys({ bankSearch: { items: [service] } })).toContain('connect')
+    expect(await keys({ importBridges: [{ provider: 'bridge:monobank', name: 'Monobank' }] })).toContain('connect')
+  })
+
+  it('do not without a bridge, on an insecure page, or while Econumo is too old for them', async () => {
+    expect(await keys({})).not.toContain('connect')
+    expect(await keys({ bankSearch: { items: [{ ...service, needsNewerVersion: true }] } })).not.toContain('connect')
+    secure(false)
+    expect(await keys({ bankSearch: { items: [service] } })).not.toContain('connect')
+  })
+
+  it.each([
+    ['added', [], [service], true],
+    ['removed', [service], [], false],
+  ])('follow this visit\'s list, not a stale restored one: a bridge %s since', async (_, was, now, listed) => {
+    const { result, queryClient } = setup(userWith('categories,accounts,plan'), {}, undefined, [[queryKeys.bridgeServices, { items: was }]])
+    // the last answer to arrive
+    server.use(http.get('*/api/v1/import/search-bank-list', async () => {
+      await delay(300)
+      return HttpResponse.json({ success: true, message: '', data: { items: now } })
+    }))
+    await waitFor(() => expect(result.current.ready).toBe(true))
+    await waitFor(() => expect(queryClient.getQueryData(queryKeys.bridgeServices)).toEqual({ items: now }))
+    expect(result.current.steps.some((s) => s.key === 'connect')).toBe(listed)
+  })
 })
 
 describe('the Apps step', () => {
