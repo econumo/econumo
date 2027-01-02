@@ -110,7 +110,7 @@ it('the account picker lists accounts already in the card\'s currency first', as
   await screen.findByRole('option', { name: 'Euro Stash' })
   const optionNames = screen.getAllByRole('option').map((o) => o.textContent)
   // each row also carries its icon's ligature text before the name
-  expect(optionNames).toEqual(['Euro Stash', 'Cash', 'Bank', 'Under the mattress'].map((name) => expect.stringMatching(new RegExp(`${name}$`))))
+  expect(optionNames).toEqual(['Euro Stash', 'Cash', 'Bank', 'Under the mattress', 'Add «Apple Card»'].map((name) => expect.stringMatching(new RegExp(`${name}$`))))
 })
 
 it('the picker lists accounts shared with me for writing, not guest-only ones', async () => {
