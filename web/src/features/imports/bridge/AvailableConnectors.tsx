@@ -30,7 +30,7 @@ const SHOWN = 5
 
 function SiteLink({ url, children }: { url: string; children: ReactNode }) {
   return (
-    <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 self-start text-sm text-econumo-link underline-offset-2 hover:underline">
+    <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex w-fit items-center gap-1.5 text-sm text-econumo-link underline-offset-2 hover:underline">
       {children}
       <ExternalLink className="size-3.5" />
     </a>
