@@ -1,5 +1,5 @@
 import { act, render, screen } from '@testing-library/react'
-import { ResponsiveDialog } from './ResponsiveDialog'
+import { ResponsiveDialog, dialogActionsClass } from './ResponsiveDialog'
 
 function mockMatchMedia(matches: boolean) {
   window.matchMedia = vi.fn().mockImplementation((query: string) => ({
@@ -445,4 +445,11 @@ it('size="large" with fullScreen stays a full page on a phone', () => {
     </ResponsiveDialog>,
   )
   expect(baseElement.querySelector('[data-slot="dialog-content"]')?.className).toContain('h-dvh')
+})
+
+it('the action row lets a long label wrap instead of fixing the button height', () => {
+  const classes = dialogActionsClass.split(' ')
+  expect(classes).toContain('[&_[data-slot=button]]:min-h-11')
+  expect(classes).toContain('[&_[data-slot=button]]:h-auto')
+  expect(classes).toContain('[&_[data-slot=button]]:whitespace-normal')
 })

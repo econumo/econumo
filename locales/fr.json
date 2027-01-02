@@ -1486,6 +1486,7 @@
       "new_payee": "{name} (nouveau)",
       "payee_archived": "Le bénéficiaire suggéré est archivé. Choisissez un bénéficiaire ou fermez.",
       "payee_gone": "Le bénéficiaire choisi n'existe plus. Choisissez un bénéficiaire ou fermez.",
+      "payee_name_archived": "Un bénéficiaire archivé porte déjà ce nom. Choisissez un autre bénéficiaire ou fermez.",
       "prompt_summary": "Suggérée pour {count} transaction | Suggérée pour {count} transactions",
       "transactions": "{count} transaction | {count} transactions"
     }
@@ -2327,7 +2328,7 @@
             "expenses": "Total des dépenses"
           },
           "tag_group": {
-            "count": "{count} étiquette | {count} étiquettes"
+            "count": "{count} tag | {count} tags"
           }
         },
         "archived_banner": "Ce budget est archivé et en lecture seule",
@@ -2583,7 +2584,7 @@
       "group_by": "Regrouper par",
       "group_category": "Catégorie",
       "group_payee": "Bénéficiaire",
-      "group_tag": "Étiquette"
+      "group_tag": "Tag"
     },
     "spending": {
       "headline": "Résumé",
@@ -2601,7 +2602,7 @@
       "new_activity": "Nouveau",
       "other": "Tout le reste",
       "no_payee": "Sans bénéficiaire",
-      "no_tag": "Sans étiquette",
+      "no_tag": "Sans tag",
       "total": "Total",
       "projected": "Estimation",
       "legend": "Légende",

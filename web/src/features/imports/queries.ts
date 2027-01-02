@@ -31,6 +31,7 @@ import { invalidateAfterRecurringWrite, type Keyed } from '@/features/recurring/
 import { afterFailedPullSync, afterPullSync, failedSyncWasAttempt, notePullSync } from './sidebarSync'
 import { analyticsProvider } from './providers'
 import { boundedRetry } from './useBridges'
+import { similarityText } from '@/lib/importMatch'
 import { resolveSuggestedPayee } from './suggestionRule'
 import { refetchPayeesIfUnknown } from '@/features/classifications/unknownPayees'
 
@@ -106,12 +107,13 @@ export interface SuggestionChanges {
   newPayee?: true
 }
 
-// Per suggestion: the create-payee Idempotency-Key, minted once so a Save retried after a lost
+// Per suggestion and payee name (the user may type another after a failed Save, and a replayed key
+// would answer with the first name's payee): the create-payee Idempotency-Key, minted once so a Save retried after a lost
 // answer is answered as a replay instead of making a second payee; whether a request went out
 // under it with no settled answer (the key is then kept); and whether the payee is one this
 // suggestion's Save created. Module level, so Cancel and a reopen of the prompt keep it; dropped
 // once the suggestion is accepted, dismissed or no longer listed.
-const suggestedPayees = new Map<Id, SuggestedPayeeOp>()
+const suggestedPayees = new Map<Id, Map<string, SuggestedPayeeOp>>()
 type SuggestedPayeeOp = { key: string; unsettled: boolean; created: boolean; counted?: true }
 
 // A create confirmed late (a lost answer, then a replay or the payee in the list) is counted like
@@ -129,7 +131,7 @@ export function useFreshPayees() {
   return () => queryClient.fetchQuery({ queryKey: queryKeys.payees, queryFn: payeeApi.getPayeeList, staleTime: 0 })
 }
 
-// The payee a suggestion proposes by name, created unless the owner already has one of that name;
+// The payee a suggestion proposes, or the user typed in its place, created unless the owner already has one of that name;
 // an archived one of that name means none (payee null). A replay of the key means an earlier
 // create committed: the payee is then found in the owner's list read after it. A payee this Save
 // created that the list no longer has (deleted or merged elsewhere since) is made again under a
@@ -146,10 +148,14 @@ export function useCreateSuggestedPayee() {
   return useMutation({
     meta: { handlesOwnErrors: true },
     mutationFn: async ({ suggestionId, name, ownerUserId }: { suggestionId: Id; name: string; ownerUserId: Id | undefined }): Promise<{ payee: PayeeDto | null; created: boolean }> => {
-      let op = suggestedPayees.get(suggestionId)
+      const ops = suggestedPayees.get(suggestionId) ?? new Map<string, SuggestedPayeeOp>()
+      suggestedPayees.set(suggestionId, ops)
+      // spelled another way it is still the same payee, so the same request
+      const nameKey = similarityText(name) || name
+      let op = ops.get(nameKey)
       if (!op) {
         op = { key: mintIdempotencyKey(), unsettled: false, created: false }
-        suggestedPayees.set(suggestionId, op)
+        ops.set(nameKey, op)
       }
       // A fresh list, not the cache: the server refuses only an exact name, so a payee of that
       // name made since the list was read (another device, the import job) would get a twin.
@@ -168,7 +174,7 @@ export function useCreateSuggestedPayee() {
       }
       if (op.created) {
         op = { key: mintIdempotencyKey(), unsettled: false, created: false }
-        suggestedPayees.set(suggestionId, op)
+        ops.set(nameKey, op)
       }
       for (let replaced = false; ; replaced = true) {
         try {
@@ -194,7 +200,7 @@ export function useCreateSuggestedPayee() {
             if (replaced) throw err
             // the payee it made is gone since
             op = { key: mintIdempotencyKey(), unsettled: false, created: false }
-            suggestedPayees.set(suggestionId, op)
+            ops.set(nameKey, op)
             continue
           }
           // a refused key was not recorded: a new one unless an earlier attempt under it is unsettled

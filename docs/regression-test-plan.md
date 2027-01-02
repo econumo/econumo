@@ -86,6 +86,9 @@ navigation (single-pane vs sidebar).
       newsletter's, and its "e" lines up with the heading) → enter code + new password → old password rejected, new one
       works; all other sessions of the user are revoked.
 - [ ] Recovery with a wrong/expired code → clear error, password unchanged.
+- [ ] 📱 Forgot password, the step with the code, in Spanish, German and French (phone, 320px
+      included, tablet and desktop): a long label («Restablecer la contraseña») wraps inside its
+      button, and Cancel has the same height. The same holds for the two buttons of every dialog.
 - [ ] Registering `JÖRG@…` stores and shows `jörg@…`. Signing in and Forgot password work from any
       case, the code goes to the stored `jörg@…` and the reset succeeds, and registering `JÖRG@…`
       again is refused as already existing. Changing an email to `NEW@…` stores `new@…`.
@@ -2050,6 +2053,14 @@ items marked so, once with `ECONUMO_IMPORT_SIMPLEFIN=false`.
       field is cleared. Picking another payee in the editor saves the rule with that payee and
       creates none. With the network dropped right after tapping Save and Save tapped again,
       Settings → Payees shows ONE "Starbucks".
+- [ ] Suggested rule with a payee typed in the editor 📱: open a Suggested rules row, type a name
+      no payee has in the payee field (e.g. "Corner Cafe") and choose "Add «Corner Cafe»": the
+      field shows "Corner Cafe (new)". Cancel creates no payee (Settings → Payees unchanged). Done
+      again, Save creates the payee, the rule naming it, and fills the transactions; this also works
+      over a payee the suggestion already had, and with no category set. Typing an existing payee's
+      name in another case or with punctuation uses that payee and creates none. A name only an
+      archived payee has empties the field and says "You have an archived payee with this name.
+      Choose another payee, or close.". Offline, no "Add" row is offered.
 - [ ] Queued import double submit 📱: tapping Save twice quickly on a queued row creates ONE
       transaction; the row reads imported and is gone from the queue, with no error toast. Save
       from two tabs creates ONE transaction: the second tab says "This event is not waiting for

@@ -1486,6 +1486,7 @@
       "new_payee": "{name} (nowy)",
       "payee_archived": "Sugerowany odbiorca jest zarchiwizowany. Wybierz odbiorcę lub zamknij.",
       "payee_gone": "Wybrany odbiorca już nie istnieje. Wybierz odbiorcę lub zamknij.",
+      "payee_name_archived": "Masz już zarchiwizowanego odbiorcę o tej nazwie. Wybierz innego odbiorcę lub zamknij.",
       "prompt_summary": "Sugerowana dla {count} transakcji | Sugerowana dla {count} transakcji | Sugerowana dla {count} transakcji",
       "transactions": "{count} transakcja | {count} transakcje | {count} transakcji"
     }

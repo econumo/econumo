@@ -50,4 +50,10 @@ describe('resolveSuggestedPayee', () => {
   it('finds nothing for a name with no letters or digits', () => {
     expect(resolveSuggestedPayee([payee('p1', '...')], '!!!', 'u1')).toEqual({ kind: 'new' })
   })
+
+  it('matches a name with no letters or digits only to the same name', () => {
+    const found = resolveSuggestedPayee([payee('p1', '...'), payee('p2', '!!!')], '!!!', 'u1')
+    expect(found.kind === 'active' && found.payee.id).toBe('p2')
+    expect(resolveSuggestedPayee([payee('p2', '!!!', { isArchived: 1 })], '!!!', 'u1')).toEqual({ kind: 'archived' })
+  })
 })

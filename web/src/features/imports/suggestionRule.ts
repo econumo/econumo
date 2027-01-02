@@ -35,10 +35,9 @@ export function resolveSuggestedPayee<T extends { name: string; ownerUserId: Id;
   payees: T[] | undefined, name: string, ownerUserId: Id | undefined,
 ): SuggestedPayee<T> {
   const key = similarityText(name)
-  if (key === '') {
-    return { kind: 'new' }
-  }
-  const same = (payees ?? []).filter((p) => (!ownerUserId || p.ownerUserId === ownerUserId) && similarityText(p.name) === key)
+  // a name of symbols alone ("!!!") has no key, so only the same name is the same payee
+  const isSame = (other: string) => key === '' ? other === name : similarityText(other) === key
+  const same = (payees ?? []).filter((p) => (!ownerUserId || p.ownerUserId === ownerUserId) && isSame(p.name))
   const active = same.find((p) => !p.isArchived)
   if (active) {
     return { kind: 'active', payee: active }

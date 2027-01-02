@@ -22,8 +22,11 @@ const CoverPage = createContext<((delta: 1 | -1) => void) | null>(null)
 
 /** the standard dialog action row (Cancel | Confirm). Action buttons are h-11
     (the Add-transaction bar height) on EVERY screen size — desktop is not a
-    smaller-target platform, heights stay identical to mobile by design */
-export const dialogActionsClass = 'grid grid-cols-2 gap-3 [&_button]:h-11'
+    smaller-target platform, heights stay identical to mobile by design. A label
+    too long for its half (es «Restablecer la contraseña») wraps: two lines
+    still fit the height, a third grows the whole row */
+export const dialogActionsClass =
+  'grid grid-cols-2 gap-3 [&_[data-slot=button]]:h-auto [&_[data-slot=button]]:min-h-11 [&_[data-slot=button]]:py-0.5 [&_[data-slot=button]]:leading-tight [&_[data-slot=button]]:text-balance [&_[data-slot=button]]:whitespace-normal [&_[data-slot=button]]:wrap-anywhere'
 
 interface ResponsiveDialogProps {
   open: boolean
