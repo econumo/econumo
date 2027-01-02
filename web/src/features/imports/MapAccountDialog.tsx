@@ -51,6 +51,8 @@ export function MapAccountDialog({ sourceId, provider, card, onClose }: { source
     bankCurrency !== '' && pickedCurrency !== '' && bankCurrency.toUpperCase() !== pickedCurrency.toUpperCase()
 
   const cardName = !card ? '' : isBankProvider(provider) ? bankName({ id: sourceId, cards: [card] }, card.externalAccountId) : card.externalName
+  // a made-up name is no name for an account
+  const suggestedName = !card ? '' : isBankProvider(provider) ? knownName({ id: sourceId, cards: [card] }, card.externalAccountId) ?? '' : card.externalName
   const createAccount = (name: string) => openAccountModal({
     name,
     // an Apple Wallet card's currency is that of its last merchant
@@ -104,7 +106,7 @@ export function MapAccountDialog({ sourceId, provider, card, onClose }: { source
             options={pickerAccounts.map((a) => ({ value: a.id, label: a.name, icon: a.icon }))}
             onCreate={online ? createAccount : undefined}
             createValidator={isValidAccountName}
-            createSuggestion={cardName.slice(0, 64)}
+            createSuggestion={suggestedName.slice(0, 64)}
           />
         </SelectCard>
         {/* mounted while empty, so screen readers announce the text when it appears */}

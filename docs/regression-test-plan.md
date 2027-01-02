@@ -2286,7 +2286,7 @@ Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fr
 - [ ] Create the account while mapping 📱: with nothing typed the account picker ends with "Add «<bank account>»" and
       "Type a name to create it"; a typed new name offers "Add «<name>»" instead. Either opens the New account form over the
       mapping with that name and the bank account's currency; Add returns to the mapping with the new account picked and Map
-      enabled, Cancel returns with nothing picked. The suggestion is absent when an account of that name exists, and offline.
+      enabled, Cancel returns with nothing picked. The suggestion is absent when an account of that name exists, when the bank gave no name, and offline.
       For an Apple Wallet card the form starts with the default currency.
 - [ ] Unmap 📱: the question says the account becomes ignored and what was imported stays;
       confirming makes it "Ignored", and a sync brings nothing of it. Mapping it again and

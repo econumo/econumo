@@ -141,3 +141,11 @@ describe('creating the account from the dialog', () => {
     }
   })
 })
+
+it('suggests no name for a bank account that the bank did not name', async () => {
+  renderDialog({ ...neverSynced, externalName: 'ACT-1' })
+  await userEvent.setup().click(await screen.findByRole('combobox', { name: 'Account' }))
+  await screen.findAllByRole('option')
+  expect(screen.queryByText(/«/)).not.toBeInTheDocument()
+  expect(screen.getByText('Type a name to create it')).toBeInTheDocument()
+})
