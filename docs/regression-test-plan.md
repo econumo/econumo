@@ -1023,6 +1023,11 @@ navigation (single-pane vs sidebar).
       the red "not posted" note; templates due in the FUTURE keep their own day
       group above the fold. With no transactions today at all, the pinned rows
       still open a "today" group of their own.
+- [ ] Account page left open and awake over local midnight (set the device clock to
+      23:59): without a touch or a reload the "today" header becomes "yesterday",
+      the next day's header becomes "today" and its rows are no longer dimmed, and
+      a recurring entry due that day moves to the head of the "today" group, still
+      dimmed with the red "not posted" note. The list does not jump.
 - [ ] Mobile: FAB adds a transaction; row tap opens the preview bottom sheet.
 - [ ] 📱 Preview headline on a 320 px phone: an amount in the billions (e.g.
       +1 500 000 000,00 IDR) and its Make recurring button, or the recurring

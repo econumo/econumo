@@ -12,6 +12,7 @@ import { dayKey, formatDate, formatDayHeading, isFuture, isToday, isYesterday } 
 import { sub } from '@/lib/decimal'
 import type { NumberRecipe } from '@/lib/numberFormat/recipe'
 import { amountSearchKeys, searchTerms } from '@/lib/search'
+import { useLocalDay } from '@/hooks/useLocalDay'
 import { useNumberRecipe } from '@/features/numberFormat/useNumberFormat'
 import { useAccounts } from '@/features/accounts/queries'
 import { useCategories, useLabels, usePayees, useTags } from '@/features/classifications/queries'
@@ -137,6 +138,9 @@ export function useAccountTransactions(accountId: Id | undefined, search: string
   const { accounts, categories, payees, tags, labels } = lookups
   const { data: recurring } = useActiveRecurring()
   const recipe = useNumberRecipe()
+  // only reruns the memo at midnight; the day itself is read from the clock, as isToday and isFuture
+  // do, so a timer held back by a sleeping device cannot make them disagree
+  const today = useLocalDay()
 
   return useMemo(() => {
     if (!transactions || !accountId) {
@@ -205,7 +209,7 @@ export function useAccountTransactions(accountId: Id | undefined, search: string
     })
 
     return groupByDay(filtered)
-  }, [transactions, lookups, accounts, categories, payees, tags, labels, recurring, accountId, search, recipe])
+  }, [transactions, lookups, accounts, categories, payees, tags, labels, recurring, accountId, search, recipe, today])
 }
 
 export interface TitleInfo {
