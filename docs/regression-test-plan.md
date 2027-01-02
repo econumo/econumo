@@ -2766,7 +2766,7 @@ code `004217`. The protocol is described in `docs/econumo-bridges.md`.
 - [ ] One page 📱: Settings → Automatic import lists what is connected first ("Connected"), each with
       one line, the first that applies: "Sign in", "Enter your passphrase" (this device is locked), "The last sync had a problem" (red),
       "Choose where its accounts go" (until one is mapped), "Never synced" or the last
-      sync. Apple Wallet is always the first row, with "Needs mapping" (a card waits for an account), "No payments yet" or
+      sync. Apple Wallet is always the first row, "On your iPhone" under its name (here and among the available), with "Needs mapping" (a card waits for an account), "No payments yet" or
       "Last payment <date>" (the phone's own time). A row opens that connection's own page, back returns. With nothing connected, one
       sentence says what the page is for instead.
 - [ ] Available connectors 📱: below, Apple Wallet first while it is not set up, then the services that reach many banks

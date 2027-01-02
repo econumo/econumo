@@ -121,7 +121,7 @@ export function AvailableConnectors({ hasConnected }: { hasConnected: boolean })
   const connectors: ReactElement[] = [
     ...(wallet ? [(
       <li key="apple-wallet">
-        <Link to={RouterPage.SETTINGS_APPLE_WALLET} className={connectorRowClass}><ConnectorRowBody name={walletName} /></Link>
+        <Link to={RouterPage.SETTINGS_APPLE_WALLET} className={connectorRowClass}><ConnectorRowBody name={walletName} where={t('imports.institutions.wallet_where')} /></Link>
       </li>
     )] : []),
     ...hubs.map(serviceRow),

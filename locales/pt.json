@@ -1062,6 +1062,7 @@
       "show_all": "Mostrar todos ({count})",
       "choose_accounts": "Escolha para onde vão as contas",
       "intro": "Importe suas transações automaticamente em vez de digitá-las.",
+      "wallet_where": "No seu iPhone",
       "wallet_last": "Último pagamento {date}",
       "wallet_none": "Nenhum pagamento ainda",
       "nothing_left": "No momento, não há mais nada para conectar.",

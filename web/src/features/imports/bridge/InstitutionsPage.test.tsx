@@ -58,7 +58,7 @@ it.each([
   [/^Last payment 2026-12-0/, [{ ...card('mapped'), lastSeenAt: '2026-12-02 10:00:00' }, { ...card('ignored'), lastSeenAt: '2026-12-01 10:00:00' }]],
 ])('the Apple Wallet row says "%s"', async (text, cards) => {
   renderPage({ importSources: [source({ provider: 'apple-wallet', name: 'Apple Wallet', cards })] })
-  const row = within(await screen.findByRole('region', { name: 'Connected' })).getByRole('link', { name: /^Apple Wallet/ })
+  const row = within(await screen.findByRole('region', { name: 'Connected' })).getByRole('link', { name: /^Apple Wallet ?On your iPhone/ })
   expect(within(row).getByText(text)).toBeInTheDocument()
 })
 

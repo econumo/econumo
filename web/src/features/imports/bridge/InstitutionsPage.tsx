@@ -77,7 +77,7 @@ export function InstitutionsPage() {
               {wallet ? (
                 <li>
                   <Link to={RouterPage.SETTINGS_APPLE_WALLET} className={connectorRowClass}>
-                    <ConnectorRowBody name={t('imports.apple_wallet.menu_item')} {...walletStatus(wallet.cards)} />
+                    <ConnectorRowBody name={t('imports.apple_wallet.menu_item')} where={t('imports.institutions.wallet_where')} {...walletStatus(wallet.cards)} />
                   </Link>
                 </li>
               ) : null}

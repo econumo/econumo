@@ -227,15 +227,15 @@ describe('Apple Wallet', () => {
 
   it('is always first, whatever is typed', async () => {
     const { user } = renderPage({ services: [item({ name: 'Aardvark Bank' })], local: [item({ name: 'Wallet Bank' })], remote: [item({ name: 'Wall Bank' })] })
-    await waitFor(async () => expect(await rows()).toEqual(['AApple Wallet', 'AAardvark Bank']))
-    expect(screen.getByRole('link', { name: 'Apple Wallet' })).toHaveAttribute('href', '/settings/apple-wallet')
+    await waitFor(async () => expect(await rows()).toEqual(['AApple WalletOn your iPhone', 'AAardvark Bank']))
+    expect(screen.getByRole('link', { name: /^Apple Wallet/ })).toHaveAttribute('href', '/settings/apple-wallet')
     await user.type(await field(), 'wall')
-    await waitFor(async () => expect(await rows()).toEqual(['AApple Wallet', 'WWallet Bank', 'WWall Bank']))
+    await waitFor(async () => expect(await rows()).toEqual(['AApple WalletOn your iPhone', 'WWallet Bank', 'WWall Bank']))
   })
 
   it('is all there is without a bridge, with no search for banks', async () => {
     renderPage()
-    await waitFor(async () => expect(await rows()).toEqual(['AApple Wallet']))
+    await waitFor(async () => expect(await rows()).toEqual(['AApple WalletOn your iPhone']))
     expect(screen.queryByRole('textbox')).toBeNull()
   })
 

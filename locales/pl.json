@@ -1062,6 +1062,7 @@
       "show_all": "Pokaż wszystkie ({count})",
       "choose_accounts": "Wybierz, dokąd trafią konta",
       "intro": "Niech transakcje pojawiają się same, bez ręcznego wpisywania.",
+      "wallet_where": "Na Twoim iPhonie",
       "wallet_last": "Ostatnia płatność {date}",
       "wallet_none": "Brak płatności",
       "nothing_left": "W tej chwili nie ma nic więcej do połączenia.",
