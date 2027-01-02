@@ -11,6 +11,7 @@ import (
 	_ "image/png"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -202,7 +203,7 @@ func readService(raw json.RawMessage) (model.EBridgeService, bool) {
 	s.Aliases = names(w.Aliases, maxAliases, maxNameRunes)
 	s.Banks = names(w.Banks, maxServiceBanks, maxBankNameRunes)
 	for _, c := range w.Countries {
-		if c = strings.ToUpper(c); countryRe.MatchString(c) {
+		if c = strings.ToUpper(c); countryRe.MatchString(c) && !slices.Contains(s.Countries, c) {
 			s.Countries = append(s.Countries, c)
 		}
 	}

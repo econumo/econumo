@@ -86,7 +86,7 @@ func services(t *testing.T, body string) ebridge.ServiceList {
 func TestServices_ReadsEveryField(t *testing.T) {
 	logo := dataURL(t, "png", 64, 64)
 	got := services(t, `{"answer_key":"`+answerKey+`","future":1,"services":[{
-		"id":"citybank","name":" City Bank ","aliases":["Сіті Банк",""],"countries":["ua","XXX"],"logo":"`+logo+`",
+		"id":"citybank","name":" City Bank ","aliases":["Сіті Банк",""],"countries":["UA","ua","XXX"],"logo":"`+logo+`",
 		"background":true,"max_days":90,"banks":["Lakeside Bank"],"bank_search":true,
 		"banks_url":"https://hub.example.com/search","signup_url":"https://hub.example.com","unknown":{}}]}`)
 	want := ebridge.ServiceList{AnswerKey: answerKey, Services: []model.EBridgeService{{
