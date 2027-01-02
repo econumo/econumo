@@ -1394,6 +1394,7 @@
       "new_payee": "{name}（新）",
       "payee_archived": "建议的收款人已归档。请选择收款人或关闭。",
       "payee_gone": "所选收款人已不存在。请选择收款人或关闭。",
+      "payee_name_archived": "已有同名的收款人处于归档状态。请选择其他收款人或关闭。",
       "prompt_summary": "建议用于 {count} 笔交易 | 建议用于 {count} 笔交易",
       "transactions": "{count} 笔交易 | {count} 笔交易"
     }

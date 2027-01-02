@@ -52,7 +52,9 @@ surface.
   whose name no payee carries (an archived one included), and, for a row with similar payees
   (step 2's candidates), only when the payee decision answered "none" at or above its
   threshold; no decision model or no such answer = no new payee for that row. A rule
-  suggestion may carry such a name (`payee_name`), created when the user saves the rule. Spec
+  suggestion may carry such a name (`payee_name`), created when the user saves the rule.
+  A payee the user types in the suggestion's dialog is created the same way, on Save; its
+  create-payee `Idempotency-Key` is kept per suggestion and name. Spec
   `2026-11-22-ai-import-suggestion-settings-design.md`. User options `ai_suggest_rules` and
   `ai_suggest_fill` (assign; `update-ai-suggestions`, absent = on); both off = no AI call.
 - **CSV import** (`transaction/import-transaction-list`) into another user's shared account:

@@ -1394,6 +1394,7 @@
       "new_payee": "{name} (nuevo)",
       "payee_archived": "El beneficiario sugerido está archivado. Elige un beneficiario o cierra.",
       "payee_gone": "El beneficiario elegido ya no existe. Elige un beneficiario o cierra.",
+      "payee_name_archived": "Ya tienes un beneficiario archivado con este nombre. Elige otro beneficiario o cierra.",
       "prompt_summary": "Sugerida para {count} transacción | Sugerida para {count} transacciones",
       "transactions": "{count} transacción | {count} transacciones"
     }
