@@ -303,6 +303,16 @@ it('says when nothing was found', async () => {
   expect(await screen.findByText('Nothing found for this name.')).toBeInTheDocument()
 })
 
+it('does not say so when what was found is a connector above, under another of its names', async () => {
+  const hub = item({ provider: 'ebridge:hub:gather', name: 'Bank Hub', hub: true })
+  const { user } = renderPage({ services: [hub], local: [hub] })
+  await user.type(await field(), 'hub bank')
+  await waitFor(() => expect(searches).toContainEqual({ query: 'hub bank', remote: true }))
+  await act(() => new Promise((r) => { setTimeout(r, 200) }))
+  expect(screen.queryByText('Nothing found for this name.')).toBeNull()
+  expect(screen.getAllByRole('listitem')).toHaveLength(1)
+})
+
 it('a bank through an intermediary first says what is needed', async () => {
   const { user } = renderPage({ local: [union] })
   await user.type(await field(), 'union')

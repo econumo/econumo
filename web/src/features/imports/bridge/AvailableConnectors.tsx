@@ -73,8 +73,9 @@ export function AvailableConnectors({ hasConnected }: { hasConnected: boolean })
   const wallet = isAppleWalletImportEnabled() && !isConnected('apple-wallet')
   const searchable = offered.length > 0 || services.data?.moreBanks === true
   const links = services.data?.links ?? []
-  const above = [...(wallet ? [walletName] : []), ...hubs.map((i) => i.name), ...own.map((d) => providerTitle(t, d))]
-  const nothing = query !== '' && !search.searching && !search.failed && found.length + banks.length === 0 && !above.some((name) => matchRank(name, query) !== null)
+  // what the search does not know; a service above it finds by more than the name shown
+  const above = [...(wallet ? [walletName] : []), ...own.map((d) => providerTitle(t, d))]
+  const nothing = query !== '' && !search.searching && !search.failed && search.local.length + banks.length === 0 && !above.some((name) => matchRank(name, query) !== null)
 
   const connect = (item: BankSearchItemDto) => {
     setVia(null)
