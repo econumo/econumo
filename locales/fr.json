@@ -1080,8 +1080,9 @@
       "nothing_found": "Aucun résultat pour ce nom.",
       "searching": "Recherche…",
       "search_failed": "La recherche n’a pas fonctionné. Réessayez plus tard.",
-      "not_here": "Absent de la liste ?",
-      "check_site": "Vérifier si {name} le prend en charge",
+      "find_bank": "Trouver votre banque",
+      "not_here": "Absente de la liste ? Votre banque fonctionne peut-être avec l'un des connecteurs ci-dessus.",
+      "bank_lists": "Listes complètes des banques :",
       "sync_problem": "La dernière synchronisation a rencontré un problème",
       "question": {
         "note": "Econumo transmet ces informations et ne les enregistre jamais. Seule la connexion est conservée, verrouillée par votre phrase secrète.",

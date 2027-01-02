@@ -28,7 +28,9 @@ import { firstTry } from './useOfferedBanks'
 // the list before anything is typed; the rest is behind "Show all"
 const SHOWN = 5
 
-/** What can be connected: one search over every bridge, and the list before anything is typed. Folded once a bank is connected. */
+/** What can be connected: first what reaches many banks, always in sight, because a bank may work
+    through it without being listed; then the banks, with one search over every bridge. Folded once a
+    bank is connected. */
 export function AvailableConnectors({ hasConnected }: { hasConnected: boolean }) {
   const { t } = useTranslation()
   const online = useOnline()
@@ -57,18 +59,22 @@ export function AvailableConnectors({ hasConnected }: { hasConnected: boolean })
 
   const query = text.trim()
   const offered = services.data?.items ?? []
-  // The bridges with a page of their own have no list of banks: they go by name. The built-in
-  // SimpleFIN is for those who have it already, among the connected.
-  const byName = bridges.map(bridgeDescriptor)
-    .filter((d) => (query !== '' || !isConnected(d.provider)) && matchRank(d.name, query) !== null)
-  const found = query === '' ? offered.filter((i) => i.via === '' && !isConnected(i.provider)) : search.local
+  // One connection where the user has an account serves all of its banks; elsewhere each bank is
+  // one more connection.
+  const hubs = offered.filter((i) => i.hub && !(i.signupUrl !== '' && isConnected(i.provider)))
+  // The bridges with a page of their own have no list of banks. The built-in SimpleFIN is for
+  // those who have it already, among the connected.
+  const own = bridges.map(bridgeDescriptor).filter((d) => !isConnected(d.provider))
+  const found = query === ''
+    ? offered.filter((i) => i.via === '' && !i.hub && !isConnected(i.provider))
+    : search.local.filter((i) => !hubs.some((h) => h.provider === i.provider && i.via === ''))
   const banks = query === '' ? offered.filter((i) => i.via !== '') : search.remote
   const walletName = t('imports.apple_wallet.menu_item')
-  const wallet = isAppleWalletImportEnabled() && !isConnected('apple-wallet') && matchRank(walletName, query) !== null
-  // without a bridge there is no bank to search for
-  const searchable = offered.length > 0 || bridges.length > 0 || services.data?.moreBanks === true
+  const wallet = isAppleWalletImportEnabled() && !isConnected('apple-wallet')
+  const searchable = offered.length > 0 || services.data?.moreBanks === true
   const links = services.data?.links ?? []
-  const nothing = query !== '' && !search.searching && !search.failed && !wallet && byName.length + found.length + banks.length === 0
+  const above = [...(wallet ? [walletName] : []), ...hubs.map((i) => i.name), ...own.map((d) => providerTitle(t, d))]
+  const nothing = query !== '' && !search.searching && !search.failed && found.length + banks.length === 0 && !above.some((name) => matchRank(name, query) !== null)
 
   const connect = (item: BankSearchItemDto) => {
     setVia(null)
@@ -111,22 +117,21 @@ export function AvailableConnectors({ hasConnected }: { hasConnected: boolean })
       </button>
     </li>
   )
-  // the name of a bridge brings in hundreds of rows, and what has the name itself stays above them
-  const unlike = query === '' ? -1 : found.findIndex((i) => matchRank(i.name, query) === null)
-  const own = unlike < 0 ? found.length : unlike
-  const rows: ReactElement[] = [
+  const connectors: ReactElement[] = [
     ...(wallet ? [(
       <li key="apple-wallet">
         <Link to={RouterPage.SETTINGS_APPLE_WALLET} className={connectorRowClass}><ConnectorRowBody name={walletName} /></Link>
       </li>
     )] : []),
-    ...found.slice(0, own).map(serviceRow),
-    ...byName.map((d) => (
+    ...hubs.map(serviceRow),
+    ...own.map((d) => (
       <li key={d.provider}>
         <Link to={d.page} className={connectorRowClass}><ConnectorRowBody name={providerTitle(t, d)} /></Link>
       </li>
     )),
-    ...found.slice(own).map(serviceRow),
+  ]
+  const rows: ReactElement[] = [
+    ...found.map(serviceRow),
     ...banks.map(serviceRow), // last: found ones arrive late and must not move a row under the finger
   ]
   // each of these goes above the next, so none is shown before the first try of all has ended
@@ -138,7 +143,7 @@ export function AvailableConnectors({ hasConnected }: { hasConnected: boolean })
     setUnfolded(!hasConnected)
   }
   const open = !unknown && (unfolded === true || !hasConnected)
-  const nothingLeft = query === '' && !services.data?.moreBanks && rows.length === 0 && sourcesQuery.isSuccess && services.isSuccess && bridgeQuery.isSuccess
+  const nothingLeft = query === '' && !services.data?.moreBanks && connectors.length + rows.length === 0 && sourcesQuery.isSuccess && services.isSuccess && bridgeQuery.isSuccess
   const more = query === '' && services.data?.moreBanks === true
   const cut = query === '' && !all && rows.length > SHOWN
 
@@ -159,11 +164,17 @@ export function AvailableConnectors({ hasConnected }: { hasConnected: boolean })
       {open ? (
         <>
           {secure || !searchable ? null : <p role="alert" className="rounded-lg bg-econumo-card px-4 py-3.5 text-sm text-muted-foreground">{t('imports.institutions.insecure')}</p>}
-          {searchable ? <SearchInput
-            value={text} onChange={(e) => setText(e.target.value)} onClear={() => setText('')} disabled={!online} maxLength={100}
-            aria-label={t('imports.institutions.search_placeholder')} placeholder={t('imports.institutions.search_placeholder')} autoComplete="off" className="h-11"
-          /> : null}
-          <ul className="flex flex-col gap-2">{loading ? null : cut ? rows.slice(0, SHOWN) : rows}</ul>
+          {loading || connectors.length === 0 ? null : <ul className="flex flex-col gap-2">{connectors}</ul>}
+          {searchable && !loading ? (
+            <>
+              <h3 className="px-1 pt-4 text-xs text-muted-foreground uppercase">{t('imports.institutions.find_bank')}</h3>
+              <SearchInput
+                value={text} onChange={(e) => setText(e.target.value)} onClear={() => setText('')} disabled={!online} maxLength={100}
+                aria-label={t('imports.institutions.search_placeholder')} placeholder={t('imports.institutions.search_placeholder')} autoComplete="off" className="h-11"
+              />
+              {rows.length > 0 ? <ul className="flex flex-col gap-2">{cut ? rows.slice(0, SHOWN) : rows}</ul> : null}
+            </>
+          ) : null}
           {cut && !loading ? (
             <Button type="button" variant="ghost" className="self-start" onClick={() => setAll(true)}>{t('imports.institutions.show_all', { count: rows.length })}</Button>
           ) : null}
@@ -182,16 +193,25 @@ export function AvailableConnectors({ hasConnected }: { hasConnected: boolean })
           }}
         />
       ) : null}
-      {open && links.length > 0 && !loading ? (
-        <p className="flex flex-wrap gap-x-3 gap-y-1 px-1 pt-1 text-sm text-muted-foreground">
-          {t('imports.institutions.not_here')}
-          {links.map((link) => (
-            <a key={link.url} href={link.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-econumo-link underline-offset-2 hover:underline">
-              {t('imports.institutions.check_site', { name: link.name })}
-              <ExternalLink className="size-3.5" />
-            </a>
-          ))}
-        </p>
+      {open && searchable && !loading && hubs.length + links.length > 0 ? (
+        <div className="flex flex-col gap-2 px-1 pt-2 text-sm text-muted-foreground">
+          {hubs.length > 0 ? <p>{t('imports.institutions.not_here')}</p> : null}
+          {links.length > 0 ? (
+            <div>
+              <p id="bank-lists">{t('imports.institutions.bank_lists')}</p>
+              <ul aria-labelledby="bank-lists">
+                {links.map((link) => (
+                  <li key={link.url}>
+                    <a href={link.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 py-1 text-econumo-link underline-offset-2 hover:underline max-md:py-2.5">
+                      {link.name}
+                      <ExternalLink className="size-3.5" />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+        </div>
       ) : null}
 
       <ResponsiveDialog open={via !== null} onOpenChange={(open) => !open && setVia(null)} title={via?.name ?? ''}>

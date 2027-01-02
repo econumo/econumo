@@ -17,7 +17,8 @@ export function useOfferedBanks(): { names: string[]; pending: boolean } {
   const restoring = useIsRestoring()
   const usable = (services.data?.items ?? []).filter((i) => !i.needsNewerVersion)
   return {
-    names: [...new Set([...usable, ...bridges].map((i) => i.name))],
+    // banks first: they tell a new user more than the name of a service
+    names: [...new Set([...usable.filter((i) => !i.hub), ...usable.filter((i) => i.hub), ...bridges].map((i) => i.name))],
     pending: restoring || stillAsking(query) || stillAsking(services),
   }
 }

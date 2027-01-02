@@ -1080,8 +1080,9 @@
       "nothing_found": "Niets gevonden voor deze naam.",
       "searching": "Zoeken…",
       "search_failed": "Het zoeken is niet gelukt. Probeer het later opnieuw.",
-      "not_here": "Staat uw instelling er niet bij?",
-      "check_site": "Kijk of {name} deze ondersteunt",
+      "find_bank": "Zoek uw bank",
+      "not_here": "Staat uw bank er niet bij? Misschien werkt deze met een van de connectors hierboven.",
+      "bank_lists": "Volledige lijsten met banken:",
       "sync_problem": "Bij de laatste synchronisatie was er een probleem",
       "question": {
         "note": "Econumo geeft dit door en slaat het nooit op. Alleen de verbinding wordt bewaard, vergrendeld met uw wachtwoordzin.",

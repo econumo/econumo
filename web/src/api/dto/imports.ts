@@ -460,6 +460,8 @@ export interface BankSearchItemDto {
   logo: string
   needsNewerVersion: boolean
   signupUrl: string
+  /** reaches many banks, more than it may list; absent from an older server */
+  hub?: boolean
 }
 
 export interface BankSearchDto {

@@ -13,7 +13,6 @@ import (
 	"github.com/econumo/econumo/internal/imports/simplefin"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/vo"
-	"github.com/econumo/econumo/internal/test/fixture"
 )
 
 func searchHarness(t *testing.T, services ...model.EBridgeService) (*harness, *fakeEBridges) {
@@ -144,8 +143,6 @@ func TestSearchBankList_TheUsersCountriesComeFirst(t *testing.T) {
 	}
 }
 
-// Without a search the banks of an intermediary stand for it, unless its users
-// have an account there and may look for it by name.
 func TestSearchBankList_WithoutAQuery(t *testing.T) {
 	h, _ := searchHarness(t, append([]model.EBridgeService{
 		{ID: "d-newer", Name: "Newer Hub", Banks: []string{"Hidden Bank"}, NeedsNewer: true},
@@ -153,14 +150,14 @@ func TestSearchBankList_WithoutAQuery(t *testing.T) {
 	}, searchServices...)...)
 	const hub = "Lakeside Bank via Fake Hub, Lakeside Credit Union via Fake Hub, Northern Bank via Fake Hub"
 	res := search(t, h, "")
-	if got := shown(res); got != "Fake Hub, Lakeside Bank, Newer Hub, River Bank, abbey bank via Irish Hub, "+hub+", Zenith Bank via Irish Hub" {
+	if got := shown(res); got != "Fake Hub, Irish Hub, Lakeside Bank, Newer Hub, River Bank, abbey bank via Irish Hub, "+hub+", Zenith Bank via Irish Hub" {
 		t.Errorf("rows = %q", got)
 	}
 	if res.MoreBanks {
 		t.Error("every bank is listed")
 	}
 	irish := func(r *model.SearchBankListRequest) { r.Countries = []string{"IE"} }
-	if got := shown(search(t, h, "", irish)); got != "Lakeside Bank, Fake Hub, Newer Hub, River Bank, abbey bank via Irish Hub, Zenith Bank via Irish Hub, "+hub {
+	if got := shown(search(t, h, "", irish)); got != "Irish Hub, Lakeside Bank, Fake Hub, Newer Hub, River Bank, abbey bank via Irish Hub, Zenith Bank via Irish Hub, "+hub {
 		t.Errorf("for IE: %q", got)
 	}
 }
@@ -176,7 +173,7 @@ func TestSearchBankList_SaysWhenOnlyASearchFindsTheRest(t *testing.T) {
 	}
 	t.Run("a long list", func(t *testing.T) {
 		h, _ := searchHarness(t, services...)
-		if res := search(t, h, ""); len(res.Items) != 60+500 || !res.MoreBanks {
+		if res := search(t, h, ""); len(res.Items) != 61+500 || !res.MoreBanks {
 			t.Errorf("%d items, more = %v", len(res.Items), res.MoreBanks)
 		}
 	})
@@ -199,15 +196,26 @@ func TestSearchBankList_AtMostFifty(t *testing.T) {
 	}
 }
 
-// The page takes the logo of a connected service from its own row.
-func TestSearchBankList_AConnectedIntermediaryHasItsOwnRow(t *testing.T) {
-	h, _ := searchHarness(t, model.EBridgeService{ID: "hub", Name: "Hub", Banks: []string{"Lake Bank"}})
-	if got := shown(search(t, h, "")); got != "Lake Bank via Hub" {
-		t.Errorf("not connected: %q", got)
+// It may reach a bank that it does not list, so it can be chosen itself, and the
+// page shows it apart from the banks.
+func TestSearchBankList_AnIntermediaryIsAlwaysListed(t *testing.T) {
+	h, _ := searchHarness(t,
+		model.EBridgeService{ID: "bank", Name: "River Bank", Banks: nil},
+		model.EBridgeService{ID: "finder", Name: "Finder", BankSearch: true},
+		model.EBridgeService{ID: "hub", Name: "Hub", Banks: []string{"Lake Bank"}},
+		model.EBridgeService{ID: "site", Name: "Site", BanksURL: "https://site.example/banks"},
+	)
+	res := search(t, h, "")
+	if got := shown(res); got != "Finder, Hub, River Bank, Site, Lake Bank via Hub" {
+		t.Errorf("listed: %q", got)
 	}
-	h.f.ImportSource(fixture.ImportSource{ID: ebSource, UserID: userA, Provider: "ebridge:example:hub", Name: "Hub", LoginID: "l1"})
-	if got := shown(search(t, h, "")); got != "Hub, Lake Bank via Hub" {
-		t.Errorf("connected: %q", got)
+	for _, i := range res.Items {
+		if want := i.Via == "" && i.Name != "River Bank"; i.Hub != want {
+			t.Errorf("%s: hub = %v", i.Name, i.Hub)
+		}
+	}
+	if got := search(t, h, "hub").Items; len(got) != 2 || !got[0].Hub || got[1].Hub {
+		t.Errorf("searched: %+v", got)
 	}
 }
 

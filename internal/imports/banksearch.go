@@ -41,16 +41,6 @@ func (s *Service) SearchBankList(ctx context.Context, userID vo.Id, req model.Se
 	if len(targets) == 0 {
 		return out, nil
 	}
-	sources, err := s.repo.ListSourcesByUser(ctx, userID)
-	if err != nil {
-		return nil, err
-	}
-	connected := map[string]bool{}
-	for _, src := range sources {
-		if src.Connected {
-			connected[src.Provider] = true
-		}
-	}
 	for _, t := range targets {
 		if t.Service.BanksURL != "" {
 			out.Links = append(out.Links, model.BankSearchLink{Name: t.Service.Name, Url: t.Service.BanksURL})
@@ -63,11 +53,12 @@ func (s *Service) SearchBankList(ctx context.Context, userID vo.Id, req model.Se
 	case length > maxBankQuery:
 	case length == 0:
 		if !req.Remote {
-			found, out.MoreBanks = listBanks(targets, connected, req.Countries)
+			found, out.MoreBanks = listBanks(targets, req.Countries)
 		}
 	case !req.Remote:
 		found = MatchBanks(targets, query, req.Countries)
 	case length >= minRemoteQuery:
+		var err error
 		if found, err = s.searchRemote(ctx, userID, targets, query); err != nil {
 			return nil, err
 		}
@@ -76,6 +67,7 @@ func (s *Service) SearchBankList(ctx context.Context, userID vo.Id, req model.Se
 		out.Items = append(out.Items, model.BankSearchResult{
 			Provider: m.Target.Provider(), Name: m.Name, Via: m.Via, Bridge: m.Target.Bridge.Name, Logo: m.Logo,
 			NeedsNewerVersion: m.Target.Service.NeedsNewer, SignupUrl: m.Target.Service.SignupURL,
+			Hub: m.Via == "" && isHub(m.Target.Service),
 		})
 	}
 	return out, nil
@@ -132,7 +124,7 @@ func (s *Service) searchRemote(ctx context.Context, userID vo.Id, all []EBridgeT
 
 // listBanks is what there is to choose from before a search: the services, then
 // the banks that others list, each by name. more says that only a search finds the rest.
-func listBanks(targets []EBridgeTarget, connected map[string]bool, countries []string) (rows []BankMatch, more bool) {
+func listBanks(targets []EBridgeTarget, countries []string) (rows []BankMatch, more bool) {
 	type listed struct {
 		BankMatch
 		key string
@@ -142,13 +134,8 @@ func listBanks(targets []EBridgeTarget, connected map[string]bool, countries []s
 	for _, t := range targets {
 		far := !isNear(t.Service, countries)
 		more = more || (t.Service.BankSearch && !t.Service.NeedsNewer)
-		named := len(t.Service.Banks) > 0 && !t.Service.NeedsNewer
-		// Its banks stand for the service, unless its users have an account there and
-		// may look for it by name; a connected one is still needed for its logo.
-		if !named || t.Service.SignupURL != "" || connected[t.Provider()] {
-			services = append(services, listed{BankMatch{t, t.Service.Name, "", t.Service.Logo}, strings.ToLower(t.Service.Name), far})
-		}
-		if named {
+		services = append(services, listed{BankMatch{t, t.Service.Name, "", t.Service.Logo}, strings.ToLower(t.Service.Name), far})
+		if !t.Service.NeedsNewer {
 			for _, name := range t.Service.Banks {
 				banks = append(banks, listed{BankMatch{t, name, t.Service.Name, ""}, strings.ToLower(name), far})
 			}
@@ -172,6 +159,10 @@ func listBanks(targets []EBridgeTarget, connected map[string]bool, countries []s
 		rows = append(rows, r.BankMatch)
 	}
 	return rows, more
+}
+
+func isHub(s model.EBridgeService) bool {
+	return len(s.Banks) > 0 || s.BankSearch || s.BanksURL != ""
 }
 
 func isNear(s model.EBridgeService, countries []string) bool {

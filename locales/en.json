@@ -1080,8 +1080,9 @@
       "nothing_found": "Nothing found for this name.",
       "searching": "Searching…",
       "search_failed": "The search did not work. Try again later.",
-      "not_here": "Not here?",
-      "check_site": "See if {name} supports it",
+      "find_bank": "Find your bank",
+      "not_here": "Not here? Your bank may still work with one of the connectors above.",
+      "bank_lists": "Full lists of banks:",
       "sync_problem": "The last sync had a problem",
       "question": {
         "note": "Econumo passes this on and never saves it. It keeps only the connection, locked with your passphrase.",

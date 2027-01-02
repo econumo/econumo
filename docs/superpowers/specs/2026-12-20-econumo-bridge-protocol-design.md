@@ -488,23 +488,30 @@ service. Somebody who picks a bank or a service that has a connection with that 
 
 - **Settings, Automatic import** (`/settings/institutions`): one page for every connector, in place of a Settings entry per provider. It lists
   the connected ones (SimpleFIN and today's bridges included), each with the first thing to do there: enter the passphrase, sign in, a sync problem,
-  choose where its accounts go, or else its last sync. Below, "Available connectors": one field
-  where the user types a bank's name, and one list without sections, the services of all bridges first, then today's bridges. The
-  built-in SimpleFIN is not offered: only who has it connected sees it, above, as "SimpleFIN (legacy)". The banks that a service lists follow by name, each "via" it, in place of the
-  service's own row unless it has a `signup_url`: at most 500, those of the user's countries first. A line says when only a search finds the rest. Five rows show at first, and once a bank is connected the search and the list are folded behind "Show". Only what the operator offers is listed, never a directory of all banks. SimpleFIN and today's bridges have no
-  bank list to search, so they are filtered by their own name as the user types. Each connector
+  choose where its accounts go, or else its last sync. Below, "Available connectors": Apple Wallet, the services that reach many banks
+  (SimpleFIN, Plaid) and today's bridges. They are always in sight, whatever is searched, because a bank may work through
+  one without being listed. Then "Find your bank": one field where the user types a bank's name, and the list of banks. The
+  built-in SimpleFIN is not offered: only who has it connected sees it, above, as "SimpleFIN (legacy)". The direct banks come first, then those that a service lists by name, each "via" it: at most 500, those of the user's countries first. A line says when only a search finds the rest. Five rows show at first, and once a bank is connected the search and the list are folded behind "Show". Only what the operator offers is listed, never a directory of all banks. A connected service
+  stays on offer only without a `signup_url`, where another bank is another connection. Each connector
   opens its own page, with its own import history. Apple Wallet is on this page too, always the first row: among the
   available ones until it is set up, then among the connected. Without a bridge it is the only row and there is no search. Getting started offers "Your bank", which opens this page, when a bridge offers one. Econumo searches the names, aliases and banks of all services of all bridges:
 
   ```
   Available connectors
+  Apple Wallet
+  Plaid
+  SimpleFIN
+
+  Find your bank
   [ lake                                   ]
 
   Lakeside Bank
   Lakeside Credit Union    via SimpleFIN
   Lakeside Savings         via SimpleFIN
 
-  Not here? See if SimpleFIN supports it
+  Not here? Your bank may still work with one of the connectors above.
+  Full lists of banks:
+  SimpleFIN ↗
   ```
 
   - Every row also says which bridge it comes from ("TON via ZenMoney"), by the name the operator gave it, unless it has that

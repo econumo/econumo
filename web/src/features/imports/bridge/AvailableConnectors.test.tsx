@@ -90,30 +90,41 @@ it('names the bridge of every row, once', async () => {
   ])
 })
 
-it('a search puts a connector found by its own name above what only its bridge brought in', async () => {
+it('what reaches many banks stays above the banks, whatever is typed', async () => {
   const sf = { provider: 'ebridge:hub:simplefin', bridge: 'SimpleFIN' }
-  const { user } = renderPage({ local: [item({ ...sf, name: 'SimpleFIN' }), item({ ...sf, name: 'River Bank', via: 'SimpleFIN' })], importBridges: [{ provider: 'bridge:own', name: 'SimpleFIN at home' }] })
+  const { user } = renderPage({ services: [item({ ...sf, name: 'SimpleFIN', hub: true }), item({ name: 'Alpha Bank' })], local: [item({ ...sf, name: 'SimpleFIN', hub: true }), item({ ...sf, name: 'River Bank', via: 'SimpleFIN' })], importBridges: [{ provider: 'bridge:own', name: 'SimpleFIN at home' }] })
   await user.type(await field(), 'simplefin')
   const list = screen.getByRole('region', { name: 'Available connectors' })
   await waitFor(() => expect(within(list).getAllByRole('listitem').map((r) => r.textContent)).toEqual(['SSimpleFIN', 'SSimpleFIN at home', 'RRiver Bankvia SimpleFIN']))
+  await user.clear(await field())
+  await waitFor(() => expect(within(list).getAllByRole('listitem').map((r) => r.textContent)).toEqual(['SSimpleFIN', 'SSimpleFIN at home', 'AAlpha Bank']))
+  expect(within(list).getByRole('heading', { name: 'Find your bank' })).toBeInTheDocument()
 })
 
-it('is one list, without the built-in SimpleFIN', async () => {
-  renderPage({ services: [item({ provider: 'ebridge:hub:simplefin', name: 'SimpleFIN' }), item()], importBridges: [{ provider: 'bridge:monobank', name: 'Monobank' }] })
+it('does not offer the built-in SimpleFIN', async () => {
+  renderPage({ services: [item({ provider: 'ebridge:hub:simplefin', name: 'SimpleFIN', hub: true }), item()], importBridges: [{ provider: 'bridge:monobank', name: 'Monobank' }] })
   const list = await screen.findByRole('region', { name: 'Available connectors' })
-  await waitFor(() => expect(within(list).getAllByRole('listitem').map((r) => r.textContent)).toEqual(['SSimpleFIN', 'LLakeside Bank', 'MMonobank']))
+  await waitFor(() => expect(within(list).getAllByRole('listitem').map((r) => r.textContent)).toEqual(['SSimpleFIN', 'MMonobank', 'LLakeside Bank']))
   expect(screen.queryByRole('button', { name: /^Show all/ })).toBeNull()
 })
 
-it('says so when there is nothing left to connect, and a search still finds it', async () => {
+it('says so when there is nothing left to connect', async () => {
   const { user } = renderPage({ importSources: [source({ provider: 'bridge:monobank', name: 'Monobank' })], importBridges: [{ provider: 'bridge:monobank', name: 'Monobank' }] })
   await user.click(await screen.findByRole('button', { name: 'Show' }))
   expect(await screen.findByText('There is nothing more to connect right now.')).toBeInTheDocument()
-  const available = within(screen.getByRole('region', { name: 'Available connectors' }))
-  expect(available.queryByRole('listitem')).toBeNull()
-  await user.type(await field(), 'mono')
-  expect(await available.findByRole('link', { name: 'Monobank' })).toHaveAttribute('href', '/settings/bridges/monobank')
-  expect(screen.queryByText('There is nothing more to connect right now.')).toBeNull()
+  expect(within(screen.getByRole('region', { name: 'Available connectors' })).queryByRole('listitem')).toBeNull()
+  expect(screen.queryByRole('textbox')).toBeNull()
+})
+
+it('a connected service stays on offer only where another bank is another connection', async () => {
+  const hub = (name: string, signupUrl: string) => item({ provider: 'ebridge:hub:' + name.toLowerCase(), name, hub: true, signupUrl })
+  renderPage({
+    services: [hub('Gather', 'https://gather.example/signup'), hub('Plait', ''), item()],
+    importSources: [source({ id: 's8', provider: 'ebridge:hub:gather', name: 'Gather' }), source({ id: 's9', provider: 'ebridge:hub:plait', name: 'Plait' })],
+  })
+  await userEvent.click(await screen.findByRole('button', { name: 'Show' }))
+  const list = screen.getByRole('region', { name: 'Available connectors' })
+  await waitFor(() => expect(within(list).getAllByRole('listitem').map((r) => r.textContent)).toEqual(['PPlait', 'LLakeside Bank']))
 })
 
 it('names the banks of an intermediary below the connectors, connected or not', async () => {
@@ -128,8 +139,12 @@ it('names the banks of an intermediary below the connectors, connected or not', 
 })
 
 it('says where to look for a bank that is not in the list', async () => {
-  renderPage({ services: [item()], links: [{ name: 'Gather', url: 'https://gather.example/banks' }] })
-  expect(await screen.findByRole('link', { name: 'See if Gather supports it' })).toHaveAttribute('href', 'https://gather.example/banks')
+  const { user } = renderPage({ services: [item({ provider: 'ebridge:hub:gather', name: 'Gather', hub: true }), item()], local: [], links: [{ name: 'Gather', url: 'https://gather.example/banks' }] })
+  expect(await screen.findByRole('link', { name: 'Gather' })).toHaveAttribute('href', 'https://gather.example/banks')
+  await user.type(await field(), 'zzz')
+  expect(await screen.findByText('Nothing found for this name.')).toBeInTheDocument()
+  expect(screen.getByText(/Your bank may still work with one of the connectors above/)).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Gather' })).toBeEnabled()
 })
 
 it('says that there are more banks only when a search finds them', async () => {
@@ -210,14 +225,12 @@ describe('Apple Wallet', () => {
   const wallet = source({ id: 'w1', provider: 'apple-wallet', name: 'Apple Wallet' })
   beforeEach(() => { window.econumoConfig = {} })
 
-  it('is always first, in the list and in a search', async () => {
+  it('is always first, whatever is typed', async () => {
     const { user } = renderPage({ services: [item({ name: 'Aardvark Bank' })], local: [item({ name: 'Wallet Bank' })], remote: [item({ name: 'Wall Bank' })] })
     await waitFor(async () => expect(await rows()).toEqual(['AApple Wallet', 'AAardvark Bank']))
     expect(screen.getByRole('link', { name: 'Apple Wallet' })).toHaveAttribute('href', '/settings/apple-wallet')
     await user.type(await field(), 'wall')
     await waitFor(async () => expect(await rows()).toEqual(['AApple Wallet', 'WWallet Bank', 'WWall Bank']))
-    await user.type(await field(), 'et bank')
-    await waitFor(async () => expect(await rows()).not.toContain('AApple Wallet'))
   })
 
   it('is all there is without a bridge, with no search for banks', async () => {
@@ -261,8 +274,8 @@ it('one search goes through all bridges, and what they find elsewhere is added b
   await user.type(await field(), 'lake')
   await screen.findByRole('button', { name: /Lakeside Credit Union/ })
   const connect = screen.getByRole('region', { name: 'Available connectors' })
-  expect(within(connect).getAllByRole('listitem').map((r) => r.textContent)).toEqual(['LLakeside Bank', 'LLakes Direct', 'LLakeside Credit Unionvia Gather'])
-  expect(screen.getByRole('link', { name: 'See if Gather supports it' })).toHaveAttribute('href', 'https://gather.example/banks')
+  expect(within(connect).getAllByRole('listitem').map((r) => r.textContent)).toEqual(['LLakes Direct', 'LLakeside Bank', 'LLakeside Credit Unionvia Gather', 'Gather'])
+  expect(screen.getByRole('link', { name: 'Gather' })).toHaveAttribute('href', 'https://gather.example/banks')
   expect(searches.filter((s) => s.remote)).toEqual([{ query: 'lake', remote: true }])
 })
 

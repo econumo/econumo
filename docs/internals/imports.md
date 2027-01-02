@@ -78,7 +78,8 @@ surface.
   - `search-bank-list` matches the services and the banks they list in memory (50 by their own name at most); the start of the
     bridge's or the intermediary's name brings in all it offers, below those (500 in all). `bridge` is the operator's name of the
     bridge, which the rows, the sources and the page of a connection show (`viaNames`). Without a
-    query it lists them (`listBanks`), 500 banks at most, and `moreBanks` says that a search finds more; `remote=1` asks the
+    query it lists them (`listBanks`), 500 banks at most, and `moreBanks` says that a search finds more; `hub` marks a service
+    that reaches many banks (`isHub`), which the page keeps above the search whatever is typed; `remote=1` asks the
     bridges that search elsewhere and returns only what they add.
 - **Pending rows** (spec `2026-12-09-pending-bank-transactions-design.md`): bridges only
   (`simplefin.Options.Pending`); a snapshot of the bank's holds, not transactions (no

@@ -2283,6 +2283,11 @@ Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fr
       "Mapped. Sync now to bring in its transactions."; no run appears in Import history. After
       "Sync now" the imported transactions carry the Imported badge and their provenance sheet
       names the SimpleFIN source.
+- [ ] Create the account while mapping 📱: with nothing typed the account picker ends with "Add «<bank account>»" and
+      "Type a name to create it"; a typed new name offers "Add «<name>»" instead. Either opens the New account form over the
+      mapping with that name and the bank account's currency; Add returns to the mapping with the new account picked and Map
+      enabled, Cancel returns with nothing picked. The suggestion is absent when an account of that name exists, and offline.
+      For an Apple Wallet card the form starts with the default currency.
 - [ ] Unmap 📱: the question says the account becomes ignored and what was imported stays;
       confirming makes it "Ignored", and a sync brings nothing of it. Mapping it again and
       syncing brings the transactions made since the date the page shows, and none twice.
@@ -2764,26 +2769,28 @@ code `004217`. The protocol is described in `docs/econumo-bridges.md`.
       sync. Apple Wallet is always the first row, with "Needs mapping" (a card waits for an account), "No payments yet" or
       "Last payment <date>" (the phone's own time). A row opens that connection's own page, back returns. With nothing connected, one
       sentence says what the page is for instead.
-- [ ] Available connectors 📱: below, a search field and one list: Apple Wallet always first while it is not set up, also
-      in a search that matches it ("wall"), then the services of every added bridge by name, then the bridges of §5d by name. The built-in SimpleFIN is never among them; one that is connected is named "SimpleFIN (legacy)" here, on its own
-      page and in the Inbox, to tell it from a bridge that offers SimpleFIN too. What is connected
-      already is only found by its name, and choosing it offers to open it or to "Connect another login"; with nothing left it reads "There is nothing more to
-      connect right now." Then the banks an
-      intermediary lists, by name, each "via <name>". Every row of an added bridge also names the
-      bridge ("via Example" under "Lakeside Bank"), once and not when the row has that name itself, and so do the
-      connected rows and the page of a connection; the intermediary keeps a row of its own
-      only if users have an account there (such as SimpleFIN), and is found by its name otherwise. "Not
-      here?" with a link for each intermediary is at the end. Five rows show at first, the rest is behind "Show all N". "There are more banks.
-      Type the name of yours to find it." shows when only a search finds some of them.
+- [ ] Available connectors 📱: below, Apple Wallet first while it is not set up, then the services that reach many banks
+      (SimpleFIN, Plaid, "Bank Hub") by name, then the bridges of §5d. They stay, all of them, whatever is typed in the
+      search. The built-in SimpleFIN is never among them; one that is connected is named "SimpleFIN (legacy)" here, on its own
+      page and in the Inbox, to tell it from a bridge that offers SimpleFIN too. A connected service leaves the list if its
+      users have an account there (SimpleFIN), and stays otherwise (Plaid), to add another bank.
+- [ ] Find your bank 📱: under the connectors, a search field and the banks: direct ones by name, then those an
+      intermediary lists, each "via <name>". A bank connected already is only found by its name, and choosing it offers to
+      open it or to "Connect another login". With nothing left at all the page reads "There is nothing more to connect right
+      now." Every row of an added bridge also names the bridge ("via Example" under "Lakeside Bank"), once and not when the
+      row has that name itself, and so do the connected rows and the page of a connection. Five banks show at first, the rest
+      is behind "Show all N". "There are more banks. Type the name of yours to find it." shows when only a search finds some
+      of them. At the end "Not here? Your bank may still work with one of the connectors above." (with a service that
+      reaches many banks on offer) and "Full lists of banks:" over the names of the services with such a page, one per line,
+      each opening in a new tab.
 - [ ] Folding 📱: once a bank is connected (Apple Wallet alone does not count), the search and the list are hidden behind "Show" next
       to "Available connectors"; "Hide" folds them again and clears the search. With no bank connected
-      they are open and there is no button. Reloading the page folds them again. Without any bridge there is no search field.
+      they are open and there is no button. Reloading the page folds them again. Without any added bridge there is no search field.
 - [ ] Search 📱: typing a bank's name searches all bridges at once; results that need an
       intermediary read "via <name>"; the start of a bridge's or an intermediary's name (from three
       letters: "exa") finds everything it offers, after the banks with such a name; from three letters on, banks the bridges look up
       elsewhere are added below without moving the rows above. A name nobody knows reads
-      "Nothing found for this name." and, when a bridge names a site, offers
-      "See if <name> supports it" (opens in a new tab).
+      "Nothing found for this name." over the "Not here?" lines, unless a connector above has that name.
 - [ ] Password and code 📱: the first question asks for name and password, the second for the
       code. A wrong code reads "This was not accepted. Check it and try again." and what
       was typed is still there to correct, the password too (hidden, the eye shows it); "Send the code again" gets a new code and the question stays.

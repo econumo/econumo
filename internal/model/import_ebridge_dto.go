@@ -197,6 +197,8 @@ type BankSearchResult struct {
 	Logo              string `json:"logo"`
 	NeedsNewerVersion bool   `json:"needsNewerVersion"`
 	SignupUrl         string `json:"signupUrl"`
+	// Hub: a service that reaches many banks, more than it may list.
+	Hub bool `json:"hub"`
 }
 
 // BankSearchLink is a page where the user can look whether an intermediary

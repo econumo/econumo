@@ -20201,6 +20201,10 @@ const docTemplate = `{
                 "bridge": {
                     "type": "string"
                 },
+                "hub": {
+                    "description": "Hub: a service that reaches many banks, more than it may list.",
+                    "type": "boolean"
+                },
                 "logo": {
                     "type": "string"
                 },
