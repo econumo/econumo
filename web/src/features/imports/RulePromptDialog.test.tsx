@@ -1207,6 +1207,19 @@ describe('suggestion mode', () => {
           { changedMatch: false, changedCategory: false, changedPayee: true })
       })
 
+      it('the proposed name typed again still counts as the proposed payee', async () => {
+        renderPrompt()
+        payeeServer()
+        previewCounts(0, 0)
+        acceptHandler(2)
+        const user = await open(proposing())
+        await typePayee(user, 'Blue Bottle')
+        await user.click(screen.getByRole('button', { name: 'Save' }))
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+        expect(vi.mocked(trackEvent)).toHaveBeenCalledWith(METRICS.IMPORT_SUGGESTION_ACCEPT,
+          { changedMatch: false, changedCategory: false, changedPayee: false, newPayee: true })
+      })
+
       it('uses the payee already there when only case or punctuation differs', async () => {
         renderPrompt()
         payeeServer()

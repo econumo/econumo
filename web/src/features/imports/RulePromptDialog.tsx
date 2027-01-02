@@ -462,7 +462,7 @@ function SuggestionPrompt({ suggestion, onDone }: { suggestion: ImportSuggestion
         return 'typed-payee-archived' as const
       }
       saving = { ...spec, payeeId: made.payee?.id ?? '' }
-      newPayee = made.created && !payeeTyped
+      newPayee = made.created && proposedName === suggestion.payeeName
     }
     // the server refuses a classify rule that sets nothing
     if (saving.categoryId === '' && saving.payeeId === '') {
