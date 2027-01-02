@@ -11,7 +11,7 @@ export function DayHeading({ text, total, currency, highlighted, besideMenu }: {
   currency: CurrencyDto
   /** a dragged row would land in this day */
   highlighted: boolean
-  /** the rows end in a menu button, which the amounts stand left of */
+  /** the rows end in the menu button's column, kept also by a row without a menu */
   besideMenu: boolean
 }) {
   const { t } = useTranslation()

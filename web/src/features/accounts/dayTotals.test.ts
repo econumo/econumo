@@ -24,9 +24,15 @@ it('counts neither transfers nor the dimmed rows: unposted and future ones', () 
     row('expense', '10'),
     row('transfer', '300'),
     row('expense', '20', { recurring: {} as ViewTransaction['recurring'] }),
-    row('income', '40', { isInFuture: true }),
   ])
   expect(totals.get('2026-07-02')).toEqual({ spent: '10', received: '0' })
+  expect(dayTotals([sep('2999-07-02'), row('income', '40', { isInFuture: true })]).size).toBe(0)
+})
+
+// a dropped row keeps its old flag until the server answers
+it('goes by the day a row is listed under, not by its own flag', () => {
+  const totals = dayTotals([sep('2999-07-02'), row('expense', '10'), sep('2026-07-02'), row('expense', '20', { isInFuture: true })])
+  expect([...totals]).toEqual([['2026-07-02', { spent: '20', received: '0' }]])
 })
 
 it('totals a day with a single row too', () => {
