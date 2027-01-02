@@ -25,6 +25,11 @@ import { useBankSearch, useBridgeServices } from './useBankSearch'
 import { useBridgeSession } from './useBridgeSession'
 import { firstTry } from './useOfferedBanks'
 
+// More tiles than this scroll sideways on a phone. The widths leave a part of the next one in sight,
+// which says that there are more; the padding keeps the focus ring from being cut off.
+const IN_A_ROW = 3
+const sidewaysClass = 'grid gap-2 md:grid-cols-3 max-md:-m-1 max-md:snap-x max-md:scroll-px-1 max-md:auto-cols-[max(6rem,calc((100%-1.5rem)/3.35))] max-md:grid-flow-col max-md:overflow-x-auto max-md:overscroll-x-contain max-md:p-1 max-md:scrollbar-none max-md:*:snap-start'
+
 // the list before anything is typed; the rest is behind "Show all"
 const SHOWN = 5
 
@@ -192,7 +197,7 @@ export function AvailableConnectors({ hasConnected }: { hasConnected: boolean })
       {open ? (
         <>
           {secure || !searchable ? null : <p role="alert" className="rounded-lg bg-econumo-card px-4 py-3.5 text-sm text-muted-foreground">{t('imports.institutions.insecure')}</p>}
-          {loading || connectors.length === 0 ? null : <ul className="grid grid-cols-3 gap-2">{connectors}</ul>}
+          {loading || connectors.length === 0 ? null : <ul className={connectors.length > IN_A_ROW ? sidewaysClass : 'grid grid-cols-3 gap-2'}>{connectors}</ul>}
           {searchable && !loading ? (
             <>
               <h3 className="px-1 pt-4 text-xs text-muted-foreground uppercase">{t('imports.institutions.find_bank')}</h3>

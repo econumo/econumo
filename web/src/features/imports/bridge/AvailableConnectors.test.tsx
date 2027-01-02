@@ -112,6 +112,12 @@ it.each([
   expect(screen.getByRole('button', { name: /Lakeside Bank/ })).not.toHaveTextContent(text)
 })
 
+it.each([[3, false], [4, true]])('with %i connectors the row scrolls sideways on a phone: %s', async (count, scrolls) => {
+  renderPage({ services: Array.from({ length: count }, (_, i) => item({ provider: 'ebridge:hub:g' + i, name: 'Gather ' + i, hub: true })) })
+  const row = (await screen.findByRole('button', { name: 'Gather 0' })).closest('ul')!
+  expect(row.classList.contains('max-md:overflow-x-auto')).toBe(scrolls)
+})
+
 it('does not offer the built-in SimpleFIN', async () => {
   renderPage({ services: [item({ provider: 'ebridge:hub:simplefin', name: 'SimpleFIN', hub: true }), item()], importBridges: [{ provider: 'bridge:monobank', name: 'Monobank' }] })
   const list = await screen.findByRole('region', { name: 'Available connectors' })
