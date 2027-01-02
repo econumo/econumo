@@ -1394,6 +1394,7 @@
       "new_payee": "{name} (nieuw)",
       "payee_archived": "De voorgestelde begunstigde is gearchiveerd. Kies een begunstigde of sluit dit venster.",
       "payee_gone": "De gekozen begunstigde bestaat niet meer. Kies een begunstigde of sluit dit venster.",
+      "payee_name_archived": "Er is al een gearchiveerde begunstigde met deze naam. Kies een andere begunstigde of sluit dit venster.",
       "prompt_summary": "Voorgesteld voor {count} transactie | Voorgesteld voor {count} transacties",
       "transactions": "{count} transactie | {count} transacties"
     }

@@ -2051,6 +2051,14 @@ items marked so, once with `ECONUMO_IMPORT_SIMPLEFIN=false`.
       field is cleared. Picking another payee in the editor saves the rule with that payee and
       creates none. With the network dropped right after tapping Save and Save tapped again,
       Settings → Payees shows ONE "Starbucks".
+- [ ] Suggested rule with a payee typed in the editor 📱: open a Suggested rules row, type a name
+      no payee has in the payee field (e.g. "Corner Cafe") and choose "Add «Corner Cafe»": the
+      field shows "Corner Cafe (new)". Cancel creates no payee (Settings → Payees unchanged). Done
+      again, Save creates the payee, the rule naming it, and fills the transactions; this also works
+      over a payee the suggestion already had, and with no category set. Typing an existing payee's
+      name in another case or with punctuation uses that payee and creates none. A name only an
+      archived payee has empties the field and says "You have an archived payee with this name.
+      Choose another payee, or close.". Offline, no "Add" row is offered.
 - [ ] Queued import double submit 📱: tapping Save twice quickly on a queued row creates ONE
       transaction; the row reads imported and is gone from the queue, with no error toast. Save
       from two tabs creates ONE transaction: the second tab says "This event is not waiting for

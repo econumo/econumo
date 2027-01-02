@@ -19,12 +19,13 @@ import { ResponsiveDialog, dialogActionsClass } from '@/components/ResponsiveDia
 import { useCategories, useLabels, usePayees, useTags } from '@/features/classifications/queries'
 import { EntitySelect } from '@/features/transactions/EntitySelect'
 import { SelectCard } from '@/features/transactions/SelectCard'
-import { userAiActive, useUserData } from '@/features/user/queries'
+import { useAccessState, userAiActive, useUserData } from '@/features/user/queries'
 import { apiErrorMessage } from '@/lib/apiError'
 import { pluralPick } from '@/lib/plural'
 import { suggestMatchValue } from '@/lib/importMatch'
 import { isAiEnabled } from '@/lib/config'
 import { METRICS, trackEvent } from '@/lib/metrics'
+import { isValidPayeeName } from '@/lib/validation'
 import {
   useAcceptImportSuggestion,
   useApplyImportRule,
@@ -45,7 +46,7 @@ const PREVIEW_DEBOUNCE_MS = 300
 const MAX_RULE_LABELS = 10
 
 const ALL_SCOPE: ImportRuleScopeDto = { scope: 'all', runId: '', scopeSourceId: '' }
-// the payee picker's entry for a suggested payee that does not exist yet; never sent
+// the payee picker's entry for a suggested or typed payee that does not exist yet; never sent
 const NEW_PAYEE = 'new-payee'
 
 type Step = 'define' | 'apply' | 'all'
@@ -363,14 +364,17 @@ function SuggestionPrompt({ suggestion, onDone }: { suggestion: ImportSuggestion
   const { data: categories = [] } = useCategories()
   const { data: payees = [] } = usePayees()
   const { data: user } = useUserData()
+  const { state: accessState } = useAccessState()
 
   const [matchField, setMatchField] = useState<ImportRuleMatchField>(suggestion.matchField)
   const [matchType, setMatchType] = useState<ImportRuleMatchType>('contains')
   const [matchValue, setMatchValue] = useState(suggestion.matchText)
   const [categoryId, setCategoryId] = useState(suggestion.categoryId)
   const [payeeId, setPayeeId] = useState(suggestion.payeeId)
-  // the suggested payee to create on Save; picking any payee drops it
+  // the payee to create on Save, suggested or typed by the user; picking any payee drops it
   const [newPayeeName, setNewPayeeName] = useState(suggestion.payeeName || '')
+  // the user asked for that name, so Save never leaves it out without saying so
+  const [payeeTyped, setPayeeTyped] = useState(false)
   const [step, setStep] = useState<'define' | 'all'>('define')
   const [ruleId, setRuleId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -422,11 +426,24 @@ function SuggestionPrompt({ suggestion, onDone }: { suggestion: ImportSuggestion
     ...(payeeValue === NEW_PAYEE ? [{ value: NEW_PAYEE, label: t('imports.suggestions.new_payee', { name: newPayeeName }) }] : []),
   ]
 
+  const payeeProblem = (() => {
+    if (knownPayeeId !== '') {
+      return ''
+    }
+    if (chosenPayeeLost !== '') {
+      return chosenPayeeLost === 'gone' ? 'payee_gone' : 'payee_archived'
+    }
+    if (payeeTyped && named?.kind === 'archived') {
+      return 'payee_name_archived'
+    }
+    return (payeeArchived || named?.kind === 'archived') && categoryId === '' ? 'payee_archived' : ''
+  })()
+
   // The rule takes the suggestion's own id: a Save after a failed accept, a reload or a Cancel
   // replays the rule already stored (create-rule answers it as stored) and brings what this dialog
   // edits up to date, keeping what the rules page may have changed on it since, so one suggestion
   // never leaves two rules behind. A rule deleted meanwhile is simply created again under that id.
-  // A suggested new payee is created first, so the rule can name it.
+  // A new payee is created first, so the rule can name it.
   const saveAndAccept = async () => {
     let saving = spec
     let newPayee = false
@@ -441,8 +458,11 @@ function SuggestionPrompt({ suggestion, onDone }: { suggestion: ImportSuggestion
     }
     if (proposedName) {
       const made = await createPayee.mutateAsync({ suggestionId: suggestion.id, name: proposedName, ownerUserId: ownerId })
+      if (made.payee === null && payeeTyped) {
+        return 'typed-payee-archived' as const
+      }
       saving = { ...spec, payeeId: made.payee?.id ?? '' }
-      newPayee = made.created
+      newPayee = made.created && !payeeTyped
     }
     // the server refuses a classify rule that sets nothing
     if (saving.categoryId === '' && saving.payeeId === '') {
@@ -460,7 +480,7 @@ function SuggestionPrompt({ suggestion, onDone }: { suggestion: ImportSuggestion
       changes: {
         changedMatch: matchField !== suggestion.matchField || matchType !== 'contains' || matchValue !== suggestion.matchText,
         changedCategory: categoryId !== suggestion.categoryId,
-        changedPayee: suggestion.payeeName ? newPayeeName === '' : payeeId !== suggestion.payeeId,
+        changedPayee: suggestion.payeeName ? newPayeeName !== suggestion.payeeName : saving.payeeId !== suggestion.payeeId,
         ...(newPayee ? { newPayee: true as const } : {}),
       },
     })
@@ -474,6 +494,10 @@ function SuggestionPrompt({ suggestion, onDone }: { suggestion: ImportSuggestion
       if (saved === undefined) {
         setNewPayeeName('')
         setPayeeArchived(true)
+        return
+      }
+      if (saved === 'typed-payee-archived') {
+        // the list Save just read shows the archived payee, so the field empties and says why
         return
       }
       if (saved === 'chosen-payee-archived' || saved === 'chosen-payee-gone') {
@@ -543,13 +567,22 @@ function SuggestionPrompt({ suggestion, onDone }: { suggestion: ImportSuggestion
               }
               setPayeeId(id ?? '')
               setNewPayeeName('')
+              setPayeeTyped(false)
               setPayeeArchived(false)
               setChosenPayeeLost('')
             }}
-            options={payeeOptions} />
+            options={payeeOptions}
+            onCreate={online && accessState !== 'readonly' ? (name) => {
+              setPayeeId('')
+              setNewPayeeName(name)
+              setPayeeTyped(true)
+              setPayeeArchived(false)
+              setChosenPayeeLost('')
+            } : undefined}
+            createValidator={isValidPayeeName} />
         </SelectCard>
-        {(chosenPayeeLost !== '' || ((payeeArchived || named?.kind === 'archived') && categoryId === '')) && knownPayeeId === '' && (
-          <p className="px-1 text-sm text-destructive" role="alert">{t(chosenPayeeLost === 'gone' ? 'imports.suggestions.payee_gone' : 'imports.suggestions.payee_archived')}</p>
+        {payeeProblem !== '' && (
+          <p className="px-1 text-sm text-destructive" role="alert">{t(`imports.suggestions.${payeeProblem}`)}</p>
         )}
         <p className="min-h-4 px-1 text-xs text-muted-foreground" aria-live="polite">
           {!previewable || preview.isError

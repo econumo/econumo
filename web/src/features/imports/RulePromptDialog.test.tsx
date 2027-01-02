@@ -1,6 +1,6 @@
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { queryKeys } from '@/app/queryKeys'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
@@ -1160,6 +1160,135 @@ describe('suggestion mode', () => {
       expect(keys[1]).toBe(keys[0])
       expect(keys[2]).not.toBe(keys[0])
       expect(posted.create![0]).toMatchObject({ payeeId: 'payee-2' })
+    })
+
+    describe('typed by the user', () => {
+      const payeeField = () => screen.getByRole('combobox', { name: 'Payee' })
+      const typePayee = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
+        await user.click(payeeField())
+        await user.keyboard(name)
+        await user.click(await screen.findByText(`Add «${name}»`))
+      }
+
+      it('is created on Save, then the rule carries it', async () => {
+        renderPrompt()
+        const payees = payeeServer()
+        previewCounts(0, 0)
+        acceptHandler(2)
+        const user = await open(proposing({ payeeId: 'p1', payeeName: '' }))
+        await waitFor(() => expect(payeeField()).toHaveValue('Grocer'))
+        await typePayee(user, 'Corner Cafe')
+        await waitFor(() => expect(payeeField()).toHaveValue('Corner Cafe (new)'))
+        expect(posted.createPayee).toBeUndefined()
+        await user.click(screen.getByRole('button', { name: 'Save' }))
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+        expect(posted.createPayee).toEqual([{ name: 'Corner Cafe' }])
+        expect(payees).toHaveLength(2)
+        expect(posted.create![0]).toMatchObject({ categoryId: 'cat-food', payeeId: 'payee-2' })
+        expect(posted.accept).toHaveLength(1)
+        expect(vi.mocked(trackEvent)).toHaveBeenCalledWith(METRICS.PAYEE_CREATE)
+        expect(vi.mocked(trackEvent)).toHaveBeenCalledWith(METRICS.IMPORT_SUGGESTION_ACCEPT,
+          { changedMatch: false, changedCategory: false, changedPayee: true })
+      })
+
+      it('replaces the payee the suggestion proposed', async () => {
+        renderPrompt()
+        payeeServer()
+        previewCounts(0, 0)
+        acceptHandler(2)
+        const user = await open(proposing({ categoryId: '' }))
+        await typePayee(user, 'Corner Cafe')
+        await waitFor(() => expect(payeeField()).toHaveValue('Corner Cafe (new)'))
+        await user.click(screen.getByRole('button', { name: 'Save' }))
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+        expect(posted.createPayee).toEqual([{ name: 'Corner Cafe' }])
+        expect(posted.create![0]).toMatchObject({ categoryId: '', payeeId: 'payee-2' })
+        expect(vi.mocked(trackEvent)).toHaveBeenCalledWith(METRICS.IMPORT_SUGGESTION_ACCEPT,
+          { changedMatch: false, changedCategory: false, changedPayee: true })
+      })
+
+      it('uses the payee already there when only case or punctuation differs', async () => {
+        renderPrompt()
+        payeeServer()
+        previewCounts(0, 0)
+        acceptHandler(2)
+        const user = await open(proposing())
+        await typePayee(user, 'grocer.')
+        await waitFor(() => expect(payeeField()).toHaveValue('Grocer'))
+        await user.click(screen.getByRole('button', { name: 'Save' }))
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+        expect(posted.createPayee).toBeUndefined()
+        expect(posted.create![0]).toMatchObject({ payeeId: 'p1' })
+      })
+
+      // the first name's request may have landed: its key must not answer for the second name
+      it('another name after a lost create answer creates that one under its own key', async () => {
+        renderPrompt()
+        const payees = payeeServer(fixturePayees, { loseFirst: true })
+        previewCounts(0, 0)
+        acceptHandler(2)
+        const user = await open(proposing())
+        await typePayee(user, 'Corner Cafe')
+        await user.click(screen.getByRole('button', { name: 'Save' }))
+        await waitFor(() => expect(payees).toHaveLength(2))
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled())
+        await typePayee(user, 'Harbor Books')
+        await user.click(screen.getByRole('button', { name: 'Save' }))
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+        expect(posted.createPayee).toEqual([{ name: 'Corner Cafe' }, { name: 'Harbor Books' }])
+        expect(payees[2]).toMatchObject({ id: 'payee-3', name: 'Harbor Books' })
+        expect(posted.create![0]).toMatchObject({ payeeId: 'payee-3' })
+      })
+
+      it('a name only an archived payee has is not created, and the dialog says so', async () => {
+        renderPrompt()
+        payeeServer([...fixturePayees, { id: 'p-arch', ownerUserId: 'u1', name: 'Corner Cafe', position: 1, isArchived: 1, createdAt: '', updatedAt: '' }])
+        previewCounts(0, 0)
+        const user = await open(proposing())
+        await waitFor(() => expect(payeeField()).toHaveValue('Blue Bottle (new)'))
+        await typePayee(user, 'Corner Cafe')
+        expect(await screen.findByRole('alert')).toHaveTextContent('You have an archived payee with this name. Choose another payee, or close.')
+        expect(payeeField()).toHaveValue('')
+      })
+
+      it('a payee of that name archived after it was typed stops Save instead of being left out', async () => {
+        renderPrompt()
+        const payees = payeeServer()
+        previewCounts(0, 0)
+        acceptHandler(2)
+        const user = await open(proposing())
+        await typePayee(user, 'Corner Cafe')
+        payees.push({ id: 'p-arch', ownerUserId: 'u1', name: 'Corner Cafe', position: 1, isArchived: 1, createdAt: '', updatedAt: '' })
+        await user.click(screen.getByRole('button', { name: 'Save' }))
+        expect(await screen.findByRole('alert')).toHaveTextContent('You have an archived payee with this name.')
+        expect(posted.createPayee).toBeUndefined()
+        expect(posted.create).toBeUndefined()
+      })
+
+      it('Cancel creates none', async () => {
+        renderPrompt()
+        payeeServer()
+        const user = await open(proposing())
+        await typePayee(user, 'Corner Cafe')
+        await user.click(screen.getByRole('button', { name: 'Cancel' }))
+        await waitFor(() => expect(useUiStore.getState().rulePrompt).toBeNull())
+        expect(posted.createPayee).toBeUndefined()
+      })
+
+      it('is not offered offline', async () => {
+        renderPrompt()
+        payeeServer()
+        const user = await open(proposing())
+        await waitFor(() => expect(payeeField()).toHaveValue('Blue Bottle (new)'))
+        act(() => onlineManager.setOnline(false))
+        try {
+          await user.click(payeeField())
+          await user.keyboard('Corner Cafe')
+          expect(screen.queryByText('Add «Corner Cafe»')).not.toBeInTheDocument()
+        } finally {
+          act(() => onlineManager.setOnline(true))
+        }
+      })
     })
 
     it('Cancel creates no payee', async () => {
