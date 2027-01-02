@@ -248,6 +248,33 @@ it('opens today\'s group for a pinned row even when today has no transactions', 
   expect(result.current[1].kind === 'transaction' && result.current[1].transaction.id).toBe('r-overdue')
 })
 
+it('moves to the new day at local midnight with the page left open', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  vi.setSystemTime(new Date(2026, 2, 1, 23, 59, 0))
+  const base = { author: fixtureOwner, type: 'expense', accountId: 'a1', accountRecipientId: null, amount: '1', amountRecipient: '1', categoryId: null, description: '', payeeId: null, tagId: null }
+  const rt = {
+    id: 'r-due', ownerUserId: 'u1', type: 'expense', accountId: 'a1', accountRecipientId: null,
+    amount: 12, categoryId: 'cat-food', payeeId: null, tagId: null, description: 'rent',
+    schedule: 'monthly', nextPaymentAt: '2026-03-02 00:00:00',
+  }
+  server.use(
+    ...coreHandlers({
+      recurring: [rt],
+      transactions: [
+        { ...base, id: 'tx-2-march', date: '2026-03-02 09:00:00' },
+        { ...base, id: 'tx-1-march', date: '2026-03-01 09:00:00' },
+      ],
+    }),
+  )
+  const { result } = renderHook(() => useAccountTransactions('a1', ''), { wrapper })
+  const view = () => result.current.map((e) => (e.kind === 'separator' ? `${e.day}:${e.label}` : `${e.transaction.id}${e.transaction.isInFuture ? ':future' : ''}`))
+  // both dated 2 March: the later time leads while neither has happened yet
+  await waitFor(() => expect(view()).toEqual(['2026-03-02:date', 'tx-2-march:future', 'r-due:future', '2026-03-01:today', 'tx-1-march']))
+
+  await act(async () => { await vi.advanceTimersByTimeAsync(120_000) })
+  expect(view()).toEqual(['2026-03-02:today', 'r-due', 'tx-2-march', '2026-03-01:yesterday', 'tx-1-march'])
+})
+
 it('title logic: no category, no description, no tag, no payee falls back to Uncategorized', () => {
   const base = { id: 't', author: fixtureOwner, amount: 1, amountRecipient: null, categoryId: null, description: '', payeeId: null, tagId: null, date: '2026-07-01 00:00:00', accountRecipientId: null, isInFuture: false }
   const bare = { ...base, type: 'expense', accountId: 'page' } as unknown as ViewTransaction
