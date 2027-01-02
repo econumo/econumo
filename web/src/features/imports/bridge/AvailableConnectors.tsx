@@ -1,4 +1,4 @@
-import { useState, type ReactElement } from 'react'
+import { useState, type ReactElement, type ReactNode } from 'react'
 import { useIsRestoring, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ExternalLink } from 'lucide-react'
@@ -28,6 +28,21 @@ import { firstTry } from './useOfferedBanks'
 // the list before anything is typed; the rest is behind "Show all"
 const SHOWN = 5
 
+function SiteLink({ url, children }: { url: string; children: ReactNode }) {
+  return (
+    <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 self-start text-sm text-econumo-link underline-offset-2 hover:underline">
+      {children}
+      <ExternalLink className="size-3.5" />
+    </a>
+  )
+}
+
+/** For who chose the service itself: one who picked a bank knows that it is supported. */
+function BanksSite({ item }: { item: BankSearchItemDto }) {
+  const { t } = useTranslation()
+  return item.via === '' && item.banksUrl ? <SiteLink url={item.banksUrl}>{t('imports.institutions.banks_site', { name: item.name })}</SiteLink> : null
+}
+
 /** What can be connected: first what reaches many banks, always in sight, because a bank may work
     through it without being listed; then the banks, with one search over every bridge. Folded once a
     bank is connected. */
@@ -47,6 +62,7 @@ export function AvailableConnectors({ hasConnected }: { hasConnected: boolean })
   const [unfolded, setUnfolded] = useState<boolean | null>(null)
   const search = useBankSearch(text)
   const [via, setVia] = useState<BankSearchItemDto | null>(null)
+  const [asking, setAsking] = useState<BankSearchItemDto | null>(null)
   const session = useBridgeSession()
   const restoring = useIsRestoring()
   const secure = window.isSecureContext
@@ -72,13 +88,13 @@ export function AvailableConnectors({ hasConnected }: { hasConnected: boolean })
   const walletName = t('imports.apple_wallet.menu_item')
   const wallet = isAppleWalletImportEnabled() && !isConnected('apple-wallet')
   const searchable = offered.length > 0 || services.data?.moreBanks === true
-  const links = services.data?.links ?? []
   // what the search does not know; a service above it finds by more than the name shown
   const above = [...(wallet ? [walletName] : []), ...own.map((d) => providerTitle(t, d))]
   const nothing = query !== '' && !search.searching && !search.failed && search.local.length + banks.length === 0 && !above.some((name) => matchRank(name, query) !== null)
 
   const connect = (item: BankSearchItemDto) => {
     setVia(null)
+    setAsking(item)
     const name = item.via || item.name
     void session.start({
       provider: item.provider,
@@ -145,7 +161,7 @@ export function AvailableConnectors({ hasConnected }: { hasConnected: boolean })
   }
   const open = !unknown && (unfolded === true || !hasConnected)
   const nothingLeft = query === '' && !services.data?.moreBanks && connectors.length + rows.length === 0 && sourcesQuery.isSuccess && services.isSuccess && bridgeQuery.isSuccess
-  const more = query === '' && services.data?.moreBanks === true
+  const more = query === '' && services.data?.moreBanks === true && hubs.length === 0
   const cut = query === '' && !all && rows.length > SHOWN
 
   const fold = () => {
@@ -177,7 +193,7 @@ export function AvailableConnectors({ hasConnected }: { hasConnected: boolean })
             </>
           ) : null}
           {cut && !loading ? (
-            <Button type="button" variant="ghost" className="self-start" onClick={() => setAll(true)}>{t('imports.institutions.show_all', { count: rows.length })}</Button>
+            <Button type="button" variant="secondary" className="h-11 w-full" onClick={() => setAll(true)}>{t('imports.institutions.show_all', { count: rows.length })}</Button>
           ) : null}
           {more && !loading ? <p className="px-1 text-sm text-muted-foreground">{t('imports.institutions.more_banks')}</p> : null}
           <p role="status" className="px-1 text-sm text-muted-foreground empty:hidden">
@@ -194,26 +210,7 @@ export function AvailableConnectors({ hasConnected }: { hasConnected: boolean })
           }}
         />
       ) : null}
-      {open && searchable && !loading && hubs.length + links.length > 0 ? (
-        <div className="flex flex-col gap-2 px-1 pt-2 text-sm text-muted-foreground">
-          {hubs.length > 0 ? <p>{t('imports.institutions.not_here')}</p> : null}
-          {links.length > 0 ? (
-            <div>
-              <p id="bank-lists">{t('imports.institutions.bank_lists')}</p>
-              <ul aria-labelledby="bank-lists">
-                {links.map((link) => (
-                  <li key={link.url}>
-                    <a href={link.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 py-1 text-econumo-link underline-offset-2 hover:underline max-md:py-2.5">
-                      {link.name}
-                      <ExternalLink className="size-3.5" />
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-        </div>
-      ) : null}
+      {open && !loading && hubs.length > 0 ? <p className="px-1 pt-1 text-sm text-muted-foreground">{t('imports.institutions.not_here')}</p> : null}
 
       <ResponsiveDialog open={via !== null} onOpenChange={(open) => !open && setVia(null)} title={via?.name ?? ''}>
         {via ? (
@@ -228,12 +225,8 @@ export function AvailableConnectors({ hasConnected }: { hasConnected: boolean })
                 ))}
               </ul>
             ) : null}
-            {existing.length === 0 && via.signupUrl ? (
-              <a href={via.signupUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 self-start text-sm text-econumo-link underline-offset-2 hover:underline">
-                {t('imports.institutions.via_dialog.signup', { name: viaName })}
-                <ExternalLink className="size-3.5" />
-              </a>
-            ) : null}
+            <BanksSite item={via} />
+            {existing.length === 0 && via.signupUrl ? <SiteLink url={via.signupUrl}>{t('imports.institutions.via_dialog.signup', { name: viaName })}</SiteLink> : null}
             <div className={dialogActionsClass}>
               <Button type="button" variant="secondary" onClick={() => setVia(null)}>{t('common.button.cancel.label')}</Button>
               <Button type="button" disabled={!online} onClick={() => connect(via)}>{t(existing.length > 0 ? 'imports.institutions.via_dialog.another' : 'imports.institutions.question.continue')}</Button>
@@ -241,7 +234,8 @@ export function AvailableConnectors({ hasConnected }: { hasConnected: boolean })
           </div>
         ) : null}
       </ResponsiveDialog>
-      <BridgeDialog view={session.view} onClose={session.stop} />
+      {/* where the user needs an account, the dialog before this one had the link */}
+      <BridgeDialog view={session.view} note={asking && !asking.signupUrl ? <BanksSite item={asking} /> : null} onClose={session.stop} />
     </section>
   )
 }

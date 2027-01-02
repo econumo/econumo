@@ -460,13 +460,14 @@ export interface BankSearchItemDto {
   logo: string
   needsNewerVersion: boolean
   signupUrl: string
+  /** a page where the user can look whether the service knows their bank; absent from an older server */
+  banksUrl?: string
   /** reaches many banks, more than it may list; absent from an older server */
   hub?: boolean
 }
 
 export interface BankSearchDto {
   items: BankSearchItemDto[]
-  links: { name: string; url: string }[]
   /** without a query: some banks are only found by one */
   moreBanks: boolean
 }

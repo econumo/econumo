@@ -20,7 +20,7 @@ const source = (over: Record<string, unknown> = {}) => ({
 
 function renderPage(data: Record<string, unknown> = {}) {
   server.use(
-    http.get('*/api/v1/import/search-bank-list', () => HttpResponse.json({ success: true, message: '', data: { items: [], links: [] } })),
+    http.get('*/api/v1/import/search-bank-list', () => HttpResponse.json({ success: true, message: '', data: { items: [] } })),
     ...coreHandlers(data),
   )
   const router = createMemoryRouter([{ path: '/settings/institutions', element: <InstitutionsPage /> }], { initialEntries: ['/settings/institutions'] })

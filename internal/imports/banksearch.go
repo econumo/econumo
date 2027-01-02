@@ -33,18 +33,13 @@ type BankMatch struct {
 // SearchBankList finds the services of the operator's bridges, and the banks
 // they reach, by a name the user typed.
 func (s *Service) SearchBankList(ctx context.Context, userID vo.Id, req model.SearchBankListRequest) (*model.SearchBankListResult, error) {
-	out := &model.SearchBankListResult{Items: []model.BankSearchResult{}, Links: []model.BankSearchLink{}}
+	out := &model.SearchBankListResult{Items: []model.BankSearchResult{}}
 	if s.ebridges == nil {
 		return out, nil
 	}
 	targets := s.ebridges.All(ctx)
 	if len(targets) == 0 {
 		return out, nil
-	}
-	for _, t := range targets {
-		if t.Service.BanksURL != "" {
-			out.Links = append(out.Links, model.BankSearchLink{Name: t.Service.Name, Url: t.Service.BanksURL})
-		}
 	}
 	query := strings.TrimSpace(req.Query)
 	length := utf8.RuneCountInString(query)
@@ -67,7 +62,7 @@ func (s *Service) SearchBankList(ctx context.Context, userID vo.Id, req model.Se
 		out.Items = append(out.Items, model.BankSearchResult{
 			Provider: m.Target.Provider(), Name: m.Name, Via: m.Via, Bridge: m.Target.Bridge.Name, Logo: m.Logo,
 			NeedsNewerVersion: m.Target.Service.NeedsNewer, SignupUrl: m.Target.Service.SignupURL,
-			Hub: m.Via == "" && isHub(m.Target.Service),
+			BanksUrl: m.Target.Service.BanksURL, Hub: m.Via == "" && isHub(m.Target.Service),
 		})
 	}
 	return out, nil

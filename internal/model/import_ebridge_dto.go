@@ -197,20 +197,14 @@ type BankSearchResult struct {
 	Logo              string `json:"logo"`
 	NeedsNewerVersion bool   `json:"needsNewerVersion"`
 	SignupUrl         string `json:"signupUrl"`
+	// BanksUrl is a page where the user can look whether the service knows their bank.
+	BanksUrl string `json:"banksUrl"`
 	// Hub: a service that reaches many banks, more than it may list.
 	Hub bool `json:"hub"`
 }
 
-// BankSearchLink is a page where the user can look whether an intermediary
-// knows their bank.
-type BankSearchLink struct {
-	Name string `json:"name"`
-	Url  string `json:"url"`
-}
-
 type SearchBankListResult struct {
 	Items []BankSearchResult `json:"items"`
-	Links []BankSearchLink   `json:"links"`
 	// MoreBanks: without a query, some banks are only found by one.
 	MoreBanks bool `json:"moreBanks"`
 }

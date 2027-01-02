@@ -115,7 +115,7 @@ A service is one way to connect: a bank itself, or an intermediary that reaches 
   only from its own page, never from the sidebar button.
 - **An intermediary** says which banks it reaches in one of two ways: `banks`, a list of names (up to 20,000), or
   `bank_search: true`, when Econumo should ask the bridge (see `GET /v1/banks`). Econumo then shows
-  "Lakeside Credit Union, via SimpleFIN". `banks_url` is a page where the user can check for themselves, and
+  "Lakeside Credit Union, via SimpleFIN". `banks_url` is a page where the user can check for themselves, linked when they choose the service itself, and
   `signup_url` is where they get an account with the intermediary. It is set only if the user needs one: an
   intermediary whose keys the admin put into the bridge's own settings leaves it out.
 - Optional: `aliases` (other names people type, in other alphabets too), `countries`, `logo` (PNG or JPEG data URL, up to 32 KiB), `max_days` (longest history), `needs`
@@ -131,7 +131,7 @@ A service is one way to connect: a bank itself, or an intermediary that reaches 
 ```
 
 At most 50 banks, best match first, within 5 seconds. `logo` is optional, a PNG or JPEG data URL up to 32 KiB. The query
-has 3 to 100 characters. Any failure is an empty list for the user, with the `banks_url` link still shown.
+has 3 to 100 characters. Any failure is an empty list for the user, with the `banks_url` link still in the service's dialog.
 
 ### `POST /v1/accounts`
 
@@ -491,7 +491,7 @@ service. Somebody who picks a bank or a service that has a connection with that 
   choose where its accounts go, or else its last sync. Below, "Available connectors": Apple Wallet, the services that reach many banks
   (SimpleFIN, Plaid) and today's bridges. They are always in sight, whatever is searched, because a bank may work through
   one without being listed. Then "Find your bank": one field where the user types a bank's name, and the list of banks. The
-  built-in SimpleFIN is not offered: only who has it connected sees it, above, as "SimpleFIN (legacy)". The direct banks come first, then those that a service lists by name, each "via" it: at most 500, those of the user's countries first. A line says when only a search finds the rest. Five rows show at first, and once a bank is connected the search and the list are folded behind "Show". Only what the operator offers is listed, never a directory of all banks. A connected service
+  built-in SimpleFIN is not offered: only who has it connected sees it, above, as "SimpleFIN (legacy)". The direct banks come first, then those that a service lists by name, each "via" it: at most 500, those of the user's countries first. Without such a service on offer, a line says when only a search finds the rest. Five rows show at first, and once a bank is connected the search and the list are folded behind "Show". Only what the operator offers is listed, never a directory of all banks. A connected service
   stays on offer only without a `signup_url`, where another bank is another connection. Each connector
   opens its own page, with its own import history. Apple Wallet is on this page too, always the first row: among the
   available ones until it is set up, then among the connected. Without a bridge it is the only row and there is no search. Getting started offers "Your bank", which opens this page, when a bridge offers one. Econumo searches the names, aliases and banks of all services of all bridges:
@@ -509,9 +509,7 @@ service. Somebody who picks a bank or a service that has a connection with that 
   Lakeside Credit Union    via SimpleFIN
   Lakeside Savings         via SimpleFIN
 
-  Not here? Your bank may still work with one of the connectors above.
-  Full lists of banks:
-  SimpleFIN ↗
+  Can't find your bank? It may still work with one of the connectors above.
   ```
 
   - Every row also says which bridge it comes from ("TON via ZenMoney"), by the name the operator gave it, unless it has that
@@ -528,7 +526,8 @@ service. Somebody who picks a bank or a service that has a connection with that 
     `bank_search`, and their rows are added below when they arrive.
   - Only the typed text goes to such a bridge, and from there to the intermediary, with nothing about
     the user. It is not logged and not sent to analytics.
-  - The last line is shown for each intermediary with a `banks_url`, also when nothing was found.
+  - One line ends the list, also when nothing was found.
+  - Choosing a service itself (Plaid, SimpleFIN) links to its `banks_url` in the dialog: "See which banks Plaid supports".
 - **Connect**: the dialog walks the questions, then account mapping as today.
 - **A connection's page**: Sync, history, Disconnect, pending holds as today, plus "Sign
   out", which ends the connection on every device and keeps mappings and history. A device without the key asks for the passphrase.

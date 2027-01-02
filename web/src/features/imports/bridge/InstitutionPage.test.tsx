@@ -220,7 +220,7 @@ it('Sign out ends the connection for every device', async () => {
 it('Disconnect removes the sign-in and leaves the page', async () => {
   server.use(http.post('*/api/v1/import/delete-source', () => HttpResponse.json({ success: true, message: '', data: { items: [] } })))
   const { user, router, queryClient } = await renderPage()
-  queryClient.setQueryData(queryKeys.bridgeServices, { items: [], links: [] })
+  queryClient.setQueryData(queryKeys.bridgeServices, { items: [] })
   await user.click(await screen.findByRole('button', { name: 'Disconnect Northwind Bank' }))
   await user.click(await screen.findByRole('button', { name: 'Disconnect' }))
   await waitFor(() => expect(router.state.location.pathname).toBe('/settings/institutions'))

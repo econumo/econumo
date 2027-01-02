@@ -1082,8 +1082,8 @@
       "searching": "Wyszukiwanie…",
       "search_failed": "Wyszukiwanie się nie powiodło. Spróbuj ponownie później.",
       "find_bank": "Znajdź swój bank",
-      "not_here": "Nie ma na liście? Twój bank może działać z jednym z powyższych łączników.",
-      "bank_lists": "Pełne listy banków:",
+      "not_here": "Nie widzisz swojego banku? Może działać z jednym z powyższych łączników.",
+      "banks_site": "Zobacz, które banki obsługuje {name}",
       "sync_problem": "Podczas ostatniej synchronizacji wystąpił problem",
       "question": {
         "note": "Econumo przekazuje te dane i nigdy ich nie zapisuje. Przechowuje tylko połączenie, zablokowane Twoim hasłem do połączeń.",

@@ -709,15 +709,12 @@ definitions:
       rate:
         type: string
     type: object
-  model.BankSearchLink:
-    properties:
-      name:
-        type: string
-      url:
-        type: string
-    type: object
   model.BankSearchResult:
     properties:
+      banksUrl:
+        description: BanksUrl is a page where the user can look whether the service
+          knows their bank.
+        type: string
       bridge:
         type: string
       hub:
@@ -4486,10 +4483,6 @@ definitions:
       items:
         items:
           $ref: '#/definitions/model.BankSearchResult'
-        type: array
-      links:
-        items:
-          $ref: '#/definitions/model.BankSearchLink'
         type: array
       moreBanks:
         description: 'MoreBanks: without a query, some banks are only found by one.'

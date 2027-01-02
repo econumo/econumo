@@ -20184,20 +20184,13 @@ const docTemplate = `{
                 }
             }
         },
-        "model.BankSearchLink": {
-            "type": "object",
-            "properties": {
-                "name": {
-                    "type": "string"
-                },
-                "url": {
-                    "type": "string"
-                }
-            }
-        },
         "model.BankSearchResult": {
             "type": "object",
             "properties": {
+                "banksUrl": {
+                    "description": "BanksUrl is a page where the user can look whether the service knows their bank.",
+                    "type": "string"
+                },
                 "bridge": {
                     "type": "string"
                 },
@@ -25827,12 +25820,6 @@ const docTemplate = `{
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/model.BankSearchResult"
-                    }
-                },
-                "links": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/model.BankSearchLink"
                     }
                 },
                 "moreBanks": {

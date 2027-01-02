@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ExternalLink, Smartphone } from 'lucide-react'
 import type { BridgeFieldDto, BridgeQuestionDto } from '@/api/dto/imports'
@@ -16,13 +16,15 @@ interface Props {
   question: BridgeQuestionDto
   /** values to start with: a refused answer to correct */
   initial?: BridgeAnswers
+  /** shown under the question and its link */
+  note?: ReactNode
   onAnswer: (answers: BridgeAnswers) => void
   onCancel: () => void
 }
 
 /** One question of a bridge. Render it with the question's id as key: what was typed for one
  *  question must never show up in the next, except what `initial` repeats. */
-export function BridgeQuestion({ question, initial = {}, onAnswer, onCancel }: Props) {
+export function BridgeQuestion({ question, initial = {}, note, onAnswer, onCancel }: Props) {
   const { t } = useTranslation()
   const [values, setValues] = useState<BridgeAnswers>(initial)
   const [sent, setSent] = useState(false)
@@ -57,6 +59,7 @@ export function BridgeQuestion({ question, initial = {}, onAnswer, onCancel }: P
           <Texts question={question} />
           {question.image ? <Picture src={question.image} alt="" /> : null}
           {link ? <SiteLink url={link.url} /> : null}
+          {note}
           <p role="status" className="flex items-center gap-2 text-xs text-muted-foreground">
             <Spinner className="size-3.5" />
             {t('imports.institutions.question.waiting')}
@@ -73,6 +76,7 @@ export function BridgeQuestion({ question, initial = {}, onAnswer, onCancel }: P
       {question.error ? <p role="alert" className="text-sm text-destructive">{t(`imports.institutions.question.${question.error}`)}</p> : null}
       {question.image ? <Picture src={question.image} alt={t('imports.institutions.question.image')} /> : null}
       {link ? <SiteLink url={link.url} /> : null}
+      {note}
       {link?.returns ? <ComingBack url={link.url} disabled={sent} onAddress={(address) => answer({ callback_url: address })} /> : null}
       {fields.map((f) => (
         <Field key={f.id} field={f} login={f.id === loginId} value={values[f.id] ?? ''} disabled={sent} onChange={(value) => setValues((v) => ({ ...v, [f.id]: value }))} />

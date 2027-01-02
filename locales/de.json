@@ -1082,8 +1082,8 @@
       "searching": "Suche läuft …",
       "search_failed": "Die Suche hat nicht funktioniert. Versuchen Sie es später erneut.",
       "find_bank": "Bank suchen",
-      "not_here": "Nicht dabei? Vielleicht funktioniert Ihre Bank mit einem der Konnektoren oben.",
-      "bank_lists": "Vollständige Bankenlisten:",
+      "not_here": "Ihre Bank ist nicht dabei? Vielleicht funktioniert sie mit einem der Konnektoren oben.",
+      "banks_site": "Von {name} unterstützte Banken ansehen",
       "sync_problem": "Bei der letzten Synchronisierung gab es ein Problem",
       "question": {
         "note": "Econumo gibt diese Angaben weiter und speichert sie nie. Gespeichert wird nur die Verbindung, gesperrt mit Ihrer Passphrase.",

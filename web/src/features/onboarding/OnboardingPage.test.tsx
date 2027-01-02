@@ -536,7 +536,7 @@ describe('Connect your accounts', () => {
   })
   const offerBanks = () => server.use(http.get('*/api/v1/import/search-bank-list', () => ok({
     items: ['Lakeside Bank', 'River Bank', 'Alta Bank', 'Northern Bank'].map((name) => ({ provider: `ebridge:hub:${name.slice(0, 2).toLowerCase()}`, name, via: '', logo: '', needsNewerVersion: false, signupUrl: '' })),
-    links: [], moreBanks: false,
+    moreBanks: false,
   })))
   const connectHeading = () => heading('Connect your accounts')
 

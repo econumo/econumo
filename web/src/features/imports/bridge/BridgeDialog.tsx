@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ResponsiveDialog, dialogActionsClass } from '@/components/ResponsiveDialog'
 import { Button } from '@/components/ui/button'
@@ -12,10 +12,10 @@ import type { BridgeView } from './useBridgeSession'
 
 /** Everything a sign-in shows, in one dialog. Only its own buttons close it: a click beside it
  *  would throw away a sign-in the bank already sent a code for. */
-export function BridgeDialog({ view, onClose }: { view: BridgeView | null; onClose: () => void }) {
+export function BridgeDialog({ view, note, onClose }: { view: BridgeView | null; note?: ReactNode; onClose: () => void }) {
   return (
     <ResponsiveDialog open={view !== null} onOpenChange={(open) => !open && onClose()} title={view?.name ?? ''} dismissible={false} scrollBody>
-      {view ? <Body view={view} onClose={onClose} /> : null}
+      {view ? <Body view={view} note={note} onClose={onClose} /> : null}
     </ResponsiveDialog>
   )
 }
@@ -31,7 +31,7 @@ function typedBefore(question: BridgeQuestionDto, last: Answered | null): Bridge
   return Object.fromEntries(same.map((f) => [f.id, last.answers[f.id]]))
 }
 
-function Body({ view, onClose }: { view: BridgeView; onClose: () => void }) {
+function Body({ view, note, onClose }: { view: BridgeView; note?: ReactNode; onClose: () => void }) {
   const { t } = useTranslation()
   const online = useOnline()
   // only the last answer, and only while the dialog is open
@@ -40,7 +40,7 @@ function Body({ view, onClose }: { view: BridgeView; onClose: () => void }) {
     case 'ask':
       return (
         <BridgeQuestion
-          key={view.question.id} question={view.question} initial={typedBefore(view.question, last)} onCancel={onClose}
+          key={view.question.id} question={view.question} initial={typedBefore(view.question, last)} note={note} onCancel={onClose}
           onAnswer={(answers) => {
             setLast({ fields: view.question.fields, answers })
             view.answer(answers)
@@ -48,7 +48,7 @@ function Body({ view, onClose }: { view: BridgeView; onClose: () => void }) {
         />
       )
     case 'wait':
-      return <BridgeQuestion key={view.question.id} question={view.question} onAnswer={() => {}} onCancel={onClose} />
+      return <BridgeQuestion key={view.question.id} question={view.question} note={note} onAnswer={() => {}} onCancel={onClose} />
     case 'passphrase':
       return <PassphraseStep wrapped={view.wrapped} stale={view.stale} onDone={view.done} onCancel={onClose} />
     case 'working':

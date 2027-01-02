@@ -612,7 +612,7 @@ describe('automatic import', () => {
 
   it('is one row, however many sources there are', async () => {
     window.econumoConfig = { IMPORT_SIMPLEFIN: true }
-    server.use(...coreHandlers({ importBridges: [monobank], bankSearch: { items: [service], links: [] }, importSources: [source] }))
+    server.use(...coreHandlers({ importBridges: [monobank], bankSearch: { items: [service] }, importSources: [source] }))
     renderPage()
     expect(await screen.findByRole('link', ROW)).toHaveAttribute('href', '/settings/institutions')
     await waitFor(() => expect(screen.queryByText('SimpleFIN')).toBeNull())
@@ -637,7 +637,7 @@ describe('automatic import', () => {
 
   it.each([
     ['a bridge', { importBridges: [monobank] }],
-    ['a service of a bridge', { bankSearch: { items: [service], links: [] } }],
+    ['a service of a bridge', { bankSearch: { items: [service] } }],
     ['a SimpleFIN connection', { importSources: [{ ...source, provider: 'simplefin' }] }],
     ['a source from before its bridge was removed', { importSources: [source] }],
   ])('shows with only %s', async (_, data) => {

@@ -2779,10 +2779,12 @@ code `004217`. The protocol is described in `docs/econumo-bridges.md`.
       open it or to "Connect another login". With nothing left at all the page reads "There is nothing more to connect right
       now." Every row of an added bridge also names the bridge ("via Example" under "Lakeside Bank"), once and not when the
       row has that name itself, and so do the connected rows and the page of a connection. Five banks show at first, the rest
-      is behind "Show all N". "There are more banks. Type the name of yours to find it." shows when only a search finds some
-      of them. At the end "Not here? Your bank may still work with one of the connectors above." (with a service that
-      reaches many banks on offer) and "Full lists of banks:" over the names of the services with such a page, one per line,
-      each opening in a new tab.
+      is behind "Show all N". One line ends the list: "Can't find your bank? It may still work with one of the connectors
+      above." with a service that reaches many banks on offer, otherwise "There are more banks. Type the name of yours to
+      find it." when only a search finds some of them.
+- [ ] Which banks a connector supports 📱: choosing SimpleFIN or Plaid itself (not a bank "via" it) shows "See which banks
+      <name> supports" in the dialog, which opens its public list of banks in a new tab. It is not there for a service
+      without such a page.
 - [ ] Folding 📱: once a bank is connected (Apple Wallet alone does not count), the search and the list are hidden behind "Show" next
       to "Available connectors"; "Hide" folds them again and clears the search. With no bank connected
       they are open and there is no button. Reloading the page folds them again. Without any added bridge there is no search field.
@@ -2790,7 +2792,7 @@ code `004217`. The protocol is described in `docs/econumo-bridges.md`.
       intermediary read "via <name>"; the start of a bridge's or an intermediary's name (from three
       letters: "exa") finds everything it offers, after the banks with such a name; from three letters on, banks the bridges look up
       elsewhere are added below without moving the rows above. A name nobody knows reads
-      "Nothing found for this name." over the "Not here?" lines, unless a connector above has that name.
+      "Nothing found for this name." over the "Can't find your bank?" line, unless a connector above has that name.
 - [ ] Password and code 📱: the first question asks for name and password, the second for the
       code. A wrong code reads "This was not accepted. Check it and try again." and what
       was typed is still there to correct, the password too (hidden, the eye shows it); "Send the code again" gets a new code and the question stays.

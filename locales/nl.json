@@ -1082,8 +1082,8 @@
       "searching": "Zoeken…",
       "search_failed": "Het zoeken is niet gelukt. Probeer het later opnieuw.",
       "find_bank": "Zoek uw bank",
-      "not_here": "Staat uw bank er niet bij? Misschien werkt deze met een van de connectors hierboven.",
-      "bank_lists": "Volledige lijsten met banken:",
+      "not_here": "Kunt u uw bank niet vinden? Misschien werkt deze met een van de connectors hierboven.",
+      "banks_site": "Bekijk welke banken {name} ondersteunt",
       "sync_problem": "Bij de laatste synchronisatie was er een probleem",
       "question": {
         "note": "Econumo geeft dit door en slaat het nooit op. Alleen de verbinding wordt bewaard, vergrendeld met uw wachtwoordzin.",

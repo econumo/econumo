@@ -387,7 +387,7 @@ export function coreHandlers(overrides: Partial<Record<string, unknown>> = {}) {
     importSuggestions: [] as unknown[],
     importCredentialKey: null as unknown,
     importBridges: [] as unknown[],
-    bankSearch: { items: [], links: [] } as unknown,
+    bankSearch: { items: [] } as unknown,
     importPending: [] as unknown[],
     personalTokens: [] as unknown[],
     debts: [] as unknown[],

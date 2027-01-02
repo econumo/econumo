@@ -1082,8 +1082,8 @@
       "searching": "正在搜索…",
       "search_failed": "搜索失败。请稍后重试。",
       "find_bank": "查找您的银行",
-      "not_here": "没有找到？您的银行可能仍可通过上面的某个连接器使用。",
-      "bank_lists": "完整的银行列表：",
+      "not_here": "找不到您的银行？它可能仍可通过上面的某个连接器使用。",
+      "banks_site": "查看 {name} 支持的银行",
       "sync_problem": "上次同步出现问题",
       "question": {
         "note": "Econumo 仅转发此信息，绝不会保存。只保存以您的密码锁定的连接。",

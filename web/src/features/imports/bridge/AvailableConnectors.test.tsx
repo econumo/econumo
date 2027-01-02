@@ -31,14 +31,14 @@ const MORE = 'There are more banks. Type the name of yours to find it.'
 let key: unknown
 let searches: { query: string; remote: boolean }[]
 
-function renderPage({ local = [] as unknown[], remote = [] as unknown[], services = local, links = [] as unknown[], moreBanks = [] as unknown[], ...data }: Record<string, unknown[]> = {}, restoring = false) {
+function renderPage({ local = [] as unknown[], remote = [] as unknown[], services = local, moreBanks = [] as unknown[], ...data }: Record<string, unknown[]> = {}, restoring = false) {
   server.use(
     http.get('*/api/v1/import/search-bank-list', ({ request }) => {
       const params = new URL(request.url).searchParams
       const query = params.get('query') ?? ''
       const isRemote = params.get('remote') === '1'
       searches.push({ query, remote: isRemote })
-      return HttpResponse.json({ success: true, message: '', data: { items: query === '' ? services : isRemote ? remote : local, links, moreBanks: moreBanks.length > 0 } })
+      return HttpResponse.json({ success: true, message: '', data: { items: query === '' ? services : isRemote ? remote : local, moreBanks: moreBanks.length > 0 } })
     }),
     ...coreHandlers({ importCredentialKey: key, ...data }),
   )
@@ -138,12 +138,14 @@ it('names the banks of an intermediary below the connectors, connected or not', 
   expect(screen.queryByText(MORE)).toBeNull()
 })
 
-it('says where to look for a bank that is not in the list', async () => {
-  const { user } = renderPage({ services: [item({ provider: 'ebridge:hub:gather', name: 'Gather', hub: true }), item()], local: [], links: [{ name: 'Gather', url: 'https://gather.example/banks' }] })
-  expect(await screen.findByRole('link', { name: 'Gather' })).toHaveAttribute('href', 'https://gather.example/banks')
+it('ends with one line about a bank that is not in the list', async () => {
+  const { user } = renderPage({ services: [item({ provider: 'ebridge:hub:gather', name: 'Gather', hub: true, banksUrl: 'https://gather.example/banks' }), item()], local: [], moreBanks: [true] })
+  expect(await screen.findByText(/It may still work with one of the connectors above/)).toBeInTheDocument()
+  expect(screen.queryByText(MORE)).toBeNull()
+  expect(within(screen.getByRole('region', { name: 'Available connectors' })).queryByRole('link')).toBeNull()
   await user.type(await field(), 'zzz')
   expect(await screen.findByText('Nothing found for this name.')).toBeInTheDocument()
-  expect(screen.getByText(/Your bank may still work with one of the connectors above/)).toBeInTheDocument()
+  expect(screen.getByText(/It may still work with one of the connectors above/)).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Gather' })).toBeEnabled()
 })
 
@@ -160,7 +162,7 @@ it('shows no row that a slower list would push down', async () => {
   renderPage()
   server.use(http.get('*/api/v1/import/search-bank-list', async () => {
     await held
-    return HttpResponse.json({ success: true, message: '', data: { items: [item()], links: [] } })
+    return HttpResponse.json({ success: true, message: '', data: { items: [item()] } })
   }))
   await act(() => new Promise((r) => { setTimeout(r, 100) }))
   expect(screen.queryByRole('listitem')).toBeNull()
@@ -270,12 +272,11 @@ it('offers the built-in SimpleFIN to nobody, but keeps it for who has it', async
 })
 
 it('one search goes through all bridges, and what they find elsewhere is added below', async () => {
-  const { user } = renderPage({ local: [item()], remote: [union], links: [{ name: 'Gather', url: 'https://gather.example/banks' }], importBridges: [{ provider: 'bridge:lakes', name: 'Lakes Direct' }] })
+  const { user } = renderPage({ local: [item()], remote: [union], importBridges: [{ provider: 'bridge:lakes', name: 'Lakes Direct' }] })
   await user.type(await field(), 'lake')
   await screen.findByRole('button', { name: /Lakeside Credit Union/ })
   const connect = screen.getByRole('region', { name: 'Available connectors' })
-  expect(within(connect).getAllByRole('listitem').map((r) => r.textContent)).toEqual(['LLakes Direct', 'LLakeside Bank', 'LLakeside Credit Unionvia Gather', 'Gather'])
-  expect(screen.getByRole('link', { name: 'Gather' })).toHaveAttribute('href', 'https://gather.example/banks')
+  expect(within(connect).getAllByRole('listitem').map((r) => r.textContent)).toEqual(['LLakes Direct', 'LLakeside Bank', 'LLakeside Credit Unionvia Gather'])
   expect(searches.filter((s) => s.remote)).toEqual([{ query: 'lake', remote: true }])
 })
 
@@ -291,7 +292,7 @@ it('says when only the search at the bridges failed, below what Econumo found it
   const { user } = renderPage({ local: [item()] })
   server.use(http.get('*/api/v1/import/search-bank-list', ({ request }) => new URL(request.url).searchParams.get('remote') === '1'
     ? HttpResponse.json({ success: false, message: 'down', code: 0, errors: {} }, { status: 500 })
-    : HttpResponse.json({ success: true, message: '', data: { items: [item()], links: [] } })))
+    : HttpResponse.json({ success: true, message: '', data: { items: [item()] } })))
   await user.type(await field(), 'lake')
   expect(await screen.findByRole('alert')).toHaveTextContent(/\S/)
   expect(screen.getByRole('button', { name: 'Lakeside Bank' })).toBeInTheDocument()
@@ -323,11 +324,29 @@ it('a bank through an intermediary first says what is needed', async () => {
 })
 
 it('an intermediary picked by its own name says what is needed too', async () => {
-  const { user } = renderPage({ services: [item({ name: 'Gather', signupUrl: 'https://gather.example/signup' })] })
+  const { user } = renderPage({ services: [item({ name: 'Gather', signupUrl: 'https://gather.example/signup', banksUrl: 'https://gather.example/banks' })] })
   await user.click(await screen.findByRole('button', { name: /Gather/ }))
   expect(await screen.findByText('You need a Gather account with your institutions added to it.')).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Get a Gather account' })).toHaveAttribute('href', 'https://gather.example/signup')
+  expect(screen.getByRole('link', { name: 'See which banks Gather supports' })).toHaveAttribute('href', 'https://gather.example/banks')
   expect(runSession).not.toHaveBeenCalled()
+})
+
+it.each([
+  ['', 'Gather', 'https://gather.example/banks'],
+  ['Gather', 'Lakeside Bank', null],
+])('the first question of a service that connects at once links to its banks, unless a bank was picked (via "%s")', async (via, name, href) => {
+  server.use(http.post('*/api/v1/import/start-bridge-connection', () => HttpResponse.json({ success: true, message: '', data: { sourceId: 's5', connectionId: 's5.0', answerKey: 'key' } })))
+  const question = { id: 'q1', title: '', text: 'Choose your bank on the page.', error: '' as const, fields: [], ok: false, image: '', resend: false, link: { url: 'https://gather.example/go', returns: false } }
+  vi.mocked(runSession).mockImplementation((_, handlers) => {
+    handlers.onWait?.(question)
+    return new Promise(() => {})
+  })
+  const { user } = renderPage({ services: [item({ name, via, banksUrl: 'https://gather.example/banks' })] })
+  await user.click(await screen.findByRole('button', { name: new RegExp(name) }))
+  expect(await screen.findByText('Choose your bank on the page.')).toBeInTheDocument()
+  const link = screen.queryByRole('link', { name: 'See which banks Gather supports' })
+  expect(link?.getAttribute('href') ?? null).toBe(href)
 })
 
 it('an intermediary without a signup link connects at once, because the user needs no account there', async () => {
@@ -444,7 +463,7 @@ it('a failed list of services shows the error row, and Retry loads it', async ()
   renderPage()
   server.use(http.get('*/api/v1/import/search-bank-list', () => down
     ? HttpResponse.json({ success: false, message: 'down', code: 0, errors: {} }, { status: 500 })
-    : HttpResponse.json({ success: true, message: '', data: { items: [item()], links: [] } })))
+    : HttpResponse.json({ success: true, message: '', data: { items: [item()] } })))
   const retry = await screen.findByRole('button', { name: 'Retry' }, { timeout: 15_000 })
   expect(screen.getByRole('alert')).toHaveTextContent('The list of bank connections could not be refreshed.')
   down = false

@@ -1082,8 +1082,8 @@
       "searching": "Pesquisando…",
       "search_failed": "A pesquisa não funcionou. Tente novamente mais tarde.",
       "find_bank": "Encontrar seu banco",
-      "not_here": "Não está aqui? Seu banco ainda pode funcionar com um dos conectores acima.",
-      "bank_lists": "Listas completas de bancos:",
+      "not_here": "Não encontrou seu banco? Ele ainda pode funcionar com um dos conectores acima.",
+      "banks_site": "Ver os bancos compatíveis com {name}",
       "sync_problem": "A última sincronização teve um problema",
       "question": {
         "note": "O Econumo repassa esses dados e nunca os guarda. Ele guarda apenas a conexão, bloqueada com sua frase secreta.",

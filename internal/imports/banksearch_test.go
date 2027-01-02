@@ -74,11 +74,11 @@ func TestSearchBankList(t *testing.T) {
 		}
 	}
 	res := search(t, h, "zzz")
-	if res.Items == nil || len(res.Links) != 1 || res.Links[0] != (model.BankSearchLink{Name: "Fake Hub", Url: "https://hub.example/search"}) {
+	if res.Items == nil || len(res.Items) != 0 {
 		t.Errorf("nothing found: %+v", res)
 	}
 	hub := search(t, h, "northern").Items[0]
-	if hub.Provider != "ebridge:example:a-hub" || hub.SignupUrl != "https://hub.example" || hub.NeedsNewerVersion {
+	if hub.Provider != "ebridge:example:a-hub" || hub.SignupUrl != "https://hub.example" || hub.BanksUrl != "https://hub.example/search" || hub.NeedsNewerVersion {
 		t.Errorf("a bank via the hub = %+v", hub)
 	}
 	if river := search(t, h, "river").Items[0]; !river.NeedsNewerVersion || river.Provider != "ebridge:example:c-river" {
@@ -221,7 +221,7 @@ func TestSearchBankList_AnIntermediaryIsAlwaysListed(t *testing.T) {
 
 func TestSearchBankList_WithoutBridges(t *testing.T) {
 	h := setup(t)
-	if res := search(t, h, "lake", remote); res.Items == nil || res.Links == nil || len(res.Items)+len(res.Links) != 0 {
+	if res := search(t, h, "lake", remote); res.Items == nil || len(res.Items) != 0 {
 		t.Fatalf("res = %+v", res)
 	}
 }
@@ -260,9 +260,6 @@ func TestSearchBankList_Remote(t *testing.T) {
 	slices.Sort(asked)
 	if want := []string{"a-slow=lak", "b-hub=lak"}; !slices.Equal(asked, want) {
 		t.Errorf("asked %v, want %v", asked, want)
-	}
-	if len(res.Links) != 1 {
-		t.Errorf("links = %+v", res.Links)
 	}
 
 	f.banks = func(context.Context, imports.EBridgeTarget, string) []model.EBridgeBank {

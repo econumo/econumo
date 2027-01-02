@@ -383,29 +383,29 @@ describe('the banks of the Connect step', () => {
   }
 
   it('list the step on a computer when a bridge offers some', async () => {
-    expect(await keys({ bankSearch: { items: [service], links: [] } })).toContain('connect')
+    expect(await keys({ bankSearch: { items: [service] } })).toContain('connect')
     expect(await keys({ importBridges: [{ provider: 'bridge:monobank', name: 'Monobank' }] })).toContain('connect')
   })
 
   it('do not without a bridge, on an insecure page, or while Econumo is too old for them', async () => {
     expect(await keys({})).not.toContain('connect')
-    expect(await keys({ bankSearch: { items: [{ ...service, needsNewerVersion: true }], links: [] } })).not.toContain('connect')
+    expect(await keys({ bankSearch: { items: [{ ...service, needsNewerVersion: true }] } })).not.toContain('connect')
     secure(false)
-    expect(await keys({ bankSearch: { items: [service], links: [] } })).not.toContain('connect')
+    expect(await keys({ bankSearch: { items: [service] } })).not.toContain('connect')
   })
 
   it.each([
     ['added', [], [service], true],
     ['removed', [service], [], false],
   ])('follow this visit\'s list, not a stale restored one: a bridge %s since', async (_, was, now, listed) => {
-    const { result, queryClient } = setup(userWith('categories,accounts,plan'), {}, undefined, [[queryKeys.bridgeServices, { items: was, links: [] }]])
+    const { result, queryClient } = setup(userWith('categories,accounts,plan'), {}, undefined, [[queryKeys.bridgeServices, { items: was }]])
     // the last answer to arrive
     server.use(http.get('*/api/v1/import/search-bank-list', async () => {
       await delay(300)
-      return HttpResponse.json({ success: true, message: '', data: { items: now, links: [] } })
+      return HttpResponse.json({ success: true, message: '', data: { items: now } })
     }))
     await waitFor(() => expect(result.current.ready).toBe(true))
-    await waitFor(() => expect(queryClient.getQueryData(queryKeys.bridgeServices)).toEqual({ items: now, links: [] }))
+    await waitFor(() => expect(queryClient.getQueryData(queryKeys.bridgeServices)).toEqual({ items: now }))
     expect(result.current.steps.some((s) => s.key === 'connect')).toBe(listed)
   })
 })
