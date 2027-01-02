@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { onlineManager, useQueryClient } from '@tanstack/react-query'
 import { formatDate } from '@/lib/datetime'
 import { ChevronLeft, GripVertical, MoreVertical, Plus, Settings2 } from 'lucide-react'
@@ -23,6 +23,8 @@ import { useAccounts } from './queries'
 import { accountCredit, headerCreditText, kindLabel } from './accountCredit'
 import { TransactionHistory } from './TransactionHistory'
 import { HeaderBalance } from './HeaderBalance'
+import { DayHeading } from './DayHeading'
+import { dayTotals } from './dayTotals'
 import { HistoryDragProvider, SortableHistoryEntry } from './HistoryDrag'
 import { entryKey } from './historyDrop'
 import type { HistoryDrop } from './historyDrop'
@@ -94,6 +96,7 @@ export function AccountPage() {
   // order after a refusal).
   const [droppedEntries, setDroppedEntries] = useState<DailyListEntry[] | null>(null)
   const entries = droppedEntries ?? liveEntries
+  const totals = useMemo(() => dayTotals(entries), [entries])
 
   // the template behind the previewed transaction. Stays undefined when it was
   // deleted or lives on an account the caller can't see (the list is scoped to
@@ -363,11 +366,12 @@ export function AccountPage() {
             entry.kind === 'separator' ? (
             <SortableHistoryEntry key={`sep-${entry.day}`} id={entryKey(entry)} draggable={false} compact={isCompact}>
               {({ targetDay }) => (
-                <div
-                  className={`rounded-md px-2 pb-1 pt-4 text-xs font-medium uppercase ${targetDay === entry.day ? 'bg-accent text-foreground' : 'text-muted-foreground'}`}
-                >
-                  {separatorText(entry, t, i18n.language)}
-                </div>
+                <DayHeading
+                  text={separatorText(entry, t, i18n.language)}
+                  total={totals.get(entry.day)}
+                  currency={account.currency}
+                  highlighted={targetDay === entry.day}
+                />
               )}
             </SortableHistoryEntry>
           ) : (

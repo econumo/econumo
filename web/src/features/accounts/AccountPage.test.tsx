@@ -73,6 +73,26 @@ it('renders the header balance and the grouped transaction rows', async () => {
   expect(screen.getByTestId('amount-col-t2').textContent).toBe('+500.00')
 })
 
+it('heads a day with what it spent and received, over the rows the search leaves', async () => {
+  mockViewport(true)
+  const user = userEvent.setup()
+  const base = { ...fixtureTransactions[0], accountId: 'a1', accountRecipientId: null, categoryId: 'cat-food', payeeId: null, tagId: null, date: '2026-07-02 09:30:00' }
+  renderPageWithRouter('/account/a1', [
+    { ...base, id: 'd1', type: 'expense', amount: '10.10', amountRecipient: '10.10', description: 'coffee' },
+    { ...base, id: 'd2', type: 'expense', amount: '2.20', amountRecipient: '2.20', description: 'bread' },
+    { ...base, id: 'd3', type: 'income', amount: '1500', amountRecipient: '1500', description: 'refund' },
+    { ...base, id: 'd4', type: 'transfer', accountRecipientId: 'a2', categoryId: null, amount: '300', amountRecipient: '300', description: '' },
+  ])
+  await screen.findByTestId('tx-d1')
+  const total = screen.getByTestId('day-total')
+  expect(within(total).getByTitle('Income')).toHaveTextContent('Income +1,500.00')
+  expect(within(total).getByTitle('Spent')).toHaveTextContent('Spent \u221212.30')
+  expect(total.textContent).toBe('Spent \u221212.30Income +1,500.00')
+
+  await user.type(screen.getByLabelText('Search'), 'coffee')
+  expect(screen.getByTestId('day-total').textContent).toBe('Spent \u221210.10')
+})
+
 it('search narrows the list', async () => {
   mockViewport(false)
   const user = userEvent.setup()

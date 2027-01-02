@@ -1003,6 +1003,14 @@ navigation (single-pane vs sidebar).
       search filters the list; virtualized scroll stays smooth with 100+ rows
       (seed them via CSV import — a generated 100+-row file doubles as the
       import-at-scale test).
+- [ ] Account page 📱: each day header shows the day's totals right after the date,
+      in a lighter grey and without a currency symbol: spending ("−32.40"), then
+      income ("+2,850.00"), a side with nothing left out. Dimmed
+      rows (not posted, future) and transfers are not counted, so a day with only
+      those shows no total. Hovering a figure names it ("Income", "Spent"). With
+      search text the totals cover the matching rows; a row added, edited, deleted
+      or dragged to another day updates them at once. On a 320 px phone amounts in the
+      billions go to a second line under the day, never cut or off screen.
 - [ ] Account page 📱: dragging the coins on the header divider scrolls the
       list through history; a date bubble follows the coins while dragging
       (below them on desktop, above them on a phone) and disappears on release.
