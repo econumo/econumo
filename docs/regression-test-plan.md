@@ -4652,8 +4652,10 @@ and no budget in any report.
       reorders (Duplicate exists only in the phone pill menu, below; a
       desktop tab has no right-click or Shift+click menu). At 12 tabs "+" is
       disabled with "Up to 12 tabs". Desktop tabs are underlined text like
-      the Budget / Plan switch; the × shows on hover; renaming keeps the
-      tab's width (the field grows only as the name does).
+      the Budget / Plan switch; the × shows on hover with a mouse, and always
+      on a touch tablet (upright or landscape), where a tap on it closes the
+      tab; renaming keeps the tab's width (the field grows only as the name
+      does).
 - [ ] Tabs are per user and per device: another user on the same browser
       sees only their own tabs. A tab saved by an older build in a budget
       scope opens in My accounts with no row selected, and the console stays

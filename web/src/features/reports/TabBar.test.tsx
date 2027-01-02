@@ -59,6 +59,15 @@ describe('desktop strip', () => {
     expect(p.onActivate).not.toHaveBeenCalled()
   })
 
+  it('hides × only where a mouse can reveal it, so a touch tablet always shows it', () => {
+    renderBar()
+    const classes = screen.getByRole('button', { name: 'Close Net worth' }).className.split(' ')
+    expect(classes).not.toContain('opacity-0')
+    expect(classes).toContain('[@media(hover:hover)]:opacity-0')
+    expect(classes).toContain('group-hover:opacity-100')
+    expect(classes).toContain('focus-visible:opacity-100')
+  })
+
   it('+ opens a new tab', async () => {
     const p = renderBar()
     await userEvent.click(screen.getByRole('button', { name: 'New tab' }))

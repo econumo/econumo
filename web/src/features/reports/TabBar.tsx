@@ -127,7 +127,9 @@ function DesktopTab({ tab, active, editing, onActivate, onStartRename, onRename,
         type="button"
         aria-label={t('reports.tabs.close', { name: tab.title })}
         title={t('reports.tabs.close_menu')}
-        className="-mr-1 grid size-5 shrink-0 place-items-center rounded-full text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100"
+        // revealed on hover or keyboard focus where there is a mouse; a touch tablet has no hover, so there it
+        // always shows and its tap area grows past the small icon, without moving the tabs
+        className="relative -mr-1 grid size-5 shrink-0 place-items-center rounded-full text-muted-foreground transition-opacity [@media(hover:hover)]:opacity-0 group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100 [@media(hover:none)]:after:absolute [@media(hover:none)]:after:-inset-y-2.5 [@media(hover:none)]:after:-left-0.5 [@media(hover:none)]:after:-right-3"
         onPointerDown={(e) => e.stopPropagation()}
         onClick={onClose}
       >
