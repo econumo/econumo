@@ -9,6 +9,7 @@ import (
 // A tag and a label are different things in the app, and some languages have one
 // everyday word that fits both. Each entry is the word reserved for a label.
 var labelWords = map[string]string{
+	"es": "etiqueta",
 	"fr": "étiquette",
 }
 
