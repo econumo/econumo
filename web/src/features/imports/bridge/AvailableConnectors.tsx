@@ -26,9 +26,9 @@ import { useBridgeSession } from './useBridgeSession'
 import { firstTry } from './useOfferedBanks'
 
 // More tiles than this scroll sideways on a phone. The widths leave a part of the next one in sight,
-// which says that there are more; the padding keeps the focus ring from being cut off.
+// which says that there are more (two and a part on the narrowest phones); the padding keeps the focus ring from being cut off.
 const IN_A_ROW = 3
-const sidewaysClass = 'grid gap-2 md:grid-cols-3 max-md:-m-1 max-md:snap-x max-md:scroll-px-1 max-md:auto-cols-[max(6rem,calc((100%-1.5rem)/3.35))] max-md:grid-flow-col max-md:overflow-x-auto max-md:overscroll-x-contain max-md:p-1 max-md:scrollbar-none max-md:*:snap-start'
+const sidewaysClass = 'grid gap-2 md:grid-cols-3 max-md:-m-1 max-md:snap-x max-md:scroll-px-1 max-md:auto-cols-[calc((100%-1.5rem)/3.35)] max-[22.4rem]:auto-cols-[calc((100%-1rem)/2.35)] max-md:grid-flow-col max-md:overflow-x-auto max-md:overscroll-x-contain max-md:p-1 max-md:scrollbar-none max-md:*:snap-start'
 
 // the list before anything is typed; the rest is behind "Show all"
 const SHOWN = 5
